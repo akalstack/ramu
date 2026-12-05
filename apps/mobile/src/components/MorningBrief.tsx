@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { briefEmpty, type BriefItem, type BriefPart, type MorningBrief } from '@ramu/shared/morningBrief'
-import { CalendarClock, ChevronRight, Sparkles, Undo2, X } from '../icons'
+import {
+  briefEmpty,
+  type BriefAlert,
+  type BriefItem,
+  type BriefPart,
+  type MorningBrief,
+} from '@ramu/shared/morningBrief'
+import { CalendarClock, ChevronRight, CircleAlert, Sparkles, Undo2, X } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -85,6 +91,7 @@ export function MorningBriefLine({ host }: { host: string }) {
   const { brief } = shown
   const first = (
     [
+      ['Needs a fix', brief.alerts.length],
       ['Waiting on you', brief.waiting.count],
       ['Finished since the last brief', brief.finished.count],
       ['Running now', brief.running.count],
@@ -166,6 +173,66 @@ function MorningBriefCard({
     onLeave?.()
     openThread(store.resolveChat(host, item.taskId))
   }
+  // Fix it starts or asks a thread on the host, which then opens.
+  const fix = (alert: BriefAlert) =>
+    act(async () => {
+      const { taskId } = await store.invoke(host, 'notices.fix', alert.id)
+      if (!taskId) return
+      onLeave?.()
+      openThread(store.resolveChat(host, taskId))
+    })
+  const alertTitle = (alert: BriefAlert) =>
+    alert.kind === 'check'
+      ? say('Checks failed: {0}', { 0: alert.title })
+      : alert.kind === 'review'
+        ? say('Review requested: {0}', { 0: alert.title })
+        : alert.title
+  const alerts = brief.alerts.length ? (
+    <View>
+      <SectionLabel
+        right={
+          <T size={font.caption} tone="muted">
+            {String(brief.alerts.length)}
+          </T>
+        }
+      >
+        {say('Needs a fix')}
+      </SectionLabel>
+      <Card style={{ marginHorizontal: space.l }}>
+        {brief.alerts.map((alert, index) => (
+          <View key={alert.id}>
+            {index ? <Divider inset={ROW_INSET} /> : null}
+            <Row accessibilityLabel={alertTitle(alert)} style={{ paddingVertical: 11 }}>
+              <CircleAlert size={16} color={c.bad} />
+              <View style={{ flex: 1 }}>
+                <T weight="500" numberOfLines={2}>
+                  {alertTitle(alert)}
+                </T>
+                {alert.kind === 'usage' || alert.kind === 'incident' ? (
+                  <T size={font.caption} tone="muted" numberOfLines={2}>
+                    {alert.body}
+                  </T>
+                ) : null}
+              </View>
+              {alert.action === 'fix' && writable ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={say('Fix it')}
+                  hitSlop={8}
+                  disabled={busy}
+                  onPress={() => fix(alert)}
+                >
+                  <T size={font.caption} weight="600" tone="accent">
+                    {say('Fix it')}
+                  </T>
+                </Pressable>
+              ) : null}
+            </Row>
+          </View>
+        ))}
+      </Card>
+    </View>
+  ) : null
   const part = (label: string, entry: BriefPart) =>
     entry.count > 0 ? (
       <View>
@@ -222,6 +289,7 @@ function MorningBriefCard({
           </Pressable>
         ) : null}
       </View>
+      {alerts}
       {part(say('Waiting on you'), brief.waiting)}
       {part(say('Finished since the last brief'), brief.finished)}
       {part(say('Running now'), brief.running)}

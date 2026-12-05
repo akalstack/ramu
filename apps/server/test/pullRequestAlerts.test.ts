@@ -66,5 +66,7 @@ it('learns what is already so on the first look, then tells each new event once 
   // A new push that fails again is a new event; the old commit's alert no longer stands.
   alerts.observe('repo', list(pr(1, { checks: 'failure', headCommit: 'c2' })))
   expect(notified.at(-1)).toBe(`check:${pr(1).url}:c2`)
+  // Its repository is where Fix it starts a thread.
+  expect(raised.at(-1)).toMatchObject({ kind: 'check', repoId: 'repo' })
   expect(cleared).toEqual(expect.arrayContaining([`check:${pr(1).url}:c1`, `review:${pr(2).url}:c1`]))
 })

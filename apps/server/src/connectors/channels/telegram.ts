@@ -178,11 +178,12 @@ export class TelegramTransport implements ChannelTransport {
     return { kind: 'message', message: incoming }
   }
 
-  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<void> {
+  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
     const parts = messageParts(text)
+    let sent: string | undefined
     for (const [index, part] of parts.entries()) {
       const last = index === parts.length - 1
-      await this.call('sendMessage', {
+      const message = await this.call<{ message_id?: number } | undefined>('sendMessage', {
         chat_id: conversationId,
         text: part,
         link_preview_options: { is_disabled: true },
@@ -199,7 +200,18 @@ export class TelegramTransport implements ChannelTransport {
             }
           : {}),
       })
+      if (message?.message_id !== undefined) sent = String(message.message_id)
     }
+    return sent
+  }
+
+  async edit(conversationId: string, messageId: string, text: string): Promise<void> {
+    await this.call('editMessageText', {
+      chat_id: conversationId,
+      message_id: Number(messageId),
+      text: messageParts(text)[0] ?? text,
+      link_preview_options: { is_disabled: true },
+    })
   }
 
   async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {

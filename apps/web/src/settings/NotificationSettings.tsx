@@ -1,12 +1,22 @@
+import { useContext } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { briefTimes } from '@ramu/shared/morningBrief'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
-import { NOTICE_KINDS, type NoticeKind, type NotificationPreferences } from '@ramu/shared/chat/noticeRouting'
+import {
+  NOTICE_KINDS,
+  REACH_ME_ON,
+  type NoticeKind,
+  type NotificationPreferences,
+  type ReachMeOn,
+} from '@ramu/shared/chat/noticeRouting'
+import type { ChannelKind } from '@ramu/shared/types'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
 import type { DraftProps } from './ToggleRow'
+import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 
 const KIND_LABELS: Record<NoticeKind, string> = {
   input: 'Approvals and questions',
@@ -16,14 +26,36 @@ const KIND_LABELS: Record<NoticeKind, string> = {
   incident: 'Live app down',
   check: 'Failing checks on your pull requests',
   review: 'Reviews waiting on you',
+  usage: 'Plans near their limit',
   artifacts: 'Artifact notifications',
 }
 
-/** The times offered for the morning brief; one set elsewhere (by an agent or in settings.json) is offered too. */
+const APP_NAMES: Record<ChannelKind, string> = {
+  telegram: 'Telegram',
+  discord: 'Discord',
+  slack: 'Slack',
+  whatsapp: 'WhatsApp',
+}
 
 /** Settings → You → Notifications: the brief, where notices reach the person when away, and when they stay quiet. */
 export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const notifications = draft.notifications
+  const invoke = useSettingsInvoke()
+  const hostKey = useContext(SettingsScopeContext)?.primaryId ?? ''
+  // The same read as Connectors → Channels: a channel whose owner linked their account can carry notices.
+  const channels = useQuery({ queryKey: ['channels', hostKey], queryFn: () => invoke('channels.list') })
+  const owned = (channels.data?.channels ?? []).filter((channel) => channel.owner)
+  const reachOptions = [
+    { value: 'phone', label: t('Phone') },
+    ...owned.map((channel) => ({
+      value: `channel:${channel.id}`,
+      label: t('{0} direct messages ({1})', { 0: APP_NAMES[channel.kind], 1: channel.account }),
+    })),
+  ]
+  // A channel unlinked since it was chosen: notices go to the phone, and the setting says so.
+  const reachMeOn = reachOptions.some((option) => option.value === notifications.reachMeOn)
+    ? notifications.reachMeOn
+    : 'phone'
   const set = (next: Partial<NotificationPreferences>) =>
     onChange({ ...draft, notifications: { ...notifications, ...next } })
   const setQuiet = (next: Partial<NotificationPreferences['quietHours']>) =>
@@ -49,14 +81,16 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
       <SettingsRow setting="notifications.reachMeOn">
         <SettingsLabel
           title={t('Reach me on')}
-          help={t('Where a notice goes when you are not using Ramu on the desktop or phone.')}
+          help={t(
+            'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',
+          )}
         />
         <Dropdown
           label={t('Reach me on')}
-          value={notifications.reachMeOn}
-          options={[{ value: 'phone', label: t('Phone') }]}
+          value={reachMeOn}
+          options={reachOptions}
           disabled={busy}
-          onChange={() => set({ reachMeOn: 'phone' })}
+          onChange={(value) => REACH_ME_ON.test(value) && set({ reachMeOn: value as ReachMeOn })}
         />
       </SettingsRow>
       <SettingsRow setting="notifications.quietHours.enabled">
@@ -101,7 +135,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
         <SettingsLabel
           title={t('Second try for approvals and questions')}
           help={t(
-            'An approval or question unanswered for an hour is sent once more to your phone, then waits in Needs you.',
+            'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
           )}
         />
         <Switch

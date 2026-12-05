@@ -22,8 +22,13 @@ class FakeTransport implements ChannelTransport {
   listen(_on: (event: IncomingEvent) => void, signal: AbortSignal) {
     return new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
   }
+  edits: { conversationId: string; messageId: string; text: string }[] = []
   async send(conversationId: string, text: string, options?: OutgoingOptions) {
     this.sent.push({ conversationId, text, ...(options ? { options } : {}) })
+    return String(this.sent.length)
+  }
+  async edit(conversationId: string, messageId: string, text: string) {
+    this.edits.push({ conversationId, messageId, text })
   }
   async mark(_conversationId: string, messageId: string, mark: ChannelMark | null) {
     this.marks.push({ messageId, mark })
@@ -56,6 +61,19 @@ class FakeHost implements ChannelHost {
   }
   resolved(id: string) {
     this.resolvedIds.push(id)
+  }
+  titles: Record<string, string> = {}
+  fixable = new Set<string>()
+  fixed: string[] = []
+  threadTitle(taskId: string) {
+    return this.titles[taskId] ?? null
+  }
+  canFix(id: string) {
+    return this.fixable.has(id)
+  }
+  async fix(id: string) {
+    this.fixed.push(id)
+    this.fixable.delete(id)
   }
 }
 
@@ -386,5 +404,82 @@ describe('channels without a bot token', () => {
     await expect(service.add('slack', 'xoxb-123-abc')).rejects.toThrow(/starts with xapp-/)
     const slack = await service.add('slack', 'xoxb-123-abc', 'xapp-1-abc')
     expect(slack.kind).toBe('slack')
+  })
+})
+
+describe('notices in the owner’s direct messages', () => {
+  it('sends a finished thread with its title, and edits the message once it was dealt with anywhere', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    host.titles.t1 = 'Delivery ETA'
+    await service.notify(channel.id, [{ kind: 'done', key: 'agent:s1', taskId: 't1', body: 'Agent work finished.' }])
+    expect(transport.sent.at(-1)).toEqual({
+      conversationId: '500',
+      text: 'Delivery ETA\nAgent work finished.',
+      options: {},
+    })
+    await service.handled((key) => key === 'agent:other')
+    expect(transport.edits).toEqual([])
+    // Deleting the thread counts too: what matches is the key or the thread.
+    await service.handled((_key, taskId) => taskId === 't1')
+    expect(transport.edits).toEqual([
+      { conversationId: '500', messageId: '2', text: 'Delivery ETA\nAgent work finished.\n\n✓ Dealt with' },
+    ])
+    await service.handled(() => true)
+    expect(transport.edits).toHaveLength(1)
+  })
+
+  it('merges notices that arrive together into one line', async () => {
+    const { service, transport, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await service.notify(channel.id, [
+      { kind: 'done', key: 'agent:a', body: 'Agent work finished.' },
+      { kind: 'done', key: 'agent:b', body: 'Agent work finished.' },
+      { kind: 'input', key: 'agent:c', body: 'An agent needs your input.' },
+    ])
+    expect(transport.sent.at(-1)!.text).toBe('1 thread needs you, 2 threads finished')
+  })
+
+  it('offers Fix it on a failing check and starts the fix when the owner taps it, once', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    host.fixable.add('check:pr:abc')
+    await service.notify(channel.id, [
+      { kind: 'check', key: 'check:pr:abc', title: '#7 Delivery ETA', body: 'Checks failed on your pull request.' },
+    ])
+    const [choice] = transport.sent.at(-1)!.options!.choices!
+    expect(choice!.label).toBe('Fix it')
+    // Short enough for Telegram's 64-byte button data, whatever the notice's id.
+    expect(choice!.data.length).toBeLessThanOrEqual(64)
+    const tap = (senderId: string) =>
+      service.receive(channel.id, {
+        kind: 'choice',
+        choice: { conversationId: '500', sender: { id: senderId, name: 'x' }, data: choice!.data },
+      })
+    await tap('777')
+    expect(host.fixed).toEqual([])
+    await tap('500')
+    expect(host.fixed).toEqual(['check:pr:abc'])
+    await tap('500')
+    expect(host.fixed).toEqual(['check:pr:abc'])
+    expect(transport.sent.at(-1)!.text).toBe('That was already dealt with.')
+  })
+
+  it('names the conversation a request came from while its answer is pending', async () => {
+    const { service, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'run the tests' }) }, NOW)
+    expect(service.originOf('chat-session')).toEqual({ channel: channel.id, conversation: '500' })
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'All green.' }
+    await service.tick(NOW)
+    expect(service.originOf('chat-session')).toBeUndefined()
+  })
+
+  it('refuses a notice while no owner is linked, so it goes to the phone instead', async () => {
+    const { service, channel } = await setup()
+    expect(service.owned()).toEqual([])
+    await expect(
+      service.notify(channel.id, [{ kind: 'done', key: 'agent:a', body: 'Agent work finished.' }]),
+    ).rejects.toThrow()
   })
 })

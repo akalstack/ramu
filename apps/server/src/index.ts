@@ -14,8 +14,10 @@ import {
   githubReadToken,
   listOpened,
   productionAddress,
+  pullRequestFeedback,
   pullRequestStatus,
   publishRepository,
+  serviceOf,
   updateRepoHook,
   viewerLogin,
 } from './workspace/forge'
@@ -121,10 +123,14 @@ import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileS
 import { homedir, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
+import { NoticeClaims } from './background/noticeClaims'
+import { NoticeFixes } from './background/noticeFixes'
+import { PlanLimitNotices } from './background/planLimits'
+import { providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -648,11 +654,26 @@ const noticeRouter = new NoticeRouter({
     ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).notifications,
   }),
   push: (notices) => mobilePush.push(notices),
+  // Channels and linked hosts are set up further down; nothing is routed before start-up ends.
+  // A push keeps its text generic for the push service; the person's own channel also names what it is about.
+  toChannel: async (channelId, routed) =>
+    channels.notify(
+      channelId,
+      routed.map((notice) => ({
+        ...notice,
+        title: notice.title ?? notices.list().find((entry) => entry.id === notice.key)?.title,
+      })),
+    ),
+  channel: () => channels.owned()[0]?.id ?? null,
+  claim: async (id) => noticeClaims.claim(id),
   remembered: () => workspace.getAppState<string[]>('notice-events', []),
   remember: (ids) => workspace.setAppState('notice-events', ids),
 })
 mobilePush.route = (notice) => noticeRouter.notify(notice)
-mobilePush.dealtWith = (matches) => noticeRouter.settle(matches)
+mobilePush.dealtWith = (matches) => {
+  noticeRouter.settle(matches)
+  void channels.handled(matches).catch(console.error)
+}
 // Video goes to the host itself, or to a paired owner device holding Computer use, as every other computer call does.
 const computerVideo = new RtcViewers(new VideoFeed(), async (threadId, deviceId) => {
   // The very screen the video started on, never the thread's other one.
@@ -1176,6 +1197,15 @@ const livePullRequests: LivePullRequests = new LivePullRequests({
   statusChanged: () => send('forge:changed', { cwd: '' }),
 })
 const projectWake = new ProjectWake(db, workspace, agents)
+/**
+ * A thread the host starts in Ramu's name runs on the project's latest thread's model, with no more than Auto access:
+ * nobody asked for it in words, and what it may do that matters (a rollback, a push) still asks the person.
+ */
+const ramuThreadSettings = (projectId: string): AgentSettings => {
+  const latest = projectWake.latestThread(projectId)
+  const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
+  return { ...settings, access: settings.access === 'full' ? 'auto' : settings.access }
+}
 const uptime = new UptimeWatches(
   {
     getState: (key, fallback) => workspace.getAppState(key, fallback),
@@ -1183,15 +1213,11 @@ const uptime = new UptimeWatches(
     projectIds: () => workspace.listProjects().map((project) => project.id),
     healthPath: (projectId) => workspace.projectConfiguration(projectId).config.stack?.healthPath ?? null,
     async startIncident({ projectId, title, brief, subject, requestId }) {
-      // The project's latest thread's model, with no more than Auto access: nobody asked for this thread, and its
-      // one consequential action, a rollback, asks the person whatever the access.
-      const latest = projectWake.latestThread(projectId)
-      const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
       const chat = await ramuChat.ensure()
       return threads.startForRamu(
         { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
         { projectId, title, prompt: brief, subject, requestId },
-        { ...settings, access: settings.access === 'full' ? 'auto' : settings.access },
+        ramuThreadSettings(projectId),
       )
     },
     incidentOpened(incident) {
@@ -1245,6 +1271,21 @@ const pullRequestAlerts = new PullRequestAlerts({
   clear: (id) => notices.dismiss(id),
 })
 pullRequestIndex.onList = (repoId, list) => pullRequestAlerts.observe(repoId, list)
+// A plan near its limit, from the Usage readings the host already keeps: a notice with where threads go next.
+const planLimits = new PlanLimitNotices({
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+  raise: (notice) => notices.raise(notice),
+  notify: (alert) => void mobilePush.deliverAlert(alert).catch(() => {}),
+  clear: (id) => notices.dismiss(id),
+  fallback: (provider) => {
+    const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
+    const step = (preferences.fallback?.order ?? [{ provider: 'claude-code' }, { provider: 'codex' }]).find(
+      (entry) => entry.provider !== provider && providerEnabled(preferences.providerBinaries, entry.provider),
+    )
+    return step ? providerName(step.provider) : null
+  },
+})
 // New issue and pull request routines read GitHub through the same accounts as everything else; the pull request
 // list already knows who the person is there, so asking GitHub again is only for repositories it has not read.
 const forgeTriggers = new ForgeTriggers(routines, {
@@ -1943,16 +1984,17 @@ const ramuChat = new RamuChat(workspace, agents)
 // routines' is, so a channel's limit reads like a routine's.
 const channelLanguage = () =>
   workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'
+const channelBridge = new ChatBridge(
+  db,
+  workspace,
+  agents,
+  ramuChat,
+  async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
+  notices,
+  (sessions, since) => routines.meter.usd(sessions, since),
+)
 const channels = new ChannelService(
-  new ChatBridge(
-    db,
-    workspace,
-    agents,
-    ramuChat,
-    async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
-    notices,
-    (sessions, since) => routines.meter.usd(sessions, since),
-  ),
+  channelBridge,
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
   (kind, secret, channel) => {
@@ -1965,6 +2007,85 @@ const channels = new ChannelService(
   },
   () => send('channels:changed', null),
   channelLanguage,
+)
+// Fix it on a failing check or a live app that is down: the thread already on it, or a new one in Ramu's name.
+const noticeFixes = new NoticeFixes({
+  notices: () => notices.list(),
+  dismiss: (id) => notices.dismiss(id),
+  fixIncident: async (projectId) => {
+    await uptime.fix(projectId)
+  },
+  threadOn: (url, repoId) => {
+    for (const taskId of pullRequestIndex.threadsFor(url).reverse())
+      try {
+        if (workspace.getTask(taskId).status === 'archived') continue
+        const session = agents.list(taskId).findLast((entry) => !entry.parentId)
+        if (session) return { taskId, sessionId: session.id, cwd: workspace.getBinding(taskId, repoId).cwd }
+      } catch {
+        // A thread deleted meanwhile, or one without this repository.
+      }
+    return null
+  },
+  pullRequest: async (repoId, url) => {
+    const repo = workspace.getRepository(repoId)
+    const list = await pullRequestIndex.list(repo.root, repoId, { includeClosed: false, force: false })
+    const pr = list.pullRequests.find((entry) => entry.url === url)
+    if (!pr) return null
+    const service = await serviceOf(repo.root)
+    const fetchRef =
+      service === 'github'
+        ? `refs/pull/${pr.number}/head`
+        : service === 'gitlab'
+          ? `refs/merge-requests/${pr.number}/head`
+          : null
+    return {
+      projectId: repo.projectId,
+      root: repo.root,
+      number: pr.number,
+      title: pr.title,
+      checkout: !pr.fork
+        ? { repoId, branch: pr.headBranch }
+        : fetchRef
+          ? { repoId, branch: `pr/${pr.number}`, fetchRef }
+          : null,
+    }
+  },
+  checksFeedback: (cwd, url) => pullRequestFeedback(cwd, 'checks', url),
+  ask: (sessionId, brief, url) =>
+    agents.submit(sessionId, brief, 'queue', [], undefined, false, ramuMessage('Failing checks on {0}', { '0': url })),
+  start: async ({ projectId, repoId, url, number, title, brief, requestId, checkout }) => {
+    const chat = await ramuChat.ensure()
+    const started = await threads.startForRamu(
+      { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
+      {
+        projectId,
+        title,
+        prompt: brief,
+        subject: `checks:${url}`,
+        requestId: createHash('sha256').update(requestId).digest('hex').slice(0, 32),
+        branch: checkout,
+      },
+      ramuThreadSettings(projectId),
+    )
+    // The thread follows its pull request like one a person opened on it, so new failures reach it too.
+    pullRequestIndex.link(started.taskId, repoId, { url, number, title })
+    await pullRequestWatches
+      .watch(workspace.getBinding(started.taskId, repoId).cwd, repoId, url, started.sessionId)
+      .catch((error: unknown) => console.error('Could not start pull request watch:', error))
+    return { taskId: started.taskId }
+  },
+})
+channelBridge.fixes = noticeFixes
+// Work asked in a channel conversation gets its answer there, which is its notice.
+mobilePush.originOf = (sessionId) => channels.originOf(sessionId)
+// Every linked host that sees the same event agrees which of them tells the person.
+const noticeClaims = new NoticeClaims(
+  {
+    getState: (key, fallback) => workspace.getAppState(key, fallback),
+    setState: (key, value) => workspace.setAppState(key, value),
+  },
+  agentHosts,
+  hostId,
 )
 threads.gitEmail = (place) =>
   place.projectId !== undefined
@@ -2106,7 +2227,10 @@ const dispatcher = createDispatcher(
     rules,
     ruleFiles,
     notices,
-    notifyBrief: (id, title, body) => void mobilePush.deliverReminder({ id, title, body }).catch(() => {}),
+    noticeFixes,
+    // Each host's brief is its own event, so linked hosts' briefs on the same day are not taken for one.
+    notifyBrief: (id, title, body) =>
+      void mobilePush.deliverReminder({ id: `${id}:${hostId}`, title, body }).catch(() => {}),
     threads,
     ramuChat,
     channels,
@@ -2422,6 +2546,10 @@ async function performInvoke(
     else if (method === 'hostRoutines.reachable')
       value = await routineFailover.reachable(z.string().min(1).max(100).parse(args?.[0]))
     else throw new Error(`Unknown method ${method}`)
+  } else if (method === 'hostNotices.claim') {
+    // A linked host saw an event worth a notice; it tells the person only if no host here saw it first.
+    if (!remote || device?.kind !== 'host') throw new InvokeRefused('Only a paired host can make this call.')
+    value = noticeClaims.receive(args?.[0])
   } else if (method.startsWith('hostThreads.')) {
     // A paired host's calls reach the thread service directly, with that host's own identity and limits; they never
     // run with this host's local authority.
@@ -3481,6 +3609,11 @@ const tick = setInterval(() => {
   void pullRequestIndex.tick().catch(console.error)
   void threads.tick().catch(console.error)
   void channels.tick().catch(console.error)
+  try {
+    planLimits.observe(agents.usage?.all?.() ?? [])
+  } catch (error) {
+    console.error('Plan limit notices:', error)
+  }
   void memory.tick().catch(console.error)
   void learning.tick().catch(console.error)
 }, 5000)

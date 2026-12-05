@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import type { MorningBrief } from '@ramu/shared/morningBrief'
+import { briefLine, type MorningBrief } from '@ramu/shared/morningBrief'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { MorningBriefs, type MorningBriefHost } from '../src/background/morningBrief'
 
 const at = (day: number, hours: number, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime()
@@ -23,6 +24,7 @@ function fakeHost(time = '08:00') {
   const sent: { brief: MorningBrief; previousDay: string | null }[] = []
   const dismissed: string[] = []
   const settings = { time }
+  const notices: NeedsYouNotice[] = []
   const host: MorningBriefHost = {
     time: () => settings.time,
     threads: async () => [task('fixed'), task('asks', { executionState: 'needs-input' })],
@@ -30,12 +32,13 @@ function fakeHost(time = '08:00') {
     results: () => new Map([['fixed', at(4, 23)]]),
     routines: () => [],
     cleanup: () => ({ archived: 3, deleted: 1, worktrees: 1, bytes: 10, undoable: 3, lowDisk: false }),
+    notices: () => notices,
     getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
     setState: (key, value) => void state.set(key, structuredClone(value)),
     deliver: (brief, previousDay) => void sent.push({ brief, previousDay }),
     dismiss: (day) => void dismissed.push(day),
   }
-  return { host, sent, dismissed, settings }
+  return { host, sent, dismissed, settings, notices }
 }
 
 it('goes out once at its time each day, as a notice, and shows as today’s card until put away', async () => {
@@ -82,4 +85,30 @@ it('sends nothing and shows no card while the brief is off', async () => {
   await briefs.tick(at(5, 12))
   expect(fake.sent).toEqual([])
   expect(await briefs.today(at(5, 12))).toBeNull()
+})
+
+it('lists a check that went red overnight with Fix it, from the host’s own notices', async () => {
+  const fake = fakeHost()
+  fake.notices.push(
+    {
+      id: 'check:https://github.com/o/api/pull/7:abc',
+      taskId: '',
+      sessionId: '',
+      kind: 'check',
+      title: '#7 Delivery ETA',
+      body: 'Checks failed',
+      at: at(5, 2, 10),
+      url: 'https://github.com/o/api/pull/7',
+      repoId: 'repo-api',
+    },
+    { id: 'agent:s1', taskId: 'asks', sessionId: 's1', kind: 'input', title: 'asks', body: 'Needs your input', at: 1 },
+  )
+  const briefs = new MorningBriefs(fake.host)
+  await briefs.tick(at(5, 8))
+  const brief = fake.sent[0]!.brief
+  // Thread notices are already in the brief's own parts; only what the host saw for itself is an alert.
+  expect(brief.alerts).toEqual([
+    expect.objectContaining({ kind: 'check', title: '#7 Delivery ETA', action: 'fix', at: at(5, 2, 10) }),
+  ])
+  expect(briefLine(brief)).toMatch(/^1 to fix · /)
 })

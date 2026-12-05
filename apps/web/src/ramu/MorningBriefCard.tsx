@@ -1,8 +1,14 @@
 import { useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import { briefEmpty, type BriefItem, type BriefPart, type MorningBrief } from '@ramu/shared/morningBrief'
+import {
+  briefEmpty,
+  type BriefAlert,
+  type BriefItem,
+  type BriefPart,
+  type MorningBrief,
+} from '@ramu/shared/morningBrief'
 import { Button } from '@/components/desktop-button'
-import { CalendarClock, Sunrise, Undo2, X } from '@/icons'
+import { CalendarClock, CircleAlert, Sunrise, Undo2, X } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -16,6 +22,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { NeedsYouList, NeedsYouMark, NeedsYouRow } from '../needs-you/NeedsYouParts'
 import { briefItemDetail, cleanupLine } from './briefText'
+import { showPullRequest } from '../git/PullRequestsPage'
 
 /** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
 const BRIEF_REFRESH_MS = 60_000
@@ -64,6 +71,36 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
       .finally(() => setBusy(false))
   }
   const open = (item: BriefItem) => select(host, { kind: 'task', taskId: item.taskId })
+  // What the host saw for itself, each with the one step that deals with it.
+  const alertTitle = (alert: BriefAlert) =>
+    alert.kind === 'check'
+      ? t('Checks failed: {0}', { 0: alert.title })
+      : alert.kind === 'review'
+        ? t('Review requested: {0}', { 0: alert.title })
+        : alert.title
+  const openAlert = (alert: BriefAlert) => {
+    if (alert.kind === 'usage') window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } }))
+    else if (alert.url && host === activeHost) showPullRequest(ws, alert.url, false)
+    else if (alert.taskId) select(host, { kind: 'task', taskId: alert.taskId })
+    else select(host, { kind: 'host' })
+  }
+  const fix = (alert: BriefAlert) =>
+    act(async () => {
+      const { taskId } = await invokeOn(host, 'notices.fix', alert.id)
+      if (taskId) select(host, { kind: 'task', taskId })
+    })
+  const alertAction = (alert: BriefAlert) =>
+    alert.action === 'fix' ? (
+      !viewOnly && (
+        <Button size="xs" disabled={busy} onClick={() => fix(alert)}>
+          {t('Fix it')}
+        </Button>
+      )
+    ) : (
+      <Button variant="ghost" size="xs" onClick={() => openAlert(alert)}>
+        {alert.action === 'usage' ? t('Open Usage') : alert.action === 'review' ? t('Review') : t('Open')}
+      </Button>
+    )
   const part = (label: string, entry: BriefPart) =>
     entry.count > 0 && (
       <div className="flex flex-col gap-1.5">
@@ -120,6 +157,30 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
           </Button>
         )}
       </header>
+      {brief.alerts.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <h3 className="m-0 text-caption font-medium text-muted-foreground">
+            {t('Needs a fix')} · {brief.alerts.length}
+          </h3>
+          <NeedsYouList>
+            {brief.alerts.map((alert) => (
+              <NeedsYouRow
+                key={alert.id}
+                mark={
+                  <NeedsYouMark tone={alert.kind === 'review' ? undefined : 'bad'}>
+                    <CircleAlert />
+                  </NeedsYouMark>
+                }
+                title={alertTitle(alert)}
+                meta={alert.kind === 'check' || alert.kind === 'review' ? undefined : alert.body}
+                at={alert.at}
+                onOpen={() => openAlert(alert)}
+                actions={alertAction(alert)}
+              />
+            ))}
+          </NeedsYouList>
+        </div>
+      )}
       {part(t('Waiting on you'), brief.waiting)}
       {part(t('Finished since the last brief'), brief.finished)}
       {part(t('Running now'), brief.running)}

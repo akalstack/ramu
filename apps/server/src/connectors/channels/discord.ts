@@ -232,11 +232,12 @@ export class DiscordTransport implements ChannelTransport {
     return name
   }
 
-  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<void> {
+  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
     const parts = messageParts(text, MESSAGE_LIMIT)
+    let sent: string | undefined
     for (const [index, part] of parts.entries()) {
       const last = index === parts.length - 1
-      await this.call('POST', `/channels/${conversationId}/messages`, {
+      const message = await this.call<{ id?: string } | undefined>('POST', `/channels/${conversationId}/messages`, {
         content: part,
         allowed_mentions: { parse: [] },
         ...(index === 0 && options.replyTo
@@ -258,7 +259,16 @@ export class DiscordTransport implements ChannelTransport {
             }
           : {}),
       })
+      if (message?.id) sent = message.id
     }
+    return sent
+  }
+
+  async edit(conversationId: string, messageId: string, text: string): Promise<void> {
+    await this.call('PATCH', `/channels/${conversationId}/messages/${messageId}`, {
+      content: messageParts(text, MESSAGE_LIMIT)[0] ?? text,
+      allowed_mentions: { parse: [] },
+    })
   }
 
   async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {

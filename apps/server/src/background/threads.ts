@@ -270,8 +270,9 @@ interface Planned extends ThreadRequest {
   attachments?: string[]
   /** A read-only thread works in the starting thread's checkout, so it reuses that checkout's workspace. */
   workspaceId?: string | null
-  /** Open this existing local branch in the new worktree instead of a new one. */
-  openBranch?: { repoId: string; branch: string }
+  /** Open this existing branch in the new worktree instead of a new one, fetching `fetchRef` first when given (a pull
+   * request's head). */
+  openBranch?: { repoId: string; branch: string; fetchRef?: string }
   /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
   unpackCheckpoint?: boolean
 }
@@ -1101,7 +1102,15 @@ export class ThreadService {
    */
   async startForRamu(
     chat: { taskId: string; sessionId: string | null },
-    request: { projectId: string; title: string; prompt: string; subject: string; requestId: string },
+    request: {
+      projectId: string
+      title: string
+      prompt: string
+      subject: string
+      requestId: string
+      /** Work on this existing branch in a new worktree, such as the head of a pull request whose checks failed. */
+      branch?: { repoId: string; branch: string; fetchRef?: string }
+    },
     settings: AgentSettings,
   ): Promise<{ taskId: string; sessionId: string; continued: boolean }> {
     const linked = this.db
@@ -1128,12 +1137,23 @@ export class ThreadService {
       }
     }
     const planned = await this.plan(
-      [{ prompt: request.prompt, title: request.title, project: request.projectId, checkout: 'current' }],
+      [
+        {
+          prompt: request.prompt,
+          title: request.title,
+          project: request.projectId,
+          checkout: request.branch ? 'worktree' : 'current',
+        },
+      ],
       null,
       settings,
     )
     const [started] = await this.start(
-      planned.map((entry) => ({ ...entry, subject: request.subject })),
+      planned.map((entry) => ({
+        ...entry,
+        subject: request.subject,
+        ...(request.branch ? { openBranch: request.branch } : {}),
+      })),
       { source: { taskId: chat.taskId, sessionId: null }, settings, depth: 0, groupId: request.requestId },
     )
     const session = started && !started.error ? this.latestSession(started.taskId) : undefined

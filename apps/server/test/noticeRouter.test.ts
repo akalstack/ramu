@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   MERGE_MS,
@@ -6,6 +6,7 @@ import {
   type NotificationPreferences,
 } from '@ramu/shared/chat/noticeRouting'
 import { NoticeRouter, type RoutedNotice } from '../src/background/noticeRouter'
+import { NoticeClaims } from '../src/background/noticeClaims'
 
 let preferences: NotificationPreferences
 let pushes: string[][]
@@ -123,4 +124,139 @@ it('waits for quiet hours to end before a second try', () => {
   expect(pushes).toEqual([])
   vi.advanceTimersByTime(60 * 60_000)
   expect(pushes).toEqual([['a']])
+})
+
+describe('Reach me on a linked channel', () => {
+  let channelSends: { channel: string; ids: string[] }[]
+  let channelFails: boolean
+  const channelRouter = (linked: string | null = 'tg') =>
+    new NoticeRouter({
+      preferences: () => preferences,
+      push: async (notices) => {
+        pushes.push(notices.map((notice) => notice.id))
+      },
+      toChannel: async (channel, notices) => {
+        if (channelFails) throw new Error('Not connected')
+        channelSends.push({ channel, ids: notices.map((notice) => notice.id) })
+      },
+      channel: () => linked,
+      remembered: () => remembered,
+      remember: (ids) => {
+        remembered = ids
+      },
+    })
+  beforeEach(() => {
+    channelSends = []
+    channelFails = false
+  })
+
+  it('sends a finished thread to the channel and not as a push', async () => {
+    preferences.reachMeOn = 'channel:tg'
+    channelRouter().notify(notice('a'))
+    await vi.runOnlyPendingTimersAsync()
+    expect(channelSends).toEqual([{ channel: 'tg', ids: ['a'] }])
+    expect(pushes).toEqual([])
+  })
+
+  it('sends nothing when the request came from a channel conversation, whose answer is the notice', async () => {
+    preferences.reachMeOn = 'channel:tg'
+    channelRouter().notify(notice('a', { origin: { channel: 'tg', conversation: '500' } }))
+    await vi.runOnlyPendingTimersAsync()
+    expect(channelSends).toEqual([])
+    expect(pushes).toEqual([])
+  })
+
+  it('falls back to the phone when the channel cannot take it', async () => {
+    preferences.reachMeOn = 'channel:tg'
+    channelFails = true
+    channelRouter().notify(notice('a'))
+    await vi.runOnlyPendingTimersAsync()
+    expect(pushes).toEqual([['a']])
+  })
+
+  it('gives an unanswered blocker its second try in the other place', async () => {
+    const routes = channelRouter()
+    routes.notify(notice('pushed', { kind: 'input', blocker: true }))
+    expect(pushes).toEqual([['pushed']])
+    await vi.advanceTimersByTimeAsync(SECOND_TRY_MS)
+    expect(channelSends).toEqual([{ channel: 'tg', ids: ['pushed'] }])
+    preferences.reachMeOn = 'channel:tg'
+    routes.notify(notice('sent', { kind: 'input', blocker: true }))
+    await vi.advanceTimersByTimeAsync(MERGE_MS)
+    expect(channelSends.at(-1)).toEqual({ channel: 'tg', ids: ['sent'] })
+    await vi.advanceTimersByTimeAsync(SECOND_TRY_MS)
+    expect(pushes.at(-1)).toEqual(['sent'])
+  })
+})
+
+describe('one notice across linked hosts', () => {
+  interface Linked {
+    claims: NoticeClaims
+    routes: NoticeRouter
+    sent: string[][]
+  }
+  /** Two hosts linked to each other, each with its own claims, router and phone pushes. */
+  function linkedHosts(): [Linked, Linked] {
+    const hosts: Linked[] = []
+    for (const hostId of ['host-a', 'host-b']) {
+      const state = new Map<string, unknown>()
+      const sent: string[][] = []
+      const claims: NoticeClaims = new NoticeClaims(
+        {
+          getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
+          setState: (key, value) => void state.set(key, value),
+        },
+        {
+          list: () => [{ id: 'other' }],
+          // The answer arrives over the network, after whatever this host does next.
+          invoke: async (_id: string, _method: string, args: unknown[]): Promise<unknown> => {
+            await Promise.resolve()
+            return hosts.find((entry) => entry.claims !== claims)!.claims.receive(args[0])
+          },
+        },
+        hostId,
+      )
+      const routes = new NoticeRouter({
+        preferences: () => preferences,
+        push: async (notices) => void sent.push(notices.map((entry) => entry.id)),
+        claim: (id) => claims.claim(id),
+        remembered: () => [],
+        remember: () => {},
+      })
+      hosts.push({ claims, routes, sent })
+    }
+    return [hosts[0]!, hosts[1]!]
+  }
+
+  it('notifies once when two hosts see the same event, from the host that saw it first', async () => {
+    const [a, b] = linkedHosts()
+    const failing = notice('check:https://github.com/o/r/pull/7:abc', { kind: 'check' })
+    await b.routes.notify(failing)
+    vi.advanceTimersByTime(1000)
+    await a.routes.notify(failing)
+    expect(b.sent).toEqual([[failing.id]])
+    expect(a.sent).toEqual([])
+  })
+
+  it('agrees on one host when both see the event at the same moment', async () => {
+    const [a, b] = linkedHosts()
+    const failing = notice('check:https://github.com/o/r/pull/8:def', { kind: 'check' })
+    await Promise.all([b.routes.notify(failing), a.routes.notify(failing)])
+    // The smaller host id wins a tie on every host.
+    expect(a.sent).toEqual([[failing.id]])
+    expect(b.sent).toEqual([])
+  })
+
+  it('still notifies when the linked host cannot be reached', async () => {
+    const state = new Map<string, unknown>()
+    const claims = new NoticeClaims(
+      {
+        getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
+        setState: (key, value) => void state.set(key, value),
+      },
+      { list: () => [{ id: 'away' }], invoke: () => Promise.reject(new Error('offline')) },
+      'host-a',
+    )
+    expect(await claims.claim('check:x')).toBe(true)
+  })
 })

@@ -999,6 +999,11 @@ export interface RamuMethods extends ArtifactMethods {
   'notices.list'(): import('./chat/notices').NeedsYouNotice[]
   'notices.dismiss'(id: string): void
   'notices.clear'(): void
+  /**
+   * **Fix it** on a notice: a failing check on the person's pull request goes to the thread already on it, or starts one
+   * on its branch; a live app that is down asks its incident thread. Returns the thread doing it.
+   */
+  'notices.fix'(id: string): { taskId: string | null }
   'notifications.register'(token: string, computerId: string, categories?: string[]): void
   'notifications.unregister'(): void
   /**

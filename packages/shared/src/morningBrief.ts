@@ -1,6 +1,7 @@
 import type { Routine, Task } from './types'
 import { buildNeedsYou, needsYouBlocker, type NeedsYouBlockerKind, type NeedsYouChat } from './needsYou'
 import type { CleanupWeek } from './threadCleanup'
+import { noticeAction, type NeedsYouNotice, type NoticeAction } from './chat/notices'
 
 // The morning brief: at the time the person chose, the host gathers what finished, what waits on them, what runs and
 // today's routines from its own state. Every fact comes from the host, never from a model.
@@ -49,6 +50,25 @@ export interface BriefItem {
   blocker?: NeedsYouBlockerKind
 }
 
+/**
+ * Something the host saw for itself that needs the person, such as a failing check on their pull request, with the one
+ * action that deals with it (**Fix it** starts a thread). It is the host's own notice, so acting on it clears that too.
+ */
+export interface BriefAlert {
+  /** The notice's id. */
+  id: string
+  kind: 'check' | 'review' | 'incident' | 'usage'
+  title: string
+  body: string
+  at: number
+  url?: string
+  projectId?: string
+  taskId?: string
+  action: NoticeAction | null
+}
+
+const ALERT_KINDS: ReadonlySet<string> = new Set(['check', 'review', 'incident', 'usage'])
+
 export interface BriefPart {
   items: BriefItem[]
   /** Every thread in this part, shown or not. */
@@ -63,6 +83,8 @@ export interface MorningBrief {
   /** When the brief before it went out; what finished is counted from here. */
   since: number
   finished: BriefPart
+  /** What the host saw that needs the person, newest first, each with its fix. */
+  alerts: BriefAlert[]
   waiting: BriefPart
   running: BriefPart
   /** Routines that run later today, soonest first. */
@@ -119,6 +141,8 @@ export function assembleBrief(input: {
   results: Map<string, number>
   routines: Pick<Routine, 'id' | 'name' | 'state' | 'nextRunAt'>[]
   cleanup: CleanupWeek | null
+  /** The host's notices; those about something that needs the person become the brief's alerts. */
+  notices?: NeedsYouNotice[]
 }): MorningBrief {
   const tasks = input.tasks.filter((task) => task.kind !== 'ramu-chat')
   const byId = new Map(tasks.map((task) => [task.id, task]))
@@ -169,11 +193,27 @@ export function assembleBrief(input: {
     )
     .map((routine) => ({ routineId: routine.id, name: routine.name, at: routine.nextRunAt! }))
     .sort((a, b) => a.at - b.at)
+  const alerts = (input.notices ?? [])
+    .filter((notice) => ALERT_KINDS.has(notice.kind))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, BRIEF_ITEMS)
+    .map((notice): BriefAlert => ({
+      id: notice.id,
+      kind: notice.kind as BriefAlert['kind'],
+      title: notice.title,
+      body: notice.body,
+      at: notice.at,
+      ...(notice.url ? { url: notice.url } : {}),
+      ...(notice.projectId ? { projectId: notice.projectId } : {}),
+      ...(notice.taskId ? { taskId: notice.taskId } : {}),
+      action: noticeAction(notice),
+    }))
   return {
     day: input.day,
     at: input.at,
     since: input.since,
     finished: part(finished),
+    alerts,
     waiting: part(waiting),
     running: part(running),
     routines,
@@ -183,7 +223,9 @@ export function assembleBrief(input: {
 
 /** The brief as one line for its notice, in English like every notice the host writes; the card itself is translated. */
 export function briefLine(brief: MorningBrief): string {
+  const fixes = brief.alerts.filter((alert) => alert.action === 'fix').length
   const parts = [
+    fixes ? `${fixes} to fix` : '',
     brief.finished.count ? `${brief.finished.count} finished` : '',
     brief.waiting.count ? `${brief.waiting.count} ${brief.waiting.count === 1 ? 'waits' : 'wait'} on you` : '',
     brief.running.count ? `${brief.running.count} running` : '',
@@ -196,4 +238,9 @@ export function briefLine(brief: MorningBrief): string {
 
 /** Whether the card has anything to show. */
 export const briefEmpty = (brief: MorningBrief) =>
-  !brief.finished.count && !brief.waiting.count && !brief.running.count && !brief.routines.length && !brief.cleanup
+  !brief.finished.count &&
+  !brief.alerts.length &&
+  !brief.waiting.count &&
+  !brief.running.count &&
+  !brief.routines.length &&
+  !brief.cleanup

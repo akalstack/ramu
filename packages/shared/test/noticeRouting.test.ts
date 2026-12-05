@@ -3,6 +3,8 @@ import {
   mergedNoticeText,
   noticePlace,
   quietUntil,
+  reachChannel,
+  REACH_ME_ON,
   secondTryPlace,
   threadNoticesOn,
   withThreadNotices,
@@ -21,12 +23,26 @@ it('goes to the app in front first, then where the request came from, then Reach
 })
 
 it('tries a blocker again only somewhere the first notice did not go', () => {
-  expect(secondTryPlace({ kind: 'in-app' }, 'phone')).toEqual({ kind: 'reach', on: 'phone' })
-  expect(secondTryPlace({ kind: 'origin', origin: { channel: 'slack', conversation: 'C1' } }, 'phone')).toEqual({
+  expect(secondTryPlace({ kind: 'in-app' }, 'phone', null)).toEqual({ kind: 'reach', on: 'phone' })
+  expect(secondTryPlace({ kind: 'in-app' }, 'channel:c1', 'c1')).toEqual({ kind: 'reach', on: 'channel:c1' })
+  expect(secondTryPlace({ kind: 'origin', origin: { channel: 'c1', conversation: 'C1' } }, 'channel:c1', 'c1')).toEqual(
+    { kind: 'reach', on: 'phone' },
+  )
+  // From a channel to the phone, from the phone to a linked channel, or nowhere when none is linked.
+  expect(secondTryPlace({ kind: 'reach', on: 'channel:c1' }, 'channel:c1', 'c1')).toEqual({
     kind: 'reach',
     on: 'phone',
   })
-  expect(secondTryPlace({ kind: 'reach', on: 'phone' }, 'phone')).toBeNull()
+  expect(secondTryPlace({ kind: 'reach', on: 'phone' }, 'phone', 'c1')).toEqual({ kind: 'reach', on: 'channel:c1' })
+  expect(secondTryPlace({ kind: 'reach', on: 'phone' }, 'phone', null)).toBeNull()
+})
+
+it('reads a channel from Reach me on', () => {
+  expect(reachChannel('phone')).toBeNull()
+  expect(reachChannel('channel:abc-1')).toBe('abc-1')
+  expect(REACH_ME_ON.test('channel:abc-1')).toBe(true)
+  expect(REACH_ME_ON.test('channel:')).toBe(false)
+  expect(REACH_ME_ON.test('email')).toBe(false)
 })
 
 it('holds until quiet hours end, across midnight, and not outside them or while they are off', () => {

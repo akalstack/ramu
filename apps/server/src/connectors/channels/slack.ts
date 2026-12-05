@@ -282,16 +282,17 @@ export class SlackTransport implements ChannelTransport {
     return name
   }
 
-  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<void> {
+  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
     const choices = options.choices ?? []
     const parts = messageParts(text, choices.length ? SECTION_LIMIT : MESSAGE_LIMIT)
     const thread = options.replyTo
       ? (this.threads.get(`${conversationId}:${options.replyTo}`) ??
         (conversationId.startsWith('D') ? null : options.replyTo))
       : null
+    let sent: string | undefined
     for (const [index, part] of parts.entries()) {
       const last = index === parts.length - 1
-      await this.call('chat.postMessage', {
+      const message = await this.call<{ ts?: string }>('chat.postMessage', {
         channel: conversationId,
         text: escape(part),
         unfurl_links: false,
@@ -314,7 +315,17 @@ export class SlackTransport implements ChannelTransport {
             }
           : {}),
       })
+      if (message?.ts) sent = message.ts
     }
+    return sent
+  }
+
+  async edit(conversationId: string, messageId: string, text: string): Promise<void> {
+    await this.call('chat.update', {
+      channel: conversationId,
+      ts: messageId,
+      text: escape(messageParts(text, MESSAGE_LIMIT)[0] ?? text),
+    })
   }
 
   async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {

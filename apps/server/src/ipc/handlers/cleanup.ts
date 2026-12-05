@@ -86,6 +86,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     results: () => workspace.lastResults(),
     routines: () => routines.list(),
     cleanup: () => cleanup.week(),
+    notices: () => notices?.list() ?? [],
     getState: (key, fallback) => workspace.getAppState(key, fallback),
     setState: (key, value) => workspace.setAppState(key, value),
     deliver: (brief, previousDay) => {

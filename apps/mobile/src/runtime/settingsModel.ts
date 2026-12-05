@@ -134,6 +134,7 @@ const NOTICE_KIND_LABELS: Readonly<Record<NoticeKind, string>> = {
   incident: 'Live app down',
   check: 'Failing checks on your pull requests',
   review: 'Reviews waiting on you',
+  usage: 'Plans near their limit',
   artifacts: 'Artifact notifications',
 }
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
@@ -737,7 +738,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'choice',
           path: 'notifications.reachMeOn',
           title: 'Reach me on',
-          help: 'Where a notice goes when you are not using Ramu on the desktop or phone.',
+          help: 'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',
           words: 'notify notification push phone away channel',
           options: [{ value: 'phone', label: 'Phone' }],
         },
@@ -768,7 +769,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'toggle',
           path: 'notifications.secondTry',
           title: 'Second try for approvals and questions',
-          help: 'An approval or question unanswered for an hour is sent once more to your phone, then waits in Needs you.',
+          help: 'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
           words: 'notify notification remind again approval question unanswered repeat',
         },
         {

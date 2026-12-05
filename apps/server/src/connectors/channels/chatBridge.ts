@@ -29,10 +29,18 @@ export interface ChannelHost {
   /** Puts an item in Needs you; without a thread it opens Ramu's chat. */
   needsOwner(item: { id: string; taskId?: string; title: string; body: string }): Promise<void>
   resolved(id: string): void
+  /** A thread's title, for a notice about it in the owner's direct messages. */
+  threadTitle?(taskId: string): string | null
+  /** **Fix it** on a notice: whether the notice under this id has a fix, and starting it. */
+  canFix?(noticeId: string): boolean
+  fix?(noticeId: string): Promise<void>
 }
 
 /** The host side of channels, through the same services a person's messages and threads use. */
 export class ChatBridge implements ChannelHost {
+  /** **Fix it** on notices, set once the host's fixes exist. */
+  fixes: { can(id: string): boolean; fix(id: string): Promise<unknown> } | null = null
+
   constructor(
     private readonly db: Db,
     private readonly workspace: Workspace,
@@ -113,6 +121,23 @@ export class ChatBridge implements ChannelHost {
 
   resolved(id: string) {
     this.notices.dismiss(id)
+  }
+
+  threadTitle(taskId: string): string | null {
+    try {
+      return this.workspace.getTask(taskId).title
+    } catch {
+      return null
+    }
+  }
+
+  canFix(noticeId: string): boolean {
+    return this.fixes?.can(noticeId) ?? false
+  }
+
+  async fix(noticeId: string): Promise<void> {
+    if (!this.fixes) throw new Error('Fix it is not ready yet.')
+    await this.fixes.fix(noticeId)
   }
 
   private revision(sessionId: string): number {

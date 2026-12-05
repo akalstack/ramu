@@ -103,6 +103,8 @@ export interface Services {
   ruleFiles?: RuleFiles
   reviews: ReviewService
   notices?: NeedsYouNotices
+  /** **Fix it** on a notice about a failing check or a live app that is down. */
+  noticeFixes?: import('../background/noticeFixes').NoticeFixes
   /** Sends the morning brief to paired phones, as a reminder's push goes. */
   notifyBrief?: (id: string, title: string, body: string) => void
 }

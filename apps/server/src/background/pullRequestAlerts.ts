@@ -1,5 +1,6 @@
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { PullRequestList, PullRequestSummary } from '@ramu/shared/types'
+import { outsideRepository } from '@ramu/shared/pullRequests'
 
 const KEY = 'pull-request-alerts'
 /** Alerts remembered once raised, so one cleared is not raised again on the next look; the oldest go first. */
@@ -60,7 +61,14 @@ export class PullRequestAlerts {
       if (raised.has(alert.id)) continue
       raised.add(alert.id)
       if (first) continue
-      this.host.raise({ ...alert, taskId: '', sessionId: '', at: Date.now() })
+      // A repository checked out here is where **Fix it** starts its thread; one read from outside has no checkout.
+      this.host.raise({
+        ...alert,
+        ...(outsideRepository(repoId) ? {} : { repoId }),
+        taskId: '',
+        sessionId: '',
+        at: Date.now(),
+      })
       // Push text stays generic: titles are the person's own words and would pass through the push service.
       this.host.notify({
         id: alert.id,

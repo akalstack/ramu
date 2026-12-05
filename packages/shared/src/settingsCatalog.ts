@@ -294,7 +294,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'notifications',
     title: 'Reach me on',
     path: 'notifications.reachMeOn',
-    help: 'Where a notice goes when you are not using Ramu on the desktop or phone.',
+    help: 'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',
     words: 'notify notification push phone away channel',
   },
   {
@@ -320,7 +320,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'notifications',
     title: 'Second try for approvals and questions',
     path: 'notifications.secondTry',
-    help: 'An approval or question unanswered for an hour is sent once more to your phone, then waits in Needs you.',
+    help: 'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
     words: 'notify notification remind again approval question unanswered repeat',
   },
   {

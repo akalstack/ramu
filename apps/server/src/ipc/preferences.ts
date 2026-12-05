@@ -17,7 +17,12 @@ import {
 } from '@ramu/shared/types'
 import { agentSettings, id, pullMode, providerId, workModelChoice } from './schemas'
 import { PERSON_ONLY, type SettingSchema } from '@ramu/shared/settingsCompatibility'
-import { DEFAULT_NOTIFICATION_PREFERENCES, NOTICE_KINDS, REACH_ME_ON } from '@ramu/shared/chat/noticeRouting'
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  NOTICE_KINDS,
+  REACH_ME_ON,
+  type ReachMeOn,
+} from '@ramu/shared/chat/noticeRouting'
 import {
   ABILITIES,
   DEFAULT_ABILITY_PREFERENCES,
@@ -220,7 +225,12 @@ export const appPreferences = z.object({
   visibleModels: z.record(z.string().max(40), z.array(z.string().max(200)).max(5000)).default({}),
   notifications: z
     .object({
-      reachMeOn: z.enum(REACH_ME_ON).default('phone'),
+      // A channel unlinked later falls back to the phone where notices are sent.
+      reachMeOn: z
+        .string()
+        .regex(REACH_ME_ON)
+        .transform((value) => value as ReachMeOn)
+        .default('phone'),
       quietHours: z
         .object({
           enabled: z.boolean().default(false),

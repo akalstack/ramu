@@ -2445,16 +2445,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.':
     'Apa yang selesai, apa yang menunggumu, apa yang berjalan, dan rutinitas hari ini, sekali sehari pada jam ini di host.',
   'Reach me on': 'Hubungi saya lewat',
-  'Where a notice goes when you are not using Ramu on the desktop or phone.':
-    'Ke mana pemberitahuan dikirim saat kamu tidak sedang memakai Ramu di desktop atau ponsel.',
+  'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.':
+    'Ke mana pemberitahuan dikirim saat kamu tidak sedang memakai Ramu di desktop atau ponsel: ponsel, atau pesan langsungmu di kanal yang tertaut. Pekerjaan yang kamu minta di kanal dijawab di sana.',
   'Quiet hours': 'Jam tenang',
   'Hold notifications until quiet hours end. A reminder you set for a time inside them still arrives on time.':
     'Tahan notifikasi sampai jam tenang berakhir. Pengingat yang kamu atur pada jam di dalamnya tetap datang tepat waktu.',
   'Quiet hours start': 'Jam tenang mulai',
   'Quiet hours end': 'Jam tenang berakhir',
   'Second try for approvals and questions': 'Coba lagi untuk persetujuan dan pertanyaan',
-  'An approval or question unanswered for an hour is sent once more to your phone, then waits in Needs you.':
-    'Persetujuan atau pertanyaan yang belum dijawab selama satu jam dikirim sekali lagi ke ponselmu, lalu menunggu di Perlu tindakanmu.',
+  'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.':
+    'Persetujuan atau pertanyaan yang belum dijawab selama satu jam dikirim sekali lagi ke tempat lain (ponsel atau kanal yang tertaut), lalu menunggu di Perlu tindakanmu.',
   'Muted notifications': 'Notifikasi yang dibisukan',
   'Kinds you asked not to be told about. They still show in Ramu.':
     'Jenis yang tidak ingin kamu dengar kabarnya. Semuanya tetap tampil di Ramu.',
@@ -9646,4 +9646,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Match': 'Samakan',
   'What finished overnight, what waits on you and today’s routines, once a day.': 'Yang selesai semalam, yang menunggumu, dan rutinitas hari ini, sekali sehari.',
   'Ramu keeps working, tells you when something needs you, here or on your phone, and sums up each morning.': 'Ramu tetap bekerja, memberi tahu saat ada yang membutuhkanmu, di sini atau di ponselmu, dan merangkum setiap pagi.',
+  'Open Usage': 'Buka Penggunaan',
+  'Needs a fix': 'Perlu diperbaiki',
+  'Plans near their limit': 'Paket yang mendekati batasnya',
+  '{0} direct messages ({1})': 'Pesan langsung {0} ({1})',
+  'Dealt with': 'Sudah ditangani',
+  'That was already dealt with.': 'Itu sudah ditangani.',
+  'Ramu started on a fix. Its thread is in Work.': 'Ramu mulai memperbaikinya. Utasnya ada di Kerja.',
+  'Agent work finished.': 'Pekerjaan agen selesai.',
+  'An agent needs your input.': 'Agen butuh masukanmu.',
+  'Agent work stopped with an error.': 'Pekerjaan agen berhenti karena galat.',
+  'Checks failed on your pull request.': 'Pemeriksaan gagal di pull request-mu.',
+  'A review is waiting on you.': 'Ada tinjauan yang menunggumu.',
+  'Your live app stopped answering. Ramu opened a thread about it.': 'Aplikasi live-mu berhenti merespons. Ramu membuka utas tentangnya.',
+  'A routine run could not start.': 'Satu jalannya rutinitas tidak bisa dimulai.',
 }

@@ -1,6 +1,7 @@
 import type { Routine, Task } from '@ramu/shared/types'
 import { assembleBrief, briefDue, dayKey, type MorningBrief } from '@ramu/shared/morningBrief'
 import type { CleanupWeek } from '@ramu/shared/threadCleanup'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 
 /** What the brief reads from the host, and how it goes out. */
 export interface MorningBriefHost {
@@ -11,6 +12,8 @@ export interface MorningBriefHost {
   results(): Map<string, number>
   routines(): Routine[]
   cleanup(): CleanupWeek | null
+  /** The host's notices, whose failing checks, reviews, apps down and plans near their limit the brief lists to fix. */
+  notices(): NeedsYouNotice[]
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Raises the brief's notice, which reaches the person as every notice does, and clears the day before's. */
@@ -81,6 +84,7 @@ export class MorningBriefs {
       results: this.host.results(),
       routines: this.host.routines(),
       cleanup: new Date(state.at).getDay() === CLEANUP_WEEKDAY ? this.host.cleanup() : null,
+      notices: this.host.notices(),
     })
   }
 }

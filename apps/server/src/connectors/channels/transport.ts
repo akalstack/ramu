@@ -39,7 +39,10 @@ export interface ChannelTransport {
   connect(signal?: AbortSignal): Promise<{ id: string; name: string; link?: string }>
   /** Reads new messages until the signal ends or the app refuses; a refusal rejects with a message a person can act on. */
   listen(on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<void>
-  send(conversationId: string, text: string, options?: OutgoingOptions): Promise<void>
+  /** Resolves to the id of the message's last part, where the app gives one. */
+  send(conversationId: string, text: string, options?: OutgoingOptions): Promise<string | void>
+  /** Rewrites a message Ramu sent, for apps that allow it (not WhatsApp). */
+  edit?(conversationId: string, messageId: string, text: string): Promise<void>
   /** Sets or clears (null) Ramu's mark on a message. */
   mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void>
   /** Signs this host out of the app and deletes what the app keeps on the host, for apps that keep more than a token. */

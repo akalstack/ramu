@@ -19,8 +19,8 @@ import { PairingError, type PairingRequests } from './pairingRequests'
 
 /**
  * Everything a paired host may call here: start, check, message and stop the threads it started, list projects to
- * name them by name and models to pick one, offer its tools for a review here, and keep, move and watch over its
- * routines. Nothing that reads files, paths, Git, terminals, settings, accounts or other threads, and nothing that
+ * name them by name and models to pick one, offer its tools for a review here, keep, move and watch over its
+ * routines, and agree which host tells the person about an event both saw. Nothing that reads files, paths, Git, terminals, settings, accounts or other threads, and nothing that
  * installs.
  */
 export const HOST_METHODS: ReadonlySet<string> = new Set([
@@ -35,6 +35,7 @@ export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostRoutines.sync',
   'hostRoutines.adopt',
   'hostRoutines.reachable',
+  'hostNotices.claim',
 ])
 
 export const deviceMayInvoke = (device: DeviceInfo | undefined, method: string): boolean =>
@@ -43,6 +44,7 @@ export const deviceMayInvoke = (device: DeviceInfo | undefined, method: string):
     : !method.startsWith('hostThreads.') &&
       !method.startsWith('hostTools.') &&
       !method.startsWith('hostRoutines.') &&
+      !method.startsWith('hostNotices.') &&
       !method.startsWith('terminalThreads.') &&
       (device?.role !== 'viewer' || viewerMayInvoke(method))
 /**
@@ -57,8 +59,11 @@ export function remoteRefusal(
 ): string | null {
   if (!deviceMayInvoke(device, method))
     return device?.kind === 'host'
-      ? 'A paired host may only start, check and message the threads it starts here, list projects and models, offer its tools, and hand over its routines.'
-      : method.startsWith('hostThreads.') || method.startsWith('hostTools.') || method.startsWith('hostRoutines.')
+      ? 'A paired host may only start, check and message the threads it starts here, list projects and models, offer its tools, hand over its routines and settle which host sends a notice.'
+      : method.startsWith('hostThreads.') ||
+          method.startsWith('hostTools.') ||
+          method.startsWith('hostRoutines.') ||
+          method.startsWith('hostNotices.')
         ? 'Only a paired host can make this call.'
         : 'This device is a viewer. This action requires full access.'
   const needed = device ? permissionFor(method) : null

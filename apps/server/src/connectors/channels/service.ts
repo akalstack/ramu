@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import { clipText } from '@ramu/shared/text'
 import { liveCardText } from '@ramu/shared/liveCard'
+import { mergedNoticeText, type NoticeKind, type NoticeOrigin } from '@ramu/shared/chat/noticeRouting'
 import type {
   ChannelEntry,
   ChannelIgnored,
@@ -19,6 +20,9 @@ import type { ChannelTransport, IncomingChoice, IncomingEvent, IncomingMessage }
 const CHANNELS = 'channels'
 const PENDING = 'channel-pending'
 const REQUESTS = 'channel-owner-requests'
+const NOTICES = 'channel-notices'
+/** Notices whose message is edited once dealt with; older ones are left as they are. */
+const NOTICES_KEPT = 100
 const DEFAULT_LIMIT_USD = 2
 /** How much of a group Ramu reads when called, as a person scrolls up: the last 30 messages of the last two hours. */
 const GROUP_CONTEXT = { messages: 30, ms: 2 * 60 * 60_000 }
@@ -69,6 +73,28 @@ interface Pending {
   /** Whether the sender was told that Ramu waits for the owner in the app. */
   waiting?: boolean
   at: number
+}
+
+/** A notice sent to the owner's direct messages, edited to say so once it is dealt with anywhere. */
+interface SentNotice {
+  /** Short, so it fits in a button's data on every app. */
+  id: string
+  channelId: string
+  conversationId: string
+  messageId: string
+  /** What each notice in the message is about (a thread, a question, a Needs you item), and its thread. */
+  about: { key: string; taskId: string }[]
+  text: string
+  at: number
+}
+
+/** One notice for the owner, as the host's router hands it over. */
+export interface ChannelNotice {
+  kind: NoticeKind
+  key?: string
+  taskId?: string
+  title?: string
+  body: string
 }
 
 /** A Can ask sender's request that needs a change, waiting for the owner's **Run it**. */
@@ -603,6 +629,95 @@ export class ChannelService {
       })
   }
 
+  /** Linked channels whose owner linked their own account, so notices for the person can go to their messages. */
+  owned(): { id: string; kind: ChannelKind; account: string }[] {
+    return this.saved().flatMap((channel) =>
+      channel.ownerChat ? [{ id: channel.id, kind: channel.kind, account: channel.account }] : [],
+    )
+  }
+
+  /**
+   * Where the request behind a thread's turn came from: the channel conversation still waiting for its answer, which is
+   * the notice for that turn.
+   */
+  originOf(sessionId: string): NoticeOrigin | undefined {
+    const entry = this.pending().find((item) => item.sessionId === sessionId)
+    return entry ? { channel: entry.channelId, conversation: entry.conversationId } : undefined
+  }
+
+  /**
+   * Notices for the person in the owner's direct messages, as one message: a notice alone with its title and, when the
+   * host can fix what it is about, **Fix it**; several as one line ("3 threads finished"). Rejects when the channel
+   * cannot take it now, so the notice goes to the phone instead.
+   */
+  async notify(channelId: string, notices: ChannelNotice[]): Promise<void> {
+    const channel = this.channel(channelId)
+    if (!channel.ownerChat || !notices.length) throw new Error('This channel has no owner linked yet.')
+    const transport = this.transport(channelId)
+    const [only] = notices
+    const title = only?.title ?? (only?.taskId ? this.host.threadTitle?.(only.taskId) : null)
+    const text =
+      notices.length === 1 && only
+        ? [title, this.say(only.body)].filter(Boolean).join('\n')
+        : this.say(mergedNoticeText(notices.map((notice) => notice.kind)))
+    const id = randomUUID().slice(0, 8)
+    const fixable = notices.length === 1 && only?.key && this.host.canFix?.(only.key)
+    const messageId = await transport.send(
+      channel.ownerChat,
+      text,
+      fixable ? { choices: [{ label: this.say('Fix it'), data: `fix:${id}` }] } : {},
+    )
+    const about = notices.flatMap((notice) => (notice.key ? [{ key: notice.key, taskId: notice.taskId ?? '' }] : []))
+    if (!messageId || !about.length) return
+    const sent: SentNotice = {
+      id,
+      channelId,
+      conversationId: channel.ownerChat,
+      messageId,
+      about,
+      text,
+      at: Date.now(),
+    }
+    this.setState(NOTICES, [...this.sentNotices(), sent].slice(-NOTICES_KEPT))
+  }
+
+  private sentNotices(): SentNotice[] {
+    return this.getState<SentNotice[]>(NOTICES, [])
+  }
+
+  /**
+   * Notices dealt with on some device: each message about them says so, where the app allows editing a message.
+   * WhatsApp gets no further message.
+   */
+  async handled(matches: (key: string, taskId: string) => boolean): Promise<void> {
+    const sent = this.sentNotices()
+    const over = sent.filter((entry) => entry.about.some(({ key, taskId }) => matches(key, taskId)))
+    if (!over.length) return
+    this.setState(
+      NOTICES,
+      sent.filter((entry) => !over.includes(entry)),
+    )
+    for (const entry of over) {
+      const transport = this.live.get(entry.channelId)?.transport
+      await transport
+        ?.edit?.(entry.conversationId, entry.messageId, `${entry.text}\n\n✓ ${this.say('Dealt with')}`)
+        .catch(logFailure)
+    }
+  }
+
+  /** **Fix it** under a notice: the owner's tap starts the fix, once. */
+  private async fixNotice(channel: SavedChannel, choice: IncomingChoice, id: string): Promise<void> {
+    const transport = this.transport(channel.id)
+    const entry = this.sentNotices().find((item) => item.id === id && item.channelId === channel.id)
+    const key = entry?.about[0]?.key
+    if (!entry || !key || !this.host.fix || !this.host.canFix?.(key)) {
+      await transport.send(choice.conversationId, this.say('That was already dealt with.'))
+      return
+    }
+    await this.host.fix(key)
+    await transport.send(choice.conversationId, this.say('Ramu started on a fix. Its thread is in Work.'))
+  }
+
   private async tellOwner(channel: SavedChannel, id: string, title: string, body: string) {
     await this.host.needsOwner({ id, title, body })
     if (channel.ownerChat) await this.transport(channel.id).send(channel.ownerChat, `${title} ${body}`)
@@ -612,6 +727,7 @@ export class ChannelService {
   private async choose(channelId: string, choice: IncomingChoice): Promise<void> {
     const channel = this.channel(channelId)
     if (channel.owner?.id !== choice.sender.id) return
+    if (choice.data.startsWith('fix:')) return this.fixNotice(channel, choice, choice.data.slice(4))
     const [action, requestId] = choice.data.split(':')
     const requests = this.getState<OwnerRequest[]>(REQUESTS, [])
     const request = requests.find((entry) => entry.id === requestId && entry.channelId === channelId)

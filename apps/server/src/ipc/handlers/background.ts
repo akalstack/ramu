@@ -12,6 +12,7 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   memory,
   learning,
   notices,
+  noticeFixes,
   resources,
   servers,
   hostUpdates,
@@ -83,4 +84,11 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   'notices.list': { args: z.tuple([]), run: () => notices?.list() ?? [] },
   'notices.dismiss': { args: z.tuple([z.string().max(300)]), run: (id: string) => notices?.dismiss(id) },
   'notices.clear': { args: z.tuple([]), run: () => notices?.clear() },
+  'notices.fix': {
+    args: z.tuple([z.string().min(1).max(500)]),
+    run: (id: string) => {
+      if (!noticeFixes) throw new Error('Fix it is not available on this host.')
+      return noticeFixes.fix(id)
+    },
+  },
 })

@@ -7,7 +7,7 @@ import type { NeedsYouNotice } from './notices'
 /**
  * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `incident` a
  * live address that stopped answering; `check` a failing check on the person's pull request; `review` a review asked
- * of them; `artifacts` an artifact's own notification.
+ * of them; `usage` a provider plan near its limit; `artifacts` an artifact's own notification.
  */
 export const NOTICE_KINDS = [
   'input',
@@ -17,21 +17,28 @@ export const NOTICE_KINDS = [
   'incident',
   'check',
   'review',
+  'usage',
   'artifacts',
 ] as const
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
 
 /**
- * The kind a notice in the app's list is, for muting it from there. A usage notice has no switch of its own, a reminder
- * is something the person asked for, and the brief has its own time setting.
+ * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for, and
+ * the brief has its own time setting.
  */
 export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
-  return kind === 'usage' || kind === 'reminder' || kind === 'brief' ? null : kind
+  return kind === 'reminder' || kind === 'brief' ? null : kind
 }
 
-/** Where a notice goes when the person is not in the app. Channels join this list once they can carry notices. */
-export const REACH_ME_ON = ['phone'] as const
-export type ReachMeOn = (typeof REACH_ME_ON)[number]
+/**
+ * Where a notice goes when the person is not in the app: the phone, or the owner's direct messages on one linked
+ * channel (`channel:<channel id>`), never both.
+ */
+export type ReachMeOn = 'phone' | `channel:${string}`
+export const REACH_ME_ON = /^(phone|channel:[A-Za-z0-9-]{1,100})$/
+
+/** The channel a Reach me on value names, or null for the phone. */
+export const reachChannel = (on: ReachMeOn): string | null => (on.startsWith('channel:') ? on.slice(8) : null)
 
 /** Local times as `HH:MM` on the host's clock; a start after the end runs past midnight. */
 export interface QuietHours {
@@ -73,11 +80,9 @@ export const MERGE_MS = 2 * 60_000
 /** How long an approval or question waits before its second try. */
 export const SECOND_TRY_MS = 60 * 60_000
 
-/**
- * Where the request behind a notice came from, such as a chat on a channel; the answer there is the notice. Nothing
- * sets it until channels exist.
- */
+/** Where the request behind a notice came from: a conversation on a linked channel, whose answer there is the notice. */
 export interface NoticeOrigin {
+  /** The channel's id on this host. */
   channel: string
   conversation: string
 }
@@ -95,9 +100,15 @@ export function noticePlace(input: { present: boolean; origin?: NoticeOrigin; re
   return { kind: 'reach', on: input.reachMeOn }
 }
 
-/** Where a blocker's second try goes: somewhere the first did not, or nowhere when there is no other place yet. */
-export function secondTryPlace(first: NoticePlace, reachMeOn: ReachMeOn): NoticePlace | null {
-  return first.kind === 'reach' ? null : { kind: 'reach', on: reachMeOn }
+/**
+ * Where a blocker's second try goes: somewhere the first did not. After the app's own banner that is Reach me on; after
+ * a channel, the phone; after the phone, `channel` (the owner's direct messages on a linked channel), or nowhere when
+ * no channel is linked.
+ */
+export function secondTryPlace(first: NoticePlace, reachMeOn: ReachMeOn, channel: string | null): NoticePlace | null {
+  if (first.kind === 'in-app') return { kind: 'reach', on: reachMeOn }
+  if (first.kind === 'origin' || reachChannel(first.on)) return { kind: 'reach', on: 'phone' }
+  return channel ? { kind: 'reach', on: `channel:${channel}` } : null
 }
 
 const minutesOf = (time: string) => {
@@ -131,6 +142,7 @@ const PHRASES: Record<NoticeKind, [one: string, many: string]> = {
   incident: ['live app is down', 'live apps are down'],
   check: ['pull request has failing checks', 'pull requests have failing checks'],
   review: ['review is waiting on you', 'reviews are waiting on you'],
+  usage: ['plan is near its limit', 'plans are near their limits'],
   artifacts: ['artifact notification', 'artifact notifications'],
 }
 

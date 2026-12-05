@@ -13,7 +13,7 @@ import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useHost } from '../workspace/HostProvider'
 import { TOAST_MS, notices, useNotices, useStatusPanelOpen, useStatusPanelReach } from './notificationCenter'
-import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
+import { noticeAction, type NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { routineReminder } from '@ramu/shared/reminders'
 import { finishReminder, snoozeReminder } from '../needs-you/reminderActions'
 import { showRoutine } from '../routines/routineLinks'
@@ -207,6 +207,7 @@ export function Notifications() {
       state?.views.filter((view) => view.kind === 'agent').at(-1)
     return focused?.kind === 'agent' && focused.sessionId === sessionId
   }
+  const showUsage = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } }))
   const openChat = (taskId: string, sessionId: string) => {
     ws.openTask(taskId)
     ws.openView(taskId, { kind: 'agent', sessionId })
@@ -255,6 +256,7 @@ export function Notifications() {
               showPullRequest(current, pullRequest, false),
             )
           else if (entry.kind === 'brief') select(hostId, { kind: 'ramu' })
+          else if (entry.kind === 'usage') showUsage()
           else if (entry.kind !== 'reminder') openChat(entry.taskId, entry.sessionId)
           else if (entry.taskId) current.openTask(entry.taskId)
           else if (entry.routineId) showRoutine(current, entry.routineId)
@@ -286,13 +288,35 @@ export function Notifications() {
           : entry.kind === 'check'
             ? t('Checks failed: {0}', { 0: entry.title })
             : t('Review requested: {0}', { 0: entry.title })
-        const actionLabel = pullRequest
-          ? t('Open pull request')
-          : entry.kind === 'reminder' || entry.kind === 'brief'
-            ? t('Open')
-            : t('Open thread')
+        // The one step that deals with it: Fix it starts or asks a thread, and the thread opens.
+        const action = noticeAction(entry)
+        const fix = () => {
+          notify.close(entry.id)
+          void invoke('notices.fix', entry.id)
+            .then(({ taskId }) => {
+              if (taskId) latest.current.ws.openTask(taskId)
+            })
+            .catch((reason) => notifyError(errorText(reason), t('Fix it')))
+        }
+        const actionLabel =
+          action === 'fix'
+            ? t('Fix it')
+            : action === 'usage'
+              ? t('Open Usage')
+              : pullRequest
+                ? t('Open pull request')
+                : entry.kind === 'reminder' || entry.kind === 'brief'
+                  ? t('Open')
+                  : t('Open thread')
+        const onAction = action === 'fix' ? fix : open
         // The host saw this for itself, so no thread event raised a banner for it: the app shows its own, once.
-        if (pullRequest && kind && !first && !known.has(entry.id) && !latest.current.muted.includes(kind))
+        if (
+          (pullRequest || entry.kind === 'usage') &&
+          kind &&
+          !first &&
+          !known.has(entry.id) &&
+          !latest.current.muted.includes(kind)
+        )
           notify.add<AppToastData>({
             id: entry.id,
             title,
@@ -300,7 +324,7 @@ export function Notifications() {
             type: entry.kind === 'check' ? 'error' : 'info',
             priority: 'high',
             data: { onDismiss: () => dismissHost(entry.id) },
-            actionProps: { children: actionLabel, onClick: open },
+            actionProps: { children: actionLabel, onClick: onAction },
           })
         return {
           id: entry.id,
@@ -323,7 +347,7 @@ export function Notifications() {
           at: entry.at,
           ...(done && snooze
             ? { actionLabel: t('Done'), onAction: done, secondaryLabel: t('Snooze 1 hour'), onSecondary: snooze }
-            : { actionLabel, onAction: open }),
+            : { actionLabel, onAction }),
           ...(!(done && snooze) && kind
             ? {
                 secondaryLabel: t("Don't tell me about this"),

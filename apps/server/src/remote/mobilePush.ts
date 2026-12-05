@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import type { AgentEvent, AgentSessionInfo, ChatGoal } from '@ramu/shared/types'
 import { createFinishedGate } from '@ramu/shared/chat/finishedGate'
-import { mergedNoticeText, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
+import { mergedNoticeText, type NoticeKind, type NoticeOrigin } from '@ramu/shared/chat/noticeRouting'
 import type { RoutedNotice } from '../background/noticeRouter'
 /**
  * What a phone can switch on or off. `done` and `failed` cover ordinary threads; a thread started by a schedule that finishes
@@ -22,6 +22,7 @@ const CATEGORY: Record<NoticeKind, PushCategory> = {
   incident: 'failed',
   check: 'failed',
   review: 'input',
+  usage: 'input',
 }
 interface Registration {
   deviceId: string
@@ -54,6 +55,8 @@ const MAX_SENT = 500
 const threadKey = (sessionId: string) => `agent:${sessionId}`
 const questionKey = (sessionId: string, requestId: string) => `question:${sessionId}:${requestId}`
 
+const withOrigin = (origin: NoticeOrigin | undefined) => (origin ? { origin } : {})
+
 export class MobilePush {
   private registrations: Registration[] = []
   private viewers = new Map<string, { sessions: Set<string>; present: boolean; at: number }>()
@@ -69,6 +72,8 @@ export class MobilePush {
   route: (notice: RoutedNotice) => Promise<void> | void = (notice) => (notice.present ? undefined : this.push([notice]))
   /** Told what was dealt with, so a notice still waiting to go about it does not. */
   dealtWith: (matches: (key: string, taskId: string) => boolean) => void = () => {}
+  /** The channel conversation a thread's turn was asked from, whose answer there is the notice. */
+  originOf: (sessionId: string) => NoticeOrigin | undefined = () => undefined
   constructor(
     private path: string,
     private devices: () => { id: string }[],
@@ -279,6 +284,7 @@ export class MobilePush {
       data: { taskId: session.taskId, sessionId: session.id, kind },
       present: this.watched(session.id),
       ...(event.blocker ? { blocker: true } : {}),
+      ...withOrigin(this.originOf(session.id)),
     })
   }
   /**
