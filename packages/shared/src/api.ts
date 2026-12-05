@@ -888,8 +888,6 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.removeIndex'(url: string): import('./plugins').PluginIndexInfo[]
   /** Installs a folder as a Development plugin, reloaded when its files change. */
   'plugins.dev'(folder: string): import('./plugins').InstalledPlugin
-  /** Pushes a Development plugin's folder to a private repository on the person's own GitHub account. */
-  'plugins.share'(pluginId: string): { url: string }
   /** What publishing a Development plugin would do: `ramu plugin check`'s problems and the GitHub account it goes to. */
   'plugins.publishCheck'(pluginId: string): import('./plugins').PluginPublishCheck
   /**

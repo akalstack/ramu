@@ -1516,24 +1516,6 @@ export class PluginService {
     return this.confirm(review.stageId, { scope: existing?.scope ?? { kind: 'all' }, development: true })
   }
 
-  /**
-   * Shares a Development plugin: its folder becomes a repository on the person's own GitHub account (private, through
-   * their `gh` sign-in) and is pushed, so they can open a pull request to an index from there. Later shares push again.
-   */
-  async share(id: string): Promise<{ url: string }> {
-    const record = this.record(id)
-    if (record.source.kind !== 'development') throw new Error('Only a Development plugin is shared from its folder.')
-    const root = record.root
-    if (!existsSync(join(root, '.git'))) await git(root, ['init', '-b', 'main'])
-    await git(root, ['add', '--all'])
-    if ((await git(root, ['status', '--porcelain'])).trim())
-      await git(root, ['commit', '-m', `${record.name} ${record.contents.version ?? ''}`.trim()])
-    const remotes = (await git(root, ['remote'])).split('\n').filter(Boolean)
-    if (remotes.includes('origin')) await git(root, ['push', '--set-upstream', 'origin', 'HEAD'])
-    else await gh(root, ['repo', 'create', record.name, '--private', '--source', '.', '--remote', 'origin', '--push'])
-    return { url: (await git(root, ['remote', 'get-url', 'origin'])).trim() }
-  }
-
   // ---- Publishing ----
 
   /** Each published Development plugin's folder digest as last read, to tell when it changed since its publish. */

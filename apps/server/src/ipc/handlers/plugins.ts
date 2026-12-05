@@ -207,7 +207,6 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
         return plugin
       },
     },
-    'plugins.share': { args: z.tuple([id]), run: (pluginId: string) => admin().share(pluginId) },
     'plugins.publishCheck': { args: z.tuple([id]), run: (pluginId: string) => admin().publishCheck(pluginId) },
     'plugins.publish': {
       args: z.tuple([
