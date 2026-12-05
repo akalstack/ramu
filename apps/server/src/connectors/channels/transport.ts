@@ -72,7 +72,7 @@ export interface ChannelTransport {
   send(conversationId: string, text: string, options?: OutgoingOptions): Promise<string | void>
   /** Reads one message by its id, for apps that let a bot read history (Slack). */
   readMessage?(conversationId: string, messageId: string): Promise<{ sender: string; text: string } | null>
-  /** Rewrites a message Ramu sent, for apps that allow it (not WhatsApp). */
+  /** Rewrites a message Ramu sent, for apps that allow it (WhatsApp only for 15 minutes after sending). */
   edit?(conversationId: string, messageId: string, text: string): Promise<void>
   /** Sets or clears (null) Ramu's mark on a message. */
   mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void>

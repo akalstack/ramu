@@ -2,7 +2,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { translate } from '@ramu/shared/i18n'
 import { messageParts } from './telegram'
-import type { ChannelMark, ChannelTransport, IncomingEvent, OutgoingOptions } from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 /** WhatsApp shows long messages in full, but a reply is easier to read in parts. */
 const MESSAGE_LIMIT = 4000
@@ -20,6 +20,11 @@ const MARKS: Record<ChannelMark, string> = {
 const LOGGED_OUT = 401
 const RESTART_REQUIRED = 515
 const REPLACED = 440
+/** WhatsApp lets a sender edit their message for 15 minutes after sending it. */
+const EDIT_WINDOW_MS = 15 * 60_000
+/** Baileys' protocol message types for a message deleted for everyone and one edited. */
+const REVOKE = 0
+const MESSAGE_EDIT = 14
 const LOGGED_OUT_MESSAGE = 'WhatsApp signed this host out. Scan the new code with the separate number to link it again.'
 
 type Text = { text?: string | null; contextInfo?: Context | null } | null
@@ -35,6 +40,12 @@ interface Content {
   imageMessage?: { caption?: string | null; contextInfo?: Context | null } | null
   videoMessage?: { caption?: string | null; contextInfo?: Context | null } | null
   documentMessage?: { caption?: string | null; contextInfo?: Context | null } | null
+  /** A reaction someone gave, with the reacted message's key; an empty text takes the reaction away. */
+  reactionMessage?: { key?: { id?: string | null } | null; text?: string | null } | null
+  /** A deletion for everyone or an edit, of the message with this key. */
+  protocolMessage?: { key?: { id?: string | null } | null; type?: number | null; editedMessage?: Content | null } | null
+  /** Newer apps wrap an edit's protocol message in this. */
+  editedMessage?: { message?: Content | null } | null
 }
 /** The parts of one WhatsApp message Ramu reads, as Baileys gives them. */
 export interface WhatsAppMessage {
@@ -61,7 +72,10 @@ export interface WhatsAppLink {
   onConnection(listener: (update: WhatsAppConnection) => void): void
   /** New messages, not history being synced. */
   onMessages(listener: (messages: WhatsAppMessage[]) => void): void
-  sendText(jid: string, text: string, quoted?: WhatsAppMessage): Promise<void>
+  /** Resolves to the sent message's id. */
+  sendText(jid: string, text: string, quoted?: WhatsAppMessage): Promise<string | undefined>
+  /** Rewrites a message this number sent. */
+  editText(jid: string, id: string, text: string): Promise<void>
   react(jid: string, key: WhatsAppMessage['key'], emoji: string): Promise<void>
   groupName(jid: string): Promise<string>
   logout(): Promise<void>
@@ -115,7 +129,11 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
       }),
     sendText: async (jid, text, quoted) => {
       // Baileys reads only the quoted message's key and content, which this message is as Baileys gave it.
-      await socket.sendMessage(jid, { text }, quoted ? { quoted: quoted as WAMessage } : {})
+      const sent = await socket.sendMessage(jid, { text }, quoted ? { quoted: quoted as WAMessage } : {})
+      return sent?.key.id ?? undefined
+    },
+    editText: async (jid, id, text) => {
+      await socket.sendMessage(jid, { text, edit: { remoteJid: jid, fromMe: true, id } })
     },
     react: async (jid, key, emoji) => {
       await socket.sendMessage(jid, { react: { text: emoji, key } })
@@ -161,6 +179,8 @@ export class WhatsAppTransport implements ChannelTransport {
   /** The choices last offered in each conversation, answered with their number. */
   private readonly choices = new Map<string, string[]>()
   private readonly groupNames = new Map<string, string>()
+  /** When each recent message of Ramu's went out, so it is edited only while WhatsApp still allows it. */
+  private readonly sentAt = new Map<string, number>()
   /** Messages go out one at a time, paced like a person typing, never in a burst. */
   private sending = Promise.resolve()
 
@@ -255,15 +275,39 @@ export class WhatsAppTransport implements ChannelTransport {
     // Status updates, broadcast lists and channels are not conversations Ramu takes part in.
     if (jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return
     const group = jid.endsWith('@g.us')
-    const { text: raw, context } = textOf(message.message)
-    const text = raw.trim()
-    if (!text) return
     // A sender is known by phone number where WhatsApp gives one, so Can ask entries can be typed as numbers.
     const from = group ? [key.participantAlt, key.participant] : [key.remoteJidAlt, jid]
     const senderJid = from.find(isPhone) ?? from.find(Boolean)
     if (!senderJid) return
     const senderId = userOf(senderJid)
     const sender = { id: senderId, name: message.pushName?.trim() || (isPhone(senderJid) ? `+${senderId}` : senderId) }
+    const content = message.message
+    const reaction = content?.reactionMessage
+    if (reaction) {
+      const emoji = reaction.text?.trim()
+      // A reaction taken away answers nothing.
+      if (emoji && reaction.key?.id)
+        on({ kind: 'reaction', reaction: { conversationId: jid, messageId: reaction.key.id, sender, emoji } })
+      return
+    }
+    const protocol = content?.protocolMessage ?? content?.editedMessage?.message?.protocolMessage
+    if (protocol) {
+      const target = protocol.key?.id
+      if (!target) return
+      if (protocol.type === REVOKE) {
+        this.recent.delete(`${jid}:${target}`)
+        on({ kind: 'deleted', conversationId: jid, messageId: target })
+      } else if (protocol.type === MESSAGE_EDIT && protocol.editedMessage) {
+        const edited: WhatsAppMessage = { ...message, key: { ...key, id: target }, message: protocol.editedMessage }
+        const incoming = await this.incoming(edited, group, sender)
+        if (!incoming) return
+        if (this.recent.has(`${jid}:${target}`)) remember(this.recent, `${jid}:${target}`, edited)
+        on({ kind: 'edited', message: incoming })
+      }
+      return
+    }
+    const text = textOf(content).text.trim()
+    if (!text) return
     remember(this.recent, `${jid}:${key.id}`, message)
     const offered = this.choices.get(jid)
     const picked = offered && /^\d{1,2}$/.test(text) ? offered[Number(text) - 1] : undefined
@@ -272,35 +316,46 @@ export class WhatsAppTransport implements ChannelTransport {
       on({ kind: 'choice', choice: { conversationId: jid, sender, data: picked } })
       return
     }
+    const incoming = await this.incoming(message, group, sender)
+    if (incoming) on({ kind: 'message', message: incoming })
+  }
+
+  /** A text message as Ramu reads it; null when it has no text. */
+  private async incoming(
+    message: WhatsAppMessage,
+    group: boolean,
+    sender: IncomingMessage['sender'],
+  ): Promise<IncomingMessage | null> {
+    const jid = message.key.remoteJid!
+    const { text: raw, context } = textOf(message.message)
+    const text = raw.trim()
+    if (!text || !message.key.id) return null
     const quoted = context?.stanzaId ? textOf(context.quotedMessage) : null
     const quotedFrom = context?.participant ? userOf(context.participant) : null
     const timestamp = message.messageTimestamp
     const seconds = typeof timestamp === 'number' ? timestamp : (timestamp?.toNumber() ?? 0)
-    on({
-      kind: 'message',
-      message: {
-        id: key.id,
-        conversation: {
-          id: jid,
-          kind: group ? 'group' : 'direct',
-          name: group ? await this.groupName(jid) : sender.name,
-        },
-        sender,
-        text,
-        at: seconds ? seconds * 1000 : Date.now(),
-        mentionsBot: (context?.mentionedJid ?? []).some((mentioned) => this.ids.has(userOf(mentioned))),
-        ...(quoted && context?.stanzaId
-          ? {
-              replyTo: {
-                id: context.stanzaId,
-                fromBot: quotedFrom !== null && this.ids.has(quotedFrom),
-                sender: quotedFrom ? `+${quotedFrom}` : 'Someone',
-                text: quoted.text.trim(),
-              },
-            }
-          : {}),
+    return {
+      id: message.key.id,
+      conversation: {
+        id: jid,
+        kind: group ? 'group' : 'direct',
+        name: group ? await this.groupName(jid) : sender.name,
       },
-    })
+      sender,
+      text,
+      at: seconds ? seconds * 1000 : Date.now(),
+      mentionsBot: (context?.mentionedJid ?? []).some((mentioned) => this.ids.has(userOf(mentioned))),
+      ...(quoted && context?.stanzaId
+        ? {
+            replyTo: {
+              id: context.stanzaId,
+              fromBot: quotedFrom !== null && this.ids.has(quotedFrom),
+              sender: quotedFrom ? `+${quotedFrom}` : 'Someone',
+              text: quoted.text.trim(),
+            },
+          }
+        : {}),
+    }
   }
 
   private async groupName(jid: string): Promise<string> {
@@ -316,7 +371,7 @@ export class WhatsAppTransport implements ChannelTransport {
     return this.link
   }
 
-  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<void> {
+  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
     let body = text
     const choices = options.choices ?? []
     if (choices.length) {
@@ -331,11 +386,24 @@ export class WhatsAppTransport implements ChannelTransport {
       ].join('\n\n')
     }
     const quoted = options.replyTo ? this.recent.get(`${conversationId}:${options.replyTo}`) : undefined
+    let last: string | undefined
     for (const [index, part] of messageParts(body, MESSAGE_LIMIT).entries())
-      await this.paced(() => this.linked().sendText(conversationId, part, index === 0 ? quoted : undefined))
+      last = await this.paced(() => this.linked().sendText(conversationId, part, index === 0 ? quoted : undefined))
+    if (last) remember(this.sentAt, `${conversationId}:${last}`, Date.now())
+    return last
   }
 
-  private paced(work: () => Promise<void>): Promise<void> {
+  /**
+   * Rewrites a message Ramu sent, while WhatsApp allows it: within 15 minutes of sending. A message whose sending time
+   * is not known here, because it went out before the host restarted, is tried anyway.
+   */
+  async edit(conversationId: string, messageId: string, text: string): Promise<void> {
+    const at = this.sentAt.get(`${conversationId}:${messageId}`)
+    if (at !== undefined && Date.now() - at >= EDIT_WINDOW_MS) return
+    await this.paced(() => this.linked().editText(conversationId, messageId, text))
+  }
+
+  private paced<T>(work: () => Promise<T>): Promise<T> {
     const next = this.sending.then(work)
     this.sending = next.then(
       () => pause(this.paceMs),

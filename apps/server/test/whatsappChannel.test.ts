@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IncomingEvent } from '../src/connectors/channels/transport'
 import {
   WhatsAppTransport,
@@ -15,6 +15,7 @@ const ME = { id: '6281100000000:4@s.whatsapp.net', lid: '99887766:4@lid' }
 /** Stands in for Baileys: the test plays WhatsApp's side and reads what the transport sent. */
 class FakeLink implements WhatsAppLink {
   sent: { jid: string; text: string; quoted?: string }[] = []
+  edits: { jid: string; id: string; text: string }[] = []
   reactions: { jid: string; key: WhatsAppMessage['key']; emoji: string }[] = []
   loggedOut = false
   closed = false
@@ -32,6 +33,10 @@ class FakeLink implements WhatsAppLink {
   }
   async sendText(jid: string, text: string, quoted?: WhatsAppMessage) {
     this.sent.push({ jid, text, ...(quoted?.key.id ? { quoted: quoted.key.id } : {}) })
+    return `S${this.sent.length}`
+  }
+  async editText(jid: string, id: string, text: string) {
+    this.edits.push({ jid, id, text })
   }
   async react(jid: string, key: WhatsAppMessage['key'], emoji: string) {
     this.reactions.push({ jid, key, emoji })
@@ -241,6 +246,89 @@ describe('WhatsApp channel', () => {
       ['6281300000000@s.whatsapp.net', '👀'],
       ['6281300000000@s.whatsapp.net', ''],
     ])
+    stop.abort()
+    await done
+  })
+
+  it('reads reactions, edits and deletions, and skips a reaction taken away', async () => {
+    const { link, events, stop, done } = await listening()
+    const group = '1203@g.us'
+    const budi = { remoteJid: group, participant: '6281300000000@s.whatsapp.net' }
+    link.receive(
+      text({ ...budi, id: 'X1' }, { reactionMessage: { key: { id: 'S1' }, text: '👍' } }, { pushName: 'Budi' }),
+      text({ ...budi, id: 'X2' }, { reactionMessage: { key: { id: 'S1' }, text: '' } }, { pushName: 'Budi' }),
+      // Newer apps wrap an edit; older ones send the protocol message bare.
+      text(
+        { ...budi, id: 'X3' },
+        {
+          editedMessage: {
+            message: {
+              protocolMessage: { key: { id: 'G1' }, type: 14, editedMessage: { conversation: 'Ramu, fix the login' } },
+            },
+          },
+        },
+        { pushName: 'Budi' },
+      ),
+      text({ id: 'X4' }, { protocolMessage: { key: { id: 'M1' }, type: 14, editedMessage: { conversation: 'hi' } } }),
+      text({ ...budi, id: 'X5' }, { protocolMessage: { key: { id: 'G2' }, type: 0 } }),
+    )
+    await tick()
+    expect(events).toEqual([
+      {
+        kind: 'reaction',
+        reaction: {
+          conversationId: group,
+          messageId: 'S1',
+          sender: { id: '6281300000000', name: 'Budi' },
+          emoji: '👍',
+        },
+      },
+      {
+        kind: 'edited',
+        message: {
+          id: 'G1',
+          conversation: { id: group, kind: 'group', name: 'Team' },
+          sender: { id: '6281300000000', name: 'Budi' },
+          text: 'Ramu, fix the login',
+          at: 1764936000000,
+          mentionsBot: false,
+        },
+      },
+      {
+        kind: 'edited',
+        message: {
+          id: 'M1',
+          conversation: { id: '6281200000000@s.whatsapp.net', kind: 'direct', name: 'Ana' },
+          sender: { id: '6281200000000', name: 'Ana' },
+          text: 'hi',
+          at: 1764936000000,
+          mentionsBot: false,
+        },
+      },
+      { kind: 'deleted', conversationId: group, messageId: 'G2' },
+    ])
+    stop.abort()
+    await done
+  })
+
+  it("names the sent message and edits Ramu's own message only while WhatsApp allows it", async () => {
+    const { link, transport, stop, done } = await listening()
+    const owner = '6281200000000@s.whatsapp.net'
+    expect(await transport.send(owner, 'The build failed.')).toBe('S1')
+    await transport.edit(owner, 'S1', 'The build failed.\n\n✓ Dealt with')
+    // Sent before the host started: tried, and WhatsApp decides.
+    await transport.edit(owner, 'OLD', 'Old notice\n\n✓ Dealt with')
+    expect(link.edits).toEqual([
+      { jid: owner, id: 'S1', text: 'The build failed.\n\n✓ Dealt with' },
+      { jid: owner, id: 'OLD', text: 'Old notice\n\n✓ Dealt with' },
+    ])
+    vi.useFakeTimers({ now: Date.now() + 16 * 60_000, toFake: ['Date'] })
+    try {
+      await transport.edit(owner, 'S1', 'too late')
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(link.edits).toHaveLength(2)
     stop.abort()
     await done
   })

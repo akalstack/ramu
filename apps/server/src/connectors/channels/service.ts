@@ -1103,8 +1103,8 @@ export class ChannelService {
   }
 
   /**
-   * Notices dealt with on some device: each message about them says so, where the app allows editing a message.
-   * WhatsApp gets no further message.
+   * Notices dealt with on some device: each message about them says so, where the app allows editing a message
+   * (WhatsApp only in the 15 minutes after sending). No further message is sent.
    */
   async handled(matches: (key: string, taskId: string) => boolean): Promise<void> {
     const sent = this.sentNotices()
