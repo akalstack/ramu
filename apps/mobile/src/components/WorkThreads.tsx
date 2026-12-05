@@ -1,7 +1,15 @@
 import { translate } from '@ramu/shared/i18n'
-import { projectIdentity, useHostIdentities } from '../runtime/identities'
+import { projectIdentity, useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
-import { groupKeys, groupThreads, splitDone, type ThreadGroup } from '../runtime/threadGroups'
+import {
+  groupKeys,
+  groupThreads,
+  identityChoices,
+  identityOfProject,
+  splitChannels,
+  splitDone,
+  type ThreadGroup,
+} from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isRamuChat } from '@ramu/shared/workThreads'
@@ -19,6 +27,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   Folder,
   FolderGit2,
+  MessageCircle,
   MessagesSquare,
   Search,
   MemoryStick,
@@ -58,6 +67,8 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
+    // A linked channel's Can ask threads start with its name, as the app shows it, never translated.
+    | { kind: 'channel'; name: string }
     | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; inProject?: boolean }
     | { kind: 'project'; group: ThreadGroup<Chat, MobileProject>; closed: boolean }
     | { kind: 'done'; count: number; closed: boolean }
@@ -185,11 +196,16 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
   // A re-read that finishes at once stays silent, so returning to the app does not flash a line above the list.
   const refreshing = useDelayedStatus('threads', sync === 'refreshing' ? sync : null)
 
-  // Grouping and narrowing by identity, once the shown host has two or more; search still finds every thread.
-  const identities = useHostIdentities(merged ? undefined : selected)
-  const identityList = identities && identities.settings.identities.length >= 2 ? identities.settings.identities : null
+  // Grouping and narrowing by identity, once the shown hosts have two or more; search still finds every thread.
+  const shownHosts = useMemo(
+    () => (merged ? computers.map((computer) => computer.id) : [selected]),
+    [merged, computers, selected],
+  )
+  const identities = useHostsIdentities(shownHosts)
+  const identityList = identityChoices(identities, shownHosts)
   const identityView = identityList ? (store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all') : 'all'
-  const identityOf = (projectId: string | null | undefined) => projectIdentity(identities, projectId)?.identityId
+  const identityOf = (computerId: string, projectId: string | null | undefined) =>
+    identityOfProject(identities, computerId, projectId)
   // A thread marked done leaves its project (and Pinned) for one Done section at the bottom; archived ones list as they are.
   const { open, done } = useMemo(
     () => (filter === 'archived' ? { open: mine, done: [] } : splitDone(mine)),
@@ -313,9 +329,19 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
         const key = keyOf(chat.computerId, chat.projectId)
         folded.set(key, (folded.get(key) ?? 0) + 1)
       }
+    // Narrowed to one identity, a thread of another identity's project leaves its channel's section too.
+    const only = identityView.startsWith('only:') ? identityView.slice(5) : null
+    const narrowed = only
+      ? listed.filter((chat) => {
+          const identity = identityOf(chat.computerId, chat.projectId)
+          return !identity || identity === only
+        })
+      : listed
+    // A channel's Can ask threads list under the channel's name, as on the desktop, not under their projects.
+    const { rest, channels } = splitChannels(narrowed, store.chats, { limit: PER_PROJECT, expanded })
     // Folded runs count toward a section's "Show more", so a section holding only folded runs can still open them.
     const order = identityList?.map((identity) => identity.id) ?? []
-    const groups = groupThreads(listed, projectList, {
+    const groups = groupThreads(rest, projectList, {
       limit: PER_PROJECT,
       expanded,
       collapsed,
@@ -325,11 +351,15 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
         expanded.has(g.key) || collapsed.has(g.key) ? g : { ...g, hidden: g.hidden + (folded.get(g.key) ?? 0) },
       )
       .filter(
-        (g) => !identityView.startsWith('only:') || !g.project || identityOf(g.project.id) === identityView.slice(5),
+        (g) =>
+          !identityView.startsWith('only:') ||
+          !g.project ||
+          identityOf(g.computerId, g.project.id) === identityView.slice(5),
       )
       .sort((a, b) =>
         identityView === 'group' && a.project && b.project
-          ? order.indexOf(identityOf(a.project.id) ?? '') - order.indexOf(identityOf(b.project.id) ?? '')
+          ? order.indexOf(identityOf(a.computerId, a.project.id) ?? '') -
+            order.indexOf(identityOf(b.computerId, b.project.id) ?? '')
           : 0,
       )
     if (groups.length) out.push({ key: 'label:projects', kind: 'label', text: t.projects })
@@ -357,7 +387,20 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
         index ? space.m : 0,
       )
     })
-    pushDone(groups.length ? space.m : 0)
+    if (channels.length) out.push({ key: 'label:channels', kind: 'label', text: 'Channels' })
+    for (const channel of channels)
+      group(
+        channel.key,
+        [
+          { key: 'head', kind: 'channel', name: channel.name } as HomeRow,
+          ...channel.threads.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
+          ...(channel.hidden || (expanded.has(channel.key) && channel.threads.length > PER_PROJECT)
+            ? [{ key: 'more', kind: 'more', group: channel.key, hidden: channel.hidden } as HomeRow]
+            : []),
+        ],
+        space.m,
+      )
+    pushDone(groups.length || channels.length ? space.m : 0)
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
@@ -380,6 +423,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
     scoped,
     store.language,
     store.notices,
+    store.chats,
   ])
   const newChat = (projectId: string) => router.push({ pathname: '/new', params: { project: projectId } })
   // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.
@@ -422,6 +466,23 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
           queued={queued.get(row.chat.id)}
           selectable
         />
+      ) : row.kind === 'channel' ? (
+        <View
+          accessible
+          accessibilityRole="header"
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.m,
+            paddingHorizontal: space.l,
+            minHeight: 52,
+          }}
+        >
+          <MessageCircle size={16} color={c.soft} strokeWidth={1.8} />
+          <T weight="600" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+            {row.name}
+          </T>
+        </View>
       ) : row.kind === 'done' ? (
         <Pressable
           accessibilityRole="button"
@@ -486,7 +547,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
           const p = g.project
           const name =
             p?.name ?? (g.projectId === STANDALONE ? t.standalone : translate(store.language, 'Unknown project'))
-          const identity = p ? projectIdentity(identities, p.id) : null
+          const identity = p ? projectIdentity(identities.get(p.computerId) ?? null, p.id) : null
           const detail = [
             identity?.name,
             p?.kind === 'workspace' ? translate(store.language, '{count} repos', { count: p.repos.length }) : undefined,

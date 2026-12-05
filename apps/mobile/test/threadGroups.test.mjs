@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupKey, groupKeys, groupThreads, moveProject, splitDone } from '../src/runtime/threadGroups.ts'
+import {
+  groupKey,
+  groupKeys,
+  groupThreads,
+  identityChoices,
+  identityOfProject,
+  moveProject,
+  splitChannels,
+  splitDone,
+} from '../src/runtime/threadGroups.ts'
 
 const thread = (id, projectId, lastActiveAt, status = 'idle', computerId = 'a') => ({
   id,
@@ -174,4 +183,80 @@ test('a thread’s group key is its repository’s when hosts merge, so its fold
   assert.equal(merged('c', 'gone'), groupKey('c', 'gone'))
   const [group] = groupThreads([thread('t', 'b:ramu', 1, 'idle', 'b')], projects, { ...none, mergeHosts: true })
   assert.equal(group.key, merged('b', 'b:ramu'))
+})
+
+test('a channel’s Can ask threads, and threads they started, list under the channel by name, apart from projects', () => {
+  const chat = (id, extra = {}, computerId = 'a') => ({
+    id: `${computerId}:${id}`,
+    taskId: id,
+    computerId,
+    projectId: 'a:p',
+    status: 'idle',
+    lastActiveAt: 1,
+    ...extra,
+  })
+  const telegram = { id: 'c1', name: 'Telegram @ramu_bot' }
+  const ramu = chat('ramu', { kind: 'ramu-chat' })
+  const asked = chat('asked', { channel: telegram, lastActiveAt: 5 })
+  const review = chat('review', { startedFrom: { groupId: 'g', taskId: 'asked' }, lastActiveAt: 9 })
+  const fromChat = chat('fromChat', { startedFrom: { groupId: 'g', taskId: 'ramu' } })
+  const mine = chat('mine')
+  const slack = chat('slack', { channel: { id: 'c2', name: 'Slack Ramu' } }, 'b')
+  // Same channel id on another host is another channel.
+  const otherHost = chat('other', { channel: { id: 'c1', name: 'Discord Ramu' } }, 'b')
+  const all = [ramu, asked, review, fromChat, mine, slack, otherHost]
+  const shown = all.filter((x) => x !== ramu)
+  const { rest, channels } = splitChannels(shown, all, { limit: 3, expanded: new Set() })
+  assert.deepEqual(
+    rest.map((x) => x.taskId),
+    ['fromChat', 'mine'],
+  )
+  assert.deepEqual(
+    channels.map((group) => [group.name, group.threads.map((x) => x.taskId)]),
+    [
+      ['Discord Ramu', ['other']],
+      ['Slack Ramu', ['slack']],
+      ['Telegram @ramu_bot', ['review', 'asked']],
+    ],
+  )
+  // Capped like a project, with active threads always shown, until opened.
+  const many = Array.from({ length: 5 }, (_, i) => chat(`t${i}`, { channel: telegram, lastActiveAt: 10 - i }))
+  many[4].status = 'needs-input'
+  const capped = splitChannels(many, many, { limit: 2, expanded: new Set() }).channels[0]
+  assert.deepEqual(
+    capped.threads.map((x) => x.taskId),
+    ['t0', 't1', 't4'],
+  )
+  assert.equal(capped.hidden, 2)
+  assert.equal(splitChannels(many, many, { limit: 2, expanded: new Set([capped.key]) }).channels[0].hidden, 0)
+})
+
+test('identities to filter by span the shown hosts by id, from two of them, and each project reads its own host', () => {
+  const snapshot = (identities, projects) => ({
+    settings: { identities: identities.map(([id, name]) => ({ id, name })) },
+    projects: projects.map(([projectId, identityId]) => ({ projectId, identityId })),
+  })
+  const snapshots = new Map([
+    ['a', snapshot([['work', 'Work']], [['p', 'work']])],
+    [
+      'b',
+      snapshot(
+        [
+          ['work', 'Work'],
+          ['home', 'Home'],
+        ],
+        [['p', 'home']],
+      ),
+    ],
+  ])
+  assert.equal(identityChoices(snapshots, ['a']), null)
+  assert.deepEqual(
+    identityChoices(snapshots, ['a', 'b']).map((identity) => identity.name),
+    ['Work', 'Home'],
+  )
+  // A host with one identity still names it, so narrowing to Work keeps that host's projects.
+  assert.equal(identityOfProject(snapshots, 'a', 'a:p'), 'work')
+  assert.equal(identityOfProject(snapshots, 'b', 'b:p'), 'home')
+  assert.equal(identityOfProject(snapshots, 'c', 'c:p'), undefined)
+  assert.equal(identityOfProject(snapshots, 'a', 'no-project'), undefined)
 })

@@ -1,4 +1,7 @@
+import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
+import type { Task } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types/workspace'
+import { threadStarter } from '@ramu/shared/workThreads'
 
 /** Threads that need someone, or are still working, are never hidden by a group's cap. */
 const active = (status: string) => status === 'running' || status === 'needs-input' || status === 'failed'
@@ -151,4 +154,76 @@ export function moveProject(ids: readonly string[], id: string, by: -1 | 1): str
   const next = [...ids]
   ;[next[at], next[to]] = [next[to]!, next[at]!]
   return next
+}
+
+/**
+ * The identities to narrow the list by, across the shown hosts: by id, since copying settings keeps an identity's id
+ * on every host, so one choice covers them all. Null with fewer than two, where there is nothing to choose.
+ */
+export function identityChoices(
+  snapshots: ReadonlyMap<string, IdentitySnapshot | null>,
+  hostIds: readonly string[],
+): Identity[] | null {
+  const byId = new Map<string, Identity>()
+  for (const hostId of hostIds)
+    for (const identity of snapshots.get(hostId)?.settings.identities ?? [])
+      if (!byId.has(identity.id)) byId.set(identity.id, identity)
+  return byId.size >= 2 ? [...byId.values()] : null
+}
+
+/** The identity a phone project (`<host>:<project>`) uses on its own host, once that host's identities are read. */
+export function identityOfProject(
+  snapshots: ReadonlyMap<string, IdentitySnapshot | null>,
+  computerId: string,
+  projectId: string | null | undefined,
+): string | undefined {
+  if (!projectId) return undefined
+  const raw = projectId.slice(projectId.indexOf(':') + 1)
+  return snapshots.get(computerId)?.projects.find((entry) => entry.projectId === raw)?.identityId
+}
+
+/** A linked channel's **Can ask** threads on one host, listed under the channel's name instead of their projects. */
+export interface ChannelGroup<T> {
+  key: string
+  name: string
+  /** Rows to draw, newest first: the newest `limit` and every active one, or all of them once expanded. */
+  threads: T[]
+  hidden: number
+}
+
+/**
+ * Threads a channel's Can ask sender started, and the threads those started, apart from the rest: one group per
+ * channel, by name, as Work → Threads on the desktop groups them. `all` is every thread the phone knows, Ramu's chat
+ * included, so a thread started from one that is not shown still finds who started it.
+ */
+export function splitChannels<T extends Task & { computerId: string; taskId: string }>(
+  threads: readonly T[],
+  all: readonly T[],
+  options: { limit: number; expanded: ReadonlySet<string> },
+): { rest: T[]; channels: ChannelGroup<T>[] } {
+  const rest: T[] = []
+  const buckets = new Map<string, { name: string; threads: T[] }>()
+  for (const thread of threads) {
+    const starter = threadStarter(thread, (taskId) =>
+      all.find((other) => other.computerId === thread.computerId && other.taskId === taskId),
+    )
+    if (starter.kind !== 'channel') {
+      rest.push(thread)
+      continue
+    }
+    const key = `channel\u0000${thread.computerId}\u0000${starter.channelId}`
+    const bucket = buckets.get(key) ?? { name: starter.name, threads: [] }
+    bucket.threads.push(thread)
+    buckets.set(key, bucket)
+  }
+  const channels = [...buckets.entries()]
+    .map(([key, bucket]) => {
+      const sorted = [...bucket.threads].sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+      const visible = options.expanded.has(key)
+        ? sorted
+        : sorted.filter((thread, index) => index < options.limit || active(thread.status))
+      return { key, name: bucket.name, threads: visible, hidden: sorted.length - visible.length }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return { rest, channels }
 }

@@ -10376,7 +10376,7 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
     ],
   })
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
-    '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
+    '../runtime/identities': { useHostsIdentities: () => new Map(), projectIdentity: () => null },
     '../runtime/busyMode': phoneBehavior,
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     react,
@@ -10438,7 +10438,7 @@ test('the status filters count only the threads they list, so a failed thread ma
   })
   let chats = [thread('old', 'failed', 5), thread('busy', 'running'), thread('idle', 'idle')]
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
-    '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
+    '../runtime/identities': { useHostsIdentities: () => new Map(), projectIdentity: () => null },
     '../runtime/busyMode': phoneBehavior,
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     react: { ...require('react'), ...hooks.react },
@@ -10472,6 +10472,117 @@ test('the status filters count only the threads they list, so a failed thread ma
   assert.deepEqual(counts(), { All: 3, Running: 1 })
   chats = [...chats, thread('new', 'failed')]
   assert.equal(counts().Failed, 1)
+  hooks.dispose()
+})
+
+test('Work → Threads lists a channel’s Can ask threads under the channel, and narrows by identity across hosts', () => {
+  const hooks = hookHarness()
+  const thread = (id, computerId, projectId, extra = {}) => ({
+    id: `${computerId}:${id}`,
+    taskId: id,
+    computerId,
+    projectId,
+    title: id,
+    status: 'idle',
+    doneAt: null,
+    pinnedAt: null,
+    lastActiveAt: 1,
+    items: [],
+    ...extra,
+  })
+  const chats = [
+    thread('asked', 'a', 'a:work', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } }),
+    thread('mine', 'a', 'a:work'),
+    thread('home', 'b', 'b:home'),
+  ]
+  const snapshot = (identities, projects) => ({
+    settings: { identities: identities.map(([id, name]) => ({ id, name })) },
+    projects: projects.map(([projectId, identityId]) => ({ projectId, identityId })),
+  })
+  const identities = new Map([
+    ['a', snapshot([['w', 'Work']], [['work', 'w']])],
+    [
+      'b',
+      snapshot(
+        [
+          ['w', 'Work'],
+          ['h', 'Home'],
+        ],
+        [['home', 'h']],
+      ),
+    ],
+  ])
+  let drafts = {}
+  const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '../runtime/identities': { useHostsIdentities: () => identities, projectIdentity: () => null },
+    '../runtime/busyMode': phoneBehavior,
+    '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
+    react: { ...require('react'), ...hooks.react },
+    '../runtime/store': {
+      useStore: () => ({
+        chats,
+        doneRemaining: {},
+        projects: [
+          { id: 'a:work', computerId: 'a', name: 'work', kind: 'repo', repos: [] },
+          { id: 'b:home', computerId: 'b', name: 'home', kind: 'repo', repos: [] },
+        ],
+        selected: 'a',
+        computers: [
+          { id: 'a', name: 'A', status: 'online' },
+          { id: 'b', name: 'B', status: 'online' },
+        ],
+        outbox: [],
+        appPreferences: {},
+        notices: {},
+        drafts,
+        language: 'en',
+        threadReads: { a: 'read', b: 'read' },
+      }),
+    },
+    '../i18n': { useT: () => ({ homeAll: 'All', projects: 'Projects' }) },
+    './Overlays': { useTabActions: () => null },
+  })
+  const render = () => nodes(hooks.render(() => WorkThreads({ tabs: null })))
+  // The list's rows come from the component's own realm, so they are copied before comparing.
+  const rows = (tree) => [
+    ...tree
+      .find((node) => node.props?.data && node.props?.ListHeaderComponent)
+      .props.data.map((row) =>
+        row.kind === 'chat'
+          ? row.chat.taskId
+          : row.kind === 'project'
+            ? `project:${row.group.projectId}`
+            : `${row.kind}:${row.name ?? row.text}`,
+      ),
+  ]
+  const tree = render()
+  assert.deepEqual(rows(tree), [
+    'label:Projects',
+    'project:a:work',
+    'mine',
+    'project:b:home',
+    'home',
+    'label:Channels',
+    'channel:Telegram @ramu_bot',
+    'asked',
+  ])
+  const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
+  assert.deepEqual(
+    nodes(header)
+      .filter((node) => node.type === 'Chip')
+      .map((node) => node.props.label)
+      .filter((label) => label.startsWith('Only')),
+    ['Only Work', 'Only Home'],
+  )
+  drafts = { 'pref-device:identityView': 'only:w' }
+  assert.deepEqual(rows(render()), [
+    'label:Projects',
+    'project:a:work',
+    'mine',
+    'label:Channels',
+    'channel:Telegram @ramu_bot',
+    'asked',
+  ])
   hooks.dispose()
 })
 

@@ -5,30 +5,41 @@ import type { IdentitySnapshot, ProjectIdentity } from '@ramu/shared/identities'
 import { useLatestStore, useStoreValue } from './store'
 
 export function useHostIdentities(hostId: string | undefined): IdentitySnapshot | null {
-  // Only whether the host is reachable redraws; the store itself is read when asking.
+  const snapshots = useHostsIdentities(hostId ? [hostId] : [])
+  return (hostId && snapshots.get(hostId)) || null
+}
+
+/** Several hosts' identities at once, for a list across hosts: each host's snapshot once it is read. */
+export function useHostsIdentities(hostIds: readonly string[]): ReadonlyMap<string, IdentitySnapshot | null> {
+  // Only which hosts are reachable redraws; the store itself is read when asking.
   const runtime = useLatestStore()
-  const online = useStoreValue((store) => !!hostId && store.isOnline(hostId))
-  const [snapshot, setSnapshot] = useState<IdentitySnapshot | null>(null)
+  const online = useStoreValue((store) => hostIds.filter((id) => store.isOnline(id)).join('\n'))
+  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, IdentitySnapshot | null>>(new Map())
   useEffect(() => {
-    if (!hostId || !online) return
+    const ids = online ? online.split('\n') : []
     let active = true
-    const read = () =>
-      void runtime()
-        .invoke(hostId, 'identities.get')
-        .then(
-          (next) => active && setSnapshot(next),
-          () => active && setSnapshot(null),
-        )
-    read()
-    const unsubscribe = runtime().subscribe(hostId, (...[channel]) => {
-      if (channel === 'identities:changed') read()
+    const set = (hostId: string, next: IdentitySnapshot | null) =>
+      active && setSnapshots((current) => new Map(current).set(hostId, next))
+    const stops = ids.map((hostId) => {
+      const read = () =>
+        void runtime()
+          .invoke(hostId, 'identities.get')
+          .then(
+            (next) => set(hostId, next),
+            () => set(hostId, null),
+          )
+      read()
+      return runtime().subscribe(hostId, (...[channel]) => {
+        if (channel === 'identities:changed') read()
+      })
     })
     return () => {
       active = false
-      unsubscribe()
+      stops.forEach((stop) => stop())
     }
-  }, [runtime, hostId, online])
-  return snapshot
+  }, [runtime, online])
+  // A host gone offline keeps the identities last read from it.
+  return snapshots
 }
 
 /** A phone project's identity (`<host>:<project>`), shown only once its host has two or more identities. */
