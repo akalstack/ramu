@@ -53,7 +53,7 @@ export function AgentHeader({
   onContinueOnHost,
   onMakePage,
   latestRequest,
-  findOnly = false,
+  bare = false,
 }: {
   history?: React.ReactNode
   sessionId: string
@@ -82,8 +82,9 @@ export function AgentHeader({
   onMakePage?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
-  /** Ramu's chat: no project to continue in or aside to ask, so Find is its only standing action. */
-  findOnly?: boolean
+  /** Ramu's chat: Find sits in its page title, and it has no project to continue in or aside to ask, so this row shows only
+   * Questions and helpers while there are any. */
+  bare?: boolean
 }) {
   useLanguage()
   const host = useHost()
@@ -165,7 +166,7 @@ export function AgentHeader({
           {pendingQuestionCount}
         </Button>
       )}
-      {!findOnly && (
+      {!bare && (
         <Button
           variant="ghost"
           size="icon-xs"
@@ -211,18 +212,20 @@ export function AgentHeader({
           {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        aria-label={translate('Find in conversation')}
-        title={translate('Find in conversation ({0})', { '0': formatKeys('mod+f') })}
-        onClick={onFind}
-      >
-        <Search size={14} />
-      </Button>
+      {!bare && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          aria-label={translate('Find in conversation')}
+          title={translate('Find in conversation ({0})', { '0': formatKeys('mod+f') })}
+          onClick={onFind}
+        >
+          <Search size={14} />
+        </Button>
+      )}
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
-      {!findOnly && (
+      {!bare && (
         <Menu
           disabled={!canContinue}
           label={translate('More actions')}

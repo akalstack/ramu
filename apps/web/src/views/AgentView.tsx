@@ -1229,7 +1229,7 @@ export const AgentView = memo(function AgentView({
             continuing={continuing}
             onContinue={() => setConfirmContinue(true)}
             onContinueOnHost={setContinueHost}
-            findOnly={ramuChat}
+            bare={ramuChat}
             onMakePage={() =>
               void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))
             }
@@ -1637,9 +1637,11 @@ export const AgentView = memo(function AgentView({
                             ? translate('Message · sends when {0} is back', { 0: hostName })
                             : limitView
                               ? limitPlaceholder(limitView, autoResume.effective.value)
-                              : live || busyAgent
-                                ? translate('Reply to the agent')
-                                : translate('Message the agent')
+                              : ramuChat
+                                ? translate('Ask Ramu')
+                                : live || busyAgent
+                                  ? translate('Reply to the agent')
+                                  : translate('Message the agent')
                         }
                         actions={
                           compactOffer !== null && (

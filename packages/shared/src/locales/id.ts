@@ -2173,6 +2173,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   "The folder “{0}” isn't a Git repository. Initialize one to track changes in Source Control.":
     'Folder “{0}” bukan repositori Git. Inisialisasi repositori untuk melacak perubahan di Source Control.',
   'Message the agent': 'Kirim pesan ke agent',
+  'Ask Ramu': 'Tanya Ramu',
   'Send through the main agent': 'Kirim lewat agent utama',
   "This provider can't steer a running turn": 'Provider ini tidak bisa mengarahkan giliran yang sedang berjalan',
   'Waits for sub-agents and commands': 'Menunggu sub-agen dan perintah',

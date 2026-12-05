@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChoreStep } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, RotateCcw, Undo2 } from '@/icons'
+import { ChevronDown, RotateCcw, Search, Undo2 } from '@/icons'
 import { DeviceIcon } from '@/components/device-icon'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { Menu, timeAgo } from '../Menu'
+import { formatKeys } from '../commands'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { notifyError } from '../chat/Notifications'
@@ -32,7 +33,7 @@ export function useRamuChat(enabled: boolean) {
   })
 }
 
-/** The Ramu page's title: Ramu on this host, a host picker when there is a choice, and Start fresh. */
+/** The Ramu page's title: Ramu on this host, a host picker when there is a choice, then Find and Start fresh at the right. */
 export function RamuHeader() {
   useLanguage()
   const host = useHost()
@@ -53,7 +54,7 @@ export function RamuHeader() {
       .finally(() => setBusy(false))
   }
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2 [&_button]:[-webkit-app-region:no-drag]">
+    <div className="ramu-header flex min-w-0 flex-1 items-center gap-2 [&_button]:[-webkit-app-region:no-drag]">
       <span className="header-title font-medium text-body text-soft cursor-default">Ramu</span>
       {reachable.length > 1 ? (
         <Menu
@@ -83,8 +84,18 @@ export function RamuHeader() {
       )}
       <Button
         variant="ghost"
+        size="icon-sm"
+        className="ml-auto text-muted-foreground hover:text-foreground"
+        aria-label={t('Find in conversation')}
+        title={t('Find in conversation ({0})', { '0': formatKeys('mod+f') })}
+        onClick={() => window.dispatchEvent(new Event('ramu:find-in-chat'))}
+      >
+        <Search />
+      </Button>
+      <Button
+        variant="ghost"
         size="sm"
-        className="ml-auto"
+        className="text-muted-foreground hover:text-foreground"
         disabled={busy || viewOnly}
         title={t('Start a new session; the next message carries the last few exchanges.')}
         onClick={startFresh}
