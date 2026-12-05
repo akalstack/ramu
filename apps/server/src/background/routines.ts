@@ -284,12 +284,24 @@ interface ConnectorSeen {
   event: ConnectorEvent
   primed: boolean
   keys: string[]
+  /**
+   * The accounts already looked at once, so an account connected later (a second mailbox) is taken note of first
+   * instead of starting a run for everything already in it. Absent on a place saved before any account was named.
+   */
+  sources?: string[]
 }
 /** One thing a connector reported, as the watcher hands it over: a stable key, a line for the log and what the agent reads. */
 export interface ConnectorItem {
   key: string
   summary: string
   fields: Record<string, unknown>
+  /** The account it came from, one of its read's `sources`; absent for a service with one account. */
+  source?: string
+}
+/** One look at a connector: what it lists now and, when it reads several accounts, each account it read. */
+export interface ConnectorRead {
+  items: ConnectorItem[]
+  sources?: string[]
 }
 /** Keys a connector routine remembers; the oldest drop off, and the delivery log still stops a repeat of a recent one. */
 const MAX_SEEN_KEYS = 500
@@ -1342,24 +1354,27 @@ export class RoutineService {
    * What a connector routine's service lists now. The first look after saving or resuming only takes note; later looks
    * start a run for each item not seen before.
    */
-  connectorItems(id: string, items: ConnectorItem[], now = Date.now()): WebhookDelivery[] {
+  connectorItems(id: string, read: ConnectorRead, now = Date.now()): WebhookDelivery[] {
     const routine = this.find(id)
     if (!routine || routine.rule.kind !== 'connector') return []
     const seen = this.stored(id).connectorSeen
     // An edit to another event resets the place; a read begun before it belongs to the old one.
     if (!seen || seen.event !== routine.rule.event) return []
+    const sources = read.sources ?? ['']
+    // A place primed before accounts were named had looked only at the one unnamed account.
+    const looked = new Set(seen.primed ? (seen.sources ?? ['']) : [])
     const known = new Set(seen.keys)
-    const fresh = items.filter((item) => !known.has(item.key))
+    const fresh = read.items.filter((item) => !known.has(item.key))
     // The place moves first: a crash in between loses these items rather than starting them twice.
     this.patchData(id, {
       connectorSeen: {
         ...seen,
         primed: true,
         keys: [...seen.keys, ...fresh.map((item) => item.key)].slice(-MAX_SEEN_KEYS),
+        sources: [...new Set([...looked, ...sources])],
       },
     })
-    if (!seen.primed) return []
-    return fresh.map((item) => this.connectorEvent(routine, item, now))
+    return fresh.filter((item) => looked.has(item.source ?? '')).map((item) => this.connectorEvent(routine, item, now))
   }
 
   private connectorEvent(routine: Routine, item: ConnectorItem, now: number): WebhookDelivery {

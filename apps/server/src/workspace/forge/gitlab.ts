@@ -147,16 +147,15 @@ export async function gitlabToken(
   return token && named === origin ? { token, source: 'environment' } : null
 }
 
-/** The GitLab servers this host can use and, when asked to check, who each sign-in is. */
-export async function gitlabSummary(
-  check: boolean,
-  options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; hasCli?: boolean } = {},
-): Promise<GitlabSummary> {
-  const env = options.env ?? process.env
+/** Every GitLab server this host can use, with the token for each: saved in Settings, else glab's, else the environment's. */
+async function gitlabAccounts(
+  env: NodeJS.ProcessEnv,
+  hasCli?: boolean,
+): Promise<Map<string, GitlabAuth & { source: TokenSource }>> {
   const found = new Map<string, GitlabAuth & { source: TokenSource }>()
   const saved = await savedGitlabCredential()
   if (saved) found.set(saved.origin, { token: saved.token, source: 'saved' })
-  for (const [origin, auth] of await gitlabSignIns(env, options.hasCli === false ? null : undefined))
+  for (const [origin, auth] of await gitlabSignIns(env, hasCli === false ? null : undefined))
     if (!found.has(origin)) found.set(origin, { ...auth, source: 'cli' })
   const environment = env.GITLAB_TOKEN ?? env.GL_TOKEN
   if (environment) {
@@ -166,6 +165,15 @@ export async function gitlabSummary(
       .toLowerCase()
     if (!found.has(origin)) found.set(origin, { token: environment, source: 'environment' })
   }
+  return found
+}
+
+/** The GitLab servers this host can use and, when asked to check, who each sign-in is. */
+export async function gitlabSummary(
+  check: boolean,
+  options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; hasCli?: boolean } = {},
+): Promise<GitlabSummary> {
+  const found = await gitlabAccounts(options.env ?? process.env, options.hasCli)
   const accounts = await Promise.all(
     [...found].map(async ([origin, { source, ...auth }]) => {
       if (!check) return { origin, source, login: null, state: 'unchecked' as const }
@@ -185,6 +193,47 @@ export async function gitlabSummary(
   )
   return { cli: (options.hasCli ?? findExecutable('glab') !== null) ? 'installed' : 'no-cli', accounts }
 }
+
+/** Whether this host signs in to any GitLab server, so review requests there can be watched. */
+export async function gitlabSignedIn(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  return (await gitlabAccounts(env)).size > 0
+}
+
+/**
+ * Open merge requests where the signed-in account is a reviewer, on every GitLab server this host signs in to, each
+ * with its project's path, and the servers read. Throws when a server could not be read, so a partial list is never taken for the whole.
+ */
+export async function gitlabReviewRequests(
+  options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {},
+): Promise<{ origins: string[]; requests: { origin: string; project: string; pr: PullRequestSummary }[] }> {
+  const request = options.fetch ?? fetch
+  const accounts = await gitlabAccounts(options.env ?? process.env)
+  const lists = await Promise.all(
+    [...accounts].map(async ([origin, { source: _source, ...auth }]) => {
+      const target = { origin, ...auth, fetch: request }
+      const user = await gitlabApi<{ username?: string } | null>(target, '/user')
+      if (!user?.username) throw new ForgeError(`GitLab on ${origin} did not say who is signed in.`, null)
+      const username = user.username
+      const query = new URLSearchParams({
+        scope: 'all',
+        state: 'opened',
+        reviewer_username: username,
+        order_by: 'updated_at',
+        per_page: '50',
+      })
+      const raw = await gitlabApi<RawListMergeRequest[] | null>(target, `/merge_requests?${query}`)
+      return (raw ?? []).map((entry) => ({
+        origin,
+        project: entry.references?.full?.replace(/!\d+$/, '') ?? projectPathOf(entry.web_url),
+        pr: parseListMergeRequest(entry, username),
+      }))
+    }),
+  )
+  return { origins: [...accounts.keys()], requests: lists.flat() }
+}
+
+/** `group/project` from a merge request's address. */
+const projectPathOf = (url: string) => /^https?:\/\/[^/]+\/(.+?)\/-\/merge_requests\//.exec(url)?.[1] ?? url
 
 /** Self-managed GitLab servers the person has signed in to, so their remotes are recognised as GitLab. */
 export async function knownGitlabHosts(): Promise<Set<string>> {
@@ -771,6 +820,7 @@ interface RawListMergeRequest extends RawMergeRequest {
   source_project_id?: number
   target_project_id?: number
   has_conflicts?: boolean
+  references?: { full?: string }
 }
 
 /** What merging into a merge request's target is held up by, from `detailed_merge_status`. */

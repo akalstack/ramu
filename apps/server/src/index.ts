@@ -277,6 +277,8 @@ import { TRANSFER_GROUP_IDS } from '@ramu/shared/settingsTransfer'
 import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH } from '@ramu/shared/pairRequest'
 import { githubAvailability, githubToken } from './workspace/forge/github'
 import { listInvolvedPullRequests } from './workspace/forge/githubPulls'
+import { gitlabReviewRequests, gitlabSignedIn } from './workspace/forge/gitlab'
+import { CALENDAR_SERVERS, MAIL_SERVERS, meetingsSoon, newMail } from './connectors/suites/watch'
 import { IdentityService } from './identities/service'
 import { ProjectPlaces } from './identities/places'
 import { setFolderEnvironment } from './userEnvironment'
@@ -2104,9 +2106,10 @@ const noticeClaims = new NoticeClaims(
 const connectorTriggers = new ConnectorTriggers(routines, {
   connected: async (need) => {
     if (need === 'linear') return connectors.trackerReady('linear')
-    if (need === 'github') return (await githubAvailability(homedir())) === 'ready'
+    if (need === 'github')
+      return (await githubAvailability(homedir())) === 'ready' || (await gitlabSignedIn().catch(() => false))
     if (need === 'slack') return channels.list().some((channel) => channel.kind === 'slack')
-    const servers = need === 'mail' ? ['gmail', 'outlook'] : ['google-calendar', 'outlook-calendar']
+    const servers = need === 'mail' ? MAIL_SERVERS : CALENDAR_SERVERS
     return connectors
       .list()
       .some(
@@ -2116,31 +2119,48 @@ const connectorTriggers = new ConnectorTriggers(routines, {
           !!connector.parts?.some((part) => part.on && servers.includes(part.server)),
       )
   },
-  watches: (event) => event === 'linear-issue-assigned' || event === 'review-requested',
+  watches: (event) => event !== 'slack-reaction',
   items: async (rule, routine) => {
+    const projectId = routine.projectId === NO_PROJECT ? null : routine.projectId
+    if (rule.event === 'mail-received')
+      return newMail(await connectors.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
+    if (rule.event === 'meeting-soon')
+      return meetingsSoon(
+        await connectors.suiteParts(CALENDAR_SERVERS, projectId),
+        rule.minutesBefore ?? 15,
+        Date.now(),
+      )
     if (rule.event === 'linear-issue-assigned') {
       const issues = await connectors.trackerIssues('linear', 100, false)
-      return issues
-        .filter((issue) => issue.assignedToMe && issue.state === 'open')
-        .map((issue) => ({
-          key: `linear:${issue.key}`,
-          summary: `Linear ${issue.key} · ${issue.title}`,
-          fields: {
-            key: issue.key,
-            title: issue.title,
-            url: issue.url,
-            status: issue.status,
-            team: issue.project,
-            body: clipText(issue.body, 4000),
-          },
-        }))
+      return {
+        items: issues
+          .filter((issue) => issue.assignedToMe && issue.state === 'open')
+          .map((issue) => ({
+            key: `linear:${issue.key}`,
+            summary: `Linear ${issue.key} · ${issue.title}`,
+            fields: {
+              key: issue.key,
+              title: issue.title,
+              url: issue.url,
+              status: issue.status,
+              team: issue.project,
+              body: clipText(issue.body, 4000),
+            },
+          })),
+      }
     }
-    if (rule.event !== 'review-requested') return []
-    // The project's checkout signs in as the project's account; without a project, the host's own sign-in.
+    if (rule.event !== 'review-requested') return { items: [] }
+    // The project's checkout signs in to GitHub as the project's account; without a project, the host's own sign-in.
     const checkout =
       routine.projectId === NO_PROJECT ? undefined : (await githubCheckouts(workspace, routine.projectId))[0]
-    const involved = await listInvolvedPullRequests(checkout?.root ?? homedir())
-    return involved
+    const cwd = checkout?.root ?? homedir()
+    const githubReady = (await githubAvailability(cwd)) === 'ready'
+    const [involved, gitlab] = await Promise.all([
+      githubReady ? listInvolvedPullRequests(cwd) : [],
+      gitlabReviewRequests(),
+    ])
+    // GitHub's reviews carry no account, as they did before GitLab joined, so routines already watching keep their place.
+    const github = involved
       .filter(({ pr }) => pr.group === 'review')
       .map(({ repository, pr }) => ({
         key: `review:${pr.url}`,
@@ -2154,6 +2174,23 @@ const connectorTriggers = new ConnectorTriggers(routines, {
           branch: pr.headBranch,
         },
       }))
+    const merges = gitlab.requests.map(({ origin, project, pr }) => ({
+      key: `review:${pr.url}`,
+      source: `gitlab:${origin}`,
+      summary: `Review ${project}!${pr.number} · ${pr.title}`,
+      fields: {
+        repository: project,
+        number: pr.number,
+        title: pr.title,
+        url: pr.url,
+        author: pr.author,
+        branch: pr.headBranch,
+      },
+    }))
+    return {
+      items: [...github, ...merges],
+      sources: [...(githubReady ? [''] : []), ...gitlab.origins.map((origin) => `gitlab:${origin}`)],
+    }
   },
 })
 threads.gitEmail = (place) =>

@@ -14,7 +14,7 @@ import { WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
 
 /**
  * What a trigger needs connected on the host before it can start anything. `mail` and `calendar` are a Google or
- * Microsoft connector with that part on; `github` is a GitHub sign-in.
+ * Microsoft connector with that part on; `github` is a GitHub or GitLab sign-in.
  */
 export type TriggerNeed = 'linear' | 'github' | 'mail' | 'calendar' | 'slack'
 
@@ -24,7 +24,7 @@ export type TriggerState = 'ready' | 'set-up' | 'not-watched'
 /** What each need asks the person to connect, in English; the editors translate it. */
 export const NEED_LABELS: Record<TriggerNeed, string> = {
   linear: 'Needs the Linear connector',
-  github: 'Needs a GitHub sign-in on this host',
+  github: 'Needs a GitHub or GitLab sign-in on this host',
   mail: 'Needs the Google or Microsoft connector with mail on',
   calendar: 'Needs the Google or Microsoft connector with the calendar on',
   slack: 'Needs the Slack connector',

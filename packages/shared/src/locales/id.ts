@@ -9699,7 +9699,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Look into new Sentry errors': 'Periksa error Sentry baru',
   'Look into PagerDuty incidents': 'Periksa insiden PagerDuty',
   'Needs the Linear connector': 'Perlu konektor Linear',
-  'Needs a GitHub sign-in on this host': 'Perlu masuk ke GitHub di host ini',
+  'Needs a GitHub or GitLab sign-in on this host': 'Perlu masuk ke GitHub atau GitLab di host ini',
   'Needs the Google or Microsoft connector with mail on': 'Perlu konektor Google atau Microsoft dengan email aktif',
   'Needs the Google or Microsoft connector with the calendar on': 'Perlu konektor Google atau Microsoft dengan kalender aktif',
   'Needs the Slack connector': 'Perlu konektor Slack',

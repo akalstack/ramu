@@ -34,7 +34,7 @@ describe('trigger presets in the routine editor', () => {
     )
     const list = rows(markup)
     expect(list).toContain('Linear issue assigned to me Use')
-    expect(list).toContain('Review requested from me Needs a GitHub sign-in on this host Set up')
+    expect(list).toContain('Review requested from me Needs a GitHub or GitLab sign-in on this host Set up')
     expect(list).toContain('New mail matching… Needs the Google or Microsoft connector with mail on Set up')
     expect(list).toContain('Before a meeting Connected, but this host cannot watch it yet Use')
     expect(list).toContain('Nightly dependency check Use')

@@ -15,6 +15,7 @@ import type { ExternalMcpSession } from '../src/connectors/mcp/policy'
 import { registerMcpConnectorHandlers } from '../src/ipc/handlers/mcpConnectors'
 import type { HandlerContext } from '../src/ipc/types'
 import { gmailRaw } from '../src/connectors/suites/google'
+import { MAIL_SERVERS, newMail } from '../src/connectors/suites/watch'
 
 const cleanup: (() => unknown)[] = []
 afterEach(async () => {
@@ -261,6 +262,34 @@ describe('the built-in Google connector', () => {
     await expect(gateway.discover(server('gmail'))).rejects.toThrow(/disabled/)
     h.connectors.setPart(google.id, 'gmail', true)
     expect((await gateway.discover(server('gmail'))).tools.map((tool) => tool.name)).toContain('gmail_search')
+  })
+
+  it('gives the host’s mail watcher Gmail only while it is signed in and on', async () => {
+    const api = googleApi()
+    const h = fixture(api.fetcher)
+    const added = await h.connectors.addBuiltIn('google')
+    expect(await h.connectors.suiteParts(MAIL_SERVERS, null)).toEqual([])
+    const started = await h.connectors.startSignIn(added.id, 'account', {
+      clientId: 'client',
+      clientSecret: 'secret',
+      sandbox: false,
+      redirectUri: 'http://localhost:7417/plugin/callback',
+    })
+    await h.connectors.completeSignIn(started.state, 'code')
+    const parts = await h.connectors.suiteParts(MAIL_SERVERS, null)
+    expect(parts.map((entry) => entry.source)).toEqual([`${added.id}:gmail`])
+    const read = await newMail(parts, 'budi', Date.parse('2026-12-04T02:00:00Z'))
+    expect(read.items).toEqual([
+      expect.objectContaining({
+        key: `mail:${added.id}:gmail:m1`,
+        summary: 'Gmail · Budi <budi@example.com> · Review',
+        fields: expect.objectContaining({ subject: 'Review', preview: 'Can we move the review to Friday?' }),
+      }),
+    ])
+    expect(api.requests.at(-1)?.auth).toBe('Bearer google-token')
+
+    h.connectors.setPart(added.id, 'gmail', false)
+    expect(await h.connectors.suiteParts(MAIL_SERVERS, null)).toEqual([])
   })
 
   it('writes a message whose subject cannot add headers', () => {

@@ -21,6 +21,8 @@ import {
   gitlabMergeOptions,
   gitlabMergeability,
   gitlabSummary,
+  gitlabReviewRequests,
+  gitlabSignedIn,
   gitlabSignIns,
   gitlabToken,
   jobState,
@@ -435,6 +437,61 @@ it('lists the GitLab servers a host can use and checks who each sign-in is witho
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('lists open merge requests where the signed-in account is a reviewer, on each server it signs in to', async () => {
+  const env = { GLAB_CONFIG_DIR: '/nonexistent', XDG_CONFIG_HOME: '/nonexistent', GITLAB_TOKEN: 'glpat-env' }
+  expect(await gitlabSignedIn({ GLAB_CONFIG_DIR: '/nonexistent', XDG_CONFIG_HOME: '/nonexistent' })).toBe(false)
+  expect(await gitlabSignedIn(env)).toBe(true)
+  const urls: URL[] = []
+  const fetch = vi.fn(async (address: string, init?: RequestInit) => {
+    const url = new URL(address)
+    urls.push(url)
+    expect(new Headers(init?.headers).get('PRIVATE-TOKEN')).toBe('glpat-env')
+    if (url.pathname === '/api/v4/user') return new Response(JSON.stringify({ username: 'ada' }))
+    return new Response(
+      JSON.stringify([
+        {
+          iid: 7,
+          title: 'Add billing export',
+          web_url: 'https://gitlab.com/acme/shop/-/merge_requests/7',
+          state: 'opened',
+          target_branch: 'main',
+          source_branch: 'billing-export',
+          author: { id: 2, username: 'budi' },
+          reviewers: [{ id: 1, username: 'ada' }],
+          references: { full: 'acme/shop!7' },
+        },
+      ]),
+    )
+  })
+  const found = await gitlabReviewRequests({ env, fetch: fetch as unknown as typeof globalThis.fetch })
+  expect(found.origins).toEqual(['gitlab.com'])
+  expect(found.requests).toEqual([
+    {
+      origin: 'gitlab.com',
+      project: 'acme/shop',
+      pr: expect.objectContaining({
+        number: 7,
+        url: 'https://gitlab.com/acme/shop/-/merge_requests/7',
+        author: 'budi',
+        headBranch: 'billing-export',
+        group: 'review',
+      }),
+    },
+  ])
+  const list = urls.find((url) => url.pathname === '/api/v4/merge_requests')!
+  expect(Object.fromEntries(list.searchParams)).toMatchObject({
+    scope: 'all',
+    state: 'opened',
+    reviewer_username: 'ada',
+  })
+
+  // A server that cannot be read fails the whole look, so its reviews are not later taken for new ones.
+  const refused = vi.fn(async () => new Response('', { status: 401 }))
+  await expect(gitlabReviewRequests({ env, fetch: refused as unknown as typeof globalThis.fetch })).rejects.toThrow(
+    /expired/,
+  )
 })
 
 it('uses a token saved in Settings for its own server first, and lists it without the secret', async () => {

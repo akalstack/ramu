@@ -120,12 +120,16 @@ An agent can set one up with `routine_create`, using the rule `{ kind: 'forge', 
 
 **Start from a trigger** in the editor, on the desktop and the phone, sets up a routine from a ready-made trigger, filling its name and first prompt where you haven't written your own. A trigger whose connector isn't connected on the routine's host shows what it needs with **Set up**, which opens **Settings → Connectors**.
 
-- **Linear issue assigned to me** (the Linear connector) and **Review requested from me** (GitHub signed in on the host): the host looks every minute or two with the saved sign-in and no model call, and starts one run for each issue or pull request that appears after the routine was saved or resumed. The run's prompt is the routine's prompt followed by the item's details, fenced as untrusted data.
+- **Linear issue assigned to me** (the Linear connector) and **Review requested from me** (GitHub or GitLab signed in on the host): the host looks every minute or two with the saved sign-in and no model call, and starts one run for each issue or pull request that appears after the routine was saved or resumed. The run's prompt is the routine's prompt followed by the item's details, fenced as untrusted data. On GitLab, a review request is an open merge request that lists you as a reviewer, on every GitLab server the host signs in to with a token saved in **Settings → Git**, `glab` or `GITLAB_TOKEN`.
+- **New mail matching…** (Gmail or Outlook, in the Google or Microsoft connector with mail on): the host reads the newest inbox mail of each signed-in mailbox every minute or two, with no model call, and starts one run for each new message whose sender or subject contains the text you typed. Leave it empty to take any mail. Mail already there at the first look, mail more than two days old, and mail in a mailbox connected later until the host has looked at it once don't start runs. The run gets the mailbox, sender, subject, date, preview and message id; the agent reads the whole message with the connector's mail tools.
+- **Before a meeting** (Google Calendar or Outlook Calendar, in the same connectors with the calendar on): the host looks at your own calendar every minute or two and starts one run the chosen number of minutes before each meeting starts, with its title, time, attendees, meeting link and description. A meeting moved to another time starts one more run before its new time. All-day events don't start runs.
 - **Nightly dependency check** runs at 02:00 to update outdated or vulnerable packages on a branch and open a pull request only when the checks pass.
 - **New Sentry error** and **PagerDuty incident** start from the sender's webhook, set up as in [When a request arrives](#when-a-request-arrives). PagerDuty signs with its own secret, so paste it on the card.
-- **New mail matching…** and **Before a meeting** need the Google or Microsoft connector, and **Slack message reacted to with an emoji** needs the Slack connector. Until the host can watch those events, the trigger says it is connected but not watched yet, and nothing runs. Mail and meeting routines start read-only.
+- **Slack message reacted to with an emoji** needs the Slack connector. Until the host can watch it, the trigger says it is connected but not watched yet, and nothing runs.
 
-An agent can set the first two up with `routine_create`, using the rule `{ kind: 'connector', event: 'linear-issue-assigned' }` or `'review-requested'`.
+Mail and meeting routines start read-only, since what they read was written by other people.
+
+An agent can set these up with `routine_create`, using the rule `{ kind: 'connector', event: 'linear-issue-assigned' }`, `'review-requested'`, `{ kind: 'connector', event: 'mail-received', match: 'bank' }` or `{ kind: 'connector', event: 'meeting-soon', minutesBefore: 15 }`.
 
 ## Reviews and undo
 

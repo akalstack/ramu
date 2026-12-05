@@ -1,17 +1,17 @@
 // Routines started by an event from a connected service: a Linear issue assigned to the person, a review requested from
-// them on GitHub. The host lists what each service shows now every minute or two, with the saved sign-in and no model,
+// them on GitHub or GitLab, new mail, a meeting about to start. The host lists what each service shows now every minute or two, with the saved sign-in and no model,
 // and hands it to the routine service, which starts a run for each item it has not seen before.
 import { CONNECTOR_EVENTS, type TriggerNeed, type TriggerState } from '@ramu/shared/routineTriggers'
 import type { ConnectorTrigger, Routine } from '@ramu/shared/types'
-import type { ConnectorItem, RoutineService } from './routines'
+import type { ConnectorRead, RoutineService } from './routines'
 
 export interface ConnectorTriggerHost {
   /** Whether what a trigger needs is connected on this host. */
   connected(need: TriggerNeed): boolean | Promise<boolean>
-  /** Whether this host can watch the event: mail and calendar wait for a connector that reports them. */
+  /** Whether this host can watch the event. */
   watches(event: ConnectorTrigger['event']): boolean
-  /** What the rule's service lists now; throws when the service could not be read. */
-  items(rule: ConnectorTrigger, routine: Routine): Promise<ConnectorItem[]>
+  /** What the rule's service lists now; throws when any account it reads could not be read. */
+  items(rule: ConnectorTrigger, routine: Routine): Promise<ConnectorRead>
 }
 
 /** Soon enough to feel prompt, rare enough for each service's rate limits. */
@@ -59,7 +59,7 @@ export class ConnectorTriggers {
 
   /** One look for every active connector routine. Routines with the same rule share one read. */
   async poll(now = Date.now()): Promise<void> {
-    const reads = new Map<string, Promise<ConnectorItem[]>>()
+    const reads = new Map<string, Promise<ConnectorRead>>()
     for (const routine of this.routines.list()) {
       if (this.stopping) return
       const rule = routine.rule

@@ -59,7 +59,15 @@ import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } fr
 import { readBounded } from './bounded'
 import { TRACKERS, writeTrackerFolder } from './trackers'
 import { SUITES } from './suites/catalog'
-import { suiteApi, suitePartClient, suiteSlot, writeSuiteFolder } from './suites/suite'
+import {
+  suiteApi,
+  suitePartClient,
+  suiteSlot,
+  writeSuiteFolder,
+  type Suite,
+  type SuiteApi,
+  type SuitePart,
+} from './suites/suite'
 import type { IssueState } from '@ramu/shared/issues'
 
 const STATE_KEY = 'connectors:v1'
@@ -1293,15 +1301,43 @@ export class ConnectorService {
       const suite = SUITES[record.name]
       const part = suite.parts.find((entry) => entry.server === server)
       if (!part) continue
-      const slot = suiteSlot(suite)
-      const token = async () => {
-        const secret = await this.secret(record.id, slot, projectId)
-        if (!secret) throw new Error(`Sign in to ${suite.label} in Settings → Work and tools → Connectors first.`)
-        return secret.token
-      }
-      return suitePartClient(part, suiteApi(suite, token, this.fetcher))
+      return suitePartClient(part, this.suiteRecordApi(record, suite, projectId))
     }
     return null
+  }
+
+  /**
+   * The parts named in `servers` that are on and signed in, each with its suite's API, for the host's own reads (new
+   * mail, upcoming meetings) that start routines without a model. `source` names the connector and part.
+   */
+  async suiteParts(
+    servers: string[],
+    projectId: string | null,
+  ): Promise<{ source: string; part: SuitePart; api: SuiteApi }[]> {
+    const found: { source: string; part: SuitePart; api: SuiteApi }[] = []
+    for (const record of this.state().connectors) {
+      if (record.source.kind !== 'built-in' || !isBuiltInSuite(record.name) || !record.enabled) continue
+      const suite = SUITES[record.name]
+      if (!(await this.secret(record.id, suiteSlot(suite), projectId))) continue
+      for (const part of suite.parts)
+        if (servers.includes(part.server) && !record.partsOff?.includes(part.server))
+          found.push({
+            source: `${record.id}:${part.server}`,
+            part,
+            api: this.suiteRecordApi(record, suite, projectId),
+          })
+    }
+    return found
+  }
+
+  private suiteRecordApi(record: ConnectorRecord, suite: Suite, projectId: string | null): SuiteApi {
+    const slot = suiteSlot(suite)
+    const token = async () => {
+      const secret = await this.secret(record.id, slot, projectId)
+      if (!secret) throw new Error(`Sign in to ${suite.label} in Settings → Work and tools → Connectors first.`)
+      return secret.token
+    }
+    return suiteApi(suite, token, this.fetcher)
   }
 
   // ---- Built in ----
