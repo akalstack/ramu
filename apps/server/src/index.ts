@@ -30,6 +30,7 @@ import { currentBranch } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
 import { AdmissionQueue } from './background/admission'
+import { desktopAppOf } from './background/appUpdates'
 import { ServerService } from './background/servers'
 import { automaticAgentLimit, type ProcessRoot } from '@ramu/shared/resources'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
@@ -3501,7 +3502,7 @@ const pairingNotice = createPairingNotice({
     for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
   },
   desktopConnected: () => desktopClients.size > 0,
-  desktopApp: process.env.RAMU_DESKTOP_APP,
+  desktopApp: desktopAppOf(process.env, process.execPath, process.platform),
 })
 function startRemote() {
   if (!network.enabled || stopping) return

@@ -130,6 +130,27 @@ function fileChecksum(path: string): Promise<string> {
   })
 }
 
+/**
+ * The installed desktop app this service belongs to: the one that started it says so in `RAMU_DESKTOP_APP`. A service
+ * started another way (`ramu serve` from a terminal, or a launchd job someone wrote) still runs on that app's own
+ * executable, or inside its AppImage, so it is found there. A development Electron is no installed app.
+ */
+export function desktopAppOf(
+  env: NodeJS.ProcessEnv,
+  executable: string,
+  platform: NodeJS.Platform,
+): string | undefined {
+  if (env.RAMU_DESKTOP_APP) return env.RAMU_DESKTOP_APP
+  if (platform === 'linux') return env.APPIMAGE || undefined
+  if (
+    platform === 'darwin' &&
+    /\.app\/Contents\/MacOS\/[^/]+$/.test(executable) &&
+    !executable.includes('/node_modules/')
+  )
+    return executable
+  return undefined
+}
+
 /** How the desktop app at `desktopApp` (the executable, or its AppImage) installs updates, before it reports in. */
 export function startingAppUpdates(platform: NodeJS.Platform, desktopApp: string | undefined) {
   if (!desktopApp) return { installs: false, kind: defaultInstallKind(platform) }

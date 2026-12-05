@@ -6357,6 +6357,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} · restarts {1}': '{0} · memulai ulang {1}',
   '{0} updates available': '{0} pembaruan tersedia',
   '{0} updates installed': '{0} pembaruan terpasang',
+  'Nothing to install yet': 'Belum ada yang bisa dipasang',
+  '{0}: {1} came out less than a day ago, so it installs once it has waited a day':
+    '{0}: {1} baru rilis kurang dari sehari, jadi dipasang setelah menunggu sehari',
   'Updating {0} of {1}…': 'Memperbarui {0} dari {1}…',
   'Install {0} updates?': 'Pasang {0} pembaruan?',
   'Ramu restarts on {0}, where threads are working. Threads continue after the restart when Continue threads after restart is on.':

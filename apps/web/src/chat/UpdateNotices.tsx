@@ -161,6 +161,9 @@ export function UpdateNotices({ providerChecks }: { providerChecks: boolean }) {
     let done = 0
     const failed: { job: Job; reason: string }[] = []
     const restarted: string[] = []
+    // A newer release came out meanwhile and this CLI installs only its newest: the host holds it for its day.
+    const held: string[] = []
+    const installed: Job[] = []
     const byHost = new Map<string, Job[]>()
     for (const job of list) byHost.set(job.host, [...(byHost.get(job.host) ?? []), job])
     setProgress({ done, total: list.length, current: where(list[0]!) })
@@ -171,12 +174,21 @@ export function UpdateNotices({ providerChecks }: { providerChecks: boolean }) {
           setProgress({ done, total: list.length, current: where(job) })
           mark(job, 'running')
           try {
-            if (job.kind === 'provider')
-              await invokeUncachedOn(host, 'providers.update', job.update.provider, !!job.now)
-            else {
+            if (job.kind === 'provider') {
+              const after = await invokeUncachedOn(host, 'providers.update', job.update.provider, !!job.now)
+              if (after.waitingVersion && after.version === job.update.version)
+                held.push(
+                  t('{0}: {1} came out less than a day ago, so it installs once it has waited a day', {
+                    '0': where(job),
+                    '1': after.waitingVersion,
+                  }),
+                )
+              else installed.push(job)
+            } else {
               const result = await invokeUncachedOn(host, 'updates.apply', !!job.now)
               if (result.outcome === 'unavailable') throw new Error(result.message)
               restarted.push(`${nameOf(host)}: ${result.message}`)
+              installed.push(job)
             }
             mark(job, 'done')
           } catch (reason) {
@@ -197,12 +209,13 @@ export function UpdateNotices({ providerChecks }: { providerChecks: boolean }) {
       notify.close(NOTICE_ID)
       notices.remove(NOTICE_ID)
       notify.add({
-        type: 'success',
-        title:
-          list.length === 1
-            ? t('{0} updated', { '0': where(list[0]!) })
-            : t('{0} updates installed', { '0': list.length }),
-        description: restarted.join(' · ') || undefined,
+        type: installed.length ? 'success' : 'info',
+        title: !installed.length
+          ? t('Nothing to install yet')
+          : installed.length === 1
+            ? t('{0} updated', { '0': where(installed[0]!) })
+            : t('{0} updates installed', { '0': installed.length }),
+        description: [...restarted, ...held].join(' · ') || undefined,
         timeout: TOAST_MS.success,
       })
       return
@@ -212,9 +225,10 @@ export function UpdateNotices({ providerChecks }: { providerChecks: boolean }) {
       failed.length === 1
         ? t('Could not update {0}', { '0': where(retry[0]!) })
         : t('{0} of {1} updates failed', { '0': failed.length, '1': list.length })
-    const description = failed
-      .map((entry) => (failed.length === 1 ? entry.reason : `${where(entry.job)}: ${entry.reason}`))
-      .join(' · ')
+    const description = [
+      ...failed.map((entry) => (failed.length === 1 ? entry.reason : `${where(entry.job)}: ${entry.reason}`)),
+      ...held,
+    ].join(' · ')
     const again = () => void latest.current.start(retry)
     notify.add({
       id: NOTICE_ID,

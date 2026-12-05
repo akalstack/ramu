@@ -11,7 +11,7 @@ import { ActivityService } from '../background/activity'
 import { ProviderService } from '../providers/providers'
 import { KeepAwakeService } from '../background/keepAwake'
 import { AttachmentStore } from '../attachments'
-import { AppUpdateService, startingAppUpdates } from '../background/appUpdates'
+import { AppUpdateService, desktopAppOf, startingAppUpdates } from '../background/appUpdates'
 import { HostUpdater, isSupervised, npmPackage, runCommand, sourceCheckout } from '../background/hostUpdate'
 import { ModelNews } from '../providers/modelNews'
 import { ModelSignalSource } from '../providers/modelSignals'
@@ -124,14 +124,15 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     () => (agents?.counts().running ?? 0) > 0,
   )
   const attachmentStore = new AttachmentStore(join(host.userData, 'attachments'))
+  const desktopApp = desktopAppOf(process.env, process.execPath, process.platform)
   const updates = new AppUpdateService(
     host.userData,
     runtimeVersion(process.argv[1] ?? ''),
     () => ({ ...DEFAULT_APP_PREFERENCES, ...storedPreferences() }),
     (state) => host.send('updates:changed', state),
-    // Until a desktop app reports in, the app that started this service (RAMU_DESKTOP_APP) is expected to install from
+    // Until a desktop app reports in, the app this service belongs to is expected to install from
     // its platform's update file, unless a package manager owns it or it is an unpacked Linux ZIP.
-    startingAppUpdates(process.platform, process.env.RAMU_DESKTOP_APP),
+    startingAppUpdates(process.platform, desktopApp),
   )
   host.desktopApp?.onInstalled?.((app) => updates.installedApp(app))
   const hostUpdates = new HostUpdater({
@@ -149,8 +150,8 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
       host.desktopApp ? host.desktopApp.installUpdate(version) : Promise.reject(new Error('No desktop app here')),
     // A service a packaged app started knows that app (its executable, or its AppImage); opened with this flag it
     // installs what was downloaded. An app a package manager owns, or an unpacked ZIP, installs nothing itself.
-    ...(process.env.RAMU_DESKTOP_APP && startingAppUpdates(process.platform, process.env.RAMU_DESKTOP_APP).installs
-      ? { openDesktopToInstall: () => openDesktopApp(process.env.RAMU_DESKTOP_APP!, ['--install-update']) }
+    ...(desktopApp && startingAppUpdates(process.platform, desktopApp).installs
+      ? { openDesktopToInstall: () => openDesktopApp(desktopApp, ['--install-update']) }
       : {}),
     sourceRoot: sourceCheckout(dirname(fileURLToPath(import.meta.url))),
     npmPackage: npmPackage(dirname(fileURLToPath(import.meta.url))),

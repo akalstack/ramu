@@ -416,7 +416,8 @@ describe('waiting a day before an update is offered', () => {
     mockReleases()
     preferences = { ...preferences, updateWait: true }
     create()
-    await expect(service.update('claude-code')).rejects.toThrow('less than a day ago')
+    // Held, not failed: the status says which release waits, and nothing runs.
+    expect(await service.update('claude-code')).toMatchObject({ waitingVersion: '1.4.0' })
     expect(calls().some((call) => call.args[0] === 'update')).toBe(false)
     await service.update('claude-code', true)
     expect(calls().some((call) => call.args[0] === 'update')).toBe(true)
@@ -431,7 +432,9 @@ describe('waiting a day before an update is offered', () => {
     vi.stubEnv('RAMU_ANTIGRAVITY_BIN', join(dir, 'not-installed', 'antigravity'))
     await expect(service.update('antigravity')).rejects.toThrow('custom Antigravity runtime')
     vi.stubEnv('RAMU_ANTIGRAVITY_BIN', bin)
-    await expect(service.update('antigravity')).rejects.toThrow('less than a day ago')
+    // Installed now, so the wait holds it: nothing runs, and that is not an error.
+    await expect(service.update('antigravity')).resolves.toMatchObject({ provider: 'antigravity' })
+    expect(calls().some((call) => call.args[0] === 'update')).toBe(false)
     vi.unstubAllEnvs()
   })
   it("pins Ramu's own Codex copy to the exact release that has waited, with node on the updater's PATH", () => {

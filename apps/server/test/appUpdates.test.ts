@@ -8,6 +8,7 @@ import {
   assetChecksum,
   parseAppRelease,
   pickAppRelease,
+  desktopAppOf,
   startingAppUpdates,
 } from '../src/background/appUpdates'
 import { runtimeBuild } from '../src/build'
@@ -313,4 +314,16 @@ it('never downloads for an install the package manager updates, and drops a rele
   service.installedApp({ version: '0.1.0', canInstall: false, kind: 'package' })
   expect(service.status()).toMatchObject({ phase: 'idle', release: null })
   await expect(service.download()).rejects.toThrow(/package manager/)
+})
+
+it('a service started without its app, such as ramu serve from a launchd job, still finds the installed app', () => {
+  const app = '/Applications/Ramu.app/Contents/MacOS/Ramu'
+  expect(desktopAppOf({}, app, 'darwin')).toBe(app)
+  expect(desktopAppOf({ RAMU_DESKTOP_APP: '/Other/Ramu' }, app, 'darwin')).toBe('/Other/Ramu')
+  expect(desktopAppOf({}, '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron', 'darwin')).toBe(
+    undefined,
+  )
+  expect(desktopAppOf({}, '/usr/local/bin/node', 'darwin')).toBeUndefined()
+  expect(desktopAppOf({ APPIMAGE: '/home/a/Ramu.AppImage' }, '/tmp/.mount/ramu', 'linux')).toBe('/home/a/Ramu.AppImage')
+  expect(desktopAppOf({}, '/opt/Ramu/ramu', 'linux')).toBeUndefined()
 })

@@ -31,7 +31,7 @@ import {
 import type { ProviderApiKeyStore } from './apiKeyStore'
 import { supportsApiKey } from '@ramu/shared/providers/apiKeys'
 import { automaticallyInstallable } from '@ramu/shared/providers/compatibility'
-import { hoursUntil, offeredVersion, recordSeen, settlesAt, type SeenVersions } from '@ramu/shared/updates'
+import { offeredVersion, recordSeen, settlesAt, type SeenVersions } from '@ramu/shared/updates'
 
 type Release = { version: string; checkedAt: string; downloadUrl?: string }
 type Cache = Partial<Record<AgentProvider, Release>>
@@ -473,11 +473,11 @@ export class ProviderService {
           this.write('provider-versions-seen', this.seen)
         }
         const offered = fresh ? this.offered(provider, fresh.version) : null
+        // Nothing has waited its day yet, or only an older release has and this CLI installs only its newest: there is
+        // nothing to install now. The status says which release waits and until when; that is not a failure.
         if (!offered || (!pins && offered !== fresh?.version)) {
-          const firstSeen = fresh ? this.seen[provider]?.[fresh.version] : undefined
-          throw new Error(
-            `${fresh?.version ?? 'The newest release'} came out less than a day ago${firstSeen ? `; Ramu offers it in ${hoursUntil(settlesAt(firstSeen))}h` : ''}. Choose Update now to install it anyway.`,
-          )
+          this.statusCache = undefined
+          return (await this.status()).find((status) => status.provider === provider)!
         }
         if (pins) version = offered
       }
