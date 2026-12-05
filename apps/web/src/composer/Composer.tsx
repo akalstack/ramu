@@ -35,7 +35,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import { useRamuMentions } from '../ramu/useRamuMentions'
-import { sendToRunningThread, startInProject } from '@ramu/shared/ramuMentions'
+import { refuseFilesWithMention, sendToRunningThread, startInProject } from '@ramu/shared/ramuMentions'
 import { Button as DesktopButton } from '@/components/desktop-button'
 import { FileIcon } from '../editor/FileIcon'
 import { VIEW_ONLY_NOTICE } from './viewerAccess'
@@ -436,6 +436,7 @@ export function Composer({
     if (project) {
       // A thread in the named project starts on the host that has it, with no turn of Ramu's chat.
       void send(async () => {
+        refuseFilesWithMention(attachments.length, t)
         await startInProject(project.project, project.text, invokeOn, t, mentionTopic)
         onChange('')
       })
@@ -447,6 +448,7 @@ export function Composer({
     }
     // Straight into that thread's session on its host: Ramu's chat takes no turn for it.
     void send(async () => {
+      refuseFilesWithMention(attachments.length, t)
       await sendToRunningThread(direct.thread, direct.text, invokeOn, t)
       onChange('')
     })

@@ -10,6 +10,7 @@ import {
   startInProject,
   threadInsertion,
   threadMessage,
+  refuseFilesWithMention,
 } from '../src/ramuMentions'
 import { translate, type TranslationValues } from '../src/i18n'
 
@@ -156,6 +157,11 @@ describe('@ in Ramu’s message box', () => {
       ['p2', 'refunds', 'billing'],
       ['p2', 'refunds'],
     ])
+  })
+
+  it('refuses a message with files before anything is sent, since they cannot reach another host', () => {
+    expect(() => refuseFilesWithMention(1, say)).toThrow(/Files can’t go/)
+    expect(() => refuseFilesWithMention(0, say)).not.toThrow()
   })
 
   it('names a project or thread whose name has quotes with single quotes, so the mention stays one unit', () => {

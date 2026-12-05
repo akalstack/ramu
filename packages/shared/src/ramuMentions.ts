@@ -120,6 +120,17 @@ function withoutMention(value: string, insertion: string): string | null {
 type Say = (text: string, values?: TranslationValues) => string
 
 /**
+ * Files attached in Ramu's message box are kept on this host, and a thread or project picked from `@` may be on another,
+ * so a message carrying files is refused before anything is sent rather than arriving without them.
+ */
+export function refuseFilesWithMention(files: number, say: Say): void {
+  if (files > 0)
+    throw new Error(
+      say('Files can’t go with a message sent through @. Remove them, or open the thread to send them there.'),
+    )
+}
+
+/**
  * Sends a message straight into a thread's session on its own host, with no Ramu turn, as typing in the thread does. A
  * thread on an offline host says so instead of queueing the message.
  */

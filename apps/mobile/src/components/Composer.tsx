@@ -44,6 +44,7 @@ import { contextTokensShort } from '@ramu/shared/chat/compaction'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
 import {
   projectMessage,
+  refuseFilesWithMention,
   sendToRunningThread,
   startInProject,
   threadMessage,
@@ -1505,6 +1506,7 @@ export function Composer({
       const editsAtSend = edits.current
       let accepted: void | false = undefined
       try {
+        if (direct || started) refuseFilesWithMention(sentState.attachments.length, say)
         if (direct) await sendToRunningThread(direct.thread, direct.text, store.invoke, say)
         else if (started) await startInProject(started.project, started.text, store.invoke, say, ramuMentions?.topic)
         else

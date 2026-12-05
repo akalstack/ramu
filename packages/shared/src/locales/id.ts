@@ -4126,6 +4126,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Check passed': 'Pemeriksaan lulus',
   'Check failed': 'Pemeriksaan gagal',
   'Find more': 'Cari lagi',
+  'Files can’t go with a message sent through @. Remove them, or open the thread to send them there.':
+    'Berkas tidak bisa ikut pesan yang dikirim lewat @. Hapus berkasnya, atau buka thread-nya untuk mengirimnya di sana.',
   'Timed out': 'Waktu habis',
   'Could not run': 'Tidak bisa dijalankan',
   'Exit code {0}': 'Kode keluar {0}',

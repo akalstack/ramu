@@ -101,7 +101,7 @@ vi.mock('../src/composer/ComposerSuggestions', () => ({
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ task: () => undefined }) }))
 vi.mock('../src/workspace/useOpenFileLink', () => ({ useOpenFileLink: () => () => {} }))
 vi.mock('../src/ramu/useRamuMentions', () => ({ useRamuMentions: () => ({ threads: [], projects: [] }) }))
-vi.mock('@ramu/shared/ramuMentions', () => ({ sendToRunningThread: state.direct }))
+vi.mock('@ramu/shared/ramuMentions', () => ({ sendToRunningThread: state.direct, refuseFilesWithMention: () => {} }))
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
 import { Composer } from '../src/composer/Composer'
 
