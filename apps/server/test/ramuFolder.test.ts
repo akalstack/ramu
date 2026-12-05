@@ -100,7 +100,16 @@ describe('Ramu’s chat', () => {
     expect(a).toEqual(b)
     expect(a.folder).toBe(real(ramu))
     expect(await chat.ensure()).toEqual(a)
-    expect(ws.getTask(a.taskId)).toMatchObject({ projectId: NO_PROJECT, title: 'Ramu', kind: 'ramu-chat' })
+    expect(ws.getTask(a.taskId)).toMatchObject({
+      projectId: NO_PROJECT,
+      title: 'Ramu',
+      titleSource: 'manual',
+      kind: 'ramu-chat',
+    })
+    // A name automatic titling gave it before is taken back.
+    db.prepare("UPDATE tasks SET title = 'Greeting', title_source = 'generated' WHERE id = ?").run(a.taskId)
+    await chat.ensure()
+    expect(ws.getTask(a.taskId)).toMatchObject({ title: 'Ramu', titleSource: 'manual' })
     expect(choreThread(db, a.taskId)).toBe('chat')
     await ws.deleteTask(a.taskId, false)
     // Deleting the chat never takes the Ramu folder with it.

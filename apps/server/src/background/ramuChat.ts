@@ -5,6 +5,7 @@ import type { Workspace } from '../workspace/workspace'
 import { RAMU_CHAT } from '../workspace/ramuFolder'
 
 const BUSY = ['starting', 'running', 'needs-input']
+const TITLE = 'Ramu'
 
 /**
  * Ramu's chat: one long-lived thread with no project on each host, working in the Ramu folder itself. Its id is kept in
@@ -33,9 +34,13 @@ export class RamuChat {
     const saved = this.workspace.getAppState<string | null>(RAMU_CHAT, null)
     let taskId = saved && this.exists(saved) ? saved : null
     if (!taskId) {
-      taskId = (await this.workspace.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })).id
+      taskId = (await this.workspace.createTask({ projectId: NO_PROJECT, title: TITLE, mode: 'current' })).id
       this.workspace.setAppState(RAMU_CHAT, taskId)
     }
+    // Named as a manual title, so automatic naming never calls the chat after its first exchange; a chat already renamed
+    // that way gets its name back.
+    const task = this.workspace.getTask(taskId)
+    if (task.title !== TITLE || task.titleSource !== 'manual') this.workspace.renameTask(taskId, TITLE)
     return { taskId, folder: this.workspace.agentScope(taskId).cwd }
   }
 

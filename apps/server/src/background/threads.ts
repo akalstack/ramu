@@ -2345,6 +2345,15 @@ export class ThreadService {
     return row?.text ? clipText(row.text, REPORT_LIMIT) : ''
   }
 
+  /** Whether a sub-agent of the thread still runs; background commands are left out, as a dev server may run for hours. */
+  private helpersRunning(sessionId: string): boolean {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' AND COALESCE(json_extract(event, '$.taskType'), '') != 'local_bash' LIMIT 1",
+      )
+      .get(sessionId)
+  }
+
   /** Changes whenever the thread records anything, without reading its events. */
   private revision(sessionId: string): number {
     const row = this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(sessionId) as
@@ -2394,7 +2403,16 @@ export class ThreadService {
         continue
       }
       if (outcome.status === 'running') continue
-      const signature = `${target.id}:${outcome.status}:${this.revision(target.id)}`
+      // A turn that ended while the thread's own helpers still work is a pause, not the end: their results wake it again.
+      if (outcome.status === 'completed' && this.helpersRunning(target.id)) continue
+      const latest = this.lastReply(target.id)
+      // Keyed on what the report would say, not on the thread's latest event: a helper's progress or a background
+      // command's output changes no report, and each report wakes the starting thread for a paid turn.
+      const said = createHash('sha256')
+        .update(`${outcome.error ?? ''}\n${latest}`)
+        .digest('hex')
+        .slice(0, 16)
+      const signature = `${target.id}:${outcome.status}:${said}`
       if (row.reported === signature) continue
       this.db.prepare('UPDATE thread_links SET reported = ? WHERE id = ?').run(signature, row.id)
       let source: AgentSessionInfo
@@ -2406,7 +2424,6 @@ export class ThreadService {
       // A starting thread the person stopped is not woken up by the threads it started.
       if (['stopped', 'failed', 'restored'].includes(source.state)) continue
       const title = this.workspace.getTask(row.target_task_id).title
-      const latest = this.lastReply(target.id)
       const text = [
         `Report from the thread "${title}" (threadId ${row.target_task_id}): ${REPORTS[outcome.status as ThreadReportOutcome]}.`,
         outcome.error ? `Error: ${outcome.error}` : '',

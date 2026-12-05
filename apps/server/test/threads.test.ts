@@ -878,6 +878,32 @@ describe('related threads', () => {
     })
   })
 
+  it('waits for the thread’s helpers, and reports again only when what it says changes', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Merge the QA docs' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    const record = (seq: number, event: object) =>
+      db
+        .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+        .run(child.id, seq, JSON.stringify(event))
+    record(1, { kind: 'text', text: 'Merges started in the background.' })
+    record(2, { kind: 'agent', agentId: 'a1', status: 'running', taskType: 'local_agent' })
+    await service.tick()
+    expect(submitted).toEqual([])
+    db.prepare("UPDATE agent_events SET event = json_set(event, '$.status', 'completed') WHERE seq = 2").run()
+    record(3, { kind: 'text', text: 'All five merges are done.' })
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.text).toContain('All five merges are done.')
+    // A background command's output moves the thread on without changing what it would report.
+    record(4, { kind: 'agent', agentId: 'b1', status: 'completed', taskType: 'local_bash' })
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+  })
+
   it('does not wake a starting thread the person stopped', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
