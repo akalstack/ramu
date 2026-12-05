@@ -876,7 +876,12 @@ export interface RamuMethods extends ArtifactMethods {
     identityId?: string,
   ): import('./connectors').InstalledConnector
   /** Opens the service's sign-in; the host keeps the token once the browser comes back to its loopback callback. */
-  'connectors.signIn'(id: string, slot: string, input: { clientId: string; sandbox: boolean }): { url: string }
+  'connectors.signIn'(
+    id: string,
+    slot: string,
+    input: { clientId: string; clientSecret?: string; sandbox: boolean },
+  ): { url: string }
+  'connectors.setPart'(id: string, server: string, on: boolean): import('./connectors').InstalledConnector
   /** Adds one of Ramu's built-in connectors (Jira, Linear) with no review, ready for its sign-in; added once. */
   'connectors.addBuiltIn'(name: import('./connectors').BuiltInConnector): import('./connectors').InstalledConnector
   'connectors.addIndex'(url: string): import('./connectors').ConnectorIndexInfo[]

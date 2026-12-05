@@ -19,8 +19,21 @@ export const CLAUDE_CONNECTOR_INDEX = 'https://github.com/anthropics/claude-plug
  * review. They list beside the indexes' connectors and are added on the first sign-in.
  */
 export const BUILT_IN_CONNECTOR_INDEX = 'ramu:built-in'
-/** Ramu's built-in connectors, by name: their issues list in Work → Issues once signed in. */
-export const BUILT_IN_CONNECTORS = ['jira', 'linear'] as const
+/** Ramu's built-in trackers, by name: their issues list in Work → Issues once signed in. */
+export const BUILT_IN_TRACKERS = ['jira', 'linear'] as const
+export type BuiltInTracker = (typeof BUILT_IN_TRACKERS)[number]
+export const isBuiltInTracker = (name: string): name is BuiltInTracker =>
+  (BUILT_IN_TRACKERS as readonly string[]).includes(name)
+/**
+ * Ramu's built-in suites: one sign-in for a vendor's products, each product a part with its own tools that can be
+ * turned off on its own.
+ */
+export const BUILT_IN_SUITES = ['google', 'microsoft'] as const
+export type BuiltInSuite = (typeof BUILT_IN_SUITES)[number]
+export const isBuiltInSuite = (name: string): name is BuiltInSuite =>
+  (BUILT_IN_SUITES as readonly string[]).includes(name)
+/** Every built-in connector, by name. */
+export const BUILT_IN_CONNECTORS = [...BUILT_IN_TRACKERS, ...BUILT_IN_SUITES] as const
 export type BuiltInConnector = (typeof BUILT_IN_CONNECTORS)[number]
 export const isBuiltInConnector = (name: string): name is BuiltInConnector =>
   (BUILT_IN_CONNECTORS as readonly string[]).includes(name)
@@ -164,6 +177,16 @@ const credential = z
         sandbox: z.strictObject({ label: text(60), authorizeUrl: httpsUrl, tokenUrl: httpsUrl }).optional(),
         /** Where the person makes the client whose id they paste. */
         clientPage: httpsUrl.optional(),
+        /**
+         * The service's token endpoint wants the client's secret beside its id even for an installed app, as Google's
+         * does; the person pastes their own client's secret with its id, and it is kept with the sign-in.
+         */
+        clientSecret: z.boolean().default(false),
+        /** Extra authorize parameters, such as Google's `access_type=offline` that a renewable sign-in needs. */
+        params: z
+          .record(z.string().regex(/^[a-z_]{1,40}$/), z.string().max(200))
+          .refine((value) => Object.keys(value).length <= 6, 'Give at most 6 authorize parameters.')
+          .default({}),
         /** A token response field holding the address later calls go to, such as Salesforce's `instance_url`. */
         instanceField: z
           .string()
@@ -741,6 +764,10 @@ export interface ConnectorContents {
     page: string | null
     scope: string | null
     fields: { id: string; label: string; kind: 'text' | 'url' | 'secret'; values?: string[] }[]
+    /** A sign-in that asks for the client's secret beside its id. */
+    clientSecret?: boolean
+    /** A sign-in with a separate test environment to choose. Absent on connectors installed before this was kept. */
+    sandbox?: boolean
   }[]
   /** Remote servers that sign in with the service's account; absent on connectors installed before accounts existed. */
   accounts?: { server: string; label: string }[]
@@ -790,6 +817,11 @@ export interface InstalledConnector {
    * from hosts that have no account sign-ins.
    */
   accounts?: { server: string; label: string; connectionId: string | null; signedIn: boolean }[]
+  /**
+   * A built-in suite's products, each with the MCP server that gives its tools and whether it is on: one sign-in covers
+   * them all, and a product turned off loses its tools while the others keep working.
+   */
+  parts?: { server: string; label: string; connectionId: string | null; on: boolean }[]
   credentials: {
     id: string
     label: string

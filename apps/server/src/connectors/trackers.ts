@@ -4,7 +4,7 @@
 // API with the saved key and no model.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { RAMU_EXTENSION, type BuiltInConnector } from '@ramu/shared/connectors'
+import { RAMU_EXTENSION, type BuiltInTracker } from '@ramu/shared/connectors'
 import type { IssueState } from '@ramu/shared/issues'
 import { readBounded } from './bounded'
 
@@ -415,10 +415,10 @@ const jira: Tracker = {
   },
 }
 
-export const TRACKERS: Record<BuiltInConnector, Tracker> = { jira, linear }
+export const TRACKERS: Record<BuiltInTracker, Tracker> = { jira, linear }
 
 /** Writes a built-in connector's manifest into `dir`, ready to be read as a connector folder. */
-export function writeTrackerFolder(dir: string, name: BuiltInConnector): string {
+export function writeTrackerFolder(dir: string, name: BuiltInTracker): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   writeFileSync(join(dir, 'plugin.json'), `${JSON.stringify(TRACKERS[name].manifest, null, 2)}\n`, { mode: 0o600 })
   return dir

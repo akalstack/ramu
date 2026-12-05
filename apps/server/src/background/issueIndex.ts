@@ -21,7 +21,7 @@ import {
   type Task,
   type TaskPullRequest,
 } from '@ramu/shared/types'
-import type { BuiltInConnector } from '@ramu/shared/connectors'
+import type { BuiltInTracker } from '@ramu/shared/connectors'
 import type { Workspace } from '../workspace/workspace'
 import type { ConnectorIssueRow } from '../connectors/service'
 import type { ForgeTrackerRead } from '../workspace/forge/trackerIssues'
@@ -49,7 +49,7 @@ export interface IssueSources {
   /** Open GitHub issues anywhere that involve the account a checkout signs in with. */
   involved(root: string): Promise<ForgeTrackerRead | null>
   /** Connectors that list issues; `tracker` marks Ramu's built-in Jira and Linear. */
-  connectors(): { id: string; label: string; tracker?: BuiltInConnector }[]
+  connectors(): { id: string; label: string; tracker?: BuiltInTracker }[]
   /** A connector's issues; `closed` adds a built-in tracker's recently finished ones. */
   connectorIssues(id: string, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
 }
@@ -77,7 +77,7 @@ const trackerIssueKey = (taskId: string) => `tracker-issue:${taskId}`
 
 /** A built-in tracker's issue a thread was started from, for linking its pull request there. */
 export interface TrackerIssueLink {
-  tracker: BuiltInConnector
+  tracker: BuiltInTracker
   key: string
   url: string
 }
@@ -90,9 +90,9 @@ export function trackerIssueOf(workspace: Pick<Workspace, 'getAppState'>, taskId
 /** The host's own sources: GitHub and GitLab through the forge sign-ins, and the installed connectors. */
 export function hostIssueSources(
   connectors: {
-    issueSources(): { id: string; label: string; tracker?: BuiltInConnector }[]
+    issueSources(): { id: string; label: string; tracker?: BuiltInTracker }[]
     issues(id: string, limit: number): Promise<ConnectorIssueRow[]>
-    trackerIssues(name: BuiltInConnector, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
+    trackerIssues(name: BuiltInTracker, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
   } | null,
 ): IssueSources {
   return {

@@ -7300,6 +7300,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search connectors, such as render or analytics': 'Cari konektor, misalnya render atau analytics',
   'Sign in with your own client: paste its client id, then finish in the browser.':
     'Masuk dengan client kamu sendiri: tempel client ID-nya, lalu selesaikan di browser.',
+  'Sign in with your own client: paste its client id and secret, then finish in the browser.':
+    'Masuk dengan client kamu sendiri: tempel client ID dan secret-nya, lalu selesaikan di browser.',
+  'Client secret': 'Client secret',
+  'Its parts': 'Bagian-bagiannya',
+  'Off: threads and routines do not get its tools.': 'Mati: thread dan rutinitas tidak mendapat alatnya.',
   Signed: 'Bertanda tangan',
   'Signed by {name}': 'Ditandatangani oleh {name}',
   Unsigned: 'Tanpa tanda tangan',

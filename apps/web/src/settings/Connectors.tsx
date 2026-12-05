@@ -114,6 +114,7 @@ export function Credential({
   const { identities, identity } = useAccountIdentities()
   const declared = connector.contents.credentials.find((entry) => entry.id === slot.id)
   const [token, setToken] = useState('')
+  const [clientSecret, setClientSecret] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
   const [sandbox, setSandbox] = useState(false)
   const [forIdentity, setForIdentity] = useState('')
@@ -127,6 +128,7 @@ export function Credential({
     try {
       await run()
       setToken('')
+      setClientSecret('')
       setFields({})
       setEditing(false)
       onChanged()
@@ -220,6 +222,7 @@ export function Credential({
           void act(async () => {
             const { url } = await invoke('connectors.signIn', connector.id, slot.id, {
               clientId: token.trim(),
+              ...(declared.clientSecret ? { clientSecret: clientSecret.trim() } : {}),
               sandbox,
             })
             open(url)
@@ -232,7 +235,9 @@ export function Credential({
     >
       <p className="m-0 text-caption text-muted-foreground">
         {declared.kind === 'sign-in'
-          ? t('Sign in with your own client: paste its client id, then finish in the browser.')
+          ? declared.clientSecret
+            ? t('Sign in with your own client: paste its client id and secret, then finish in the browser.')
+            : t('Sign in with your own client: paste its client id, then finish in the browser.')
           : t('Paste {label}. It stays in this computer’s credential store.', { label: declared.label })}
         {declared.scope ? ` ${t('Scope: {scope}', { scope: declared.scope })}` : ''}
         {declared.page && (
@@ -255,6 +260,18 @@ export function Credential({
           disabled={viewOnly || busy}
           onChange={(event) => setToken(event.target.value)}
         />
+        {declared.kind === 'sign-in' && declared.clientSecret && (
+          <Input
+            type="password"
+            className="w-full"
+            aria-label={t('Client secret')}
+            placeholder={t('Client secret')}
+            autoComplete="off"
+            value={clientSecret}
+            disabled={viewOnly || busy}
+            onChange={(event) => setClientSecret(event.target.value)}
+          />
+        )}
         {declared.kind === 'token' &&
           declared.fields.map((field) =>
             field.values ? (
@@ -291,7 +308,8 @@ export function Credential({
             onChange={setForIdentity}
           />
         )}
-        {declared.kind === 'sign-in' && (
+        {/* A connector saved before sign-ins said whether they have a sandbox keeps offering it. */}
+        {declared.kind === 'sign-in' && declared.sandbox !== false && (
           <label className="flex items-center gap-2 text-caption">
             <Checkbox checked={sandbox} onCheckedChange={(value) => setSandbox(value === true)} />
             {t('Sandbox')}
@@ -303,7 +321,11 @@ export function Credential({
               {t('Cancel')}
             </Button>
           )}
-          <Button size="sm" type="submit" disabled={viewOnly || busy || !token.trim()}>
+          <Button
+            size="sm"
+            type="submit"
+            disabled={viewOnly || busy || !token.trim() || (!!declared.clientSecret && !clientSecret.trim())}
+          >
             {declared.kind === 'sign-in' ? t('Sign in') : busy ? t('Checking…') : t('Save')}
           </Button>
         </span>

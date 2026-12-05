@@ -1,28 +1,28 @@
 // Links a thread's pull request on the Jira or Linear issue the thread was started from, through Ramu's built-in
 // connector. Writing to the tracker follows the connector's own choice for writing on an issue: Allow links straight
 // away, Ask shows the approval card in the thread and links only once the person allows it.
-import type { BuiltInConnector } from '@ramu/shared/connectors'
+import type { BuiltInTracker } from '@ramu/shared/connectors'
 import type { TrackerIssueLink } from './issueIndex'
 
 const LINKED_KEY = 'tracker-issue-linked'
 /** Pull requests remembered per thread as linked or declined, so a long-lived thread's list stays bounded. */
 const REMEMBERED = 20
 
-const LABELS: Record<BuiltInConnector, string> = { jira: 'Jira', linear: 'Linear' }
+const LABELS: Record<BuiltInTracker, string> = { jira: 'Jira', linear: 'Linear' }
 
 export interface IssueWriteBackHost {
   /** The built-in tracker's issue the thread was started from, or null. */
   issueOf(taskId: string): TrackerIssueLink | null
   /** Whether the tracker is signed in here, so a link can be written at all. */
-  ready(tracker: BuiltInConnector): boolean
+  ready(tracker: BuiltInTracker): boolean
   /** `allow` when the person lets the connector write on issues without asking, otherwise `ask`. */
-  choice(tracker: BuiltInConnector): 'allow' | 'ask'
+  choice(tracker: BuiltInTracker): 'allow' | 'ask'
   /**
    * Asks in the thread with the approval card. Null when the thread has no running turn to show the card in; the link
    * waits until it has one.
    */
   ask(taskId: string, subject: string, detail: string): Promise<boolean> | null
-  link(tracker: BuiltInConnector, issueKey: string, pr: { url: string; title: string }): Promise<void>
+  link(tracker: BuiltInTracker, issueKey: string, pr: { url: string; title: string }): Promise<void>
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Says why a link could not be written, for the host's log. */

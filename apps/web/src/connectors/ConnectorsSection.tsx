@@ -144,6 +144,15 @@ export function ConnectorsSection({
    */
   const nextStep = (connectors: InstalledConnector[]) => {
     setInstalledPair([])
+    // A suite's parts come on together once it is signed in, each with its safe defaults, and its card stays open.
+    const suite = connectors.find(
+      (connector) => connector.parts && connector.credentials.every((slot) => slot.state === 'saved'),
+    )
+    if (suite) {
+      setOpenId(suite.id)
+      void turnOnParts(suite).catch((reason) => setError(errorText(reason)))
+      return
+    }
     const needsKey = connectors.find((connector) => connector.credentials.some((slot) => slot.state !== 'saved'))
     const account = connectors.flatMap((connector) =>
       (connector.accounts ?? [])
@@ -192,6 +201,21 @@ export function ConnectorsSection({
             ),
       )
     })
+  }
+  /**
+   * Turns on a suite's parts that are on but were never turned on for this computer's logins, with each tool's default:
+   * reading runs, everything else asks. A part turned on before keeps the person's choices.
+   */
+  const turnOnParts = async (connector: InstalledConnector, only?: string) => {
+    const status = await invoke('mcpConnectors.status')
+    for (const part of connector.parts ?? []) {
+      if (!part.connectionId || (only ? part.server !== only : !part.on)) continue
+      const entry = status.connections.find((item) => item.connection.id === part.connectionId)
+      if (!entry || entry.granted?.length) continue
+      const logins = mcpLogins(preferences, entry.connection)
+      if (logins.length) await invoke('mcpConnectors.turnOn', part.connectionId, logins)
+    }
+    load()
   }
   /** Turns on a received connector's servers with the tools its other host has on, the rest off. */
   const turnOnAsThere = async (connector: InstalledConnector, tool: PortableConnector) => {
@@ -513,6 +537,13 @@ export function ConnectorsSection({
           onClose={() => setOpenId(null)}
           onUpdate={() => void act('update', async () => setReview(await invoke('connectors.updateReview', open.id)))}
           onToggle={(enabled) => void act('toggle', () => invoke('connectors.setEnabled', open.id, enabled).then(load))}
+          onPart={(server, on) =>
+            void act(`part:${server}`, async () => {
+              const connector = await invoke('connectors.setPart', open.id, server, on)
+              if (on) await turnOnParts(connector, server)
+              else load()
+            })
+          }
           onUse={(use) =>
             void act('use', () =>
               invoke('connectors.setUse', open.id, { scope: scopeOf(use.place), providers: use.providers }).then(load),
@@ -690,6 +721,7 @@ function ConnectorDetail({
   onClose,
   onUpdate,
   onToggle,
+  onPart,
   onUse,
   onRemove,
   onShare,
@@ -703,6 +735,7 @@ function ConnectorDetail({
   onClose: () => void
   onUpdate: () => void
   onToggle: (enabled: boolean) => void
+  onPart: (server: string, on: boolean) => void
   onUse: (use: UseChoice) => void
   onRemove: () => void
   onShare: () => Promise<unknown>
@@ -804,27 +837,61 @@ function ConnectorDetail({
             )}
           </div>
         )}
-        {connector.mcpConnections.length > 0 && (
-          // Each server's tools are chosen where every MCP server's are; this is the way there.
-          <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Its MCP servers')}>
-            {connector.mcpConnections.map((server) => (
+        {connector.parts ? (
+          // One sign-in covers every part; each part is its own server, so turning one off takes only its tools.
+          <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Its parts')}>
+            {connector.parts.map((part) => (
               <li
-                key={server.id}
+                key={part.server}
                 className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Server size={14} className="flex-none text-muted-foreground" aria-hidden />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-control text-foreground">{server.name}</span>
-                    <span className="text-muted-foreground">{t('Choose which tools ask before they run')}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-control text-foreground">{part.label}</span>
+                  <span className="text-muted-foreground">
+                    {part.on
+                      ? t('Choose which tools ask before they run')
+                      : t('Off: threads and routines do not get its tools.')}
                   </span>
                 </span>
-                <Button size="sm" variant="secondary" onClick={() => openToolSettings('mcp', server.id)}>
-                  {t('Choose tools')}
-                </Button>
+                <span className="flex flex-none items-center gap-2">
+                  {part.on && part.connectionId && (
+                    <Button size="sm" variant="secondary" onClick={() => openToolSettings('mcp', part.connectionId!)}>
+                      {t('Choose tools')}
+                    </Button>
+                  )}
+                  <Switch
+                    aria-label={t('Use {name}', { name: part.label })}
+                    checked={part.on}
+                    disabled={busy !== null || !connector.enabled}
+                    onCheckedChange={(on) => onPart(part.server, on)}
+                  />
+                </span>
               </li>
             ))}
           </ul>
+        ) : (
+          connector.mcpConnections.length > 0 && (
+            // Each server's tools are chosen where every MCP server's are; this is the way there.
+            <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Its MCP servers')}>
+              {connector.mcpConnections.map((server) => (
+                <li
+                  key={server.id}
+                  className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Server size={14} className="flex-none text-muted-foreground" aria-hidden />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-control text-foreground">{server.name}</span>
+                      <span className="text-muted-foreground">{t('Choose which tools ask before they run')}</span>
+                    </span>
+                  </span>
+                  <Button size="sm" variant="secondary" onClick={() => openToolSettings('mcp', server.id)}>
+                    {t('Choose tools')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )
         )}
         <AvailableOn toolKey={`plugin:${connector.name}`} status={sync} />
         <ConnectorParts contents={connector.contents} />

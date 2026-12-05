@@ -180,6 +180,7 @@ import { clientAddress, type PublicTunnel } from './remote/clientAddress'
 import { PhoneForwards, phoneForwardPeer, phoneForwardTarget } from './remote/phoneForward'
 import { parseTunnelChoice, TunnelManager } from './remote/tunnel'
 import { LinkClient } from './remote/ramuLink'
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { LINK_URL } from '@ramu/shared/ramuLink'
 import { HostAdvertiser, advertisedInterfaces, discoveryName, readDiscoveryHostId } from './remote/discovery'
 import { HostName, hostNameInput, useHostName } from './remote/hostName'
@@ -1626,16 +1627,20 @@ const liveCards = new LiveCards({
 })
 pageLibraryChecks.start()
 let mcpConnector: McpConnectorService | undefined
-const getMcpConnector = () => {
+const getMcpConnector = (): McpConnectorService => {
   try {
-    return (mcpConnector ??= new McpConnectorService(new McpConnectorStorage(workspace), undefined, () =>
-      send('mcp:changed', {}),
+    return (mcpConnector ??= new McpConnectorService(
+      new McpConnectorStorage(workspace),
+      undefined,
+      () => send('mcp:changed', {}),
+      undefined,
+      (connection, session): Promise<Client | null> => connectors.suiteClient(connection, session.projectId),
     ))
   } catch {
     throw new Error('MCP connector configuration could not be loaded. Restore valid configuration on this host.')
   }
 }
-const connectors = new ConnectorService({
+const connectors: ConnectorService = new ConnectorService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   dir: join(userData, 'connectors'),

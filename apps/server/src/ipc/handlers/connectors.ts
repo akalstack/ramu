@@ -131,8 +131,20 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'connectors.signIn': {
-      args: z.tuple([id, slotId, z.object({ clientId: z.string().trim().min(1).max(500), sandbox: z.boolean() })]),
-      run: async (connectorId: string, slot: string, input: { clientId: string; sandbox: boolean }) => {
+      args: z.tuple([
+        id,
+        slotId,
+        z.object({
+          clientId: z.string().trim().min(1).max(500),
+          clientSecret: z.string().trim().max(500).optional(),
+          sandbox: z.boolean(),
+        }),
+      ]),
+      run: async (
+        connectorId: string,
+        slot: string,
+        input: { clientId: string; clientSecret?: string; sandbox: boolean },
+      ) => {
         const connectors = admin()
         const listener = await listenForCallback({ service: connectors.list().find((p) => p.id === connectorId)?.name })
         try {
@@ -151,6 +163,14 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
           listener.stop()
           throw error
         }
+      },
+    },
+    'connectors.setPart': {
+      args: z.tuple([id, z.string().min(1).max(100), z.boolean()]),
+      run: (connectorId: string, server: string, on: boolean) => {
+        const connector = admin().setPart(connectorId, server, on)
+        changed()
+        return connector
       },
     },
     'connectors.addBuiltIn': {

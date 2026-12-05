@@ -410,6 +410,7 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
       env: slot.env,
       page: slot.page ?? slot.signIn?.clientPage ?? null,
       scope: slot.scope ?? null,
+      ...(slot.signIn ? { clientSecret: slot.signIn.clientSecret, sandbox: !!slot.signIn.sandbox } : {}),
       fields: slot.fields.map((field) => ({
         id: field.id,
         label: field.label,

@@ -22,6 +22,7 @@ import {
   type RevocationResult,
   type StoredOAuth,
 } from './oauth'
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { McpConnectorConnectionError } from './errors'
 import { McpConnectorStorage } from './storage'
 import { runtimeLacksHttpMcp } from '../../providers/runtimeTransports'
@@ -81,6 +82,11 @@ export class McpConnectorService {
             value,
           ),
       }),
+    /** A client served inside the host for a connection that is one of Ramu's own (a built-in suite's part), or null. */
+    private readonly inHost: (
+      connection: McpConnectorConnection,
+      session: ExternalMcpSession,
+    ) => Promise<Client | null> = async () => null,
   ) {
     this.policy = new McpConnectorPolicy(storage.hostId, storage)
   }
@@ -771,7 +777,7 @@ export class McpConnectorService {
   ) {
     return new ExternalMcpGateway(sessionId, session, this.policy, {
       connect: async (...args) => {
-        const client = await this.connect(...args)
+        const client = (await this.inHost(args[0], args[1])) ?? (await this.connect(...args))
         if (closed) {
           const previous = client.onclose
           client.onclose = () => {

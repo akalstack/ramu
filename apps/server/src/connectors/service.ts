@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { OAUTH_REFERENCE_NAME } from './mcp/oauth'
@@ -15,10 +16,14 @@ import { newerVersion } from '@ramu/shared/version'
 import {
   BUILT_IN_CONNECTORS,
   BUILT_IN_CONNECTOR_INDEX,
+  BUILT_IN_TRACKERS,
   CLAUDE_CONNECTOR_INDEX,
   isBuiltInConnector,
+  isBuiltInSuite,
+  isBuiltInTracker,
   listingMatches,
   type BuiltInConnector,
+  type BuiltInTracker,
   DEFAULT_CONNECTOR_INDEX,
   checkQuery,
   dataSourceRows,
@@ -53,6 +58,8 @@ import { connectorChanges, readConnectorFolder, type ConnectorFingerprint, type 
 import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } from './source'
 import { readBounded } from './bounded'
 import { TRACKERS, writeTrackerFolder } from './trackers'
+import { SUITES } from './suites/catalog'
+import { suiteApi, suitePartClient, suiteSlot, writeSuiteFolder } from './suites/suite'
 import type { IssueState } from '@ramu/shared/issues'
 
 const STATE_KEY = 'connectors:v1'
@@ -68,6 +75,8 @@ export interface ConnectorSecret {
   refreshToken?: string
   expiresAt?: number
   clientId?: string
+  /** The person's own client's secret, for a service whose token endpoint wants it (Google's). */
+  clientSecret?: string
   sandbox?: boolean
 }
 
@@ -86,6 +95,8 @@ interface ConnectorRecord {
   extension: RamuExtension
   mcpServers: Record<string, ConnectorMcpServer>
   parts: { skills: string[]; mcp: Record<string, string>; rule: string | null }
+  /** A built-in suite's products the person turned off, by server name: their servers stay off while it is on. */
+  partsOff?: string[]
   /** The installed copy's folder; for a Development connector, the person's own folder. */
   root: string
   ref: string | null
@@ -173,6 +184,13 @@ function lastingPath(executable: string) {
     return executable
   }
 }
+
+/** A built-in connector's name as people know the service. */
+const builtInLabel = (name: BuiltInConnector) => (isBuiltInTracker(name) ? TRACKERS[name] : SUITES[name]).label
+
+/** Writes a built-in connector's folder from the manifest and skills this version of Ramu ships. */
+const writeBuiltInFolder = (dir: string, name: BuiltInConnector) =>
+  isBuiltInTracker(name) ? writeTrackerFolder(dir, name) : writeSuiteFolder(dir, SUITES[name])
 
 /** One index as last read: its entries, or the error that stopped the read (keeping the entries from before). */
 interface IndexListing {
@@ -281,6 +299,16 @@ export class ConnectorService {
             connection?.transport.type === 'http' && !!connection.transport.headerSecretRefs[OAUTH_REFERENCE_NAME],
         }
       }),
+      ...(connector.source.kind === 'built-in' && isBuiltInSuite(connector.name)
+        ? {
+            parts: SUITES[connector.name].parts.map((part) => ({
+              server: part.server,
+              label: part.label,
+              connectionId: connector.parts.mcp[part.server] ?? null,
+              on: !connector.partsOff?.includes(part.server),
+            })),
+          }
+        : {}),
       credentials: connector.extension.credentials.map((slot) => {
         const saved = connector.credentials[slot.id]
         return {
@@ -624,7 +652,7 @@ export class ConnectorService {
         {
           name: shown,
           serviceAccountId: `plugin-${record.id}`,
-          enabled: record.enabled,
+          enabled: record.enabled && !record.partsOff?.includes(name),
           scope,
           providers: record.providers ?? [...AGENT_PROVIDERS],
           transport: this.transport(server, record.root),
@@ -790,7 +818,7 @@ export class ConnectorService {
     const fields = this.checkFields(slot, input.fields)
     // A built-in connector's key is checked by Ramu's own call to the service, as its issues are read.
     const account =
-      record.source.kind === 'built-in' && isBuiltInConnector(record.name)
+      record.source.kind === 'built-in' && isBuiltInTracker(record.name)
         ? await TRACKERS[record.name].check({ token, fields }, this.fetcher)
         : await this.check(slot, { token, fields })
     await this.saved(connectorId, slotId, identity).save({ token, fields, account })
@@ -962,13 +990,16 @@ export class ConnectorService {
   async startSignIn(
     connectorId: string,
     slotId: string,
-    input: { clientId: string; sandbox: boolean; redirectUri: string },
+    input: { clientId: string; clientSecret?: string; sandbox: boolean; redirectUri: string },
   ) {
     const record = this.record(connectorId)
     const slot = this.slot(record, slotId)
     if (slot.kind !== 'sign-in' || !slot.signIn) throw new Error('This credential is a token. Paste it instead.')
     const clientId = input.clientId.trim()
     if (!/^[\w.~-]{1,500}$/.test(clientId)) throw new Error('Paste the client id.')
+    const clientSecret = slot.signIn.clientSecret ? (input.clientSecret ?? '').trim() : ''
+    if (slot.signIn.clientSecret && !/^[\w.~-]{1,500}$/.test(clientSecret))
+      throw new Error('Paste the client secret too.')
     const { createHash, randomBytes } = await import('node:crypto')
     const verifier = randomBytes(32).toString('base64url')
     const state = randomBytes(16).toString('base64url')
@@ -981,11 +1012,13 @@ export class ConnectorService {
     url.searchParams.set('code_challenge_method', 'S256')
     url.searchParams.set('state', state)
     if (slot.signIn.scopes.length) url.searchParams.set('scope', slot.signIn.scopes.join(' '))
+    for (const [key, value] of Object.entries(slot.signIn.params)) url.searchParams.set(key, value)
     this.signIns.set(state, {
       connectorId,
       slotId,
       verifier,
       clientId,
+      clientSecret,
       sandbox: input.sandbox,
       redirectUri: input.redirectUri,
       expires: Date.now() + 10 * 60_000,
@@ -1000,6 +1033,7 @@ export class ConnectorService {
       slotId: string
       verifier: string
       clientId: string
+      clientSecret: string
       sandbox: boolean
       redirectUri: string
       expires: number
@@ -1017,10 +1051,15 @@ export class ConnectorService {
       grant_type: 'authorization_code',
       code,
       client_id: pending.clientId,
+      ...(pending.clientSecret ? { client_secret: pending.clientSecret } : {}),
       redirect_uri: pending.redirectUri,
       code_verifier: pending.verifier,
     })
-    const value = this.fromTokens(slot, tokens, { clientId: pending.clientId, sandbox: pending.sandbox })
+    const value = this.fromTokens(slot, tokens, {
+      clientId: pending.clientId,
+      clientSecret: pending.clientSecret,
+      sandbox: pending.sandbox,
+    })
     value.account = await this.check(slot, value).catch(() => slot.label)
     await this.saved(record.id, slot.id).save(value)
     this.mark(record.id, slot.id, { account: value.account, failed: null })
@@ -1053,7 +1092,7 @@ export class ConnectorService {
   private fromTokens(
     slot: ConnectorCredential,
     tokens: Record<string, unknown>,
-    context: { clientId: string; sandbox: boolean; previous?: ConnectorSecret },
+    context: { clientId: string; clientSecret?: string; sandbox: boolean; previous?: ConnectorSecret },
   ): ConnectorSecret {
     const instanceField = slot.signIn?.instanceField
     const instance = instanceField && typeof tokens[instanceField] === 'string' ? String(tokens[instanceField]) : null
@@ -1066,6 +1105,7 @@ export class ConnectorService {
       // A token response without a lifetime (Salesforce's) is renewed hourly, the shortest session it allows.
       expiresAt: Date.now() + (Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn * 1000 : 60 * 60_000),
       clientId: context.clientId,
+      ...(context.clientSecret ? { clientSecret: context.clientSecret } : {}),
       sandbox: context.sandbox,
     }
   }
@@ -1076,8 +1116,14 @@ export class ConnectorService {
       grant_type: 'refresh_token',
       refresh_token: value.refreshToken!,
       client_id: value.clientId ?? '',
+      ...(value.clientSecret ? { client_secret: value.clientSecret } : {}),
     })
-    return this.fromTokens(slot, tokens, { clientId: value.clientId ?? '', sandbox: !!value.sandbox, previous: value })
+    return this.fromTokens(slot, tokens, {
+      clientId: value.clientId ?? '',
+      clientSecret: value.clientSecret,
+      sandbox: !!value.sandbox,
+      previous: value,
+    })
   }
 
   // ---- Updates and removal ----
@@ -1190,15 +1236,18 @@ export class ConnectorService {
     return this.view(record)
   }
 
+  /** Turns one MCP server of a connector on or off, keeping its definition, so its approvals carry over. */
+  private enableServer(connectionId: string, enabled: boolean) {
+    const connection = this.host.mcp.connections().find((entry) => entry.id === connectionId)
+    if (!connection) return
+    const { id: _id, hostId: _hostId, revision: _revision, ...definition } = connection
+    this.host.mcp.save({ ...definition, enabled }, connectionId)
+  }
+
   setEnabled(id: string, enabled: boolean) {
     const record = this.record(id)
-    for (const connectionId of Object.values(record.parts.mcp)) {
-      const connection = this.host.mcp.connections().find((entry) => entry.id === connectionId)
-      if (connection) {
-        const { id: _id, hostId: _hostId, revision: _revision, ...definition } = connection
-        this.host.mcp.save({ ...definition, enabled }, connectionId)
-      }
-    }
+    for (const [name, connectionId] of Object.entries(record.parts.mcp))
+      this.enableServer(connectionId, enabled && !record.partsOff?.includes(name))
     for (const skill of this.host.skills.list().filter((entry) => record.parts.skills.includes(entry.id)))
       this.host.skills.write({ ...skill, status: enabled ? 'active' : 'disabled', updatedAt: Date.now() })
     const state = this.state()
@@ -1207,6 +1256,52 @@ export class ConnectorService {
       connectors: state.connectors.map((connector) => (connector.id === id ? { ...connector, enabled } : connector)),
     })
     return this.view(this.record(id))
+  }
+
+  /**
+   * Turns one product of a built-in suite on or off. Off disables its server, so threads lose its tools at their next
+   * step while the suite's other products keep working on the same sign-in.
+   */
+  setPart(id: string, server: string, on: boolean): InstalledConnector {
+    const record = this.record(id)
+    if (record.source.kind !== 'built-in' || !isBuiltInSuite(record.name))
+      throw new Error('Only Google and Microsoft have parts to turn on and off.')
+    if (!SUITES[record.name].parts.some((part) => part.server === server))
+      throw new Error(`${SUITES[record.name].label} has no part named ${server}.`)
+    const partsOff = on
+      ? (record.partsOff ?? []).filter((name) => name !== server)
+      : [...new Set([...(record.partsOff ?? []), server])]
+    const connectionId = record.parts.mcp[server]
+    if (connectionId) this.enableServer(connectionId, record.enabled && on)
+    const state = this.state()
+    this.save({
+      ...state,
+      connectors: state.connectors.map((connector) => (connector.id === id ? { ...connector, partsOff } : connector)),
+    })
+    return this.view(this.record(id))
+  }
+
+  /**
+   * An MCP client for a connection that is a part of a built-in suite, served inside the host with the suite's sign-in
+   * (the project's identity's own when it has one); null for every other connection.
+   */
+  async suiteClient(connection: McpConnectorConnection, projectId: string | null): Promise<Client | null> {
+    const id = connection.split?.base ?? connection.id
+    for (const record of this.state().connectors) {
+      if (record.source.kind !== 'built-in' || !isBuiltInSuite(record.name)) continue
+      const server = Object.entries(record.parts.mcp).find(([, connectionId]) => connectionId === id)?.[0]
+      const suite = SUITES[record.name]
+      const part = suite.parts.find((entry) => entry.server === server)
+      if (!part) continue
+      const slot = suiteSlot(suite)
+      const token = async () => {
+        const secret = await this.secret(record.id, slot, projectId)
+        if (!secret) throw new Error(`Sign in to ${suite.label} in Settings → Work and tools → Connectors first.`)
+        return secret.token
+      }
+      return suitePartClient(part, suiteApi(suite, token, this.fetcher))
+    }
+    return null
   }
 
   // ---- Built in ----
@@ -1224,10 +1319,10 @@ export class ConnectorService {
     if (existing) return this.view(existing)
     if (this.state().connectors.some((connector) => connector.name === name))
       throw new Error(
-        `A connector named ${name} is already added. Remove it to use Ramu’s built-in ${TRACKERS[name].label}.`,
+        `A connector named ${name} is already added. Remove it to use Ramu’s built-in ${builtInLabel(name)}.`,
       )
     const id = randomUUID()
-    const root = writeTrackerFolder(join(this.host.dir, 'installed', id, 'built-in'), name)
+    const root = writeBuiltInFolder(join(this.host.dir, 'installed', id, 'built-in'), name)
     const folder = readConnectorFolder(root)
     const now = Date.now()
     const record: ConnectorRecord = {
@@ -1276,7 +1371,7 @@ export class ConnectorService {
   private async refreshBuiltIns() {
     for (const old of this.state().connectors) {
       if (old.source.kind !== 'built-in' || !isBuiltInConnector(old.name)) continue
-      const folder = readConnectorFolder(writeTrackerFolder(old.root, old.name))
+      const folder = readConnectorFolder(writeBuiltInFolder(old.root, old.name))
       if (JSON.stringify(folder.fingerprint) === JSON.stringify(old.fingerprint)) continue
       const record: ConnectorRecord = {
         ...old,
@@ -1300,13 +1395,15 @@ export class ConnectorService {
       index: BUILT_IN_CONNECTOR_INDEX,
       indexName: 'Ramu',
       name,
-      description: String(TRACKERS[name].manifest.description ?? ''),
+      description: String((isBuiltInTracker(name) ? TRACKERS[name] : SUITES[name]).manifest.description ?? ''),
       source: `${BUILT_IN_CONNECTOR_INDEX}/${name}`,
       commit: null,
       byRamu: true,
       signed: true,
       stacks: [],
-      keywords: ['issues', 'tracker'],
+      keywords: isBuiltInTracker(name)
+        ? ['issues', 'tracker']
+        : (SUITES[name].manifest.extensions[RAMU_EXTENSION]!.keywords as string[]),
       category: 'productivity',
       picture: null,
       installed: !!this.builtIn(name),
@@ -1316,7 +1413,7 @@ export class ConnectorService {
   }
 
   /** The saved key of a built-in connector that is on, or null when it is not signed in here. */
-  private async trackerKey(name: BuiltInConnector) {
+  private async trackerKey(name: BuiltInTracker) {
     const record = this.builtIn(name)
     if (!record?.enabled) return null
     const slot = record.extension.credentials[0]
@@ -1324,14 +1421,14 @@ export class ConnectorService {
   }
 
   /** Whether a built-in connector is on and its key is saved, so its issues can be read and linked. */
-  trackerReady(name: BuiltInConnector): boolean {
+  trackerReady(name: BuiltInTracker): boolean {
     const record = this.builtIn(name)
     const slot = record?.extension.credentials[0]
     return !!record?.enabled && !!slot && !!record.credentials[slot.id]?.account
   }
 
   /** Links a pull request on a built-in tracker's issue with its saved key. */
-  async linkPullRequest(name: BuiltInConnector, issueKey: string, pr: { url: string; title: string }) {
+  async linkPullRequest(name: BuiltInTracker, issueKey: string, pr: { url: string; title: string }) {
     const key = await this.trackerKey(name)
     if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
     await TRACKERS[name].linkPullRequest(key, this.fetcher, issueKey, pr)
@@ -1529,10 +1626,10 @@ export class ConnectorService {
    * Where Work → Issues reads issues from connectors: each signed-in built-in tracker (Jira, Linear), and enabled
    * connectors' data sources that list issues.
    */
-  issueSources(): { id: string; label: string; connector: string; tracker?: BuiltInConnector }[] {
+  issueSources(): { id: string; label: string; connector: string; tracker?: BuiltInTracker }[] {
     return [
       // A data source's id has no colon, so a built-in tracker's never clashes with one.
-      ...BUILT_IN_CONNECTORS.filter((name) => this.trackerReady(name)).map((name) => ({
+      ...BUILT_IN_TRACKERS.filter((name) => this.trackerReady(name)).map((name) => ({
         id: `built-in:${name}`,
         label: TRACKERS[name].label,
         connector: name,
@@ -1549,7 +1646,7 @@ export class ConnectorService {
   }
 
   /** The issues a signed-in built-in tracker lists: the open ones, and the last month's finished ones when asked. */
-  async trackerIssues(name: BuiltInConnector, limit: number, closed: boolean): Promise<ConnectorIssueRow[]> {
+  async trackerIssues(name: BuiltInTracker, limit: number, closed: boolean): Promise<ConnectorIssueRow[]> {
     const key = await this.trackerKey(name)
     if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
     const issues = await TRACKERS[name].issues(key, this.fetcher, { limit, closed })
