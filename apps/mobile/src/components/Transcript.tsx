@@ -151,6 +151,7 @@ import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { LearningTurnLine } from './LearningReviews'
 import { LiveChatCard } from './LiveCard'
+import { WorkCards } from './WorkCard'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
@@ -921,7 +922,11 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'ability':
       return <AbilityCard call={item.call} chat={chat} />
     case 'threads':
-      return <StartedThreadsCard threads={item.threads} chat={chat} />
+      return chat.kind === 'ramu-chat' ? (
+        <WorkCards threads={item.threads} computerId={chat.computerId} />
+      ) : (
+        <StartedThreadsCard threads={item.threads} chat={chat} />
+      )
     case 'live':
       return <LiveChatCard host={chat.computerId} card={item.card} />
     case 'pull-request-writes':

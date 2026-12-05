@@ -1,0 +1,108 @@
+import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
+import type { Identity } from '@ramu/shared/identities'
+import type { AgentSettings, Task, TaskPullRequest } from '@ramu/shared/types'
+import { NO_PROJECT } from '@ramu/shared/types'
+import {
+  cardChangeable,
+  cardOwner,
+  changedFiles,
+  deployState,
+  observedChecks,
+  unobservedClaims,
+  type WorkCard,
+  type WorkCardAnswer,
+} from '@ramu/shared/workCards'
+import { threadStarter } from '@ramu/shared/workThreads'
+import type { AgentService } from '../agent'
+import type { ReviewService } from '../review/reviews'
+import type { Workspace } from '../workspace/workspace'
+import type { ThreadService } from './threads'
+
+/** What a card is read from on this host. */
+export interface WorkCardHost {
+  workspace: Pick<Workspace, 'getTask' | 'listProjects'>
+  agents: Pick<AgentService, 'list' | 'events' | 'getGoal' | 'configure'>
+  reviews: Pick<ReviewService, 'list'>
+  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject'>
+  identity: (projectId: string) => Identity | null
+  routineName: (routineId: string) => string
+  pullRequest: (task: Task) => TaskPullRequest | null
+  hostName: () => string
+}
+
+const WORKING = new Set(['starting', 'running'])
+
+/**
+ * Work cards in the chat that started each thread, built from this host's state with no model call: the thread's
+ * Changes, its tool calls' exit codes, its goal's report checked against both, its pull request and deploy.
+ */
+export class WorkCards {
+  constructor(private readonly host: WorkCardHost) {}
+
+  private lookup = (taskId: string): Task | undefined => {
+    try {
+      return this.host.workspace.getTask(taskId)
+    } catch {
+      return undefined
+    }
+  }
+
+  /** A thread's card, following a move; a thread this host started on another host says where it lives. */
+  read(threadId: string): WorkCardAnswer {
+    const remote = this.host.threads.remoteThread(threadId)
+    if (remote) return { elsewhere: remote }
+    return { card: this.card(this.host.threads.movedTo(threadId)) }
+  }
+
+  private card(taskId: string): WorkCard {
+    const task = this.host.workspace.getTask(taskId)
+    const sessions = this.host.agents.list(taskId)
+    const mains = sessions.filter((session) => !session.parentId)
+    const latest = mains.at(-1)
+    const events = mains.flatMap((session) => this.host.agents.events(session.id))
+    // Each session lists its turns newest first; the card folds them oldest first.
+    const files = changedFiles(sessions.flatMap((session) => this.host.reviews.list(session.id).reverse()))
+    const checks = observedChecks(events)
+    const goal = latest ? this.host.agents.getGoal(latest.id) : null
+    const project = this.host.workspace.listProjects().find((entry) => entry.id === task.projectId)
+    const identity = task.projectId === NO_PROJECT ? null : this.host.identity(task.projectId)
+    return {
+      taskId,
+      sessionId: latest?.id ?? null,
+      job: task.title,
+      owner: cardOwner(threadStarter(task, this.lookup), this.host.routineName),
+      project: { id: task.projectId, name: task.projectId === NO_PROJECT ? '' : (project?.name ?? task.projectId) },
+      identity: identity ? { id: identity.id, name: identity.name, color: identity.color } : null,
+      host: this.host.hostName(),
+      settings: latest?.settings ?? null,
+      state: task.status,
+      working: !!latest && WORKING.has(latest.state),
+      files,
+      checks,
+      pullRequest: this.host.pullRequest(task),
+      deploy: deployState(events),
+      unobserved: unobservedClaims(goal?.evidence ?? goal?.claim?.evidence, files, checks),
+      waiting: mergeInputSummaries(sessions.map((session) => session.inputSummary)),
+      changeable: cardChangeable(task, files),
+    }
+  }
+
+  /**
+   * The card's Change: another project moves the work there in one step, with the model and access given; otherwise the
+   * model and access apply to the thread's agent. Only before the thread changed files.
+   */
+  async change(threadId: string, change: { projectId?: string; settings?: AgentSettings }): Promise<WorkCard> {
+    const card = this.card(this.host.threads.movedTo(threadId))
+    if (!card.changeable)
+      throw new Error('This thread has already changed files, so it stays where it is. Start a new thread instead.')
+    if (change.projectId && change.projectId !== card.project.id) {
+      const started = await this.host.threads.moveToProject(card.taskId, change.projectId, change.settings)
+      return this.card(started.taskId)
+    }
+    if (change.settings) {
+      if (!card.sessionId) throw new Error('That thread’s agent has not started yet.')
+      await this.host.agents.configure(card.sessionId, change.settings)
+    }
+    return this.card(card.taskId)
+  }
+}

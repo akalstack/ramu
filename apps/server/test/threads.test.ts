@@ -23,6 +23,7 @@ import type { DeviceInfo } from '../src/remote/devices'
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
 import { RAMU_CHAT } from '../src/workspace/ramuFolder'
 import { threadStarter } from '@ramu/shared/workThreads'
+import { WorkCards } from '../src/background/workCards'
 
 // Generators download and run real tools; these tests only follow what Ramu asks and records.
 const generatorRuns = vi.hoisted(() => [] as string[][])
@@ -1271,5 +1272,135 @@ describe('threads another host started here', () => {
     )
     expect(await service.stopForHost(device, first!.taskId)).toEqual({ stopped: true })
     expect(interrupted).toEqual([sessionId])
+  })
+})
+
+describe('work cards in Ramu’s chat', () => {
+  const ramuChat = async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id, { access: 'full' })
+    approvals.push(true)
+    return chat
+  }
+  type Review = { state: 'ready'; undoneAt: null; files: { repoName: string; path: string; status: 'modified' }[] }
+  let reviews: Record<string, Review[]>
+  let configured: { id: string; settings: AgentSettings }[]
+  let goal: unknown
+  const cards = () => {
+    const agents = {
+      list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
+      events: (id: string) => events.get(id) ?? [],
+      getGoal: () => goal ?? null,
+      configure: async (id: string, settings: AgentSettings) => {
+        configured.push({ id, settings })
+        return sessions.get(id)!
+      },
+    }
+    return new WorkCards({
+      workspace: ws,
+      agents: agents as never,
+      reviews: { list: (sessionId?: string) => (reviews[sessionId ?? ''] ?? []) as never },
+      threads: service,
+      identity: () => ({ id: 'work', name: 'Work', color: 'blue' }) as never,
+      routineName: () => '',
+      pullRequest: () => null,
+      hostName: () => 'studio',
+    })
+  }
+  beforeEach(() => {
+    reviews = {}
+    configured = []
+    goal = null
+  })
+
+  it('“CI is red on main in ramu, fix it” shows a card for a thread in the right project, from host state', async () => {
+    await ramuChat()
+    const out = await tools('chat').call('thread_start', {
+      threads: [{ prompt: 'CI is red on main in api, fix it', title: 'Fix red CI on main', project: 'api' }],
+    })
+    const taskId = out.started[0].threadId
+    expect(recorded).toEqual([{ id: 'chat', threads: [expect.objectContaining({ taskId, projectName: 'api' })] }])
+    const sessionId = sessions.get('started-1')!.id
+    events
+      .get(sessionId)!
+      .push({ kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: '', input: '{"command":"pnpm test | tail"}' }, {
+        kind: 'tool-result',
+        toolUseId: 'a',
+        isError: false,
+        summary: 'ok',
+      } as AgentEvent)
+    goal = { evidence: { checks: [{ name: 'pnpm test', passed: true }], changedFiles: ['src/ci.ts'] } }
+    const answer = cards().read(taskId)
+    if (!('card' in answer)) throw new Error('No card')
+    expect(answer.card).toMatchObject({
+      taskId,
+      sessionId,
+      job: 'Fix red CI on main',
+      owner: { kind: 'ramu' },
+      project: { id: api.id, name: 'api' },
+      identity: { name: 'Work' },
+      host: 'studio',
+      files: [],
+      checks: [{ command: 'pnpm test | tail', verdict: 'masked' }],
+      changeable: true,
+      // The report claims a file and a passing test the host never saw.
+      unobserved: [
+        { kind: 'file', text: 'src/ci.ts' },
+        { kind: 'check', text: 'pnpm test' },
+      ],
+    })
+  })
+
+  it('moves a thread to the right project with Change in one step, and its card follows', async () => {
+    await ramuChat()
+    const out = await tools('chat').call('thread_start', {
+      threads: [{ prompt: 'CI is red on main, fix it', title: 'Fix CI', project: 'api' }],
+    })
+    const oldId = out.started[0].threadId
+    const moved = await cards().change(oldId, {
+      projectId: web.id,
+      settings: { ...DEFAULT_AGENT_SETTINGS, access: 'edits' },
+    })
+    expect(moved.taskId).not.toBe(oldId)
+    expect(moved.project).toEqual({ id: web.id, name: 'web' })
+    expect(moved.owner).toEqual({ kind: 'ramu' })
+    expect(moved.settings?.access).toBe('edits')
+    expect((events.get(moved.sessionId!)![0] as { text: string }).text).toContain('CI is red on main, fix it')
+    expect(interrupted).toEqual(['started-1'])
+    expect(ws.getTask(oldId).status).toBe('archived')
+    // The chat's card still names the old thread; it now reads the moved one.
+    const answer = cards().read(oldId)
+    expect('card' in answer && answer.card.taskId).toBe(moved.taskId)
+    // Model and access alone apply to the thread's agent where it is.
+    await cards().change(moved.taskId, { settings: { ...DEFAULT_AGENT_SETTINGS, access: 'full' } })
+    expect(configured).toEqual([{ id: moved.sessionId, settings: expect.objectContaining({ access: 'full' }) }])
+  })
+
+  it('keeps a thread that changed files where it is', async () => {
+    await ramuChat()
+    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'Fix it', project: 'api' }] })
+    reviews['started-1'] = [
+      { state: 'ready', undoneAt: null, files: [{ repoName: 'api', path: 'schema.ts', status: 'modified' }] },
+    ]
+    const answer = cards().read(out.started[0].threadId)
+    expect('card' in answer && answer.card).toMatchObject({
+      changeable: false,
+      files: [{ repoName: 'api', path: 'schema.ts', status: 'modified' }],
+    })
+    await expect(cards().change(out.started[0].threadId, { projectId: web.id })).rejects.toThrow(/changed files/)
+    expect(ws.getTask(out.started[0].threadId).status).not.toBe('archived')
+  })
+
+  it('says where a thread started on another host lives', async () => {
+    await callerIn(api)
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', {
+      host: 'vps',
+      threads: [{ prompt: 'Backfill dueDate', title: 'Backfill', project: 'jobs' }],
+    })
+    expect(cards().read(out.started[0].threadId)).toEqual({
+      elsewhere: { host: 'vps', taskId: 'far-1', state: 'started' },
+    })
   })
 })

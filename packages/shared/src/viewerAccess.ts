@@ -11,6 +11,8 @@ const viewerMethods = new Set([
   // The morning brief and the threads cleanup holds name only threads a viewer can already list.
   'threads.brief',
   'threads.held',
+  // A thread's card names only what a viewer can already read in that thread.
+  'threads.card',
   'agent.get',
   'agent.events',
   'agent.tail',

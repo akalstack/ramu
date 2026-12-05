@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Linking, TextInput, View } from 'react-native'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
+import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
+import {
+  WORK_CHECK_LABELS,
+  WORK_DEPLOY_LABELS,
+  claimLine,
+  type WorkCard,
+  type WorkCardAnswer,
+  type WorkCheckVerdict,
+} from '@ramu/shared/workCards'
+import { CircleAlert, CircleCheck, CircleX, GitFork, GitPullRequest, Rocket, TriangleAlert } from '../icons'
+import { useSay } from '../i18n'
+import { useStore } from '../runtime/store'
+import { showError } from '../runtime/toast'
+import { font, radius, space, useTheme } from '../theme'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { useOpenThread } from './paneContext'
+import { Button, Card, Sheet, T } from './ui'
+
+const STATE: Record<TaskStatus, string> = {
+  idle: 'Idle',
+  running: 'Working',
+  'needs-input': 'Needs input',
+  'ready-for-review': 'Ready for review',
+  failed: 'Failed',
+  archived: 'Archived',
+}
+const FILES_SHOWN = 5
+const ACCESS: AgentSettings['access'][] = ['edits', 'auto', 'full']
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/**
+ * The threads Ramu's chat started, as the desktop draws them: each a card read from the thread's own host, with where it
+ * runs, what changed, its checks by exit code, what its report claims that the host did not see, and Change, Reply,
+ * Stop and Open.
+ */
+export function WorkCards({ threads, computerId }: { threads: StartedThread[]; computerId: string }) {
+  return (
+    <View style={{ marginVertical: space.s, gap: space.s }}>
+      {threads.map((thread, index) => (
+        <StartedCard key={thread.taskId || index} thread={thread} computerId={computerId} />
+      ))}
+    </View>
+  )
+}
+
+/** A card read from `host`, again every few seconds while its thread works. */
+function useCard(host: string | null, threadId: string | null) {
+  const store = useStore()
+  const [answer, setAnswer] = useState<WorkCardAnswer | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const online = !!host && store.isOnline(host)
+  const load = useCallback(() => {
+    if (!host || !threadId || !online) return
+    void store
+      .invoke(host, 'threads.card', threadId)
+      .then((next) => {
+        setAnswer(next)
+        setError(null)
+      })
+      .catch((reason: unknown) => setError(errorText(reason)))
+  }, [store, host, threadId, online])
+  const busy = !!answer && 'card' in answer && (answer.card.working || answer.card.state === 'needs-input')
+  useEffect(() => {
+    load()
+    const timer = setInterval(load, busy ? 4_000 : 30_000)
+    return () => clearInterval(timer)
+  }, [load, busy])
+  return { answer, error, load }
+}
+
+function StartedCard({ thread, computerId }: { thread: StartedThread; computerId: string }) {
+  const say = useSay()
+  const store = useStore()
+  const { answer, error } = useCard(computerId, thread.taskId || null)
+  const elsewhere = answer && 'elsewhere' in answer ? answer.elsewhere : null
+  // A thread on another paired host is read from that host when the phone reaches it too.
+  const other = elsewhere ? store.computers.find((pc) => pc.name === elsewhere.host) : undefined
+  const remote = useCard(other?.id ?? null, elsewhere?.taskId ?? null)
+  if (answer && 'card' in answer) return <WorkCardView card={answer.card} computerId={computerId} />
+  if (other && remote.answer && 'card' in remote.answer)
+    return <WorkCardView card={remote.answer.card} computerId={other.id} />
+  const note =
+    thread.error ??
+    error ??
+    (elsewhere
+      ? elsewhere.state === 'pending'
+        ? say('Waiting for {0}', { 0: elsewhere.host })
+        : elsewhere.state === 'failed'
+          ? say('Did not start on {0}', { 0: elsewhere.host })
+          : say('{0} is not reachable from this device', { 0: elsewhere.host })
+      : say('Loading…'))
+  return (
+    <Card style={{ padding: space.m, gap: space.xs }}>
+      <T weight="600" numberOfLines={2}>
+        {thread.title}
+      </T>
+      <T size={font.caption} tone="muted">
+        {[thread.projectName, thread.host ? say('on {0}', { 0: thread.host }) : ''].filter(Boolean).join(' · ')}
+      </T>
+      <T size={font.caption} tone={thread.error ? 'bad' : 'muted'}>
+        {note}
+      </T>
+    </Card>
+  )
+}
+
+function CheckMark({ verdict, color }: { verdict: WorkCheckVerdict; color: string }) {
+  if (verdict === 'passed') return <CircleCheck size={14} color={color} />
+  if (verdict === 'failed') return <CircleX size={14} color={color} />
+  return <TriangleAlert size={14} color={color} />
+}
+
+/** One thread's card, acting on the host it runs on. */
+function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerId: string }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const openThread = useOpenThread()
+  const [card, setCard] = useState(initial)
+  useEffect(() => setCard(initial), [initial])
+  const [sheet, setSheet] = useState<'change' | 'reply' | null>(null)
+  const [reply, setReply] = useState('')
+  const [busy, setBusy] = useState(false)
+  const online = store.isOnline(computerId)
+  const writable = online && store.computers.find((pc) => pc.id === computerId)?.access !== 'viewer'
+  const projects = store.projects.filter((project) => project.computerId === computerId)
+  const run = (work: () => Promise<unknown>, after?: () => void) => {
+    if (!writable || busy) return
+    setBusy(true)
+    void work()
+      .then(() => after?.())
+      .catch((reason: unknown) => showError(errorText(reason)))
+      .finally(() => setBusy(false))
+  }
+  const change = (next: { projectId?: string; settings?: AgentSettings }) =>
+    run(
+      () => store.invoke(computerId, 'threads.changeCard', card.taskId, next).then(setCard),
+      () => setSheet(null),
+    )
+  const tone = (verdict: WorkCheckVerdict) =>
+    verdict === 'passed' ? c.ok : verdict === 'failed' ? c.bad : verdict === 'running' ? c.muted : c.warn
+  const owner =
+    card.owner.kind === 'routine'
+      ? card.owner.name || say('A routine')
+      : card.owner.kind === 'ramu'
+        ? 'Ramu'
+        : say('You')
+  const settings = card.settings
+  return (
+    <Card style={{ padding: space.m, gap: space.s }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <GitFork size={16} color={c.text} />
+        <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
+          {card.job}
+        </T>
+        <T size={font.caption} tone={card.state === 'failed' ? 'bad' : card.state === 'needs-input' ? 'warn' : 'muted'}>
+          {say(STATE[card.state])}
+        </T>
+      </View>
+      <T size={font.caption} tone="muted">
+        {[
+          owner,
+          card.project.name || say('No project'),
+          card.identity?.name ?? '',
+          say('on {0}', { 0: card.host }),
+          settings ? [settings.model, say(ACCESS_LABELS[settings.access])].filter(Boolean).join(' · ') : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </T>
+      {card.files.length > 0 ? (
+        <View>
+          <T size={font.caption} tone="muted">
+            {card.files.length === 1
+              ? say('1 file changed')
+              : say('{count} files changed', { count: card.files.length })}
+          </T>
+          {card.files.slice(0, FILES_SHOWN).map((file) => (
+            <T key={`${file.repoName}/${file.path}`} size={font.caption} numberOfLines={1}>
+              {file.path}
+            </T>
+          ))}
+          {card.files.length > FILES_SHOWN ? (
+            <T size={font.caption} tone="muted">
+              {say('+{0} more', { 0: card.files.length - FILES_SHOWN })}
+            </T>
+          ) : null}
+        </View>
+      ) : null}
+      {card.checks.map((check) => (
+        <View key={check.command} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <CheckMark verdict={check.verdict} color={tone(check.verdict)} />
+          <T size={font.caption} style={{ color: tone(check.verdict) }}>
+            {say(WORK_CHECK_LABELS[check.verdict])}
+          </T>
+          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+            {check.command}
+          </T>
+        </View>
+      ))}
+      {card.unobserved.map((claim) => (
+        <View key={`${claim.kind}:${claim.text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <CircleAlert size={14} color={c.warn} />
+          <T size={font.caption} tone="warn" style={{ flex: 1 }}>
+            {say(claimLine(claim), { 0: claim.text })}
+          </T>
+        </View>
+      ))}
+      {card.pullRequest ? (
+        <Button
+          kind="ghost"
+          icon={GitPullRequest}
+          title={pullRequestRowDetail(card.pullRequest, say)}
+          onPress={() => void Linking.openURL(card.pullRequest!.url).catch(showError)}
+        />
+      ) : null}
+      {card.deploy ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Rocket size={14} color={c.muted} />
+          <T size={font.caption} tone="muted">
+            {say(WORK_DEPLOY_LABELS[card.deploy])}
+          </T>
+        </View>
+      ) : null}
+      {card.waiting?.requests.map((request) => (
+        <T key={request.requestId} size={font.caption} tone="warn" numberOfLines={2}>
+          {request.title}
+        </T>
+      ))}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+        {card.changeable && writable ? (
+          <Button kind="secondary" title={say('Change')} disabled={busy} onPress={() => setSheet('change')} />
+        ) : null}
+        {card.sessionId && card.state !== 'archived' && writable ? (
+          <Button kind="secondary" title={say('Reply')} disabled={busy} onPress={() => setSheet('reply')} />
+        ) : null}
+        {card.working && card.sessionId && writable ? (
+          <Button
+            kind="secondary"
+            title={say('Stop')}
+            disabled={busy}
+            onPress={() => run(() => store.invoke(computerId, 'agent.interrupt', card.sessionId!))}
+          />
+        ) : null}
+        <Button
+          kind="secondary"
+          title={card.waiting ? say('Answer') : say('Open')}
+          onPress={() => openThread(store.resolveChat(computerId, card.taskId))}
+        />
+      </View>
+      <Sheet open={sheet === 'reply'} onClose={() => setSheet(null)} title={say('Reply to the thread')}>
+        <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+          <TextInput
+            value={reply}
+            multiline
+            autoFocus
+            accessibilityLabel={say('Reply to the thread')}
+            placeholder={say('Reply to the thread')}
+            placeholderTextColor={c.placeholder}
+            onChangeText={setReply}
+            style={{
+              color: c.text,
+              backgroundColor: c.raised2,
+              borderRadius: radius.m,
+              padding: space.m,
+              fontSize: font.body,
+              minHeight: 46,
+            }}
+          />
+          {!online ? <T tone="warn">{say('{0} is offline, so the message was not sent.', { 0: card.host })}</T> : null}
+          <Button
+            title={say('Send')}
+            disabled={busy || !reply.trim() || !online}
+            onPress={() =>
+              run(
+                () => store.invoke(computerId, 'agent.submit', card.sessionId!, reply.trim(), 'queue'),
+                () => {
+                  setReply('')
+                  setSheet(null)
+                },
+              )
+            }
+          />
+        </View>
+      </Sheet>
+      <Sheet open={sheet === 'change'} onClose={() => setSheet(null)} title={say('Change')}>
+        <SheetGroup title={say('Project')}>
+          {projects.map((project) => (
+            <SheetOption
+              key={project.id}
+              title={project.name}
+              selected={project.id === card.project.id}
+              disabled={busy}
+              onPress={() => project.id !== card.project.id && change({ projectId: project.id })}
+            />
+          ))}
+        </SheetGroup>
+        {settings ? (
+          <SheetGroup title={say('Access')}>
+            {ACCESS.map((access) => (
+              <SheetOption
+                key={access}
+                title={say(ACCESS_LABELS[access])}
+                selected={access === settings.access}
+                disabled={busy}
+                onPress={() => access !== settings.access && change({ settings: { ...settings, access } })}
+              />
+            ))}
+          </SheetGroup>
+        ) : null}
+      </Sheet>
+    </Card>
+  )
+}

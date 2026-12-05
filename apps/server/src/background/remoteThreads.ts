@@ -198,6 +198,14 @@ export class RemoteThreads {
     return this.startedBy(taskId).find((row) => remoteThreadId(row.id) === threadId)
   }
 
+  /** Where one of these threads lives: its host's name, its id there (null until it started) and how its start went. */
+  whereIs(threadId: string): { host: string; taskId: string | null; state: Row['state'] } | null {
+    const row = threadId.startsWith('remote:') ? this.row(threadId.slice('remote:'.length)) : undefined
+    if (!row) return null
+    const host = this.hosts.list().find((entry) => entry.id === row.host_id)
+    return { host: host?.name ?? '', taskId: row.remote_task_id, state: row.state }
+  }
+
   async status(row: Row): Promise<Record<string, unknown>> {
     const host = this.hosts.list().find((entry) => entry.id === row.host_id)
     const base = { threadId: remoteThreadId(row.id), title: row.title, relation: 'started', host: host?.name ?? null }

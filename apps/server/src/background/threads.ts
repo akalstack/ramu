@@ -94,6 +94,8 @@ const EFFORT = agentSettings.shape.effort.unwrap()
 /** A model an agent names by handle (agent_models lists them) and its effort, resolved on the host that runs it. */
 /** What a thread an agent started is about, so a later start on the same subject can continue it. */
 export const subjectKey = (taskId: string) => `thread-subject:${taskId}`
+/** Where a thread moved to with its card's Change, so the card in the chat follows it. */
+const movedKey = (taskId: string) => `thread-moved:${taskId}`
 /** The branch state last sent for review, so an unchanged branch is not reviewed twice. */
 const reviewKey = (taskId: string) => `pull-request-review:${taskId}`
 /** The most of the asking thread's conversation an advisor's brief carries: its newest part. */
@@ -1133,6 +1135,60 @@ export class ThreadService {
     if (!started || !session) throw new Error(started?.error ?? 'The thread did not start.')
     if (chat.sessionId && !retried) this.agents.threadsStarted(chat.sessionId, [started])
     return { taskId: started.taskId, sessionId: session.id, continued: false }
+  }
+
+  /**
+   * Moves a thread that has not changed files to another project in one step: the same request starts there from the
+   * same starter, with the same settings or the ones given, and the old thread stops and is archived. Its card follows
+   * the move. The caller checks that no files changed.
+   */
+  async moveToProject(taskId: string, projectId: string, requested?: AgentSettings): Promise<StartedThread> {
+    const task = this.workspace.getTask(taskId)
+    if (task.projectId === projectId) throw new Error('The thread is already in that project.')
+    if (task.status === 'archived') throw new Error('That thread is archived.')
+    const mains = this.agents.list(taskId).filter((session) => !session.parentId)
+    const request = mains[0]
+      ? this.agents.events(mains[0].id).find((event) => event.kind === 'user' && !event.agentId)
+      : undefined
+    if (!request || request.kind !== 'user') throw new Error('That thread has no request to move yet.')
+    const latest = mains.at(-1)!
+    const settings = requested ?? latest.settings
+    await this.agents.validateSettings(settings)
+    const link = this.db
+      .prepare('SELECT source_task_id, source_session_id, depth FROM thread_links WHERE target_task_id = ?')
+      .get(taskId) as { source_task_id: string | null; source_session_id: string | null; depth: number } | undefined
+    const planned = await this.plan([{ prompt: request.text, title: task.title, project: projectId }], null, settings)
+    const subject = this.workspace.getAppState<string | null>(subjectKey(taskId), null)
+    const [started] = await this.start(
+      planned.map((entry) => (subject ? { ...entry, subject } : entry)),
+      {
+        source: link?.source_task_id ? { taskId: link.source_task_id, sessionId: link.source_session_id } : null,
+        settings,
+        depth: link?.depth ?? 0,
+      },
+    )
+    if (!started || started.error) throw new Error(started?.error ?? 'The thread did not start there.')
+    if (['starting', 'running', 'needs-input'].includes(latest.state)) await this.agents.interrupt(latest.id)
+    this.workspace.setTaskStatus(taskId, 'archived')
+    this.workspace.setAppState(movedKey(taskId), started.taskId)
+    this.changed()
+    return started
+  }
+
+  /** The thread a card now shows: a moved thread's card follows it to where it went. */
+  movedTo(taskId: string): string {
+    let current = taskId
+    for (let hops = 0; hops < 20; hops++) {
+      const next = this.workspace.getAppState<string | null>(movedKey(current), null)
+      if (!next) break
+      current = next
+    }
+    return current
+  }
+
+  /** Where a thread this host started on another paired host lives, for its card; null for any other id. */
+  remoteThread(threadId: string) {
+    return this.remote?.whereIs(threadId) ?? null
   }
 
   /** A thread a terminal agent or script started here, labelled with the name it gave, at Allow edits. */

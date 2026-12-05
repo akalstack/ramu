@@ -12,6 +12,7 @@ import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/compos
 import { notifyError } from '../chat/Notifications'
 import { useAppSettings } from '../settings/AppSettings'
 import { openReview } from '../git/reviews'
+import { threadInsertion, threadMessage, type MentionThread } from '../ramu/threadMentions'
 
 /** Drag payload for a file dragged from the Explorer into a composer: JSON `{ repoId, path }`. */
 export const FILE_DRAG_TYPE = 'application/x-ramu-file'
@@ -22,9 +23,10 @@ interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Thread'
   insertion?: string
   file?: { repoId: string; path: string }
+  thread?: MentionThread
   action?: () => void
 }
 /** What the thread's provider supports beyond the common commands. */
@@ -41,6 +43,8 @@ export function useComposerSuggestions(
   helpers?: ComposerHelpers,
   /** Opens the masked secret entry for `/secret`; absent where the person cannot send. */
   onSecret?: () => void,
+  /** Running threads `@` lists before files, in Ramu's message box; a message naming one goes straight to it. */
+  threads: readonly MentionThread[] = [],
 ) {
   const language = useLanguage()
 
@@ -56,6 +60,7 @@ export function useComposerSuggestions(
   const [selected, setSelected] = useState(0),
     [dismissed, setDismissed] = useState<string | null>(null)
   const [mentions, setMentions] = useState<{ file: { repoId: string; path: string }; insertion: string }[]>([])
+  const [threadMentions, setThreadMentions] = useState<MentionThread[]>([])
   // Files dropped on the chat ride along as chips above the text, not as text in the box.
   const [pinned, setPinned] = useState<{ repoId: string; path: string }[]>([])
   const trigger = composerTrigger(value, caret)
@@ -71,6 +76,7 @@ export function useComposerSuggestions(
     setFiles([])
     setSkills([])
     setMentions([])
+    setThreadMentions([])
     setPinned([])
   }, [scope])
   useEffect(() => {
@@ -267,6 +273,14 @@ export function useComposerSuggestions(
     const options: Choice[] =
       mode === '@'
         ? [
+            ...threads.map((thread): Choice => ({
+              id: `thread:${thread.host}:${thread.taskId}`,
+              label: thread.title,
+              description: [thread.projectName, thread.hostName].filter(Boolean).join(' · '),
+              kind: 'Thread',
+              insertion: threadInsertion(thread),
+              thread,
+            })),
             ...files.map((file): Choice => ({
               id: `${file.repoId}:${file.path}`,
               label: `${repoName(file.repoId)}/${file.path}`,
@@ -302,6 +316,7 @@ export function useComposerSuggestions(
     helpers,
     trigger?.start,
     onSecret,
+    threads,
   ])
   const hydrate = (): FileContext[] => {
     const state = scope ? ws.taskUi[scope] : undefined
@@ -353,6 +368,8 @@ export function useComposerSuggestions(
     scope,
     unpin,
     clearPinned: () => setPinned([]),
+    /** The running thread this message names through `@`, and its text without the mention. */
+    threadTarget: () => threadMessage(value, threadMentions),
     selected: Math.min(selected, Math.max(0, choices.length - 1)),
     loading,
     loadError,
@@ -363,6 +380,7 @@ export function useComposerSuggestions(
     choose: (choice: Choice) => {
       const insertion = choice.insertion ?? ''
       if (choice.file) setMentions((m) => [...m, { file: choice.file!, insertion }])
+      if (choice.thread) setThreadMentions((m) => [choice.thread!, ...m])
       choice.action?.()
       setDismissed(signature)
       return trigger ? acceptComposerTrigger(value, caret, trigger, insertion) : { value, caret }

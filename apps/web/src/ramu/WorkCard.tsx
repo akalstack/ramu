@@ -1,0 +1,478 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
+import {
+  WORK_CHECK_LABELS,
+  WORK_DEPLOY_LABELS,
+  claimLine,
+  type WorkCard,
+  type WorkCardOwner,
+  type WorkCheckVerdict,
+} from '@ramu/shared/workCards'
+import { isRamuChat } from '@ramu/shared/workThreads'
+import { Button } from '@/components/desktop-button'
+import { Input } from '@/components/desktop-input'
+import {
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
+  ExternalLink,
+  GitFork,
+  GitPullRequest,
+  LoaderCircle,
+  MessageSquare,
+  Rocket,
+  Square,
+  SquarePen,
+  TriangleAlert,
+} from '@/icons'
+import { AgentControls } from '../chat/AgentControls'
+import { notifyError } from '../chat/Notifications'
+import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
+import { t, useLanguage } from '../i18n'
+import { invoke as openOnThisComputer } from '../ipc'
+import { errorText } from '../lib/errors'
+import { Menu } from '../Menu'
+import { PendingInput } from '../needs-you/PendingInput'
+import { SettingsChange } from '../views/agent/components/SettingsChange'
+import { ThreadsStartedCard } from '../views/agent/components/StartedThreads'
+import { useComputers } from '../workspace/computers'
+import { HostContent } from '../workspace/HostContent'
+import { useHost } from '../workspace/HostProvider'
+import { useWorkspace } from '../workspace/workspace'
+
+const CHECK_TONE: Record<WorkCheckVerdict, string> = {
+  passed: 'text-good',
+  failed: 'text-bad',
+  running: 'text-muted-foreground',
+  stale: 'text-warn',
+  masked: 'text-warn',
+  'no-tests': 'text-warn',
+}
+
+const STATE: Record<TaskStatus, { label: string; tone: string }> = {
+  idle: { label: 'Idle', tone: 'text-muted-foreground' },
+  running: { label: 'Working', tone: 'text-foreground' },
+  'needs-input': { label: 'Needs input', tone: 'text-warn' },
+  'ready-for-review': { label: 'Ready for review', tone: 'text-good' },
+  failed: { label: 'Failed', tone: 'text-bad' },
+  archived: { label: 'Archived', tone: 'text-muted-foreground' },
+}
+
+/** The most files a card lists; the rest are counted. */
+const FILES_SHOWN = 5
+
+const ownerLabel = (owner: WorkCardOwner) =>
+  owner.kind === 'routine' ? owner.name || t('A routine') : owner.kind === 'ramu' ? 'Ramu' : t('You')
+
+function CheckIcon({ verdict }: { verdict: WorkCheckVerdict }) {
+  if (verdict === 'passed') return <CircleCheck size={13} aria-hidden="true" />
+  if (verdict === 'failed') return <CircleX size={13} aria-hidden="true" />
+  if (verdict === 'running') return <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
+  return <TriangleAlert size={13} aria-hidden="true" />
+}
+
+/** Threads an agent started: cards in Ramu's chat, which reads them from host state, and a quiet list elsewhere. */
+export function StartedThreadsEvent({ threads, taskId }: { threads: StartedThread[]; taskId?: string }) {
+  const ws = useWorkspace()
+  const task = taskId ? ws.task(taskId) : undefined
+  return task && isRamuChat(task) ? <WorkCards threads={threads} /> : <ThreadsStartedCard threads={threads} />
+}
+
+/**
+ * The threads Ramu's chat started, each as a card read from its host: where it runs and how, what changed, which checks
+ * passed by their exit codes, and what its report claims that the host did not see, with Change, Reply, Stop and Open.
+ */
+export function WorkCards({ threads }: { threads: StartedThread[] }) {
+  return (
+    <div className="my-2 flex flex-col gap-2">
+      {threads.map((thread, index) => (
+        <StartedCard key={thread.taskId || index} thread={thread} />
+      ))}
+    </div>
+  )
+}
+
+/** What the card says before its host answers, or when it cannot be read. */
+function CardShell({ thread, note }: { thread: StartedThread; note?: string }) {
+  useLanguage()
+  const where = [thread.projectName, thread.host ? t('on {0}', { 0: thread.host }) : ''].filter(Boolean).join(' · ')
+  return (
+    <section
+      className="rounded-(--radius-m) bg-fill p-[12px_15px] text-control"
+      aria-label={thread.title}
+      data-work-card=""
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <GitFork size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+        <strong className="min-w-0 flex-1 truncate font-medium">{thread.title}</strong>
+      </div>
+      <div className="mt-1 text-caption text-muted-foreground">{where}</div>
+      {(thread.error || note) && (
+        <div className={`mt-1 text-caption ${thread.error ? 'text-bad' : 'text-muted-foreground'}`}>
+          {thread.error ?? note}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function useCard(threadId: string | null) {
+  const host = useHost()
+  return useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'threads.card', threadId),
+    queryFn: () => queryInvokerFor(host.id)('threads.card', threadId!),
+    enabled: !!threadId && host.status !== 'offline',
+    // The host does not announce card changes, so a working thread is read again every few seconds.
+    refetchInterval: (query) => {
+      const data = query.state.data
+      return data && 'card' in data && (data.card.working || data.card.state === 'needs-input') ? 4_000 : 30_000
+    },
+  })
+}
+
+function StartedCard({ thread }: { thread: StartedThread }) {
+  useLanguage()
+  const card = useCard(thread.taskId || null)
+  const computers = useComputers()?.computers ?? []
+  if (!thread.taskId || thread.error) return <CardShell thread={thread} />
+  if (card.error) return <CardShell thread={thread} note={errorText(card.error)} />
+  const data = card.data
+  if (!data) return <CardShell thread={thread} note={t('Loading…')} />
+  if ('card' in data) return <WorkCardView card={data.card} onChanged={() => void card.refetch()} />
+  // A thread on another paired host is read from that host when this device reaches it too.
+  const { elsewhere } = data
+  const computer = computers.find((entry) => entry.name === elsewhere.host)
+  const note =
+    elsewhere.state === 'pending'
+      ? t('Waiting for {0}', { 0: elsewhere.host })
+      : elsewhere.state === 'failed'
+        ? t('Did not start on {0}', { 0: elsewhere.host })
+        : computer?.status === 'connected'
+          ? undefined
+          : t('{0} is not reachable from this device', { 0: elsewhere.host })
+  if (!computer || computer.status !== 'connected' || !elsewhere.taskId)
+    return <CardShell thread={thread} note={note} />
+  return (
+    <HostContent host={computer.id} fallback={<CardShell thread={thread} note={t('Loading…')} />}>
+      <HostedCard taskId={elsewhere.taskId} thread={thread} />
+    </HostContent>
+  )
+}
+
+function HostedCard({ taskId, thread }: { taskId: string; thread: StartedThread }) {
+  const card = useCard(taskId)
+  const data = card.data
+  if (card.error) return <CardShell thread={thread} note={errorText(card.error)} />
+  if (!data || !('card' in data)) return <CardShell thread={thread} note={t('Loading…')} />
+  return <WorkCardView card={data.card} onChanged={() => void card.refetch()} />
+}
+
+/** One thread's card, acting on the host it runs on. */
+export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: () => void }) {
+  useLanguage()
+  const host = useHost()
+  const ws = useWorkspace()
+  const { canWrite, viewOnly } = useHostWriteAccess()
+  const [panel, setPanel] = useState<'change' | 'reply' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const online = host.status === null || host.status === 'connected'
+  const act = async (work: () => Promise<unknown>, title: string) => {
+    if (!canWrite()) return false
+    setBusy(true)
+    try {
+      await work()
+      onChanged()
+      return true
+    } catch (error) {
+      notifyError(errorText(error), title)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  const state = STATE[card.state]
+  const where = [ownerLabel(card.owner), card.project.name || t('No project'), t('on {0}', { 0: card.host })].join(
+    ' · ',
+  )
+  const extraFiles = card.files.length - FILES_SHOWN
+  const waitingSessions = [...new Set(card.waiting?.requests.map((request) => request.sessionId) ?? [])]
+  return (
+    <section
+      className="rounded-(--radius-m) bg-fill p-[12px_15px] text-control"
+      aria-label={card.job}
+      data-work-card=""
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <GitFork size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+        <strong className="min-w-0 flex-1 truncate font-medium">{card.job}</strong>
+        <span className={`flex-none text-caption ${state.tone}`}>{t(state.label)}</span>
+      </div>
+      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
+        <span>{where}</span>
+        {card.identity && (
+          <span className="rounded-full bg-hover px-2 py-px text-soft" title={t('Identity')}>
+            {card.identity.name}
+          </span>
+        )}
+        {card.settings && <SettingsChange next={card.settings} />}
+      </div>
+
+      {card.files.length > 0 && (
+        <div className="mt-2">
+          <div className="text-caption text-muted-foreground">
+            {card.files.length === 1 ? t('1 file changed') : t('{count} files changed', { count: card.files.length })}
+          </div>
+          <ul className="m-0 list-none p-0 text-caption">
+            {card.files.slice(0, FILES_SHOWN).map((file) => (
+              <li key={`${file.repoName}/${file.path}`} className="truncate font-mono text-soft">
+                {file.path}
+              </li>
+            ))}
+            {extraFiles > 0 && <li className="text-muted-foreground">{t('+{0} more', { 0: extraFiles })}</li>}
+          </ul>
+        </div>
+      )}
+
+      {card.checks.length > 0 && (
+        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-caption" aria-label={t('Checks')}>
+          {card.checks.map((check) => (
+            <li key={check.command} className="flex min-w-0 items-center gap-2">
+              <span className={`inline-flex flex-none items-center gap-1 ${CHECK_TONE[check.verdict]}`}>
+                <CheckIcon verdict={check.verdict} />
+                {t(WORK_CHECK_LABELS[check.verdict])}
+              </span>
+              <span className="min-w-0 truncate font-mono text-soft" title={check.command}>
+                {check.command}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {card.unobserved.length > 0 && (
+        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-caption text-warn">
+          {card.unobserved.map((claim) => (
+            <li key={`${claim.kind}:${claim.text}`} className="flex min-w-0 items-center gap-2">
+              <CircleAlert size={13} className="flex-none" aria-hidden="true" />
+              <span className="min-w-0 truncate">{t(claimLine(claim), { 0: claim.text })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {(card.pullRequest || card.deploy) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption">
+          {card.pullRequest && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="-ml-2"
+              onClick={() => void openOnThisComputer('app.openExternal', card.pullRequest!.url)}
+            >
+              <GitPullRequest data-icon="inline-start" />
+              {pullRequestRowDetail(card.pullRequest, t)}
+              <ExternalLink data-icon="inline-end" />
+            </Button>
+          )}
+          {card.deploy && (
+            <span className="inline-flex items-center gap-1 text-muted-foreground">
+              <Rocket size={13} aria-hidden="true" />
+              {t(WORK_DEPLOY_LABELS[card.deploy])}
+            </span>
+          )}
+        </div>
+      )}
+
+      {waitingSessions.length > 0 && (
+        <div className="mt-2 flex flex-col gap-2">
+          {waitingSessions.map((sessionId) => (
+            <PendingInput key={sessionId} sessionId={sessionId} />
+          ))}
+        </div>
+      )}
+
+      {!viewOnly && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {card.changeable && (
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-expanded={panel === 'change'}
+              onClick={() => setPanel(panel === 'change' ? null : 'change')}
+            >
+              <SquarePen data-icon="inline-start" />
+              {t('Change')}
+            </Button>
+          )}
+          {card.sessionId && card.state !== 'archived' && (
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-expanded={panel === 'reply'}
+              onClick={() => setPanel(panel === 'reply' ? null : 'reply')}
+            >
+              <MessageSquare data-icon="inline-start" />
+              {t('Reply')}
+            </Button>
+          )}
+          {card.working && card.sessionId && (
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy || !online}
+              onClick={() => void act(() => host.invoke('agent.interrupt', card.sessionId!), t('Stop'))}
+            >
+              <Square data-icon="inline-start" />
+              {t('Stop')}
+            </Button>
+          )}
+          <Button variant="ghost" size="xs" className="ml-auto" onClick={() => ws.openTask(card.taskId)}>
+            {t('Open')}
+            <ChevronRight data-icon="inline-end" />
+          </Button>
+        </div>
+      )}
+
+      {panel === 'reply' && card.sessionId && (
+        <ReplyForm
+          host={card.host}
+          online={online}
+          busy={busy}
+          onSend={(text) =>
+            act(() => host.invoke('agent.submit', card.sessionId!, text, 'queue'), t('Reply')).then((sent) => {
+              if (sent) setPanel(null)
+              return sent
+            })
+          }
+        />
+      )}
+      {panel === 'change' && card.changeable && (
+        <ChangePanel
+          card={card}
+          busy={busy}
+          onCancel={() => setPanel(null)}
+          onApply={(change) =>
+            void act(() => host.invoke('threads.changeCard', card.taskId, change), t('Change')).then((done) => {
+              if (done) setPanel(null)
+            })
+          }
+        />
+      )}
+    </section>
+  )
+}
+
+function ReplyForm({
+  host,
+  online,
+  busy,
+  onSend,
+}: {
+  host: string
+  online: boolean
+  busy: boolean
+  onSend: (text: string) => Promise<boolean>
+}) {
+  useLanguage()
+  const [text, setText] = useState('')
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!text.trim() || !online) return
+    void onSend(text.trim()).then((sent) => sent && setText(''))
+  }
+  return (
+    <form className="mt-2 flex flex-col gap-1" onSubmit={submit}>
+      <div className="flex items-center gap-2">
+        <Input
+          value={text}
+          autoFocus
+          aria-label={t('Reply to the thread')}
+          placeholder={t('Reply to the thread')}
+          onChange={(event) => setText(event.target.value)}
+          disabled={busy || !online}
+        />
+        <Button type="submit" size="sm" disabled={busy || !online || !text.trim()}>
+          {t('Send')}
+        </Button>
+      </div>
+      {!online && (
+        <span className="text-caption text-warn">{t('{0} is offline, so the message was not sent.', { 0: host })}</span>
+      )}
+    </form>
+  )
+}
+
+function ChangePanel({
+  card,
+  busy,
+  onCancel,
+  onApply,
+}: {
+  card: WorkCard
+  busy: boolean
+  onCancel: () => void
+  onApply: (change: { projectId?: string; settings?: AgentSettings }) => void
+}) {
+  useLanguage()
+  const ws = useWorkspace()
+  const [projectId, setProjectId] = useState(card.project.id)
+  const [settings, setSettings] = useState<AgentSettings | null>(card.settings)
+  const project = ws.projects.find((entry) => entry.id === projectId)
+  const moved = projectId !== card.project.id
+  const reconfigured = !!settings && JSON.stringify(settings) !== JSON.stringify(card.settings)
+  const row = (label: string, control: ReactNode) => (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="w-16 flex-none text-caption text-muted-foreground">{label}</span>
+      <div className="min-w-0 flex-1">{control}</div>
+    </div>
+  )
+  return (
+    <div className="mt-2 flex flex-col gap-2 rounded-(--radius-s) border border-(--line) p-2">
+      {row(
+        t('Project'),
+        <Menu
+          standard
+          label={t('Project')}
+          items={ws.projects.map((entry) => ({
+            key: entry.id,
+            selected: entry.id === projectId,
+            label: entry.name,
+            onSelect: () => setProjectId(entry.id),
+          }))}
+          className="flex min-h-7 items-center gap-1.5 rounded-(--radius-s) px-2 text-control hover:bg-hover"
+          icon={<>{project?.name ?? card.project.name}</>}
+        />,
+      )}
+      {settings &&
+        row(
+          t('Model'),
+          <AgentControls settings={settings} current={card.settings ?? undefined} onChange={setSettings} />,
+        )}
+      <div className="flex items-center justify-end gap-1">
+        <span className="mr-auto text-caption text-muted-foreground">
+          {moved ? t('Starts the work again there and stops it here.') : ''}
+        </span>
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          {t('Cancel')}
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy || (!moved && !reconfigured)}
+          onClick={() =>
+            onApply({
+              ...(moved ? { projectId } : {}),
+              ...(settings && (moved || reconfigured) ? { settings } : {}),
+            })
+          }
+        >
+          {moved ? t('Move') : t('Apply')}
+        </Button>
+      </div>
+    </div>
+  )
+}

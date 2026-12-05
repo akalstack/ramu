@@ -20,7 +20,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
-import { invoke as ownInvoke, ramu } from '../ipc'
+import { invoke as ownInvoke, invokerFor, ramu } from '../ipc'
 import {
   ComposerSuggestions,
   FILE_DRAG_TYPE,
@@ -34,6 +34,8 @@ import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
+import { useRunningThreads } from '../ramu/useRunningThreads'
+import { sendToRunningThread } from '../ramu/threadMentions'
 import { Button as DesktopButton } from '@/components/desktop-button'
 import { FileIcon } from '../editor/FileIcon'
 import { VIEW_ONLY_NOTICE } from './viewerAccess'
@@ -82,6 +84,7 @@ export function Composer({
   chat = false,
   helpers,
   onShowQuote,
+  threadMentions = false,
 }: {
   value: string
   scopeId?: string
@@ -122,6 +125,8 @@ export function Composer({
   helpers?: ComposerHelpers
   /** Leads a quote back to the message it came from in this thread. */
   onShowQuote?: (quote: string) => void
+  /** Ramu's message box: `@` also lists running threads, and a message naming one goes straight into it. */
+  threadMentions?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -142,6 +147,7 @@ export function Composer({
     chat,
     helpers,
     viewOnly ? undefined : openSecretEntry,
+    useRunningThreads(threadMentions),
   )
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
   const [dismissed, setDismissed] = useState<string[] | null>(null)
@@ -422,7 +428,16 @@ export function Composer({
     }
   }
   const submit = () => {
-    void send(onSubmit)
+    const direct = threadMentions ? suggestions.threadTarget() : null
+    if (!direct) {
+      void send(onSubmit)
+      return
+    }
+    // Straight into that thread's session on its host: Ramu's chat takes no turn for it.
+    void send(async () => {
+      await sendToRunningThread(direct.thread, direct.text, invokerFor)
+      onChange('')
+    })
   }
   const alternate = () => {
     if (onAlternateSubmit) void send(onAlternateSubmit, true)

@@ -1767,6 +1767,16 @@ export interface RamuMethods extends ArtifactMethods {
   'deploy.setLiveAddress'(projectId: string, address: string | null): UptimeStatus
   /** This host's Ramu chat and the Ramu folder it works in; created on first call, and again after it was deleted. */
   'ramuChat.get'(): import('./types/workspace').RamuChatInfo
+  /** A thread's card in the chat that started it, from host state; a thread on another host says where it lives. */
+  'threads.card'(threadId: string): import('./workCards').WorkCardAnswer
+  /**
+   * The card's Change, before the thread changed files: another project moves the work there in one step (the old
+   * thread stops and is archived), otherwise the model and access apply to the thread's agent.
+   */
+  'threads.changeCard'(
+    threadId: string,
+    change: { projectId?: string; settings?: AgentSettings },
+  ): import('./workCards').WorkCard
   /** Begins a new provider session for Ramu's chat; its next message carries the last few exchanges. */
   'ramuChat.startFresh'(): import('./types/workspace').RamuChatInfo
   /** Chat apps linked to this host's Ramu chat, with who may talk there and what was ignored. */
