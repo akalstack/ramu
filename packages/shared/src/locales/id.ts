@@ -9808,6 +9808,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Community · not reviewed': 'Komunitas · belum ditinjau',
   'Enter to send · Tab to edit': 'Enter untuk mengirim · Tab untuk menyunting',
   'Send suggested message': 'Kirim pesan yang disarankan',
+  'Edit suggested message': 'Sunting pesan yang disarankan',
+  'Puts it in the message box to change before sending.': 'Memasukkannya ke kotak pesan untuk diubah sebelum dikirim.',
   'By Anthropic': 'Dari Anthropic',
   'In Claude’s directory': 'Di direktori Claude',
   'Runs code': 'Menjalankan kode',

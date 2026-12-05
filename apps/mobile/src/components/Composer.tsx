@@ -1331,7 +1331,8 @@ export function Composer({
   // The route chip already says why the next message moves; the notice below covers a limit that was reached.
   const near = useNearLimit(routeChat?.computerId ?? '', model, !!routeChat && !nextRoute.chip && !limited)
   const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
-  // The predicted next message is the empty box's placeholder, and Send sends it as it is, as Enter does on the desktop.
+  // The predicted next message is the empty box's placeholder: Send sends it as it is, as Enter does on the desktop, and
+  // the pencil beside it puts it in the box to change, as Tab does.
   const predicted = (!has && !viewOnly && nextMessages?.[0]) || null
   const ready = has || !!predicted
   // Send on the prediction puts it in the draft first; it goes once the draft holds it, as a typed message does.
@@ -1815,6 +1816,22 @@ export function Composer({
           )}
 
           <View style={{ flex: 1, minWidth: 0 }} />
+          {/* The phone's Tab: the suggestion goes into the box to change before sending. */}
+          {predicted ? (
+            <IconButton
+              native
+              icon={Pencil}
+              label={say('Edit suggested message')}
+              hint={say('Puts it in the message box to change before sending.')}
+              size={34}
+              tone="muted"
+              style={{ borderRadius: radius.full }}
+              onPress={() => {
+                edit(predicted)
+                textInput.current?.focus()
+              }}
+            />
+          ) : null}
           {/* Dictation sits beside sending, where the words it writes go next. */}
           {mic.kind !== 'hidden' ? (
             <MicButton
