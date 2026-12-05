@@ -6,7 +6,7 @@
 // people see them under Connectors, never as plugins.
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, watch, type FSWatcher } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
@@ -24,6 +24,9 @@ import {
   isBuiltInSuite,
   isBuiltInTracker,
   listingMatches,
+  listedKinds,
+  pluginKinds,
+  type PluginKind,
   type BuiltInConnector,
   type BuiltInTracker,
   DEFAULT_PLUGIN_INDEX,
@@ -213,17 +216,12 @@ interface IndexListing {
   commit: string | null
   skipped?: number
   pluginRoot?: string
+  /** The kinds of each plugin kept inside the index's own repository, read from its folder while the index was. */
+  kinds?: Record<string, PluginKind[]>
 }
 
-/** Whether installing gives agents anything: a plugin of only hooks or language servers would add nothing here. */
-const usable = (contents: PluginContents) =>
-  contents.skills.length > 0 ||
-  contents.credentials.length > 0 ||
-  contents.mcpServers.length > 0 ||
-  !!contents.rule ||
-  !!contents.cli ||
-  contents.abilities.length > 0 ||
-  contents.dataSources.length > 0
+/** Whether installing adds anything: a plugin of only hooks or language servers would add nothing here. */
+const usable = (contents: PluginContents) => pluginKinds(contents).length > 0
 
 /** An MCP address without its query, so a plugin's `?utm_source=plugin` still matches the same server. */
 function serverAddress(url: string) {
@@ -1445,6 +1443,7 @@ export class PluginService {
       installed: !!this.builtIn(name),
       alternatives: [],
       companion: null,
+      kinds: ['sign-in', 'tools'],
     }))
   }
 
@@ -1835,7 +1834,19 @@ export class PluginService {
         .find((path) => existsSync(path))
       if (!file) throw new Error('This repository has no .claude-plugin/marketplace.json.')
       const parsed = readMarketplace(JSON.parse(readFileSync(file, 'utf8')))
+      const kinds: Record<string, PluginKind[]> = {}
+      for (const plugin of parsed.plugins) {
+        const source = resolveIndexSource(plugin.source, { url, pluginRoot: parsed.pluginRoot })
+        const folder = resolve(fetched.dir, source.path)
+        if (source.url !== url || !(folder + sep).startsWith(resolve(fetched.dir) + sep)) continue
+        try {
+          kinds[plugin.name] = pluginKinds(readPluginFolder(folder).contents)
+        } catch {
+          // A folder Ramu cannot read keeps the kinds its entry gives; its review names the problem.
+        }
+      }
       const entry = {
+        kinds,
         at: Date.now(),
         entries: parsed.plugins,
         name: parsed.name,
@@ -1854,6 +1865,7 @@ export class PluginService {
         error: (error as Error).message.slice(0, 300),
         commit: null,
         ...(cached?.pluginRoot ? { pluginRoot: cached.pluginRoot } : {}),
+        ...(cached?.kinds ? { kinds: cached.kinds } : {}),
       }
       this.listings.set(url, failed)
       if (force) throw error
@@ -1906,6 +1918,7 @@ export class PluginService {
             const found = this.companionOf(entry.name, ramu?.companion, ramu?.companionFrom)
             return found ? { index: found.index, name: found.name } : null
           })(),
+          kinds: read.kinds?.[entry.name] ?? listedKinds(ramu?.adds),
         })
       }
     }

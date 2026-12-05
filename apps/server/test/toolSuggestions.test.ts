@@ -20,6 +20,7 @@ const listing = (name: string, extra: Partial<PluginListing> = {}): PluginListin
   installed: false,
   alternatives: [],
   companion: null,
+  kinds: null,
   ...extra,
 })
 

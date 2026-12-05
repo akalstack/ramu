@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   pluginPicture,
+  pluginKinds,
+  listedKinds,
+  type PluginContents,
   readMarketplace,
   listingMatches,
   checkQuery,
@@ -274,6 +277,7 @@ describe('listingMatches', () => {
     installed: false,
     alternatives: [],
     companion: null,
+    kinds: null,
   }
   it('matches every typed word anywhere in what the listing says about itself', () => {
     expect(listingMatches(listing, '')).toBe(true)
@@ -334,4 +338,48 @@ it('names a companion in the service’s own marketplace, and refuses an index t
     ],
   })
   expect(entry.plugins[0]?.extensions?.['dev.getramu']?.companionFrom).toEqual(from)
+})
+
+describe('what a plugin is for', () => {
+  const contents = (patch: Partial<PluginContents>): PluginContents => ({
+    name: 'p',
+    version: null,
+    description: '',
+    author: null,
+    homepage: null,
+    license: null,
+    manifest: 'plugin.json',
+    skills: [],
+    mcpServers: [],
+    rule: null,
+    credentials: [],
+    cli: null,
+    abilities: [],
+    dataSources: [],
+    stacks: [],
+    unused: [],
+    requires: null,
+    problems: [],
+    ...patch,
+  })
+  it('reads each kind from what the folder holds', () => {
+    expect(pluginKinds(contents({}))).toEqual([])
+    expect(
+      pluginKinds(contents({ themes: [{ id: 'dusk', name: 'Dusk', file: 'themes/dusk.ramu-theme.json' }] })),
+    ).toEqual(['theme'])
+    expect(
+      pluginKinds(
+        contents({
+          cli: { binaries: ['render'], npx: null, reads: [] },
+          credentials: [{ id: 't', label: 'Key', kind: 'token', env: 'T', page: null, scope: null, fields: [] }],
+          dataSources: [{ id: 'd', label: 'Data', credential: 't' }],
+          rule: { file: 'AGENTS.md', bytes: 10 },
+        }),
+      ),
+    ).toEqual(['tools', 'sign-in', 'data', 'rules'])
+  })
+  it('falls back to what an index entry says it adds, and to nothing known', () => {
+    expect(listedKinds(undefined)).toBeNull()
+    expect(listedKinds({ skills: 2, credentials: ['API key'] })).toEqual(['tools', 'sign-in'])
+  })
 })

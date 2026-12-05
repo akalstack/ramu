@@ -6,7 +6,7 @@ Plugins are where you browse, install, update and remove packages, in **Settings
 
 ## Installing
 
-**Settings → Work and tools → Plugins** lists plugins that need a key first, then what's installed, then **Recommended** (Ramu's own, signed), **Claude plugins** (Claude's plugin directory, filtered by category, a page at a time until **Show all**) and **More plugins** from other indexes. A plugin in two indexes shows once, from Ramu's index first, and its review offers the other listing with **Review that one**. Search filters all of them. A row opens an installed plugin's card, or the install review for one you don't have (as **Install** does). **Add → From a GitHub address or folder** takes a Git address (GitHub, GitLab, or anywhere `git` can clone) or a folder on the host. [getramu.dev/plugins](https://getramu.dev/plugins) lists the same plugins, and **Open in Ramu** there opens the install review in the app.
+**Settings → Work and tools → Plugins** lists plugins that need a key first, then what's installed, then **Recommended** (Ramu's own, signed), **Claude plugins** (Claude's plugin directory, filtered by category, a page at a time until **Show all**) and **More plugins** from other indexes. A plugin in two indexes shows once, from Ramu's index first, and its review offers the other listing with **Review that one**. Search filters all of them, and the chips above the list narrow it to what each plugin is for, with a count on each: **All**, **Themes**, **Tools** (skills, slash commands, agents, MCP servers or a CLI), **Sign-in** (a key or an account it signs in with), **Data sources** and **Translations**. Ramu reads what a plugin is for from what its folder holds, never from what it says about itself. A plugin kept in another repository than its index counts by what its index entry says it adds until you review it, and one whose entry says nothing shows under **All** only. A row opens an installed plugin's card, or the install review for one you don't have (as **Install** does). **Add → From a GitHub address or folder** takes a Git address (GitHub, GitLab, or anywhere `git` can clone) or a folder on the host. [getramu.dev/plugins](https://getramu.dev/plugins) lists the same plugins, and **Open in Ramu** there opens the install review in the app.
 
 Nothing is saved until you've seen the review. It lists:
 
@@ -78,7 +78,7 @@ An agent can do the same: `plugin_install` and `skill_install` take `hosts: "all
 
 ### On the phone
 
-**Settings → Plugins** on the phone lists each host's plugins with what each still needs, and what other hosts sent it to review. Installing, credentials and removal stay on the host. An agent's install card and every CLI command card reach the phone like any approval.
+**Settings → Plugins** on the phone lists each host's plugins with what each still needs and what it added, filtered by the same chips, and what other hosts sent it to review. Installing, credentials and removal stay on the host. An agent's install card and every CLI command card reach the phone like any approval.
 
 ## Where plugins come from
 

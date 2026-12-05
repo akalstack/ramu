@@ -6,6 +6,9 @@ import {
   isBuiltInConnector,
   DEFAULT_PLUGIN_INDEX,
   listingMatches,
+  PLUGIN_KIND_FILTERS,
+  pluginKinds,
+  type PluginKind,
   type InstalledPlugin,
   type PluginListing,
   type PluginReview,
@@ -296,17 +299,27 @@ function Packages({ open: requested, install, builtIn }: SectionProps & { builtI
     if (link) void stage('link', { source: link.source, ...(link.index ? { index: link.index } : {}) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the link the page opened with
   }, [link])
-  const shown = (installed ?? []).filter((plugin) => matches(plugin, query))
+  // What each is for narrows the list; the counts are of what the search leaves.
+  const [kind, setKind] = useState<PluginKind | ''>('')
+  const searched = (installed ?? []).filter((plugin) => matches(plugin, query))
+  const searchedListings = useMemo(
+    () => (listings ?? []).filter((listing) => !listing.installed && listingMatches(listing, query)),
+    [listings, query],
+  )
+  const kindCounts = PLUGIN_KIND_FILTERS.map((filter) => ({
+    ...filter,
+    count:
+      searched.filter((plugin) => pluginKinds(plugin.contents).includes(filter.kind)).length +
+      searchedListings.filter((listing) => listing.kinds?.includes(filter.kind)).length,
+  })).filter((filter) => filter.count > 0 || filter.kind === kind)
+  const shown = searched.filter((plugin) => !kind || pluginKinds(plugin.contents).includes(kind))
   const needsSetup = shown.filter(
     (plugin) =>
       plugin.credentials.some((slot) => slot.state !== 'saved') ||
       (plugin.accounts ?? []).some((account) => !account.signedIn),
   )
   const ready = shown.filter((plugin) => !needsSetup.includes(plugin))
-  const available = useMemo(
-    () => (listings ?? []).filter((listing) => !listing.installed && listingMatches(listing, query)),
-    [listings, query],
-  )
+  const available = searchedListings.filter((listing) => !kind || !!listing.kinds?.includes(kind))
   const recommended = available.filter((listing) => listing.byRamu)
   const claude = available.filter((listing) => !listing.byRamu && listing.index === CLAUDE_PLUGIN_INDEX)
   const others = available.filter((listing) => !listing.byRamu && listing.index !== CLAUDE_PLUGIN_INDEX)
@@ -426,6 +439,25 @@ function Packages({ open: requested, install, builtIn }: SectionProps & { builtI
         }
       />
       {error && <Quiet alert>{error}</Quiet>}
+      {!builtIn && installed && listings && kindCounts.length > 0 && (
+        <div role="group" aria-label={t('Kind')} className="mb-3 flex flex-wrap gap-1">
+          {[{ kind: '' as const, label: 'All', count: searched.length + searchedListings.length }, ...kindCounts].map(
+            (filter) => (
+              <Button
+                key={filter.kind || 'all'}
+                size="sm"
+                variant="ghost"
+                aria-pressed={kind === filter.kind}
+                className="h-7 gap-1.5 rounded-full border border-line px-2.5 text-caption text-muted-foreground aria-pressed:bg-fill aria-pressed:text-foreground"
+                onClick={() => setKind(filter.kind)}
+              >
+                {t(filter.label)}
+                <span className="tabular-nums text-muted-foreground">{filter.count}</span>
+              </Button>
+            ),
+          )}
+        </div>
+      )}
       {!installed || !listings ? (
         <Quiet>{builtIn ? t('Loading services…') : t('Loading plugins…')}</Quiet>
       ) : (

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
-import type { InstalledPlugin } from '@ramu/shared/plugins'
+import { PLUGIN_KIND_FILTERS, pluginKinds, type InstalledPlugin, type PluginKind } from '@ramu/shared/plugins'
 import type { WaitingTool } from '@ramu/shared/toolSync'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { RowLabel } from './SettingRows'
-import { Card, Divider, Row, SectionLabel, T } from './ui'
+import { Card, Chip, Divider, Row, SectionLabel, T } from './ui'
 
 /**
  * A host's installed plugins, or its built-in connectors, with what each still needs, and what other hosts sent it to
@@ -21,6 +21,7 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
   const [packages, setPackages] = useState<InstalledPlugin[] | null>(null)
   const [waiting, setWaiting] = useState<WaitingTool[]>([])
   const [error, setError] = useState('')
+  const [kind, setKind] = useState<PluginKind | ''>('')
   const runtime = useRef(store)
   runtime.current = store
   useEffect(() => {
@@ -48,8 +49,31 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
       unsubscribe()
     }
   }, [hostId, online, builtIn])
+  const kinds = PLUGIN_KIND_FILTERS.map((filter) => ({
+    ...filter,
+    count: (packages ?? []).filter((entry) => pluginKinds(entry.contents).includes(filter.kind)).length,
+  })).filter((filter) => filter.count > 0 || filter.kind === kind)
+  const shown = packages?.filter((entry) => !kind || pluginKinds(entry.contents).includes(kind)) ?? null
   return (
     <View>
+      {!builtIn && packages && kinds.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          accessibilityLabel={t('Kind')}
+          contentContainerStyle={{ gap: space.s, paddingHorizontal: space.l, paddingVertical: space.m }}
+        >
+          {[{ kind: '' as const, label: 'All', count: packages.length }, ...kinds].map((filter) => (
+            <Chip
+              key={filter.kind || 'all'}
+              label={t(filter.label)}
+              count={filter.count}
+              selected={kind === filter.kind}
+              onPress={() => setKind(filter.kind)}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
       {waiting.length ? (
         <>
           <SectionLabel>{t('From your other hosts')}</SectionLabel>
@@ -94,7 +118,7 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
             )}
           </Row>
         ) : null}
-        {packages?.map((entry, index) => {
+        {shown?.map((entry, index) => {
           const missing = entry.credentials.filter((slot) => slot.state !== 'saved')
           // What a plugin added, so its skills and servers can be found in Skills and Connectors.
           const added = [

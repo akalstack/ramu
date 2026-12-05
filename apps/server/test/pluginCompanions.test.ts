@@ -32,7 +32,7 @@ const folders: Record<string, string> = {
     {
       name: 'grafana-data',
       source: './plugins/grafana-data',
-      extensions: { 'dev.getramu': { byRamu: true, companion: 'grafana-mcp' } },
+      extensions: { 'dev.getramu': { byRamu: true, companion: 'grafana-mcp', adds: { dataSources: ['dashboards'] } } },
     },
     {
       name: 'meshy',
@@ -44,6 +44,7 @@ const folders: Record<string, string> = {
   [CLAUDE_PLUGIN_INDEX]: index('claude-plugins-official', [
     { name: 'grafana-mcp', source: { source: 'url', url: 'https://github.com/grafana/mcp-grafana.git' } },
     { name: 'linear', source: './external_plugins/linear', category: 'productivity' },
+    { name: 'sentry', source: './external_plugins/sentry' },
   ]),
 }
 vi.mock('../src/plugins/source', async (original) => ({
@@ -69,6 +70,30 @@ it('pairs a Ramu plugin with the service’s own plugin in Claude’s directory,
   expect(named('grafana-data')?.companion).toEqual({ index: CLAUDE_PLUGIN_INDEX, name: 'grafana-mcp' })
   expect(named('grafana-mcp')?.companion).toEqual({ index: DEFAULT_PLUGIN_INDEX, name: 'grafana-data' })
   expect(named('linear')).toMatchObject({ companion: null, category: 'productivity' })
+})
+
+it('reads what a listing is for from its folder in the index, else from what its entry says it adds', async () => {
+  const sentry = join(folders[CLAUDE_PLUGIN_INDEX]!, 'external_plugins', 'sentry')
+  mkdirSync(join(sentry, '.claude-plugin'), { recursive: true })
+  writeFileSync(join(sentry, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'sentry' }))
+  writeFileSync(
+    join(sentry, '.mcp.json'),
+    JSON.stringify({ sentry: { type: 'http', url: 'https://mcp.sentry.dev/mcp' } }),
+  )
+  const service = new PluginService({
+    getState: (_key: string, fallback: unknown) => fallback,
+    setState: () => {},
+    dir: temp(),
+    ramuVersion: '0.2.0',
+    mcp: { connections: () => [] },
+  } as unknown as PluginHost)
+  const listings = await service.browse()
+  const kinds = (name: string) => listings.find((listing) => listing.name === name)?.kinds
+  // Its folder has an MCP server, whatever its entry would say.
+  expect(kinds('sentry')).toEqual(['tools'])
+  expect(kinds('grafana-data')).toEqual(['data'])
+  // Kept in another repository and saying nothing about itself: known once reviewed.
+  expect(kinds('grafana-mcp')).toBeNull()
 })
 
 it('counts a companion as installed once it is installed from its listing under another name than its manifest’s', async () => {

@@ -9779,4 +9779,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'From plugins': 'Dari plugin',
   'Theme · Pick it in Appearance.': 'Tema · Pilih di Tampilan.',
   '{names}, to pick in Settings → Appearance.': '{names}, untuk dipilih di Pengaturan → Tampilan.',
+  'Sign-in': 'Login',
+  'Data sources': 'Sumber data',
+  Translations: 'Terjemahan',
 }

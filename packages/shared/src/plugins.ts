@@ -781,6 +781,53 @@ export interface PluginContents {
   problems: PluginProblem[]
 }
 
+/**
+ * What a plugin is for, read from what it contains rather than from anything it declares: a theme, tools for agents
+ * (skills, slash commands, agent definitions, MCP servers, a CLI), a service sign-in, a data source, rules or a
+ * translation. One plugin can be several.
+ */
+export const PLUGIN_KINDS = ['theme', 'tools', 'sign-in', 'data', 'rules', 'translation'] as const
+export type PluginKind = (typeof PLUGIN_KINDS)[number]
+
+/** The filters on the Plugins page, by the kind each shows. Rules ride along with tools and have no filter of their own. */
+export const PLUGIN_KIND_FILTERS: { kind: PluginKind; label: string }[] = [
+  { kind: 'theme', label: 'Themes' },
+  { kind: 'tools', label: 'Tools' },
+  { kind: 'sign-in', label: 'Sign-in' },
+  { kind: 'data', label: 'Data sources' },
+  { kind: 'translation', label: 'Translations' },
+]
+
+/** The kinds of a plugin whose folder was read. */
+export function pluginKinds(contents: PluginContents): PluginKind[] {
+  const has: Record<PluginKind, boolean> = {
+    theme: (contents.themes?.length ?? 0) > 0,
+    tools: contents.skills.length > 0 || contents.mcpServers.length > 0 || !!contents.cli,
+    'sign-in': contents.credentials.length > 0 || (contents.accounts?.length ?? 0) > 0,
+    data: contents.dataSources.length > 0,
+    rules: !!contents.rule,
+    translation: false,
+  }
+  return PLUGIN_KINDS.filter((kind) => has[kind])
+}
+
+/**
+ * The kinds of a listing whose folder Ramu has not read, from what its index entry says it adds. Null when the entry
+ * says nothing, so the listing shows under All only until it is reviewed.
+ */
+export function listedKinds(adds: NonNullable<NonNullable<IndexEntry['extensions']>[typeof RAMU_EXTENSION]>['adds']) {
+  if (!adds) return null
+  const has: Record<PluginKind, boolean> = {
+    theme: false,
+    tools: !!adds.skills || !!adds.mcpServers || !!adds.cli,
+    'sign-in': !!adds.credentials?.length || !!adds.accounts?.length,
+    data: !!adds.dataSources?.length,
+    rules: false,
+    translation: false,
+  }
+  return PLUGIN_KINDS.filter((kind) => has[kind])
+}
+
 export type PluginScope =
   { kind: 'all' } | { kind: 'project'; projectId: string } | { kind: 'identity'; identityId: string }
 
@@ -899,6 +946,8 @@ export interface PluginListing {
    * service; for that one, Ramu's that connects it (sign-in, safe commands, dashboard data).
    */
   companion: { index: string; name: string } | null
+  /** What it is for, from its folder when the index holds it, else from what its entry says it adds; null if unknown. */
+  kinds: PluginKind[] | null
 }
 
 /** Whether a listing matches what the person typed: every word appears in its name, description, keywords or stacks. */
