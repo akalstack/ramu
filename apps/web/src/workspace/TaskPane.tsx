@@ -669,9 +669,10 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const task = ws.task(taskId)
+  const ramuChat = !!task && isRamuChat(task)
   const ready =
-    ws.task(taskId)?.projectId === NO_PROJECT ||
-    (bindings.length > 0 && bindings.every((b) => b.setupState === 'ready'))
+    task?.projectId === NO_PROJECT || (bindings.length > 0 && bindings.every((b) => b.setupState === 'ready'))
 
   const start = async (context: FileContext[] = []) => {
     setBusy(true)
@@ -703,7 +704,10 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
           attachments={attachments}
           onAttachmentsChange={setAttachments}
           autoFocus
-          controls={<AgentControls settings={settings} onChange={setSettings} disabled={busy} />}
+          controls={
+            // Ramu's chat picks models and access for the threads it starts, so it starts on the defaults too.
+            ramuChat ? undefined : <AgentControls settings={settings} onChange={setSettings} disabled={busy} />
+          }
           value={prompt}
           onChange={setPrompt}
           onSubmit={start}
