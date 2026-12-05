@@ -54,7 +54,6 @@ import {
   CloudUpload as BaseCloudUpload,
   Command as BaseCommand,
   Copy as BaseCopy,
-  CornerDownLeft as BaseCornerDownLeft,
   CornerDownRight as BaseCornerDownRight,
   Cpu as BaseCpu,
   CreditCard as BaseCreditCard,
@@ -274,7 +273,6 @@ export const CloudOff = themed('CloudOff', BaseCloudOff)
 export const CloudUpload = themed('CloudUpload', BaseCloudUpload)
 export const Command = themed('Command', BaseCommand)
 export const Copy = themed('Copy', BaseCopy)
-export const CornerDownLeft = themed('CornerDownLeft', BaseCornerDownLeft)
 export const CornerDownRight = themed('CornerDownRight', BaseCornerDownRight)
 export const Cpu = themed('Cpu', BaseCpu)
 export const CreditCard = themed('CreditCard', BaseCreditCard)
