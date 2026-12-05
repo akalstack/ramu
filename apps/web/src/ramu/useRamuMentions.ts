@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
+import { mentionProjects, runningThreads, type MentionProject, type MentionThread } from '@ramu/shared/ramuMentions'
 import { useComputers } from '../workspace/computers'
 import { useHostThreads } from '../work/hostThreads'
-import { mentionProjects, runningThreads, type MentionProject, type MentionThread } from './threadMentions'
 
 const NONE: never[] = []
 
@@ -12,8 +12,13 @@ export function useRamuMentions(enabled: boolean): { threads: MentionThread[]; p
   const computers = useComputers()?.computers ?? NONE
   const shown = enabled ? computers : NONE
   const sources = useHostThreads(shown)
-  const threads = runningThreads(sources, shown)
-  const projects = mentionProjects(sources, shown)
+  const hosts = shown.map((computer) => ({
+    id: computer.id,
+    name: computer.name,
+    online: computer.status === 'connected',
+  }))
+  const threads = runningThreads(sources, hosts)
+  const projects = mentionProjects(sources, hosts)
   const key = JSON.stringify([threads, projects])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the lists are rebuilt every render; their content is the key
   return useMemo(() => ({ threads, projects }), [key])

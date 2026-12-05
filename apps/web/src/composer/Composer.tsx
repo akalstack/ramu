@@ -20,7 +20,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
-import { invoke as ownInvoke, invokerFor, ramu } from '../ipc'
+import { invoke as ownInvoke, invokeOn, ramu } from '../ipc'
 import {
   ComposerSuggestions,
   FILE_DRAG_TYPE,
@@ -35,7 +35,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import { useRamuMentions } from '../ramu/useRamuMentions'
-import { sendToRunningThread, startInProject } from '../ramu/threadMentions'
+import { sendToRunningThread, startInProject } from '@ramu/shared/ramuMentions'
 import { Button as DesktopButton } from '@/components/desktop-button'
 import { FileIcon } from '../editor/FileIcon'
 import { VIEW_ONLY_NOTICE } from './viewerAccess'
@@ -436,7 +436,7 @@ export function Composer({
     if (project) {
       // A thread in the named project starts on the host that has it, with no turn of Ramu's chat.
       void send(async () => {
-        await startInProject(project.project, project.text, invokerFor, mentionTopic)
+        await startInProject(project.project, project.text, invokeOn, t, mentionTopic)
         onChange('')
       })
       return
@@ -447,7 +447,7 @@ export function Composer({
     }
     // Straight into that thread's session on its host: Ramu's chat takes no turn for it.
     void send(async () => {
-      await sendToRunningThread(direct.thread, direct.text, invokerFor)
+      await sendToRunningThread(direct.thread, direct.text, invokeOn, t)
       onChange('')
     })
   }

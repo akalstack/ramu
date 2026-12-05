@@ -65,7 +65,7 @@ vi.mock('../src/voice/useDictation', () => ({
 }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (value: string) => value }))
 vi.mock('../src/lib/errors', () => ({ errorText: (error: Error) => error.message }))
-vi.mock('../src/ipc', () => ({ ramu: {}, invoke() {}, invokerFor: () => state.invoke }))
+vi.mock('../src/ipc', () => ({ ramu: {}, invoke() {}, invokeOn() {} }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ id: state.host, isLocal: false, invoke: state.invoke }),
 }))
@@ -101,7 +101,7 @@ vi.mock('../src/composer/ComposerSuggestions', () => ({
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ task: () => undefined }) }))
 vi.mock('../src/workspace/useOpenFileLink', () => ({ useOpenFileLink: () => () => {} }))
 vi.mock('../src/ramu/useRamuMentions', () => ({ useRamuMentions: () => ({ threads: [], projects: [] }) }))
-vi.mock('../src/ramu/threadMentions', () => ({ sendToRunningThread: state.direct }))
+vi.mock('@ramu/shared/ramuMentions', () => ({ sendToRunningThread: state.direct }))
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
 import { Composer } from '../src/composer/Composer'
 
@@ -400,7 +400,12 @@ it('sends a message naming a running thread straight into it, with no Ramu turn'
   state.target = { thread: { host: 'mini', taskId: 't1' }, text: 'use the release scheme' }
   send(RenderComposer(submit, { threadMentions: true, onChange: changed }))
   await settled()
-  expect(state.direct).toHaveBeenCalledWith(state.target.thread, 'use the release scheme', expect.any(Function))
+  expect(state.direct).toHaveBeenCalledWith(
+    state.target.thread,
+    'use the release scheme',
+    expect.any(Function),
+    expect.any(Function),
+  )
   expect(submit).not.toHaveBeenCalled()
   expect(changed).toHaveBeenCalledWith('')
 })

@@ -19,7 +19,7 @@ import {
   threadMessage,
   type MentionProject,
   type MentionThread,
-} from '../ramu/threadMentions'
+} from '@ramu/shared/ramuMentions'
 
 /** Drag payload for a file dragged from the Explorer into a composer: JSON `{ repoId, path }`. */
 export const FILE_DRAG_TYPE = 'application/x-ramu-file'
