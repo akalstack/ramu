@@ -4,6 +4,7 @@ import {
   commonSettings,
   defaultEdits,
   differsFromDefault,
+  hostsWhereDifferent,
   intersectCatalogs,
   portableSettings,
   schemaKey,
@@ -153,4 +154,24 @@ it('puts back only the defaults of the rows that differ', () => {
   // The default is copied, so editing the result never changes the advertised schema.
   ;(edits[1]![1] as string[]).push('y')
   expect(settings[3]!.schema.default).toEqual(['x'])
+})
+
+it('names the linked hosts whose value differs, leaving out hosts that agree or do not know the setting', () => {
+  const host = (id: string, settings: { path: string; value: unknown }[]) => ({
+    id,
+    name: id,
+    snapshot: {
+      protocol: 1 as const,
+      settings: settings.map((field) => ({ ...field, schema: { type: 'boolean' }, agentMayChange: true })),
+    },
+  })
+  const others = [
+    host('agrees', [{ path: 'browserControl', value: true }]),
+    host('differs', [{ path: 'browserControl', value: false }]),
+    host('older', []),
+    host('unset', [{ path: 'browserControl', value: undefined }]),
+  ]
+  expect(hostsWhereDifferent('browserControl', true, others).map((entry) => entry.id)).toEqual(['differs', 'unset'])
+  expect(hostsWhereDifferent('browserControl', false, others).map((entry) => entry.id)).toEqual(['agrees', 'unset'])
+  expect(hostsWhereDifferent('browserControl', true, [])).toEqual([])
 })

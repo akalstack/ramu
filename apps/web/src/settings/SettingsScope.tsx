@@ -4,6 +4,7 @@ import type { AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import {
   commonSettings,
+  hostsWhereDifferent,
   intersectCatalogs,
   sameValue,
   settingValue,
@@ -17,9 +18,8 @@ import { recommendedSets } from '@ramu/shared/providers/modelDefaults'
 import { invoke, invokeOn, ramu } from '../ipc'
 import { isViewOnly, VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { mayUse } from '@ramu/shared/devicePermissions'
-import { useComputers, statusText } from '../workspace/computers'
+import { useComputers } from '../workspace/computers'
 import { errorText } from '../lib/errors'
-import { Dropdown } from '../Menu'
 import { t } from '../i18n'
 
 export type SettingsScope = ReturnType<typeof useSettingsScope>
@@ -44,8 +44,8 @@ interface Target {
 }
 
 /**
- * These pages configure one machine (binaries, login, service, network, its screen and its test devices), so "all
- * environments" has no meaning: offered there, it only drew a page asking to choose one host.
+ * These pages configure one machine (binaries, login, service, network, its screen and its test devices), so another
+ * host's value of the same thing means nothing here and is not read.
  */
 const SINGLE_ENVIRONMENT_SECTIONS: readonly string[] = [
   'providers',
@@ -59,31 +59,33 @@ const SINGLE_ENVIRONMENT_SECTIONS: readonly string[] = [
   'remote',
 ]
 /**
- * Not selectable: Hosts and phones describes the current environment, Connectors and Skills act on the window's own
- * host, and Usage and limits reads every host at once.
+ * Always this window's own host: Hosts and phones describes the current environment, Connectors and Skills act on the
+ * window's own host, and Usage and limits reads every host at once.
  */
 const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'connectors', 'skills', 'usage']
-export const isSingleEnvironmentSection = (section: string) => SINGLE_ENVIRONMENT_SECTIONS.includes(section)
-export const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
+const isSingleEnvironmentSection = (section: string) => SINGLE_ENVIRONMENT_SECTIONS.includes(section)
+const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
 
-/** `host` opens on that host, such as the one whose project asked for an account; otherwise on all hosts. */
 /**
- * What each choice of host last read, for this window. A page of Settings reads from this computer, the chosen host or
- * every host, so moving between pages changes where it reads; shown from here at once and refreshed behind, the page
- * does not blank to "loading" on each change, which on another host lasted a network round trip.
+ * What each host and kind of page last read, for this window. A page of Settings reads from the host it edits and, on a
+ * page of shared settings, from the linked hosts it compares with; shown from here at once and refreshed behind, the
+ * page does not blank to "loading" on each change, which on another host lasted a network round trip.
  */
 const lastRead = new Map<string, Target[]>()
 
+/**
+ * The host Settings edits and the linked hosts it compares with. A change applies to the host the person is on: `host`
+ * when Settings was opened for one (such as the host whose project asked for an account), else the host the sidebar
+ * shows, else this window's own. A row whose value differs on a linked host says so, and **Match** gives those hosts
+ * this host's value.
+ */
 export function useSettingsScope(section: string, host?: string) {
   const computers = useComputers()
-  const [requested, setTarget] = useState(host ?? 'all')
   const current = computers?.current ?? ''
-  const target = isCurrentEnvironmentSection(section)
-    ? current
-    : requested === 'all' && isSingleEnvironmentSection(section)
-      ? current
-      : requested
-  const [loadedTargets, setTargets] = useState<Target[]>([])
+  const target = isCurrentEnvironmentSection(section) ? current : (host ?? computers?.scope ?? current)
+  const compare = !isSingleEnvironmentSection(section) && !isCurrentEnvironmentSection(section)
+  const readKey = `${target}\n${compare}`
+  const [loaded, setLoaded] = useState<Target[]>([])
   const confirmedRoles = useRef(new Map<string, boolean>())
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
@@ -97,30 +99,39 @@ export function useSettingsScope(section: string, host?: string) {
     { id: '', name: t('This host'), local: true, status: 'connected' as const },
   ]
   const connected = (id: string) => available.some((computer) => computer.id === id && computer.status === 'connected')
-  // Under All hosts, a host that left or went offline drops out of what shows at once, while the others stay on screen
-  // as the hosts are read again; a page never blanks because a host was added or removed.
-  const targets = target === 'all' ? loadedTargets.filter((entry) => connected(entry.id)) : loadedTargets
-  const latestTargets = useRef(targets)
-  latestTargets.current = targets
-  const selected = available.filter((computer) =>
-    target === 'all' ? computer.status === 'connected' : computer.id === target,
+  // The host being edited: saves and switches write here only.
+  const targets = loaded.filter((entry) => entry.id === target)
+  // Linked hosts to compare with. One that left or went offline drops out at once while the rest are read again.
+  const peers = loaded.filter((entry) => entry.id !== target && entry.snapshot && connected(entry.id))
+  const latest = useRef({ targets, peers })
+  latest.current = { targets, peers }
+  const selected = available.filter(
+    (computer) => computer.id === target || (compare && computer.status === 'connected'),
   )
   const read = (id: string) => (id ? invoke('computers.settings.get', id) : invoke('settings.app.snapshot'))
-  const loadedTarget = useRef<string | null>(null)
+  const loadedKey = useRef<string | null>(null)
   const [stale, setStale] = useState(false)
+  /** Shows newly read or written hosts in place of what was shown for them; other pages read again when shown. */
+  const replace = (entries: readonly Target[]) =>
+    setLoaded((previous) => {
+      const next = previous.map((entry) => entries.find((fresh) => fresh.id === entry.id) ?? entry)
+      lastRead.clear()
+      lastRead.set(readKey, next)
+      return next
+    })
   useEffect(() => {
-    if (dirty.current && loadedTarget.current === target) return
+    if (dirty.current && loadedKey.current === readKey) return
     let active = true
     // Any reload keeps showing the current values until the new ones arrive, and a host read before shows what it last
     // read; only a host never read in this window shows loading.
-    const remembered = loadedTarget.current === target ? undefined : lastRead.get(target)
+    const remembered = loadedKey.current === readKey ? undefined : lastRead.get(readKey)
     if (remembered) {
-      loadedTarget.current = target
-      setTargets(remembered)
+      loadedKey.current = readKey
+      setLoaded(remembered)
       setEdited(new Set())
       setLoading(false)
     }
-    const refreshing = loadedTarget.current === target
+    const refreshing = loadedKey.current === readKey
     if (!refreshing) setLoading(true)
     else setStale(true)
     setError(null)
@@ -160,15 +171,15 @@ export function useSettingsScope(section: string, host?: string) {
       }),
     ).then((next) => {
       if (active) {
-        loadedTarget.current = target
+        loadedKey.current = readKey
         setStale(false)
-        setTargets((previous) => {
+        setLoaded((previous) => {
           const merged = refreshing
             ? next.map((entry) =>
                 entry.error ? (previous.find((old) => old.id === entry.id && old.snapshot) ?? entry) : entry,
               )
             : next
-          lastRead.set(target, merged)
+          lastRead.set(readKey, merged)
           return merged
         })
         setLoading(false)
@@ -178,68 +189,53 @@ export function useSettingsScope(section: string, host?: string) {
     return () => {
       active = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [target, connections, revision] by design; the values it reads beyond these are current as of that run
-  }, [target, connections, revision])
-  // A host that just joined is read behind the page (`stale`), not waited for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [readKey, connections, revision] by design; the values it reads beyond these are current as of that run
+  }, [readKey, connections, revision])
+  // A linked host that just joined is read behind the page (`stale`), not waited for.
   const ready = !loading && targets.length > 0 && targets.every((entry) => entry.snapshot && connected(entry.id))
-  const primary =
-    targets.find((entry) => entry.id === computers?.current && entry.snapshot) ??
-    targets.find((entry) => entry.snapshot)
+  const primary = targets.find((entry) => entry.snapshot)
   const preferences = primary?.snapshot?.preferences ?? DEFAULT_APP_PREFERENCES
-  const snapshots = targets.flatMap((entry) => (entry.snapshot ? [entry.snapshot] : []))
+  const snapshots = primary?.snapshot ? [primary.snapshot] : []
   const common = ready ? commonSettings(snapshots) : []
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [])), [targets] by design; the values it reads beyond these are current as of that run
-  const catalogs = useMemo(() => intersectCatalogs(snapshots.map((snapshot) => snapshot.catalogs ?? [])), [targets])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [loaded] by design; the values it reads beyond these are current as of that run
+  const catalogs = useMemo(() => intersectCatalogs(snapshots.map((snapshot) => snapshot.catalogs ?? [])), [loaded])
   const models = primary?.snapshot?.models ?? recommendedSets(catalogs)
-  const field = (path: string) => {
-    const definition = common.find((entry) => entry.path === path)
-    let schema = definition?.schema
-    const account = /^providerBinaries\.([^.]+)\.accountId$/.exec(path)
-    // With one computer the picker's own options already include unsaved accounts; a saved-state filter would hide them.
-    if (schema && account && snapshots.length > 1) {
-      const options = snapshots.map((snapshot) => [
-        'default',
-        ...(
-          (
-            snapshot.preferences?.providerBinaries as
-              Record<string, { accounts?: { id: string; enabled?: boolean }[] }> | undefined
-          )?.[account[1]!]?.accounts ?? []
-        )
-          .filter((entry) => entry.enabled !== false)
-          .map((entry) => entry.id),
-      ])
-      schema = { ...schema, enum: (options[0] ?? []).filter((id) => options.every((list) => list.includes(id))) }
-    }
-    return {
-      schema,
-      disabled: !definition || !ready || targets.some((entry) => entry.viewOnly || entry.needsPermission),
-      mixed:
-        !edited.has(path) &&
-        snapshots.some((snapshot) => !sameValue(currentValue(snapshot, path), currentValue(primary!.snapshot!, path))),
-    }
-  }
+  const locked = (entry: Target) => !!entry.viewOnly || !!entry.needsPermission
+  const field = (path: string) => ({
+    schema: common.find((entry) => entry.path === path)?.schema,
+    disabled: !common.some((entry) => entry.path === path) || !ready || targets.some(locked),
+  })
   /**
-   * One setting on each selected host, for its per-host popover: the value there and whether it is the default, or why
-   * that host cannot take it (offline, view-only, an older Ramu that does not know the setting).
+   * One setting on this host and each linked host, for its per-host popover: the value there and whether it is the
+   * default, or why that host cannot take it (offline, view-only, an older Ramu that does not know the setting).
    */
   const hosts = (path: string): SettingHost[] =>
-    targets.map((entry) => {
-      const base = { id: entry.id, name: entry.name, current: entry.id === (computers?.current ?? '') }
+    [...targets, ...peers].map((entry) => {
+      const base = { id: entry.id, name: entry.name, current: entry.id === current }
       if (!entry.snapshot) return { ...base, state: 'unreachable' as const, reason: entry.error }
       const definition = entry.snapshot.settings.find((field) => field.path === path)
       if (!definition) return { ...base, state: 'unknown' as const }
       const fallback = (definition.schema as { default?: unknown }).default
       return {
         ...base,
-        state: entry.viewOnly || entry.needsPermission ? ('locked' as const) : ('ready' as const),
+        state: locked(entry) ? ('locked' as const) : ('ready' as const),
         value: definition.value,
         isDefault: fallback !== undefined && sameValue(definition.value, fallback),
         schema: definition.schema,
       }
     })
+  /** The linked hosts where a setting's saved value differs from this host's; a `locked` one cannot be matched from here. */
+  const differing = (path: string): { id: string; name: string; locked: boolean }[] => {
+    if (!primary?.snapshot || !ready) return []
+    return hostsWhereDifferent(
+      path,
+      currentValue(primary.snapshot, path),
+      peers.flatMap((entry) => (entry.snapshot ? [{ ...entry, snapshot: entry.snapshot }] : [])),
+    ).map((entry) => ({ id: entry.id, name: entry.name, locked: locked(entry) }))
+  }
   /**
-   * The agent change still shown on this row: from the host Settings shows, until the person edits the row here or
-   * saves it from anywhere.
+   * The agent change still shown on this row: from the host Settings edits, until the person edits the row here or saves
+   * it from anywhere.
    */
   const agentMark = (path: string) =>
     edited.has(path) ? undefined : primary?.snapshot?.agentMarks?.find((entry) => entry.path === path)
@@ -254,11 +250,11 @@ export function useSettingsScope(section: string, host?: string) {
   }
   const save = async (draft: AppPreferences, modelDraft: ModelPreferences, paths: string[]) => {
     if (!ready || stale || saving) return false
-    if (latestTargets.current.some((entry) => entry.viewOnly)) {
+    if (latest.current.targets.some((entry) => entry.viewOnly)) {
       setError(t(VIEW_ONLY_WRITE_NOTICE))
       return false
     }
-    if (latestTargets.current.some((entry) => entry.needsPermission)) {
+    if (latest.current.targets.some((entry) => entry.needsPermission)) {
       setError(t('This device needs {0} on this host.', { 0: t('Change settings') }))
       return false
     }
@@ -293,12 +289,9 @@ export function useSettingsScope(section: string, host?: string) {
         }
       }),
     )
-    setTargets(results)
-    // What other choices of host last read is older than this save: they read again when shown.
-    lastRead.clear()
-    lastRead.set(target, results)
+    replace(results)
     const failed = results.filter((entry) => entry.error)
-    setMessage(t('Settings saved on {0} hosts.', { 0: results.length - failed.length }))
+    setMessage(failed.length ? null : t('Settings saved.'))
     setError(failed.length ? failed.map((entry) => `${entry.name}: ${entry.error}`).join('\n') : null)
     if (!failed.length) {
       setEdited(new Set())
@@ -307,18 +300,19 @@ export function useSettingsScope(section: string, host?: string) {
     setSaving(false)
     return !failed.length
   }
-  /** Writes settings on the hosts that differ, keeping what each had so Undo puts every host back as it was. */
+  /** Writes settings on the given hosts where they differ, keeping what each had so Undo puts every host back. */
   const patchHosts = async (
-    wanted: (entry: Target) => [path: string, value: unknown][],
+    entries: readonly Target[],
+    values: [path: string, value: unknown][],
   ): Promise<{ results: Target[]; undo: () => Promise<void> }> => {
     const changed: { id: string; edits: SettingEdit[] }[] = []
     const write = (id: string, edits: SettingEdit[]) =>
       id ? invoke('computers.settings.patch', id, edits) : invoke('settings.app.patch', edits)
     const results = await Promise.all(
-      latestTargets.current.map(async (entry): Promise<Target> => {
+      entries.map(async (entry): Promise<Target> => {
         if (!entry.snapshot) return entry
         try {
-          const edits = wanted(entry).flatMap(([path, value]): SettingEdit[] => {
+          const edits = values.flatMap(([path, value]): SettingEdit[] => {
             const definition = entry.snapshot!.settings.find((field) => field.path === path)
             if (!definition) throw new Error(t('Setting options changed. Reload before saving.'))
             return sameValue(definition.value, value)
@@ -334,9 +328,7 @@ export function useSettingsScope(section: string, host?: string) {
         }
       }),
     )
-    setTargets(results)
-    lastRead.clear()
-    lastRead.set(target, results)
+    replace(results)
     const failed = results.filter((entry) => entry.error)
     setError(failed.length ? failed.map((entry) => `${entry.name}: ${entry.error}`).join('\n') : null)
     const undo = async () => {
@@ -349,53 +341,69 @@ export function useSettingsScope(section: string, host?: string) {
           ),
         })),
       )
-      setTargets((current) => {
+      setLoaded((current) => {
         const next = current.map((entry) => {
           const back = restored.find((item) => item.id === entry.id)
           return back ? { ...entry, snapshot: back.snapshot } : entry
         })
         lastRead.clear()
-        lastRead.set(target, next)
+        lastRead.set(readKey, next)
         return next
       })
     }
     return { results, undo }
   }
-  /**
-   * A switch or a choice, saved at once on every selected host without Save; the result's `undo` puts each host back.
-   * Refused, like Save, where this device may only view or lacks Change settings.
-   */
-  const apply = async (values: [path: string, value: unknown][]) => {
-    if (!ready || stale) throw new Error(t('Select a connected host.'))
-    if (latestTargets.current.some((entry) => entry.viewOnly)) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
-    if (latestTargets.current.some((entry) => entry.needsPermission))
-      throw new Error(t('This device needs {0} on this host.', { 0: t('Change settings') }))
-    const { results, undo } = await patchHosts(() => values)
+  /** Saves `values` on `entries` at once; the result's `undo` puts each back. Throws the first host's refusal. */
+  const applyOn = async (entries: readonly Target[], values: [path: string, value: unknown][]) => {
+    const { results, undo } = await patchHosts(entries, values)
     const failed = results.find((entry) => entry.error)
     if (failed) throw new Error(`${failed.name}: ${failed.error}`)
     return undo
   }
-  /** Gives every selected host the value the host Settings shows has, saved at once. */
-  const match = async (path: string) => {
-    const source = primary?.snapshot && currentValue(primary.snapshot, path)
-    return apply([[path, source]])
+  /**
+   * A switch or a choice, saved at once on this host without Save; the result's `undo` puts it back. Refused, like Save,
+   * where this device may only view or lacks Change settings.
+   */
+  const apply = async (values: [path: string, value: unknown][]) => {
+    if (!ready || stale) throw new Error(t('Select a connected host.'))
+    if (latest.current.targets.some((entry) => entry.viewOnly)) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
+    if (latest.current.targets.some((entry) => entry.needsPermission))
+      throw new Error(t('This device needs {0} on this host.', { 0: t('Change settings') }))
+    return applyOn(latest.current.targets, values)
+  }
+  /**
+   * Gives each linked host that differs, and that this device may change, this host's values of `paths`; saved at once,
+   * with one `undo` for them all.
+   */
+  const match = async (paths: readonly string[]) => {
+    const own = primary?.snapshot
+    if (!own) throw new Error(t('Select a connected host.'))
+    const writable = new Set(
+      paths.flatMap((path) => differing(path).flatMap((entry) => (entry.locked ? [] : [entry.id]))),
+    )
+    const entries = latest.current.peers.filter((entry) => writable.has(entry.id))
+    if (!entries.length) throw new Error(t('Read only from here'))
+    return applyOn(
+      entries,
+      paths.map((path): [string, unknown] => [path, currentValue(own, path)]),
+    )
   }
   return {
     target,
-    setTarget,
     apply,
     match,
     section,
     targets,
+    peers,
     available,
     preferences,
     models,
     catalogs,
-    currentId: computers?.current ?? '',
+    currentId: current,
     primaryId: primary?.id,
-    /** Names of the selected hosts where this device is view-only; saving there is refused, so it is not offered. */
+    /** The edited host, by name, when this device is view-only there; saving is refused, so it is not offered. */
     readOnlyHosts: targets.filter((entry) => entry.viewOnly).map((entry) => entry.name),
-    /** Selected hosts where this device may read settings but needs Change settings to save them. */
+    /** The edited host when this device may read its settings but needs Change settings to save them. */
     permissionHosts: targets.filter((entry) => entry.needsPermission && entry.id).map((entry) => entry.id!),
     loading,
     stale,
@@ -405,6 +413,7 @@ export function useSettingsScope(section: string, host?: string) {
     message,
     field,
     hosts,
+    differing,
     agentMark,
     mark,
     edited,
@@ -480,15 +489,6 @@ const VIEWER_SETTINGS_READS = new Set([
   'settings.models.get',
 ])
 
-/**
- * Whether machine actions (connecting an account, saving a token) have one host to run on: they never run under All
- * hosts while several are selected, so the screen offers them only once a single host is chosen.
- */
-export function useSingleSettingsHost(): boolean {
-  const scope = useContext(SettingsScopeContext)
-  return !scope || scope.target !== 'all' || scope.targets.length <= 1
-}
-
 /** Machine actions use the same explicit target; bulk preference edits never run an action on an arbitrary computer. */
 export function useSettingsInvoke(): typeof invoke {
   return useScopedInvoke(useContext(SettingsScopeContext))
@@ -521,18 +521,6 @@ export function useScopedInvoke(scope: SettingsScope | null): typeof invoke {
         throw new Error(t('The selected host changed. Reopen this action before continuing.'))
       if (!scope) return forward(method, ...args)
       if (!scope.ready || scope.stale) throw new Error(t('Select a connected host.'))
-      const readOnly =
-        /\.(get|list|status|history|catalog|connections)$/.test(method) ||
-        [
-          'advisor.claude',
-          'abilities.checks',
-          'abilities.mcpTools',
-          'forge.gitlab',
-          'forge.bitbucket',
-          'forge.azure',
-        ].includes(method)
-      if (scope.target === 'all' && scope.targets.length > 1 && !readOnly)
-        throw new Error(t('Choose one host in the settings header for this action.'))
       const id = scope.primaryId
       if (scope.targets.find((entry) => entry.id === id)?.viewOnly && !VIEWER_SETTINGS_READS.has(method))
         throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
@@ -548,32 +536,6 @@ export function useSettingsEvents(): typeof ramu.on {
   const scope = useContext(SettingsScopeContext)
   const computers = useComputers()
   return scope?.primaryId && scope.primaryId !== computers?.current ? NO_SETTINGS_EVENTS : ramu.on
-}
-
-export function SettingsTargetSelector({ disabled }: { disabled: boolean }) {
-  const scope = useContext(SettingsScopeContext)
-  if (!scope) return null
-  if (isCurrentEnvironmentSection(scope.section)) return null
-  const options = [
-    ...(isSingleEnvironmentSection(scope.section) ? [] : [{ value: 'all', label: t('All hosts') }]),
-    ...scope.available.map((computer) => ({
-      value: computer.id,
-      label: `${computer.name}${computer.status !== 'connected' ? ` · ${statusText(computer.status)}` : ''}`,
-    })),
-  ]
-  return (
-    <div className="flex flex-none items-center gap-2 text-control">
-      <span className="whitespace-nowrap text-muted-foreground">{t('Apply settings to')}</span>
-      <Dropdown
-        label={t('Settings environment')}
-        value={scope.target}
-        options={options}
-        onChange={scope.setTarget}
-        disabled={disabled || scope.saving}
-        className="min-w-[180px] max-w-[260px]"
-      />
-    </div>
-  )
 }
 
 /** What each page last read from each host, for this window; see `useRemembered`. */

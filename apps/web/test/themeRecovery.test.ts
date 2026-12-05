@@ -13,7 +13,7 @@ it('keeps recovery independent of host-field disabling while refusing an invalid
   expect(revert.props.ref).toBe(ref)
   const html = renderToStaticMarkup(
     createElement(SettingsFieldContext.Provider, {
-      value: { path: 'host', disabled: true, mixed: false, mark() {} },
+      value: { path: 'host', disabled: true, mark() {} },
       children: revert,
     }),
   )

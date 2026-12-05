@@ -92,9 +92,9 @@ export function MemoryBrowser() {
   const computers = useComputers()
   const ws = useWorkspace()
   const currentId = computers?.current ?? ''
-  const reachable = (scope?.targets ?? []).filter((target) => target.snapshot)
-  // Under All hosts with several hosts, each host's notes are read from that host and changed there.
-  const multi = scope?.target === 'all' && reachable.length > 1
+  // With linked hosts, every host's notes are listed: each read from its host and changed there.
+  const reachable = [...(scope?.targets ?? []), ...(scope?.peers ?? [])].filter((target) => target.snapshot)
+  const multi = reachable.length > 1
   const hostIds = multi ? reachable.map((target) => target.id || currentId) : [scope?.primaryId || currentId]
   const hostKey = hostIds.join(',')
   const callOn = useCallback(
@@ -138,8 +138,7 @@ export function MemoryBrowser() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a host's projects are read with its notes; the open window's list is only the fallback
     [hostKey, callOn],
   )
-  const snapshot =
-    hosts?.find((host) => host.hostId === (multi ? currentId : hostIds[0]))?.snapshot ?? hosts?.[0]?.snapshot
+  const snapshot = hosts?.find((host) => host.hostId === hostIds[0])?.snapshot ?? hosts?.[0]?.snapshot
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Memory'))
     const stops = hostKey
@@ -167,9 +166,9 @@ export function MemoryBrowser() {
   ]
   const projectName = (hostId: string, id: string | null) =>
     id ? (projectsOf(hostId).find((p) => p.id === id)?.name ?? t('Removed project')) : t('All projects')
-  // Where a new note is saved: the host the list is filtered to, otherwise this one.
-  const addHost = multi ? (hostFilter !== 'all' ? hostFilter : currentId) : hostIds[0]!
-  // Import lists notes against one host's projects, so under All hosts it waits for the Host filter to pick one.
+  // Where a new note is saved: the host the list is filtered to, otherwise the one Settings edits.
+  const addHost = multi && hostFilter !== 'all' ? hostFilter : hostIds[0]!
+  // Import lists notes against one host's projects, so with several hosts listed it waits for the Host filter to pick one.
   const importHost = multi ? (hostFilter !== 'all' ? hostFilter : null) : hostIds[0]!
   const others = (hostId: string) =>
     (computers?.computers ?? []).filter((computer) => computer.id !== hostId && computer.status === 'connected')

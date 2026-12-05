@@ -57,20 +57,18 @@ it('invalidates loads when access/readiness changes without allowing stale viewe
   await read
   expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'settings.app.snapshot', [])
 })
-it('reads ability checks across all hosts from the primary host, but still asks for one host before an action', async () => {
-  const all = {
+it('sends reads and actions to the host Settings edits, never to a linked host it only compares with', async () => {
+  const linked = {
     primaryId: 'a',
-    target: 'all',
+    target: 'a',
     ready: true,
-    targets: [
-      { id: 'a', viewOnly: false },
-      { id: 'b', viewOnly: false },
-    ],
+    targets: [{ id: 'a', viewOnly: false }],
+    peers: [{ id: 'b', viewOnly: false }],
   } as SettingsScope
-  const route = useScopedInvoke(all)
+  const route = useScopedInvoke(linked)
   await route('abilities.checks')
-  await route('abilities.mcpTools')
+  await route('abilities.check', 'claude-code')
   expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'abilities.checks', [])
-  expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'abilities.mcpTools', [])
-  await expect(route('abilities.check', 'claude-code')).rejects.toThrow('Choose one host')
+  expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'abilities.check', ['claude-code'])
+  expect(state.invoke).not.toHaveBeenCalledWith('computers.settings.invoke', 'b', expect.anything(), expect.anything())
 })

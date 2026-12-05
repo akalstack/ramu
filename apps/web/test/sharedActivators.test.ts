@@ -32,7 +32,7 @@ it('blocks busy and unavailable-settings drag handles with native disabled state
   expect(busy).toMatch(/\sdisabled=""/)
   const unavailable = renderToStaticMarkup(
     createElement(SettingsFieldContext.Provider, {
-      value: { path: 'model.steps', disabled: true, mixed: false, mark() {} },
+      value: { path: 'model.steps', disabled: true, mark() {} },
       children: createElement(DragHandle, { 'aria-label': 'Reorder', disabled: false }),
     }),
   )

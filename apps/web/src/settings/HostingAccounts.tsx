@@ -16,7 +16,7 @@ import { Input } from '@/components/desktop-input'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { useRemembered, useSettingsInvoke, useSingleSettingsHost } from './SettingsScope'
+import { useRemembered, useSettingsInvoke } from './SettingsScope'
 import { runProviderCommand } from '../models/ProviderSetupTerminal'
 import { invoke as openOnThisComputer } from '../ipc'
 import { githubTokenLink } from '@ramu/shared/githubTokenLink'
@@ -293,9 +293,7 @@ export function HostingAccounts() {
   }, [check])
 
   const saved = summary?.saved ?? []
-  // Accounts are connected on one machine: under All hosts the rows only report, until one host is chosen.
-  const single = useSingleSettingsHost()
-  const canAdminister = summary?.canAdminister !== false && single
+  const canAdminister = summary?.canAdminister !== false
   const storeLocked = summary?.credentialStore === 'unavailable'
 
   const act = async (work: () => Promise<unknown>) => {
@@ -335,11 +333,6 @@ export function HostingAccounts() {
   return (
     <>
       <SettingsGroupTitle>{t('Hosting accounts')}</SettingsGroupTitle>
-      {!single && (
-        <p role="status" className="m-0 mb-3 text-caption text-muted-foreground">
-          {t('Accounts connect on one host. Choose a host in the settings header to connect or change them.')}
-        </p>
-      )}
       <SettingsRow>
         <SettingsLabel title="GitHub" icon={<BrandIcon brand="github" />} help={connectionHeadline(summary, failed)} />
         <span className="flex items-center gap-2">
@@ -384,7 +377,7 @@ export function HostingAccounts() {
           {canAdminister && <RestartService />}
         </p>
       )}
-      {single && !canAdminister && (
+      {!canAdminister && (
         <p className="m-0 mb-3 px-4 text-caption text-muted-foreground">
           {t('Add, replace or remove GitHub tokens on the machine running this host.')}
         </p>

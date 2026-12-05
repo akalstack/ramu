@@ -30,7 +30,7 @@ it('keeps the preview interactive even inside an unavailable settings field', ()
     createElement(
       SettingsFieldContext.Provider,
       {
-        value: { path: 'example', disabled: true, mixed: false, mark: vi.fn() },
+        value: { path: 'example', disabled: true, mark: vi.fn() },
       },
       createElement(ThemePreview, { variant: DEFAULT_THEME.dark }),
     ),

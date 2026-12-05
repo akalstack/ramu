@@ -31,17 +31,26 @@ vi.mock('../src/settings/SettingsScope', async () => ({ SettingsScopeContext: cr
 const { LimitChoiceRow, LIMIT_CHOICE_PATHS, withLimitChoice } = await import('../src/settings/LimitChoiceRow')
 const { SettingsScopeContext } = await import('../src/settings/SettingsScope')
 
-type Field = { mixed: boolean; disabled: boolean }
+type Field = { disabled: boolean; schema?: object }
+type Differing = { id: string; name: string; locked: boolean }
 const prefs = (defaultAutoFallback: boolean, autoResume: boolean): AppPreferences => ({
   ...DEFAULT_APP_PREFERENCES,
   defaultAutoFallback,
   fallback: { ...DEFAULT_APP_PREFERENCES.fallback, autoResume },
 })
 
-function render(draft: AppPreferences, fields: Record<string, Partial<Field>> = {}, onChange = vi.fn()) {
+function render(
+  draft: AppPreferences,
+  fields: Record<string, Partial<Field>> = {},
+  onChange = vi.fn(),
+  differing: Record<string, Differing[]> = {},
+) {
   const mark = vi.fn()
   const scope = {
-    field: (path: string) => ({ mixed: false, disabled: false, ...fields[path] }),
+    ready: true,
+    targets: [{ id: 'laptop', name: 'laptop' }],
+    field: (path: string) => ({ disabled: false, schema: { type: 'boolean' }, ...fields[path] }),
+    differing: (path: string) => differing[path] ?? [],
     mark,
   }
   const html = renderToStaticMarkup(
@@ -90,19 +99,26 @@ it('writes both stored values for each pick, and marks both paths for every host
   })
 })
 
-it('is Mixed when either stored value differs between hosts, and disables the dependants unaffected', () => {
+it('says where either stored value differs on a linked host, and offers Match unless that host is read only', () => {
   for (const path of LIMIT_CHOICE_PATHS) {
-    const { html } = render(prefs(true, true), { [path]: { mixed: true } })
-    expect(state.dropdown?.value).toBe('__ramu_mixed__')
-    expect(state.dropdown?.options[0]).toMatchObject({ label: 'Mixed', disabled: true })
-    expect(html).toContain('Use this value for all')
+    const { html } = render(prefs(true, true), {}, vi.fn(), {
+      [path]: [{ id: 'server', name: 'home-server', locked: false }],
+    })
+    // The control keeps showing this host's own choice.
+    expect(state.dropdown?.value).toBe('switch')
+    expect(html).toContain('Different on home-server')
+    expect(html).toContain('Match')
   }
-  const { html } = render(prefs(true, true))
-  expect(html).not.toContain('Mixed')
+  const locked = render(prefs(true, true), {}, vi.fn(), {
+    'fallback.autoResume': [{ id: 'server', name: 'home-server', locked: true }],
+  })
+  expect(locked.html).toContain('Different on home-server')
+  expect(locked.html).not.toContain('Match')
+  expect(render(prefs(true, true)).html).not.toContain('Different on')
 })
 
-it('is disabled with a notice when a host does not offer the setting', () => {
-  const { html } = render(prefs(true, true), { 'fallback.autoResume': { disabled: true } })
+it('is disabled with a notice when this host does not offer the setting', () => {
+  const { html } = render(prefs(true, true), { 'fallback.autoResume': { disabled: true, schema: undefined } })
   expect(state.dropdown?.disabled).toBe(true)
-  expect(html).toContain('Not supported by every selected host.')
+  expect(html).toContain('Not supported by this host.')
 })

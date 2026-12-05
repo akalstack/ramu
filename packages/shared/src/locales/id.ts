@@ -65,8 +65,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Let threads use test devices': 'Izinkan thread memakai perangkat uji',
   'Keep on top of other apps': 'Tetap di atas aplikasi lain',
   'Hide from screen sharing': 'Sembunyikan dari berbagi layar',
-  'Changes apply to the connected host. Offline hosts keep their settings.':
-    'Perubahan berlaku untuk host yang terhubung. Host offline tetap memakai pengaturannya.',
   Float: 'Mengambang',
   'Float: keep a live view in the corner': 'Mengambang: tampilan langsung di sudut',
   'Live view': 'Tampilan langsung',
@@ -4409,14 +4407,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{name} no longer accepts this host. Forget it, then pair again.':
     '{name} tidak lagi menerima host ini. Lupakan dulu, lalu pasangkan lagi.',
   'Shared settings': 'Pengaturan bersama',
-  'Apply settings to': 'Terapkan pengaturan ke',
   'Edit matching settings on selected hosts. Only choices supported by every selected host are offered. Offline hosts keep their settings.':
     'Edit pengaturan yang sama di host terpilih. Hanya pilihan yang didukung semua host terpilih yang ditampilkan. Host offline tetap memakai pengaturannya.',
   'Update this host to edit shared settings.': 'Perbarui host ini untuk mengedit pengaturan bersama.',
   'Setting options changed. Reload before saving.': 'Pilihan pengaturan berubah. Muat ulang sebelum menyimpan.',
   'This host did not save every setting. Reload and check its supported options.':
     'Host ini tidak menyimpan semua pengaturan. Muat ulang dan periksa pilihan yang didukung.',
-  'Settings saved on {0} hosts.': 'Pengaturan tersimpan di {0} host.',
   'Save or discard changes before changing hosts.': 'Simpan atau buang perubahan sebelum mengganti host.',
   'Reload settings': 'Muat ulang pengaturan',
   'Restarting…': 'Memulai ulang…',
@@ -4440,21 +4436,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Find shared settings': 'Cari pengaturan bersama',
   'Mixed values. Choose a value to apply to every selected host.':
     'Nilainya berbeda. Pilih satu untuk diterapkan ke semua host terpilih.',
-  Mixed: 'Berbeda',
   'One value per line': 'Satu nilai per baris',
   'Undo change': 'Urungkan perubahan',
   'No compatible settings are available for this selection.': 'Tidak ada pengaturan yang kompatibel untuk pilihan ini.',
 
-  'Settings environment': 'Lingkungan pengaturan',
-  'Use this value for all': 'Pakai nilai ini untuk semua',
-  'Not supported by every selected host.': 'Tidak didukung oleh semua host terpilih.',
   'This host is offline.': 'Host ini offline.',
   'Select a connected host.': 'Pilih host yang tersambung.',
-  'Choose one host in the settings header for this action.':
-    'Pilih satu host di bagian atas Pengaturan untuk tindakan ini.',
-  'Changes apply to {0} connected hosts. Offline hosts keep their settings.':
-    'Perubahan diterapkan ke {0} host yang tersambung. Host offline tetap memakai pengaturannya.',
-  'Changes apply to the selected host.': 'Perubahan diterapkan ke host terpilih.',
   'Discard changes and reload': 'Buang perubahan dan muat ulang',
 
   'Machine status is shown for {0}. Choose a host for machine actions.':
@@ -4820,8 +4807,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Memuat ulang alamat ini dengan identitas situs web terpisah. Halaman lama ditutup setelah halaman baru dimuat. Input yang belum disimpan akan hilang.',
   'The selected profile is no longer available. This tab opened in Default.':
     'Profil yang dipilih tidak lagi tersedia. Tab ini dibuka di Bawaan.',
-  'Choose one host to manage browser profiles. Named profiles belong to the computer that owns them.':
-    'Pilih satu host untuk mengelola profil browser. Profil bernama milik komputer asalnya.',
   'Applies to this device only. Background work never switches your thread. Browser activity remains available when the pane stays hidden.':
     'Hanya berlaku untuk perangkat ini. Pekerjaan latar belakang tidak pernah mengganti thread-mu. Aktivitas browser tetap tersedia saat panel disembunyikan.',
   'Delete browser profile {0}?': 'Hapus profil browser {0}?',
@@ -7523,8 +7508,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   optional: 'opsional',
   '{0} more': '{0} lainnya',
   '{0} new models': '{0} model baru',
-  'Accounts connect on one host. Choose a host in the settings header to connect or change them.':
-    'Akun terhubung di satu host. Pilih host di header pengaturan untuk menghubungkan atau mengubahnya.',
   'Model control': 'Kontrol model',
   'Agent features': 'Fitur agen',
   'Choose your default model': 'Pilih model bawaan',
@@ -9645,6 +9628,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Matched {0} on every host': 'Disamakan dengan {0} di semua host',
   'Different on {0}': 'Berbeda di {0}',
   'Match': 'Samakan',
+  'Changes apply to {0}. To change another host, choose it in the sidebar.':
+    'Perubahan berlaku untuk {0}. Untuk mengubah host lain, pilih host itu di bilah samping.',
+  'Changes apply to this host.': 'Perubahan berlaku untuk host ini.',
+  'Settings saved.': 'Pengaturan tersimpan.',
+  'Not supported by this host.': 'Tidak didukung oleh host ini.',
   'What finished overnight, what waits on you and today’s routines, once a day.': 'Yang selesai semalam, yang menunggumu, dan rutinitas hari ini, sekali sehari.',
   'Ramu keeps working, tells you when something needs you, here or on your phone, and sums up each morning.': 'Ramu tetap bekerja, memberi tahu saat ada yang membutuhkanmu, di sini atau di ponselmu, dan merangkum setiap pagi.',
   'Open Usage': 'Buka Penggunaan',

@@ -16,7 +16,7 @@ export interface HostMemory {
 }
 
 /**
- * The memory list's rows. Under All hosts (`multi`) each host's notes follow one another, this host's first, and a
+ * The memory list's rows. With linked hosts (`multi`) each host's notes follow one another, this host's first, and a
  * personal note several hosts keep shows once, at its newest version and on the host holding that version, so a change
  * made from the row goes there and syncing carries it on.
  */

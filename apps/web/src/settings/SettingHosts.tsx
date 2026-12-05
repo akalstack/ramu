@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Layers, Monitor, TriangleAlert } from '@/icons'
-import { sameValue, type SettingSchema } from '@ramu/shared/settingsCompatibility'
+import type { SettingSchema } from '@ramu/shared/settingsCompatibility'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ramu } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import type { SettingHost, SettingsScope } from './SettingsScope'
+import type { SettingsScope } from './SettingsScope'
 import { changeWithUndo } from './applyNow'
 
 /** A value as a person reads it, from its type alone: On, Off, a choice's words, a count, or Custom. */
@@ -26,26 +26,10 @@ function readable(value: unknown, schema: SettingSchema): string {
   return t('Custom')
 }
 
-const valueKey = (host: SettingHost) => (host.state === 'ready' || host.state === 'locked' ? host.value : undefined)
-
-/** The hosts whose value differs from the one Settings shows, by name; empty when they all agree. */
-function differentHosts(hosts: readonly SettingHost[], primaryId: string | undefined): string[] {
-  const primary = hosts.find((host) => host.id === primaryId)
-  if (!primary || (primary.state !== 'ready' && primary.state !== 'locked')) return []
-  return hosts
-    .filter(
-      (host) =>
-        host.id !== primary.id &&
-        (host.state === 'ready' || host.state === 'locked') &&
-        !sameValue(valueKey(host), valueKey(primary)),
-    )
-    .map((host) => host.name)
-}
-
 /**
- * Where one setting stands on each selected host, beside its title: a quiet icon that opens every host's value, whether
- * it is the default, and why a host cannot take it. Mixed values and hosts that do not know the setting say so in the
- * row itself, so nothing about them is hidden behind the icon.
+ * Where one setting stands on this host and each linked host, beside its title: a quiet icon that opens every host's
+ * value, whether it is the default, and why a host cannot take it. A linked host whose value differs, or that does not
+ * know the setting, says so in the row itself with **Match**, so changing a setting on another host needs no host picker.
  */
 export function SettingHosts({
   path,
@@ -64,20 +48,18 @@ export function SettingHosts({
   if (!scope.ready) return null
   const hosts = scope.hosts(path)
   if (!hosts.length) return null
-  const state = scope.field(path)
-  const known = hosts.filter((host) => host.state === 'ready' || host.state === 'locked')
   const unknown = hosts.filter((host) => host.state === 'unknown')
-  const mixed = state.mixed
   const primary = hosts.find((host) => host.id === scope.primaryId)
-  const different = mixed ? differentHosts(hosts, scope.primaryId) : []
-  const canMatch = !!primary && different.length > 0 && !state.disabled
-  /** Gives every host the value of the one Settings shows, saved at once with Undo. */
+  const differing = scope.differing(path)
+  const different = new Set(differing.map((host) => host.id))
+  const canMatch = !!primary && differing.some((host) => !host.locked)
+  /** Gives every linked host that differs this host's value, saved at once with Undo. */
   const matchHosts = () => {
     setOpen(false)
     setProblem(null)
     const name = primary?.name ?? ''
-    void changeWithUndo(t('Matched {0} on every host', { 0: name }), () => scope.match(path)).catch((reason: unknown) =>
-      setProblem(errorText(reason)),
+    void changeWithUndo(t('Matched {0} on every host', { 0: name }), () => scope.match([path])).catch(
+      (reason: unknown) => setProblem(errorText(reason)),
     )
   }
   const restart = async () => {
@@ -97,11 +79,9 @@ export function SettingHosts({
   }
   const status = unknown.length
     ? t('Not on {0}', { 0: unknown.map((host) => host.name).join(', ') })
-    : scope.readOnlyHosts.length
-      ? null
-      : different.length
-        ? t('Different on {0}', { 0: different.join(', ') })
-        : null
+    : differing.length
+      ? t('Different on {0}', { 0: differing.map((host) => host.name).join(', ') })
+      : null
   return (
     <span
       className={`items-center gap-1.5 text-caption font-normal ${inline ? 'ml-1.5 inline-flex align-middle' : 'mt-1 flex'}`}
@@ -116,7 +96,7 @@ export function SettingHosts({
               title={t('This setting on each host')}
               className={`${inline ? '' : '-ml-1'} size-5 min-h-0 p-0 text-muted-foreground transition-opacity ${
                 status ? 'opacity-100' : 'opacity-0 [.settings-row:hover_&]:opacity-100 focus-visible:opacity-100'
-              } ${unknown.length ? 'text-warn' : mixed ? 'text-brand' : ''}`}
+              } ${unknown.length ? 'text-warn' : differing.length ? 'text-brand' : ''}`}
             />
           }
         >
@@ -126,8 +106,8 @@ export function SettingHosts({
           <p className="m-0 text-caption font-medium text-muted-foreground">{t('On each host')}</p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {hosts.map((host) => {
-              // With mixed values, the hosts that differ from the one Settings shows are the ones to look at.
-              const differs = !!primary && mixed && !sameValue(valueKey(host), valueKey(primary))
+              // The linked hosts that differ from the one Settings edits are the ones to look at.
+              const differs = different.has(host.id)
               return (
                 <li key={host.id} className="flex items-start gap-2 rounded-(--radius-s) px-1.5 py-1 text-control">
                   <Monitor size={13} className="mt-[3px] flex-none text-muted-foreground" />
@@ -171,14 +151,14 @@ export function SettingHosts({
               {problem}
             </p>
           )}
-          {(mixed || unknown.some((host) => host.current)) && (
+          {(canMatch || unknown.some((host) => host.current)) && (
             <div className="flex flex-wrap justify-end gap-1 border-t border-(--line) pt-2">
               {unknown.some((host) => host.current) && (
                 <Button size="sm" variant="secondary" disabled={restarting} onClick={() => void restart()}>
                   {t('Restart service')}
                 </Button>
               )}
-              {canMatch && primary && known.length > 1 && (
+              {canMatch && primary && (
                 <Button size="sm" variant="secondary" onClick={matchHosts}>
                   {t('Use {0}’s value on every host', { 0: primary.name })}
                 </Button>

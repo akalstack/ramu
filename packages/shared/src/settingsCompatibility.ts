@@ -69,6 +69,27 @@ export function schemaKey(value: unknown): string {
 }
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+/** A linked host's settings as Settings compares them with the host it edits. */
+export interface LinkedSettings {
+  id: string
+  name: string
+  snapshot: SettingsSnapshot
+}
+/**
+ * The linked hosts where a setting has a value other than `value`, in their order. A host that does not know the setting
+ * is left out: it cannot take the value, so it is not "different".
+ */
+export function hostsWhereDifferent<Host extends LinkedSettings>(
+  path: string,
+  value: unknown,
+  others: readonly Host[],
+): Host[] {
+  return others.filter((host) => {
+    const there = host.snapshot.settings.find((field) => field.path === path)
+    return !!there && !sameValue(there.value, value)
+  })
+}
+
 /** Advertise every editable setting, including structured lists and optional provider configuration. */
 export function portableSettings(
   schema: SettingSchema,

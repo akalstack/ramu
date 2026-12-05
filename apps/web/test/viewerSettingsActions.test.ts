@@ -50,12 +50,10 @@ it('a retained callback refuses to retarget an old action to another host', asyn
   expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'b', 'background.restart', [])
 })
 
-it('keeps device-local computer management available and retains the bulk action restriction', async () => {
+it('keeps device-local computer management available', async () => {
   const invoke = useScopedInvoke(scope(true))
   await invoke('computers.list')
   expect(state.invoke).toHaveBeenCalledWith('computers.list')
-  useScopedInvoke({ ...scope(false), target: 'all', targets: [{ id: 'a' }, { id: 'b' }] } as SettingsScope)
-  await expect(invoke('background.restart')).rejects.toThrow('Choose one host')
 })
 
 it('a retained action rechecks the role when reconnecting to the same host', async () => {

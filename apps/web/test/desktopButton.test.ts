@@ -8,7 +8,7 @@ it('keeps settings actions disabled when their enclosing field is unavailable', 
   const html = renderToStaticMarkup(
     createElement(
       SettingsFieldContext.Provider,
-      { value: { path: 'example', mixed: false, disabled: true, mark: vi.fn() } },
+      { value: { path: 'example', disabled: true, mark: vi.fn() } },
       createElement(Button, { variant: 'link', disabled: false }, 'Use this value for all'),
     ),
   )

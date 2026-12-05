@@ -1,7 +1,7 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
-import { SettingsTargetSelector, SettingsScopeContext } from './SettingsScope'
+import { SettingsScopeContext } from './SettingsScope'
 import { SettingsAccountRow } from './AccountProfile'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -182,7 +182,6 @@ export function SettingsPage({
         <header className="settings-page-header [&_h2]:m-0 whitespace-nowrap [&_h2]:text-heading [&_h2]:font-semibold [&_[data-slot='dialog-title']]:m-0 flex items-center gap-3 min-h-[58px] p-[12px_20px]">
           <DialogTitle>{t('Settings')}</DialogTitle>
           <span className="grow flex-1 min-w-0 text-left" />
-          <SettingsTargetSelector disabled={busy || hasChanges} />
           <Button
             variant="ghost"
             size="icon-sm"
@@ -210,13 +209,11 @@ export function SettingsPage({
                   : scope.readOnlyHosts.length
                     ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
                     : (scope.message ??
-                      (scope.target === 'all'
-                        ? scope.targets.length === 1
-                          ? t('Changes apply to the connected host. Offline hosts keep their settings.')
-                          : t('Changes apply to {0} connected hosts. Offline hosts keep their settings.', {
-                              0: scope.targets.length,
-                            })
-                        : t('Changes apply to the selected host.')))}
+                      (scope.available.length > 1
+                        ? t('Changes apply to {0}. To change another host, choose it in the sidebar.', {
+                            0: scope.targets[0]?.name ?? t('This host'),
+                          })
+                        : t('Changes apply to this host.')))}
             </span>
             {scope.permissionHosts.map((host) => (
               <PermissionNeeded key={host} host={host} permission="settings" />

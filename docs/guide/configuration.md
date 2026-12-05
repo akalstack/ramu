@@ -27,11 +27,15 @@ Each group opens on what needs you there, each with the button that fixes it: a 
 
 ### Changes apply at once
 
-A switch or a choice in Settings applies as soon as you change it, on every host Settings shows, and a toast offers **Undo** for a few seconds, which puts each host back as it was. Typed values (instructions, names, numbers) and editors with several fields still wait for **Save changes**. On the phone every change applies at once, with the same **Undo**.
+A switch or a choice in Settings applies as soon as you change it, on the host Settings edits, and a toast offers **Undo** for a few seconds, which puts it back as it was. Typed values (instructions, names, numbers) and editors with several fields still wait for **Save changes**. On the phone every change applies at once, with the same **Undo**.
+
+### Which host Settings changes
+
+Settings changes the host you are on: the one the sidebar's host switcher shows, or this window's own host when it shows **All hosts**. With several hosts, the line under the Settings header names it. To change another host's settings, choose that host in the sidebar and open Settings again. Pages about one machine, such as **Accounts and providers**, **Computer** and **Keep working while away**, change that host only and are not compared with others.
 
 ### Different on another host
 
-With **All hosts** selected, a row whose value differs between your linked hosts says **Different on** *host* beside its title, with **Match**, which gives every host the value of the host Settings shows, at once and with **Undo**. The host icon beside the title lists each host's value.
+On the desktop and the phone, a row whose value differs on another linked host says **Different on** *host*, with **Match**, which gives those hosts this host's value at once, with **Undo** for a few seconds. To change a setting on every host, change it here and press **Match**. A host where this device may only view settings is still named, but **Match** leaves it alone. On the desktop, the host icon beside the title lists each host's value and whether it is the default.
 
 ### Defaults and Advanced
 

@@ -85,7 +85,7 @@ export function SettingsPanel({
   /** A section id, or the id of one folded into another (`settingsSectionOf`). */
   initialSection?: string
   initialTarget?: string
-  /** The host Settings opens on; the window's own host and All hosts stay selectable. */
+  /** The host Settings edits, instead of the one the sidebar shows. */
   initialHost?: string
   shortcuts?: Shortcut[]
 }) {

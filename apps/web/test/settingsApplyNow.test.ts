@@ -106,13 +106,18 @@ describe('a setting that differs between linked hosts', () => {
     isDefault: value === true,
     schema: { type: 'boolean' },
   })
-  const scope = (hosts: Host[], mixed: boolean) =>
+  const scope = (hosts: Host[], locked = false) =>
     ({
       ready: true,
       primaryId: 'local',
       readOnlyHosts: [],
       hosts: () => hosts,
-      field: () => ({ schema: { type: 'boolean' }, disabled: false, mixed }),
+      differing: () =>
+        hosts
+          .slice(1)
+          .filter((entry) => entry.state === 'ready' && hosts[0]!.state === 'ready' && entry.value !== hosts[0]!.value)
+          .map((entry) => ({ id: entry.id, name: entry.name, locked })),
+      field: () => ({ schema: { type: 'boolean' }, disabled: false }),
       match: vi.fn(),
     }) as unknown as Scope
 
@@ -120,7 +125,7 @@ describe('a setting that differs between linked hosts', () => {
     const html = renderToStaticMarkup(
       createElement(SettingHosts, {
         path: 'browserControl',
-        scope: scope([host('local', 'laptop', true), host('remote', 'home-server', false)], true),
+        scope: scope([host('local', 'laptop', true), host('remote', 'home-server', false)]),
       }),
     )
     expect(html).toContain('Different on home-server')
@@ -128,11 +133,22 @@ describe('a setting that differs between linked hosts', () => {
     expect(html).toContain('Use laptop’s value on every host')
   })
 
+  it('still says where a host differs when this device may only read it there, without offering Match', () => {
+    const html = renderToStaticMarkup(
+      createElement(SettingHosts, {
+        path: 'browserControl',
+        scope: scope([host('local', 'laptop', true), host('remote', 'home-server', false)], true),
+      }),
+    )
+    expect(html).toContain('Different on home-server')
+    expect(html).not.toContain('Match')
+  })
+
   it('says nothing when the hosts agree', () => {
     const html = renderToStaticMarkup(
       createElement(SettingHosts, {
         path: 'browserControl',
-        scope: scope([host('local', 'laptop', true), host('remote', 'home-server', true)], false),
+        scope: scope([host('local', 'laptop', true), host('remote', 'home-server', true)]),
       }),
     )
     expect(html).not.toContain('Different on')

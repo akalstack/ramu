@@ -566,7 +566,6 @@ export function Dropdown({
         (option) => option && typeof option === 'object' && ['object', 'array'].includes(String(option.type)),
       ))
   const scalar = field && !structured
-  const mixed = scalar && field.mixed
   if (scalar && !keepOptions && field.schema?.enum)
     options = options.filter((option) => field.schema!.enum!.some((value) => String(value) === option.value))
   if (scalar && ['number', 'integer'].includes(field.schema?.type ?? ''))
@@ -575,8 +574,6 @@ export function Dropdown({
         Number(option.value) >= (field.schema!.minimum ?? -Infinity) &&
         Number(option.value) <= (field.schema!.maximum ?? Infinity),
     )
-  if (mixed) options = [{ value: '__ramu_mixed__', label: t('Mixed'), disabled: true }, ...options]
-  if (mixed) value = '__ramu_mixed__'
   const selectValue = onChange
   onChange = (value) => {
     field?.mark()

@@ -9,7 +9,7 @@ import { bridge, invoke as openOnThisComputer } from '../ipc'
 import { ExternalLink } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { RAMU_GITHUB_APP_INSTALL_URL } from '@ramu/shared/pullRequestEvents'
-import { useSettingsInvoke, useSingleSettingsHost } from './SettingsScope'
+import { useSettingsInvoke } from './SettingsScope'
 
 const connectionText: Record<LivePullRequestStatus['app'], string | null> = {
   off: null,
@@ -43,7 +43,6 @@ const problemText: Record<NonNullable<LivePullRequestRepo['problem']>, string> =
 export function LivePullRequestsSetting() {
   useLanguage()
   const invoke = useSettingsInvoke()
-  const single = useSingleSettingsHost()
   const [status, setStatus] = useState<LivePullRequestStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -56,7 +55,6 @@ export function LivePullRequestsSetting() {
     [invoke],
   )
   useEffect(() => {
-    if (!single) return
     load()
     // The host announces deliveries and webhook changes with the pull request reads.
     const changed = bridge.on('forge:changed', load)
@@ -68,8 +66,8 @@ export function LivePullRequestsSetting() {
       changed()
       reconnected()
     }
-  }, [single, load])
-  if (!single || !status) return null
+  }, [load])
+  if (!status) return null
   const toggle = async (enabled: boolean) => {
     setBusy(true)
     setError(null)

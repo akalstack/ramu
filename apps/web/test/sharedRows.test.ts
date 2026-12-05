@@ -44,7 +44,7 @@ it('retains native disabled semantics for stale activity and busy clone rows', (
 it('disables host inline mutations without turning a device-local external destination into a disabled button', () => {
   const html = renderToStaticMarkup(
     createElement(SettingsFieldContext.Provider, {
-      value: { path: 'setup', disabled: true, mixed: false, mark() {} },
+      value: { path: 'setup', disabled: true, mark() {} },
       children: [
         createElement(InlineAction, { key: 'action', children: 'Share everywhere' }),
         createElement(InlineLink, { key: 'link', href: 'https://example.com/settings', children: 'Manage account' }),

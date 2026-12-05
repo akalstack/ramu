@@ -13,11 +13,11 @@ import {
 import { t, useLanguage } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SettingsScopeContext } from './SettingsScope'
+import { changeWithUndo } from './applyNow'
+import { errorText } from '../lib/errors'
 
 /** The two stored values behind the one choice. Both are edited, saved and compared across hosts together. */
 export const LIMIT_CHOICE_PATHS = ['defaultAutoFallback', 'fallback.autoResume'] as const
-
-const MIXED = '__ramu_mixed__'
 
 /** What a settings draft looks like after picking an option: both stored values written. */
 export function withLimitChoice(draft: AppPreferences, choice: LimitChoice): AppPreferences {
@@ -27,8 +27,8 @@ export function withLimitChoice(draft: AppPreferences, choice: LimitChoice): App
 
 /**
  * Settings > Access > "When a usage limit is reached": Switch to another model, Wait on this model, or Stop and let me
- * decide, writing `defaultAutoFallback` and `fallback.autoResume`. Across several hosts it is Mixed when either value
- * differs, and a pick marks both values for every host.
+ * decide, writing `defaultAutoFallback` and `fallback.autoResume`, both marked edited by a pick. When either value differs
+ * on a linked host, it says where, and **Match** gives those hosts both of this host's values.
  */
 export function LimitChoiceRow({
   draft,
@@ -42,33 +42,40 @@ export function LimitChoiceRow({
   useLanguage()
   const scope = useContext(SettingsScopeContext)
   const fields = scope ? LIMIT_CHOICE_PATHS.map((path) => scope.field(path)) : []
-  const mixed = fields.some((field) => field.mixed)
-  const unsupported = fields.some((field) => field.disabled)
+  const differing = scope ? LIMIT_CHOICE_PATHS.flatMap((path) => scope.differing(path)) : []
+  const names = [...new Set(differing.map((host) => host.name))]
+  const canMatch = differing.some((host) => !host.locked)
+  const unsupported = !!scope?.ready && fields.some((field) => !field.schema)
   const markBoth = () => {
     for (const path of LIMIT_CHOICE_PATHS) scope?.mark(path)
   }
   const choice = limitChoiceOf(draft)
+  const matchBoth = () => {
+    if (!scope) return
+    const name = scope.targets[0]?.name ?? ''
+    void changeWithUndo(t('Matched {0} on every host', { 0: name }), () => scope.match(LIMIT_CHOICE_PATHS)).catch(
+      (reason: unknown) => scope.setError(errorText(reason)),
+    )
+  }
   const options = limitChoiceOptions(choice).map((option) => ({ value: option.value, label: t(option.label) }))
   return (
     <SettingsRow>
       <span>
         <SettingsLabel title={t(LIMIT_CHOICE_TITLE)} help={t(LIMIT_CHOICE_HELP)} />
         {unsupported ? (
-          <span className="block mt-1 text-caption text-muted-foreground">
-            {t('Not supported by every selected host.')}
-          </span>
-        ) : mixed ? (
+          <span className="block mt-1 text-caption text-muted-foreground">{t('Not supported by this host.')}</span>
+        ) : names.length ? (
           <span className="flex flex-wrap items-center gap-2 mt-1 text-caption text-muted-foreground" role="status">
-            {t('Mixed')}
-            <InlineAction onClick={markBoth}>{t('Use this value for all')}</InlineAction>
+            {t('Different on {0}', { 0: names.join(', ') })}
+            {canMatch && <InlineAction onClick={matchBoth}>{t('Match')}</InlineAction>}
           </span>
         ) : null}
       </span>
       <Dropdown
         label={t(LIMIT_CHOICE_TITLE)}
-        value={mixed ? MIXED : choice}
-        options={mixed ? [{ value: MIXED, label: t('Mixed'), disabled: true }, ...options] : options}
-        disabled={busy || unsupported}
+        value={choice}
+        options={options}
+        disabled={busy || fields.some((field) => field.disabled)}
         onChange={(next) => {
           markBoth()
           onChange(withLimitChoice(draft, next as LimitChoice))

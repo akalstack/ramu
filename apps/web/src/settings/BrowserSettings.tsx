@@ -61,12 +61,11 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
   const changeHost: typeof onChange = (next) => {
     if (access.current.host === selectedHost && !access.current.viewOnly) onChange(next)
   }
-  const bulkHosts = scope?.target === 'all' && scope.targets.length > 1
   const [providerStatus, setProviderStatus] = useState<ProviderStatus[]>([])
   useEffect(() => {
     let active = true
     setProviderStatus([])
-    if (!bulkHosts && !viewOnly)
+    if (!viewOnly)
       void invokeOn(selectedHost, 'providers.status', undefined, false, false)
         .then((status) => {
           if (active) setProviderStatus(status)
@@ -75,7 +74,7 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
     return () => {
       active = false
     }
-  }, [selectedHost, bulkHosts, viewOnly])
+  }, [selectedHost, viewOnly])
   const draftRef = useRef(draft)
   draftRef.current = draft
   const [profiles, setProfiles] = useState<{ host: string; catalog: BrowserProfileCatalog } | null>(null)
@@ -163,7 +162,7 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
     defaultProfileId: 'default',
   }
   const profileOptions = (
-    catalog?.profiles.filter((entry) => !bulkHosts || entry.builtin) ?? [
+    catalog?.profiles ?? [
       { id: 'default', name: 'Default', builtin: true },
       { id: 'temporary', name: 'Temporary', builtin: true },
     ]
@@ -279,11 +278,7 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
           )}
         </p>
       </fieldset>
-      {bulkHosts ? (
-        <p className="m-[0_0_20px] text-caption text-muted-foreground">
-          {t('Choose one host to manage browser profiles. Named profiles belong to the computer that owns them.')}
-        </p>
-      ) : !hosted ? (
+      {!hosted ? (
         <BrowserProfilesSettings
           hostId={selectedHost}
           catalog={catalog}
@@ -295,19 +290,17 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
           }}
         />
       ) : null}
-      {!bulkHosts && (
-        <HostBrowserSettings
-          key={selectedHost}
-          readOnly={viewOnly}
-          hostId={selectedHost}
-          refreshed={refreshProfiles}
-          onRemoved={(id) => {
-            const current = draftRef.current
-            if (current.agentBrowser?.defaultProfileId === id)
-              changeHost({ ...current, agentBrowser: { ...current.agentBrowser, defaultProfileId: 'default' } })
-          }}
-        />
-      )}
+      <HostBrowserSettings
+        key={selectedHost}
+        readOnly={viewOnly}
+        hostId={selectedHost}
+        refreshed={refreshProfiles}
+        onRemoved={(id) => {
+          const current = draftRef.current
+          if (current.agentBrowser?.defaultProfileId === id)
+            changeHost({ ...current, agentBrowser: { ...current.agentBrowser, defaultProfileId: 'default' } })
+        }}
+      />
       <SettingsGroupTitle>{t('Links & viewing')}</SettingsGroupTitle>
 
       <SettingsRow>

@@ -1,4 +1,3 @@
-import { t } from '../../i18n'
 import { useSettingsField } from '../../settings/settingsField'
 import * as React from 'react'
 import { Input as InputPrimitive } from '@base-ui/react/input'
@@ -6,7 +5,6 @@ import { cn } from 'cn'
 
 function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
   const field = useSettingsField()
-  const mixed = field?.mixed && ['string', 'number', 'integer'].includes(field.schema?.type ?? '')
   return (
     <InputPrimitive
       type={type}
@@ -30,8 +28,6 @@ function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
           ? props.maxLength
           : Math.min(props.maxLength ?? Infinity, field.schema.maxLength)
       }
-      value={mixed ? '' : props.value}
-      placeholder={mixed ? t('Mixed') : props.placeholder}
       onChange={(event) => {
         field?.mark()
         props.onChange?.(event)
