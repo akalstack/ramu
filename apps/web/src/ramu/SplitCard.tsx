@@ -134,7 +134,7 @@ export function SplitCardView({
               </span>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
-              <span>{part.project.name}</span>
+              <span>{part.host ? t('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name}</span>
               {part.needs.length > 0 && <span>{t('After {0}', { 0: part.needs.map(jobOf).join(', ') })}</span>}
               {part.branch && <span className="truncate font-mono">{part.branch}</span>}
             </div>
@@ -168,7 +168,9 @@ export function SplitCardView({
                 )}
               </div>
             )}
-            {(part.pullRequest || (!readOnly && (part.taskId || part.state === 'proposed'))) && (
+            {(part.pullRequest ||
+              (!readOnly &&
+                ((part.taskId && !part.host) || part.state === 'proposed' || part.state === 'running'))) && (
               <div className="flex flex-wrap items-center gap-1">
                 {part.pullRequest && <PullRequestLink part={part} />}
                 {!readOnly && part.state === 'proposed' && (
@@ -193,7 +195,8 @@ export function SplitCardView({
                     {t('Stop')}
                   </Button>
                 )}
-                {part.taskId && <OpenThread taskId={part.taskId} />}
+                {/* A part on another linked host opens from that host. */}
+                {part.taskId && !part.host && <OpenThread taskId={part.taskId} />}
               </div>
             )}
             {editing === part.id && (
@@ -219,14 +222,44 @@ export function SplitCardView({
           role="status"
         >
           <CircleAlert size={13} className="mt-0.5 flex-none" aria-hidden="true" />
-          <span className="min-w-0">
-            {t('{0} and {1} conflict in {2}: {3}', {
-              0: jobOf(conflict.parts[0]),
-              1: jobOf(conflict.parts[1]),
-              2: conflict.project,
-              3: conflict.files.join(', '),
-            })}
-          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="min-w-0">
+              {t('{0} and {1} conflict in {2}: {3}', {
+                0: jobOf(conflict.parts[0]),
+                1: jobOf(conflict.parts[1]),
+                2: conflict.project,
+                3: conflict.files.join(', '),
+              })}
+            </span>
+            {conflict.choice ? (
+              <span className="text-muted-foreground">
+                {conflict.choice === 'rebase'
+                  ? t('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
+                  : t('Kept as separate pull requests')}
+              </span>
+            ) : (
+              !readOnly && (
+                <div className="-ml-2 flex flex-wrap items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => void onAct({ kind: 'rebase', parts: conflict.parts })}
+                  >
+                    {t('Rebase on the other')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => void onAct({ kind: 'keep-both', parts: conflict.parts })}
+                  >
+                    {t('Keep both as separate pull requests')}
+                  </Button>
+                </div>
+              )
+            )}
+          </div>
         </div>
       ))}
       {split.clean.map((project) => (

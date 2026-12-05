@@ -18,10 +18,11 @@ import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, PAIR_WAIT_PATH } from '@ramu/share
 import { PairingError, type PairingRequests } from './pairingRequests'
 
 /**
- * Everything a paired host may call here: start, check, message and stop the threads it started, list projects to
- * name them by name and models to pick one, offer its tools for a review here, keep, move and watch over its
- * routines, and agree which host tells the person about an event both saw. Nothing that reads files, paths, Git, terminals, settings, accounts or other threads, and nothing that
- * installs.
+ * Everything a paired host may call here: start, check, message and stop the threads it started, read how its parts of
+ * a request across projects stand (branch, checks, diff of the shared files, whether two of them merge) and link their
+ * pull requests, list projects to name them by name and models to pick one, offer its tools for a review here, keep,
+ * move and watch over its routines, and agree which host tells the person about an event both saw. Nothing that reads
+ * the files or Git of other threads, paths, terminals, settings or accounts, and nothing that installs.
  */
 export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostThreads.start',
@@ -30,6 +31,9 @@ export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostThreads.projects',
   'hostThreads.models',
   'hostThreads.stop',
+  'hostThreads.part',
+  'hostThreads.compare',
+  'hostThreads.comment',
   'hostTools.offer',
   'hostRoutines.hello',
   'hostRoutines.sync',
@@ -59,7 +63,7 @@ export function remoteRefusal(
 ): string | null {
   if (!deviceMayInvoke(device, method))
     return device?.kind === 'host'
-      ? 'A paired host may only start, check and message the threads it starts here, list projects and models, offer its tools, hand over its routines and settle which host sends a notice.'
+      ? 'A paired host may only start, check and message the threads it starts here, follow and link its parts of a request across projects, list projects and models, offer its tools, hand over its routines and settle which host sends a notice.'
       : method.startsWith('hostThreads.') ||
           method.startsWith('hostTools.') ||
           method.startsWith('hostRoutines.') ||

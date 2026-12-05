@@ -62,7 +62,7 @@ import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { isRamuChat } from '@ramu/shared/workThreads'
-import type { WorkSplits } from './workSplits'
+import type { SplitPartRequest, WorkSplits } from './workSplits'
 import { agentSettings } from '../ipc/schemas'
 
 /** Threads one call may start, and one thread may start in an hour. */
@@ -90,6 +90,8 @@ const HOST_PROJECTS = z.object({
     )
     .max(1000),
 })
+
+type HostProject = z.infer<typeof HOST_PROJECTS>['projects'][number]
 
 const hostFacts = () => ({ platform: process.platform, arch: process.arch })
 
@@ -322,6 +324,14 @@ const splitPart = z.object({
   title: z.string().max(200).optional(),
   prompt: z.string().min(1).max(100_000),
   project: z.string().min(1).max(200),
+  host: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      'The linked host whose project this part changes, when it is not on this host; see project_list with host.',
+    ),
   needs: z
     .array(PART_ID)
     .max(MAX_THREADS_PER_CALL - 1)
@@ -672,7 +682,7 @@ export class ThreadService {
       server.registerTool(
         'threads_split',
         {
-          description: `When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), call this instead of thread_start, with one part per project. The person sees one card listing the parts, each with its project and the parts it needs, with Start all and Edit; nothing runs until they press Start all, so do not ask first. A part with needs starts by itself once each part it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. request is the person's request in one line. A part matching a running thread offers Reply to it instead. Up to ${MAX_THREADS_PER_CALL} parts; a request with one part goes to thread_start.`,
+          description: `When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), call this instead of thread_start, with one part per project. The person sees one card listing the parts, each with its project and the parts it needs, with Start all and Edit; nothing runs until they press Start all, so do not ask first. A part with needs starts by itself once each part it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. request is the person's request in one line. A part whose project is on another linked host names that host in host and runs there. A part matching a running thread offers Reply to it instead. Up to ${MAX_THREADS_PER_CALL} parts; a request with one part goes to thread_start.`,
           inputSchema: {
             request: z.string().min(1).max(300),
             parts: z.array(splitPart).min(2).max(MAX_THREADS_PER_CALL),
@@ -682,9 +692,10 @@ export class ThreadService {
         ({ request, parts, requestId }, extra) =>
           this.once(sessionId, 'threads_split', requestId, async () => {
             const caller = this.agents.get(sessionId)
+            const placed = await this.placeParts(parts, { sessionId, signal: extra.signal })
             const split = await this.splits!.propose(
               { taskId: caller.taskId, sessionId },
-              { request, parts },
+              { request, parts: placed },
               caller.settings,
               extra.signal,
             )
@@ -693,6 +704,7 @@ export class ThreadService {
               parts: split.parts.map((part) => ({
                 id: part.id,
                 project: part.project.name,
+                ...(part.host ? { host: part.host } : {}),
                 needs: part.needs,
                 ...(part.match ? { runningThread: part.match.job } : {}),
               })),
@@ -986,6 +998,48 @@ export class ThreadService {
     }
   }
 
+  /**
+   * The parts of a split that name another linked host, resolved to that host and its project before the card is
+   * shown, so Start all never waits on a name that does not exist there.
+   */
+  private async placeParts<T extends { id: string; project: string; host?: string }>(
+    parts: T[],
+    ask: { sessionId: string; signal?: AbortSignal },
+  ): Promise<(T & { remote?: SplitPartRequest['remote'] })[]> {
+    const listed = new Map<string, Promise<{ host: { id: string; name: string }; projects: HostProject[] }>>()
+    const projectsOn = (named: string) => {
+      const key = named.trim().toLowerCase()
+      let found = listed.get(key)
+      if (!found) {
+        found = (async () => {
+          const host = await this.hostNamed(named, ask)
+          const answer = HOST_PROJECTS.parse(await this.remote!.hosts.invoke(host.id, 'hostThreads.projects', []))
+          return { host: { id: host.id, name: host.name }, projects: answer.projects }
+        })()
+        listed.set(key, found)
+      }
+      return found
+    }
+    return Promise.all(
+      parts.map(async (part) => {
+        if (!part.host) return part
+        const { host, projects } = await projectsOn(part.host)
+        const named = part.project.trim().toLowerCase()
+        const project =
+          projects.find((entry) => entry.id === part.project) ??
+          projects.find(
+            (entry) =>
+              entry.name.toLowerCase() === named || entry.aliases?.some((alias) => alias.toLowerCase() === named),
+          )
+        if (!project)
+          throw new Error(
+            `${host.name} has no project named "${clipText(part.project, 80)}" for the part "${part.id}"; see project_list with host.`,
+          )
+        return { ...part, remote: { host, projectId: project.id, projectName: project.name } }
+      }),
+    )
+  }
+
   /** agent_models with host: that host's own models, so an agent picks a handle it can run. */
   async modelsOn(named: string, query?: string, ask?: { sessionId: string; signal?: AbortSignal }) {
     const host = await this.hostNamed(named, ask)
@@ -1115,13 +1169,17 @@ export class ThreadService {
     return { tools: row?.tools ?? 0, ...(step ? { step } : {}) }
   }
 
+  /** Whether a paired host started this thread here, which is what lets it read and act on the thread. */
+  ownedByHost(deviceId: string, taskId: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM thread_links WHERE source_device = ? AND target_task_id = ?')
+      .get(deviceId, taskId)
+  }
+
   /** The paired host stops a thread it started here, as its helper; the thread and its work stay. */
   async stopForHost(device: DeviceInfo, taskId: string): Promise<{ stopped: boolean }> {
     if (device.kind !== 'host') throw new Error('Only a paired host can stop threads this way.')
-    const owned = this.db
-      .prepare('SELECT 1 FROM thread_links WHERE source_device = ? AND target_task_id = ?')
-      .get(device.id, taskId)
-    if (!owned) throw new Error('That thread was not started by this host.')
+    if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
     const target = this.latestSession(taskId)
     if (!target || !['starting', 'running', 'needs-input'].includes(target.state)) return { stopped: false }
     await this.agents.interrupt(target.id)
@@ -1137,10 +1195,7 @@ export class ThreadService {
   ): Promise<{ sent: true }> {
     if (device.kind !== 'host') throw new Error('Only a paired host can message this way.')
     if (!this.enabled()) throw new Error(OFF)
-    const owned = this.db
-      .prepare('SELECT 1 FROM thread_links WHERE source_device = ? AND target_task_id = ?')
-      .get(device.id, taskId)
-    if (!owned) throw new Error('That thread was not started by this host.')
+    if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
     const target = this.latestSession(taskId)
     if (!target) throw new Error('That thread has no agent yet.')
     if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[device.maxAccess ?? 'edits'])

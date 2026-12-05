@@ -15,9 +15,12 @@ import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
+import { RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import { ThreadService } from '../src/background/threads'
 import { WorkSplits } from '../src/background/workSplits'
 import { RAMU_CHAT } from '../src/workspace/ramuFolder'
+import type { AgentHostService } from '../src/remote/agentHosts'
+import type { DeviceInfo } from '../src/remote/devices'
 
 type Handler = (
   input: Record<string, unknown>,
@@ -26,6 +29,10 @@ type Handler = (
 type Project = Awaited<ReturnType<Workspace['addProjectFromFolder']>>['project']
 
 let ws: Workspace, service: ThreadService, splits: WorkSplits
+// A second linked host, "phone-host", with its own projects, threads and splits; its calls go through the host pairing.
+let wsB: Workspace, serviceB: ThreadService, splitsB: WorkSplits, mobileB: Project
+let hostCalls: string[]
+let comments: { host: 'a' | 'b'; taskId: string; url: string; body: string }[]
 let sessions: Map<string, AgentSessionInfo>
 let events: Map<string, AgentEvent[]>
 let submitted: { id: string; text: string }[]
@@ -70,7 +77,7 @@ const tools = (sessionId: string) => {
 }
 
 /** A project with a pushed `main`, as one cloned from a forge. */
-async function project(root: string, name: string, files: Record<string, string>) {
+async function project(root: string, name: string, files: Record<string, string>, space = ws) {
   const dir = join(root, name)
   const origin = join(root, `${name}.git`)
   mkdirSync(dir)
@@ -85,7 +92,38 @@ async function project(root: string, name: string, files: Record<string, string>
   gitIn(dir, 'remote', 'add', 'origin', origin)
   gitIn(dir, 'push', '-q', '-u', 'origin', 'main')
   origins[name] = origin
-  return (await ws.addProjectFromFolder(dir)).project
+  return (await space.addProjectFromFolder(dir)).project
+}
+
+/** The laptop as the phone host knows it: a paired host that may start threads with up to Full access. */
+const laptop = {
+  id: 'laptop-device',
+  name: 'laptop',
+  kind: 'host',
+  role: 'owner',
+  maxAccess: 'full',
+  createdAt: 0,
+  lastSeenAt: null,
+  expiresAt: null,
+} as DeviceInfo
+
+/** What the phone host answers to the laptop's host calls, as its server routes them, over JSON. */
+async function onPhoneHost(method: string, args: unknown[], key?: string): Promise<unknown> {
+  hostCalls.push(method)
+  const answer = await (async () => {
+    if (method === 'hostThreads.start') return serviceB.startForHost(laptop, args[0] as RemoteRequest, key)
+    if (method === 'hostThreads.status') return serviceB.statusForHost(laptop, args[0] as string)
+    if (method === 'hostThreads.projects') return serviceB.projectsForHost(laptop)
+    if (method === 'hostThreads.stop') return serviceB.stopForHost(laptop, args[0] as string)
+    if (method === 'hostThreads.message')
+      return serviceB.messageForHost(laptop, args[0] as string, args[1] as string, args[2] as 'queue')
+    if (method === 'hostThreads.part')
+      return splitsB.reportForHost(laptop.id, args[0] as string, args[1] as string, args[2] as string[])
+    if (method === 'hostThreads.compare') return splitsB.compareForHost(laptop.id, args[0] as string, args[1] as string)
+    if (method === 'hostThreads.comment') return splitsB.commentForHost(laptop.id, args[0] as string, args[1] as string)
+    throw new Error(`Unknown method ${method}`)
+  })()
+  return JSON.parse(JSON.stringify(answer ?? null))
 }
 
 beforeEach(async () => {
@@ -102,6 +140,8 @@ beforeEach(async () => {
   pulls = {}
   forgeChecks = {}
   origins = {}
+  hostCalls = []
+  comments = []
   api = await project(root, 'api', {
     'openapi.yaml': 'paths:\n  /orders/{id}:\n    get: {}\n',
     'src/orders.ts': 'export const order = {}\n',
@@ -132,11 +172,11 @@ beforeEach(async () => {
     }),
     validateSettings: async () => {},
   } as unknown as AgentService
-  const invoke = async (method: string, args: unknown[]) => {
+  const invokeOn = (space: Workspace) => async (method: string, args: unknown[]) => {
     if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: 'current', worktreeUnavailable: null }
-    if (method === 'tasks.create') return ws.createTask(args[0] as Parameters<Workspace['createTask']>[0])
-    if (method === 'tasks.setup') return ws.setupTask(args[0] as string)
-    if (method === 'tasks.rename') return ws.renameTask(args[0] as string, args[1] as string)
+    if (method === 'tasks.create') return space.createTask(args[0] as Parameters<Workspace['createTask']>[0])
+    if (method === 'tasks.setup') return space.setupTask(args[0] as string)
+    if (method === 'tasks.rename') return space.renameTask(args[0] as string, args[1] as string)
     if (method === 'agent.start') {
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
       const info = session(`started-${++starts}`, taskId, settings)
@@ -145,14 +185,57 @@ beforeEach(async () => {
     }
     throw new Error(`Unexpected ${method}`)
   }
-  service = new ThreadService(db, ws, agents, invoke, () => {})
+  const forge = {
+    checks: (task: Task) => forgeChecks[task.id] ?? null,
+    pullRequest: (task: Task) => pulls[task.id] ?? null,
+    changed: () => {},
+  }
+  const dbB = openDb(':memory:')
+  wsB = new Workspace(dbB, join(root, 'data-b'))
+  mkdirSync(join(root, 'b'))
+  mobileB = await project(join(root, 'b'), 'mobile', { 'app/Order.swift': 'struct Order {}\n' }, wsB)
+  serviceB = new ThreadService(dbB, wsB, agents, invokeOn(wsB), () => {})
+  splitsB = new WorkSplits({
+    workspace: wsB,
+    agents,
+    threads: serviceB,
+    ...forge,
+    comment: async (taskId, url, body) => {
+      comments.push({ host: 'b', taskId, url, body })
+    },
+    owns: (deviceId, taskId) => serviceB.ownedByHost(deviceId, taskId),
+  })
+  const phoneHost = {
+    id: 'phone',
+    name: 'phone-host',
+    address: 'http://phone',
+    deviceId: 'd',
+    expiresAt: null,
+    addedAt: 1,
+  }
+  const hosts = {
+    list: () => [phoneHost],
+    find: (named: string) => (named === phoneHost.name ? phoneHost : null),
+    resolve: async (named: string) => hosts.find(named),
+    renew: async () => {},
+    invoke: (_id: string, method: string, args: unknown[], key?: string) => onPhoneHost(method, args, key),
+  } as unknown as AgentHostService
+  const remote = new RemoteThreads(db, agents, hosts, () => {})
+  service = new ThreadService(db, ws, agents, invokeOn(ws), () => {}, remote)
   splits = new WorkSplits({
     workspace: ws,
     agents,
     threads: service,
-    checks: (task: Task) => forgeChecks[task.id] ?? null,
-    pullRequest: (task: Task) => pulls[task.id] ?? null,
-    changed: () => {},
+    remote: {
+      start: (...args) => remote.start(...args),
+      whereIs: (threadId) => remote.whereIs(threadId),
+      invoke: (id, method, args) => hosts.invoke(id, method, args),
+    },
+    ...forge,
+    comment: async (taskId, url, body) => {
+      comments.push({ host: 'a', taskId, url, body })
+    },
+    owns: (deviceId, taskId) => service.ownedByHost(deviceId, taskId),
   })
   service.useSplits(splits)
 })
@@ -190,8 +273,9 @@ const etaRequest = {
   ],
 }
 
-/** The thread's checkout: where its agent would edit, commit and push. */
-const checkoutOf = (taskId: string) => ws.listBindings(taskId)[0]!.cwd
+/** The thread's checkout, on whichever host runs it: where its agent would edit, commit and push. */
+const checkoutOf = (taskId: string) =>
+  (ws.listTasks().some((task) => task.id === taskId) ? ws : wsB).listBindings(taskId)[0]!.cwd
 
 /** What a thread's agent does: edits, commits and pushes its branch. */
 function commitAndPush(taskId: string, files: Record<string, string>, push = true) {
@@ -220,8 +304,8 @@ function ran(sessionId: string, command: string, failed = false) {
   )
 }
 
-const pull = (number: number, project: Project): TaskPullRequest => ({
-  repoId: ws.listRepositories(project.id)[0]!.id,
+const pull = (number: number, project: Project, space = ws): TaskPullRequest => ({
+  repoId: space.listRepositories(project.id)[0]!.id,
   number,
   title: `PR ${number}`,
   url: `https://forge.test/${project.name}/pull/${number}`,
@@ -229,6 +313,11 @@ const pull = (number: number, project: Project): TaskPullRequest => ({
   draft: false,
   stage: 'review-required',
 })
+
+const idle = (sessionId: string) =>
+  sessions.set(sessionId, { ...sessions.get(sessionId)!, state: 'idle' } as AgentSessionInfo)
+/** A thread's agent session, on whichever host runs it. */
+const sessionOf = (taskId: string) => [...sessions.values()].filter((entry) => entry.taskId === taskId).at(-1)!.id
 
 const partOf = (splitId: string, id: string) => splits.read(splitId).parts.find((part) => part.id === id)!
 const briefOf = (taskId: string) => {
@@ -252,7 +341,7 @@ describe('requests across projects', () => {
       request: etaRequest.request,
       mergeOrder: null,
       parts: [
-        { id: 'api', state: 'proposed', project: { id: api.id, name: 'api' }, taskId: null },
+        { id: 'api', state: 'proposed', project: { id: api.id, name: 'api' }, host: null, taskId: null },
         { id: 'web', state: 'proposed', project: { id: web.id, name: 'web' }, needs: ['api'] },
         { id: 'mobile', state: 'proposed', project: { id: mobile.id, name: 'mobile' }, needs: ['api'] },
       ],
@@ -434,8 +523,18 @@ describe('requests across projects', () => {
     commitAndPush(icons!.taskId!, { 'src/icons.tsx': 'export const Icon = () => null\n' }, false)
     await splits.tick()
     const card = splits.read(splitId)
-    expect(card.conflicts).toEqual([{ parts: ['header', 'footer'], project: 'web', files: ['src/order-page.tsx'] }])
+    expect(card.conflicts).toEqual([
+      { parts: ['header', 'footer'], project: 'web', files: ['src/order-page.tsx'], choice: null },
+    ])
     expect(card.clean).toEqual([])
+    // One turn of the chat names the conflict; a later tick finding it again spends none.
+    expect(submitted).toEqual([{ id: 'chat', text: expect.stringContaining('src/order-page.tsx') }])
+    await splits.tick()
+    expect(submitted).toHaveLength(1)
+    await splits.act(splitId, { kind: 'keep-both', parts: ['header', 'footer'] })
+    expect(splits.read(splitId).conflicts[0]!.choice).toBe('keep-both')
+    expect(submitted).toHaveLength(1)
+    await expect(splits.act(splitId, { kind: 'rebase', parts: ['header', 'footer'] })).rejects.toThrow(/settled/)
 
     // The footer moves its change to another file: every branch now merges.
     gitIn(checkoutOf(footer!.taskId!), 'reset', '-q', '--hard', 'HEAD~1')
@@ -489,5 +588,105 @@ describe('requests across projects', () => {
     expect(out.started).toHaveLength(1)
     expect(out.matched).toBeUndefined()
     expect(shown).toEqual([])
+  })
+
+  it('runs mobile on the phone host: it starts there with the api diff, reports back, and the pull requests link each other', async () => {
+    await ramuChat()
+    const out = await tools('chat')('threads_split', {
+      ...etaRequest,
+      parts: [etaRequest.parts[0], etaRequest.parts[1], { ...etaRequest.parts[2], host: 'phone-host' }],
+    })
+    expect(out.parts[2]).toEqual({ id: 'mobile', project: 'mobile', host: 'phone-host', needs: ['api'] })
+    const { splitId } = out
+    expect(partOf(splitId, 'mobile')).toMatchObject({ host: 'phone-host', project: { id: mobileB.id, name: 'mobile' } })
+    await splits.act(splitId, { kind: 'start' })
+    expect(partOf(splitId, 'mobile').state).toBe('waiting')
+    expect(hostCalls).toEqual(['hostThreads.projects'])
+
+    const apiPart = partOf(splitId, 'api')
+    commitAndPush(apiPart.taskId!, { 'openapi.yaml': 'paths:\n  /orders/{id}:\n    get:\n      deliveryEta: string\n' })
+    ran(apiPart.sessionId!, 'pnpm test')
+    await splits.tick()
+    const mobilePart = partOf(splitId, 'mobile')
+    expect(mobilePart.state).toBe('running')
+    // It runs on the phone host, in that host's project and on its own branch there.
+    const onPhone = mobilePart.taskId!
+    expect(wsB.getTask(onPhone).projectId).toBe(mobileB.id)
+    expect(wsB.listBindings(onPhone)[0]).toMatchObject({ mode: 'worktree' })
+    expect(briefOf(onPhone)).toContain('Show deliveryEta on the order screen.')
+    expect(briefOf(onPhone)).toContain('+      deliveryEta: string')
+    expect(partOf(splitId, 'web').state).toBe('running')
+
+    // The phone host reports its branch and checks back; no Ramu turn anywhere.
+    commitAndPush(onPhone, { 'app/Order.swift': 'struct Order { let deliveryEta: String? }\n' })
+    ran(sessionOf(onPhone), 'swift test')
+    await splits.tick()
+    expect(partOf(splitId, 'mobile')).toMatchObject({ state: 'checkpoint', branch: expect.stringMatching(/^ramu\//) })
+    expect(submitted).toEqual([])
+    expect(analyzed).toBe(0)
+
+    pulls[apiPart.taskId!] = pull(1, api)
+    pulls[partOf(splitId, 'web').taskId!] = pull(2, web)
+    pulls[onPhone] = pull(3, mobileB, wsB)
+    for (const taskId of [apiPart.taskId!, partOf(splitId, 'web').taskId!, onPhone]) idle(sessionOf(taskId))
+    await splits.tick()
+    const card = splits.read(splitId)
+    expect(card).toMatchObject({ state: 'done', mergeOrder: ['api', 'web', 'mobile'] })
+    expect(card.parts[2]!.pullRequest?.url).toBe('https://forge.test/mobile/pull/3')
+    // Each pull request links the others, in merge order; the phone host posts on its own.
+    expect(comments.map((entry) => [entry.host, entry.url])).toEqual([
+      ['a', 'https://forge.test/api/pull/1'],
+      ['a', 'https://forge.test/web/pull/2'],
+      ['b', 'https://forge.test/mobile/pull/3'],
+    ])
+    expect(comments[2]!.body).toContain(
+      '1. api #1: https://forge.test/api/pull/1\n2. web #2: https://forge.test/web/pull/2\n3. mobile #3: https://forge.test/mobile/pull/3 (this one)',
+    )
+    await splits.tick()
+    expect(comments).toHaveLength(3)
+  })
+
+  it('compares parallel parts on the phone host there, and Rebase on the other asks the later part there', async () => {
+    await ramuChat()
+    const { splitId } = await tools('chat')('threads_split', {
+      request: 'Restyle the order screen and add its map',
+      parts: [
+        { id: 'style', prompt: 'Restyle the order screen.', project: 'mobile', host: 'phone-host' },
+        { id: 'map', prompt: 'Add a map to the order screen.', project: 'mobile', host: 'phone-host' },
+      ],
+    })
+    await splits.act(splitId, { kind: 'start' })
+    const [style, map] = splits.read(splitId).parts
+    commitAndPush(style!.taskId!, { 'app/Order.swift': 'struct Order { let color = 1 }\n' })
+    commitAndPush(map!.taskId!, { 'app/Order.swift': 'struct Order { let map = 1 }\n' })
+    await splits.tick()
+    expect(splits.read(splitId).conflicts).toEqual([
+      { parts: ['style', 'map'], project: 'mobile', files: ['app/Order.swift'], choice: null },
+    ])
+    expect(hostCalls).toContain('hostThreads.compare')
+    expect(submitted).toEqual([{ id: 'chat', text: expect.stringContaining('app/Order.swift') }])
+
+    await splits.act(splitId, { kind: 'rebase', parts: ['style', 'map'] })
+    expect(splits.read(splitId).conflicts[0]!.choice).toBe('rebase')
+    expect(submitted.at(-1)).toEqual({
+      id: sessionOf(map!.taskId!),
+      text: expect.stringContaining(`Rebase this branch on ${partOf(splitId, 'style').branch}`),
+    })
+  })
+
+  it('refuses a part on a linked host that has no such project, and a host’s calls on threads it did not start', async () => {
+    await ramuChat()
+    await expect(
+      tools('chat')('threads_split', {
+        request: 'x',
+        parts: [
+          { id: 'a', prompt: 'A', project: 'api' },
+          { id: 'b', prompt: 'B', project: 'desktop', host: 'phone-host' },
+        ],
+      }),
+    ).rejects.toThrow(/phone-host has no project named "desktop"/)
+    const own = await wsB.createTask({ projectId: mobileB.id, title: 'Mine', mode: 'current' })
+    await expect(splitsB.reportForHost(laptop.id, own.id, 'x', [])).rejects.toThrow(/not started by this host/)
+    await expect(splitsB.commentForHost(laptop.id, own.id, 'hi')).rejects.toThrow(/not started by this host/)
   })
 })

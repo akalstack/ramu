@@ -22,6 +22,8 @@ const splitAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('reply'), partId: PART }).strict(),
   z.object({ kind: z.literal('start-anyway'), partId: PART }).strict(),
   z.object({ kind: z.literal('stop'), partId: PART.optional() }).strict(),
+  z.object({ kind: z.literal('rebase'), parts: z.tuple([PART, PART]) }).strict(),
+  z.object({ kind: z.literal('keep-both'), parts: z.tuple([PART, PART]) }).strict(),
 ])
 
 /** Ramu's chat on this host, the cards of the threads it starts, and the chore steps its threads can undo. */

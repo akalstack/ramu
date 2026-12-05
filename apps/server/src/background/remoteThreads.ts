@@ -92,9 +92,12 @@ export class RemoteThreads {
     private readonly changed: () => void,
   ) {}
 
-  /** Starts each thread on the host, or keeps it waiting when the host cannot be reached. One failure never stops the rest. */
+  /**
+   * Starts each thread on the host, or keeps it waiting when the host cannot be reached. One failure never stops the rest.
+   * With no source session, no thread is told of its outcome: whoever started it follows it.
+   */
   async start(
-    source: { taskId: string; sessionId: string },
+    source: { taskId: string; sessionId: string | null },
     host: { id: string; name: string },
     requests: Omit<RemoteRequest, 'from'>[],
     from: Omit<RemoteRequest['from'], 'host'>,

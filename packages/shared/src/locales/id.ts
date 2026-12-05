@@ -9735,4 +9735,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Reaksi tidak menjawab yang ini. Balas dengan kata-kata, atau putuskan di aplikasi.',
   '“{0}” is done.': '“{0}” selesai.',
   '“{0}” did not finish.': '“{0}” tidak selesai.',
+  'Two parts conflict in {0}': 'Dua bagian bentrok di {0}',
+  'Rebase on the other': 'Rebase ke yang lain',
+  'Keep both as separate pull requests': 'Simpan keduanya sebagai pull request terpisah',
+  '{0} rebases on {1}': '{0} di-rebase ke {1}',
+  'Kept as separate pull requests': 'Disimpan sebagai pull request terpisah',
 }

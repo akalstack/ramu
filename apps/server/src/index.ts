@@ -1965,13 +1965,14 @@ const routineFailover = new RoutineFailover(
   },
   changed,
 )
+const remoteThreads = new RemoteThreads(db, agents, agentHosts, changed)
 const threads = new ThreadService(
   db,
   workspace,
   agents,
   async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
   changed,
-  new RemoteThreads(db, agents, agentHosts, changed),
+  remoteThreads,
 )
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
@@ -1990,8 +1991,23 @@ const workSplits = new WorkSplits({
   workspace,
   agents,
   threads,
+  remote: {
+    start: (...args) => remoteThreads.start(...args),
+    whereIs: (threadId) => remoteThreads.whereIs(threadId),
+    invoke: (id, method, args) => agentHosts.invoke(id, method, args),
+  },
   checks: (task) => pullRequestIndex.checksOf(task),
   pullRequest: (task) => pullRequestIndex.forTask(task),
+  // The thread's own pull-request writes decide: posted at once in Full access, otherwise waiting for the person.
+  comment: async (taskId, url, body) => {
+    const session = agents
+      .list(taskId)
+      .filter((entry) => !entry.parentId)
+      .at(-1)
+    if (!session) throw new Error('That thread has no agent.')
+    await pullRequestWrites.request(session.id, url, { kind: 'comment', body })
+  },
+  owns: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
   changed,
 })
 threads.useSplits(workSplits)
@@ -2704,6 +2720,20 @@ async function performInvoke(
         .tuple([z.string().min(1).max(100), z.string().min(1).max(20_000), z.enum(['queue', 'steer'])])
         .parse(args)
       value = await threads.messageForHost(device, taskId, text, mode)
+    }
+    // A part of a request across projects that the paired host started here: how it stands, whether two of its parts
+    // merge, and the comment linking its pull request to the others.
+    else if (method === 'hostThreads.part') {
+      const [taskId, job, shares] = z
+        .tuple([z.string().min(1).max(100), z.string().min(1).max(200), z.array(z.string().min(1).max(500)).max(20)])
+        .parse(args)
+      value = await workSplits.reportForHost(device.id, taskId, job, shares)
+    } else if (method === 'hostThreads.compare') {
+      const [a, b] = z.tuple([z.string().min(1).max(100), z.string().min(1).max(100)]).parse(args)
+      value = await workSplits.compareForHost(device.id, a, b)
+    } else if (method === 'hostThreads.comment') {
+      const [taskId, body] = z.tuple([z.string().min(1).max(100), z.string().min(1).max(10_000)]).parse(args)
+      value = await workSplits.commentForHost(device.id, taskId, body)
     } else throw new Error(`Unknown method ${method}`)
   } else if (method === 'background.status')
     value = {

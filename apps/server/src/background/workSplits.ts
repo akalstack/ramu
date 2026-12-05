@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { clipText } from '@ramu/shared/text'
 import type {
   AgentSessionInfo,
@@ -25,6 +27,7 @@ import {
 import type { AgentService } from '../agent'
 import { GitError, commitBranchInfo, continuationFacts, git } from '../workspace/git'
 import type { Workspace } from '../workspace/workspace'
+import type { RemoteThreads } from './remoteThreads'
 import type { ThreadService } from './threads'
 
 /** Every split this host holds, by id, in app state. */
@@ -35,6 +38,13 @@ const BUSY = new Set(['starting', 'running', 'needs-input'])
 /** The most of a part's diff of shared files its dependent part's brief carries. */
 const DIFF_LIMIT = 30_000
 
+/** A part on another linked host: that host and the project's id and name there. */
+interface RemotePlace {
+  host: { id: string; name: string }
+  projectId: string
+  projectName: string
+}
+
 /** What the agent asks for in one part. */
 export interface SplitPartRequest {
   id: string
@@ -44,6 +54,8 @@ export interface SplitPartRequest {
   needs?: string[]
   /** Paths whose diff the parts that need this one get; without them, its contract files (API descriptions, schemas, types). */
   shares?: string[]
+  /** Where the part runs when its project lives on another linked host, resolved there before the card is shown. */
+  remote?: RemotePlace
 }
 
 interface StoredPart {
@@ -53,22 +65,72 @@ interface StoredPart {
   projectId: string
   needs: string[]
   shares: string[]
+  /** Its thread: a local id, or `remote:‹id›` for a thread on another linked host. */
   taskId: string | null
   /** A running thread whose brief matches; cleared by Reply or Start anyway. */
   match: string | null
+  host?: RemotePlace['host']
+  projectName?: string
   replied?: true
   stopped?: true
   error?: string
 }
 
-/** What the host last saw of a started part's checkout. */
-interface PartFacts {
+/** Where a part's thread stands, as the host it runs on reads it. */
+type PartRun = 'running' | 'finished' | 'failed' | 'stopped'
+
+/**
+ * What the host a part runs on reports of it: its branch, whether it reached its checkpoint (pushed, nothing left
+ * unpushed, checks passing), its pull request and, once at its checkpoint, the handoff its dependent parts' briefs get.
+ */
+export interface PartReport {
   branch: string | null
   head: string | null
   /** Commits on its branch since it left its base. */
   ahead: number
   checkpoint: boolean
+  state: PartRun
+  pullRequest: TaskPullRequest | null
+  handoff: string
 }
+
+/** A report from another host is bounded before anything here keeps or shows it. */
+const partReport = z.object({
+  branch: z.string().max(300).nullable(),
+  head: z
+    .string()
+    .regex(/^[0-9a-f]{7,64}$/)
+    .nullable(),
+  ahead: z.number().int().min(0).max(1_000_000),
+  checkpoint: z.boolean(),
+  state: z.enum(['running', 'finished', 'failed', 'stopped']),
+  pullRequest: z
+    .object({
+      repoId: z.string().max(200),
+      number: z.number().int().positive(),
+      title: z.string().max(500),
+      url: z.string().url().max(2000),
+      state: z.enum(['open', 'closed', 'merged']),
+      draft: z.boolean(),
+      stage: z.enum([
+        'replies-ready',
+        'agent-working',
+        'conflicts',
+        'checks-failing',
+        'changes-requested',
+        'draft',
+        'checks-pending',
+        'review-required',
+        'ready',
+        'merged',
+        'closed',
+      ]),
+    })
+    .nullable(),
+  handoff: z.string().max(DIFF_LIMIT + 2000),
+})
+
+const conflictFiles = z.array(z.string().min(1).max(1000)).max(500).nullable()
 
 interface StoredSplit {
   id: string
@@ -79,9 +141,15 @@ interface StoredSplit {
   state: 'proposed' | 'started' | 'stopped'
   createdAt: number
   parts: StoredPart[]
-  facts: Record<string, PartFacts>
+  facts: Record<string, PartReport>
   conflicts: WorkSplitConflict[]
   clean: string[]
+  /** The person's choice for each conflict, by its two parts' ids joined with `:`. */
+  choices?: Record<string, 'rebase' | 'keep-both'>
+  /** Conflicts the chat already spent its one turn on. */
+  announced?: string[]
+  /** The pull requests were sent their links to each other. */
+  linked?: true
 }
 
 /** What splits are read from and act on, on this host. */
@@ -89,20 +157,39 @@ export interface WorkSplitHost {
   workspace: Pick<Workspace, 'getTask' | 'listTasks' | 'listProjects' | 'listBindings' | 'getAppState' | 'setAppState'>
   agents: Pick<AgentService, 'list' | 'events' | 'submit' | 'interrupt' | 'workSplitShown'>
   threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo'>
+  /** Threads on other linked hosts, through the host pairing; absent where none can be linked. */
+  remote?: Pick<RemoteThreads, 'start' | 'whereIs'> & {
+    invoke: (hostId: string, method: string, args: unknown[]) => Promise<unknown>
+  }
   /** The forge's checks on the thread's pull request, or null when it reports none. */
   checks: (task: Task) => PullRequestChecksState
   pullRequest: (task: Task) => TaskPullRequest | null
+  /** Posts a comment on a thread's pull request as its own writes do: at once in Full access, otherwise for the person. */
+  comment: (taskId: string, url: string, body: string) => Promise<void>
+  /** Whether a paired host started this thread here, so it may read and act on it. */
+  owns: (deviceId: string, taskId: string) => boolean
   changed: () => void
 }
 
 const titleOf = (prompt: string) => clipText(prompt.trim().split('\n')[0]!.trim() || 'New thread', 60)
 const live = (part: StoredPart) => !part.replied
+const pairKey = (parts: readonly [string, string]) => parts.join(':')
+const NONE: PartReport = {
+  branch: null,
+  head: null,
+  ahead: 0,
+  checkpoint: false,
+  state: 'running',
+  pullRequest: null,
+  handoff: '',
+}
 
 /**
  * Requests across projects: one card listing the parts, each with its project and the parts it builds on, with Start
  * all and Edit. The host, not a model, starts a part once the parts it needs reach their checkpoint (their branch pushed
- * with nothing left unpushed and passing checks), briefed with their diff of the shared files; it compares parallel
- * branches in one project with `git merge-tree`; and it ends with the pull requests in the order the needs give.
+ * with nothing left unpushed and passing checks), briefed with their diff of the shared files, whichever linked host
+ * each part runs on; it compares parallel branches in one project with `git merge-tree` and spends one turn of the chat
+ * on a conflict; and it ends with the pull requests in the order the needs give, each linking the others.
  */
 export class WorkSplits {
   private running: Promise<void> | null = null
@@ -138,6 +225,11 @@ export class WorkSplits {
     return split
   }
 
+  private remote() {
+    if (!this.host.remote) throw new Error('This host cannot reach other hosts.')
+    return this.host.remote
+  }
+
   /**
    * Ramu's chat proposes a split: each part resolved to a project before anything starts, checked against running
    * threads, and shown as one card in the chat. Nothing runs until Start all.
@@ -153,6 +245,18 @@ export class WorkSplits {
     if (problem) throw new Error(problem)
     const parts: StoredPart[] = []
     for (const part of asked) {
+      const job = part.title?.trim() || titleOf(part.prompt)
+      const base = { id: part.id, job, prompt: part.prompt, needs: part.needs, shares: part.shares ?? [], taskId: null }
+      if (part.remote) {
+        parts.push({
+          ...base,
+          projectId: part.remote.projectId,
+          projectName: part.remote.projectName,
+          host: part.remote.host,
+          match: null,
+        })
+        continue
+      }
       const [planned] = await this.host.threads.plan(
         [{ prompt: part.prompt, project: part.project }],
         null,
@@ -161,17 +265,7 @@ export class WorkSplits {
       )
       if (!planned || planned.projectId === NO_PROJECT)
         throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
-      const job = part.title?.trim() || titleOf(part.prompt)
-      parts.push({
-        id: part.id,
-        job,
-        prompt: part.prompt,
-        projectId: planned.projectId,
-        needs: part.needs,
-        shares: part.shares ?? [],
-        taskId: null,
-        match: this.matching(planned.projectId, part.prompt),
-      })
+      parts.push({ ...base, projectId: planned.projectId, match: this.matching(planned.projectId, part.prompt) })
     }
     return this.save(chat, input.request, parts, settings)
   }
@@ -262,6 +356,11 @@ export class WorkSplits {
       .at(-1)
   }
 
+  /** A part's thread on another linked host: that host's id for it, null while its start waits for the host. */
+  private remoteTask(part: StoredPart): string | null {
+    return part.host && part.taskId ? (this.host.remote?.whereIs(part.taskId)?.taskId ?? null) : null
+  }
+
   /** The split card, from the host's state with no model call. */
   read(id: string): WorkSplit {
     return this.card(this.get(id))
@@ -274,9 +373,14 @@ export class WorkSplits {
       if (split.state === 'proposed') return 'proposed'
       return split.state === 'stopped' || part.stopped ? 'stopped' : 'waiting'
     }
+    const facts = split.facts[part.id]
+    if (facts?.checkpoint) return 'checkpoint'
+    if (part.host) {
+      if (part.error || this.host.remote?.whereIs(part.taskId)?.state === 'failed') return 'failed'
+      return facts?.state ?? 'running'
+    }
     if (!task) return 'stopped'
     const session = this.latest(task.id)
-    if (split.facts[part.id]?.checkpoint) return 'checkpoint'
     if (!session || BUSY.has(session.state)) return task.status === 'archived' ? 'stopped' : 'running'
     if (session.state === 'failed') return 'failed'
     if (session.state === 'stopped' || task.status === 'archived') return 'stopped'
@@ -286,19 +390,27 @@ export class WorkSplits {
   private card(split: StoredSplit): WorkSplit {
     const projects = this.host.workspace.listProjects()
     const parts = split.parts.map((part): WorkSplitPart => {
-      const task = part.taskId ? this.lookup(part.taskId) : null
+      const task = part.taskId && !part.host ? this.lookup(part.taskId) : null
       const matched = part.match ? this.lookup(part.match) : null
       return {
         id: part.id,
         job: part.job,
         prompt: part.prompt,
-        project: { id: part.projectId, name: projects.find((p) => p.id === part.projectId)?.name ?? part.projectId },
+        project: {
+          id: part.projectId,
+          name: part.projectName ?? projects.find((p) => p.id === part.projectId)?.name ?? part.projectId,
+        },
+        host: part.host?.name ?? null,
         needs: part.needs,
         state: this.stateOf(split, part, task),
-        taskId: task?.id ?? null,
+        taskId: part.host ? this.remoteTask(part) : (task?.id ?? null),
         sessionId: task ? (this.latest(task.id)?.id ?? null) : null,
         branch: split.facts[part.id]?.branch ?? null,
-        pullRequest: task ? this.host.pullRequest(task) : null,
+        pullRequest: part.host
+          ? (split.facts[part.id]?.pullRequest ?? null)
+          : task
+            ? this.host.pullRequest(task)
+            : null,
         match: matched ? { taskId: matched.id, job: matched.title } : null,
         error: part.error ?? null,
       }
@@ -319,7 +431,10 @@ export class WorkSplits {
               ? 'done'
               : 'running',
       parts,
-      conflicts: split.conflicts,
+      conflicts: split.conflicts.map((conflict) => ({
+        ...conflict,
+        choice: split.choices?.[pairKey(conflict.parts)] ?? null,
+      })),
       clean: split.clean,
       mergeOrder: allPulls
         ? mergeOrder(remaining.map((part) => ({ id: part.id, needs: part.needs.filter((need) => ids.has(need)) })))
@@ -327,10 +442,10 @@ export class WorkSplits {
     }
   }
 
-  /** The split card's actions: Start all, Edit, Remove, Reply, Start anyway and Stop. */
+  /** The split card's actions: Start all, Edit, Remove, Reply, Start anyway, Stop, and the choice on a conflict. */
   async act(id: string, action: WorkSplitAction): Promise<WorkSplit> {
     const part = (split: StoredSplit) => {
-      if (action.kind === 'start' || (action.kind === 'stop' && !action.partId)) return null
+      if (!('partId' in action) || !action.partId) return null
       const found = split.parts.find((entry) => entry.id === action.partId)
       if (!found) throw new Error('That part is no longer on the card.')
       return found
@@ -357,6 +472,7 @@ export class WorkSplits {
         const split = this.get(id)
         const target = unstarted(part(split))
         let projectId = target.projectId
+        let moved = false
         if (action.projectId && action.projectId !== target.projectId) {
           const [planned] = await this.host.threads.plan(
             [{ prompt: target.prompt, project: action.projectId }],
@@ -365,13 +481,20 @@ export class WorkSplits {
           )
           if (!planned || planned.projectId === NO_PROJECT) throw new Error('Choose a project for this part.')
           projectId = planned.projectId
+          moved = true
         }
         const prompt = action.prompt?.trim() || target.prompt
         const job = action.job?.trim() ? clipText(action.job.trim(), 200) : target.job
-        const match = this.matching(projectId, prompt)
+        const local = moved || !target.host
+        const match = local ? this.matching(projectId, prompt) : null
         this.update(id, (stored) => {
           const entry = unstarted(part(stored))
           Object.assign(entry, { projectId, prompt, job, match })
+          // A project picked here runs here.
+          if (moved) {
+            delete entry.host
+            delete entry.projectName
+          }
         })
         break
       }
@@ -410,11 +533,7 @@ export class WorkSplits {
       case 'stop': {
         const split = this.get(id)
         const targets = action.partId ? [part(split)!] : split.parts
-        for (const target of targets) {
-          const task = target.taskId ? this.lookup(target.taskId) : null
-          const session = task ? this.latest(task.id) : undefined
-          if (session && BUSY.has(session.state)) await this.host.agents.interrupt(session.id)
-        }
+        for (const target of targets) await this.stopPart(target)
         this.update(id, (stored) => {
           if (!action.partId) stored.state = 'stopped'
           else {
@@ -424,8 +543,56 @@ export class WorkSplits {
         })
         break
       }
+      case 'rebase':
+      case 'keep-both': {
+        const split = this.get(id)
+        const key = pairKey(action.parts)
+        const conflict = split.conflicts.find((entry) => pairKey(entry.parts) === key)
+        if (!conflict) throw new Error('Those parts no longer conflict.')
+        if (split.choices?.[key]) throw new Error('That conflict is already settled.')
+        if (action.kind === 'rebase') await this.rebase(split, conflict)
+        this.update(id, (stored) => {
+          stored.choices = { ...stored.choices, [key]: action.kind }
+        })
+        break
+      }
     }
     return this.read(id)
+  }
+
+  private async stopPart(part: StoredPart): Promise<void> {
+    if (part.host) {
+      const remote = this.remoteTask(part)
+      if (remote) await this.remote().invoke(part.host.id, 'hostThreads.stop', [remote])
+      return
+    }
+    const task = part.taskId ? this.lookup(part.taskId) : null
+    const session = task ? this.latest(task.id) : undefined
+    if (session && BUSY.has(session.state)) await this.host.agents.interrupt(session.id)
+  }
+
+  /** Rebase on the other: the later part's thread is asked, in its own session, to rebase on the earlier part's branch. */
+  private async rebase(split: StoredSplit, conflict: WorkSplitConflict): Promise<void> {
+    const [first, later] = conflict.parts.map((id) => split.parts.find((part) => part.id === id))
+    if (!first || !later) throw new Error('That part is no longer on the card.')
+    const branch = split.facts[first.id]?.branch
+    if (!branch) throw new Error(`"${first.job}" has no branch yet.`)
+    const text = `Git cannot merge this branch with the branch ${branch} of the part "${first.job}" of the same request: both change ${conflict.files.join(', ')}. Rebase this branch on ${branch} (fetch it first if it is only on the remote), resolve the conflicts, run the checks again and push.`
+    await this.message(later, text)
+  }
+
+  /** A message from the person to a part's thread, wherever it runs. */
+  private async message(part: StoredPart, text: string): Promise<void> {
+    if (part.host) {
+      const remote = this.remoteTask(part)
+      if (!remote) throw new Error(`"${part.job}" has not started on ${part.host.name} yet.`)
+      await this.remote().invoke(part.host.id, 'hostThreads.message', [remote, text, 'queue'])
+      return
+    }
+    const task = part.taskId ? this.lookup(part.taskId) : null
+    const session = task ? this.latest(task.id) : undefined
+    if (!session) throw new Error(`"${part.job}" has no thread to ask.`)
+    await this.host.agents.submit(session.id, text, 'queue', [], undefined, true)
   }
 
   /** Starts every part whose needs reached their checkpoint and that is not started, stopped or held on a match. */
@@ -460,15 +627,40 @@ export class WorkSplits {
   }
 
   private async startPart(split: StoredSplit, part: StoredPart, needs: StoredPart[]): Promise<StartedThread> {
+    const context = [
+      `This is the part "${part.job}" of one request across projects: ${JSON.stringify(split.request)}. Push your branch, run the project's checks and open a pull request when it is done.`,
+      ...needs.map((need) => split.facts[need.id]?.handoff ?? ''),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    if (part.host) {
+      // The other host starts it under its own limits and access ceiling; the chat is not woken by its outcome.
+      const [started] = await this.remote().start(
+        { taskId: split.chatTaskId, sessionId: null },
+        part.host,
+        [
+          {
+            thread: {
+              prompt: `${part.prompt}\n\n${context}`,
+              title: part.job,
+              project: part.projectName ?? part.projectId,
+              checkout: 'worktree',
+            },
+            depth: 1,
+            access: split.settings.access,
+            settings: split.settings,
+          },
+        ],
+        { thread: 'Ramu', request: split.request },
+      )
+      if (!started) throw new Error('The thread did not start.')
+      return started
+    }
     const request = { prompt: part.prompt, title: part.job, project: part.projectId }
     // Each part gets its own branch, so parallel parts in one project never share a checkout.
     const planned = await this.host.threads
       .plan([{ ...request, checkout: 'worktree' }], null, split.settings)
       .catch(() => this.host.threads.plan([request], null, split.settings))
-    const context = [
-      `This is the part "${part.job}" of one request across projects: ${JSON.stringify(split.request)}. Push your branch, run the project's checks and open a pull request when it is done.`,
-      ...(await Promise.all(needs.map((need) => this.handoff(split, need)))),
-    ].join('\n\n')
     const [started] = await this.host.threads.start(planned, {
       source: { taskId: split.chatTaskId, sessionId: null },
       settings: split.settings,
@@ -481,16 +673,14 @@ export class WorkSplits {
   }
 
   /** What a dependent part's brief says of a part it needs: its branch, and its diff of the shared files. */
-  private async handoff(split: StoredSplit, need: StoredPart): Promise<string> {
-    const task = need.taskId ? this.lookup(need.taskId) : null
-    const binding = task ? this.checkout(task.id) : null
-    const branch = split.facts[need.id]?.branch
-    const head = `It builds on the part "${need.job}", whose branch ${branch ?? ''} is pushed with passing checks.`
+  private async handoff(task: Task, job: string, branch: string | null, shares: string[]): Promise<string> {
+    const binding = this.checkout(task.id)
+    const head = `It builds on the part "${job}", whose branch ${branch ?? ''} is pushed with passing checks.`
     if (!binding) return head
     try {
       const base = await this.baseOf(binding)
       const changed = (await git(binding.cwd, ['diff', '--name-only', `${base}...HEAD`])).split('\n').filter(Boolean)
-      const shared = sharedFiles(changed, need.shares)
+      const shared = sharedFiles(changed, shares)
       if (!shared.length)
         return `${head} It changed ${changed.join(', ') || 'no files'}; none of them is a shared contract file.`
       const diff = await git(binding.cwd, ['diff', `${base}...HEAD`, '--', ...shared])
@@ -533,35 +723,100 @@ export class WorkSplits {
     )
   }
 
-  private async factsOf(part: StoredPart): Promise<PartFacts> {
-    const none: PartFacts = { branch: null, head: null, ahead: 0, checkpoint: false }
-    const task = part.taskId ? this.lookup(part.taskId) : null
-    const binding = task ? this.checkout(task.id) : null
-    if (!task || !binding) return none
-    const facts = await continuationFacts(binding.cwd).catch(() => null)
-    if (!facts) return none
+  /** How a thread on this host stands for its split: read from its checkout, its checks and its pull request. */
+  async report(taskId: string, job: string, shares: string[]): Promise<PartReport> {
+    const task = this.lookup(taskId)
+    if (!task) return { ...NONE, state: 'stopped' }
+    const session = this.latest(task.id)
+    const state: PartRun =
+      !session || BUSY.has(session.state)
+        ? task.status === 'archived'
+          ? 'stopped'
+          : 'running'
+        : session.state === 'failed'
+          ? 'failed'
+          : session.state === 'stopped' || task.status === 'archived'
+            ? 'stopped'
+            : 'finished'
+    const pullRequest = this.host.pullRequest(task)
+    const binding = this.checkout(task.id)
+    const facts = binding ? await continuationFacts(binding.cwd).catch(() => null) : null
+    if (!binding || !facts) return { ...NONE, state, pullRequest }
     const base = await this.baseOf(binding).catch(() => null)
     const ahead = base
       ? Number((await git(binding.cwd, ['rev-list', '--count', `${base}..HEAD`]).catch(() => '0')).trim()) || 0
       : 0
     const head = (await git(binding.cwd, ['rev-parse', 'HEAD']).catch(() => '')).trim() || null
     const pushed = facts.pushed && facts.unpushed === 0 && facts.dirtyFiles === 0 && ahead > 0
+    const branch = facts.branch || binding.taskBranch
+    const checkpoint = pushed && this.checksPass(task)
     return {
-      branch: facts.branch || binding.taskBranch,
+      branch,
       head,
       ahead,
-      checkpoint: pushed && this.checksPass(task),
+      checkpoint,
+      state,
+      pullRequest,
+      handoff: checkpoint ? await this.handoff(task, job, branch, shares) : '',
+    }
+  }
+
+  /** A linked host asks how a part it started here stands; only for threads that host started. */
+  async reportForHost(deviceId: string, taskId: string, job: string, shares: string[]): Promise<PartReport> {
+    this.owned(deviceId, taskId)
+    return this.report(taskId, job, shares)
+  }
+
+  /** A linked host asks whether two parts it started here, in one project, merge; only for threads it started. */
+  async compareForHost(deviceId: string, a: string, b: string): Promise<string[] | null> {
+    this.owned(deviceId, a)
+    this.owned(deviceId, b)
+    const [first, second] = [this.lookup(a), this.lookup(b)]
+    if (!first || !second || first.projectId !== second.projectId) return null
+    const binding = this.checkout(first.id)
+    const other = this.checkout(second.id)
+    if (!binding || !other) return null
+    const heads = await Promise.all(
+      [binding, other].map(async (entry) => (await git(entry.cwd, ['rev-parse', 'HEAD']).catch(() => '')).trim()),
+    )
+    return heads.every(Boolean) ? this.mergeTree(binding.cwd, heads[0]!, heads[1]!) : null
+  }
+
+  /** A linked host links a part's pull request to the others; only for threads it started, as their own writes post. */
+  async commentForHost(deviceId: string, taskId: string, body: string): Promise<{ posted: boolean }> {
+    this.owned(deviceId, taskId)
+    const task = this.lookup(taskId)
+    const pull = task ? this.host.pullRequest(task) : null
+    if (!task || !pull) return { posted: false }
+    await this.host.comment(task.id, pull.url, body)
+    return { posted: true }
+  }
+
+  private owned(deviceId: string, taskId: string): void {
+    if (!this.host.owns(deviceId, taskId)) throw new Error('That thread was not started by this host.')
+  }
+
+  /** The part as the host it runs on reports it; a host that cannot be reached keeps what was last seen. */
+  private async partFacts(split: StoredSplit, part: StoredPart): Promise<PartReport> {
+    if (!part.host) return this.report(part.taskId!, part.job, part.shares)
+    const where = this.host.remote?.whereIs(part.taskId!)
+    if (!where?.taskId) return { ...NONE, state: where?.state === 'failed' ? 'failed' : 'running' }
+    try {
+      const answer = await this.remote().invoke(part.host.id, 'hostThreads.part', [where.taskId, part.job, part.shares])
+      return partReport.parse(answer)
+    } catch {
+      return split.facts[part.id] ?? NONE
     }
   }
 
   /**
-   * Compares the branches of parallel parts in one project, those where neither needs the other, with
+   * Compares the branches of parallel parts in one project on one host, those where neither needs the other, with
    * `git merge-tree`: the files it cannot merge are a conflict on the card, and a project where every pair merges is
    * said to be clean.
    */
   private async compare(
     split: StoredSplit,
-    facts: Record<string, PartFacts>,
+    facts: Record<string, PartReport>,
   ): Promise<{ conflicts: WorkSplitConflict[]; clean: string[] }> {
     const projects = this.host.workspace.listProjects()
     const needsOf = (id: string, seen = new Set<string>()): Set<string> => {
@@ -579,17 +834,36 @@ export class WorkSplits {
     const compared = new Set<string>()
     for (const [index, a] of started.entries())
       for (const b of started.slice(index + 1)) {
-        if (a.projectId !== b.projectId || needsOf(a.id).has(b.id) || needsOf(b.id).has(a.id)) continue
-        const binding = this.checkout(this.host.threads.movedTo(a.taskId!))
-        if (!binding) continue
-        const files = await this.mergeTree(binding.cwd, facts[a.id]!.head!, facts[b.id]!.head!)
+        if (a.projectId !== b.projectId || a.host?.id !== b.host?.id) continue
+        if (needsOf(a.id).has(b.id) || needsOf(b.id).has(a.id)) continue
+        const files = await this.compareParts(a, b, facts)
         if (!files) continue
-        const project = projects.find((entry) => entry.id === a.projectId)?.name ?? a.projectId
+        const project = a.projectName ?? projects.find((entry) => entry.id === a.projectId)?.name ?? a.projectId
         compared.add(project)
-        if (files.length) conflicts.push({ parts: [a.id, b.id], project, files })
+        if (files.length) conflicts.push({ parts: [a.id, b.id], project, files, choice: null })
       }
     const clean = [...compared].filter((project) => !conflicts.some((conflict) => conflict.project === project))
     return { conflicts, clean }
+  }
+
+  private async compareParts(a: StoredPart, b: StoredPart, facts: Record<string, PartReport>) {
+    const heads = [facts[a.id]!.head!, facts[b.id]!.head!] as const
+    if (!a.host) {
+      const binding = this.checkout(this.host.threads.movedTo(a.taskId!))
+      return binding ? this.mergeTree(binding.cwd, ...heads) : null
+    }
+    const key = heads.join(':')
+    const known = this.compared.get(key)
+    if (known) return known
+    const [first, second] = [this.remoteTask(a), this.remoteTask(b)]
+    if (!first || !second) return null
+    try {
+      const files = conflictFiles.parse(await this.remote().invoke(a.host.id, 'hostThreads.compare', [first, second]))
+      if (files) this.compared.set(key, files)
+      return files
+    } catch {
+      return null
+    }
   }
 
   /** The files Git cannot merge between two commits, without touching any checkout; null when Git cannot tell. */
@@ -610,7 +884,74 @@ export class WorkSplits {
     return files
   }
 
-  /** Follows started splits: reads each part's checkout, compares parallel branches, and starts parts whose needs are met. */
+  /**
+   * One turn of Ramu's chat for each new conflict: the host found it, and the chat says what it means; the card offers
+   * Rebase on the other and Keep both as separate pull requests.
+   */
+  private async announce(split: StoredSplit, conflicts: WorkSplitConflict[]): Promise<void> {
+    const fresh = conflicts.filter(
+      (conflict) =>
+        !split.choices?.[pairKey(conflict.parts)] && !(split.announced ?? []).includes(pairKey(conflict.parts)),
+    )
+    if (!fresh.length) return
+    this.update(split.id, (stored) => {
+      stored.announced = [...(stored.announced ?? []), ...fresh.map((conflict) => pairKey(conflict.parts))]
+    })
+    if (!split.chatSessionId) return
+    const job = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
+    const lines = fresh.map(
+      (conflict) =>
+        `"${job(conflict.parts[0])}" and "${job(conflict.parts[1])}" both change ${conflict.files.join(', ')} in ${conflict.project}, and Git cannot merge their branches.`,
+    )
+    const text = [
+      `Parts of the request ${JSON.stringify(split.request)} conflict, as the host found by comparing their branches:`,
+      ...lines,
+      'Tell the person in one or two lines what each part changes there and which way you would go. The card offers Rebase on the other (the later part rebases on the other part’s branch in its own thread) and Keep both as separate pull requests. Do not start or message threads yourself.',
+    ].join('\n')
+    await this.host.agents
+      .submit(
+        split.chatSessionId,
+        text,
+        'queue',
+        [],
+        undefined,
+        false,
+        ramuMessage('Two parts conflict in {0}', { '0': fresh[0]!.project }),
+      )
+      .catch((error: unknown) => console.error('Request across projects:', error))
+  }
+
+  /** Once every part has its pull request, each gets a comment linking the others with the merge order. */
+  private async link(split: StoredSplit, card: WorkSplit): Promise<void> {
+    this.update(split.id, (stored) => {
+      stored.linked = true
+    })
+    const ordered = (card.mergeOrder ?? [])
+      .map((id) => card.parts.find((part) => part.id === id))
+      .filter((part): part is WorkSplitPart => !!part?.pullRequest)
+    for (const part of ordered) {
+      const body = [
+        `This pull request is one part of a request across projects: ${JSON.stringify(split.request)}.`,
+        '',
+        'Merge in this order:',
+        ...ordered.map(
+          (other, index) =>
+            `${index + 1}. ${other.project.name} #${other.pullRequest!.number}: ${other.pullRequest!.url}${other.id === part.id ? ' (this one)' : ''}`,
+        ),
+      ].join('\n')
+      const stored = split.parts.find((entry) => entry.id === part.id)!
+      try {
+        if (stored.host) {
+          const remote = this.remoteTask(stored)
+          if (remote) await this.remote().invoke(stored.host.id, 'hostThreads.comment', [remote, body])
+        } else if (part.taskId) await this.host.comment(part.taskId, part.pullRequest!.url, body)
+      } catch (error) {
+        console.error('Linking pull requests:', error)
+      }
+    }
+  }
+
+  /** Follows started splits: reads each part where it runs, compares parallel branches, and starts parts whose needs are met. */
   tick(): Promise<void> {
     this.running ??= this.follow().finally(() => {
       this.running = null
@@ -621,11 +962,17 @@ export class WorkSplits {
   private async follow(): Promise<void> {
     const now = Date.now()
     for (const split of Object.values(this.all())) {
-      // A split whose parts all have their pull request and stopped working has nothing left to follow.
-      if (split.state !== 'started' || now - split.createdAt > FOLLOW_MS || this.card(split).state === 'done') continue
+      if (split.state !== 'started' || now - split.createdAt > FOLLOW_MS) continue
       try {
-        const facts: Record<string, PartFacts> = {}
-        for (const part of split.parts) if (live(part) && part.taskId) facts[part.id] = await this.factsOf(part)
+        // A split whose parts all have their pull request and stopped working only links them, once.
+        const card = this.card(split)
+        if (card.state === 'done') {
+          if (!split.linked && card.mergeOrder) await this.link(split, card)
+          continue
+        }
+        const facts: Record<string, PartReport> = {}
+        for (const part of split.parts)
+          if (live(part) && part.taskId) facts[part.id] = await this.partFacts(split, part)
         const { conflicts, clean } = await this.compare(split, facts)
         const changed =
           JSON.stringify([facts, conflicts, clean]) !== JSON.stringify([split.facts, split.conflicts, split.clean])
@@ -635,9 +982,14 @@ export class WorkSplits {
             stored.conflicts = conflicts
             stored.clean = clean
           })
+        await this.announce(this.get(split.id), conflicts)
         await this.advance(split.id)
+        // Its last part may have just opened its pull request.
+        const after = this.get(split.id)
+        const done = this.card(after)
+        if (done.state === 'done' && !after.linked && done.mergeOrder) await this.link(after, done)
       } catch (error) {
-        // One split's checkout that cannot be read never holds up the others.
+        // One split's parts that cannot be read never hold up the others.
         console.error('Request across projects:', error)
       }
     }

@@ -475,6 +475,8 @@ export interface WorkSplitPart {
   /** The brief its thread starts with. */
   prompt: string
   project: { id: string; name: string }
+  /** The linked host the part runs on, by name; null on the host that holds the card. */
+  host: string | null
   /** The ids of parts this one builds on; it starts once each reaches its checkpoint. */
   needs: string[]
   state: WorkSplitPartState
@@ -496,6 +498,8 @@ export interface WorkSplitConflict {
   project: string
   /** The files Git could not merge. */
   files: string[]
+  /** What the person chose: the later part rebases on the other, or both stay separate pull requests. */
+  choice: 'rebase' | 'keep-both' | null
 }
 
 /** The split card: one request across projects, with its parts, conflicts and, at the end, the merge order. */
@@ -525,6 +529,10 @@ export type WorkSplitAction =
   | { kind: 'start-anyway'; partId: string }
   /** Stops one part, or every part when none is named. */
   | { kind: 'stop'; partId?: string }
+  /** For a conflict between two parts: the later one rebases its branch on the other's, in its own thread. */
+  | { kind: 'rebase'; parts: [string, string] }
+  /** For a conflict between two parts: both stay as they are, as separate pull requests. */
+  | { kind: 'keep-both'; parts: [string, string] }
 
 /** What makes a split's parts unusable, as a sentence for the agent, or null: unknown or repeated ids, a cycle. */
 export function splitProblem(parts: readonly { id: string; needs: readonly string[] }[]): string | null {

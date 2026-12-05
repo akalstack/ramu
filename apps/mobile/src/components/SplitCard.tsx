@@ -110,7 +110,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           </View>
           <T size={font.caption} tone="muted">
             {[
-              part.project.name,
+              part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name,
               part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
               part.branch ?? '',
             ]
@@ -168,7 +168,8 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
                 onPress={() => act({ kind: 'stop', partId: part.id })}
               />
             ) : null}
-            {part.taskId ? (
+            {/* A part on another linked host opens from that host. */}
+            {part.taskId && !part.host ? (
               <Button
                 kind="secondary"
                 title={say('Open')}
@@ -179,16 +180,40 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
         </View>
       ))}
       {split.conflicts.map((conflict) => (
-        <View key={conflict.parts.join(':')} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <CircleAlert size={14} color={c.bad} />
-          <T size={font.caption} tone="bad" style={{ flex: 1 }}>
-            {say('{0} and {1} conflict in {2}: {3}', {
-              0: jobOf(conflict.parts[0]),
-              1: jobOf(conflict.parts[1]),
-              2: conflict.project,
-              3: conflict.files.join(', '),
-            })}
-          </T>
+        <View key={conflict.parts.join(':')} style={{ gap: space.xs }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <CircleAlert size={14} color={c.bad} />
+            <T size={font.caption} tone="bad" style={{ flex: 1 }}>
+              {say('{0} and {1} conflict in {2}: {3}', {
+                0: jobOf(conflict.parts[0]),
+                1: jobOf(conflict.parts[1]),
+                2: conflict.project,
+                3: conflict.files.join(', '),
+              })}
+            </T>
+          </View>
+          {conflict.choice ? (
+            <T size={font.caption} tone="muted">
+              {conflict.choice === 'rebase'
+                ? say('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
+                : say('Kept as separate pull requests')}
+            </T>
+          ) : writable ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+              <Button
+                kind="secondary"
+                title={say('Rebase on the other')}
+                disabled={busy}
+                onPress={() => act({ kind: 'rebase', parts: conflict.parts })}
+              />
+              <Button
+                kind="secondary"
+                title={say('Keep both as separate pull requests')}
+                disabled={busy}
+                onPress={() => act({ kind: 'keep-both', parts: conflict.parts })}
+              />
+            </View>
+          ) : null}
         </View>
       ))}
       {split.clean.map((project) => (

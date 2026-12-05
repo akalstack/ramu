@@ -26,6 +26,7 @@ vi.mock('../src/Menu', () => ({ Menu: () => null }))
 const part = (extra: Partial<WorkSplitPart> & Pick<WorkSplitPart, 'id' | 'job'>): WorkSplitPart => ({
   prompt: `Do ${extra.id}`,
   project: { id: extra.id, name: extra.id },
+  host: null,
   needs: [],
   state: 'proposed',
   taskId: null,
@@ -99,13 +100,15 @@ it('shows each part’s state while running, a conflict between parallel parts, 
         part({ id: 'footer', job: 'Footer', state: 'running', taskId: 't3', needs: ['api'] }),
         part({ id: 'mobile', job: 'App', state: 'waiting', needs: ['api'] }),
       ],
-      conflicts: [{ parts: ['web', 'footer'], project: 'web', files: ['src/order-page.tsx'] }],
+      conflicts: [{ parts: ['web', 'footer'], project: 'web', files: ['src/order-page.tsx'], choice: null }],
     }),
   )
   expect(html).toContain('Pushed, checks passed')
   expect(html).toContain('ramu/add-eta')
   expect(html).toContain('Waiting')
   expect(html).toContain('Header and Footer conflict in web: src/order-page.tsx')
+  expect(html).toContain('Rebase on the other')
+  expect(html).toContain('Keep both as separate pull requests')
   expect(html).toContain('Stop all')
   expect(html).not.toContain('Start all')
   expect(html).not.toContain('>Edit<')
@@ -144,4 +147,22 @@ it('shows a viewer the card without its actions', () => {
   expect(html).toContain('Add deliveryEta to orders')
   expect(html).not.toContain('Start all')
   expect(html).not.toContain('>Edit<')
+})
+
+it('names the linked host a part runs on, opens no thread there from here, and shows the choice on a conflict', () => {
+  const html = render(
+    split({
+      state: 'running',
+      parts: [
+        part({ id: 'style', job: 'Style', state: 'running', taskId: 'far-1', host: 'phone-host' }),
+        part({ id: 'map', job: 'Map', state: 'running', taskId: 'far-2', host: 'phone-host' }),
+      ],
+      conflicts: [{ parts: ['style', 'map'], project: 'mobile', files: ['app/Order.swift'], choice: 'rebase' }],
+    }),
+  )
+  expect(html).toContain('style on phone-host')
+  expect(html).not.toContain('>Open<')
+  expect(html).toContain('>Stop<')
+  expect(html).toContain('Map rebases on Style')
+  expect(html).not.toContain('Rebase on the other')
 })
