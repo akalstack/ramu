@@ -142,6 +142,18 @@ A part whose project is on another linked host runs on that host; its row names 
 
 When Ramu's chat is asked for work that a running thread in the same project already does, it starts nothing. The card names that thread and offers **Reply**, which sends the request into it, or **Start anyway**.
 
+### Topics
+
+A topic is a second chat beside Ramu's for one piece of work, such as "Billing revamp", so its threads and talk stay apart from everything else. It is made like Ramu's chat, with the same tools and abilities, and it knows its title and its projects. It lists and reports only its own threads: the ones it started and the ones moved into it.
+
+- **Starting one.** Say "topic on billing" or "focus on billing" in Ramu's chat: it starts the topic and moves the related thread cards into it, leaving a line in the main chat for each card it moved. On the desktop, **Start a topic on this** in a message's action row starts one named after the message, and **Start a topic for this project** in a project's menu starts one with that project.
+- **Tabs.** With any topic open, the header shows **Ramu** and each topic as tabs, each with the number of its threads that need you, and the header's left side names only the host; with none there is no extra row. The phone shows the same tabs above the chat.
+- **Projects are context, not limits.** A topic has any number of projects, on any host, or none. They tell it what it is about and where its threads start, and it can still work anywhere. A thread it starts in a project it doesn't list adds that project, including one named with `@` in the topic's message box. **Projects…** in the topic's menu adds and removes them.
+- **Closing.** **Close topic**, as a button and in the topic's menu (and on the phone), archives the topic and puts one line in the main chat naming it and its threads, with no turn of Ramu's chat. Its threads keep running. A topic nothing happened in for 7 days shows a quiet "Close this topic?" note with **Close topic** and **Keep**. **Rename…** renames it.
+- **What needs you stays in one place.** **Needs you**, approvals, the rail badge and **Run it** still collect everything from every topic; each **Needs you** row names its topic.
+
+Under an answer in Ramu's chat or a topic, **Start this as a thread** (or **Start this as a thread in ‹project›**) starts the request as a thread in one click, and it shows as a work card. Channel messages can go to topics too; see [Topics in channels](channels.md#topics-in-channels).
+
 ## Acting on several threads
 
 In the sidebar beside an open thread or project, and in **Work → Threads**, Cmd/Ctrl-click adds a thread to the selection and Shift-click selects a range, starting from the open thread when nothing is selected yet. The bar above the list pins, finishes, archives or deletes them together. **Delete** or **Backspace** deletes them, and **Esc** clears the selection. Archive and done can be undone. Delete still reviews each thread so a running command is never lost. **Show archived threads** in the command menu (or "archived" in Settings search) opens **Work → Threads** filtered to **Archived**, with each row's own actions. On the phone, the Threads list's **Archived** filter does the same.

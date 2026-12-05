@@ -60,6 +60,18 @@ A group must be on the channel's list (**Allow** on an ignored group adds it). I
 
 When called, Ramu reads the group's recent conversation the way a person scrolls up: up to the last 30 messages of the last two hours, plus the message it was asked about and the one that message replies to. It keeps those messages in memory only, for that window, and saves nothing from a group. Its reply quotes the message it answers and keeps costs, other projects and private details out of the group.
 
+## Topics in channels
+
+An owner's message reaches the main Ramu's chat or one of its [topics](working-with-agents.md#topics), decided by where it was sent, with no model call:
+
+- **Direct messages** go to the main chat.
+- **A new topic gets its own thread.** When a topic is started, on Slack and Discord the channel opens a thread for it, and on Telegram a forum topic, in forum groups only. Messages there go to that topic and its answers are sent there. "Topic on X" (or "focus on X") sent in a channel replies with a link to the new thread.
+- **Each group has its own topic.** The first owner message in a linked group (a WhatsApp or Telegram group, a Discord or Slack channel) starts a topic named after the group, and every owner message there goes to it. Threads and forum topics inside the group keep their own topic. The topic's menu has **Send ‹group› to…** another topic (several groups can share one) or **Main chat**, which the channel remembers, so the group's topic is not made again.
+- **WhatsApp** has no threads: a quote-reply to an answer from a topic continues that topic, and so does a message starting with the topic's exact title and a colon (`billing revamp: and the refunds?`, in any case). Everything else goes to the main chat.
+- **Answers from a topic** start with its title, such as `Billing revamp · `, where the channel has no thread for it.
+
+**Can ask** senders never reach a topic. Their requests in a group still run as read-only threads, listed under the group's topic, and **Run it** still goes through **Needs you**.
+
 ## Replies, edits and deletions
 
 In a group or a direct message, a reply to an earlier message reads the chain back to its start (up to 12 messages, Ramu's own answers included) and earlier replies to the same message, such as the rest of a Slack thread, so "this one" means the message you replied to. Ramu remembers these messages in memory only, so a chain from before the host restarted reads only the message replied to.
