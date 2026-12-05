@@ -125,7 +125,7 @@ An agent can set one up with `routine_create`, using the rule `{ kind: 'forge', 
 - **Before a meeting** (Google Calendar or Outlook Calendar, in the same connectors with the calendar on): the host looks at your own calendar every minute or two and starts one run the chosen number of minutes before each meeting starts, with its title, time, attendees, meeting link and description. A meeting moved to another time starts one more run before its new time. All-day events don't start runs.
 - **Nightly dependency check** runs at 02:00 to update outdated or vulnerable packages on a branch and open a pull request only when the checks pass.
 - **New Sentry error** and **PagerDuty incident** start from the sender's webhook, set up as in [When a request arrives](#when-a-request-arrives). PagerDuty signs with its own secret, so paste it on the card.
-- **Slack message reacted to with an emoji** needs the Slack connector. Until the host can watch it, the trigger says it is connected but not watched yet, and nothing runs.
+- **Slack message reacted to with an emoji** (a Slack channel linked with you as its owner): when you give a message that reaction (`:robot_face:` unless you pick another), the routine starts once for that message, with its text, author and channel, and no model call until then. See [Channels](channels.md#reactions).
 
 Mail and meeting routines start read-only, since what they read was written by other people.
 
