@@ -185,6 +185,14 @@ The status bar names the checkout a thread works in: **Current checkout** or **I
 
 Hosts whose platform or description (**Settings → Threads → Describe this host**) the request mentions are listed first.
 
+### When the thread's host is offline
+
+A thread keeps checkpoints so it can continue even when its host is gone, say when you close the laptop mid-run. After a turn that changed files, and when it stops, the thread pushes its checkout (commits and uncommitted changes, new files included) to a private ref, `refs/ramu/‹thread›`, on the project's Git remote. That ref is not a branch, so it starts no CI and offers no pull request, and your own staging area is left as it was. Each [linked host](remote-hosts.md#from-the-desktop-app) that has the project by the same remote is told about the checkpoint, along with the conversation (secrets removed) and whether the thread is still working.
+
+While the thread's host is offline, the thread shows **Continue on ‹host›** for each connected host that has the checkpoint, with the time of the checkpoint and the fact that work after it is lost, on the desktop and the phone. A thread that was still working when its host went away is also listed in **Needs you** under **Stuck on an offline host**. Continuing opens a worktree at the checkpoint with its uncommitted changes still uncommitted, on that host's default model and access, and the new thread's first message says where it starts and what came after the checkpoint and is lost.
+
+When the old host comes back, its copy of the thread sees that the ref now points at the other host. It stops before pushing again, never overwrites the ref, and shows **Continued on ‹host›** with **Open**.
+
 ## Pictures and attachments
 
 Click a picture or an attachment to open it. A picture you attach or paste shows at once, in the message box, in the message as it is sent and in the viewer, from this computer's own copy while it uploads. A viewer opened while a message is still on its way stays open when the host's copy of the message replaces it. On the desktop a picture moves as in Figma: scroll or drag to move it, pinch or hold ⌘ (Ctrl on Windows and Linux) and scroll to zoom where the pointer is, and double-click to switch between fitted and actual size. The bar below holds the zoom and rotation; **0** fits it and **1** shows its actual size. **Copy image** puts the picture itself on the clipboard, and **Save as…** saves any attachment, also from another host. **Show in folder** is there for files on this computer. Right-click an attachment for the same actions.
