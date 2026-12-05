@@ -839,6 +839,8 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.indexes'(): import('./plugins').PluginIndexInfo[]
   /** The themes enabled plugins add, with their pictures. */
   'plugins.themes'(): import('./plugins').PluginTheme[]
+  /** The languages enabled plugins add, with their translations. */
+  'plugins.languages'(): import('./plugins').PluginLanguage[]
   /** Listed plugins across every index, matching the words in `query`. */
   'plugins.browse'(query?: string): import('./plugins').PluginListing[]
   /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */

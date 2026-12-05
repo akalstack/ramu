@@ -484,6 +484,20 @@ describe('installing', () => {
     expect(await h.service.themes()).toEqual([])
   })
 
+  it('offers its languages while it is enabled, and none once it is turned off', async () => {
+    const h = host()
+    services.push(h.service)
+    const review = await h.service.stage({
+      source: renderPlugin({ 'locales/fr.json': JSON.stringify({ Themes: 'Thèmes' }) }),
+    })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    expect(h.service.languages()).toEqual([
+      { code: 'fr', pluginId: plugin.id, plugin: 'render', strings: { Themes: 'Thèmes' } },
+    ])
+    h.service.setEnabled(plugin.id, false)
+    expect(h.service.languages()).toEqual([])
+  })
+
   it('Remove leaves no skill, server, rule, credential or ability behind', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => json([{ owner: { email: 'ada@acme.test' } }]))
     const h = host(fetcher)

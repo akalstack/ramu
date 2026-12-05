@@ -50,6 +50,11 @@ export interface ModelPreferences {
 
 export interface AppPreferences extends WorkspaceDefaults {
   language: 'system' | 'en' | 'id'
+  /**
+   * A language an installed plugin adds, by its code, used instead of `language` while the plugin offers it; text it
+   * lacks stays English. Null uses `language`.
+   */
+  languagePack: string | null
   accent: 'blue' | 'violet' | 'teal'
   /** `theme` uses the theme's interface font, or the system font when the theme names none. */
   fontFamily: 'theme' | 'system' | 'geist'
@@ -178,6 +183,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   ...DEFAULT_WORKSPACE_PREFERENCES,
   agentBrowser: { agentBrowser: 'integrated', providerOverrides: {}, defaultProfileId: 'default' },
   language: 'system',
+  languagePack: null,
   accent: 'violet',
   fontFamily: 'theme',
   fontSize: 14,

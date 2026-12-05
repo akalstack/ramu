@@ -40,7 +40,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       .then(
         ([saved, languages]) => {
           const next = { ...DEFAULT_APP_PREFERENCES, ...saved }
-          configureLanguage(next.language, languages)
+          configureLanguage(next.language, languages, next.languagePack)
           setPreferences(next)
         },
         (reason) => notifyError(errorText(reason), 'Settings'),
@@ -51,7 +51,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     () =>
       ramu.on('settings:changed', (next) => {
         setPreferences(next)
-        configureLanguage(next.language, navigator.languages)
+        configureLanguage(next.language, navigator.languages, next.languagePack)
       }),
     [],
   )
@@ -108,7 +108,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
             next.language === 'system'
               ? await invoke('app.systemLanguages').catch(() => navigator.languages)
               : undefined
-          configureLanguage(next.language, languages)
+          configureLanguage(next.language, languages, next.languagePack)
           setPreferences(next)
         },
         save: async (value) => {
@@ -117,7 +117,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
             value.language === 'system'
               ? await invoke('app.systemLanguages').catch(() => navigator.languages)
               : undefined
-          configureLanguage(value.language, languages)
+          configureLanguage(value.language, languages, value.languagePack)
           setPreferences(value)
         },
       }}

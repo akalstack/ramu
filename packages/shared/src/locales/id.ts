@@ -9786,4 +9786,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Runs code': 'Menjalankan kode',
   'Only themes and translations. It runs no code and gives agents nothing, so there is less to review.':
     'Hanya tema dan terjemahan. Plugin ini tidak menjalankan kode dan tidak memberi apa pun ke agen, jadi lebih sedikit yang perlu ditinjau.',
+  '{name} · from the {plugin} plugin': '{name} · dari plugin {plugin}',
+  '{name} · plugin not installed': '{name} · plugin tidak terpasang',
+  '{names}: text Ramu shows, in Settings → Appearance → Language. Text it does not translate stays in English.':
+    '{names}: teks yang ditampilkan Ramu, di Pengaturan → Tampilan → Bahasa. Teks yang tidak diterjemahkannya tetap dalam bahasa Inggris.',
 }

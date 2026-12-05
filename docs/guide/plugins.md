@@ -115,6 +115,7 @@ ramu plugin check .                      # validate everything, naming each prob
 | `agents/<name>.md` | Agent definitions, installed as skills of the same name. One whose `tools` lists no editing tool tells the agent not to edit files |
 | `AGENTS.md` | A rule for every project the plugin applies to |
 | `themes/*.ramu-theme.json` | [Themes](#themes) to pick in **Settings → Appearance** |
+| `locales/<code>.json` | [Translations](#translations): languages to pick in **Settings → Appearance → Language** |
 
 Editors check a manifest against [getramu.dev/schema/plugin.json](https://getramu.dev/schema/plugin.json) when it names it in `$schema`.
 
@@ -123,6 +124,12 @@ Editors check a manifest against [getramu.dev/schema/plugin.json](https://getram
 A theme in a plugin is the same `.ramu-theme.json` file **Settings → Appearance** exports and imports, placed in `themes/`. Pictures it uses go beside it, as an exported `.ramu-theme` package carries them: backgrounds in `themes/pictures/` and icons in `themes/icons/`, each named by the SHA-256 of its bytes and its type (`<sha256>.webp`, `.png`, `.jpg`, `.gif` or `.svg`). A plugin has at most 10 themes.
 
 Installed and enabled, each theme is listed in **Settings → Appearance → From plugins**, marked with the plugin, and the plugin's card lists it under **What it added**. `ramu plugin check` reports a theme file that does not parse, colors that are hard to read, two themes with one id, and a picture that is missing or whose bytes do not match its name. A theme whose colors are hard to read is not offered.
+
+### Translations
+
+A translation is `locales/<code>.json`, named by its language code (`fr.json`, `pt-BR.json`), holding one object that maps Ramu's English text to the translation, the same shape as Ramu's own Indonesian. English and Indonesian are built in and can't be replaced. A plugin has at most 20 translations.
+
+Installed and enabled, each language is offered in **Settings → Appearance → Language** by its own name, marked with the plugin. Text it doesn't translate stays in English, and if the plugin is turned off or removed, the language setting you had before takes over. The language applies on the computer; the phone follows its own system language and does not use plugin translations. `ramu plugin check` reports an entry for text Ramu doesn't show and a translation whose `{placeholders}` don't match the English, and those entries are left out.
 
 ### Ramu's fields
 

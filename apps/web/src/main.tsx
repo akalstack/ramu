@@ -27,6 +27,7 @@ import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installThemeSync } from './theme/themeSync'
 import { installPluginThemes } from './theme/pluginThemes'
+import { installLanguagePacks } from './plugins/pluginLanguages'
 import { installEditorTheme } from './editor/customEditorTheme'
 import { App } from './App'
 import { ArtifactWindowView } from './pages/ArtifactWindow'
@@ -104,6 +105,7 @@ installAppearance()
 installTheme()
 installThemeSync()
 installPluginThemes()
+installLanguagePacks()
 installEditorTheme()
 installFloatingScrollbars()
 installSelectionDismiss()

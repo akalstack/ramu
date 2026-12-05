@@ -1,3 +1,4 @@
+import { LANGUAGE_PACK_CODE } from '@ramu/shared/i18n'
 import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { z } from 'zod'
 import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
@@ -166,6 +167,7 @@ export const appPreferences = z.object({
   worktreeBranchInstructions: z.string().max(2000).default(''),
   intelligence: intelligenceSchema.default(() => intelligenceSchema.parse({})),
   language: z.enum(['system', 'en', 'id']).default('system'),
+  languagePack: z.string().regex(LANGUAGE_PACK_CODE).nullable().default(null),
   accent: z.enum(['blue', 'violet', 'teal']).default(DEFAULT_APP_PREFERENCES.accent),
   fontFamily: z.enum(['theme', 'system', 'geist']).default(DEFAULT_APP_PREFERENCES.fontFamily),
   fontSize: z.number().int().min(12).max(18).default(DEFAULT_APP_PREFERENCES.fontSize),

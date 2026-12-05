@@ -66,6 +66,7 @@ export const PLUGIN_LIMITS = {
   dataSources: 12,
   readPrefixes: 60,
   themes: 10,
+  locales: 20,
 } as const
 
 /** Plugin names are what Claude Code requires: lowercase kebab case. */
@@ -776,6 +777,8 @@ export interface PluginContents {
   stacks: string[]
   /** Its `themes/*.ramu-theme.json`, by the id and name they declare; absent on plugins installed before themes. */
   themes?: { id: string; name: string; file: string }[]
+  /** Its `locales/<code>.json` translations and how many strings each translates; absent before translations. */
+  locales?: { code: string; file: string; strings: number }[]
   unused: UnusedPart[]
   requires: string | null
   problems: PluginProblem[]
@@ -806,7 +809,7 @@ export function pluginKinds(contents: PluginContents): PluginKind[] {
     'sign-in': contents.credentials.length > 0 || (contents.accounts?.length ?? 0) > 0,
     data: contents.dataSources.length > 0,
     rules: !!contents.rule,
-    translation: false,
+    translation: (contents.locales?.length ?? 0) > 0,
   }
   return PLUGIN_KINDS.filter((kind) => has[kind])
 }
@@ -920,6 +923,14 @@ export interface PluginTheme {
   plugin: string
   theme: import('./theme').RamuTheme
   images: import('./theme').ThemeImages
+}
+
+/** A language an enabled plugin adds, offered beside English and Indonesian. Text it lacks stays English. */
+export interface PluginLanguage {
+  code: string
+  pluginId: string
+  plugin: string
+  strings: Record<string, string>
 }
 
 export interface PluginUpdate {

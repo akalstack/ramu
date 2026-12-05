@@ -46,6 +46,7 @@ import {
   type PluginIndexInfo,
   type PluginListing,
   type PluginTheme,
+  type PluginLanguage,
   type PluginMcpServer,
   type PluginReview,
   type PluginScope,
@@ -64,6 +65,7 @@ import type { AbilityMcpTool } from '@ramu/shared/providers/abilities'
 import { mapPluginAbilities } from './abilities'
 import { pluginChanges, readPluginFolder, type PluginFingerprint, type PluginFolder } from './folder'
 import { loadPluginTheme } from './themes'
+import { loadPluginLanguage } from './locales'
 import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } from './source'
 import { readBounded } from '../connectors/bounded'
 import { TRACKERS, writeTrackerFolder } from '../connectors/trackers'
@@ -1753,6 +1755,18 @@ export class PluginService {
       }
     }
     return found
+  }
+
+  /** The languages enabled plugins add, read from their folders so a removed or disabled plugin's are gone. */
+  languages(): PluginLanguage[] {
+    return this.state().plugins.flatMap((plugin) =>
+      plugin.enabled && plugin.source.kind !== 'built-in'
+        ? (plugin.contents.locales ?? []).flatMap((part) => {
+            const strings = loadPluginLanguage(plugin.root, part.file)
+            return strings ? [{ code: part.code, pluginId: plugin.id, plugin: plugin.name, strings }] : []
+          })
+        : [],
+    )
   }
 
   /** Ability mappings of installed plugins, as MCP connector connection and tool. */

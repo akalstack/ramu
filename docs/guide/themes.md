@@ -1,6 +1,6 @@
 # Appearance and themes
 
-**Settings → Appearance** sets light, dark or match device (kept on this device only), the language, the primary color, fonts and reduced motion.
+**Settings → Appearance** sets light, dark or match device (kept on this device only), the language (including languages [plugins](plugins.md#translations) add), the primary color, fonts and reduced motion.
 
 ## Themes
 

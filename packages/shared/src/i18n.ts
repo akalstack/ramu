@@ -16,13 +16,61 @@ export function resolveLanguage(preference: LanguagePreference, systemLanguages:
 }
 
 export function translate(language: Language, source: string, values: TranslationValues = {}): string {
+  return translateWith(language === 'id' ? indonesian : null, source, values)
+}
+
+/** Translates with one table of English source text to its translation; text the table lacks stays English. */
+export function translateWith(
+  table: Readonly<Record<string, string>> | null,
+  source: string,
+  values: TranslationValues = {},
+): string {
   // Preserve intentional JSX spacing around adjacent icons and interpolated values.
   const key = source.trim()
   const copy =
-    language === 'id' && Object.hasOwn(indonesian, key)
-      ? source.slice(0, source.indexOf(key)) + indonesian[key]! + source.slice(source.indexOf(key) + key.length)
+    table && Object.hasOwn(table, key)
+      ? source.slice(0, source.indexOf(key)) + table[key]! + source.slice(source.indexOf(key) + key.length)
       : source
   return copy.replace(/\{([\w]+)\}/g, (placeholder, name: string) =>
     Object.hasOwn(values, name) ? String(values[name]) : placeholder,
   )
+}
+
+/** A language a plugin adds: lowercase letters with an optional region or script, such as `fr`, `pt-BR` or `zh-Hant`. */
+export const LANGUAGE_PACK_CODE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/
+/** The largest translation file read, well above a full translation of every string. */
+export const LANGUAGE_PACK_MAX_BYTES = 2 * 1024 * 1024
+
+const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!))].sort()
+
+/**
+ * Reads a translation file: a flat map from Ramu's English text to the translation, as Ramu's own locales are. Only
+ * entries for text Ramu shows (every string it translates to Indonesian) whose `{placeholders}` match are kept; each
+ * other entry is named as a problem.
+ */
+export function readLanguagePack(raw: unknown): { strings: Record<string, string>; problems: string[] } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return { strings: {}, problems: ['A translation file must be one object of English text to its translation.'] }
+  const strings: Record<string, string> = {}
+  const unknown: string[] = []
+  const problems: string[] = []
+  for (const [source, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Object.hasOwn(indonesian, source)) unknown.push(source)
+    else if (typeof value !== 'string' || !value.trim() || value.length > 4000)
+      problems.push(`"${source.slice(0, 80)}" needs a translation of up to 4000 characters.`)
+    else if (placeholders(source).join() !== placeholders(value).join())
+      problems.push(
+        `"${source.slice(0, 80)}" must keep its placeholders: ${
+          placeholders(source)
+            .map((name) => `{${name}}`)
+            .join(', ') || 'none'
+        }.`,
+      )
+    else strings[source] = value
+  }
+  if (unknown.length)
+    problems.push(
+      `${unknown.length} ${unknown.length === 1 ? 'entry is' : 'entries are'} not text Ramu shows, such as "${unknown[0]!.slice(0, 80)}".`,
+    )
+  return { strings, problems }
 }

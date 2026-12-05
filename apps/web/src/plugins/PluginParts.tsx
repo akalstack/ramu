@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BarChart3, BookOpen, FileText, KeyRound, Palette, Server, Sparkles, SquareTerminal } from '@/icons'
+import { BarChart3, BookOpen, FileText, Globe, KeyRound, Palette, Server, Sparkles, SquareTerminal } from '@/icons'
 import { ABILITY_LABELS } from '@ramu/shared/providers/abilities'
 import {
   UNUSED_PART_NAMES,
@@ -143,6 +143,16 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
           {t('{names}, to pick in Settings → Appearance.', {
             names: contents.themes!.map((theme) => theme.name).join(', '),
           })}
+        </Part>
+      )}
+      {(contents.locales?.length ?? 0) > 0 && (
+        <Part icon={<Globe size={15} />} title={t('Translations')}>
+          {t(
+            '{names}: text Ramu shows, in Settings → Appearance → Language. Text it does not translate stays in English.',
+            {
+              names: contents.locales!.map((locale) => locale.code).join(', '),
+            },
+          )}
         </Part>
       )}
       {contents.rule && (

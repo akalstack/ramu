@@ -1,5 +1,5 @@
 // Reads a plugin folder in the Claude Code and Codex layout into what it would add, without running anything: the
-// manifest, `skills/<name>/SKILL.md`, `.mcp.json`, `agents/<name>.md` (read as skills) and `AGENTS.md` and `themes/`. Every part is bounded, and a
+// manifest, `skills/<name>/SKILL.md`, `.mcp.json`, `agents/<name>.md` (read as skills) and `AGENTS.md`, `themes/` and `locales/`. Every part is bounded, and a
 // problem is reported with its file instead of stopping the read, so `ramu plugin check` can name them all at once.
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
@@ -24,6 +24,7 @@ import {
 } from '@ramu/shared/plugins'
 import { readSkillFolder, skillMetadata } from '../memory/skillFiles'
 import { readThemeParts } from './themes'
+import { readLocaleParts } from './locales'
 
 export interface PluginSkill {
   name: string
@@ -367,6 +368,8 @@ export function readPluginFolder(folder: string): PluginFolder {
 
   const themes = readThemeParts(root)
   problems.push(...themes.problems)
+  const locales = readLocaleParts(root)
+  problems.push(...locales.problems)
 
   const unused: UnusedPart[] = UNUSED_PARTS.filter((part) => manifest[part] !== undefined)
   const add = (part: UnusedPart, present: boolean) => {
@@ -437,6 +440,7 @@ export function readPluginFolder(folder: string): PluginFolder {
     })),
     stacks: extension.stacks,
     themes: themes.themes,
+    locales: locales.locales,
     unused,
     requires: extension.requires?.ramu ?? null,
     problems,
