@@ -65,7 +65,7 @@ When called, Ramu reads the group's recent conversation the way a person scrolls
 In a group or a direct message, a reply to an earlier message reads the chain back to its start (up to 12 messages, Ramu's own answers included) and earlier replies to the same message, such as the rest of a Slack thread, so "this one" means the message you replied to. Ramu remembers these messages in memory only, so a chain from before the host restarted reads only the message replied to.
 
 - **Edited** before Ramu answered: a message still waiting in Ramu's chat is replaced by the new wording; work already under way is told about the edit and answers the edited version. An edit after the answer is not a new request.
-- **Deleted** before its work started: the work is dropped and nothing is sent. Work already under way still answers, without quoting the message that is gone. Telegram does not tell bots about deletions, and WhatsApp edits and deletions are not read yet.
+- **Deleted** before its work started: the work is dropped and nothing is sent. Work already under way still answers, without quoting the message that is gone. Telegram does not tell bots about deletions; WhatsApp reads a message deleted for everyone.
 
 ## Reactions
 
@@ -75,7 +75,7 @@ Each channel has **Reactions**, and each allowed group can have its own (**As th
 - **Like a person**: status, and when the whole answer is an acknowledgement ("thanks", "ok"), a reaction (👍, ❤️, 😂, 🙏 or 🎉; Telegram shows 😁 for 😂) on your message instead of a reply.
 - **Off**: no reactions.
 
-**A reaction as an answer.** When Ramu's answer ends with a question, 👍, 👌, ✅ or ❤️ on that answer counts as yes and 👎 or ❌ as no, from whoever asked for the work or the owner, within a day, once. A question about anything irreversible (pushing, deploying, deleting, sending, paying, merging, publishing, grants) is never answered by a reaction: Ramu asks for a reply in words or a decision in the app. This works on Telegram, Discord and Slack; WhatsApp reactions are not read.
+**A reaction as an answer.** When Ramu's answer ends with a question, 👍, 👌, ✅ or ❤️ on that answer counts as yes and 👎 or ❌ as no, from whoever asked for the work or the owner, within a day, once. A question about anything irreversible (pushing, deploying, deleting, sending, paying, merging, publishing, grants) is never answered by a reaction: Ramu asks for a reply in words or a decision in the app. This works on Telegram, Discord, Slack and WhatsApp.
 
 **Slack reactions start routines.** A reaction you, the owner, give a message in Slack is passed to routines started by **Slack message reacted to with an emoji** (**Work → Routines**), with the message's text, author and channel. Nothing else is read, and no model runs until a routine starts. A Slack app made from an older manifest needs the `reactions:read` permission and the `reaction_added` event added, then a reinstall.
 
@@ -89,8 +89,8 @@ The answer is that work's notice: you get no push about it as well. When Ramu's 
 
 **Stop**, sent alone by the owner (in a direct message, or to Ramu in a group), stops what Ramu is doing for that conversation, as **Stop** in the app does, and its answers are not sent.
 
-A **Can ask** sender's threads are listed under the channel's name in **Work → Threads**.
+A **Can ask** sender's threads are listed under the channel's name in **Work → Threads**, on the desktop and the phone. With two or more identities, **Work → Threads** also narrows the list to one identity's projects, across your hosts.
 
 ## Notices in your direct messages
 
-Choose the channel under **Settings → Notifications → Reach me on**, once you linked your own account as its **Owner**, and notices that would have been a phone push (a thread finished, failed or needs you, failing checks on your pull request, a plan near its limit) come to your direct messages there instead, with the thread's title. The morning brief and Ramu's own notices (failing checks, a review waiting on you, a live app that is down) come there too, never to a group. Several within two minutes arrive as one line. A notice about failing checks or a live app that is down has **Fix it** under it (a reply of `1` on WhatsApp), which starts the fix and is the owner's choice only. Once a notice is dealt with anywhere, its message is edited to say so on Telegram, Discord and Slack; WhatsApp gets no further message. An approval still waiting after an hour gets its second try on the phone. See [How notices reach you](needs-you.md#how-notices-reach-you).
+Choose the channel under **Settings → Notifications → Reach me on**, once you linked your own account as its **Owner**, and notices that would have been a phone push (a thread finished, failed or needs you, failing checks on your pull request, a plan near its limit) come to your direct messages there instead, with the thread's title. The morning brief and Ramu's own notices (failing checks, a review waiting on you, a live app that is down) come there too, never to a group. Several within two minutes arrive as one line. A notice about failing checks or a live app that is down has **Fix it** under it (a reply of `1` on WhatsApp), which starts the fix and is the owner's choice only. Once a notice is dealt with anywhere, its message is edited to say so on Telegram, Discord and Slack, and on WhatsApp within the 15 minutes WhatsApp lets a message be edited; no further message is sent. An approval still waiting after an hour gets its second try on the phone. See [How notices reach you](needs-you.md#how-notices-reach-you).

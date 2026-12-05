@@ -12,7 +12,7 @@ An **identity** groups the accounts that belong together, such as Work and Perso
 - **Pinning** a project from its menu (**Identity** on the desktop, **Use ‹identity› for this project** in its actions on the phone, or **Projects** in **Settings → Identities**) overrides the rules. **Follow its rules** clears the pin.
 - When a project's remote owner matches no rule yet, Settings offers it as a rule under **Suggested:** beside each identity's rules.
 
-The identity is looked up when an action runs, never stored on a thread, routine or artifact, so pinning a project takes effect everywhere at once. With two or more identities, a project's row and its threads' headers show a small chip in the identity's color, on the desktop and the phone.
+The identity is looked up when an action runs, never stored on a thread, routine or artifact, so pinning a project takes effect everywhere at once. With two or more identities, a project's row and its threads' headers show a small chip in the identity's color, on the desktop and the phone, and **Work → Threads** can narrow the list to one identity's projects across your hosts (**Identity** on the desktop, **Only ‹identity›** on the phone, where **By identity** also orders projects by identity).
 
 ### Accounts: shared unless split
 
