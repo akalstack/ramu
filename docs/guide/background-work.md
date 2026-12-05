@@ -38,6 +38,12 @@ Open a command for its state, its input, what it prints as it prints it, and **S
 
 Instead of sleeping and checking again, an agent waits on a command until it exits, prints text it names (such as "ready" or "error"), stops printing for a while, or a time limit passes. The thread shows the result, such as **Saw "ready"** or **Background command failed** with the exit code. Stopping the turn or the command ends the wait, and the agent doesn't restart a command you stopped.
 
+## Sharing the host
+
+Agents share the host's memory and processor, so work nobody started just now takes turns. Routine runs, threads Ramu's chat starts, the parts of a request across projects that start by themselves, threads a watcher starts (such as a live app that is down) and goal continuations wait while the host is low on memory, its processor has stayed above 90% for two checks in a row, or as many agents run as **Settings → Keep working while away → Agents running at once** allows. **Automatic** allows one agent for every 4 GB of memory, from 2 to 12; test devices count as running work too. Waiting threads show **Waiting for room** on their row, their card in Ramu's chat and in **Work**, on the desktop and the phone, and start by themselves in the order they asked, also after a restart. **Start now** starts one at once.
+
+Threads you start, and messages you send, always start. While the host is low on memory or busy, a one-line notice above the message box says so with **Stop 3 idle agents** (the number it found), which stops agents that finished their turn and wait for nothing. Agents paused or waiting for room are never counted as idle.
+
 ## Restart recovery
 
 **Continue threads after restart** (on by default) resumes unfinished threads after the service restarts. Finished, failed and stopped threads stay stopped, and queued messages are kept.
