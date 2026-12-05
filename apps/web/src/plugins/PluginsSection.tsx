@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BookOpen, Check, ChevronDown, Palette, RefreshCw, Server, Share2 } from '@/icons'
+import { BookOpen, Check, ChevronDown, Palette, RefreshCw, Server } from '@/icons'
 import {
   BUILT_IN_CONNECTOR_INDEX,
   CLAUDE_PLUGIN_INDEX,
@@ -32,6 +32,7 @@ import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from '../connectors/parts'
 import { PluginHeading, PluginParts, PluginSource, TrustBadges } from './PluginParts'
+import { PluginPublish } from './PluginPublish'
 import { openToolSettings } from '../connectors/openToolSettings'
 import {
   AvailableOn,
@@ -637,7 +638,6 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
               load()
             })
           }
-          onShare={() => act('share', () => invoke('plugins.share', open.id))}
           onCompanion={(companion) => {
             setOpenId(null)
             void stage(`listing:${companion.name}`, { source: companion.name, index: companion.index })
@@ -812,7 +812,6 @@ function PluginDetail({
   onPart,
   onUse,
   onRemove,
-  onShare,
   onCompanion,
 }: {
   plugin: InstalledPlugin
@@ -826,7 +825,6 @@ function PluginDetail({
   onPart: (server: string, on: boolean) => void
   onUse: (use: UseChoice) => void
   onRemove: () => void
-  onShare: () => Promise<unknown>
   onCompanion: (companion: { index: string; name: string }) => void
 }) {
   useLanguage()
@@ -1029,15 +1027,8 @@ function PluginDetail({
         )}
         <AvailableOn toolKey={`plugin:${plugin.name}`} status={sync} />
         <PluginParts contents={plugin.contents} />
-        <div className="flex items-center justify-between gap-2">
-          <PluginSource source={plugin.source} />
-          {plugin.source.kind === 'development' && (
-            <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void onShare()}>
-              <Share2 size={13} />
-              {t('Share')}
-            </Button>
-          )}
-        </div>
+        {plugin.source.kind === 'development' && <PluginPublish plugin={plugin} onChanged={onChanged} />}
+        <PluginSource source={plugin.source} />
       </div>
     </Dialog>
   )

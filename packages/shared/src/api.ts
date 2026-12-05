@@ -890,6 +890,15 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.dev'(folder: string): import('./plugins').InstalledPlugin
   /** Pushes a Development plugin's folder to a private repository on the person's own GitHub account. */
   'plugins.share'(pluginId: string): { url: string }
+  /** What publishing a Development plugin would do: `ramu plugin check`'s problems and the GitHub account it goes to. */
+  'plugins.publishCheck'(pluginId: string): import('./plugins').PluginPublishCheck
+  /**
+   * Publishes a Development plugin to Ramu's index: a public repository, a signed commit and a pull request. A stop
+   * the person can act on comes back as the plugin's `publishFailure`.
+   */
+  'plugins.publish'(pluginId: string, options?: { repoName?: string }): import('./plugins').InstalledPlugin
+  /** Makes a kept theme, as a base64 `.ramu-theme` package, into a theme-only Development plugin ready to publish. */
+  'plugins.fromTheme'(themePackage: string): import('./plugins').InstalledPlugin
   'plugins.dataSources'(): { id: string; label: string; plugin: string }[]
   /**
    * A safety read by the host's maintenance model of a staged or installed skill or plugin, or an MCP server with the

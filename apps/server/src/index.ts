@@ -1721,6 +1721,7 @@ const plugins: PluginService = new PluginService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   dir: join(userData, 'plugins'),
+  keysDir: join(userData, 'credentials'),
   ramuVersion: serviceVersion,
   skills: {
     list: () => learning.skills(),

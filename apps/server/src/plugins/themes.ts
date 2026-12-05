@@ -2,19 +2,22 @@
 // beside them in `themes/pictures/` and `themes/icons/`, each named by the SHA-256 of its bytes as a theme package
 // names them. Nothing here runs; a theme is only colors, fonts and pictures.
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   THEME_FILE_EXTENSION,
   THEME_FILE_MAX_BYTES,
   THEME_IMAGE_MAX_BYTES,
   checkTheme,
+  exportThemeFile,
+  importThemeBytes,
   parseTheme,
   readThemeEntries,
   themeAssets,
   type RamuTheme,
 } from '@ramu/shared/theme'
-import { PLUGIN_LIMITS, type PluginProblem } from '@ramu/shared/plugins'
+import { backdropImages } from '@ramu/shared/themeBackdrop'
+import { PLUGIN_LIMITS, PLUGIN_NAME, PLUGIN_SCHEMA_URL, pluginThemeId, type PluginProblem } from '@ramu/shared/plugins'
 
 const PICTURE_FOLDERS = ['pictures', 'icons'] as const
 const PICTURE_FILE = /^([0-9a-f]{64})\.(webp|png|jpg|gif|svg)$/
@@ -126,5 +129,75 @@ export async function loadPluginTheme(
   }
 }
 
-/** The id a plugin's theme is picked by: lowercase, at most 64 characters, as every theme id is. */
-const pluginThemeId = (plugin: string, theme: string) => `${plugin}--${theme}`.slice(0, 64).replace(/-+$/, '')
+/** A plugin name for a theme: its name in lowercase words joined by dashes, ending in `theme`. */
+export function themePluginName(themeName: string): string {
+  const words = themeName
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50)
+    .replace(/-+$/, '')
+  const name = !words ? 'my-theme' : /(^|-)theme$/.test(words) ? words : `${words}-theme`
+  return PLUGIN_NAME.test(name) ? name : 'my-theme'
+}
+
+const PICTURE_EXTENSIONS: Record<string, string> = {
+  png: 'png',
+  jpeg: 'jpg',
+  webp: 'webp',
+  gif: 'gif',
+  'svg+xml': 'svg',
+}
+
+/**
+ * Lays a theme, sent as Appearance exports it (a `.ramu-theme` package or theme file), out as a theme-only plugin in
+ * `folder`: a manifest, the theme file, and each picture in `themes/pictures` or `themes/icons` named by the SHA-256 of
+ * its bytes. Writing it again replaces the theme and its pictures and keeps the rest of the folder, its repository
+ * included. Returns the theme as read.
+ */
+export async function writeThemePlugin(folder: string, name: string, bytes: Uint8Array): Promise<RamuTheme> {
+  const read = await importThemeBytes(bytes)
+  if (!read.ok) throw new Error(read.error)
+  const { theme, images } = read
+  const backgrounds = new Set(backdropImages(theme.backgrounds))
+  const pictures: [string, Buffer][] = []
+  for (const id of themeAssets(theme)) {
+    const match = /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,(.+)$/.exec(images[id] ?? '')
+    if (!match) throw new Error('A picture this theme uses is missing. Open the theme on the device that has it.')
+    const data = Buffer.from(match[2]!, 'base64')
+    if (createHash('sha256').update(data).digest('hex') !== id)
+      throw new Error('A picture in this theme does not match its name. Export the theme again.')
+    pictures.push([`${backgrounds.has(id) ? 'pictures' : 'icons'}/${id}.${PICTURE_EXTENSIONS[match[1]!]}`, data])
+  }
+  const manifest = join(folder, '.claude-plugin', 'plugin.json')
+  mkdirSync(join(folder, '.claude-plugin'), { recursive: true })
+  const previous = existsSync(manifest) ? (JSON.parse(readFileSync(manifest, 'utf8')) as Record<string, unknown>) : {}
+  writeFileSync(
+    manifest,
+    `${JSON.stringify(
+      {
+        $schema: PLUGIN_SCHEMA_URL,
+        ...previous,
+        name,
+        version: typeof previous.version === 'string' ? previous.version : '1.0.0',
+        description: `The ${theme.name} theme for Ramu.`,
+        keywords: ['theme'],
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  rmSync(join(folder, 'themes'), { recursive: true, force: true })
+  mkdirSync(join(folder, 'themes', 'pictures'), { recursive: true })
+  mkdirSync(join(folder, 'themes', 'icons'), { recursive: true })
+  writeFileSync(join(folder, 'themes', `${theme.id}${THEME_FILE_EXTENSION}`), `${await exportThemeFile(theme)}\n`)
+  for (const [path, data] of pictures) writeFileSync(join(folder, 'themes', path), data)
+  if (!existsSync(join(folder, 'README.md')))
+    writeFileSync(
+      join(folder, 'README.md'),
+      `# ${theme.name}\n\nA theme for [Ramu](https://getramu.dev). Install this plugin and pick ${theme.name} in Settings → Appearance.\n\nIt has only a theme, so it runs no code.\n`,
+    )
+  return theme
+}

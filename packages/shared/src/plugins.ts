@@ -651,6 +651,10 @@ export const indexEntry = z.object({
               cli: z.string().max(60).optional(),
               abilities: z.array(z.string().max(40)).max(20).optional(),
               dataSources: z.array(z.string().max(40)).max(PLUGIN_LIMITS.dataSources).optional(),
+              /** How many themes it brings, the names of the languages it translates, and whether it has a rule. */
+              themes: z.number().int().min(0).optional(),
+              locales: z.array(z.string().max(20)).max(PLUGIN_LIMITS.locales).optional(),
+              rule: z.boolean().optional(),
             })
             .optional(),
         })
@@ -843,12 +847,12 @@ export function listedRunsCode(
 export function listedKinds(adds: NonNullable<NonNullable<IndexEntry['extensions']>[typeof RAMU_EXTENSION]>['adds']) {
   if (!adds) return null
   const has: Record<PluginKind, boolean> = {
-    theme: false,
+    theme: !!adds.themes,
     tools: !!adds.skills || !!adds.mcpServers || !!adds.cli,
     'sign-in': !!adds.credentials?.length || !!adds.accounts?.length,
     data: !!adds.dataSources?.length,
-    rules: false,
-    translation: false,
+    rules: !!adds.rule,
+    translation: !!adds.locales?.length,
   }
   return PLUGIN_KINDS.filter((kind) => has[kind])
 }
@@ -914,6 +918,10 @@ export interface InstalledPlugin {
    * for that one, Ramu's that connects it.
    */
   companion: { index: string; name: string; installed: boolean } | null
+  /** A Development plugin's publishing: as last published, or null before it is. Absent on other plugins. */
+  publication?: PluginPublication | null
+  /** Why the last **Publish** stopped, shown on the card with its next step until publishing again succeeds. */
+  publishFailure?: PluginPublishFailure | null
 }
 
 /** A theme an enabled plugin adds, to pick in Appearance beside the themes kept on the device. */
@@ -1021,6 +1029,95 @@ export function parseInstallLink(link: string): { source: string; index: string 
     return null
   }
 }
+
+// ---- Publishing ----
+
+/**
+ * Why publishing stopped, with the next step in its message: `sign-in` (no GitHub sign-in on the host), `name-taken`
+ * (a repository of that name is already on the account), `pull-request` (the repository is public but the index's pull
+ * request failed; trying again continues from there), `problems` (the folder fails `ramu plugin check`) or `other`.
+ */
+export interface PluginPublishFailure {
+  kind: 'sign-in' | 'name-taken' | 'pull-request' | 'problems' | 'other'
+  message: string
+}
+
+/** A Development plugin as last published: its public repository, the signed commit and the index's pull request. */
+export interface PluginPublication {
+  /** The GitHub account it was published from. */
+  account: string
+  /** `owner/name` on GitHub. */
+  repo: string
+  commit: string
+  publishedAt: number
+  pullRequest: { url: string; number: number } | null
+  /** Whose key signed the commit: the person's own Git signing key, or the one Ramu made for publishing. */
+  signedWith: 'yours' | 'ramu'
+  /** Whether Ramu's index lists it at this commit, as the index was last read. */
+  listed: boolean
+  /** Whether the folder changed since this commit, so **Publish update** is offered. */
+  changed: boolean
+  /** A link that opens its install review: from Ramu's index once listed, from its repository until then. */
+  installLink: string
+}
+
+/** What publishing would do, checked before the person is asked: the account it goes to, or why it cannot. */
+export interface PluginPublishCheck {
+  problems: PluginProblem[]
+  account: string | null
+  failure: PluginPublishFailure | null
+  /** True when the plugin was published before, so this pushes a new commit and updates the pull request. */
+  update: boolean
+}
+
+/** The fields of Ramu's block in an index entry. */
+type IndexExtension = NonNullable<NonNullable<IndexEntry['extensions']>[typeof RAMU_EXTENSION]>
+
+/**
+ * The index entry for a published plugin, in the format `readMarketplace` reads: its repository pinned to the signed
+ * commit, the key that signed it, and what it adds, read from its folder so listings filter it without fetching it.
+ */
+export function pluginIndexEntry(
+  contents: PluginContents,
+  extension: Pick<RamuExtension, 'stacks' | 'keywords' | 'companion' | 'companionFrom'>,
+  input: { repo: string; commit: string; signingKey: string; author: string },
+): IndexEntry {
+  const adds: NonNullable<IndexExtension['adds']> = {
+    ...(contents.skills.length ? { skills: contents.skills.length } : {}),
+    ...(contents.mcpServers.length ? { mcpServers: contents.mcpServers.length } : {}),
+    ...(contents.credentials.length ? { credentials: contents.credentials.map((slot) => slot.label) } : {}),
+    ...(contents.accounts?.length ? { accounts: contents.accounts.map((account) => account.label) } : {}),
+    ...(contents.cli?.binaries[0] ? { cli: contents.cli.binaries[0] } : {}),
+    ...(contents.abilities.length ? { abilities: contents.abilities.map((entry) => entry.ability) } : {}),
+    ...(contents.dataSources.length ? { dataSources: contents.dataSources.map((source) => source.id) } : {}),
+    ...(contents.themes?.length ? { themes: contents.themes.length } : {}),
+    ...(contents.locales?.length ? { locales: contents.locales.map((locale) => locale.code) } : {}),
+    ...(contents.rule ? { rule: true } : {}),
+  }
+  const ramu: IndexExtension = {
+    signingKey: input.signingKey,
+    ...(extension.stacks.length ? { stacks: extension.stacks } : {}),
+    ...(extension.companion ? { companion: extension.companion } : {}),
+    ...(extension.companionFrom ? { companionFrom: extension.companionFrom } : {}),
+    adds,
+  }
+  return {
+    name: contents.name,
+    source: { source: 'github', repo: input.repo, sha: input.commit },
+    ...(contents.description ? { description: contents.description } : {}),
+    ...(contents.version ? { version: contents.version } : {}),
+    author: { name: contents.author ?? input.author },
+    ...(contents.homepage ? { homepage: contents.homepage } : {}),
+    ...(extension.keywords.length ? { keywords: extension.keywords } : {}),
+    extensions: { [RAMU_EXTENSION]: ramu },
+  }
+}
+
+/**
+ * The id a plugin's theme is picked by: the plugin's name and the theme's, lowercase and at most 64 characters as every
+ * theme id is, so two plugins, or a theme the person kept, never share one.
+ */
+export const pluginThemeId = (plugin: string, theme: string) => `${plugin}--${theme}`.slice(0, 64).replace(/-+$/, '')
 
 /** Reads a dot path (`results.A.frames.0`) in a parsed response. */
 export function readPath(value: unknown, path: string): unknown {

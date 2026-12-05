@@ -9837,4 +9837,34 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Agents running at once': 'Agen yang berjalan sekaligus',
   'Past this, routine runs, threads Ramu starts and goal continuations wait for room, and start by themselves in order. Threads you start always start. They also wait while memory is low or the processor stays busy. Automatic follows this host’s memory.':
     'Lewat dari ini, jalannya rutinitas, thread yang dimulai Ramu, dan lanjutan goal menunggu tempat, lalu mulai sendiri sesuai urutan. Thread yang Anda mulai selalu langsung berjalan. Semua itu juga menunggu saat memori hampir habis atau prosesor terus sibuk. Otomatis mengikuti memori host ini.',
+  'Publish an update?': 'Publikasikan pembaruan?',
+  'Publish {0}?': 'Publikasikan {0}?',
+  'Publish update': 'Publikasikan pembaruan',
+  Publishing: 'Publikasi',
+  'In Ramu’s plugins': 'Ada di plugin Ramu',
+  'Waiting for review': 'Menunggu ditinjau',
+  Published: 'Sudah dipublikasikan',
+  'Publish…': 'Publikasikan…',
+  'Pull request #{0}': 'Pull request #{0}',
+  'Copy install link': 'Salin tautan instal',
+  'Publish as {0}': 'Publikasikan sebagai {0}',
+  'Publish {0}': 'Publikasikan {0}',
+  'Published to {0}.': 'Dipublikasikan ke {0}.',
+  'Fix these problems before publishing:': 'Perbaiki masalah ini sebelum memublikasikan:',
+  'Making it into a plugin…': 'Menjadikannya plugin…',
+  'Push a new signed commit to its public repository on {0} and update its pull request?':
+    'Push commit baru yang ditandatangani ke repositori publiknya di {0} dan perbarui pull request-nya?',
+  'Make a public repository on {0} and send it to Ramu’s plugin index?':
+    'Buat repositori publik di {0} dan kirim ke indeks plugin Ramu?',
+  'Everything in its folder becomes public. Keys saved on this card stay on the host. A maintainer reviews it before it is listed.':
+    'Semua isi foldernya jadi publik. Kunci yang disimpan di kartu ini tetap di host. Maintainer meninjaunya sebelum dicantumkan.',
+  'Make it public and send it to Ramu’s plugin index, so anyone can install it.':
+    'Jadikan publik dan kirim ke indeks plugin Ramu agar siapa pun bisa menginstalnya.',
+  'Listed in Ramu’s plugins.': 'Tercantum di plugin Ramu.',
+  'Waiting for review in Ramu’s plugin index.': 'Menunggu ditinjau di indeks plugin Ramu.',
+  'The folder changed since it was published.': 'Foldernya berubah sejak dipublikasikan.',
+  'Open Git settings': 'Buka pengaturan Git',
+  'Ramu made it into the {0} plugin in your Ramu Plugins folder. It has only a theme and runs no code, so its review is light.':
+    'Ramu menjadikannya plugin {0} di folder Ramu Plugins kamu. Isinya hanya tema dan tidak menjalankan kode, jadi tinjauannya ringan.',
+  'Published as the {0} plugin': 'Dipublikasikan sebagai plugin {0}',
 }

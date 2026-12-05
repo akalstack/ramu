@@ -40,6 +40,7 @@ vi.mock('../src/plugins/Credentials', () => ({
   Credential: 'credential',
   startAccountSignIn: async () => true,
 }))
+vi.mock('../src/plugins/PluginPublish', () => ({ PluginPublish: 'plugin-publish' }))
 vi.mock('../src/connectors/SkillFiles', () => ({ SkillFiles: 'skill-files' }))
 vi.mock('../src/connectors/toolSync', () => ({
   useToolSync: () => ({ status: null, reload() {} }),

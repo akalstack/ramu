@@ -13,8 +13,10 @@ import {
   SwatchBook,
   Trash2,
   Sparkles,
+  Upload,
 } from '@/icons'
 import { DEFAULT_THEME, type RamuTheme } from '@ramu/shared/theme'
+import { pluginThemeId } from '@ramu/shared/plugins'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { useResolvedAppearance } from '../appearance'
@@ -34,6 +36,7 @@ import {
 import { usePluginThemes, useSelectedTheme, useThemeLibrary } from './themes'
 import { openToolSettings } from '../connectors/openToolSettings'
 import { shareTheme } from './ThemeEditor'
+import { PublishTheme } from './PublishTheme'
 
 /** The app in miniature, in the current appearance: threads, a message, a reply and the message box with its send button. */
 function Thumb({ theme }: { theme: RamuTheme }) {
@@ -137,7 +140,16 @@ export function ThemeGallery({
   onPaste: () => void
 }) {
   const saved = useThemeLibrary()
-  const fromPlugins = usePluginThemes()
+  // A theme published from here comes back as its plugin's theme; the gallery keeps the person's own tile for it.
+  const pluginEntries = usePluginThemes()
+  const published = new Map(
+    pluginEntries.flatMap(({ plugin, theme }) =>
+      saved.filter((own) => pluginThemeId(plugin, own.id) === theme.id).map((own) => [theme.id, { own, plugin }]),
+    ),
+  )
+  const fromPlugins = pluginEntries.filter(({ theme }) => !published.has(theme.id))
+  const publishedAs = (own: RamuTheme) =>
+    [...published.values()].find((entry) => entry.own.id === own.id)?.plugin ?? null
   const current = useSelectedTheme()
   const { valueOf, stage } = useStaging()
   const chosen = valueOf('theme', current.id)
@@ -159,6 +171,7 @@ export function ThemeGallery({
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
   const [removing, setRemoving] = useState<RamuTheme | null>(null)
+  const [publishing, setPublishing] = useState<RamuTheme | null>(null)
   const builtIn = [DEFAULT_THEME, ...builtInThemes()]
 
   const copyActions = (theme: RamuTheme): MenuEntry[] => [
@@ -226,6 +239,16 @@ export function ThemeGallery({
       },
     },
     ...copyActions(theme),
+    {
+      key: 'publish',
+      label: (
+        <>
+          <Upload size={13} />
+          {t('Publish…')}
+        </>
+      ),
+      onSelect: () => setPublishing(theme),
+    },
     { key: 'separator', separator: true },
     {
       key: 'delete',
@@ -330,6 +353,10 @@ export function ThemeGallery({
                 selected={chosen === theme.id}
                 onSelect={() => choose(theme.id)}
                 actions={yoursActions(theme)}
+                note={(() => {
+                  const plugin = publishedAs(theme)
+                  return plugin ? t('Published as the {0} plugin', { '0': plugin }) : undefined
+                })()}
               />
             ))}
           </div>
@@ -380,6 +407,7 @@ export function ThemeGallery({
         </Dialog>
       )}
       {asking && <AskThemeThread seed={current} onClose={() => setAsking(false)} />}
+      {publishing && <PublishTheme theme={publishing} onClose={() => setPublishing(null)} />}
     </div>
   )
 }

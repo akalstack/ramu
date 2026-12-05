@@ -20,6 +20,7 @@ import {
   resolveIndexSource,
   dataSourceRows,
   fillTemplate,
+  pluginIndexEntry,
 } from '../src/plugins'
 
 const manifest = (extension: unknown) =>
@@ -403,5 +404,31 @@ describe('what a plugin is for', () => {
   it('falls back to what an index entry says it adds, and to nothing known', () => {
     expect(listedKinds(undefined)).toBeNull()
     expect(listedKinds({ skills: 2, credentials: ['API key'] })).toEqual(['tools', 'sign-in'])
+    expect(listedKinds({ themes: 2, locales: ['de'], rule: true })).toEqual(['theme', 'rules', 'translation'])
+  })
+  it('writes a published plugin’s index entry that the index reads back with the kinds its folder has', () => {
+    const folder = contents({
+      name: 'dusk',
+      description: 'A dusk theme.',
+      version: '1.0.0',
+      themes: [{ id: 'dusk', name: 'Dusk', file: 'themes/dusk.ramu-theme.json' }],
+      locales: [{ code: 'de', file: 'locales/de.json', strings: 3 }],
+      rule: { file: 'AGENTS.md', bytes: 10 },
+      skills: [{ name: 's', description: '', files: ['SKILL.md'], scripts: [] }],
+    })
+    const entry = pluginIndexEntry(
+      folder,
+      { stacks: [], keywords: ['theme'] },
+      { repo: 'octo/dusk', commit: 'c'.repeat(40), signingKey: 'ssh-ed25519 AAAA octo', author: 'octo' },
+    )
+    const [read] = readMarketplace({ name: 'ramu-plugins', plugins: [entry] }).plugins
+    expect(read).toMatchObject({
+      name: 'dusk',
+      source: { source: 'github', repo: 'octo/dusk', sha: 'c'.repeat(40) },
+      author: { name: 'octo' },
+      keywords: ['theme'],
+    })
+    expect(read?.extensions?.['dev.getramu']?.signingKey).toBe('ssh-ed25519 AAAA octo')
+    expect(listedKinds(read?.extensions?.['dev.getramu']?.adds)).toEqual(pluginKinds(folder))
   })
 })

@@ -51,7 +51,7 @@ export function newPlugin(parent: string, name: string, options: { mcp: boolean;
       2,
     )}\n`,
     [`skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: Use when the task needs ${name}. Say what it does and when an agent should reach for it.\n---\n\n# ${name}\n\nThe steps an agent follows, in plain imperative sentences.\n${options.cli ? `\nRun the CLI through \`platform_cli\` with \`platform: "${name}"\`; never run it yourself or pass a token.\n` : ''}`,
-    'README.md': `# ${name}\n\nA plugin for Ramu, Claude Code and Codex.\n\n- Test it in a thread: \`ramu plugin dev .\`\n- Check it: \`ramu plugin check .\`\n- Get it listed: open a pull request adding it to https://github.com/akalstack/ramu-plugins.\n\nThe Ramu-only fields live under \`extensions["${RAMU_EXTENSION}"]\` in \`.claude-plugin/plugin.json\`; other tools ignore them. See https://getramu.dev/docs/plugins for each field.\n`,
+    'README.md': `# ${name}\n\nA plugin for Ramu, Claude Code and Codex.\n\n- Test it in a thread: \`ramu plugin dev .\`\n- Check it: \`ramu plugin check .\`\n- Get it listed: **Publish…** on its card in Ramu sends it to https://github.com/akalstack/ramu-plugins.\n\nThe Ramu-only fields live under \`extensions["${RAMU_EXTENSION}"]\` in \`.claude-plugin/plugin.json\`; other tools ignore them. See https://getramu.dev/docs/plugins for each field.\n`,
     'AGENTS.md': `When working with ${name}, follow the ${name} skill.\n`,
   }
   if (options.mcp) {

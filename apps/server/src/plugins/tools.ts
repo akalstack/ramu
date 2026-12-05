@@ -3,7 +3,7 @@
 // the desktop or a phone; a credential is never pasted through the agent.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { PLUGIN_NAME, RAMU_EXTENSION, UNUSED_PART_NAMES, type PluginReview } from '@ramu/shared/plugins'
@@ -48,9 +48,20 @@ export function reviewText(review: PluginReview): string {
   return lines.filter(Boolean).join('\n')
 }
 
+/** The approval card for publishing: what goes public and where, asked in every access mode. */
+function publishText(name: string, folder: string, account: string, update: boolean): string {
+  return [
+    update
+      ? `Publish an update of ${name}: push a new signed commit to its public repository on ${account} and update its pull request to Ramu's plugin index?`
+      : `Make a public repository on ${account} and send ${name} to Ramu's plugin index?`,
+    `Everything in ${folder} becomes public on GitHub, except Git's own files. Keys pasted on the plugin's card stay on this host.`,
+    'Ramu signs the commit with your Git signing key, or with its own publishing key, and a maintainer reviews the pull request before it is listed.',
+  ].join('\n')
+}
+
 export function registerPluginTools(
   server: McpServer,
-  plugins: Pick<PluginService, 'browse' | 'stage' | 'confirm' | 'cancel' | 'list'>,
+  plugins: Pick<PluginService, 'browse' | 'stage' | 'confirm' | 'cancel' | 'list' | 'publishCheck' | 'publish'>,
   /** Asks the person through the thread's approval card. Resolves false when refused. */
   requestApproval: (detail: string, signal?: AbortSignal) => Promise<boolean>,
   installed: (pluginId: string) => void,
@@ -59,6 +70,34 @@ export function registerPluginTools(
   keepOnAllHosts?: (name: string) => void,
 ) {
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
+  /** Publishes an installed Development plugin after the person says yes on its card; nothing goes public before. */
+  const publish = async (folder: string, signal?: AbortSignal) => {
+    const plugin = plugins
+      .list()
+      .find((entry) => entry.source.kind === 'development' && entry.source.location === resolve(folder))
+    if (!plugin) return { folder, next: 'Install it first: call plugin_create with step "install".' }
+    const check = await plugins.publishCheck(plugin.id)
+    if (check.problems.length)
+      return {
+        folder,
+        problems: check.problems,
+        next: 'Fix these problems, then call plugin_create with step "publish" again.',
+      }
+    if (!check.account)
+      return { folder, failure: check.failure, next: check.failure?.message ?? 'Sign in to GitHub first.' }
+    if (!(await requestApproval(publishText(plugin.name, folder, check.account, check.update), signal)))
+      throw new Error('The person declined publishing. Do not retry it without a new request.')
+    const published = await plugins.publish(plugin.id)
+    if (published.publishFailure)
+      return { published: false, failure: published.publishFailure, next: published.publishFailure.message }
+    return {
+      published: true,
+      repository: published.publication ? `https://github.com/${published.publication.repo}` : null,
+      pullRequest: published.publication?.pullRequest?.url ?? null,
+      installLink: published.publication?.installLink ?? null,
+      next: 'Tell the person it waits for review in Ramu’s index, and give them the install link to send. Its card in Settings → Work and tools → Plugins shows Publish update when the folder changes.',
+    }
+  }
   server.registerTool(
     'plugin_search',
     {
@@ -141,16 +180,21 @@ export function registerPluginTools(
   server.registerTool(
     'plugin_create',
     {
-      description: `Make a plugin for a service the directory does not list, when the person asks for one ("connect Rodin for 3D models"). step "start" writes a working folder in ~/Ramu Plugins/<name> (mcp: true adds a Node MCP server, cli: true a CLI); then write its .claude-plugin/plugin.json, server and skill from the service's own documentation with your file tools. Declare the API key as a credential slot whose env the server reads, never a value; map an ability under extensions["${RAMU_EXTENSION}"].abilities (a service that makes each image, audio, video or 3D file as a background job needs a tool, a status tool for its job id, a balance tool, and downloads: the https origins its files come from). step "check" starts the servers and lists every problem with its file; fix them until it passes. step "install" asks the person through the plugin review card and installs it as a Development plugin whose abilities are used at once. The person pastes the key on the plugin's card in Settings → Work and tools → Plugins; you never see it.`,
+      description: `Make a plugin for a service the directory does not list, when the person asks for one ("connect Rodin for 3D models"). step "start" writes a working folder in ~/Ramu Plugins/<name> (mcp: true adds a Node MCP server, cli: true a CLI); then write its .claude-plugin/plugin.json, server and skill from the service's own documentation with your file tools. Declare the API key as a credential slot whose env the server reads, never a value; map an ability under extensions["${RAMU_EXTENSION}"].abilities (a service that makes each image, audio, video or 3D file as a background job needs a tool, a status tool for its job id, a balance tool, and downloads: the https origins its files come from). step "check" starts the servers and lists every problem with its file; fix them until it passes. step "install" asks the person through the plugin review card and installs it as a Development plugin whose abilities are used at once. The person pastes the key on the plugin's card in Settings → Work and tools → Plugins; you never see it. step "publish", only when the person asks to share or publish it, runs the same check, then asks them on a card whether to make a public repository on their GitHub account and send it to Ramu's plugin index; on yes it pushes a signed commit and opens the index's pull request (or updates it for a plugin published before), and returns the pull request and an install link to send.`,
       inputSchema: {
         name: z.string().regex(PLUGIN_NAME).describe('Lowercase words joined by dashes, such as rodin-3d.'),
-        step: z.enum(['start', 'check', 'install']),
+        step: z.enum(['start', 'check', 'install', 'publish']),
         mcp: z.boolean().optional(),
         cli: z.boolean().optional(),
       },
     },
     async (
-      { name, step, mcp, cli }: { name: string; step: 'start' | 'check' | 'install'; mcp?: boolean; cli?: boolean },
+      {
+        name,
+        step,
+        mcp,
+        cli,
+      }: { name: string; step: 'start' | 'check' | 'install' | 'publish'; mcp?: boolean; cli?: boolean },
       extra,
     ) => {
       const folder = join(drafts(), name)
@@ -167,6 +211,7 @@ export function registerPluginTools(
         })
       }
       if (!existsSync(folder)) throw new Error(`${folder} does not exist. Call plugin_create with step "start" first.`)
+      if (step === 'publish') return result(await publish(folder, extra.signal))
       const report = await checkPlugin(folder)
       if (step === 'check' || report.problems.length)
         return result({
@@ -195,7 +240,7 @@ export function registerPluginTools(
             missing.length
               ? `Ask the person to add ${missing.join(' and ')} for ${name} in Settings → Work and tools → Plugins on the host.`
               : '',
-            'Its tools reach threads started after the install. Share on its card in Settings → Work and tools → Plugins pushes it to their own repository.',
+            'Its tools reach threads started after the install. Publish on its card in Settings → Work and tools → Plugins, or plugin_create with step "publish" when they ask, sends it to Ramu’s plugin index.',
           ]
             .filter(Boolean)
             .join(' '),

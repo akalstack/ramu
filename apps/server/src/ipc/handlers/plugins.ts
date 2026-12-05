@@ -208,6 +208,34 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'plugins.share': { args: z.tuple([id]), run: (pluginId: string) => admin().share(pluginId) },
+    'plugins.publishCheck': { args: z.tuple([id]), run: (pluginId: string) => admin().publishCheck(pluginId) },
+    'plugins.publish': {
+      args: z.tuple([
+        id,
+        z
+          .object({
+            repoName: z
+              .string()
+              .regex(/^[A-Za-z0-9_.-]{1,100}$/, 'A repository name is letters, digits, dots, dashes and underscores.')
+              .optional(),
+          })
+          .optional(),
+      ]),
+      run: async (pluginId: string, options?: { repoName?: string }) => {
+        const plugin = await admin().publish(pluginId, options)
+        changed()
+        return plugin
+      },
+    },
+    'plugins.fromTheme': {
+      // A `.ramu-theme` package as Appearance exports it, in base64: colors, two backgrounds and icons at most.
+      args: z.tuple([z.base64().max(15_000_000)]),
+      run: async (pack: string) => {
+        const plugin = await admin().fromTheme(Buffer.from(pack, 'base64'))
+        changed()
+        return plugin
+      },
+    },
     'plugins.dataSources': { args: z.tuple([]), run: () => service().dataSources() },
   }
 }

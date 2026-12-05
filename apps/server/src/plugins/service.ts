@@ -15,6 +15,7 @@ import type { AgentProvider, AppPreferences, ManagedSkill } from '@ramu/shared/t
 import type { ToolAuditFile } from '@ramu/shared/toolAudit'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
 import { newerVersion } from '@ramu/shared/version'
+import { THEME_FILE_EXTENSION, importThemeBytes } from '@ramu/shared/theme'
 import {
   BUILT_IN_CONNECTORS,
   BUILT_IN_CONNECTOR_INDEX,
@@ -26,6 +27,7 @@ import {
   listingMatches,
   listedKinds,
   listedRunsCode,
+  pluginInstallLink,
   pluginKinds,
   pluginRunsCode,
   type PluginKind,
@@ -45,6 +47,9 @@ import {
   type PluginCredential,
   type PluginIndexInfo,
   type PluginListing,
+  type PluginPublication,
+  type PluginPublishCheck,
+  type PluginPublishFailure,
   type PluginTheme,
   type PluginLanguage,
   type PluginMcpServer,
@@ -64,7 +69,18 @@ import { git } from '../workspace/git'
 import type { AbilityMcpTool } from '@ramu/shared/providers/abilities'
 import { mapPluginAbilities } from './abilities'
 import { pluginChanges, readPluginFolder, type PluginFingerprint, type PluginFolder } from './folder'
-import { loadPluginTheme } from './themes'
+import { loadPluginTheme, themePluginName, writeThemePlugin } from './themes'
+import {
+  PublishError,
+  execTool,
+  folderDigest,
+  githubAccount,
+  publishFolder,
+  type PublishRecord,
+  type PublishTools,
+} from './publish'
+import { checkPlugin } from './authoring'
+import { draftPluginsFolder } from './tools'
 import { loadPluginLanguage } from './locales'
 import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } from './source'
 import { readBounded } from '../connectors/bounded'
@@ -127,6 +143,10 @@ interface PluginRecord {
    */
   listedAs?: string
   update: PluginUpdate | null
+  /** A Development plugin's last publish to Ramu's index. */
+  publish?: PublishRecord
+  /** Why its last publish stopped, until one succeeds. */
+  publishFailure?: PluginPublishFailure
   credentials: Record<
     string,
     {
@@ -190,6 +210,12 @@ export interface PluginHost {
   fetch?: typeof fetch
   /** The Akalstack key the built-in index's commits are signed with. */
   indexKey?: string
+  /** Ramu's folder for key files, such as the SSH key it signs published plugins with; never inside a plugin. */
+  keysDir?: string
+  /** Where a plugin made from a theme is written: `~/Ramu Plugins` unless set. */
+  drafts?: string
+  /** The commands publishing runs: `git`, `gh` and key tools. */
+  publishing?: Partial<PublishTools>
 }
 
 /**
@@ -345,6 +371,9 @@ export class PluginService {
       byRamu: plugin.byRamu,
       picture: plugin.source.kind === 'git' ? pluginPicture(plugin.source.location) : null,
       companion: this.companionOf(plugin.name, plugin.extension.companion, plugin.extension.companionFrom),
+      ...(plugin.source.kind === 'development'
+        ? { publication: this.publication(plugin), publishFailure: plugin.publishFailure ?? null }
+        : {}),
     }
   }
 
@@ -567,6 +596,8 @@ export class PluginService {
         ? { listedAs: staged.listedAs ?? old?.listedAs }
         : {}),
       update: null,
+      ...(old?.publish ? { publish: old.publish } : {}),
+      ...(old?.publishFailure ? { publishFailure: old.publishFailure } : {}),
       credentials: old?.credentials ?? {},
     }
     try {
@@ -1480,6 +1511,7 @@ export class PluginService {
   async dev(folder: string): Promise<InstalledPlugin> {
     const root = resolve(folder)
     const existing = this.state().plugins.find((plugin) => plugin.source.kind === 'development' && plugin.root === root)
+    if (existing?.publish) this.noteFolder(existing)
     const review = await this.stage({ source: root, ...(existing ? { replaces: existing.id } : {}) })
     return this.confirm(review.stageId, { scope: existing?.scope ?? { kind: 'all' }, development: true })
   }
@@ -1502,9 +1534,172 @@ export class PluginService {
     return { url: (await git(root, ['remote', 'get-url', 'origin'])).trim() }
   }
 
+  // ---- Publishing ----
+
+  /** Each published Development plugin's folder digest as last read, to tell when it changed since its publish. */
+  private digests = new Map<string, string>()
+  private publishing = new Set<string>()
+
+  private noteFolder(record: PluginRecord) {
+    try {
+      this.digests.set(record.id, folderDigest(record.root))
+    } catch {
+      // A folder that is gone or unreadable keeps its last digest; its card says why when it reloads.
+    }
+  }
+
+  private publishTools(): PublishTools {
+    return { git, gh, exec: execTool, ...this.host.publishing }
+  }
+
+  private publication(record: PluginRecord): PluginPublication | null {
+    const published = record.publish
+    if (!published) return null
+    const entry = this.listings.get(DEFAULT_PLUGIN_INDEX)?.entries.find((candidate) => candidate.name === record.name)
+    const source = entry ? resolveIndexSource(entry.source, { url: DEFAULT_PLUGIN_INDEX }) : null
+    const ours =
+      !!source &&
+      source.url.replace(/\.git$/, '').toLowerCase() === `https://github.com/${published.repo}`.toLowerCase()
+    const listed = ours && source?.sha === published.commit
+    const digest = this.digests.get(record.id)
+    return {
+      account: published.account,
+      repo: published.repo,
+      commit: published.commit,
+      publishedAt: published.at,
+      pullRequest: published.pullRequest,
+      signedWith: published.signedWith,
+      listed,
+      changed: !!digest && digest !== published.digest,
+      installLink: ours
+        ? pluginInstallLink(record.name, DEFAULT_PLUGIN_INDEX)
+        : pluginInstallLink(`https://github.com/${published.repo}`),
+    }
+  }
+
+  private setPublish(id: string, change: Pick<PluginRecord, 'publish' | 'publishFailure'>) {
+    const state = this.state()
+    this.save({
+      ...state,
+      plugins: state.plugins.map((plugin) => {
+        if (plugin.id !== id) return plugin
+        const { publish: _publish, publishFailure: _failure, ...rest } = plugin
+        return {
+          ...rest,
+          ...((change.publish ?? plugin.publish) ? { publish: change.publish ?? plugin.publish } : {}),
+          ...(change.publishFailure ? { publishFailure: change.publishFailure } : {}),
+        }
+      }),
+    })
+  }
+
+  private development(id: string): PluginRecord {
+    const record = this.record(id)
+    if (record.source.kind !== 'development') throw new Error('Only a Development plugin is published from its folder.')
+    return record
+  }
+
+  /**
+   * What **Publish** would do, before the person is asked: the problems `ramu plugin check` finds (servers started),
+   * and the GitHub account the repository goes to, or why there is none.
+   */
+  async publishCheck(id: string): Promise<PluginPublishCheck> {
+    const record = this.development(id)
+    const report = await checkPlugin(record.root)
+    let account: string | null = null
+    let failure: PluginPublishFailure | null = null
+    try {
+      account = await githubAccount(this.publishTools(), record.root)
+    } catch (error) {
+      if (!(error instanceof PublishError)) throw error
+      failure = error.failure
+    }
+    return { problems: report.problems, account, failure, update: !!record.publish }
+  }
+
+  /**
+   * Publishes a Development plugin to Ramu's index once the person agreed: a public repository on their GitHub
+   * account, a signed commit pushed to it, and a pull request adding or updating its entry. A stop the person can act
+   * on is kept on the card instead of thrown, and trying again continues from where it stopped.
+   */
+  async publish(id: string, options: { repoName?: string } = {}): Promise<InstalledPlugin> {
+    const record = this.development(id)
+    if (this.publishing.has(id)) throw new Error(`${record.name} is already being published.`)
+    this.publishing.add(id)
+    try {
+      const report = await checkPlugin(record.root, { startServers: false })
+      if (report.problems.length)
+        throw new PublishError({
+          kind: 'problems',
+          message: `Fix ${report.problems.length === 1 ? 'one problem' : `${report.problems.length} problems`} first: ${report.problems
+            .slice(0, 3)
+            .map((problem) => `${problem.file}: ${problem.message}`)
+            .join('; ')}`,
+        })
+      const published = await publishFolder({
+        root: record.root,
+        name: record.name,
+        contents: record.contents,
+        extension: record.extension,
+        previous: record.publish ?? null,
+        ...(options.repoName ? { repoName: options.repoName } : {}),
+        keysDir: this.host.keysDir ?? join(this.host.dir, 'credentials'),
+        tools: this.publishTools(),
+        pushed: (pushed) => this.setPublish(id, { publish: pushed }),
+      })
+      this.setPublish(id, { publish: published })
+    } catch (error) {
+      const failure: PluginPublishFailure =
+        error instanceof PublishError
+          ? error.failure
+          : { kind: 'other', message: `Publishing stopped: ${(error as Error).message.slice(0, 300)}` }
+      this.setPublish(id, { publishFailure: failure })
+    } finally {
+      this.publishing.delete(id)
+    }
+    const after = this.record(id)
+    this.noteFolder(after)
+    return this.view(after)
+  }
+
+  /**
+   * Makes a theme the person kept into a theme-only plugin in `~/Ramu Plugins/<name>` and installs it as a Development
+   * plugin, so it can be published like any other. Publishing the same theme again rewrites the folder it was made in.
+   */
+  async fromTheme(bytes: Uint8Array): Promise<InstalledPlugin> {
+    const read = await importThemeBytes(bytes)
+    if (!read.ok) throw new Error(read.error)
+    const drafts = this.host.drafts ?? draftPluginsFolder()
+    const made = this.state().plugins.find(
+      (plugin) =>
+        plugin.source.kind === 'development' &&
+        dirname(plugin.root) === resolve(drafts) &&
+        (plugin.contents.themes ?? []).some((theme) => theme.id === read.theme.id),
+    )
+    let folder = made?.root
+    let name = made?.name ?? themePluginName(read.theme.name)
+    if (!folder) {
+      const base = name
+      const taken = new Set(this.state().plugins.map((plugin) => plugin.name))
+      // A folder made for this theme before, whose plugin was removed since, is the same plugin and its repository.
+      const ours = (candidate: string) =>
+        existsSync(join(drafts, candidate, 'themes', `${read.theme.id}${THEME_FILE_EXTENSION}`))
+      for (let n = 2; !ours(name) && (existsSync(join(drafts, name)) || taken.has(name)); n++)
+        name = `${base}-${n}`.slice(0, 64)
+      folder = join(drafts, name)
+    }
+    mkdirSync(folder, { recursive: true })
+    await writeThemePlugin(folder, name, bytes)
+    return this.dev(folder)
+  }
+
   /** Watches every Development plugin again after a restart. */
   start() {
-    for (const plugin of this.state().plugins) if (plugin.source.kind === 'development') this.watch(plugin)
+    for (const plugin of this.state().plugins)
+      if (plugin.source.kind === 'development') {
+        this.watch(plugin)
+        if (plugin.publish) this.noteFolder(plugin)
+      }
     this.settleCommands()
     void this.refreshBuiltIns().catch(() => {})
     void this.checkUpdates().catch(() => {})
@@ -1874,6 +2069,8 @@ export class PluginService {
         ...(parsed.pluginRoot ? { pluginRoot: parsed.pluginRoot } : {}),
       }
       this.listings.set(url, entry)
+      // A published plugin's card says once Ramu's index lists it.
+      if (url === DEFAULT_PLUGIN_INDEX && this.state().plugins.some((plugin) => plugin.publish)) this.host.changed()
       return entry
     } catch (error) {
       const failed = {
