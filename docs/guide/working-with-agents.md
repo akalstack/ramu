@@ -130,6 +130,16 @@ Its buttons:
 
 `@` in Ramu's message box lists running threads on every reachable host by job, project and host. A message naming one goes straight into that thread's session on its own host, linked hosts included, with no turn of Ramu's chat. When that host is offline, the message box says so and keeps the message instead of queueing it.
 
+### Requests across projects
+
+A request that needs changes in several projects on the chat's host, such as "show the delivery ETA on the order page, web and app, open PRs", shows as one card listing the parts: each part's job, its project and the parts it needs (`web` and `mobile` after `api`). Nothing runs until you press **Start all**. Before that, **Edit** on a part changes its project, job or brief, or removes it. Each part works on its own branch.
+
+- **Dependent parts start themselves.** A part that needs another starts once that part's branch is pushed, with nothing left unpushed and its checks passing, with no turn of Ramu's chat. Checks come from the pull request on the forge when it has one, otherwise from the thread's own exit codes: at least one check passed after its last edit and none failed. A check whose exit status was hidden, or one that ran no tests, does not count. The new part's brief includes the other part's diff of the shared files: the files that part named as shared, otherwise its API descriptions, schemas and types.
+- **Conflicts between parallel parts.** When parts in the same project that don't need each other both have commits, the host compares their branches with `git merge-tree` without touching either checkout. The card names the files Git couldn't merge, or says the parallel parts merge without conflicts.
+- **The result.** Each row shows its state, branch and pull request, with **Stop** and **Open**. **Stop all** stops every part, and parts still waiting never start. Once every part has a pull request, the card lists them in merge order, each part after the parts it needs.
+
+When Ramu's chat is asked for work that a running thread in the same project already does, it starts nothing. The card names that thread and offers **Reply**, which sends the request into it, or **Start anyway**.
+
 ## Acting on several threads
 
 In the sidebar beside an open thread or project, and in **Work → Threads**, Cmd/Ctrl-click adds a thread to the selection and Shift-click selects a range, starting from the open thread when nothing is selected yet. The bar above the list pins, finishes, archives or deletes them together. **Delete** or **Backspace** deletes them, and **Esc** clears the selection. Archive and done can be undone. Delete still reviews each thread so a running command is never lost. **Show archived threads** in the command menu (or "archived" in Settings search) opens **Work → Threads** filtered to **Archived**, with each row's own actions. On the phone, the Threads list's **Archived** filter does the same.
