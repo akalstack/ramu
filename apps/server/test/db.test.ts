@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -28,7 +29,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2000)
+  expect(versionOf(path)).toBe(2001)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -83,10 +84,10 @@ it('refuses a profile written by a newer Ramu without changing it', () => {
   const path = profile()
   openDb(path).close()
   const db = new DatabaseSync(path)
-  db.exec('CREATE TABLE kept (id INTEGER); PRAGMA user_version = 2001;')
+  db.exec('CREATE TABLE kept (id INTEGER); PRAGMA user_version = 2002;')
   db.close()
   expect(() => openDb(path)).toThrow(/newer Ramu/)
-  expect(versionOf(path)).toBe(2001)
+  expect(versionOf(path)).toBe(2002)
   const again = new DatabaseSync(path)
   expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'kept'").get()).toBeDefined()
   again.close()
@@ -101,6 +102,38 @@ it('lists reviews newest first without sorting their data into a temporary file'
     const plan = db.prepare(`EXPLAIN QUERY PLAN ${query}`).all() as { detail: string }[]
     expect(plan.map((step) => step.detail).join('\n')).not.toMatch(/TEMP B-TREE/)
   }
+  db.close()
+})
+
+it('gives each kept artifact its own folder once, with its current version as a commit', () => {
+  const path = profile()
+  const before = openDb(path, [])
+  const reference = (version: number) =>
+    JSON.stringify({ id: 'a', version, title: 'Tracker', changes: `v${version}`, libraries: { react: '19.3.0' } })
+  before.exec(
+    "INSERT INTO artifacts (id, data, current_version, created_at, changed_at) VALUES ('a', '{}', 2, 0, 0), ('b', '{}', 1, 0, 0)",
+  )
+  const insert = before.prepare(
+    'INSERT INTO artifact_versions (artifact_id, version, reference, html, files) VALUES (?, ?, ?, ?, ?)',
+  )
+  insert.run('a', 1, reference(1), '<p>Old</p>', null)
+  insert.run('a', 2, reference(2), '<p>Built</p>', JSON.stringify([{ path: 'index.html', content: '<p>New</p>' }]))
+  insert.run('b', 1, reference(1), '<p>Single</p>', null)
+  before.close()
+
+  const db = openDb(path)
+  const artifacts = join(path, '..', 'artifacts')
+  expect(readFileSync(join(artifacts, 'a', 'index.html'), 'utf8')).toBe('<p>New</p>')
+  expect(readFileSync(join(artifacts, 'b', 'index.html'), 'utf8')).toBe('<p>Single</p>')
+  const current = db.prepare("SELECT reference FROM artifact_versions WHERE artifact_id='a' AND version=2").get() as {
+    reference: string
+  }
+  const kept = JSON.parse(current.reference) as { commit?: string; libraries?: unknown }
+  expect(kept.commit).toMatch(/^[0-9a-f]{40}$/)
+  expect(kept.libraries).toBeUndefined()
+  expect(execFileSync('git', ['-C', join(artifacts, 'a'), 'rev-parse', 'v2'], { encoding: 'utf8' }).trim()).toBe(
+    kept.commit,
+  )
   db.close()
 })
 

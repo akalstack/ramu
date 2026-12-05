@@ -17,7 +17,10 @@ export interface InteractiveReference {
   stateSchema?: string
   /** Exact HTTPS origins the document may reach; empty means offline. */
   network: InteractiveNetwork
-  libraries?: Record<string, string>
+  /** The commit of this version in the artifact's folder, once the artifact is kept. */
+  commit?: string
+  /** Served from a folder's build: its sources are in the artifact's folder, not in the version's files. */
+  built?: true
   /** What this version changed from the one before it, in the agent's words; every revision has one. */
   changes?: string
   /** The version this one restored, when the person brought an older version back. */
@@ -77,37 +80,17 @@ export interface InteractiveFile {
   size?: number
 }
 
-/** Files an App carries as game assets (models, textures, sounds), kept outside the source limit. */
+/** Files an App carries as game assets (models, textures, sounds); agents read them by path and size, not bytes. */
 const ASSET_EXTENSIONS = new Set(['glb', 'gltf', 'bin', 'ktx2', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'ogg', 'wav'])
-export const INTERACTIVE_MAX_ASSET = 25 * 1024 * 1024
-export const INTERACTIVE_MAX_ASSETS = 50 * 1024 * 1024
 export const isInteractiveAsset = (file: Pick<InteractiveFile, 'path' | 'encoding'>) =>
   file.encoding === 'base64' && ASSET_EXTENSIONS.has(file.path.slice(file.path.lastIndexOf('.') + 1).toLowerCase())
-/** The bytes of an App's source, which the 512 KB limit counts: everything but its assets. */
-export const interactiveSourceBytes = (files: readonly InteractiveFile[]) =>
-  files.reduce(
-    (total, file) => total + (isInteractiveAsset(file) ? 0 : new TextEncoder().encode(file.content).length),
-    0,
-  )
 /** An asset's decoded size from its base64 text. */
 const decodedSize = (base64: string) =>
   Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0)
-/** Refuses assets past 25 MB each or 50 MB together, naming the file. */
-export function checkInteractiveAssets(files: readonly InteractiveFile[]): void {
-  let total = 0
-  for (const file of files) {
-    if (!isInteractiveAsset(file)) continue
-    const size = decodedSize(file.content)
-    if (size > INTERACTIVE_MAX_ASSET)
-      throw new Error(`${file.path} is larger than 25 MB. Use a smaller or simpler file.`)
-    total += size
-  }
-  if (total > INTERACTIVE_MAX_ASSETS)
-    throw new Error('The assets are larger than 50 MB together. Use fewer or smaller files.')
-}
-/** How much longer an App's bundled document may be than the usual limit, for the assets it carries. */
-export const interactiveAssetAllowance = (files: readonly InteractiveFile[]) =>
-  files.reduce((total, file) => total + (isInteractiveAsset(file) ? file.content.length : 0), 0)
+/** What a Page may serve, assets included; a page is limited by its size, not by which packages built it. */
+export const ARTIFACT_MAX_SERVED = 5 * 1024 * 1024
+/** The one document a Page runs as, its files inside it as base64. */
+export const ARTIFACT_MAX_DOCUMENT = Math.ceil((ARTIFACT_MAX_SERVED * 4) / 3) + 512_000
 /**
  * An App as a device receives it: the bundled document already carries its assets, so the file list names them with
  * their size and no second copy of their bytes.
@@ -125,10 +108,10 @@ export function withoutAssetBytes(document: InteractiveDocument): InteractiveDoc
 }
 export interface InteractiveDocument {
   reference: InteractiveReference
-  /** The runnable single document; multi-file projects are bundled into it at publication. */
+  /** The runnable single document; what a folder serves is placed inside it at preview. */
   html: string
   preview: string | null
-  /** Exact project sources when the content was published as multiple files. */
+  /** The files the version serves, or a Doc's source and images. */
   files?: InteractiveFile[]
 }
 export interface InteractiveState {

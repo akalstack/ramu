@@ -1,5 +1,7 @@
+import { build } from 'esbuild'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import type { ModelViewerLabels } from '@ramu/shared/interactive'
-import { compileInteractive } from './compile'
 
 const VIEWER = `import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -97,8 +99,43 @@ const PAGE = `<style>
 .bar select{margin-left:auto}
 </style>
 <div id="stage"></div>
-<div class="bar"><span id="facts" class="num"></span><select id="animation" hidden></select></div>
-<script type="module" src="./viewer.js"></script>`
+<div class="bar"><span id="facts" class="num"></span><select id="animation" hidden></select></div>`
+
+const require = createRequire(import.meta.url)
+/**
+ * three's ES module build, so the viewer's imports and the add-ons' imports of `three` meet in one copy; its CommonJS
+ * entry would bundle a second.
+ */
+function threePath(name: string): string {
+  const root = dirname(dirname(require.resolve('three')))
+  return name === 'three'
+    ? join(root, 'build', 'three.module.js')
+    : join(root, 'examples', 'jsm', name.slice('three/addons/'.length))
+}
+
+/** The viewer's script, built once from the three.js this host ships; a module script runs after the page is read. */
+async function buildViewer(): Promise<string> {
+  const result = await build({
+    stdin: { contents: VIEWER, loader: 'js', sourcefile: 'viewer.js' },
+    bundle: true,
+    write: false,
+    platform: 'browser',
+    format: 'esm',
+    target: ['es2022'],
+    minify: true,
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'three',
+        setup(builder) {
+          builder.onResolve({ filter: /^three(\/|$)/ }, (args) => ({ path: threePath(args.path) }))
+        },
+      },
+    ],
+  })
+  const js = result.outputFiles[0]?.text ?? ''
+  return `${PAGE}<script type="module">${js.replace(/<\/script/gi, '<\\/script')}</script>`
+}
 
 let compiled: Promise<string> | null = null
 
@@ -108,10 +145,7 @@ let compiled: Promise<string> | null = null
  * the page, so it needs no network.
  */
 export async function modelViewerHtml(model: Buffer, labels: ModelViewerLabels): Promise<string> {
-  compiled ??= compileInteractive([
-    { path: 'index.html', content: PAGE },
-    { path: 'viewer.js', content: VIEWER },
-  ]).catch((error: unknown) => {
+  compiled ??= buildViewer().catch((error: unknown) => {
     compiled = null
     throw error
   })

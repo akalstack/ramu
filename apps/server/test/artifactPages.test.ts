@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { testFolders } from './fixtures/artifactFolders'
 import { openDb, type Db } from '../src/db'
 import { InteractiveStore } from '../src/interactive/store'
 import { PageStore } from '../src/interactive/pages'
@@ -11,7 +12,7 @@ afterEach(() => {
 function setup() {
   const db = openDb(':memory:')
   databases.push(db)
-  const interactive = new InteractiveStore(db, vi.fn(), vi.fn())
+  const interactive = new InteractiveStore(db, testFolders(), vi.fn(), vi.fn())
   const insert = db.prepare(
     'INSERT INTO artifacts (id,kind,data,current_version,pinned,created_at,changed_at) VALUES (?,?,?,1,?,0,?)',
   )

@@ -1,6 +1,8 @@
 // SQLite metadata store (node:sqlite, built into Node and Electron).
 // Source files stay on disk; only projects, tasks, bindings, sessions and UI state live here.
 import { DatabaseSync } from 'node:sqlite'
+import { dirname, join } from 'node:path'
+import { commitArtifactFolders } from './interactive/folders'
 import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy } from './v1Profile'
 
 /**
@@ -15,7 +17,18 @@ const BASELINE = 2000
  * (what an existing profile needs) together, and never edit a released entry: people's threads and settings live in
  * these files.
  */
-const MIGRATIONS: ((db: DatabaseSync) => void)[] = []
+const MIGRATIONS: Migration[] = [
+  // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
+  // build pages there instead of Ramu's compiler, whose library versions no version records any more.
+  (db, path) => {
+    db.exec(
+      "UPDATE artifact_versions SET reference=json_remove(reference,'$.libraries'); UPDATE interactive_versions SET reference=json_remove(reference,'$.libraries'); DELETE FROM app_state WHERE key='artifact-library-checks'",
+    )
+    if (path !== ':memory:') commitArtifactFolders(db, join(dirname(path), 'artifacts'))
+  },
+]
+/** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
+type Migration = (db: DatabaseSync, path: string) => void
 
 const SCHEMA = `
 CREATE TABLE projects (
@@ -359,7 +372,7 @@ INSERT INTO projects (id, name, created_at) VALUES ('no-project', 'No project', 
 
 export type Db = DatabaseSync
 
-export function openDb(path: string, migrations = MIGRATIONS): Db {
+export function openDb(path: string, migrations: Migration[] = MIGRATIONS): Db {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;')
   const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
@@ -389,8 +402,8 @@ export function openDb(path: string, migrations = MIGRATIONS): Db {
     // The converter brings a 1.x profile to the 2.0 baseline; the migrations since then still have to run on it.
     else if (fromV1) {
       convertV1Profile(db, path)
-      for (const migrate of migrations) migrate(db)
-    } else for (const migrate of migrations.slice(version - BASELINE)) migrate(db)
+      for (const migrate of migrations) migrate(db, path)
+    } else for (const migrate of migrations.slice(version - BASELINE)) migrate(db, path)
     db.exec(`PRAGMA user_version = ${latest}`)
     db.exec('COMMIT')
   } catch (err) {

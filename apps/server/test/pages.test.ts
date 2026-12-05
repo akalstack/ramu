@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { testFolders } from './fixtures/artifactFolders'
 import { openDb, type Db } from '../src/db'
 import { InteractiveStore, type InteractiveInput } from '../src/interactive/store'
 import { PageStore, parseCsv, stripJpegMetadata } from '../src/interactive/pages'
 import { PageAi, answerProblem, type Analyze } from '../src/interactive/pageAi'
-import { PageLibraryChecks } from '../src/interactive/pageLibraryChecks'
 import { pageCapabilitiesOf } from '../src/interactive/capabilities'
 import { interactiveBrowserPath } from '../src/interactive/preview'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
@@ -52,7 +52,7 @@ async function setup() {
     "INSERT INTO projects(id,name,created_at) VALUES('p','P',0); INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES('t','p','T','current','idle',0); INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES('s','t','codex','/tmp','idle',0),('other','t','codex','/tmp','idle',0)",
   )
   const record = vi.fn()
-  const interactive = new InteractiveStore(db, record, previewer)
+  const interactive = new InteractiveStore(db, testFolders(), record, previewer)
   const changed = vi.fn()
   const pages = new PageStore(db, interactive, changed)
   const v1 = interactive.publish('s', (await interactive.preview('s', input)).id, 'r1')
@@ -354,7 +354,7 @@ it('reads only the granted project folder, read-only', async () => {
   db.exec(
     "INSERT INTO projects(id,name,created_at) VALUES('p','P',0); INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES('t','p','T','current','idle',0); INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES('s','t','codex','/tmp','idle',0)",
   )
-  const interactive = new InteractiveStore(db, () => {}, previewer)
+  const interactive = new InteractiveStore(db, testFolders(), () => {}, previewer)
   const pages = new PageStore(db, interactive)
   const v1 = interactive.publish(
     's',
@@ -509,43 +509,6 @@ it.skipIf(!interactiveBrowserPath())(
   },
   30_000,
 )
-
-it('runs kept checks once when the shipped libraries change, and reports a page they would break', async () => {
-  const { interactive, pages } = await setup()
-  const project = {
-    ...input,
-    html: undefined,
-    files: [
-      { path: 'index.html', content: '<div id="root"></div><script type="module" src="./main.js"></script>' },
-      { path: 'main.js', content: 'document.body.append("x")' },
-    ],
-  }
-  const v = interactive.publish('s', (await interactive.preview('s', project)).id, 'lib1')
-  const page = pages.keep('s', v.id)
-  const check = vi.fn(async () => ({ passed: false, detail: 'Check failed: Total' }))
-  const seen: Record<string, string> = {}
-  const automation = new PageLibraryChecks(pages, {
-    pinned: () => ({ react: '99.0.0' }),
-    check,
-    seen: { read: () => ({ ...seen }), write: (next) => Object.assign(seen, next) },
-  })
-  await automation.checkLibraries()
-  await automation.checkLibraries()
-  expect(check).toHaveBeenCalledTimes(1)
-  expect(pages.get(page.id).lastError?.message).toContain('would break: Check failed: Total')
-  // A doc keeps its Markdown, not an HTML entry, so it is never checked or flagged.
-  const doc = interactive.publish(
-    's',
-    (await interactive.preview('s', { ...input, html: undefined, kind: 'doc', source: '# Notes\n\nText' })).id,
-    'lib2',
-  )
-  const kept = pages.keep('s', doc.id)
-  // An earlier check that wrongly flagged it is cleared.
-  pages.reportError(kept.id, { message: 'v1 would break', version: 1, device: 'host library check' })
-  await automation.checkLibraries()
-  expect(check).toHaveBeenCalledTimes(1)
-  expect(pages.get(kept.id).lastError).toBeUndefined()
-})
 
 it('imports a page another host shared without its records, values or grants', async () => {
   const { pages, page } = await setup()

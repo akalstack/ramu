@@ -26,10 +26,6 @@
         "undici",
         "@electron-forge/*",
         "@ramu/web",
-        "@dagrejs/dagre",
-        "chart.js",
-        "react",
-        "react-dom",
         "ws",
         "three",
         "mediabunny"
@@ -47,8 +43,7 @@
       "entry": ["src/worker.ts"]
     },
     "apps/server": {
-      "ignoreBinaries": ["ffprobe"],
-      "ignoreDependencies": ["@dagrejs/dagre", "chart.js", "react", "react-dom"]
+      "ignoreBinaries": ["ffprobe"]
     }
   },
   "ignoreIssues": {

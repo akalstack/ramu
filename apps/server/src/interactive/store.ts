@@ -8,19 +8,16 @@ import type {
   InteractiveReference,
 } from '@ramu/shared/interactive'
 import {
-  INTERACTIVE_MAX_ASSET,
+  ARTIFACT_MAX_DOCUMENT,
+  ARTIFACT_MAX_SERVED,
   INTERACTIVE_MAX_FILES,
   INTERACTIVE_MAX_HTML,
-  checkInteractiveAssets,
-  interactiveAssetAllowance,
-  interactiveSourceBytes,
   interactiveOrigin,
   OFFLINE_NETWORK,
 } from '@ramu/shared/interactive'
 import { previewInteractive } from './preview'
-import { bundleInteractive } from './bundle'
 import { resolveInteractiveKit } from './kit'
-import { compileInteractive, INTERACTIVE_MAX_ARTIFACT, pinnedLibraries } from './compile'
+import { servedDocument, servedFiles, type ArtifactFolders } from './folders'
 import { pageCapabilitiesOf } from './capabilities'
 import { renderDoc } from './doc'
 import { ARTIFACT_KINDS } from '@ramu/shared/artifacts'
@@ -31,7 +28,7 @@ export const interactiveInput = z.object({
     .enum(ARTIFACT_KINDS)
     .optional()
     .describe(
-      'page (default): HTML in html or files, for a chart, report layout, mockup, deck, dashboard or app. doc: writing to keep (a report, note, spec or plan) as Markdown in source, with ```mermaid blocks for diagrams.',
+      'page (default): HTML in html, files or folder, for a chart, report layout, mockup, deck, dashboard or app. doc: writing to keep (a report, note, spec or plan) as Markdown in source, with ```mermaid blocks for diagrams.',
     ),
   source: z
     .string()
@@ -82,10 +79,10 @@ export const interactiveInput = z.object({
     .array(
       z.object({
         path: z.string().min(1).max(200),
-        // An asset (a model, texture or sound) may be up to 25 MB; the rest of the source is held to 512 KB together.
+        // A page serves at most 5 MB, assets included.
         content: z
           .string()
-          .max(Math.ceil((INTERACTIVE_MAX_ASSET * 4) / 3) + 4)
+          .max(Math.ceil((ARTIFACT_MAX_SERVED * 4) / 3) + 4)
           .default(''),
         encoding: z.enum(['utf8', 'base64']).optional(),
         attachment: z
@@ -100,7 +97,15 @@ export const interactiveInput = z.object({
     .min(1)
     .max(INTERACTIVE_MAX_FILES)
     .optional(),
-  entry: z.string().min(1).max(200).optional(),
+  folder: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .optional()
+    .describe(
+      "A folder that holds the page, with index.html at its top: its build output (dist/, build/ or out/ when package.json has a build script, after you ran it) or its own static files. A path in your working folder, or the artifact's own folder from artifact_get.",
+    ),
   title: z.string().trim().min(1).max(160),
   summary: z.string().trim().min(1).max(3000),
   checks: z
@@ -116,20 +121,15 @@ export const interactiveInput = z.object({
     .default([]),
 })
 export type InteractiveInput = z.infer<typeof interactiveInput>
-/** Exactly one of a single document or a project; the runnable document is always one bundled HTML string. */
-export function interactiveDocumentHtml(input: InteractiveInput): string {
-  if (input.kind === 'doc') throw new Error('A doc is drawn when it is previewed. Preview it again.')
-  if (!input.html === !input.files) throw new Error('Provide either html or files, not both.')
-  if (input.files) {
-    if (interactiveSourceBytes(input.files) > INTERACTIVE_MAX_HTML)
-      throw new Error('Interactive project files exceed 512 KB in total')
-    checkInteractiveAssets(input.files)
-  }
-  const html = resolveInteractiveKit(
-    input.files ? bundleInteractive(input.files, input.entry ?? 'index.html') : input.html!,
-  )
-  if (Buffer.byteLength(html) > INTERACTIVE_MAX_HTML + interactiveAssetAllowance(input.files ?? []))
-    throw new Error('Interactive document exceeds 512 KB')
+/** The document a Page runs as: its html, or what its staged folder serves placed inside one document. */
+function pageDocument(input: InteractiveInput, staged: string | null): string {
+  if (!staged && Buffer.byteLength(input.html!) > INTERACTIVE_MAX_HTML)
+    throw new Error('This html is larger than 512 KB. Build the page in a folder and preview it with folder.')
+  const html = resolveInteractiveKit(staged ? servedDocument(servedFiles(staged)) : input.html!)
+  if (Buffer.byteLength(html) > ARTIFACT_MAX_DOCUMENT)
+    throw new Error(
+      `This page is larger than ${ARTIFACT_MAX_SERVED / 1024 / 1024} MB. Use smaller assets or fewer packages.`,
+    )
   rejectViewportHeights(html)
   return html
 }
@@ -137,7 +137,7 @@ export function interactiveDocumentHtml(input: InteractiveInput): string {
  * The frame grows to fit the document, so a height that follows the viewport grows it again on every measurement.
  * Only stylesheet text and style attributes are checked; script text and prose are left alone.
  */
-export function rejectViewportHeights(html: string) {
+function rejectViewportHeights(html: string) {
   const css = [
     ...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi),
     ...html.matchAll(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi),
@@ -164,15 +164,14 @@ export interface PublishOptions {
     html: string
     preview: string | null
     files: string | null
+    /** The folder the preview staged, which the artifact's folder commits. */
+    staged: string | null
   }) => void
 }
-const entryFirst = <T extends { path: string }>(files: T[], entry = 'index.html') => [
-  ...files.filter((file) => file.path === entry),
-  ...files.filter((file) => file.path !== entry),
-]
 export class InteractiveStore {
   constructor(
     private readonly db: Db,
+    readonly folders: ArtifactFolders,
     private readonly record: (session: string, ref: InteractiveReference) => void,
     private readonly previewer = previewInteractive,
   ) {}
@@ -206,21 +205,22 @@ export class InteractiveStore {
     if (signal?.aborted) throw new Error('Preview cancelled')
     if (input.kind === 'doc') return this.previewDoc(session, input, signal, kept)
     if (input.source !== undefined)
-      throw new Error('Set kind to doc to publish Markdown in source; pages use html or files.')
-    if (!input.html === !input.files) throw new Error('Provide either html or files, not both.')
+      throw new Error('Set kind to doc to publish Markdown in source; pages use html, files or folder.')
+    if ([input.html, input.files, input.folder].filter((value) => value !== undefined).length !== 1)
+      throw new Error('Provide exactly one of html, files or folder.')
+    const id = randomUUID()
+    const staged = input.folder
+      ? this.folders.stage(input.folder, id)
+      : input.files
+        ? this.folders.stageFiles(input.files, id)
+        : null
+    const served = staged ? servedFiles(staged) : null
     // A declaration that does not validate fails here, before any browser starts.
-    pageCapabilitiesOf(input)
-    if (input.files && interactiveSourceBytes(input.files) > INTERACTIVE_MAX_HTML)
-      throw new Error('Interactive project files exceed 512 KB in total')
-    const html = input.files
-      ? resolveInteractiveKit(await compileInteractive(input.files, input.entry ?? 'index.html'))
-      : interactiveDocumentHtml(input)
-    if (Buffer.byteLength(html) > INTERACTIVE_MAX_ARTIFACT + interactiveAssetAllowance(input.files ?? []))
-      throw new Error('Compiled interactive content exceeds 1.5 MB.')
-    rejectViewportHeights(html)
+    pageCapabilitiesOf(served ? { files: served } : input)
+    const html = pageDocument(input, staged)
     const output = await this.previewer(html, input.checks, signal, input.network)
     if (signal?.aborted) throw new Error('Preview cancelled')
-    return this.savePreview(session, input, html, output, kept, null)
+    return this.savePreview(session, input, html, output, kept, served, id)
   }
   /**
    * A Doc is drawn into HTML on the host and checked like any page, with its own checks: every Mermaid block parses,
@@ -237,12 +237,12 @@ export class InteractiveStore {
     const offline = { ...input, network: OFFLINE_NETWORK }
     const rendered = await renderDoc(parseDocSource(input.source), input.files)
     if (signal?.aborted) throw new Error('Preview cancelled')
-    if (Buffer.byteLength(rendered.html) > INTERACTIVE_MAX_ARTIFACT)
-      throw new Error('This doc draws to more than 1.5 MB. Split it or simplify its diagrams.')
+    if (Buffer.byteLength(rendered.html) > ARTIFACT_MAX_DOCUMENT)
+      throw new Error('This doc draws to more than 5 MB. Split it or simplify its diagrams.')
     const output = await this.previewer(rendered.html, offline.checks, signal, OFFLINE_NETWORK)
     if (signal?.aborted) throw new Error('Preview cancelled')
     output.errors = [...rendered.problems, ...output.errors].slice(0, 20)
-    return this.savePreview(session, offline, rendered.html, output, kept, rendered.files)
+    return this.savePreview(session, offline, rendered.html, output, kept, rendered.files, randomUUID())
   }
   private savePreview(
     session: string,
@@ -251,11 +251,12 @@ export class InteractiveStore {
     output: Awaited<ReturnType<typeof previewInteractive>>,
     kept: InteractiveInput['checks'],
     sourceFiles: InteractiveFile[] | null,
+    id: string,
   ): InteractivePreview & { keptChecks?: string[] } {
     const result: InteractivePreview & { keptChecks?: string[] } = {
       ...output,
       ...(kept.length ? { keptChecks: kept.map((check) => check.label) } : {}),
-      id: randomUUID(),
+      id,
       digest: interactiveDigest(input),
       createdAt: Date.now(),
     }
@@ -334,8 +335,6 @@ export class InteractiveStore {
       id = previous.id
       version = previous.version + 1
     }
-    // A doc's files are its images, kept with its drawn source rather than as a page's project.
-    const project = input.kind === 'doc' ? undefined : input.files
     const reference: InteractiveReference = {
       id,
       version,
@@ -346,21 +345,18 @@ export class InteractiveStore {
       createdAt: Date.now(),
       checked: preview.checks.length > 0,
       network: input.network ?? OFFLINE_NETWORK,
-      ...(project ? { libraries: pinnedLibraries() } : {}),
       ...(input.stateSchema ? { stateSchema: input.stateSchema } : {}),
-      ...(project ? { files: entryFirst(project, input.entry).map((file) => file.path) } : {}),
       ...(input.kind === 'doc' ? { kind: 'doc' as const } : {}),
       ...(preview.sourceFiles ? { files: preview.sourceFiles.map((file) => file.path) } : {}),
+      ...(input.folder ? { built: true as const } : {}),
       ...(previous ? { changes: options.changes!.trim().slice(0, 300) } : {}),
       ...(options.restoredFrom ? { restoredFrom: options.restoredFrom } : {}),
       ...(options.artifactId ? { artifactId: options.artifactId } : {}),
     }
-    const html = preview.artifact ?? interactiveDocumentHtml(input)
-    const files = project
-      ? JSON.stringify(entryFirst(project, input.entry))
-      : preview.sourceFiles
-        ? JSON.stringify(preview.sourceFiles)
-        : null
+    if (preview.artifact === undefined) throw new Error('Preview expired. Preview again.')
+    const html = preview.artifact
+    // A Doc keeps its source and images; a Page keeps what it served, and one built in a folder keeps its sources there.
+    const files = preview.sourceFiles ? JSON.stringify(preview.sourceFiles) : null
     // The immutable version and its canonical event commit together. Reopening never resurrects a deliberately rewound event.
     this.db.exec('SAVEPOINT publish_artifact')
     try {
@@ -369,7 +365,13 @@ export class InteractiveStore {
         light: preview.lightScreenshot ?? null,
         checks: input.checks,
       })
-      options.onPublished?.({ reference, html, preview: preview.screenshot, files })
+      options.onPublished?.({
+        reference,
+        html,
+        preview: preview.screenshot,
+        files,
+        staged: this.folders.staged(previewId),
+      })
       this.record(session, reference)
       this.db.exec('RELEASE publish_artifact')
     } catch (error) {

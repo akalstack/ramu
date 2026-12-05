@@ -10,7 +10,7 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { z } from 'zod'
 import {
-  INTERACTIVE_MAX_HTML,
+  ARTIFACT_MAX_DOCUMENT,
   withoutAssetBytes,
   type InteractiveDocument,
   type JsonValue,
@@ -329,22 +329,21 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
             resources: z.array(z.string().max(250)).max(12),
             connect: z.array(z.string().max(250)).max(12),
           }),
-          files: z.array(z.string().max(200)).max(40).optional(),
-          libraries: z.record(z.string().max(60), z.string().max(40)).optional(),
+          files: z.array(z.string().max(200)).max(60).optional(),
           kind: z.enum(ARTIFACT_KINDS).optional(),
         })
         .passthrough(),
-      html: z.string().min(1).max(1_500_000),
+      html: z.string().min(1).max(ARTIFACT_MAX_DOCUMENT),
       preview: z.string().max(3_000_000).nullable(),
       files: z
         .array(
           z.object({
             path: z.string().min(1).max(200),
-            content: z.string().max(INTERACTIVE_MAX_HTML),
+            content: z.string().max(ARTIFACT_MAX_DOCUMENT),
             encoding: z.enum(['utf8', 'base64']).optional(),
           }),
         )
-        .max(40)
+        .max(60)
         .optional(),
     }),
     z.object({ title: z.string().trim().min(1).max(160), icon: z.string().max(16) }),

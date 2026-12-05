@@ -103,7 +103,7 @@ it('converts a profile from the last 1.x release once, with its work intact and 
   const fresh = openDb(':memory:')
   expect(shape(db)).toEqual(shape(fresh))
   fresh.close()
-  expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2000 })
+  expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2001 })
   expect(read(db, 'SELECT id, name, root FROM projects ORDER BY id')).toEqual([
     { id: 'no-project', name: 'No project', root: null },
     { id: 'p', name: 'api', root: '/code/api' },
@@ -124,6 +124,8 @@ it('converts a profile from the last 1.x release once, with its work intact and 
   // A 1.x diagram is a Doc in 2.0.
   expect(read(db, 'SELECT id, kind FROM artifacts')).toEqual([{ id: 'board', kind: 'doc' }])
   expect(read(db, 'SELECT COUNT(*) AS n FROM artifact_versions')).toEqual([{ n: 1 }])
+  // Each converted artifact gets its own folder, with its current version as a commit.
+  expect(existsSync(join(dir, 'artifacts', 'board', '.git'))).toBe(true)
   db.close()
   const again = openDb(join(dir, 'ramu.db'))
   expect(read(again, 'SELECT COUNT(*) AS n FROM managed_skills')).toEqual([{ n: 2 }])

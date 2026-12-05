@@ -1,8 +1,12 @@
+import { build } from 'esbuild'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { compileInteractive } from '../src/interactive/compile'
+import { servedDocument, servedFiles } from '../src/interactive/folders'
 import { previewInteractive, interactiveBrowserPath } from '../src/interactive/preview'
 import { forAgent } from '../src/interactive/tools'
-import { interactiveSourceBytes, withoutAssetBytes, type InteractiveFile } from '@ramu/shared/interactive'
+import { withoutAssetBytes } from '@ramu/shared/interactive'
 
 /** The smallest GLB three can draw: one triangle facing the camera. */
 function triangleGlb(): Buffer {
@@ -35,16 +39,20 @@ function triangleGlb(): Buffer {
   return Buffer.concat([header, body])
 }
 
-const scene = (draw: boolean): InteractiveFile[] => [
-  {
-    path: 'index.html',
-    content: '<div id="game" style="height:300px"></div><script type="module" src="./main.js"></script>',
-  },
-  {
-    path: 'main.js',
-    content: `import * as THREE from 'three'
+/**
+ * A game folder as a thread leaves it: its sources, a model, and the build its own esbuild run wrote to dist/. The
+ * script names the model by its path, as a bundler writes an imported file's URL.
+ */
+async function sceneFolder(draw: boolean): Promise<string> {
+  const folder = mkdtempSync(join(tmpdir(), 'ramu-scene-'))
+  mkdirSync(join(folder, 'src'))
+  mkdirSync(join(folder, 'dist', 'models'), { recursive: true })
+  writeFileSync(join(folder, 'package.json'), JSON.stringify({ scripts: { build: 'esbuild src/main.js --bundle' } }))
+  writeFileSync(
+    join(folder, 'src', 'main.js'),
+    `import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import triangle from './models/triangle.glb'
+const triangle = '/models/triangle.glb'
 const host = document.getElementById('game')
 const renderer = new THREE.WebGLRenderer()
 renderer.setSize(300, 300)
@@ -57,35 +65,47 @@ new GLTFLoader().loadAsync(triangle).then((gltf) => {
   ${draw ? 'scene.add(gltf.scene)' : ''}
   renderer.setAnimationLoop(() => renderer.render(scene, camera))
 })`,
-  },
-  { path: 'models/triangle.glb', content: triangleGlb().toString('base64'), encoding: 'base64' },
-]
+  )
+  writeFileSync(join(folder, 'dist', 'models', 'triangle.glb'), triangleGlb())
+  writeFileSync(
+    join(folder, 'dist', 'index.html'),
+    '<div id="game" style="height:300px"></div><script type="module" src="/main.js"></script>',
+  )
+  await build({
+    entryPoints: [join(folder, 'src', 'main.js')],
+    bundle: true,
+    format: 'esm',
+    outfile: join(folder, 'dist', 'main.js'),
+    nodePaths: [join(import.meta.dirname, '..', '..', '..', 'node_modules')],
+    logLevel: 'silent',
+  })
+  return folder
+}
 
-describe('Apps with 3D assets', () => {
-  it('carries an asset once, outside the source count, and lists it without bytes for devices and agents', async () => {
-    const files = scene(true)
-    const html = await compileInteractive(files)
-    const base64 = files[2]!.content
-    expect(html.split(base64)).toHaveLength(2)
-    expect(interactiveSourceBytes(files)).toBe(
-      Buffer.byteLength(files[0]!.content) + Buffer.byteLength(files[1]!.content),
-    )
-    const document = { reference: {} as never, html, preview: '', files }
-    expect(withoutAssetBytes(document).files?.[2]).toEqual({
+describe('Pages with 3D assets', () => {
+  it('carries a model once, in place of its path, and lists it without bytes for devices and agents', async () => {
+    const files = servedFiles(await sceneFolder(true))
+    const model = files.find((file) => file.path === 'models/triangle.glb')!
+    expect(model.content).toBe(triangleGlb().toString('base64'))
+    const html = servedDocument(files)
+    expect(html.split(model.content)).toHaveLength(2)
+    expect(html).not.toContain('/models/triangle.glb')
+    const document = { reference: { built: true } as never, html, preview: '', files }
+    expect(withoutAssetBytes(document).files?.find((file) => file.path === model.path)).toEqual({
       path: 'models/triangle.glb',
       encoding: 'base64',
       content: '',
       size: triangleGlb().length,
     })
-    expect(forAgent(document).html).not.toContain(base64)
+    expect(JSON.stringify(forAgent(document))).not.toContain(model.content)
   }, 30_000)
 
   it.skipIf(!interactiveBrowserPath())(
     'draws a model loaded from its asset offline, and fails a 3D canvas that stays one color',
     async () => {
-      const drawn = await previewInteractive(await compileInteractive(scene(true)), [])
+      const drawn = await previewInteractive(servedDocument(servedFiles(await sceneFolder(true))), [])
       expect(drawn.errors).toEqual([])
-      const blank = await previewInteractive(await compileInteractive(scene(false)), [])
+      const blank = await previewInteractive(servedDocument(servedFiles(await sceneFolder(false))), [])
       expect(blank.errors.join(' ')).toContain('stayed one color')
     },
     60_000,

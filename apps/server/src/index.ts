@@ -76,10 +76,7 @@ import { ArtifactExports } from './interactive/exports'
 import { PageAi, webSearch, type PageExternal, type PageExternalTool } from './interactive/pageAi'
 import type { JsonValue } from '@ramu/shared/interactive'
 import { PublicPages } from './interactive/publicPages'
-import { PageLibraryChecks, recheckLibraries } from './interactive/pageLibraryChecks'
-import { compileInteractive, pinnedLibraries } from './interactive/compile'
-import { resolveInteractiveKit } from './interactive/kit'
-import { previewInteractive } from './interactive/preview'
+import { ArtifactFolders } from './interactive/folders'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import type { AgentSessionState, PairingOffer, TunnelChoice } from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
@@ -1420,7 +1417,9 @@ const origin = new AsyncLocalStorage<{
   device?: DeviceInfo
   encrypted?: boolean
 }>()
-const interactive = new InteractiveStore(db, (session, ref) => agents.interactivePublished(session, ref))
+const interactive = new InteractiveStore(db, new ArtifactFolders(join(userData, 'artifacts')), (session, ref) =>
+  agents.interactivePublished(session, ref),
+)
 /** The model a page's AI uses: the maintenance model for fast work, the default model for smart work. */
 const pageSettings = (quality: 'fast' | 'smart') => {
   const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
@@ -1541,21 +1540,6 @@ const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
   send('artifacts:changed', { artifactId: page.id, notice: { title: title.slice(0, 80), body: body.slice(0, 240) } })
   void mobilePush.deliverArtifact(page.id, title, body).catch(() => {})
 }
-const pageLibraryChecks = new PageLibraryChecks(pages, {
-  pinned: pinnedLibraries,
-  check: (page) =>
-    recheckLibraries(
-      pages,
-      page.id,
-      interactive.media(page.id, page.version).checks,
-      async (files, entry) => resolveInteractiveKit(await compileInteractive(files, entry)),
-      (html, checks, network) => previewInteractive(html, checks, undefined, network),
-    ),
-  seen: {
-    read: () => workspace.getAppState<Record<string, string>>('artifact-library-checks', {}),
-    write: (seen) => workspace.setAppState('artifact-library-checks', seen),
-  },
-})
 /** The tunnel a public page uses: the host's ngrok when it has no fixed domain, else a Cloudflare quick tunnel. */
 const publicPageTunnel = (): TunnelChoice =>
   network.tunnel?.kind === 'ngrok' && !network.tunnel.domain ? { kind: 'ngrok' } : { kind: 'quick' }
@@ -1625,7 +1609,6 @@ const liveCards = new LiveCards({
     ).id
   },
 })
-pageLibraryChecks.start()
 let mcpConnector: McpConnectorService | undefined
 const getMcpConnector = (): McpConnectorService => {
   try {

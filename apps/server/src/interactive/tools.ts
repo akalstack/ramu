@@ -1,5 +1,5 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { resolve, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { DOC_MAX_SOURCE } from '@ramu/shared/artifactSource'
@@ -14,18 +14,19 @@ import { interactiveInput, type InteractiveInput, type InteractiveStore } from '
 import type { PageStore } from './pages'
 import type { PageAi } from './pageAi'
 import { pageCapabilitiesOf } from './capabilities'
+import { servedFiles } from './folders'
 import { declaredCapabilities } from '@ramu/shared/artifacts'
 const INTERACTIVE_GUIDE = `Make an artifact when working with something beats reading about it: a report, plan or spec to keep, architecture and request-flow diagrams, algorithm or state-machine walkthroughs, data/log/JSON explorers, API, regex or config playgrounds, UI prototypes, decks, dashboards, performance or cost comparisons, calculators, trackers and simulations. Use the conversation's real code, data and numbers rather than placeholders. Check it with artifact_preview, fix what it reports, then show it with artifact_show; it appears above your reply with Open, so the first frame must already be useful.
 Kinds: there are two. A Doc is Markdown: writing to read and keep (a report, note, spec, plan or release note), with GFM tables, task lists, footnotes and \`\`\`mermaid blocks; a diagram on its own (a flowchart, sequence, state, class, ER, timeline or concept diagram) is a Doc whose text is that one \`\`\`mermaid block. Send it as kind "doc" with the Markdown in source; a picture is ![alt](path), with the image as a PNG or JPEG in files with encoding base64 at that path. The person fixes a Doc's text by typing, so keep it plain Markdown. A Page is HTML: a chart, report layout, mockup, deck (one section per slide, with keyboard and button navigation), dashboard (its numbers as data in the page, with when they were read), game or app; it is the default kind. To illustrate a Page or Doc, make the picture with generate_image when it is offered and give the file attachment: its attachmentId instead of content; the host puts the image's bytes there.
 Quality bar: complete and dependable rather than decorative. Lead with the answer (the key diagram, chart or result) and let controls refine it; label units, states and edge cases; keep layout dense, aligned and readable in the app's dark/light theme; use motion only where it explains change. When the user asks for something creative (a game, story or illustration), make it a finished, polished piece with considered art and evolving state. Check the preview screenshot critically and revise visual flaws, clipped text or dead controls before showing it.
-Structure: send one html document, or files [{path, content, encoding?}] with an HTML entry (default index.html). Local CSS, classic scripts, SVG and base64 assets are inlined. For React/TSX use <script type="module" src="./src/main.tsx"></script>; local JS/TS/TSX/JSON/CSS and asset imports are compiled before preview. Available pinned imports: react, react/jsx-runtime, react-dom/client, chart.js, chart.js/auto, chart.js/helpers, @dagrejs/dagre, three, three/addons/loaders/GLTFLoader.js, three/addons/controls/OrbitControls.js, three/addons/utils/SkeletonUtils.js. Use Chart.js for interactive charts, Dagre plus accessible SVG for flow/architecture diagrams, and three for 3D scenes and games. Simple diagrams can use SVG directly. No arbitrary package installs, Node imports or host filesystem access. Use imported assets in modules; strings containing file paths are not imports. Sources, library versions and the exact tested runnable bytes are retained with each publication.
-Games and 3D: models, textures and sounds (glb, gltf, bin, ktx2, png, jpg, webp, mp3, ogg, wav) are assets. Give each as a file with attachment: the attachmentId make_model, generate_image, make_music or make_sound returned, at a path like models/fox.glb; assets stay outside the 512 KB source limit, up to 25 MB each and 50 MB together, and work offline. In a module, import fox from './models/fox.glb' gives its URL; in any script ramuAsset('models/fox.glb') does; <img src> and <audio src> naming an asset work as written. Load a model with new GLTFLoader().loadAsync(url).then(...) (modules here have no top-level await) and clone a rigged one with SkeletonUtils.clone. Run the game on a fixed-step loop with requestAnimationFrame, size the canvas to its container (a fixed pixel height such as 480px, never vh), and draw every frame, since a canvas that stays one color fails the preview. Keys reach the artifact once it is clicked; whenever the game uses keys, also draw on-screen touch controls (pointer events) so it plays on a phone, and offer fullscreen with canvas.requestFullscreen(). Keep a phone game to about 50,000 triangles in view (make_model detail low).
-Runtime: new documents work offline by default, including bundled libraries. If remote data or resources are essential, declare network: {resources: ["https://images.example.com"], connect: ["https://data.example.com"]}; use exact public HTTPS origins, not paths, wildcards or broad CDN access. Resources and API connections are separate, immutable per published version. Prefer bundled libraries and local assets. No eval/new Function is available in new documents. Plain http, frames, forms, connectors, page navigation, local files and app commands are unavailable; controls run locally with no model call. Remote parts are missing when the reader is offline, so prefer the kit and icons for app-styled UI and use libraries for heavy lifting. Use accessible labels, keyboard controls and responsive layouts; preview checks narrow phone, phone, tablet and desktop widths and returns phone/desktop screenshots, your console.log/info/warn output, script errors and failed remote loads, so check both screenshots and fix every failure. Leave html, body and the outermost element without a background, border or outer card, and do not repeat the title as a heading: the card header already shows it and the document sits on the thread's own background. Give charts fixed pixel heights; viewport height units (vh, svh, lvh, dvh) are rejected because the frame grows to fit the content. Include check actions with expected visible text. Preview validates rendering/observed behavior, not factual accuracy. For custom state use window.ramuContent.setState(JSON-compatible data), onRestore(state=>...), and onActive(active=>...) to pause animation offscreen. Standard input/select/textarea values restore automatically. Theme tokens follow the app's live palette and light/dark mode: --background, --foreground, --muted (secondary text), --primary (brand accent), --surface (cards), --surface-raised (buttons, inputs), --border, --code-background, --button and --button-foreground (solid actions), --success, --warning, --danger, --chart-1 to --chart-6, --radius, --font-sans, --font-mono. Artwork may use its own palette.
-Built-ins (inlined at preview, so they work offline and never change after publishing; prefer them over a CSS framework): <link rel="stylesheet" href="ramu:kit"> adds app-styled defaults for headings, inputs and :focus-visible plus classes .card, .btn (data-variant=primary|ghost|danger, data-size=sm|icon), .badge, .callout, .dot and .bar>span (data-tone=primary|success|warning|danger), .stat/.stat-label/.stat-value/.stat-delta, .table (td.num right-aligns), [role=tablist]/[role=tab][aria-selected], .field, .stack, .row, .grid, .muted, .small, .mono, .num; all rules have zero specificity so your CSS wins. Any Lucide icon: <svg data-icon="chevron-right"></svg> (kebab-case name; sized 1em, currentColor; add aria-label for meaningful icons). For icons created from JS, put them in a <template> and clone them. Prefer the kit and icons over hand-drawn equivalents.
-Revisions: read the current version with artifact_get; a version whose changes begin "Edited by you" holds the person's own wording, so build on it and keep their words unless they ask to change them. Pass previous {id, version} to artifact_preview, resend all files, and show it with artifact_show {artifact: id, changes} and a short changes sentence. A routine that keeps a report up to date adds a version to the same artifact on each run rather than making a new one. Checks kept with the previous version run again; drop one with dropChecks only when that behavior changed on purpose. Set stateSchema to the same explicit identifier across revisions ONLY when control keys and custom JSON retain the exact same meaning; otherwise use a new identifier or omit it. Do not put document bytes in chat or claim static screenshots are working interactions.`
+Structure: a small Page is one html document. Anything bigger (React, packages, several files) is a folder you build with your own tools: make a folder in your working folder (for a revision, the artifact's own folder from artifact_get), write its sources there, install what it needs (npm install react react-dom, chart.js, three or any other package) and build it with Vite, esbuild or the project's own tool into dist/index.html, then preview with folder. A folder whose package.json has a build script serves its dist/, build/ or out/ folder, after you ran the build; one without serves its own static files, with index.html at the top. Write a README.md saying how to rebuild it, for the next thread. Build into one JavaScript file and one stylesheet (Vite does by default unless the code imports lazily; set build.assetsInlineLimit high for small images): the page runs as one sandboxed document, its stylesheets, scripts and the images, fonts and sounds they name are placed inside it, and a chunk loaded at run time fails the preview. A page serves at most 5 MB, assets included; packages are not limited, only size. files [{path, content, encoding?}] still sends a few static files inline, with index.html. The folder is copied when it is previewed, so what you showed is what its version keeps; each version is a commit in the artifact's own folder.
+Games and 3D: models, textures and sounds (glb, gltf, bin, ktx2, png, jpg, webp, mp3, ogg, wav) are files the folder serves. Copy one make_model, generate_image, make_music or make_sound made into the folder (or, in files, give its attachment: the attachmentId), at a path like models/fox.glb; a script that names a served file by its path in quotes ("models/fox.glb", or what a bundler's import writes) gets its bytes, and <img src> and <audio src> naming one work as written. Run the game on a fixed-step loop with requestAnimationFrame, size the canvas to its container (a fixed pixel height such as 480px, never vh), and draw every frame, since a canvas that stays one color fails the preview. Keys reach the artifact once it is clicked; whenever the game uses keys, also draw on-screen touch controls (pointer events) so it plays on a phone, and offer fullscreen with canvas.requestFullscreen(). Keep a phone game to about 50,000 triangles in view (make_model detail low) and within the 5 MB.
+Runtime: new documents work offline by default, including the packages built into them. If remote data or resources are essential, declare network: {resources: ["https://images.example.com"], connect: ["https://data.example.com"]}; use exact public HTTPS origins, not paths, wildcards or broad CDN access. Resources and API connections are separate, immutable per published version. Prefer built-in packages and local assets. No eval/new Function is available in new documents. Plain http, frames, forms, connectors, page navigation, local files and app commands are unavailable; controls run locally with no model call. Remote parts are missing when the reader is offline, so prefer the kit and icons for app-styled UI and use libraries for heavy lifting. Use accessible labels, keyboard controls and responsive layouts; preview checks narrow phone, phone, tablet and desktop widths and returns phone/desktop screenshots, your console.log/info/warn output, script errors and failed remote loads, so check both screenshots and fix every failure. Leave html, body and the outermost element without a background, border or outer card, and do not repeat the title as a heading: the card header already shows it and the document sits on the thread's own background. Give charts fixed pixel heights; viewport height units (vh, svh, lvh, dvh) are rejected because the frame grows to fit the content. Include check actions with expected visible text. Preview validates rendering/observed behavior, not factual accuracy. For custom state use window.ramuContent.setState(JSON-compatible data), onRestore(state=>...), and onActive(active=>...) to pause animation offscreen. Standard input/select/textarea values restore automatically. Theme tokens follow the app's live palette and light/dark mode: --background, --foreground, --muted (secondary text), --primary (brand accent), --surface (cards), --surface-raised (buttons, inputs), --border, --code-background, --button and --button-foreground (solid actions), --success, --warning, --danger, --chart-1 to --chart-6, --radius, --font-sans, --font-mono. Artwork may use its own palette.
+Built-ins (placed in the page at preview, so they work offline and never change after publishing; prefer them over a CSS framework): <link rel="stylesheet" href="ramu:kit"> adds app-styled defaults for headings, inputs and :focus-visible plus classes .card, .btn (data-variant=primary|ghost|danger, data-size=sm|icon), .badge, .callout, .dot and .bar>span (data-tone=primary|success|warning|danger), .stat/.stat-label/.stat-value/.stat-delta, .table (td.num right-aligns), [role=tablist]/[role=tab][aria-selected], .field, .stack, .row, .grid, .muted, .small, .mono, .num; all rules have zero specificity so your CSS wins. Any Lucide icon: <svg data-icon="chevron-right"></svg> (kebab-case name; sized 1em, currentColor; add aria-label for meaningful icons). For icons created from JS, put them in a <template> and clone them. Prefer the kit and icons over hand-drawn equivalents.
+Revisions: read the current version with artifact_get; a version whose changes begin "Edited by you" holds the person's own wording, so build on it and keep their words unless they ask to change them. Pass previous {id, version} to artifact_preview with the whole page again (html, or the artifact's folder after you changed and rebuilt it there), and show it with artifact_show {artifact: id, changes} and a short changes sentence. A routine that keeps a report up to date adds a version to the same artifact on each run rather than making a new one. Checks kept with the previous version run again; drop one with dropChecks only when that behavior changed on purpose. Set stateSchema to the same explicit identifier across revisions ONLY when control keys and custom JSON retain the exact same meaning; otherwise use a new identifier or omit it. Do not put document bytes in chat or claim static screenshots are working interactions.`
 
 const ARTIFACTS_GUIDE = `Artifacts: everything shown with artifact_show is kept and listed under Work → Artifacts on every device, labeled Page or Doc, and opens full-window at its own page. One made in Ramu's chat belongs to the person and is in no project unless they named one (give project); one made in a thread belongs to its project. Later threads find one with artifact_list, read it with artifact_get and add a version with artifact_show {artifact: id, changes}. An artifact has no timer of its own: to update one on a schedule or trigger, make a routine whose run changes it. Use artifact_records and artifact_run in a thread the artifact handed off to.
-Page capabilities, declared in ramu.json (projects) or <meta name="ramu-capabilities" content='{...}'> (single files), each granted by the person on first use:
+Page capabilities, declared in ramu.json (at the top of a folder or among files) or <meta name="ramu-capabilities" content='{...}'> (single files), each granted by the person on first use:
 - records: {"records": {"transactions": {"fields": {"date": "date", "amount": "number", "category": "string", "note": "string?", "receipt": "file?"}}}}. Use records, not setState, for anything that grows over time (a tracker, log, checklist or sign-up list). Field types: string, number, boolean, date (YYYY-MM-DD), file, json; ? makes one optional. API: await ramuContent.records.list(collection, {where:[{field,op,value}], sort:{field,direction}, range:{field,from,to}, limit}), get, add(collection, data), update(collection, id, patch), delete(collection, id), sum(collection, field, by?, query?). A revision that adds or renames fields declares "migrate": {"newField": {"from": "oldField"} | {"default": value}}.
 - ai: {"ai": {"purpose": "Reads what you type into a transaction", "quality": "fast"|"smart", "daily": 200}}. Calls come from the artifact's own daily budget. Pick the smallest level: ramuContent.ai.ask(prompt, {schema, images}) for one call (parsing "coffee 35k yesterday", categorizing, reading a receipt image); ramuContent.ai.run(task, {schema, onStep, maxSteps}) for an artifact agent that reads and changes records and calls functions registered with ramuContent.ai.tool(name, {description, input: {field: type}}, handler); ramuContent.ai.image(prompt) for a picture (a data URL, made by a signed-in provider with image generation, from the same daily budget); ramuContent.startThread(prompt) for work that needs code or the artifact itself to change. A schema is {field: type} or [{field: type}] for a list. Never call AI on every keystroke; call it on a button or submit.
 - runs: {"runs": {"monthly-review": {"label": "Monthly review", "prompt": "..."}}} adds toolbar buttons the person presses; agents start them with artifact_run.
@@ -90,6 +91,24 @@ export function registerInteractiveTools(
       )
     )
   }
+  /**
+   * A folder a page is built in: one in the thread's own folder, or an artifact's folder, which any thread may build
+   * its next version in. Links are followed first, so neither leads anywhere else on the host.
+   */
+  const buildFolder = async (path: string): Promise<string> => {
+    const base = pageTools?.folder?.()
+    const target = await realpath(base ? resolve(base, path) : resolve(path)).catch(() => {
+      throw new Error(`${path} was not found.`)
+    })
+    const inside = async (root: string) => {
+      const real = await realpath(root).catch(() => null)
+      return !!real && (target === real || target.startsWith(real + sep))
+    }
+    const artifacts = await realpath(store.folders.root).catch(() => null)
+    if (artifacts && target.startsWith(join(artifacts, '.staging'))) throw new Error('Preview the folder you built.')
+    if ((base && (await inside(base))) || (artifacts && target.startsWith(artifacts + sep))) return target
+    throw new Error("Build the page in a folder inside your working folder, or in the artifact's own folder.")
+  }
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   server.registerTool(
     'artifact_preview',
@@ -114,14 +133,23 @@ export function registerInteractiveTools(
     async ({ previous, dropChecks, ...input }, extra) => {
       const preview = await store.preview(
         session,
-        { ...input, files: await withAttachments(input.files, previous) },
+        {
+          ...input,
+          files: await withAttachments(input.files, previous),
+          ...(input.folder ? { folder: await buildFolder(input.folder) } : {}),
+        },
         extra.signal,
         { previous, dropChecks },
       )
       // An artifact revision is checked against the records it already keeps, on a dry run.
+      const staged = input.folder ? store.folders.staged(preview.id) : null
       const migration =
         previous && pageTools?.pages.has(previous.id)
-          ? pageTools.pages.migrate(previous.id, pageCapabilitiesOf(input), true)
+          ? pageTools.pages.migrate(
+              previous.id,
+              pageCapabilitiesOf(staged ? { files: servedFiles(staged) } : input),
+              true,
+            )
           : null
       if (migration?.problems.length)
         preview.errors = [
@@ -184,7 +212,12 @@ export function registerInteractiveTools(
         return result(addVersion(pageTools.pages, target, previewId, requestId, { changes, title, icon }))
       const reference = store.publish(session, previewId, requestId, { previous, changes })
       if (pages && artifact === true) {
-        const kept = pages.keep(session, reference.id, { title, icon, projectId: pageTools.projectId() })
+        const kept = pages.keep(session, reference.id, {
+          title,
+          icon,
+          projectId: pageTools.projectId(),
+          previewId,
+        })
         return result({ ...reference, artifact: kept })
       }
       return result(reference)
@@ -230,7 +263,7 @@ export function registerInteractiveTools(
       'artifact_show',
       {
         description:
-          'Show a Page or Doc above your reply, with Open for its own page, and keep it under Work → Artifacts. Give exactly one of: previewId (a version artifact_preview checked, such as a React page built from files), html (a Page), markdown (a Doc, with ```mermaid blocks for diagrams) or path (an .html or .md file in this thread\'s folder). Content is checked first as artifact_preview does, and nothing is shown while it has errors. artifact adds a version to an existing artifact, with changes. Read tool_guide with topic "artifacts" first. Pages leave html and body without a background, use the theme tokens (--background, --foreground, --muted, --primary, --surface, --border and the rest) and fixed pixel heights: viewport height units are rejected, since the frame takes the content\'s measured height.',
+          'Show a Page or Doc above your reply, with Open for its own page, and keep it under Work → Artifacts. Give exactly one of: previewId (a version artifact_preview checked, such as a React page built in a folder), html (a Page), markdown (a Doc, with ```mermaid blocks for diagrams) or path (an .html or .md file in this thread\'s folder). Content is checked first as artifact_preview does, and nothing is shown while it has errors. artifact adds a version to an existing artifact, with changes. Read tool_guide with topic "artifacts" first. Pages leave html and body without a background, use the theme tokens (--background, --foreground, --muted, --primary, --surface, --border and the rest) and fixed pixel heights: viewport height units are rejected, since the frame takes the content\'s measured height.',
         inputSchema: {
           previewId: z.string().uuid().optional(),
           html: z.string().min(1).max(INTERACTIVE_MAX_HTML).optional(),
@@ -300,7 +333,10 @@ export function registerInteractiveTools(
         if (target) return result(addVersion(tools.pages, target.id, checked, requestId, { changes, title, icon }))
         const projectId = project ? tools.projectNamed(project) : tools.projectId()
         const reference = store.publish(session, checked, requestId)
-        return result({ ...reference, artifact: tools.pages.keep(session, reference.id, { title, icon, projectId }) })
+        return result({
+          ...reference,
+          artifact: tools.pages.keep(session, reference.id, { title, icon, projectId, previewId: checked }),
+        })
       },
     )
   }
@@ -349,7 +385,7 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
     'artifact_get',
     {
       description:
-        'Read an artifact before changing it: its current sources (html, or files), capabilities, record counts and the last error a device reported. Then preview with previous {id, version} and show it with artifact_show {artifact: id, changes}.',
+        'Read an artifact before changing it: its folder (a Git repository holding its sources and build, one commit per version), its current html or files, capabilities, record counts and the last error a device reported. Change a page built in a folder there and rebuild it, then preview with folder and previous {id, version} and show it with artifact_show {artifact: id, changes}.',
       inputSchema: { id: z.string().uuid() },
     },
     ({ id }) => {
@@ -364,7 +400,7 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
           }
         }),
       )
-      return result({ artifact: page, document: forAgent(document), records: counts })
+      return result({ artifact: page, folder: pages.folder(id), document: forAgent(document), records: counts })
     },
   )
   server.registerTool(
@@ -453,11 +489,12 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
  * them is left out. A revision keeps an asset by naming its path with no content.
  */
 export function forAgent(document: InteractiveDocument): InteractiveDocument {
-  return {
-    ...withoutAssetBytes(document),
-    html: document.html.replace(
-      /<script type="application\/json" id="ramu-assets">[\s\S]*?<\/script>/,
-      '<script type="application/json" id="ramu-assets">{}</script>',
-    ),
-  }
+  // A built page's document is its bundler's output; its sources are read in its folder instead.
+  if (document.reference.built)
+    return {
+      ...document,
+      html: '(built in the artifact folder: read its sources there)',
+      files: document.files?.map((file) => ({ path: file.path, content: '', size: file.content.length })),
+    }
+  return withoutAssetBytes(document)
 }

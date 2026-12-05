@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { testFolders } from './fixtures/artifactFolders'
 import { openDb, type Db } from '../src/db'
 import { InteractiveStore, type InteractiveInput } from '../src/interactive/store'
 import { PageStore } from '../src/interactive/pages'
@@ -22,7 +23,7 @@ function setup() {
   db.exec(
     "INSERT INTO projects(id,name,created_at) VALUES('p','P',0); INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES('t','p','T','current','idle',0); INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES('s','t','codex','/tmp','idle',0)",
   )
-  const interactive = new InteractiveStore(db, vi.fn(), previewer)
+  const interactive = new InteractiveStore(db, testFolders(), vi.fn(), previewer)
   return { interactive, pages: new PageStore(db, interactive) }
 }
 const doc = (source: string): InteractiveInput => ({

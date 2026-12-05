@@ -111,6 +111,33 @@ export class PageStore {
       ...(data.appIcon ? { appIcon: data.appIcon } : {}),
     }
   }
+  /** The artifact's own folder, a Git repository a thread builds its next version in. */
+  folder(id: string): string {
+    this.row(id)
+    return this.interactive.folders.path(id)
+  }
+  /**
+   * Commits a version into the artifact's folder and keeps the commit with it, so each version is a commit. A version
+   * built in a folder commits that folder; any other commits the files it keeps.
+   */
+  private commit(
+    id: string,
+    version: { reference: InteractiveReference; html: string; files: string | null },
+    from: { staged?: string | null; restore?: number } = {},
+  ) {
+    const files = version.files
+      ? (JSON.parse(version.files) as InteractiveFile[])
+      : [{ path: 'index.html', content: version.html }]
+    const commit = this.interactive.folders.commit(
+      id,
+      version.reference.version,
+      from.staged ? { staged: from.staged } : { files, ...(from.restore ? { restore: from.restore } : {}) },
+      version.reference.changes ?? version.reference.title,
+    )
+    this.db
+      .prepare('UPDATE artifact_versions SET reference=? WHERE artifact_id=? AND version=?')
+      .run(JSON.stringify({ ...version.reference, commit }), id, version.reference.version)
+  }
   private data(id: string): PageData {
     return JSON.parse(this.row(id).data) as PageData
   }
@@ -194,7 +221,13 @@ export class PageStore {
   keep(
     sessionId: string,
     contentId: string,
-    options: { title?: string; icon?: string; projectId?: string | null } = {},
+    options: {
+      title?: string
+      icon?: string
+      projectId?: string | null
+      /** The preview the latest version was published from, whose staged folder its commit holds. */
+      previewId?: string
+    } = {},
   ) {
     if (this.has(contentId)) return this.get(contentId)
     const latest = this.interactive.latest(sessionId, contentId)
@@ -224,22 +257,21 @@ export class PageStore {
           'INSERT INTO artifacts(id,kind,data,current_version,pinned,created_at,changed_at) VALUES(?,?,?,?,0,?,?)',
         )
         .run(contentId, latest.kind ?? 'page', JSON.stringify(data), latest.version, now, now)
-      for (const version of versions)
+      for (const version of versions) {
+        const reference = { ...(JSON.parse(version.reference) as InteractiveReference), artifactId: contentId }
         this.db
           .prepare(
             'INSERT INTO artifact_versions(artifact_id,version,reference,html,preview,files) VALUES(?,?,?,?,?,?)',
           )
-          .run(
-            contentId,
-            version.version,
-            JSON.stringify({ ...JSON.parse(version.reference), artifactId: contentId }),
-            version.html,
-            version.preview,
-            version.files,
-          )
+          .run(contentId, version.version, JSON.stringify(reference), version.html, version.preview, version.files)
+        const staged =
+          version === versions.at(-1) && options.previewId ? this.interactive.folders.staged(options.previewId) : null
+        this.commit(contentId, { reference, html: version.html, files: version.files }, { staged })
+      }
       this.db.exec('RELEASE keep_page')
     } catch (error) {
       this.db.exec('ROLLBACK TO keep_page; RELEASE keep_page')
+      this.interactive.folders.remove(contentId)
       throw error
     }
     this.changed(contentId)
@@ -257,7 +289,14 @@ export class PageStore {
   /** A version published from a thread with this page as its target; runs inside the publication's transaction. */
   addVersion(
     artifactId: string,
-    published: { reference: InteractiveReference; html: string; preview: string | null; files: string | null },
+    published: {
+      reference: InteractiveReference
+      html: string
+      preview: string | null
+      files: string | null
+      staged?: string | null
+    },
+    restore?: number,
   ) {
     const capabilities = this.declared(artifactId, published.reference.version, published)
     this.migrate(artifactId, capabilities, false)
@@ -271,6 +310,7 @@ export class PageStore {
         published.preview,
         published.files,
       )
+    this.commit(artifactId, published, { staged: published.staged, restore })
     this.db
       .prepare('UPDATE artifacts SET kind=?, current_version=?, changed_at=? WHERE id=?')
       .run(published.reference.kind ?? 'page', published.reference.version, Date.now(), artifactId)
@@ -369,6 +409,7 @@ export class PageStore {
   delete(id: string) {
     this.row(id)
     this.db.prepare('DELETE FROM artifacts WHERE id=?').run(id)
+    this.interactive.folders.remove(id)
     this.changed(id)
   }
 
@@ -387,12 +428,16 @@ export class PageStore {
     }
     this.db.exec('SAVEPOINT restore_page')
     try {
-      this.addVersion(artifactId, {
-        reference,
-        html: source.html,
-        preview: source.preview,
-        files: source.files ? JSON.stringify(source.files) : null,
-      })
+      this.addVersion(
+        artifactId,
+        {
+          reference,
+          html: source.html,
+          preview: source.preview,
+          files: source.files ? JSON.stringify(source.files) : null,
+        },
+        version,
+      )
       this.db.exec('RELEASE restore_page')
     } catch (error) {
       this.db.exec('ROLLBACK TO restore_page; RELEASE restore_page')
@@ -458,18 +503,29 @@ export class PageStore {
           'INSERT INTO artifacts(id,kind,data,current_version,pinned,created_at,changed_at) VALUES(?,?,?,1,0,?,?)',
         )
         .run(id, source.kind, JSON.stringify(data), now, now)
+      const reference: InteractiveReference = {
+        ...document.reference,
+        id,
+        version: 1,
+        artifactId: id,
+        createdAt: now,
+        changes: undefined,
+      }
+      const files = document.files ? JSON.stringify(document.files) : null
       this.db
         .prepare('INSERT INTO artifact_versions(artifact_id,version,reference,html,preview,files) VALUES(?,1,?,?,?,?)')
-        .run(
-          id,
-          JSON.stringify({ ...document.reference, id, version: 1, artifactId: id, createdAt: now, changes: undefined }),
-          document.html,
-          document.preview,
-          document.files ? JSON.stringify(document.files) : null,
-        )
+        .run(id, JSON.stringify(reference), document.html, document.preview, files)
+      // The copy starts from the folder as it is, sources and build, with a history of its own.
+      const commit = this.interactive.folders.copy(artifactId, id, `Copy of ${source.title}`)
+      if (commit)
+        this.db
+          .prepare('UPDATE artifact_versions SET reference=? WHERE artifact_id=? AND version=1')
+          .run(JSON.stringify({ ...reference, commit }), id)
+      else this.commit(id, { reference, html: document.html, files })
       this.db.exec('RELEASE duplicate_page')
     } catch (error) {
       this.db.exec('ROLLBACK TO duplicate_page; RELEASE duplicate_page')
+      this.interactive.folders.remove(id)
       throw error
     }
     this.changed(id)
@@ -502,8 +558,7 @@ export class PageStore {
       checked: false,
       network,
       artifactId: id,
-      ...(document.reference.files ? { files: document.reference.files.slice(0, 40) } : {}),
-      ...(document.reference.libraries ? { libraries: document.reference.libraries } : {}),
+      ...(document.reference.files ? { files: document.reference.files.slice(0, 60) } : {}),
       ...(kind === 'doc' ? { kind } : {}),
     }
     const data: PageData = {
@@ -524,9 +579,11 @@ export class PageStore {
       this.db
         .prepare('INSERT INTO artifact_versions(artifact_id,version,reference,html,preview,files) VALUES(?,1,?,?,?,?)')
         .run(id, JSON.stringify(reference), document.html, document.preview, files)
+      this.commit(id, { reference, html: document.html, files })
       this.db.exec('RELEASE import_page')
     } catch (error) {
       this.db.exec('ROLLBACK TO import_page; RELEASE import_page')
+      this.interactive.folders.remove(id)
       throw error
     }
     this.changed(id)

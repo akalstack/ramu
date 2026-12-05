@@ -292,9 +292,6 @@ importers:
       '@cursor/sdk':
         specifier: 1.5.0
         version: 1.5.0(zod@4.6.7)
-      '@dagrejs/dagre':
-        specifier: 3.1.4
-        version: 3.1.4
       '@jitl/quickjs-wasmfile-release-sync':
         specifier: 0.32.0
         version: 0.32.0
@@ -304,9 +301,6 @@ importers:
       '@whiskeysockets/baileys':
         specifier: 7.0.1
         version: 7.0.1(sharp@0.35.5(@types/node@26.6.10))(supports-color@8.1.1)
-      chart.js:
-        specifier: 4.6.2
-        version: 4.6.2
       editorconfig:
         specifier: ^4.0.1
         version: 4.0.1
@@ -325,12 +319,6 @@ importers:
       quickjs-emscripten-core:
         specifier: 0.32.0
         version: 0.32.0
-      react:
-        specifier: 'catalog:'
-        version: 19.3.0
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.3.0(react@19.3.0)
       three:
         specifier: 'catalog:'
         version: 0.187.0
@@ -628,9 +616,6 @@ importers:
       '@cursor/sdk':
         specifier: 1.5.0
         version: 1.5.0(zod@4.6.7)
-      '@dagrejs/dagre':
-        specifier: 3.1.4
-        version: 3.1.4
       '@jitl/quickjs-wasmfile-release-sync':
         specifier: 0.32.0
         version: 0.32.0
@@ -649,9 +634,6 @@ importers:
       '@whiskeysockets/baileys':
         specifier: 7.0.1
         version: 7.0.1(sharp@0.35.5(@types/node@26.6.10))(supports-color@8.1.1)
-      chart.js:
-        specifier: 4.6.2
-        version: 4.6.2
       docx:
         specifier: 9.16.0
         version: 9.16.0
@@ -697,12 +679,6 @@ importers:
       quickjs-emscripten-core:
         specifier: 0.32.0
         version: 0.32.0
-      react:
-        specifier: 'catalog:'
-        version: 19.3.0
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.3.0(react@19.3.0)
       three:
         specifier: 'catalog:'
         version: 0.187.0
@@ -1877,12 +1853,6 @@ packages:
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
 
-  '@dagrejs/dagre@3.1.4':
-    resolution: {integrity: sha512-tW3fsvXxSteGpBHgT/hqPxBxTibPw409mH97S6LzXe+ddak2/RtPtYkYPo5gfvzBtnjxrZnoh8ft62zA3LDAZQ==}
-
-  '@dagrejs/graphlib@4.0.8':
-    resolution: {integrity: sha512-B3G85dH8UebW+r2leKKmYp+YwzJnjCqT1eqDq04BtAbRa5ULgCQuVfsqEQsw+s4dvC01QEw9PE2QX1g7KWDATQ==}
-
   '@dnd-kit/accessibility@3.1.1':
     resolution: {integrity: sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==}
     peerDependencies:
@@ -2762,9 +2732,6 @@ packages:
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
-
-  '@kurkle/color@0.6.6':
-    resolution: {integrity: sha512-Bd1NjGyoe27ExXRIBu13YymFP6k/wFxpUkX97Z3RlofLFV43nECB2G8vETZzcZzz2Ct2oRzwYElX65lxyi5UNg==}
 
   '@legendapp/list@3.9.1':
     resolution: {integrity: sha512-bUfrJnw532l9esrw+ybwG2yGkYRHNpMh3kT8LJ8c0bwH1vahtQepZKfSCfRVQezrJ4mu1YKvAexHJoYEcBgezA==}
@@ -4817,10 +4784,6 @@ packages:
 
   character-reference-invalid@2.0.1:
     resolution: {integrity: sha512-iBZ4F4wRbyORVsu0jPV7gXkOsGYjGHPmAyv+HiHG8gi5PtC9KI2j1+v8/tlibRvjoWX027ypmG/n0HtO5t7unw==}
-
-  chart.js@4.6.2:
-    resolution: {integrity: sha512-xachB+pPHjp0syJi7llUBA1w3kMYl6NF3o7eVrvjnWCT+IB2zMaF2pX5UYDiwbbfsioFEIRnAjreNOMsGj5TIA==}
-    engines: {pnpm: '>=12'}
 
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
@@ -10622,12 +10585,6 @@ snapshots:
       '@cursor/sdk-linux-x64': 1.5.0
       '@cursor/sdk-win32-x64': 1.5.0
 
-  '@dagrejs/dagre@3.1.4':
-    dependencies:
-      '@dagrejs/graphlib': 4.0.8
-
-  '@dagrejs/graphlib@4.0.8': {}
-
   '@dnd-kit/accessibility@3.1.1(react@19.3.0)':
     dependencies:
       react: 19.3.0
@@ -11721,8 +11678,6 @@ snapshots:
       keyv: 5.6.0
 
   '@keyv/serialize@1.1.1': {}
-
-  '@kurkle/color@0.6.6': {}
 
   '@legendapp/list@3.9.1(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
     dependencies:
@@ -13849,10 +13804,6 @@ snapshots:
   character-entities@2.0.2: {}
 
   character-reference-invalid@2.0.1: {}
-
-  chart.js@4.6.2:
-    dependencies:
-      '@kurkle/color': 0.6.6
 
   chokidar@5.0.0:
     dependencies:

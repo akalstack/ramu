@@ -1,4 +1,5 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { testFolders } from './fixtures/artifactFolders'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { openDb, type Db } from '../src/db'
@@ -34,7 +35,7 @@ const previewer = async () => ({
 it('persists exact versions, enforces ownership and retries without adding versions', async () => {
   const d = db(),
     record = vi.fn(),
-    store = new InteractiveStore(d, record, previewer)
+    store = new InteractiveStore(d, testFolders(), record, previewer)
   const first = await store.preview('s', input)
   expect(() => store.publish('other', first.id, 'wrong')).toThrow('another session')
   const v1 = store.publish('s', first.id, 'r1')
@@ -50,7 +51,7 @@ it('persists exact versions, enforces ownership and retries without adding versi
     'changed',
   )
   expect(store.get('s', v1.id, 1).html).toBe(input.html)
-  const reopened = new InteractiveStore(d, record, previewer)
+  const reopened = new InteractiveStore(d, testFolders(), record, previewer)
   expect(reopened.get('s', v2.id, 2).html).toContain('New version')
   expect(record).toHaveBeenCalledWith('s', v2)
 })
@@ -58,7 +59,7 @@ it('restores an older version as the newest one and keeps its checks for the nex
   const d = db(),
     record = vi.fn(),
     checked = vi.fn((_html: string, _checks: InteractiveInput['checks']) => previewer()),
-    store = new InteractiveStore(d, record, checked)
+    store = new InteractiveStore(d, testFolders(), record, checked)
   const v1 = store.publish('s', (await store.preview('s', input)).id, 'r1')
   expect(store.media(v1.id, 1).checks).toEqual(input.checks)
   const next = { ...input, html: input.html + '<p>Two</p>', checks: [] }
@@ -79,6 +80,7 @@ it('refuses failed, expired, changed and oversized previews', async () => {
   const d = db(),
     store = new InteractiveStore(
       d,
+      testFolders(),
       () => {},
       async () => ({ ...(await previewer()), errors: ['Broken script'] }),
     )
@@ -99,7 +101,7 @@ it('refuses failed, expired, changed and oversized previews', async () => {
 it('publishes through the portable provider wrapper using the same canonical callback', async () => {
   const d = db(),
     record = vi.fn(),
-    store = new InteractiveStore(d, record, previewer)
+    store = new InteractiveStore(d, testFolders(), record, previewer)
   const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
   registerInteractiveTools(registry.server, store, 's')
   expect(registry.search('interactive', 20).some((v) => v.name === 'artifact_preview')).toBe(true)
@@ -151,7 +153,7 @@ it('rolls back a publication if recording fails and never resurrects removed eve
     )
     if (failing) throw new Error('Recording interrupted')
   })
-  const store = new InteractiveStore(d, record, previewer)
+  const store = new InteractiveStore(d, testFolders(), record, previewer)
   const preview = await store.preview('s', input)
   expect(() => store.publish('s', preview.id, 'atomic')).toThrow('interrupted')
   expect(store.list('s')).toEqual([])
@@ -159,7 +161,7 @@ it('rolls back a publication if recording fails and never resurrects removed eve
   failing = false
   const reference = store.publish('s', preview.id, 'atomic')
   d.prepare('DELETE FROM agent_events WHERE session_id=?').run('s')
-  const reopened = new InteractiveStore(d, record, previewer)
+  const reopened = new InteractiveStore(d, testFolders(), record, previewer)
   expect(reopened.publish('s', preview.id, 'atomic')).toEqual(reference)
   expect(d.prepare('SELECT COUNT(*) AS n FROM agent_events').get()).toEqual({ n: 0 })
 })
@@ -172,7 +174,7 @@ it.each([false, true])('uses the real MCP boundary for direct/deferred publicati
       JSON.stringify({ kind: 'interactive', reference }),
     )
   })
-  const store = new InteractiveStore(d, record, previewer)
+  const store = new InteractiveStore(d, testFolders(), record, previewer)
   const server = new McpServer({ name: 'ramu-content', version: '1' })
   const registry = new ToolRegistry(server, deferred)
   registerInteractiveTools(registry.server, store, 's')
@@ -201,7 +203,7 @@ it.each([false, true])('uses the real MCP boundary for direct/deferred publicati
 })
 
 it('binds the optional compatibility declaration to the preview and saved immutable reference', async () => {
-  const store = new InteractiveStore(db(), () => {}, previewer)
+  const store = new InteractiveStore(db(), testFolders(), () => {}, previewer)
   const preview = await store.preview('s', { ...input, stateSchema: 'capacity-v1' })
   const ref = store.publish('s', preview.id, 'schema')
   expect(ref.stateSchema).toBe('capacity-v1')
@@ -209,11 +211,12 @@ it('binds the optional compatibility declaration to the preview and saved immuta
   await expect(store.preview('s', { ...input, stateSchema: ' ' })).rejects.toThrow()
 })
 
-it('publishes the exact compiled TSX artifact and immutable offline policy, and rejects artifact tampering', async () => {
+it('publishes the exact served files and immutable offline policy, and rejects artifact tampering', async () => {
   const d = db()
   let tested = ''
   const store = new InteractiveStore(
     d,
+    testFolders(),
     () => {},
     async (html, _checks, _signal, network) => {
       tested = html
@@ -222,18 +225,14 @@ it('publishes the exact compiled TSX artifact and immutable offline policy, and 
     },
   )
   const files = [
-    { path: 'index.html', content: '<div id="root"></div><script type="module" src="./main.tsx"></script>' },
-    {
-      path: 'main.tsx',
-      content:
-        "import {createRoot} from 'react-dom/client'; createRoot(document.getElementById('root')!).render(<button>Ready</button>)",
-    },
+    { path: 'index.html', content: '<div id="root"></div><script type="module" src="./main.js"></script>' },
+    { path: 'main.js', content: "document.getElementById('root').textContent = 'Ready'" },
   ]
   const preview = await store.preview('s', { title: 'Chart', summary: 'A local chart.', files, checks: [] })
   expect(preview).not.toHaveProperty('artifact')
-  const ref = store.publish('s', preview.id, 'compiled')
+  expect(tested).toContain(`<script type="module">${files[1]!.content}</script>`)
+  const ref = store.publish('s', preview.id, 'served')
   expect(ref.network).toEqual({ resources: [], connect: [] })
-  expect(ref.libraries).toHaveProperty('react', '19.3.0')
   expect(store.get('s', ref.id, 1)).toMatchObject({ html: tested, files })
   const row = d.prepare('SELECT result FROM interactive_previews WHERE id=?').get(preview.id) as { result: string }
   d.prepare('UPDATE interactive_previews SET result=? WHERE id=?').run(
@@ -243,7 +242,7 @@ it('publishes the exact compiled TSX artifact and immutable offline policy, and 
   expect(() => store.publish('s', preview.id, 'tampered')).toThrow('artifact digest')
 })
 it('normalizes explicit origin permissions and rejects broad or local resource permissions', async () => {
-  const store = new InteractiveStore(db(), () => {}, previewer)
+  const store = new InteractiveStore(db(), testFolders(), () => {}, previewer)
   const preview = await store.preview('s', {
     ...input,
     network: { resources: ['https://images.example.com/'], connect: [] },
