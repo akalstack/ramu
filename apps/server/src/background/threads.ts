@@ -64,6 +64,7 @@ import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThrea
 import type { DeviceInfo } from '../remote/devices'
 import { isRamuChat } from '@ramu/shared/workThreads'
 import type { SplitPartRequest, WorkSplits } from './workSplits'
+import type { RamuTopics } from './ramuTopics'
 import { agentSettings } from '../ipc/schemas'
 
 /** Threads one call may start, and one thread may start in an hour. */
@@ -400,6 +401,7 @@ export class ThreadService {
   private readonly messages = new Map<string, number[]>()
   /** Requests across projects, for Ramu's chat; absent where splits are not followed. */
   private splits?: Pick<WorkSplits, 'propose' | 'hold'>
+  private topics?: Pick<RamuTopics, 'threadStarted' | 'byChat'>
 
   constructor(
     private readonly db: Db,
@@ -410,6 +412,11 @@ export class ThreadService {
     /** Threads this host's agents start on other paired hosts; absent where none can be added. */
     private readonly remote?: RemoteThreads,
   ) {}
+
+  /** Threads a topic of Ramu's chat starts are its own, and their projects join it. */
+  useTopics(topics: Pick<RamuTopics, 'threadStarted' | 'byChat'>): void {
+    this.topics = topics
+  }
 
   /** Ramu's chat splits requests across projects and holds work a running thread already does on this host. */
   useSplits(splits: Pick<WorkSplits, 'propose' | 'hold'>): void {
@@ -908,6 +915,9 @@ export class ThreadService {
       },
     )
     this.agents.threadsStarted(sessionId, started)
+    for (const entry of started)
+      if (!entry.error)
+        this.topics?.threadStarted(caller.taskId, '', { id: '', name: entry.projectName, host: host.name })
     return {
       started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
       note: `These run on ${host.name}. Each reports back here when it finishes or needs input; a thread waiting for the host starts when it is reachable again, for up to a day.`,
@@ -1313,6 +1323,36 @@ export class ThreadService {
     if (!started || !session) throw new Error(started?.error ?? 'The thread did not start.')
     if (chat.sessionId && !retried) this.agents.threadsStarted(chat.sessionId, [started])
     return { taskId: started.taskId, sessionId: session.id, continued: false }
+  }
+
+  /**
+   * **Start this as a thread** under a message in Ramu's chat or a topic: the person's message starts a thread with no
+   * project, or in the project offered, from that chat, whose card shows there. A retry with the same `requestId` finds
+   * the thread it started.
+   */
+  async startOffered(
+    chat: { taskId: string; sessionId: string | null },
+    request: { prompt: string; projectId?: string; requestId: string },
+    settings: AgentSettings,
+  ): Promise<StartedThread> {
+    const retried = this.workspace.getAppState<{ taskId: string } | null>(
+      `task-request:thread-start:${request.requestId}:0`,
+      null,
+    )
+    const planned = await this.plan(
+      [{ prompt: request.prompt, ...(request.projectId ? { project: request.projectId } : {}), checkout: 'current' }],
+      { projectId: NO_PROJECT },
+      settings,
+    )
+    const [started] = await this.start(planned, {
+      source: { taskId: chat.taskId, sessionId: chat.sessionId },
+      settings,
+      depth: 0,
+      groupId: request.requestId,
+    })
+    if (!started || started.error) throw new Error(started?.error ?? 'The thread did not start.')
+    if (chat.sessionId && !retried) this.agents.threadsStarted(chat.sessionId, [started])
+    return started
   }
 
   /**
@@ -2193,6 +2233,7 @@ export class ThreadService {
           options.sourceHost?.name ?? null,
           options.sourceHost?.thread ?? null,
         )
+      this.topics?.threadStarted(options.source?.taskId ?? null, task.id, { id: entry.projectId })
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
@@ -2347,6 +2388,8 @@ export class ThreadService {
     const own = this.db.prepare('SELECT * FROM thread_links WHERE target_task_id = ?').get(taskId) as
       LinkRow | undefined
     const out = new Map<string, 'started' | 'starter'>()
+    // A topic also reports on the threads moved into it, as its own.
+    for (const moved of this.topics?.byChat(taskId)?.threadIds ?? []) out.set(moved, 'started')
     for (const row of this.db
       .prepare('SELECT target_task_id FROM thread_links WHERE source_task_id = ? ORDER BY created_at')
       .all(taskId) as { target_task_id: string }[])

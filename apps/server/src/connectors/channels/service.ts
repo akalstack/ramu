@@ -32,6 +32,11 @@ const PENDING = 'channel-pending'
 const REQUESTS = 'channel-owner-requests'
 const NOTICES = 'channel-notices'
 const QUESTIONS = 'channel-questions'
+/** Ramu's answers that came from a topic, so a quote-reply to one continues that topic. */
+const TOPIC_REPLIES = 'channel-topic-replies'
+const TOPIC_REPLIES_KEPT = 300
+/** `<topic name>: request` in a direct message sends the request to that open topic. */
+const TOPIC_PREFIX = /^\s*([^:\n]{1,80}):\s*([\s\S]+)$/
 /** Notices whose message is edited once dealt with; older ones are left as they are. */
 const NOTICES_KEPT = 100
 const DEFAULT_LIMIT_USD = 2
@@ -103,7 +108,23 @@ interface Pending {
   deleted?: true
   /** Whether the sender was told that Ramu waits for the owner in the app. */
   waiting?: boolean
+  /** The topic the owner's message went to, rather than the main chat. */
+  topicId?: string
+  /** The Slack thread or Telegram forum topic the message came from, where its answer goes. */
+  chatThread?: string
+  /** Put before the answer (`Billing revamp · …`) where the conversation has no thread for the topic. */
+  prefix?: string
+  /** A topic this request made, with where to open its thread or topic, said under the answer. */
+  opened?: { title: string; link: string }
   at: number
+}
+
+/** Ramu's answer that came from a topic. */
+interface TopicReply {
+  channelId: string
+  conversationId: string
+  messageId: string
+  topicId: string
 }
 
 /** A question Ramu asked in a conversation, which a yes or no reaction on that message answers. */
@@ -117,6 +138,8 @@ interface Question {
   /** Who asked for the work; they or the owner may answer it. */
   askedOf: string
   askedBy?: Pending['askedBy']
+  topicId?: string
+  chatThread?: string
   at: number
 }
 
@@ -493,7 +516,9 @@ export class ChannelService {
       }
     }
     const role = roleOf(channel, message.sender.id)
-    if (message.conversation.kind === 'group') {
+    // A thread or topic Ramu opened for a topic is the owner's own: every message there is for that topic.
+    const threadTopic = role === 'owner' ? this.threadTopic(channelId, message) : undefined
+    if (message.conversation.kind === 'group' && threadTopic === undefined) {
       const addressed = message.mentionsBot || message.replyTo?.fromBot || /\bramu\b/i.test(message.text)
       // Anyone in a group can say anything; only messages that call Ramu are considered, so chatter is not counted.
       if (!addressed) return
@@ -533,8 +558,10 @@ export class ChannelService {
     const context = this.promptContext(channel, message, now)
     const app = APP_NAMES[channel.kind]
     if (role === 'owner') {
-      const origin = channelOrigin(app, message)
-      const sent = await this.host.toChat(ownerPrompt(app, message, context), origin)
+      const route = threadTopic !== undefined ? { topicId: threadTopic } : await this.ownerRoute(channel, message)
+      const asked = route.text !== undefined ? { ...message, text: route.text } : message
+      const origin = channelOrigin(app, asked)
+      const sent = await this.host.toChat(ownerPrompt(app, asked, context), origin, route.topicId ?? undefined)
       this.track(
         {
           channelId,
@@ -542,16 +569,25 @@ export class ChannelService {
           messageId: message.id,
           senderId: message.sender.id,
           detail: origin.detail,
+          ...(route.topicId ? { topicId: route.topicId } : {}),
+          ...(message.conversation.thread ? { chatThread: message.conversation.thread } : {}),
+          ...(route.prefix ? { prefix: route.prefix } : {}),
           ...sent,
         },
         now,
       )
       return
     }
+    // A Can ask sender never reaches a topic's chat; their thread is only listed under their group's topic.
+    const groupTopic =
+      message.conversation.kind === 'group'
+        ? this.host.topics?.bound(channelId, message.conversation.id)?.topicId
+        : null
     const thread = await this.host.readOnlyThread(
       clipText(`${message.sender.name}: ${message.text.split('\n')[0]}`, 60),
       askerPrompt(app, message, context),
       { id: channel.id, name: `${app} ${channel.account}` },
+      ...(groupTopic && this.host.topics?.open(groupTopic) ? [groupTopic] : []),
     )
     this.patch(channelId, (saved) => ({
       ...saved,
@@ -572,6 +608,96 @@ export class ChannelService {
       },
       now,
     )
+  }
+
+  /**
+   * The topic bound to the thread or forum topic a message was written in (a Discord thread by its own id): its id,
+   * null when that topic is closed, or undefined when the thread is bound to none.
+   */
+  private threadTopic(channelId: string, message: IncomingMessage): string | null | undefined {
+    const topics = this.host.topics
+    const conversation = message.conversation
+    const route = topics?.bound(channelId, conversation.id, conversation.thread ?? conversation.id)
+    if (!route) return undefined
+    return route.topicId && topics!.open(route.topicId) ? route.topicId : null
+  }
+
+  /**
+   * Where an owner's message goes, decided from stored bindings and the message's own words only. A group goes to its
+   * own topic, made the first time, unless it was sent to the main chat. In a direct message, a quote-reply to an answer
+   * from a topic, or `<topic name>:` before the request, goes to that topic. Everything else goes to the main chat.
+   */
+  private async ownerRoute(
+    channel: SavedChannel,
+    message: IncomingMessage,
+  ): Promise<{ topicId: string | null; prefix?: string; text?: string }> {
+    const topics = this.host.topics
+    if (!topics) return { topicId: null }
+    const conversation = message.conversation
+    if (conversation.kind === 'group')
+      return { topicId: await topics.groupTopic(channel.id, { id: conversation.id, name: conversation.name }) }
+    const quoted = message.replyTo?.fromBot
+      ? this.getState<TopicReply[]>(TOPIC_REPLIES, []).find(
+          (entry) =>
+            entry.channelId === channel.id &&
+            entry.conversationId === conversation.id &&
+            entry.messageId === message.replyTo!.id,
+        )
+      : undefined
+    const replied = quoted ? topics.open(quoted.topicId) : null
+    if (replied) return { topicId: replied.id, prefix: replied.title }
+    const prefixed = TOPIC_PREFIX.exec(message.text)
+    const named = prefixed ? topics.named(prefixed[1]!) : null
+    if (named) return { topicId: named.id, prefix: named.title, text: prefixed![2]!.trim() }
+    return { topicId: null }
+  }
+
+  /**
+   * A topic was made: a thread (Slack, Discord) or forum topic (Telegram) opens for it in the conversation that asked for
+   * it, or in the owner's direct messages when it was made in the app, wherever the app allows one. Messages there go
+   * to the topic; the answer that made it says where to open it.
+   */
+  async topicCreated(topic: { id: string; title: string }, sourceSessionId: string | null): Promise<void> {
+    const topics = this.host.topics
+    if (!topics) return
+    const asked = sourceSessionId
+      ? this.pending().filter((entry) => entry.sessionId === sourceSessionId && !entry.askedBy && !entry.thread)
+      : []
+    const targets = asked.length
+      ? asked.map((entry) => ({ channelId: entry.channelId, conversationId: entry.conversationId, entryId: entry.id }))
+      : this.saved()
+          .filter((channel) => channel.ownerChat)
+          .map((channel) => ({ channelId: channel.id, conversationId: channel.ownerChat!, entryId: null }))
+    const done = new Set<string>()
+    for (const target of targets) {
+      const key = `${target.channelId}:${target.conversationId}`
+      if (done.has(key)) continue
+      done.add(key)
+      const transport = this.live.get(target.channelId)?.transport
+      const opened = await transport?.openThread?.(target.conversationId, topic.title).catch((error: unknown) => {
+        logFailure(error)
+        return null
+      })
+      if (!opened) continue
+      topics.bind(
+        {
+          channelId: target.channelId,
+          conversationId: opened.conversationId,
+          thread: opened.thread,
+          name: topic.title,
+          ...(opened.link ? { link: opened.link } : {}),
+        },
+        topic.id,
+      )
+      const link = opened.link
+      if (target.entryId && link)
+        this.setState(
+          PENDING,
+          this.pending().map((entry) =>
+            entry.id === target.entryId ? { ...entry, opened: { title: topic.title, link } } : entry,
+          ),
+        )
+    }
   }
 
   private promptContext(channel: SavedChannel, message: IncomingMessage, now: number): PromptContext {
@@ -652,7 +778,7 @@ export class ChannelService {
     }
     const sent = question.askedBy
       ? { sessionId: question.sessionId, ...(await this.host.toThread(question.sessionId, text, origin)) }
-      : await this.host.toChat(text, origin)
+      : await this.host.toChat(text, origin, question.topicId)
     this.track(
       {
         channelId,
@@ -661,6 +787,8 @@ export class ChannelService {
         senderId: reaction.sender.id,
         byReaction: true,
         ...(question.askedBy ? { askedBy: question.askedBy } : {}),
+        ...(question.topicId ? { topicId: question.topicId } : {}),
+        ...(question.chatThread ? { chatThread: question.chatThread } : {}),
         ...sent,
       },
       now,
@@ -722,12 +850,17 @@ export class ChannelService {
       change = { after, askedBy: { ...entry.askedBy, text: clipText(message.text, 2000) } }
     } else if (entry.detail && this.host.withdraw(entry.sessionId, entry.detail)) {
       // Not read yet: the edited message takes its place.
-      const sent = await this.host.toChat(ownerPrompt(app, message, this.promptContext(channel, message, now)), origin)
+      const sent = await this.host.toChat(
+        ownerPrompt(app, message, this.promptContext(channel, message, now)),
+        origin,
+        entry.topicId,
+      )
       change = { ...sent, detail: origin.detail }
     } else {
       const sent = await this.host.toChat(
         `The person edited the message you are answering on ${app}. It now reads:\n\n${message.text}\n\nAnswer the edited version.`,
         origin,
+        entry.topicId,
       )
       change = { ...sent, detail: origin.detail }
     }
@@ -915,7 +1048,10 @@ export class ChannelService {
       return true
     }
     if (!progress.delivered || progress.status === 'running') return false
-    const quote = entry.messageId && !entry.deleted ? { replyTo: entry.messageId } : {}
+    const quote = {
+      ...(entry.messageId && !entry.deleted ? { replyTo: entry.messageId } : {}),
+      ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+    }
     if (progress.status === 'needs-input' && !entry.askedBy) {
       if (!entry.waiting) {
         await live.send(entry.conversationId, this.say('Ramu is waiting for you in the app to go on.'), quote)
@@ -961,6 +1097,9 @@ export class ChannelService {
       ),
     )
     if (cards.length) reply = [reply, ...cards].join('\n\n')
+    if (entry.opened)
+      reply = `${reply}\n\n${this.say('Topic “{0}”: {1}', { 0: entry.opened.title, 1: entry.opened.link })}`
+    if (entry.prefix) reply = `${entry.prefix} · ${reply}`
     const sentId = await live.send(entry.conversationId, reply, quote)
     if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
     if (sentId) {
@@ -975,9 +1114,21 @@ export class ChannelService {
         at: now,
       })
       if (question && entry.senderId) this.asked(entry, sentId, question, now)
+      if (entry.topicId) this.topicReplied(entry, entry.topicId, sentId)
     }
     if (!entry.askedBy && !entry.thread) this.followThreads(entry, now)
     return true
+  }
+
+  /** Remembers an answer that came from a topic, so a quote-reply to it continues that topic. */
+  private topicReplied(entry: Pending, topicId: string, messageId: string) {
+    this.setState(
+      TOPIC_REPLIES,
+      [
+        ...this.getState<TopicReply[]>(TOPIC_REPLIES, []),
+        { channelId: entry.channelId, conversationId: entry.conversationId, messageId, topicId },
+      ].slice(-TOPIC_REPLIES_KEPT),
+    )
   }
 
   /** Ramu's answer asked something: a yes or no reaction on it is an answer, for a day. */
@@ -990,6 +1141,8 @@ export class ChannelService {
       sessionId: entry.sessionId,
       askedOf: entry.senderId ?? '',
       ...(entry.askedBy ? { askedBy: entry.askedBy } : {}),
+      ...(entry.topicId ? { topicId: entry.topicId } : {}),
+      ...(entry.chatThread ? { chatThread: entry.chatThread } : {}),
       at: now,
     }
     this.setState(
@@ -1013,6 +1166,9 @@ export class ChannelService {
           after: 0,
           thread: thread.title,
           ...(entry.senderId ? { senderId: entry.senderId } : {}),
+          ...(entry.topicId ? { topicId: entry.topicId } : {}),
+          ...(entry.chatThread ? { chatThread: entry.chatThread } : {}),
+          ...(entry.prefix ? { prefix: entry.prefix } : {}),
         },
         now,
       )

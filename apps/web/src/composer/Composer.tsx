@@ -85,6 +85,7 @@ export function Composer({
   helpers,
   onShowQuote,
   threadMentions = false,
+  mentionTopic,
 }: {
   value: string
   scopeId?: string
@@ -127,6 +128,8 @@ export function Composer({
   onShowQuote?: (quote: string) => void
   /** Ramu's message box: `@` also lists running threads, and a message naming one goes straight into it. */
   threadMentions?: boolean
+  /** The topic this message box belongs to, so a project named with `@` starts its thread in that topic. */
+  mentionTopic?: { host: string; topicId: string }
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -433,7 +436,7 @@ export function Composer({
     if (project) {
       // A thread in the named project starts on the host that has it, with no turn of Ramu's chat.
       void send(async () => {
-        await startInProject(project.project, project.text, invokerFor)
+        await startInProject(project.project, project.text, invokerFor, mentionTopic)
         onChange('')
       })
       return

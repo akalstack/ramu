@@ -1,6 +1,13 @@
 import type { SocketFactory } from './discord'
 import { messageParts } from './telegram'
-import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
+import type {
+  ChannelMark,
+  ChannelTransport,
+  IncomingEvent,
+  IncomingMessage,
+  OpenedThread,
+  OutgoingOptions,
+} from './transport'
 
 const API = 'https://slack.com/api'
 /** Slack truncates longer messages; a longer reply goes out in parts. */
@@ -304,6 +311,7 @@ export class SlackTransport implements ChannelTransport {
         id: event.channel,
         kind: direct ? 'direct' : 'group',
         name: direct ? sender.name : await this.channelName(event.channel),
+        ...(inThread ? { thread: event.thread_ts! } : {}),
       },
       sender,
       text: unescape(raw.replaceAll(mention, `@${bot.name}`)),
@@ -350,10 +358,12 @@ export class SlackTransport implements ChannelTransport {
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
     const choices = options.choices ?? []
     const parts = messageParts(text, choices.length ? SECTION_LIMIT : MESSAGE_LIMIT)
-    const thread = options.replyTo
-      ? (this.threads.get(`${conversationId}:${options.replyTo}`) ??
-        (conversationId.startsWith('D') ? null : options.replyTo))
-      : null
+    const thread = options.thread
+      ? options.thread
+      : options.replyTo
+        ? (this.threads.get(`${conversationId}:${options.replyTo}`) ??
+          (conversationId.startsWith('D') ? null : options.replyTo))
+        : null
     let sent: string | undefined
     for (const [index, part] of parts.entries()) {
       const last = index === parts.length - 1
@@ -383,6 +393,24 @@ export class SlackTransport implements ChannelTransport {
       if (message?.ts) sent = message.ts
     }
     return sent
+  }
+
+  async openThread(conversationId: string, title: string): Promise<OpenedThread | null> {
+    const opened = await this.call<{ ts?: string }>('chat.postMessage', {
+      channel: conversationId,
+      text: escape(title),
+      unfurl_links: false,
+      unfurl_media: false,
+    })
+    if (!opened.ts) return null
+    const link = await this.call<{ permalink?: string }>('chat.getPermalink', {
+      channel: conversationId,
+      message_ts: opened.ts,
+    }).then(
+      (answer) => answer.permalink,
+      () => undefined,
+    )
+    return { conversationId, thread: opened.ts, ...(link ? { link } : {}) }
   }
 
   async readMessage(conversationId: string, messageId: string) {

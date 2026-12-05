@@ -1799,13 +1799,42 @@ export interface RamuMethods extends ArtifactMethods {
     threadId: string,
     change: { projectId?: string; settings?: AgentSettings },
   ): import('./workCards').WorkCard
-  /** Begins a new provider session for Ramu's chat; its next message carries the last few exchanges. */
-  'ramuChat.startFresh'(): import('./types/workspace').RamuChatInfo
+  /**
+   * Begins a new provider session for Ramu's chat, or for a topic's own chat given its thread; its next message carries
+   * the last few exchanges.
+   */
+  'ramuChat.startFresh'(topicTaskId?: string): import('./types/workspace').RamuChatInfo
+  /** The open topics of Ramu's chat on this host, oldest first. */
+  'ramuChat.topics'(): import('./types/workspace').RamuTopic[]
+  /** Makes a topic with its own chat; threads named move into it, and their projects join it. */
+  'ramuChat.topicCreate'(input: {
+    title: string
+    projectIds?: string[]
+    threadIds?: string[]
+  }): import('./types/workspace').RamuTopic
+  /** Renames a topic or sets its projects. */
+  'ramuChat.topicUpdate'(
+    topicId: string,
+    change: { title?: string; projectIds?: string[]; projects?: import('./types/workspace').TopicProject[] },
+  ): import('./types/workspace').RamuTopic
+  /** Closes a topic: its chat is archived, its threads keep running, and the main chat gets one line about it. */
+  'ramuChat.topicClose'(topicId: string): import('./types/workspace').RamuTopic
+  /** Moves threads into a topic, or back to the main chat with null. */
+  'ramuChat.topicMove'(taskIds: string[], topicId: string | null): import('./types/workspace').RamuTopic | null
+  /** Sends a chat-app group or thread bound to a topic to another topic, or to the main chat with null. */
+  'ramuChat.topicBind'(
+    binding: { channelId: string; conversationId: string; thread: string },
+    topicId: string | null,
+  ): void
+  /** **Start this as a thread** under a message: starts the offered message as a thread, whose card shows in that chat. */
+  'ramuChat.startOffered'(sessionId: string, offerId: string): StartedThread
+  /** Which thread an offer started, once it did. */
+  'ramuChat.offerState'(offerId: string): { taskId: string | null }
   /**
    * Starts a thread in a project straight from Ramu's message box, on the model and access shown there, with no turn of
-   * Ramu's chat; it shows in the chat as a card.
+   * Ramu's chat; it shows in the chat as a card. Given a topic, the thread is that topic's and its card shows there.
    */
-  'ramuChat.startThread'(projectId: string, prompt: string): { taskId: string; sessionId: string }
+  'ramuChat.startThread'(projectId: string, prompt: string, topicId?: string): { taskId: string; sessionId: string }
   /** Chat apps linked to this host's Ramu chat, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
   /**

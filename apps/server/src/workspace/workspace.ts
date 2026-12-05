@@ -29,6 +29,7 @@ import type {
   RepositoryBinding,
   Task,
   TaskChannel,
+  TaskTopic,
   TaskStatus,
   TaskUiState,
   ThreadOrigin,
@@ -58,7 +59,10 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
     FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,
   (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
-  (SELECT 'ramu-chat' FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id) AS kind,
+  CASE WHEN EXISTS (SELECT 1 FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id)
+    OR EXISTS (SELECT 1 FROM ramu_topics f WHERE f.task_id = t.id) THEN 'ramu-chat' END AS kind,
+  (SELECT json_object('id', f.id, 'title', f.title) FROM ramu_topics f
+    WHERE f.task_id = t.id OR f.id = (SELECT m.topic_id FROM ramu_topic_threads m WHERE m.task_id = t.id)) AS topic,
   (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
   (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
@@ -66,12 +70,16 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id) AS startedFrom`
 
 /**
- * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
- * names no host, and only a channel's Can ask threads name a channel.
+ * SQLite returns the origin, the channel and the topic as JSON text; a thread nobody else started has no origin, a local
+ * origin names no host, only a channel's Can ask threads name a channel, and only a topic and its threads name a topic.
  */
-function taskOf(row: Task & { startedFrom?: unknown; channel?: unknown }): Task {
-  const { startedFrom, channel, ...rest } = row
-  const task: Task = typeof channel === 'string' ? { ...rest, channel: JSON.parse(channel) as TaskChannel } : rest
+function taskOf(row: Task & { startedFrom?: unknown; channel?: unknown; topic?: unknown }): Task {
+  const { startedFrom, channel, topic, ...rest } = row
+  const task: Task = {
+    ...rest,
+    ...(typeof channel === 'string' ? { channel: JSON.parse(channel) as TaskChannel } : {}),
+    ...(typeof topic === 'string' ? { topic: JSON.parse(topic) as TaskTopic } : {}),
+  }
   if (typeof startedFrom !== 'string') return task
   const { host, ...origin } = JSON.parse(startedFrom) as ThreadOrigin
   return { ...task, startedFrom: host ? { ...origin, host } : origin }
@@ -1186,7 +1194,12 @@ export class Workspace {
       if (allocate) mkdirSync(folder, { recursive: true })
       return allocate || existsSync(folder) ? folder : null
     }
-    if (isProjectCtx(ctx) || this.getAppState<string | null>(RAMU_CHAT, null) === ctx) return existing(ramuFolder())
+    if (
+      isProjectCtx(ctx) ||
+      this.getAppState<string | null>(RAMU_CHAT, null) === ctx ||
+      this.db.prepare('SELECT 1 FROM ramu_topics WHERE task_id = ?').get(ctx)
+    )
+      return existing(ramuFolder())
     const task = this.getTask(ctx)
     const saved = this.getAppState<string | null>(threadFolderKey(task.id), null)
     if (saved) return existing(saved)

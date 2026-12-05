@@ -1,7 +1,8 @@
 /** One message someone wrote in a linked chat app, as the app's transport reads it. */
 export interface IncomingMessage {
   id: string
-  conversation: { id: string; kind: 'direct' | 'group'; name: string }
+  /** `thread` is the Slack thread or Telegram forum topic it was written in; a Discord thread is a conversation itself. */
+  conversation: { id: string; kind: 'direct' | 'group'; name: string; thread?: string }
   sender: { id: string; name: string }
   text: string
   at: number
@@ -57,6 +58,16 @@ export interface OutgoingOptions {
   replyTo?: string
   /** Buttons under the message; a tap comes back as a choice with this data. */
   choices?: { label: string; data: string }[]
+  /** The Slack thread or Telegram forum topic to send it in. */
+  thread?: string
+}
+
+/** A thread or forum topic Ramu opened for a topic: where its messages arrive, and where the person opens it. */
+export interface OpenedThread {
+  conversationId: string
+  /** The thread or topic's id; a Discord thread, a conversation of its own, gives its own id here too. */
+  thread: string
+  link?: string
 }
 
 /** The part of a channel that speaks one app's API. Everything else (who may talk, what runs) is the app's business. */
@@ -74,6 +85,11 @@ export interface ChannelTransport {
   readMessage?(conversationId: string, messageId: string): Promise<{ sender: string; text: string } | null>
   /** Rewrites a message Ramu sent, for apps that allow it (WhatsApp only for 15 minutes after sending). */
   edit?(conversationId: string, messageId: string, text: string): Promise<void>
+  /**
+   * Opens a thread (Slack, Discord) or forum topic (Telegram) named `title` in a conversation, for a topic; null where the
+   * conversation cannot have one (a Telegram chat that is not a forum group, a Discord direct message).
+   */
+  openThread?(conversationId: string, title: string): Promise<OpenedThread | null>
   /** Sets or clears (null) Ramu's mark on a message. */
   mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void>
   /** Signs this host out of the app and deletes what the app keeps on the host, for apps that keep more than a token. */

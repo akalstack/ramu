@@ -472,6 +472,16 @@ type AgentEventBody =
   | { kind: 'routine'; routine: Routine }
   /** Threads this thread's agent started; each opens on its own. */
   | { kind: 'threads-started'; threads: StartedThread[] }
+  /**
+   * A topic closed, in Ramu's main chat: its title and its threads as they stood, so the main chat keeps one line about
+   * it with no turn of the chat.
+   */
+  /**
+   * Ramu's chat offers to start the person's latest message as a thread of its own, shown under it with **Start this as
+   * a thread**; `prompt` is what they wrote.
+   */
+  | { kind: 'thread-offer'; offerId: string; prompt: string; projectId?: string; projectName?: string }
+  | { kind: 'topic-closed'; title: string; threads: { title: string; status: import('./workspace').TaskStatus }[] }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */

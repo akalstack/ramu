@@ -190,6 +190,8 @@ export default function ChatScreen() {
 export interface RamuChrome {
   right: ReactNode
   above: ReactNode
+  /** The header's title in place of "Ramu", such as the host's name once topic tabs say where this is. */
+  title?: string
 }
 
 export function ChatView({ id, started, ramu }: { id: string; started?: ThreadArrival; ramu?: RamuChrome }) {
@@ -1253,7 +1255,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
         <Header
           align="left"
           back={!ramu}
-          title={ramu ? tr('Ramu') : chat.title}
+          title={ramu ? (ramu.title ?? tr('Ramu')) : chat.title}
           subtitle={
             chat.projectId !== STANDALONE ? (
               // The one line that tells threads apart: the project, then the host when there is more than one, else the

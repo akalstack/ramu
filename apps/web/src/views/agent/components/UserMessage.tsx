@@ -33,6 +33,7 @@ export { UserBubble } from '../../../chat/UserBubble'
 import { Message, MessageContent, MessageHeader } from '@/components/ui/message'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { MessageActions } from './MessageActions'
+import { TopicMessageButton } from '../../../ramu/TopicTabs'
 import { AnsweredNote } from './AnsweredNote'
 import { useSentRise } from '../../../chat/ChatMotion'
 import { CARET_CLASS, ICON_BUTTON_CLASS } from '../styles'
@@ -72,17 +73,20 @@ function UserMessageActions({
   event: e,
   text,
   latest,
+  taskId,
   onEdit,
 }: {
   event: Extract<AgentEvent, { kind: 'user' }>
   text: string
   latest: boolean
+  taskId?: string
   onEdit?: (text: string, attachments: Attachment[]) => void
 }) {
   return (
     <MessageActions latest={latest} className="mt-0.5 mr-1">
       <MessageTime at={e.at} />
       <CopyButton text={text} />
+      <TopicMessageButton taskId={taskId} text={text} />
       {onEdit && (
         <Button
           variant="ghost"
@@ -288,7 +292,7 @@ export function UserMessage({
           ))}
         </div>
       )}
-      <UserMessageActions event={e} text={text} latest={latest} onEdit={onEdit} />
+      <UserMessageActions event={e} text={text} latest={latest} taskId={taskId} onEdit={onEdit} />
     </UserShell>
   )
 }

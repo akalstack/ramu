@@ -1,14 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { clipText } from '@ramu/shared/text'
-import { DEFAULT_AGENT_SETTINGS, type AgentSettings } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type TopicProject } from '@ramu/shared/types'
 import type { WorkSplitAction } from '@ramu/shared/workCards'
 import { hostDisplayName } from '../../remote/hostName'
 import { WorkCards } from '../../background/workCards'
+import { TOPIC_PROJECTS_MAX } from '../../background/ramuTopics'
 import { agentSettings, id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
 const PART = z.string().min(1).max(40)
+const topicProject = z
+  .object({ id: z.string().max(200), name: z.string().min(1).max(200), host: z.string().min(1).max(200) })
+  .strict()
+/** Which thread **Start this as a thread** started, so the offer shows it instead of starting another. */
+const offerKey = (offerId: string) => `thread-offer:${offerId}`
 const splitAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('start') }).strict(),
   z
@@ -28,7 +34,10 @@ const splitAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('keep-both'), parts: z.tuple([PART, PART]) }).strict(),
 ])
 
-/** Ramu's chat on this host, the cards of the threads it starts, and the chore steps its threads can undo. */
+/**
+ * Ramu's chat on this host and its topics, the cards of the threads they start, **Start this as a thread**, and the chore
+ * steps their threads can undo.
+ */
 export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
   const chat = () => {
     if (!ctx.ramuChat) throw new Error('Update this host to use Ramu’s chat.')
@@ -50,6 +59,14 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
   const workCards = () => {
     if (!cards) throw new Error('Update this host to show work cards.')
     return cards
+  }
+  const topics = () => {
+    if (!ctx.ramuTopics) throw new Error('Update this host to use topics.')
+    return ctx.ramuTopics
+  }
+  const ramuThreads = () => {
+    if (!threads) throw new Error('Update this host to start threads from Ramu’s chat.')
+    return threads
   }
   const splits = () => {
     if (!ctx.workSplits) throw new Error('Update this host to split requests across projects.')
@@ -78,14 +95,17 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       run: () => chat().ensure(),
     },
     'ramuChat.startThread': {
-      args: z.tuple([id, z.string().trim().min(1).max(100_000)]),
-      run: async (projectId: string, prompt: string) => {
+      args: z.tuple([id, z.string().trim().min(1).max(100_000), id.optional()]),
+      run: async (projectId: string, prompt: string, topicId?: string) => {
         if (!threads) throw new Error('Update this host to start threads from Ramu’s chat.')
-        const info = await chat().ensure()
-        const session = ctx.agents.list(info.taskId).at(-1)
+        // From a topic's tab the thread is that topic's, so its card shows there and the project joins the topic.
+        const topic = topicId ? topics().open(topicId) : null
+        if (topicId && !topic) throw new Error('That topic is closed.')
+        const chatTaskId = topic?.taskId ?? (await chat().ensure()).taskId
+        const session = ctx.agents.list(chatTaskId).at(-1)
         const requestId = randomUUID()
         const started = await threads.startForRamu(
-          { taskId: info.taskId, sessionId: session?.id ?? null },
+          { taskId: chatTaskId, sessionId: session?.id ?? null },
           // A subject of its own: the person picked the project, so this never continues an earlier thread.
           {
             projectId,
@@ -100,8 +120,88 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'ramuChat.startFresh': {
+      // A topic's own chat starts fresh the same way; without one, the main chat does.
+      args: z.tuple([id.optional()]),
+      run: (taskId?: string) => chat().startFresh(taskId),
+    },
+    'ramuChat.topics': {
       args: z.tuple([]),
-      run: () => chat().startFresh(),
+      run: () => ctx.ramuTopics?.list() ?? [],
+    },
+    'ramuChat.topicCreate': {
+      args: z.tuple([
+        z
+          .object({
+            title: z.string().min(1).max(80),
+            projectIds: z.array(id).max(TOPIC_PROJECTS_MAX).optional(),
+            threadIds: z.array(id).max(200).optional(),
+          })
+          .strict(),
+      ]),
+      run: (input: { title: string; projectIds?: string[]; threadIds?: string[] }) => topics().create(input),
+    },
+    'ramuChat.topicUpdate': {
+      args: z.tuple([
+        id,
+        z
+          .object({
+            title: z.string().min(1).max(80).optional(),
+            projectIds: z.array(id).max(TOPIC_PROJECTS_MAX).optional(),
+            projects: z.array(topicProject).max(TOPIC_PROJECTS_MAX).optional(),
+          })
+          .strict(),
+      ]),
+      run: (topicId: string, change: { title?: string; projectIds?: string[]; projects?: TopicProject[] }) =>
+        topics().update(topicId, change),
+    },
+    'ramuChat.topicClose': {
+      args: z.tuple([id]),
+      run: (topicId: string) => topics().close(topicId),
+    },
+    'ramuChat.topicMove': {
+      args: z.tuple([z.array(id).min(1).max(200), id.nullable()]),
+      run: (taskIds: string[], topicId: string | null) => topics().move(taskIds, topicId),
+    },
+    'ramuChat.topicBind': {
+      args: z.tuple([
+        z
+          .object({
+            channelId: z.string().min(1).max(100),
+            conversationId: z.string().min(1).max(200),
+            thread: z.string().max(200),
+          })
+          .strict(),
+        id.nullable(),
+      ]),
+      run: (binding: { channelId: string; conversationId: string; thread: string }, topicId: string | null) =>
+        topics().rebind(binding, topicId),
+    },
+    'ramuChat.startOffered': {
+      args: z.tuple([id, z.string().uuid()]),
+      run: async (sessionId: string, offerId: string) => {
+        const session = ctx.agents.get(sessionId)
+        const chat = ctx.workspace.getTask(session.taskId)
+        if (chat.kind !== 'ramu-chat') throw new Error('Only Ramu’s chat offers to start a thread.')
+        const offer = ctx.agents
+          .eventsOfKinds(sessionId, ['thread-offer'])
+          .find((event) => event.kind === 'thread-offer' && event.offerId === offerId)
+        if (offer?.kind !== 'thread-offer') throw new Error('That offer is not in this chat.')
+        const started = await ramuThreads().startOffered(
+          { taskId: chat.id, sessionId },
+          {
+            prompt: offer.prompt,
+            requestId: `thread-offer:${offerId}`,
+            ...(offer.projectId ? { projectId: offer.projectId } : {}),
+          },
+          session.settings,
+        )
+        ctx.workspace.setAppState(offerKey(offerId), started.taskId)
+        return started
+      },
+    },
+    'ramuChat.offerState': {
+      args: z.tuple([z.string().uuid()]),
+      run: (offerId: string) => ({ taskId: ctx.workspace.getAppState<string | null>(offerKey(offerId), null) }),
     },
     'chores.steps': {
       args: z.tuple([id]),

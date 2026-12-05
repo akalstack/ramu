@@ -5,22 +5,35 @@ import type { AgentService } from '../../agent'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import type { RamuChat } from '../../background/ramuChat'
+import type { RamuTopics } from '../../background/ramuTopics'
 import { markReadOnly } from '../../agent/readOnlyThreads'
 import { markChannelThread } from '../../workspace/channelThreads'
 import { threadOutcome, type ThreadOutcome } from '../../background/threadOutcome'
 
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 
+/**
+ * Topics as a channel routes to them, by stored bindings only: a thread or forum topic Ramu opened for a topic, a group
+ * with its own topic, or a group sent back to the main chat.
+ */
+export type ChannelTopics = Pick<RamuTopics, 'bound' | 'groupTopic' | 'bind' | 'open' | 'named'>
+
 /** What a channel needs from the rest of the host: Ramu's chat, read-only threads, costs and Needs you. */
 export interface ChannelHost {
-  /** Sends a message to Ramu's chat; its answer is the chat's latest reply after `after`. */
-  toChat(text: string, origin: MessageOrigin): Promise<{ sessionId: string; after: number }>
-  /** Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work. */
+  /** Sends a message to Ramu's chat, or to one of its topics; its answer is that chat's latest reply after `after`. */
+  toChat(text: string, origin: MessageOrigin, topicId?: string): Promise<{ sessionId: string; after: number }>
+  /**
+   * Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work and,
+   * from a group with its own topic, under that topic.
+   */
   readOnlyThread(
     title: string,
     brief: string,
     channel: { id: string; name: string },
+    topicId?: string,
   ): Promise<{ taskId: string; sessionId: string }>
+  /** Topics owner messages may go to; absent on a host without them. */
+  topics?: ChannelTopics
   /** Sends a message on to a thread already working, such as an edit of its request; its answer comes after `after`. */
   toThread(sessionId: string, text: string, origin: MessageOrigin): Promise<{ after: number }>
   /** Takes back a channel message still waiting in a thread's queue, found by what the sender wrote; false once sent. */
@@ -62,10 +75,12 @@ export class ChatBridge implements ChannelHost {
     private readonly invoke: Invoke,
     private readonly notices: { raise(notice: NeedsYouNotice): void; dismiss(id: string): void },
     private readonly meter: (sessions: string[], since: number) => number,
+    readonly topics?: RamuTopics,
   ) {}
 
-  async toChat(text: string, origin: MessageOrigin) {
-    const { taskId } = await this.chat.ensure()
+  async toChat(text: string, origin: MessageOrigin, topicId?: string) {
+    const topic = topicId ? this.topics?.open(topicId) : null
+    const taskId = topic ? topic.taskId : (await this.chat.ensure()).taskId
     this.workspace.setDone(taskId, false)
     const session = this.agents.list(taskId).at(-1)
     if (!session) {
@@ -79,10 +94,11 @@ export class ChatBridge implements ChannelHost {
     return { sessionId: session.id, after }
   }
 
-  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }) {
+  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }, topicId?: string) {
     const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
     markReadOnly(this.db, task.id)
     markChannelThread(this.db, task.id, channel)
+    if (topicId) this.topics?.adopt(task.id, topicId)
     const session = (await this.invoke('agent.start', [task.id, brief])) as AgentSessionInfo
     return { taskId: task.id, sessionId: session.id }
   }

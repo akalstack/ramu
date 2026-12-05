@@ -8,6 +8,7 @@ import {
   finishedSince,
   needsYouBlocker,
   needsYouTabOf,
+  topicNeedsYou,
   type NeedsYouChat,
 } from '../src/needsYou'
 import { needsYouInput, isHostDestination, type HostOverview } from '../src/hostOverview'
@@ -431,4 +432,20 @@ it('leads Learned with reviews waiting for Apply on the hosts in scope, and coun
   const scoped = buildNeedsYou({ chats: [], reviews, computerId: 'a', now })
   expect(scoped.learningReviews.map((review) => review.job.id)).toEqual(['new', 'old'])
   expect(buildNeedsYou({ chats: [], now }).learnedCount).toBe(0)
+})
+
+it('counts what needs the person per topic of Ramu’s page, each thread once, while Needs you keeps them all', () => {
+  const billing = { id: 'billing', title: 'Billing revamp' }
+  const model = buildNeedsYou({
+    chats: [
+      { ...chat('host', 'approval'), topic: billing },
+      { ...chat('host', 'failed'), status: 'failed', topic: billing },
+      { ...chat('host', 'topic chat'), topic: billing },
+      chat('host', 'main'),
+      { ...chat('other', 'elsewhere'), topic: billing },
+    ],
+  })
+  expect(model.needsYou).toBe(5)
+  expect(topicNeedsYou(model, 'host')).toEqual({ main: 1, topics: { billing: 3 } })
+  expect(topicNeedsYou(model, 'other')).toEqual({ main: 0, topics: { billing: 1 } })
 })

@@ -234,6 +234,8 @@ import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/web
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
 import { RamuChat } from './background/ramuChat'
+import { RamuTopics } from './background/ramuTopics'
+import { registerTopicTools } from './background/topicTools'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
@@ -1987,6 +1989,12 @@ const threadCheckpoints = new ThreadCheckpoints(
   changed,
 )
 const ramuChat = new RamuChat(workspace, agents)
+// A topic is a chat of its own, so the thread list hears of it as of any new thread.
+const ramuTopics = new RamuTopics(db, workspace, agents, ramuChat, () => {
+  changed()
+  send('workspace:changed', {})
+})
+threads.useTopics(ramuTopics)
 const workSplits = new WorkSplits({
   workspace,
   agents,
@@ -2023,6 +2031,7 @@ const channelBridge = new ChatBridge(
   async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
   notices,
   (sessions, since) => routines.meter.usd(sessions, since),
+  ramuTopics,
 )
 const channels = new ChannelService(
   channelBridge,
@@ -2039,6 +2048,8 @@ const channels = new ChannelService(
   () => send('channels:changed', null),
   channelLanguage,
 )
+// A new topic opens a thread or forum topic in the chat app it was asked from, or in the owner's direct messages.
+ramuTopics.created = (topic, sourceSessionId) => void channels.topicCreated(topic, sourceSessionId).catch(() => {})
 // Fix it on a failing check or a live app that is down: the thread already on it, or a new one in Ramu's name.
 const noticeFixes = new NoticeFixes({
   notices: () => notices.list(),
@@ -2371,6 +2382,7 @@ const dispatcher = createDispatcher(
       void mobilePush.deliverReminder({ id: `${id}:${hostId}`, title, body }).catch(() => {}),
     threads,
     ramuChat,
+    ramuTopics,
     workSplits,
     channels,
   },
@@ -2978,6 +2990,8 @@ const mcpHttp = createServer(async (req, res) => {
   )
   threads.register(server, source.id)
   const chore = choreThread(db, source.taskId)
+  if (chore === 'chat' && !isReadOnlyThread(db, source.taskId))
+    registerTopicTools(server, { sessionId: source.id, topics: ramuTopics, agents, workspace })
   if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {
       taskId: source.taskId,

@@ -36,4 +36,28 @@ describe('ramuChat.startThread', () => {
     expect((calls[1] as [unknown, Record<string, string>])[1]!.subject).not.toBe(request.subject)
     expect(() => handler.args.parse(['project-1', '   '])).toThrow()
   })
+
+  it('starts the thread from a topic’s own chat when sent from its tab, and refuses a closed topic', async () => {
+    const calls: unknown[][] = []
+    const ctx = {
+      ramuChat: { ensure: async () => ({ taskId: 'chat', folder: '/ramu' }) },
+      ramuTopics: { open: (id: string) => (id === 'billing' ? { id, taskId: 'billing-chat' } : null) },
+      agents: {
+        list: (taskId: string) => [{ id: `${taskId}-session`, settings: DEFAULT_AGENT_SETTINGS }],
+      },
+      threads: {
+        startForRamu: async (...args: unknown[]) => {
+          calls.push(args)
+          return { taskId: 'new-thread', sessionId: 'new-session', continued: false }
+        },
+      },
+      routines: { find: () => null },
+    } as unknown as HandlerContext
+    const handler = registerRamuChatHandlers(ctx)['ramuChat.startThread']!
+    const run = handler.run as (...a: unknown[]) => Promise<unknown>
+    await run(...handler.args.parse(['project-1', 'Refund flow', 'billing']))
+    expect(calls[0]![0]).toEqual({ taskId: 'billing-chat', sessionId: 'billing-chat-session' })
+    await expect(run(...handler.args.parse(['project-1', 'Refund flow', 'closed']))).rejects.toThrow('closed')
+    expect(calls).toHaveLength(1)
+  })
 })

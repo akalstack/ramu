@@ -1,4 +1,11 @@
-import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
+import type {
+  ChannelMark,
+  ChannelTransport,
+  IncomingEvent,
+  IncomingMessage,
+  OpenedThread,
+  OutgoingOptions,
+} from './transport'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
@@ -40,6 +47,9 @@ interface Message {
   caption_entities?: Entity[]
   reply_to_message?: Message
   quote?: { text?: string }
+  /** The forum topic it was written in, with `is_topic_message`. */
+  message_thread_id?: number
+  is_topic_message?: boolean
 }
 interface Reaction {
   type: string
@@ -213,6 +223,9 @@ export class TelegramTransport implements ChannelTransport {
         id: String(message.chat.id),
         kind: group ? 'group' : 'direct',
         name: message.chat.title ?? nameOf(message.from),
+        ...(message.is_topic_message && message.message_thread_id !== undefined
+          ? { thread: String(message.message_thread_id) }
+          : {}),
       },
       sender: { id: String(message.from.id), name: nameOf(message.from) },
       text: text.trim(),
@@ -241,6 +254,7 @@ export class TelegramTransport implements ChannelTransport {
         chat_id: conversationId,
         text: part,
         link_preview_options: { is_disabled: true },
+        ...(options.thread ? { message_thread_id: Number(options.thread) } : {}),
         ...(index === 0 && options.replyTo
           ? { reply_parameters: { message_id: Number(options.replyTo), allow_sending_without_reply: true } }
           : {}),
@@ -257,6 +271,24 @@ export class TelegramTransport implements ChannelTransport {
       if (message?.message_id !== undefined) sent = String(message.message_id)
     }
     return sent
+  }
+
+  /** A forum topic, only in a group with topics turned on; any other chat has none. */
+  async openThread(conversationId: string, title: string): Promise<OpenedThread | null> {
+    const chat = await this.call<{ is_forum?: boolean; username?: string }>('getChat', { chat_id: conversationId })
+    if (!chat.is_forum) return null
+    const topic = await this.call<{ message_thread_id: number }>('createForumTopic', {
+      chat_id: conversationId,
+      name: title.slice(0, 128),
+    })
+    const thread = String(topic.message_thread_id)
+    // A public group links by its name; a private one by its id without Telegram's -100 prefix.
+    const link = chat.username
+      ? `https://t.me/${chat.username}/${thread}`
+      : conversationId.startsWith('-100')
+        ? `https://t.me/c/${conversationId.slice(4)}/${thread}`
+        : undefined
+    return { conversationId, thread, ...(link ? { link } : {}) }
   }
 
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {

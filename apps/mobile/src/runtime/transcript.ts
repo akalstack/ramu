@@ -235,6 +235,13 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...noteTitle('Routine created: {0}', { 0: e.routine.name }),
         ...(e.routine.state === 'paused' ? { detail: 'Paused', detailIsCopy: true as const } : {}),
       })
+    else if (e.kind === 'topic-closed')
+      items.push({
+        kind: 'note',
+        id,
+        ...noteTitle('Closed the topic “{0}”.', { 0: e.title }),
+        ...(e.threads.length ? { detail: e.threads.map((thread) => thread.title).join('\n') } : {}),
+      })
     else if (e.kind === 'user')
       items.push({
         kind: 'user',

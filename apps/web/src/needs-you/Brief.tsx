@@ -219,8 +219,12 @@ export function Brief() {
   const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
   const task = (hostId: string, taskId: string) => data(hostId)?.tasks.find((entry) => entry.id === taskId)
   const where = (hostId: string, taskId: string) => {
-    const project = data(hostId)?.projects.find((entry) => entry.id === task(hostId, taskId)?.projectId)
-    return [project?.name, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : ''].filter(Boolean).join(' · ')
+    const thread = task(hostId, taskId)
+    const project = data(hostId)?.projects.find((entry) => entry.id === thread?.projectId)
+    // A topic's threads name it, as do Can ask threads from a group with its own topic.
+    return [thread?.topic?.title, project?.name, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : '']
+      .filter(Boolean)
+      .join(' · ')
   }
   const content = (row: BriefRow): RowContent => {
     if (row.kind === 'low-memory') {

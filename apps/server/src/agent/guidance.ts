@@ -62,6 +62,8 @@ export interface GuidanceSections {
   noCredits?: boolean
   /** Ramu's chat, or a thread with no project; each gets its chore rules. */
   chores?: 'chat' | 'thread' | null
+  /** A topic of Ramu's chat: its topic, its projects and that it keeps to its own threads. */
+  topic?: string | null
 }
 
 /** The guidance appended to a chat's system prompt (or sent ahead of its first prompt) through the Ramu tool connection. */
@@ -89,6 +91,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.browser) instructions += `\n\n${sections.browser}`
   if (sections.noCredits) instructions += `\n\n${NO_AGENT_CREDITS_GUIDANCE}`
   if (sections.chores) instructions += `\n\n${sections.chores === 'chat' ? RAMU_CHAT_GUIDANCE : CHORE_THREAD_GUIDANCE}`
+  if (sections.topic) instructions += `\n\n${sections.topic}`
   if (sections.rules) instructions += `\n\n${sections.rules}`
   return instructions
 }

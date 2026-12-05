@@ -36,6 +36,7 @@ import { InlineEdit } from './InlineEdit'
 import { ProjectHoverCard } from './ProjectHoverCard'
 import { ProjectRoutingDialog } from './ProjectRoutingDialog'
 import { CiSetupDialog } from './CiSetup'
+import { useTopicForProject } from '../../ramu/TopicTabs'
 import { ShipSection } from '../../live/ShipSection'
 import { PROJECT_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './ThreadPreviewList'
 import { useHost } from '../../workspace/HostProvider'
@@ -48,6 +49,7 @@ export function ProjectGroup({ project }: { project: Project }) {
   const ws = useWorkspace()
   const host = useHost()
   const { viewOnly, canWrite } = useHostWriteAccess()
+  const topicForProject = useTopicForProject()
   const identity = useProjectIdentity(host.id, project.id)
   const identities = useIdentities(host.id)
   // Artifacts made for this project, found from its menu as well as from Artifacts.
@@ -252,6 +254,15 @@ export function ProjectGroup({ project }: { project: Project }) {
         ]
       : []),
     { key: 'sep2', separator: true },
+    {
+      key: 'topic',
+      label: (
+        <>
+          <Target size={14} /> {t('Start a topic for this project')}
+        </>
+      ),
+      onSelect: () => topicForProject(project.id, project.name),
+    },
     {
       key: 'archive',
       label: (

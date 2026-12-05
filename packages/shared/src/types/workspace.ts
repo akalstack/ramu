@@ -143,8 +143,10 @@ export interface Task {
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's "Working for" reads from it. */
   turnStartedAt?: number | null
-  /** This host's Ramu chat, which is not listed with threads. */
+  /** This host's Ramu chat or one of its topics, which are not listed with threads. */
   kind?: 'ramu-chat' | null
+  /** The topic this thread works in, or for a topic's own chat the topic itself; absent for the main chat's threads. */
+  topic?: TaskTopic
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
   /** The channel whose **Can ask** sender asked for this thread; absent for every other thread. */
@@ -161,6 +163,49 @@ export interface Task {
    * list sets it; null when there is none (no project, a plain folder, detached).
    */
   branch?: string | null
+}
+
+/** A topic by its id on the thread's host and its title. */
+export interface TaskTopic {
+  id: string
+  title: string
+}
+
+/** A project a topic is about: one on this host, or on a linked host it names. */
+export interface TopicProject {
+  id: string
+  name: string
+  host?: string
+}
+
+/** A chat-app conversation bound to a topic: a thread or forum topic Ramu opened, or a whole group. */
+export interface TopicChannelBinding {
+  channelId: string
+  conversationId: string
+  /** The thread or forum topic inside the conversation; empty for a whole group. */
+  thread: string
+  /** The group's or thread's name, as the chat app gave it. */
+  name: string
+  /** Where the person opens it, when the app gives a link. */
+  link?: string
+}
+
+/**
+ * A topic chat beside Ramu's chat on one host: a chat with all of Ramu's chat abilities whose context is its topic and
+ * projects, and which lists and reports on its own threads only.
+ */
+export interface RamuTopic {
+  id: string
+  /** Its own chat, made like Ramu's chat. */
+  taskId: string
+  title: string
+  projects: TopicProject[]
+  createdAt: number
+  closedAt: number | null
+  /** The threads it started or that were moved into it. */
+  threadIds: string[]
+  /** Chat-app conversations whose owner messages go to it. */
+  channels: TopicChannelBinding[]
 }
 
 /** A linked channel by its id on the thread's host and the name it had then, such as "Telegram @ramu_bot". */

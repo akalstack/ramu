@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ChoreStep } from '@ramu/shared/types'
+import type { ChoreStep, RamuTopic } from '@ramu/shared/types'
+import { topicNeedsYou } from '@ramu/shared/needsYou'
+import { useNeedsYouModel } from '../needs-you/useNeedsYou'
+import { TopicActions } from './TopicTabs'
+import { TopicTabsList } from './TopicTabsList'
+import { selectTopic } from './topics'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown, RotateCcw, Search, Undo2 } from '@/icons'
 import { DeviceIcon } from '@/components/device-icon'
@@ -34,8 +39,11 @@ export function useRamuChat(enabled: boolean) {
   })
 }
 
-/** The Ramu page's header row: Ramu on this host, a host picker when there is a choice, then Find and Start fresh. */
-export function RamuHeader() {
+/**
+ * The Ramu page's header row: Ramu on this host and a host picker when there is a choice, the topic tabs when there are
+ * topics, then a topic's own actions, Find and Start fresh.
+ */
+export function RamuHeader({ topics, topic }: { topics: RamuTopic[]; topic: RamuTopic | null }) {
   useLanguage()
   const host = useHost()
   const { select } = useHostSelection()
@@ -48,16 +56,26 @@ export function RamuHeader() {
   const startFresh = () => {
     if (!canWrite()) return
     setBusy(true)
-    void host
-      .invoke('ramuChat.startFresh')
+    // An argument left undefined would reach the host as null, so the main chat is asked for with none.
+    void (topic ? host.invoke('ramuChat.startFresh', topic.taskId) : host.invoke('ramuChat.startFresh'))
       .then((chat) => queries.setQueryData(ipcQueryKeyOn(host.id, 'ramuChat.get'), chat))
       .catch((error) => notifyError(errorText(error), 'Ramu'))
       .finally(() => setBusy(false))
   }
+  const { model } = useNeedsYouModel({ everyHost: true })
   return (
     <PageHeader
+      tabs={
+        <TopicTabsList
+          topics={topics}
+          counts={topicNeedsYou(model, host.id)}
+          value={topic?.id ?? null}
+          onValueChange={(topicId) => selectTopic(host.id, topicId)}
+        />
+      }
       actions={
         <>
+          {topic && <TopicActions topic={topic} topics={topics} />}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -83,7 +101,8 @@ export function RamuHeader() {
       }
       title={
         <>
-          <span className="text-control font-medium text-foreground">Ramu</span>
+          {/* With topic tabs, their Ramu tab and the rail already say where this is; the host is all that's left to say. */}
+          {topics.length === 0 && <span className="text-control font-medium text-foreground">Ramu</span>}
           {reachable.length > 1 ? (
             <Menu
               standard

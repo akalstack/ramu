@@ -120,7 +120,8 @@ describe('Slack channel', () => {
         kind: 'message',
         message: {
           id: '1764936000.000100',
-          conversation: { id: 'C1', kind: 'group', name: '#team' },
+          // A message in a thread names it, so a thread opened for a topic routes there.
+          conversation: { id: 'C1', kind: 'group', name: '#team', thread: '1764935000.000100' },
           sender: { id: 'U2', name: 'Budi' },
           text: '@ramu can you fix this & that?',
           at: 1764936000000,

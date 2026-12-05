@@ -88,7 +88,33 @@ function CheckIcon({ verdict }: { verdict: WorkCheckVerdict }) {
 export function StartedThreadsEvent({ threads, taskId }: { threads: StartedThread[]; taskId?: string }) {
   const ws = useWorkspace()
   const task = taskId ? ws.task(taskId) : undefined
-  return task && isRamuChat(task) ? <WorkCards threads={threads} /> : <ThreadsStartedCard threads={threads} />
+  if (!task || !isRamuChat(task)) return <ThreadsStartedCard threads={threads} />
+  // A card lives in the chat its thread works in: one moved into another topic leaves a line saying where it went.
+  const here = task.topic?.id ?? null
+  const moved = (thread: StartedThread) => {
+    const topic = thread.host ? undefined : ws.task(thread.taskId)?.topic
+    return topic && topic.id !== here ? topic : undefined
+  }
+  const shown = threads.filter((thread) => !moved(thread))
+  return (
+    <>
+      {threads.map((thread) => {
+        const topic = moved(thread)
+        return topic ? <MovedCard key={thread.taskId} title={thread.title} topic={topic.title} /> : null
+      })}
+      {shown.length > 0 && <WorkCards threads={shown} />}
+    </>
+  )
+}
+
+/** Where a card went when its thread moved into a topic. */
+function MovedCard({ title, topic }: { title: string; topic: string }) {
+  useLanguage()
+  return (
+    <p className="my-1 text-caption text-muted-foreground">
+      {t('“{0}” moved to the topic “{1}”.', { 0: title, 1: topic })}
+    </p>
+  )
 }
 
 /**

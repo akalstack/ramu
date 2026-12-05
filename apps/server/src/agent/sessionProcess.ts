@@ -35,6 +35,7 @@ import {
   readOnlyBashHooks,
 } from './permissions'
 import { choreThread, projectRoots } from '../workspace/ramuFolder'
+import { topicGuidance } from '../background/ramuTopics'
 import { ramuFileHooks } from './ramuFiles'
 import { claudeLaunchOptions } from './claudeOptions'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
@@ -467,6 +468,7 @@ export class SessionProcess {
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
         chores: s.parentId ? null : choreThread(this.db, s.taskId),
+        topic: s.parentId ? null : topicGuidance(this.db, s.taskId),
       }
       connection.instructions = sessionGuidance(sections)
       if (s.provider !== 'codex' && s.provider !== 'claude-code')

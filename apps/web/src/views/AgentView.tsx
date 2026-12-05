@@ -1623,6 +1623,9 @@ export const AgentView = memo(function AgentView({
                         onArrowUpEmpty={editing || viewOnly ? undefined : editLast}
                         chat
                         threadMentions={ramuChat}
+                        mentionTopic={
+                          ramuChat && thread?.topic ? { host: host.id, topicId: thread.topic.id } : undefined
+                        }
                         helpers={composerHelpers}
                         onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
                         onAlternateSubmit={

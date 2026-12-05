@@ -1,5 +1,6 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
+import { randomUUID } from 'node:crypto'
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
@@ -516,6 +517,24 @@ export class AgentService {
   /** Threads this thread's agent started appear in it as one card that opens each of them. */
   threadsStarted(sessionId: string, threads: StartedThread[]): void {
     this.record(sessionId, { kind: 'threads-started', threads })
+  }
+
+  /**
+   * A chat's session before its first message, so cards moved into it and notes about it have somewhere to show; its
+   * first message starts the provider.
+   */
+  openIdle(taskId: string, scope: AgentScope, settings: AgentSettings): AgentSessionInfo {
+    return this.createSession(taskId, scope, settings, 'idle')
+  }
+
+  /** **Start this as a thread** under the person's latest message, offered by Ramu's chat. */
+  threadOffered(sessionId: string, offer: { prompt: string; projectId?: string; projectName?: string }): void {
+    this.record(sessionId, { kind: 'thread-offer', offerId: randomUUID(), ...offer })
+  }
+
+  /** A topic closed: one line in Ramu's main chat, built from the topic's cards. */
+  topicClosed(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-closed' }>, 'kind'>): void {
+    this.record(sessionId, { kind: 'topic-closed', ...note })
   }
 
   /** A request split across projects appears where it was asked as one card, read from the host by id. */

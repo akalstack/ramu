@@ -93,6 +93,8 @@ import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { showPullRequest } from './git/PullRequestsPage'
 import { WorkPage } from './work/WorkPage'
 import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
+import { useRamuTopics, useSelectedTopic } from './ramu/topics'
+import { StaleTopicNote } from './ramu/TopicTabs'
 import { MorningBriefCards } from './ramu/MorningBriefCard'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
@@ -199,7 +201,7 @@ function Shell() {
   )
   const hostEvents = useHostRuntime()
   const { activeHost, select } = useHostSelection()
-  const { id: shownHost, invoke: hostInvoke } = useHost()
+  const { id: shownHost, invoke: hostInvoke, status: shownHostStatus } = useHost()
   const { ui } = ws
   const addProject = useAddProject()
   const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
@@ -468,7 +470,11 @@ function Shell() {
   const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
   // With nothing open the window shows Ramu's chat; New thread without a project starts its own thread there instead.
   const ramuChat = useRamuChat(ramuPage)
-  const ramuChatId = ramuPage ? ramuChat.data?.taskId : undefined
+  // A topic tab shows that topic's own chat in the same place; the main chat is the first tab.
+  const ramuTopics = useRamuTopics(shownHost, ramuPage && shownHostStatus !== 'offline')
+  const topicId = useSelectedTopic(shownHost)
+  const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
+  const ramuChatId = ramuPage ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   const startProject = globalPage || landing ? null : (composingProject ?? (!ui.activeTaskId ? NO_PROJECT : null))
@@ -887,8 +893,11 @@ function Shell() {
           )}
           <ResizablePanel id="main" minSize={360}>
             <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-canvas rounded-(--radius-m) [box-shadow:inset_0_1px_0_rgb(var(--ink)_/_0.025),_0_8px_28px_rgba(0,_0,_0,_0.28)]">
-              {ramuPage && <RamuHeader key={`ramu-header:${shownHost}`} />}
-              {ramuChatId && (
+              {ramuPage && (
+                <RamuHeader key={`ramu-header:${shownHost}`} topics={ramuTopics.data ?? []} topic={openTopic ?? null} />
+              )}
+              {openTopic && ramuPage && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
+              {ramuChatId && !openTopic && (
                 <MorningBriefCards
                   key={`brief:${shownHost}`}
                   hosts={[shownHost]}
@@ -918,7 +927,7 @@ function Shell() {
                     <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
                   ))}
               </div>
-              {ramuChatId && <ChoreSteps key={`chores:${shownHost}`} taskId={ramuChatId} />}
+              {ramuChatId && <ChoreSteps key={`chores:${shownHost}:${ramuChatId}`} taskId={ramuChatId} />}
               <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
             </main>
           </ResizablePanel>

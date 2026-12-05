@@ -122,12 +122,19 @@ export async function sendToRunningThread(
   await invoke('agent.submit', session.id, text, 'queue')
 }
 
-/** Starts a thread in a project on its own host from Ramu's message box, with no Ramu turn; it shows as a card there. */
+/**
+ * Starts a thread in a project on its own host from Ramu's message box, with no Ramu turn; it shows as a card there.
+ * From a topic's tab, a project on the topic's own host starts the thread in that topic; a topic lives on one host, so a
+ * project elsewhere starts from that host's main chat.
+ */
 export async function startInProject(
   project: MentionProject,
   text: string,
   invokeOn: (host: string) => RamuBridge['invoke'],
+  topic?: { host: string; topicId: string },
 ): Promise<void> {
   if (!project.online) throw new Error(t('{0} is offline, so the thread was not started.', { 0: project.hostName }))
-  await invokeOn(project.host)('ramuChat.startThread', project.projectId, text)
+  const invoke = invokeOn(project.host)
+  if (topic?.host === project.host) await invoke('ramuChat.startThread', project.projectId, text, topic.topicId)
+  else await invoke('ramuChat.startThread', project.projectId, text)
 }

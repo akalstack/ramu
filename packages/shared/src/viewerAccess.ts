@@ -15,6 +15,9 @@ const viewerMethods = new Set([
   'threads.card',
   // A split card names only threads, projects and pull requests a viewer can already list.
   'threads.split',
+  // Topics name only threads and projects a viewer can already list; which thread an offer started, likewise.
+  'ramuChat.topics',
+  'ramuChat.offerState',
   'agent.get',
   'agent.events',
   'agent.tail',

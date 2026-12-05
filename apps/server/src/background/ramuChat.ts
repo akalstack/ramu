@@ -53,19 +53,22 @@ export class RamuChat {
     }
   }
 
-  /** Begins a new provider session for the chat now; the next message carries the last few exchanges to it. */
-  async startFresh(): Promise<RamuChatInfo> {
+  /** Begins a new provider session for the chat, or one of its topics, now; the next message carries the last few exchanges to it. */
+  async startFresh(topicTaskId?: string): Promise<RamuChatInfo> {
     const chat = await this.ensure()
-    const session = this.agents.list(chat.taskId).at(-1)
+    if (topicTaskId && this.workspace.getTask(topicTaskId).kind !== 'ramu-chat')
+      throw new Error('Only Ramu’s chat and its topics start fresh this way.')
+    const session = this.agents.list(topicTaskId ?? chat.taskId).at(-1)
     // Without a session the next message starts a new one anyway.
     if (session) await this.agents.startFresh(session.id)
     return chat
   }
 
-  /** Before a message to the chat: starts a fresh session when the current one is from an earlier day or too full. */
+  /** Before a message to the chat or a topic: starts a fresh session when the current one is from an earlier day or too full. */
   async rollIfDue(sessionId: string, now = Date.now()): Promise<boolean> {
     const session = this.agents.get(sessionId)
-    if (session.parentId || this.workspace.getAppState<string | null>(RAMU_CHAT, null) !== session.taskId) return false
+    // Ramu's chat and its topics are long-lived chats; every other thread keeps its session.
+    if (session.parentId || this.workspace.getTask(session.taskId).kind !== 'ramu-chat') return false
     if (BUSY.includes(session.state)) return false
     const events = this.agents.events(sessionId)
     if (!events.some((e) => e.kind === 'user' && !e.agentId)) return false

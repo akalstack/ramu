@@ -134,5 +134,13 @@ describe('@ in Ramu’s message box', () => {
     await expect(startInProject({ ...web, online: false }, 'go', invokeOn)).rejects.toThrow(
       'Mac mini is offline, so the thread was not started.',
     )
+    // From a topic's tab, a project on the topic's host starts in the topic; one elsewhere starts from its main chat.
+    calls.length = 0
+    await startInProject(web, 'refunds', invokeOn, { host: 'mini', topicId: 'billing' })
+    await startInProject(web, 'refunds', invokeOn, { host: 'local', topicId: 'billing' })
+    expect(calls.map((call) => call.args)).toEqual([
+      ['p2', 'refunds', 'billing'],
+      ['p2', 'refunds'],
+    ])
   })
 })

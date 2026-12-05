@@ -1,0 +1,370 @@
+import { randomUUID } from 'node:crypto'
+import {
+  DEFAULT_AGENT_SETTINGS,
+  NO_PROJECT,
+  type TopicChannelBinding,
+  type TopicProject,
+  type RamuTopic,
+  type StartedThread,
+} from '@ramu/shared/types'
+import type { AgentService } from '../agent'
+import type { Db } from '../db'
+import type { Workspace } from '../workspace/workspace'
+import type { RamuChat } from './ramuChat'
+
+/** The most projects a topic lists; it is about one subject, not a portfolio. */
+export const TOPIC_PROJECTS_MAX = 20
+
+interface TopicRow {
+  id: string
+  task_id: string
+  title: string
+  projects: string
+  created_at: number
+  closed_at: number | null
+}
+
+interface BindingRow {
+  channel_id: string
+  conversation_id: string
+  thread: string
+  name: string
+  topic_id: string | null
+  link: string | null
+}
+
+/** Where a chat-app conversation's owner messages go: a topic, or the main chat on purpose. */
+export type TopicRoute = { topicId: string | null }
+
+/**
+ * The guidance a topic's chat gets beside Ramu's chat guidance: its topic and projects, and that it reports on its own
+ * threads only. Null for every other thread.
+ */
+export function topicGuidance(db: Db, taskId: string): string | null {
+  const row = db.prepare('SELECT * FROM ramu_topics WHERE task_id = ?').get(taskId) as TopicRow | undefined
+  if (!row) return null
+  const projects = JSON.parse(row.projects) as TopicProject[]
+  const listed = projects.length
+    ? `Its projects: ${projects.map((project) => (project.host ? `${project.name} (on ${project.host})` : project.name)).join(', ')}. Start threads there by default; a thread in another project adds that project to this topic.`
+    : 'It has no projects yet; a thread you start in a project adds that project to this topic.'
+  return `This chat is a topic of Ramu's chat, about one subject: "${row.title}". Keep to it. ${listed}
+You have every ability of Ramu's chat. When you list threads, check on them or report on them, keep to this topic's own threads: those you started and those moved into it (thread_status shows exactly these). Requests on another topic belong in Ramu's main chat; say so in one line rather than doing them here.`
+}
+
+/**
+ * Topics of Ramu's chat on this host: each is its own chat, made like Ramu's chat, about one topic and any number of
+ * projects. Threads it starts, and threads moved into it, are its own; Needs you still collects everything. Closing a
+ * topic archives its chat and leaves one line in the main chat; its threads keep running.
+ */
+export class RamuTopics {
+  /** Told about each new topic and the chat session that asked for it, so a linked chat app can open a thread for it. */
+  created: ((topic: RamuTopic, sourceSessionId: string | null) => void) | null = null
+
+  constructor(
+    private readonly db: Db,
+    private readonly workspace: Pick<
+      Workspace,
+      'createTask' | 'getTask' | 'agentScope' | 'setArchived' | 'renameTask' | 'listProjects'
+    >,
+    private readonly agents: Pick<AgentService, 'list' | 'openIdle' | 'threadsStarted' | 'topicClosed'>,
+    private readonly chat: Pick<RamuChat, 'ensure'>,
+    private readonly changed: () => void,
+  ) {}
+
+  list(includeClosed = false): RamuTopic[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM ramu_topics ${includeClosed ? '' : 'WHERE closed_at IS NULL'} ORDER BY created_at, rowid`)
+      .all() as unknown as TopicRow[]
+    return rows.map((row) => this.toTopic(row))
+  }
+
+  get(id: string): RamuTopic {
+    return this.toTopic(this.row(id))
+  }
+
+  /** The open topic with this title, compared without case, for a `<topic>:` prefix in a chat app. */
+  named(title: string): RamuTopic | null {
+    const row = this.db
+      .prepare('SELECT * FROM ramu_topics WHERE closed_at IS NULL AND lower(title) = lower(?) ORDER BY created_at')
+      .get(title.trim()) as TopicRow | undefined
+    return row ? this.toTopic(row) : null
+  }
+
+  /** An open topic by id, or null once it is closed or gone. */
+  open(id: string): RamuTopic | null {
+    const row = this.db.prepare('SELECT * FROM ramu_topics WHERE id = ? AND closed_at IS NULL').get(id) as
+      TopicRow | undefined
+    return row ? this.toTopic(row) : null
+  }
+
+  /** The topic a thread is in: one it started or one it was moved into. */
+  topicOf(taskId: string): string | null {
+    const row = this.db.prepare('SELECT topic_id FROM ramu_topic_threads WHERE task_id = ?').get(taskId) as
+      { topic_id: string } | undefined
+    return row?.topic_id ?? null
+  }
+
+  /** The topic whose own chat this is. */
+  byChat(taskId: string): RamuTopic | null {
+    const row = this.db.prepare('SELECT * FROM ramu_topics WHERE task_id = ?').get(taskId) as TopicRow | undefined
+    return row ? this.toTopic(row) : null
+  }
+
+  /**
+   * Makes a topic: its own chat with no project, working in the Ramu folder like Ramu's chat, on the model the main chat
+   * runs on. Threads named in `threadIds` move into it, and their cards show there.
+   */
+  async create(
+    input: { title: string; projectIds?: string[]; projects?: TopicProject[]; threadIds?: string[] },
+    sourceSessionId: string | null = null,
+    /** Off for a group's own topic, which needs no thread opened for it in a chat app. */
+    announce = true,
+  ): Promise<RamuTopic> {
+    const title = input.title.trim()
+    if (!title) throw new Error('Name the topic.')
+    if (this.named(title)) throw new Error(`A topic named “${title}” is already open.`)
+    const projects = this.projectsOf(input.projectIds ?? [], input.projects ?? [])
+    const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
+    // A manual title: automatic titling never renames a topic after its first message.
+    this.workspace.renameTask(task.id, title)
+    const id = randomUUID()
+    this.db
+      .prepare('INSERT INTO ramu_topics (id, task_id, title, projects, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, task.id, title, JSON.stringify(projects), Date.now())
+    const main = await this.chat.ensure()
+    const settings = this.agents.list(main.taskId).at(-1)?.settings ?? DEFAULT_AGENT_SETTINGS
+    this.agents.openIdle(task.id, this.workspace.agentScope(task.id), settings)
+    if (input.threadIds?.length) this.move(input.threadIds, id)
+    const topic = this.get(id)
+    this.changed()
+    if (announce) this.created?.(topic, sourceSessionId)
+    return topic
+  }
+
+  /**
+   * Moves threads into a topic, or back to the main chat with null. Their cards show in the topic they move to; the
+   * main chat keeps a line saying where each went.
+   */
+  move(taskIds: string[], topicId: string | null): RamuTopic | null {
+    const topic = topicId ? this.open(topicId) : null
+    if (topicId && !topic) throw new Error('That topic is closed or gone.')
+    const moved: StartedThread[] = []
+    const projectIds: string[] = []
+    for (const taskId of new Set(taskIds)) {
+      const task = this.workspace.getTask(taskId)
+      if (task.kind === 'ramu-chat') throw new Error('Ramu’s chat and its topics cannot move into a topic.')
+      if (!topicId) {
+        this.db.prepare('DELETE FROM ramu_topic_threads WHERE task_id = ?').run(taskId)
+        continue
+      }
+      if (this.topicOf(taskId) === topicId) continue
+      this.db
+        .prepare(
+          'INSERT INTO ramu_topic_threads (task_id, topic_id, moved_at) VALUES (?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET topic_id=excluded.topic_id, moved_at=excluded.moved_at',
+        )
+        .run(taskId, topicId, Date.now())
+      const project = this.workspace.listProjects().find((entry) => entry.id === task.projectId)
+      moved.push({ taskId, title: task.title, projectName: project?.name ?? '' })
+      if (task.projectId !== NO_PROJECT) projectIds.push(task.projectId)
+    }
+    if (topic && moved.length) {
+      const session = this.agents.list(topic.taskId).at(-1)
+      if (session) this.agents.threadsStarted(session.id, moved)
+      this.addProjects(topic.id, projectIds)
+    }
+    this.changed()
+    return topicId ? this.get(topicId) : null
+  }
+
+  /** A thread a topic's chat started is the topic's own, and its project joins the topic's projects. */
+  threadStarted(sourceTaskId: string | null, taskId: string, project: { id: string; name?: string; host?: string }) {
+    if (!sourceTaskId) return
+    const topic = this.byChat(sourceTaskId)
+    if (!topic || topic.closedAt) return
+    if (!project.host)
+      this.db
+        .prepare('INSERT OR IGNORE INTO ramu_topic_threads (task_id, topic_id, moved_at) VALUES (?, ?, ?)')
+        .run(taskId, topic.id, Date.now())
+    if (project.host) this.addRemoteProject(topic.id, { id: project.id, name: project.name ?? '', host: project.host })
+    else if (project.id !== NO_PROJECT) this.addProjects(topic.id, [project.id])
+    this.changed()
+  }
+
+  /** Renames a topic or sets its projects; its chat keeps the same title. */
+  update(id: string, change: { title?: string; projectIds?: string[]; projects?: TopicProject[] }): RamuTopic {
+    const topic = this.get(id)
+    if (change.title !== undefined) {
+      const title = change.title.trim()
+      if (!title) throw new Error('Name the topic.')
+      const same = this.named(title)
+      if (same && same.id !== id) throw new Error(`A topic named “${title}” is already open.`)
+      this.db.prepare('UPDATE ramu_topics SET title = ? WHERE id = ?').run(title, id)
+      this.workspace.renameTask(topic.taskId, title)
+    }
+    if (change.projectIds !== undefined || change.projects !== undefined) {
+      const projects = this.projectsOf(change.projectIds ?? [], change.projects ?? [])
+      this.db.prepare('UPDATE ramu_topics SET projects = ? WHERE id = ?').run(JSON.stringify(projects), id)
+    }
+    this.changed()
+    return this.get(id)
+  }
+
+  /**
+   * Closes a topic: its chat is archived and the main chat gets one line built from the topic's threads, with no turn of
+   * the chat. Its threads keep running, and stay listed under it.
+   */
+  async close(id: string, now = Date.now()): Promise<RamuTopic> {
+    const topic = this.get(id)
+    if (topic.closedAt) return topic
+    this.db.prepare('UPDATE ramu_topics SET closed_at = ? WHERE id = ?').run(now, id)
+    this.workspace.setArchived(topic.taskId, true)
+    const main = await this.chat.ensure()
+    const session = this.agents.list(main.taskId).at(-1)
+    if (session)
+      this.agents.topicClosed(session.id, {
+        title: topic.title,
+        threads: topic.threadIds.flatMap((taskId) => {
+          try {
+            const task = this.workspace.getTask(taskId)
+            return [{ title: task.title, status: task.status }]
+          } catch {
+            return []
+          }
+        }),
+      })
+    this.changed()
+    return this.get(id)
+  }
+
+  /** The threads a topic lists and reports on: those it started and those moved into it. */
+  threadIds(topicId: string): string[] {
+    return (
+      this.db
+        .prepare('SELECT task_id FROM ramu_topic_threads WHERE topic_id = ? ORDER BY moved_at, rowid')
+        .all(topicId) as { task_id: string }[]
+    ).map((row) => row.task_id)
+  }
+
+  /** Where a chat-app conversation was bound: to a topic, to the main chat on purpose (null), or nowhere (undefined). */
+  bound(channelId: string, conversationId: string, thread = ''): TopicRoute | undefined {
+    const row = this.db
+      .prepare('SELECT topic_id FROM ramu_topic_channels WHERE channel_id = ? AND conversation_id = ? AND thread = ?')
+      .get(channelId, conversationId, thread) as { topic_id: string | null } | undefined
+    return row ? { topicId: row.topic_id } : undefined
+  }
+
+  /**
+   * Binds a chat-app thread, topic or group to a topic, or to the main chat with null, which is kept so a group sent to
+   * the main chat does not get a topic again.
+   */
+  bind(binding: TopicChannelBinding, topicId: string | null): void {
+    if (topicId) this.get(topicId)
+    this.db
+      .prepare(
+        `INSERT INTO ramu_topic_channels (channel_id, conversation_id, thread, name, topic_id, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(channel_id, conversation_id, thread) DO UPDATE SET topic_id=excluded.topic_id, name=excluded.name, link=COALESCE(excluded.link, link)`,
+      )
+      .run(
+        binding.channelId,
+        binding.conversationId,
+        binding.thread,
+        binding.name,
+        topicId,
+        binding.link ?? null,
+        Date.now(),
+      )
+    this.changed()
+  }
+
+  /**
+   * **Send this group to…** another topic, so several groups share one, or **Send to main chat** with null; only a
+   * conversation already bound can be sent elsewhere.
+   */
+  rebind(key: { channelId: string; conversationId: string; thread: string }, topicId: string | null): void {
+    const row = this.db
+      .prepare('SELECT name FROM ramu_topic_channels WHERE channel_id = ? AND conversation_id = ? AND thread = ?')
+      .get(key.channelId, key.conversationId, key.thread) as { name: string } | undefined
+    if (!row) throw new Error('That conversation is not bound to a topic.')
+    if (topicId && !this.open(topicId)) throw new Error('That topic is closed or gone.')
+    this.bind({ ...key, name: row.name }, topicId)
+  }
+
+  /** A group's own topic, made and bound the first time its owner writes there, named after the group. */
+  async groupTopic(channelId: string, conversation: { id: string; name: string }): Promise<string | null> {
+    const route = this.bound(channelId, conversation.id)
+    if (route) return route.topicId && this.open(route.topicId) ? route.topicId : null
+    const title = this.freeTitle(conversation.name || 'Group')
+    const topic = await this.create({ title }, null, false)
+    this.bind({ channelId, conversationId: conversation.id, thread: '', name: conversation.name }, topic.id)
+    return topic.id
+  }
+
+  /** A thread a Can ask sender started in a group with its own topic is listed under that topic for the owner. */
+  adopt(taskId: string, topicId: string): void {
+    if (!this.open(topicId)) return
+    this.db
+      .prepare('INSERT OR IGNORE INTO ramu_topic_threads (task_id, topic_id, moved_at) VALUES (?, ?, ?)')
+      .run(taskId, topicId, Date.now())
+    this.changed()
+  }
+
+  private freeTitle(base: string): string {
+    let title = base.trim().slice(0, 80) || 'Group'
+    for (let n = 2; this.named(title); n++) title = `${base} ${n}`
+    return title
+  }
+
+  private addProjects(topicId: string, projectIds: string[]) {
+    const topic = this.get(topicId)
+    const fresh = projectIds.filter((id) => !topic.projects.some((project) => !project.host && project.id === id))
+    if (!fresh.length) return
+    const projects = [...topic.projects, ...this.projectsOf(fresh, [])].slice(0, TOPIC_PROJECTS_MAX)
+    this.db.prepare('UPDATE ramu_topics SET projects = ? WHERE id = ?').run(JSON.stringify(projects), topicId)
+  }
+
+  private addRemoteProject(topicId: string, project: TopicProject) {
+    const topic = this.get(topicId)
+    if (topic.projects.some((entry) => entry.host === project.host && entry.name === project.name)) return
+    const projects = [...topic.projects, project].slice(0, TOPIC_PROJECTS_MAX)
+    this.db.prepare('UPDATE ramu_topics SET projects = ? WHERE id = ?').run(JSON.stringify(projects), topicId)
+  }
+
+  /** This host's projects by id, checked, with projects on linked hosts as given. */
+  private projectsOf(ids: string[], remote: TopicProject[]): TopicProject[] {
+    const known = this.workspace.listProjects()
+    const local = [...new Set(ids)].map((id) => {
+      const project = known.find((entry) => entry.id === id)
+      if (!project || id === NO_PROJECT) throw new Error('That project is not on this host.')
+      return { id, name: project.name }
+    })
+    return [...local, ...remote.filter((project) => project.host)].slice(0, TOPIC_PROJECTS_MAX)
+  }
+
+  private row(id: string): TopicRow {
+    const row = this.db.prepare('SELECT * FROM ramu_topics WHERE id = ?').get(id) as TopicRow | undefined
+    if (!row) throw new Error('That topic is not on this host.')
+    return row
+  }
+
+  private toTopic(row: TopicRow): RamuTopic {
+    const channels = this.db
+      .prepare('SELECT * FROM ramu_topic_channels WHERE topic_id = ? ORDER BY created_at')
+      .all(row.id) as unknown as BindingRow[]
+    return {
+      id: row.id,
+      taskId: row.task_id,
+      title: row.title,
+      projects: JSON.parse(row.projects) as TopicProject[],
+      createdAt: row.created_at,
+      closedAt: row.closed_at,
+      threadIds: this.threadIds(row.id),
+      channels: channels.map((binding) => ({
+        channelId: binding.channel_id,
+        conversationId: binding.conversation_id,
+        thread: binding.thread,
+        name: binding.name,
+        ...(binding.link ? { link: binding.link } : {}),
+      })),
+    }
+  }
+}

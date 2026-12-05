@@ -53,10 +53,11 @@ export function allocateFolder(parent: string, title: string): string {
   throw new Error(`Too many folders named "${base}" in ${parent}. Rename or remove some first.`)
 }
 
-/** Ramu's chat, a thread with no project (a chore thread), or neither. */
+/** Ramu's chat or one of its topics, a thread with no project (a chore thread), or neither. */
 export function choreThread(db: Db, taskId: string): 'chat' | 'thread' | null {
   const chat = db.prepare('SELECT value FROM app_state WHERE key = ?').get(RAMU_CHAT) as { value: string } | undefined
   if (chat && JSON.parse(chat.value) === taskId) return 'chat'
+  if (db.prepare('SELECT 1 FROM ramu_topics WHERE task_id = ?').get(taskId)) return 'chat'
   const task = db.prepare('SELECT project_id AS projectId FROM tasks WHERE id = ?').get(taskId) as
     { projectId: string } | undefined
   return task?.projectId === NO_PROJECT ? 'thread' : null
