@@ -9599,6 +9599,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reported {0} passed; Ramu did not see it pass': 'Dilaporkan {0} lolos; Ramu tidak melihatnya lolos',
   'Reply to the thread': 'Balas thread',
   '{0} is offline, so the message was not sent.': '{0} sedang offline, jadi pesan tidak dikirim.',
+  '{0} is offline, so the thread was not started.': '{0} sedang offline, jadi thread tidak dimulai.',
+  'Start a thread here · {0}': 'Mulai thread di sini · {0}',
   'Starts the work again there and stops it here.': 'Memulai pekerjaan lagi di sana dan menghentikannya di sini.',
   'That thread has no agent yet. Open it to start one.': 'Thread itu belum punya agent. Buka untuk memulainya.',
   'Stuck on an offline host': 'Tertahan di host yang offline',

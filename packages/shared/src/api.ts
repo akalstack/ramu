@@ -1801,6 +1801,11 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./workCards').WorkCard
   /** Begins a new provider session for Ramu's chat; its next message carries the last few exchanges. */
   'ramuChat.startFresh'(): import('./types/workspace').RamuChatInfo
+  /**
+   * Starts a thread in a project straight from Ramu's message box, on the model and access shown there, with no turn of
+   * Ramu's chat; it shows in the chat as a card.
+   */
+  'ramuChat.startThread'(projectId: string, prompt: string): { taskId: string; sessionId: string }
   /** Chat apps linked to this host's Ramu chat, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
   /**

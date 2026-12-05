@@ -34,8 +34,8 @@ import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
-import { useRunningThreads } from '../ramu/useRunningThreads'
-import { sendToRunningThread } from '../ramu/threadMentions'
+import { useRamuMentions } from '../ramu/useRamuMentions'
+import { sendToRunningThread, startInProject } from '../ramu/threadMentions'
 import { Button as DesktopButton } from '@/components/desktop-button'
 import { FileIcon } from '../editor/FileIcon'
 import { VIEW_ONLY_NOTICE } from './viewerAccess'
@@ -147,7 +147,7 @@ export function Composer({
     chat,
     helpers,
     viewOnly ? undefined : openSecretEntry,
-    useRunningThreads(threadMentions),
+    useRamuMentions(threadMentions),
   )
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
   const [dismissed, setDismissed] = useState<string[] | null>(null)
@@ -429,6 +429,15 @@ export function Composer({
   }
   const submit = () => {
     const direct = threadMentions ? suggestions.threadTarget() : null
+    const project = threadMentions && !direct ? suggestions.projectTarget() : null
+    if (project) {
+      // A thread in the named project starts on the host that has it, with no turn of Ramu's chat.
+      void send(async () => {
+        await startInProject(project.project, project.text, invokerFor)
+        onChange('')
+      })
+      return
+    }
     if (!direct) {
       void send(onSubmit)
       return

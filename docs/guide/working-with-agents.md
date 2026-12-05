@@ -128,7 +128,7 @@ Its buttons:
 - **Change** moves the work to another project, or changes its model and access, until the thread changes files. Moving starts the same request in the other project from the same chat, stops the first thread and archives it, and the card follows the move.
 - **Reply** sends a message straight into the thread's session on its host, as typing in the thread does, with no turn of Ramu's chat. **Stop** stops its turn and **Open** opens it.
 
-`@` in Ramu's message box lists running threads on every reachable host by job, project and host. A message naming one goes straight into that thread's session on its own host, linked hosts included, with no turn of Ramu's chat. When that host is offline, the message box says so and keeps the message instead of queueing it.
+`@` in Ramu's message box lists running threads on every reachable host by job, project and host, then every reachable host's projects. A message naming a project starts a thread there at once, on the model and access shown in the message box, with no turn of Ramu's chat; it shows in the chat as a card. A message naming one goes straight into that thread's session on its own host, linked hosts included, with no turn of Ramu's chat. When that host is offline, the message box says so and keeps the message instead of queueing it.
 
 ### Requests across projects
 

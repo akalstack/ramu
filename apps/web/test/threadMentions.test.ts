@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import { runningThreads, sendToRunningThread, threadInsertion, threadMessage } from '../src/ramu/threadMentions'
+import {
+  mentionProjects,
+  projectMessage,
+  runningThreads,
+  sendToRunningThread,
+  startInProject,
+  threadInsertion,
+  threadMessage,
+} from '../src/ramu/threadMentions'
 
 vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, string | number> = {}) =>
@@ -101,5 +109,30 @@ describe('@ in Ramu’s message box', () => {
       'Server is offline, so the message was not sent.',
     )
     expect(invokeOn).not.toHaveBeenCalled()
+  })
+
+  it('lists every host’s projects and starts a thread in the named one on its own host, with no Ramu turn', async () => {
+    const projects = mentionProjects(
+      [
+        { host: 'mini', projects: [{ id: 'p2', name: 'web' }] },
+        { host: 'local', projects: [{ id: 'p1', name: 'api' }] },
+      ],
+      computers,
+    )
+    expect(projects.map((entry) => `${entry.name}@${entry.hostName}`)).toEqual(['api@MacBook', 'web@Mac mini'])
+    const web = projects[1]!
+    const named = projectMessage('@"web" add a dark mode toggle', [web])
+    expect(named).toEqual({ project: web, text: 'add a dark mode toggle' })
+    expect(projectMessage('@"web" ', [web])).toBeNull()
+    const calls: { host: string; method: string; args: unknown[] }[] = []
+    const invokeOn = (host: string) =>
+      (async (method: string, ...args: unknown[]) => {
+        calls.push({ host, method, args })
+      }) as never
+    await startInProject(web, named!.text, invokeOn)
+    expect(calls).toEqual([{ host: 'mini', method: 'ramuChat.startThread', args: ['p2', 'add a dark mode toggle'] }])
+    await expect(startInProject({ ...web, online: false }, 'go', invokeOn)).rejects.toThrow(
+      'Mac mini is offline, so the thread was not started.',
+    )
   })
 })

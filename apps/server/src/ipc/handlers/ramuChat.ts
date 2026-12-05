@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { AgentSettings } from '@ramu/shared/types'
+import { clipText } from '@ramu/shared/text'
+import { DEFAULT_AGENT_SETTINGS, type AgentSettings } from '@ramu/shared/types'
 import type { WorkSplitAction } from '@ramu/shared/workCards'
 import { hostDisplayName } from '../../remote/hostName'
 import { WorkCards } from '../../background/workCards'
@@ -74,6 +76,28 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
     'ramuChat.get': {
       args: z.tuple([]),
       run: () => chat().ensure(),
+    },
+    'ramuChat.startThread': {
+      args: z.tuple([id, z.string().trim().min(1).max(100_000)]),
+      run: async (projectId: string, prompt: string) => {
+        if (!threads) throw new Error('Update this host to start threads from Ramu’s chat.')
+        const info = await chat().ensure()
+        const session = ctx.agents.list(info.taskId).at(-1)
+        const requestId = randomUUID()
+        const started = await threads.startForRamu(
+          { taskId: info.taskId, sessionId: session?.id ?? null },
+          // A subject of its own: the person picked the project, so this never continues an earlier thread.
+          {
+            projectId,
+            title: clipText(prompt.split('\n')[0]!.trim(), 60),
+            prompt,
+            subject: `direct:${requestId}`,
+            requestId,
+          },
+          session?.settings ?? DEFAULT_AGENT_SETTINGS,
+        )
+        return { taskId: started.taskId, sessionId: started.sessionId }
+      },
     },
     'ramuChat.startFresh': {
       args: z.tuple([]),
