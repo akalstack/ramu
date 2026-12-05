@@ -93,6 +93,19 @@ test('the form reports what is missing before it is sent', () => {
   assert.match(validateInput({ ...valid(), steps: [{ kind: 'approve', question: ' ' }] }, now), /each step/)
 })
 
+test('a reminder saves with only a message, and a connector trigger needs no time', () => {
+  const now = Date.parse('2026-06-01T00:00:00Z')
+  assert.equal(validateInput({ ...valid(), prompt: '', message: 'Standup' }, now), null)
+  assert.match(
+    validateInput({ ...valid(), prompt: '', message: 'Standup', steps: [{ kind: 'check', command: 'x' }] }, now),
+    /Steps need/,
+  )
+  const linear = { kind: 'connector', event: 'linear-issue-assigned' }
+  assert.equal(validateInput({ ...valid(), rule: linear }, now), null)
+  assert.equal(describeRule(linear), 'When a Linear issue is assigned to me')
+  assert.deepEqual(ruleOfKind('connector', { kind: 'daily', time: '09:00' }), linear)
+})
+
 test('active routines sort by next run, then paused, then completed', () => {
   const s = (name, state, nextRunAt) => ({ ...valid(), id: name, name, state, nextRunAt, createdAt: 0 })
   const out = sortRoutines([

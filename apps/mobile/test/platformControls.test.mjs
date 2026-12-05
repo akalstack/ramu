@@ -41,6 +41,7 @@ import * as sharedViewerAccess from '../../../packages/shared/src/viewerAccess.t
 import * as viewerAccess from '../src/runtime/viewerAccess.ts'
 import * as routineModel from '../src/runtime/routineModel.ts'
 import * as forgeTriggers from '../../../packages/shared/src/forgeTriggers.ts'
+import * as routineTriggers from '../../../packages/shared/src/routineTriggers.ts'
 import * as branchActions from '../src/runtime/branchActions.ts'
 import * as navigation from '../src/runtime/navigation.ts'
 import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts.ts'
@@ -7209,7 +7210,13 @@ for (const os of ['ios', 'android']) {
       '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
       '../runtime/routineModel': routineModel,
       '@ramu/shared/forgeTriggers': forgeTriggers,
-      '../i18n': { useT: () => ({ newRoutine: 'New routine', save: 'Save' }) },
+      '@ramu/shared/routineTriggers': routineTriggers,
+      // The trigger presets, scope and limit ask the host; this test is about the form keeping its draft.
+      '../components/RoutineOptions': new Proxy(
+        { useTriggerStates: () => null },
+        { get: (target, key) => (key in target ? target[key] : String(key)) },
+      ),
+      '../i18n': { useT: () => ({ newRoutine: 'New routine', save: 'Save' }), useSay: () => (text) => text },
       'expo-router': { useLocalSearchParams: () => ({ computer: 'a' }) },
     })
     const render = () => hooks.render(() => RoutineEdit())
@@ -7301,6 +7308,7 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/store': { useStore: () => store },
       '../runtime/routineModel': routineModel,
+      '@ramu/shared/routineTriggers': routineTriggers,
       '../runtime/backgroundWork': {
         useBackgroundWork: () => ({ of: () => ({ routines: [], runs: [], loaded: true }) }),
       },

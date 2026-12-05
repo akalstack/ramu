@@ -32,6 +32,14 @@ import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
 import { Field, Stepper, StepsField, TextField, TimeField, WeekdayPicker } from '../components/RoutineFields'
 import { Row, Segmented, Sheet, T, Toggle } from '../components/ui'
+import {
+  ConnectorRuleFields,
+  ReminderTimingField,
+  ScopeAndLimitField,
+  TriggerPresetsField,
+  useTriggerStates,
+} from '../components/RoutineOptions'
+import { applyPreset, asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 
 const UNITS = [
@@ -162,16 +170,33 @@ export default function RoutineEdit() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [ruleKey, input.timezone, online, viewOnly, computerId] by design; the values it reads beyond these are current as of that run
   }, [ruleKey, input.timezone, online, viewOnly, computerId])
 
+  const triggerStates = useTriggerStates(computerId, online && !viewOnly)
   const problem = validateInput(input, Date.now(), lang)
-  const save = async () => {
+  const save = async (scope: 'ask' | 'next' | 'all' = 'ask') => {
     if (viewOnly || !online) return
     if (problem) {
       setError(problem)
       return
     }
+    if (scope === 'ask' && computerId === ownerId && asksWhichTimes(existing, input)) {
+      Alert.alert(say('Change which times?'), undefined, [
+        { text: say('Cancel'), style: 'cancel' },
+        { text: say('Just the next one'), onPress: () => void save('next') },
+        { text: say('All from now'), onPress: () => void save('all') },
+      ])
+      return
+    }
     setBusy(true)
     setError(null)
     try {
+      if (scope === 'next' && existing && preview[0] !== undefined) {
+        // Only the next time moves; everything else edited is kept, on the times it had.
+        await auto.saveRoutine(computerId, { ...input, rule: existing.rule }, existing.id)
+        await store.invoke(computerId, 'routines.moveNext', existing.id, preview[0])
+        await auto.reload(computerId)
+        goBackOrHome(router)
+        return
+      }
       const moving = !!existing && computerId !== ownerId
       await auto.saveRoutine(computerId, input, moving ? undefined : existing?.id)
       if (moving && existing) {
@@ -281,6 +306,15 @@ export default function RoutineEdit() {
             onChangeText={(prompt) => patch({ prompt })}
           />
         </Field>
+        <Field label={say('Message for you')}>
+          <TextField
+            multiline
+            value={input.message ?? ''}
+            maxLength={4000}
+            placeholder={say('Sent as written at each time, with no model call. Leave empty for work only.')}
+            onChangeText={(message) => patch({ message })}
+          />
+        </Field>
         <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} />
         {target ? (
           <Field label={t.scope}>
@@ -328,6 +362,20 @@ export default function RoutineEdit() {
               {say('Set up the trigger, address and secret on a computer, where you can copy them into the sender.')}
             </T>
           </Field>
+        ) : rule.kind === 'connector' || rule.kind === 'timing' ? (
+          <Field label={t.repeat}>
+            <T tone="soft">{describeRule(rule, lang, input.timezone, say)}</T>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => patch({ rule: ruleOfKind('daily', rule) })}
+              hitSlop={8}
+              style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
+            >
+              <T weight="600" tone="accent">
+                {say('Run on a clock instead')}
+              </T>
+            </Pressable>
+          </Field>
         ) : (
           <Field label={t.repeat}>
             <Segmented
@@ -338,6 +386,15 @@ export default function RoutineEdit() {
           </Field>
         )}
 
+        {!target ? (
+          <TriggerPresetsField
+            states={triggerStates}
+            onUse={(preset) => setInput((current) => applyPreset(current, preset))}
+          />
+        ) : null}
+        {rule.kind === 'connector' ? (
+          <ConnectorRuleFields rule={rule} states={triggerStates} onRule={(next) => patch({ rule: next })} />
+        ) : null}
         {rule.kind !== 'webhook' && !target ? (
           <Field label={say('Or start from GitHub')}>
             <SheetGroup
@@ -468,7 +525,7 @@ export default function RoutineEdit() {
             </View>
           </Field>
         ) : null}
-        {rule.kind !== 'interval' && rule.kind !== 'webhook' && rule.kind !== 'forge' && rule.kind !== 'timing' ? (
+        {rule.kind !== 'interval' && !untimedRule(rule) && rule.kind !== 'timing' ? (
           <Field label={t.time}>
             <TimeField
               value={rule.kind === 'once' ? hhmm(rule.at) : rule.time}
@@ -481,7 +538,19 @@ export default function RoutineEdit() {
           </Field>
         ) : null}
 
-        {rule.kind !== 'webhook' && rule.kind !== 'forge' ? (
+        {input.message?.trim() ? (
+          <ReminderTimingField rule={rule} firstTime={preview[0] ?? null} onRule={(next) => patch({ rule: next })} />
+        ) : null}
+        <ScopeAndLimitField
+          computerId={computerId}
+          online={online && !viewOnly}
+          input={input}
+          routineId={computerId === ownerId ? existing?.id : undefined}
+          sendsIntoThread={!!target}
+          onChange={setInput}
+        />
+
+        {!untimedRule(rule) ? (
           <Field label={t.missedPolicy}>
             <Segmented
               value={input.missedPolicy}
@@ -494,7 +563,7 @@ export default function RoutineEdit() {
           </Field>
         ) : null}
 
-        {rule.kind !== 'webhook' && rule.kind !== 'forge' ? (
+        {!untimedRule(rule) ? (
           <Field label={t.upcoming}>
             <View style={{ gap: 4 }}>
               <T tone="soft" weight="500">

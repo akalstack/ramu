@@ -1,5 +1,6 @@
 import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'
-import { SOURCE_DEFAULTS, WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
+import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
+import { CONNECTOR_EVENTS, connectorRule } from '@ramu/shared/routineTriggers'
 import { stepText } from '@ramu/shared/routineSteps'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
 import { describeTiming, type Say } from '@ramu/shared/timingWords'
@@ -50,6 +51,7 @@ export const RULE_LABELS: Record<RoutineRule['kind'], Record<Lang, string>> = {
   webhook: { en: 'On request', id: 'Saat ada permintaan' },
   forge: { en: 'New on GitHub', id: 'Baru di GitHub' },
   timing: { en: 'Custom', id: 'Kustom' },
+  connector: { en: 'From a connector', id: 'Dari konektor' },
 }
 
 /** The new issue and pull request triggers, offered beside the clock for a project with a repository on GitHub. */
@@ -146,6 +148,10 @@ export function describeRule(rule: RoutineRule, lang: Lang = 'en', timezone?: st
     }
     case 'forge':
       return FORGE_LABELS[rule.event][lang]
+    case 'connector': {
+      const label = CONNECTOR_EVENTS[rule.event].label
+      return say ? say(label) : label
+    }
   }
 }
 
@@ -238,23 +244,13 @@ export function ruleOfKind(kind: RoutineRule['kind'], previous: RoutineRule, now
       return { kind, at: onceInstant(addDays(now, 1), time) }
     case 'timing':
       return { kind, every: { unit: 'day', count: 1 }, start: now.toISOString(), times: [time] }
-    case 'webhook': {
+    case 'webhook':
       // Webhook routines are set up on a computer, where the address and secret can be copied into the sender.
-      const preset = WEBHOOK_PRESETS[0]!
-      const source = SOURCE_DEFAULTS[preset.source]
-      return {
-        kind,
-        source: preset.source,
-        filters: preset.filters,
-        signature: source.signature,
-        replayKey: source.replayKey,
-        coalesceKey: preset.coalesceKey,
-        coalesceSeconds: 120,
-        fields: preset.fields,
-      }
-    }
+      return webhookRule(WEBHOOK_PRESETS[0]!)
     case 'forge':
       return forgeRule('issue-opened')
+    case 'connector':
+      return connectorRule('linear-issue-assigned')
   }
 }
 
@@ -268,7 +264,12 @@ export function toggleWeekday(weekdays: number[], day: number): number[] {
 export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang = 'en'): string | null {
   const id = lang === 'id'
   if (!input.name.trim()) return id ? 'Beri nama jadwal ini.' : 'Give the schedule a name.'
-  if (!input.prompt.trim()) return id ? 'Tulis apa yang harus dikerjakan agen.' : 'Say what the agent should do.'
+  if (!input.prompt.trim() && !input.message?.trim())
+    return id
+      ? 'Tulis apa yang harus dikerjakan agen, atau pesan untuk Anda.'
+      : 'Say what the agent should do, or write a message for you.'
+  if (!input.prompt.trim() && input.steps?.length)
+    return id ? 'Langkah perlu perintah untuk agen.' : 'Steps need something for the agent to do.'
   const { rule } = input
   if (rule.kind === 'forge' && input.projectId === NO_PROJECT)
     return id ? 'Pilih proyek yang repositorinya ada di GitHub.' : 'Choose a project whose repository is on GitHub.'
@@ -277,6 +278,7 @@ export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang 
     rule.kind !== 'interval' &&
     rule.kind !== 'webhook' &&
     rule.kind !== 'forge' &&
+    rule.kind !== 'connector' &&
     rule.kind !== 'timing' &&
     !parseTime(rule.time)
   )

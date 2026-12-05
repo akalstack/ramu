@@ -16,7 +16,8 @@ import { Nothing } from './NeedsYouParts'
 import { openNeedComputer, useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
 import { RoutineRow } from './RoutineRow'
-import { T } from './ui'
+import { Segmented, T } from './ui'
+import { filterRoutines } from '@ramu/shared/routineTriggers'
 
 /** Work → Routines: every host's routines, with New routine. */
 export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
@@ -32,6 +33,7 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
   // still lives on, and is fired by, its own host; the row names it once there is more than one.
   const multi = store.computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
+  const [filter, setFilter] = useState<'all' | 'reminders'>('all')
   const merged = multi && allHosts
   const hosts = useMemo(
     () => (merged ? store.computers : store.computers.filter((x) => x.id === store.selected)),
@@ -40,8 +42,11 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
   const entries = useMemo(() => {
     const owner = new Map<Routine, string>()
     for (const host of hosts) for (const routine of auto.of(host.id).routines) owner.set(routine, host.id)
-    return sortRoutines([...owner.keys()]).map((routine) => ({ routine, computerId: owner.get(routine)! }))
-  }, [hosts, auto])
+    return sortRoutines(filterRoutines([...owner.keys()], filter)).map((routine) => ({
+      routine,
+      computerId: owner.get(routine)!,
+    }))
+  }, [hosts, auto, filter])
   const anyOnline = hosts.some((host) => host.status === 'online')
   const loaded = hosts.every((host) => auto.of(host.id).loaded || host.status !== 'online')
   const errors = hosts.flatMap((host) => {
@@ -89,6 +94,17 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
         {tabs}
         <View style={{ flexDirection: 'row', paddingHorizontal: space.l }}>
           <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
+        </View>
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+          <Segmented
+            small
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { key: 'all', label: say('All') },
+              { key: 'reminders', label: say('Reminders') },
+            ]}
+          />
         </View>
         <T
           tone="muted"
