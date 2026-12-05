@@ -62,7 +62,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, release } from 'node:os'
 import { systemHostName } from '@ramu/server/hostName'
 import { type AppPreferences } from '@ramu/shared/types'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { FILE_LIST_TYPE, fileListEntry, pathsFromUriList } from './fileClipboard'
 import {
   app,
@@ -147,8 +147,11 @@ app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled')
 if (process.platform === 'win32') app.setAppUserModelId('app.ramu.desktop')
 app.setAboutPanelOptions({ applicationName: 'Ramu', applicationVersion: app.getVersion() })
 
-// Lets tests and screenshots run against a throwaway profile.
-if (process.env.RAMU_USER_DATA) app.setPath('userData', process.env.RAMU_USER_DATA)
+// Lets tests and screenshots run against a throwaway profile. A dev run never takes the installed Ramu's own folder,
+// which a terminal inside Ramu passes on: it would ask that Ramu's service to restart, stopping every agent it runs.
+const installedData = join(app.getPath('appData'), 'Ramu')
+const chosenData = process.env.RAMU_USER_DATA
+if (chosenData && (app.isPackaged || resolvePath(chosenData) !== installedData)) app.setPath('userData', chosenData)
 else if (!app.isPackaged) app.setPath('userData', join(app.getPath('appData'), DEV_NAME))
 
 // End-to-end runs stay out of the way: windows are created hidden and unfocused, and macOS shows no Dock icon.
