@@ -54,7 +54,7 @@ Turning a tool on works on the computer running the host. Elsewhere, the phone i
 
 ### A plugin made by asking
 
-For a service no index lists ("connect Rodin for 3D models"), the agent offers `plugin_create`. It starts a folder in `~/Ramu Plugins/<name>`, writes the manifest, the MCP server and a skill from the service's own documentation, runs the same check as `ramu plugin check` until it passes, and then shows the usual review card. Approving installs it as a Development plugin whose abilities are used at once. The agent never sees the key. You paste it on the plugin's card.
+For a service no index lists ("connect Rodin for 3D models"), the agent offers `plugin_create`. It starts a folder in `~/Ramu Plugins/<name>`, writes the manifest, the MCP server and a skill from the service's own documentation, runs the same check as `ramu plugin check` until it passes, and then shows the usual review card. Approving installs it as a Development plugin whose abilities are used at once. The agent never sees the key. You paste it on the plugin's card. When you ask it to share the plugin, `plugin_create` with step `publish` runs the same [Publish](#getting-listed) flow, and asks you on a card before anything goes public, whatever the thread's access.
 
 ### On your other hosts
 
@@ -102,7 +102,7 @@ ramu plugin dev .                        # install this folder as a Development 
 ramu plugin check .                      # validate everything, naming each problem and its file
 ```
 
-`ramu plugin dev` installs the folder unpinned and reloads it on every file change, so the next thread uses your edits. Its card says **Development**, and Auto doesn't try its abilities. **Share** on a Development plugin's card pushes its folder to a private repository on your GitHub account through your `gh` sign-in, so you can open a pull request to an index from there. `ramu plugin check` validates the manifest, parses every skill, starts each local MCP server and lists its tools, checks that ability mappings name real tools and that every `${VAR}` a server reads comes from a credential, and says whether the latest commit is signed. The [template repository](https://github.com/akalstack/ramu-plugin-template) has the same files and a CI workflow that runs the check.
+`ramu plugin dev` installs the folder unpinned and reloads it on every file change, so the next thread uses your edits. Its card says **Development**, and Auto doesn't try its abilities. **Publish…** on a Development plugin's card sends it to Ramu's index ([Getting listed](#getting-listed)). `ramu plugin check` validates the manifest, parses every skill, starts each local MCP server and lists its tools, checks that ability mappings name real tools and that every `${VAR}` a server reads comes from a credential, and says whether the latest commit is signed. The [template repository](https://github.com/akalstack/ramu-plugin-template) has the same files and a CI workflow that runs the check.
 
 ### Layout
 
@@ -226,4 +226,17 @@ A data source that lists issues adds `issues`, the path of each issue's fields i
 
 ### Getting listed
 
-Sign the commit you want listed (`git config gpg.format ssh`, `git config user.signingkey ~/.ssh/id_ed25519.pub`, `git commit -S`), then open a pull request adding an entry to [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) with your source, the signed commit and your public signing key. CI runs `ramu plugin check`, and a maintainer reviews the manifest, the MCP commands and how the credential is used before merging.
+**Publish…** on a Development plugin's card lists it in [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) in one step, through the host's `gh` sign-in:
+
+1. It runs the same check as `ramu plugin check` and shows any problems instead of going on.
+2. It asks once: **Make a public repository on ‹account› and send it to Ramu's plugin index?**
+3. It creates a public repository named after the plugin, or makes public the repository the folder already pushes to, and pushes a signed commit. The commit is signed with your own Git signing key when Git is set up to sign (SSH or GPG). Otherwise Ramu makes an SSH key for publishing, kept in its credentials folder on the host and never in the plugin, and signs with that.
+4. It forks the index and opens a pull request adding the plugin's entry: its repository pinned to the signed commit, the public signing key, and what the folder adds (skills, MCP servers, sign-ins, a CLI, data sources, themes, translations). A plugin of only themes and translations says in the pull request that it runs no code, for a light review.
+
+The card then shows **Waiting for review** with the pull request, the repository, and **Copy install link**: a `ramu://plugin/install` link that opens the install review from the repository, and from Ramu's index once it is listed. CI runs `ramu plugin check`, and a maintainer reviews the manifest, the MCP commands and how the credential is used before merging. Once the index lists it, the card says so.
+
+When the folder changes after a publish, the card offers **Publish update**: a new signed commit, and the same pull request (or a new one, once the first is merged) pinned to it, so installs get it through the daily update check.
+
+When publishing stops, the card says why with the next step: **Open Git settings** when the host has no GitHub sign-in, a field for another repository name when the plugin's is taken on your account, and **Try again** when the pull request failed (the repository and commit are already pushed, so it continues from there).
+
+Without `gh`, list a plugin by hand: sign the commit you want listed (`git config gpg.format ssh`, `git config user.signingkey ~/.ssh/id_ed25519.pub`, `git commit -S`), then open a pull request adding an entry to the index's `.claude-plugin/marketplace.json` with your source, the signed commit and your public signing key.
