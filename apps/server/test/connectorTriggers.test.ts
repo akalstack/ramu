@@ -143,7 +143,7 @@ describe('a routine started by a Linear issue assigned to the person', () => {
 const json = (value: unknown) =>
   new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
-/** One part of a suite over a mocked vendor API, as `ConnectorService.suiteParts` hands it to the watcher. */
+/** One part of a suite over a mocked vendor API, as `PluginService.suiteParts` hands it to the watcher. */
 function watched(suite: Suite, server: string, answer: (url: URL) => unknown, requests: URL[] = []): WatchedPart {
   const fetcher = vi.fn<typeof fetch>(async (address) => {
     const url = new URL(String(address))

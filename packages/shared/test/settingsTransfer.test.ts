@@ -11,13 +11,10 @@ import {
 const empty = { identities: [], accounts: {}, pins: {} }
 
 describe('moving settings between hosts', () => {
-  it('reads a 1.x export’s plugins group as connectors, and refuses a group no release had', () => {
+  it('reads a 1.x export’s plugins group as plugins, and refuses a group no release had', () => {
     const v1 = { format: 'ramu-settings', version: 2, exportedAt: 1, host: 'mac', preferences: {} }
-    expect(settingsExportSchema.parse({ ...v1, groups: ['plugins', 'skills'] }).groups).toEqual([
-      'connectors',
-      'skills',
-    ])
-    expect(settingsExportSchema.safeParse({ ...v1, version: 3, groups: ['plugins'] }).success).toBe(false)
+    expect(settingsExportSchema.parse({ ...v1, groups: ['plugins', 'skills'] }).groups).toEqual(['plugins', 'skills'])
+    expect(settingsExportSchema.safeParse({ ...v1, version: 3, groups: ['connectors'] }).success).toBe(false)
   })
 
   it('exports only the chosen portable groups, never provider paths', () => {

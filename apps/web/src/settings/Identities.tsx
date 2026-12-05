@@ -440,7 +440,7 @@ export function IdentitySettings() {
         <>
           <p className="m-0 mt-1 text-caption text-muted-foreground">
             {t(
-              'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, connectors and browser profiles. Every account is for all identities until you put it in one.',
+              'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, plugins and browser profiles. Every account is for all identities until you put it in one.',
             )}
           </p>
           <SettingsSectionHead

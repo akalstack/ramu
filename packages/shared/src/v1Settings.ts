@@ -28,12 +28,6 @@ const REMOVED_INSIDE: Record<string, string[]> = {
 /** Settings 2.0 names for the words the person sees. */
 const RENAMED: Record<string, string> = { agentThreads: 'threadsStartThreads' }
 
-/** Settings export groups 2.0 names for the words the person sees. */
-const RENAMED_GROUPS: Record<string, string> = { plugins: 'connectors' }
-
-/** The groups a 1.x settings export names, by their 2.0 ids. */
-export const transferGroupsFromV1 = (groups: string[]) => groups.map((group) => RENAMED_GROUPS[group] ?? group)
-
 /** Phone and device layer fields whose setting 2.0 removed. */
 const REMOVED_LAYER_FIELDS = ['recentChatMode', 'modelChangeWarning']
 

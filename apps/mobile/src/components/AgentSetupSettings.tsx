@@ -154,7 +154,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
             <RowLabel title={t('No shared servers yet')} help={t('Add one in Settings → Connectors on the host.')} />
           </Row>
         ) : null}
-        {mcp?.connections.map(({ connection, status, reason, toolCount }, index) => (
+        {mcp?.connections.map(({ connection, status, reason, toolCount, plugin }, index) => (
           <View key={connection.id}>
             {index ? <Divider inset={space.l} /> : null}
             <Row style={{ paddingVertical: space.m }}>
@@ -162,6 +162,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
                 title={connection.name}
                 help={[
                   t(STATUS_LABEL[status]),
+                  plugin ? t('From the {0} plugin', { 0: plugin.name }) : null,
                   toolCount != null ? t('{count} tools', { count: toolCount }) : null,
                   connection.providers.map(providerName).join(', '),
                   reason ?? null,

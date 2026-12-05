@@ -1,27 +1,27 @@
-// `ramu connector new` and `ramu connector check`: a working connector folder from a template, and every problem in one, each
+// `ramu plugin new` and `ramu plugin check`: a working plugin folder from a template, and every problem in one, each
 // with its file and the fix, before anyone installs it. The index repository's CI runs the same check.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { CONNECTOR_NAME, CONNECTOR_SCHEMA_URL, RAMU_EXTENSION, type ConnectorProblem } from '@ramu/shared/connectors'
+import { PLUGIN_NAME, PLUGIN_SCHEMA_URL, RAMU_EXTENSION, type PluginProblem } from '@ramu/shared/plugins'
 import { platformCli } from './cliPath'
 import { git } from '../workspace/git'
-import { ConnectorReadError, readConnectorFolder } from './folder'
+import { PluginReadError, readPluginFolder } from './folder'
 
 const ROOT = /\$\{(?:CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT|CODEX_PLUGIN_ROOT)\}/g
 
-/** Writes a new connector folder named `name` inside `parent`; `--mcp` adds a TypeScript MCP server, `--cli` a CLI. */
-export function newConnector(parent: string, name: string, options: { mcp: boolean; cli: boolean }): string {
-  if (!CONNECTOR_NAME.test(name))
-    throw new Error('Name the connector in lowercase words joined by dashes, such as render-deploy.')
+/** Writes a new plugin folder named `name` inside `parent`; `--mcp` adds a TypeScript MCP server, `--cli` a CLI. */
+export function newPlugin(parent: string, name: string, options: { mcp: boolean; cli: boolean }): string {
+  if (!PLUGIN_NAME.test(name))
+    throw new Error('Name the plugin in lowercase words joined by dashes, such as render-deploy.')
   const root = resolve(parent, name)
   if (existsSync(root) && readdirSync(root).length) throw new Error(`${root} already exists and is not empty.`)
   const env = `${name.replace(/-/g, '_').toUpperCase()}_TOKEN`
   const files: Record<string, string> = {
     '.claude-plugin/plugin.json': `${JSON.stringify(
       {
-        $schema: CONNECTOR_SCHEMA_URL,
+        $schema: PLUGIN_SCHEMA_URL,
         name,
         version: '0.1.0',
         description: `What ${name} lets an agent do, in one sentence.`,
@@ -51,7 +51,7 @@ export function newConnector(parent: string, name: string, options: { mcp: boole
       2,
     )}\n`,
     [`skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: Use when the task needs ${name}. Say what it does and when an agent should reach for it.\n---\n\n# ${name}\n\nThe steps an agent follows, in plain imperative sentences.\n${options.cli ? `\nRun the CLI through \`platform_cli\` with \`platform: "${name}"\`; never run it yourself or pass a token.\n` : ''}`,
-    'README.md': `# ${name}\n\nA connector for Ramu, Claude Code and Codex.\n\n- Test it in a thread: \`ramu connector dev .\`\n- Check it: \`ramu connector check .\`\n- Get it listed: open a pull request adding it to https://github.com/akalstack/ramu-plugins.\n\nThe Ramu-only fields live under \`extensions["${RAMU_EXTENSION}"]\` in \`.claude-plugin/plugin.json\`; other tools ignore them. See https://getramu.dev/docs/connectors for each field.\n`,
+    'README.md': `# ${name}\n\nA plugin for Ramu, Claude Code and Codex.\n\n- Test it in a thread: \`ramu plugin dev .\`\n- Check it: \`ramu plugin check .\`\n- Get it listed: open a pull request adding it to https://github.com/akalstack/ramu-plugins.\n\nThe Ramu-only fields live under \`extensions["${RAMU_EXTENSION}"]\` in \`.claude-plugin/plugin.json\`; other tools ignore them. See https://getramu.dev/docs/plugins for each field.\n`,
     'AGENTS.md': `When working with ${name}, follow the ${name} skill.\n`,
   }
   if (options.mcp) {
@@ -102,7 +102,7 @@ await server.connect(new StdioServerTransport())
 
 export interface CheckReport {
   name: string | null
-  problems: ConnectorProblem[]
+  problems: PluginProblem[]
   /** Each MCP server that started, with its tools. */
   servers: { name: string; tools: string[] }[]
   /** Whether the folder's current commit is signed, when it is a repository. */
@@ -113,15 +113,15 @@ export interface CheckReport {
  * Validates the manifest, parses every skill, starts each local MCP server and lists its tools, and checks that
  * ability mappings name real tools and that every `${VAR}` a server reads comes from a credential slot.
  */
-export async function checkConnector(
+export async function checkPlugin(
   folder: string,
   options: { startServers?: boolean; timeoutMs?: number } = {},
 ): Promise<CheckReport> {
-  let read: ReturnType<typeof readConnectorFolder>
+  let read: ReturnType<typeof readPluginFolder>
   try {
-    read = readConnectorFolder(folder)
+    read = readPluginFolder(folder)
   } catch (error) {
-    if (error instanceof ConnectorReadError) return { name: null, problems: error.problems, servers: [], signed: null }
+    if (error instanceof PluginReadError) return { name: null, problems: error.problems, servers: [], signed: null }
     return { name: null, problems: [{ file: folder, message: (error as Error).message }], servers: [], signed: null }
   }
   const problems = [...read.contents.problems]
@@ -160,7 +160,7 @@ export async function checkConnector(
       const env: Record<string, string> = { PATH: process.env.PATH ?? '' }
       for (const [key, value] of Object.entries(server.env))
         env[key] = value.replace(ROOT, read.root).replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/g, 'check')
-      const client = new Client({ name: 'ramu-connector-check', version: '0.1.0' }, { capabilities: {} })
+      const client = new Client({ name: 'ramu-plugin-check', version: '0.1.0' }, { capabilities: {} })
       try {
         await client.connect(
           new StdioClientTransport({

@@ -201,9 +201,9 @@ const CSP = [
   "connect-src 'self'",
 ].join('; ')
 
-// `ramu://pair?...` and `ramu://connector/install?...` links can arrive before the window exists, so they queue until it
+// `ramu://pair?...` and `ramu://plugin/install?...` links can arrive before the window exists, so they queue until it
 // can show them.
-const APP_LINK = /^ramu:\/\/(pair|connector\/install)(?:[/?]|$)/i
+const APP_LINK = /^ramu:\/\/(pair|plugin\/install)(?:[/?]|$)/i
 const queuedPairLinks: string[] = []
 let showPairLink: ((link: string) => void) | null = null
 // `ramu://artifact/<host>/<id>` from an installed artifact's launcher opens that artifact in its own window.
@@ -611,7 +611,7 @@ async function main() {
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
-    sendTo(LOCAL, /^ramu:\/\/connector\//i.test(link) ? 'connector:link' : 'pair:link', { link })
+    sendTo(LOCAL, /^ramu:\/\/plugin\//i.test(link) ? 'plugin:link' : 'pair:link', { link })
   }
   // The window may still be loading; the renderer keeps the link until the screen asks for it.
   for (const link of queuedPairLinks.splice(0)) setTimeout(() => showPairLink?.(link), 1500)

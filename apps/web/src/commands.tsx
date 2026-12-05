@@ -515,6 +515,12 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } })),
     },
     {
+      id: 'view.plugins',
+      title: t('Show plugins'),
+      category: t('View'),
+      run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'plugins' } })),
+    },
+    {
       id: 'view.explorer',
       title: t('Show explorer'),
       category: t('View'),

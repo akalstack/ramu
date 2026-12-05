@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import {
-  connectorPicture,
+  pluginPicture,
   readMarketplace,
   listingMatches,
   checkQuery,
   fillBody,
   marketplaceFile,
   parseInstallLink,
-  connectorInstallLink,
-  connectorJsonSchema,
-  connectorManifest,
+  pluginInstallLink,
+  pluginJsonSchema,
+  pluginManifest,
   readRamuExtension,
   resolveIndexSource,
   dataSourceRows,
   fillTemplate,
-} from '../src/connectors'
+} from '../src/plugins'
 
 const manifest = (extension: unknown) =>
-  connectorManifest.parse({ name: 'render', extensions: { 'dev.getramu': extension } })
+  pluginManifest.parse({ name: 'render', extensions: { 'dev.getramu': extension } })
 
-describe('connector manifest', () => {
+describe('plugin manifest', () => {
   it('reads a Claude Code manifest with no Ramu block', () => {
-    const parsed = connectorManifest.parse({
+    const parsed = pluginManifest.parse({
       name: 'docs-helper',
       version: '1.0.0',
       author: 'Ada',
@@ -32,7 +32,7 @@ describe('connector manifest', () => {
   })
 
   it('refuses names Claude Code would refuse', () => {
-    expect(connectorManifest.safeParse({ name: 'Render Deploy' }).success).toBe(false)
+    expect(pluginManifest.safeParse({ name: 'Render Deploy' }).success).toBe(false)
   })
 
   it('names each problem in the Ramu block', () => {
@@ -105,7 +105,7 @@ describe('connector manifest', () => {
 
 describe('JSON Schema', () => {
   it('describes the manifest with Ramu’s block for editors', () => {
-    const schema = connectorJsonSchema() as {
+    const schema = pluginJsonSchema() as {
       $id: string
       properties: Record<string, { properties?: Record<string, unknown> }>
     }
@@ -134,7 +134,7 @@ describe('indexes', () => {
   })
 
   it('round-trips the install link', () => {
-    expect(parseInstallLink(connectorInstallLink('https://github.com/acme/x', 'ramu-plugins'))).toEqual({
+    expect(parseInstallLink(pluginInstallLink('https://github.com/acme/x', 'ramu-plugins'))).toEqual({
       source: 'https://github.com/acme/x',
       index: 'ramu-plugins',
     })
@@ -292,26 +292,26 @@ describe('readMarketplace', () => {
         { name: 'xcode', source: { source: 'command', command: 'xcrun agent plugin path' } },
       ],
     })
-    expect(read.connectors.map((entry) => entry.name)).toEqual(['linear'])
-    expect(read.connectors[0]!.description).toHaveLength(1000)
+    expect(read.plugins.map((entry) => entry.name)).toEqual(['linear'])
+    expect(read.plugins[0]!.description).toHaveLength(1000)
     expect(read.skipped).toEqual(['xcode'])
   })
 })
 
-describe('connectorPicture', () => {
+describe('pluginPicture', () => {
   it('uses the GitHub account a vendor publishes from, and none for a directory’s own folder', () => {
-    expect(connectorPicture('https://github.com/railwayapp/railway-skills.git')).toBe(
+    expect(pluginPicture('https://github.com/railwayapp/railway-skills.git')).toBe(
       'https://avatars.githubusercontent.com/railwayapp?size=96',
     )
-    expect(connectorPicture('https://github.com/anthropics/claude-plugins-official')).toBeNull()
-    expect(connectorPicture('https://gitlab.com/acme/connector')).toBeNull()
+    expect(pluginPicture('https://github.com/anthropics/claude-plugins-official')).toBeNull()
+    expect(pluginPicture('https://gitlab.com/acme/plugin')).toBeNull()
   })
 })
 
 it('names a companion in the service’s own marketplace, and refuses an index that is not a GitHub repository', () => {
   const read = (extension: Record<string, unknown>) =>
     readRamuExtension(
-      connectorManifest.parse({ name: 'higgsfield-media', extensions: { 'dev.getramu': extension } }),
+      pluginManifest.parse({ name: 'higgsfield-media', extensions: { 'dev.getramu': extension } }),
       'plugin.json',
     )
   const from = { name: 'higgsfield', index: 'https://github.com/higgsfield-ai/skills' }
@@ -333,5 +333,5 @@ it('names a companion in the service’s own marketplace, and refuses an index t
       },
     ],
   })
-  expect(entry.connectors[0]?.extensions?.['dev.getramu']?.companionFrom).toEqual(from)
+  expect(entry.plugins[0]?.extensions?.['dev.getramu']?.companionFrom).toEqual(from)
 })

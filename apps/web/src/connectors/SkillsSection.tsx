@@ -28,7 +28,7 @@ import {
   type LearnedStatus,
 } from './LearnedSkills'
 
-const fromConnector = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
+const fromPlugin = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (skill: ManagedSkill, query: string) =>
   words(query).every((word) => `${skill.name} ${skill.description}`.toLowerCase().includes(word))
@@ -45,14 +45,17 @@ type Draft = {
 }
 
 /**
- * Skills: the ones you wrote, the ones installed from a repository or a connector, the ones Ramu learned from finished
+ * Skills: the ones you wrote, the ones installed from a repository or a plugin, the ones Ramu learned from finished
  * threads, and the skills.sh directory to add more from, searched as you type.
  */
 export function SkillsSection({
-  onOpenConnectors,
+  onOpenPlugins,
+  open: shown,
   install: requested,
 }: {
-  onOpenConnectors: () => void
+  onOpenPlugins: () => void
+  /** A skill whose details open on arrival, such as one a plugin's card links to. */
+  open?: { id: string } | null
   /** A directory skill whose install review opens on arrival, such as one a thread suggested. */
   install?: { source: string; skill: string; projectId?: string } | null
 }) {
@@ -69,6 +72,9 @@ export function SkillsSection({
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<SkillInstallPreview | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
+  useEffect(() => {
+    if (shown) setOpenId(shown.id)
+  }, [shown])
   const [draft, setDraft] = useState<Draft | null>(null)
   const [adding, setAdding] = useState(false)
   const [elsewhere, setElsewhere] = useState(false)
@@ -175,7 +181,7 @@ export function SkillsSection({
       muted={skill.status !== 'active'}
       badge={
         <>
-          {fromConnector(skill) && <Badge variant="outline">{skill.installation!.source.slice(7)}</Badge>}
+          {fromPlugin(skill) && <Badge variant="outline">{skill.installation!.source.slice(7)}</Badge>}
           {scopeOf(skill) && <Badge variant="outline">{scopeOf(skill)}</Badge>}
           {skill.status !== 'active' && <Badge variant="outline">{t('Off')}</Badge>}
           {skill.pinned && learnedByRamu(skill) && <Badge variant="outline">{t('Pinned')}</Badge>}
@@ -252,7 +258,7 @@ export function SkillsSection({
                 (skill) =>
                   skill.name === entry.tool.name &&
                   (skill.projectId ?? null) === (entry.projectId ?? null) &&
-                  !fromConnector(skill),
+                  !fromPlugin(skill),
               )
               if (here) void act(entry.key, () => invoke('skills.remove', here.id))
             }}
@@ -338,7 +344,7 @@ export function SkillsSection({
           projects={projects}
           busy={busy}
           onClose={() => setOpenId(null)}
-          onOpenConnectors={onOpenConnectors}
+          onOpenPlugins={onOpenPlugins}
           act={act}
           onEdit={(skill) =>
             setDraft({
@@ -423,7 +429,7 @@ function SkillDetail({
   projects,
   busy,
   onClose,
-  onOpenConnectors,
+  onOpenPlugins,
   act,
   onEdit,
   onUpdate,
@@ -433,7 +439,7 @@ function SkillDetail({
   projects: Project[]
   busy: string | null
   onClose: () => void
-  onOpenConnectors: () => void
+  onOpenPlugins: () => void
   act: (key: string, work: () => Promise<unknown>) => Promise<unknown>
   onEdit: (skill: ManagedSkill) => void
   onUpdate: (skill: ManagedSkill) => void
@@ -445,7 +451,7 @@ function SkillDetail({
   const elsewhere = useRemoveElsewhere(`skill:${skill.name}`, sync)
   const read = useCallback((path: string) => invoke('skills.fileText', { skillId: skill.id }, path), [invoke, skill.id])
   const bundle = skill.installation ?? skill.bundle
-  const connector = fromConnector(skill)
+  const plugin = fromPlugin(skill)
   const chosen = skill.providers?.length
     ? AGENT_PROVIDERS.filter((provider) => skill.providers!.includes(provider))
     : [...AGENT_PROVIDERS]
@@ -477,7 +483,7 @@ function SkillDetail({
       onConfirm={onClose}
       onCancel={onClose}
       footerLeading={
-        connector ? undefined : (
+        plugin ? undefined : (
           <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => setConfirmRemove(true)}>
             {t('Remove')}
           </Button>
@@ -488,7 +494,7 @@ function SkillDetail({
         {skill.description && <p className="m-0 text-control text-soft">{skill.description}</p>}
         {skill.installation && (
           <p className="m-0 truncate text-caption text-muted-foreground" title={skill.installation.source}>
-            {connector
+            {plugin
               ? t('Comes with the {0} connector: it updates, turns off and is removed with it.', {
                   '0': skill.installation.source.slice(7),
                 })
@@ -523,7 +529,7 @@ function SkillDetail({
           projects={projects}
           disabled={busy !== null}
           placeLocked={
-            connector ? t('Used where the {0} connector is.', { '0': skill.installation!.source.slice(7) }) : undefined
+            plugin ? t('Used where the {0} connector is.', { '0': skill.installation!.source.slice(7) }) : undefined
           }
           onChange={(next) =>
             void act('use', async () => {
@@ -534,15 +540,15 @@ function SkillDetail({
         />
         <SafetyCheck target={{ kind: 'skill', skillId: skill.id }} />
         {!skill.installation && <SkillHistory skill={skill} busy={busy} act={act} />}
-        {!connector && <AvailableOn toolKey={`skill:${skill.name}`} status={sync} />}
+        {!plugin && <AvailableOn toolKey={`skill:${skill.name}`} status={sync} />}
         <div className="flex flex-wrap gap-1.5">
-          {connector ? (
+          {plugin ? (
             <Button
               size="sm"
               variant="secondary"
               onClick={() => {
                 onClose()
-                onOpenConnectors()
+                onOpenPlugins()
               }}
             >
               {t('Open in Connectors')}

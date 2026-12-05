@@ -22,6 +22,7 @@ export const SETTINGS_MENU = [
   { id: 'review', label: 'Review before pull requests', group: 'Work and tools', phone: true },
   { id: 'models', label: 'Models', group: 'Work and tools', phone: true },
   { id: 'connectors', label: 'Connectors', group: 'Work and tools', phone: true },
+  { id: 'plugins', label: 'Plugins', group: 'Work and tools', phone: true },
   { id: 'skills', label: 'Skills', group: 'Work and tools', phone: true },
   { id: 'threads', label: 'Threads', group: 'Work and tools', phone: true },
   { id: 'routines', label: 'Routines', group: 'Work and tools', phone: true },

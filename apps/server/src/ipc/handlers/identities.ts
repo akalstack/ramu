@@ -21,7 +21,7 @@ const author = identitySchema.shape.gitAuthor
 
 /** Every account connected on this host that an identity can hold. Names only; never a credential. */
 export async function identityAccounts(
-  ctx: Pick<HandlerContext, 'loadPreferences' | 'mediaAccounts' | 'getMcpConnector' | 'connectors' | 'hostBrowser'>,
+  ctx: Pick<HandlerContext, 'loadPreferences' | 'mediaAccounts' | 'getMcpConnector' | 'plugins' | 'hostBrowser'>,
 ): Promise<IdentityAccountOption[]> {
   const options: IdentityAccountOption[] = []
   // The slow lookups run together. Account names barely change, so a recent `gh auth status` is good enough here.
@@ -78,11 +78,11 @@ export async function identityAccounts(
         label: `MCP · ${connection.name}`,
         email: null,
       })
-  for (const connector of ctx.connectors?.list() ?? [])
+  for (const plugin of ctx.plugins?.list() ?? [])
     options.push({
-      key: accountKey('plugin', connector.id),
+      key: accountKey('plugin', plugin.id),
       kind: 'plugin',
-      label: `Connector · ${connector.name}`,
+      label: `Plugin · ${plugin.name}`,
       email: null,
     })
   try {

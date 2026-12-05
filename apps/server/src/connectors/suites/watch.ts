@@ -4,7 +4,7 @@
 import type { ConnectorItem, ConnectorRead } from '../../background/routines'
 import { list, record, string, type SuiteApi, type SuitePart } from './suite'
 
-/** One part that is on and signed in, as `ConnectorService.suiteParts` lists it. */
+/** One part that is on and signed in, as `PluginService.suiteParts` lists it. */
 export interface WatchedPart {
   source: string
   part: SuitePart

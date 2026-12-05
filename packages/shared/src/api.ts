@@ -765,7 +765,7 @@ export interface RamuMethods extends ArtifactMethods {
   'toolSync.compare'(
     tools: import('./toolSync').PortableTool[],
   ): { key: string; state: import('./toolSync').ToolState }[]
-  /** The connectors and MCP servers a thread on this host called, as setup another host can install. */
+  /** The plugins and MCP servers a thread on this host called, as setup another host can install. */
   'toolSync.usedBy'(taskId: string): import('./toolSync').PortableTool[]
   'account.status'(): import('./account').AccountStatus
   /** Starts signing in with a code confirmed in the browser; the host waits for it and says so on `account:changed`. */
@@ -835,64 +835,60 @@ export interface RamuMethods extends ArtifactMethods {
   'identities.mismatch'(projectId: string | null): import('./identities').IdentityMismatch | null
   'identities.continueAs'(projectId: string | null): import('./identities').IdentityMismatch
   'identities.useIdentity'(taskId: string, repoId: string): { identity: string }
-  'connectors.list'(): import('./connectors').InstalledConnector[]
-  'connectors.indexes'(): import('./connectors').ConnectorIndexInfo[]
-  /** Listed connectors across every index, matching the words in `query`. */
-  'connectors.browse'(query?: string): import('./connectors').ConnectorListing[]
-  /** Reads a connector into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
-  'connectors.stage'(input: {
+  'plugins.list'(): import('./plugins').InstalledPlugin[]
+  'plugins.indexes'(): import('./plugins').PluginIndexInfo[]
+  /** Listed plugins across every index, matching the words in `query`. */
+  'plugins.browse'(query?: string): import('./plugins').PluginListing[]
+  /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
+  'plugins.stage'(input: {
     source: string
     ref?: string
     path?: string
     index?: string
     /** An exact commit, such as the one another host has; an index's signing key still has to sign it. */
     commit?: string
-  }): import('./connectors').ConnectorReview
-  'connectors.cancel'(stageId: string): void
-  'connectors.confirm'(
+  }): import('./plugins').PluginReview
+  'plugins.cancel'(stageId: string): void
+  'plugins.confirm'(
     stageId: string,
-    options: { scope: import('./connectors').ConnectorScope; providers: import('./types').AgentProvider[] },
-  ): import('./connectors').InstalledConnector
+    options: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
+  ): import('./plugins').InstalledPlugin
   /** `commit` updates to that exact commit, such as the one another host has, instead of the newest. */
-  'connectors.updateReview'(id: string, commit?: string): import('./connectors').ConnectorReview
-  'connectors.checkUpdates'(): import('./connectors').InstalledConnector[]
-  'connectors.remove'(id: string): void
-  'connectors.setEnabled'(id: string, enabled: boolean): import('./connectors').InstalledConnector
-  /** Moves an installed connector to other projects or agents; its keys and MCP tool choices stay. */
-  'connectors.setUse'(
+  'plugins.updateReview'(id: string, commit?: string): import('./plugins').PluginReview
+  'plugins.checkUpdates'(): import('./plugins').InstalledPlugin[]
+  'plugins.remove'(id: string): void
+  'plugins.setEnabled'(id: string, enabled: boolean): import('./plugins').InstalledPlugin
+  /** Moves an installed plugin to other projects or agents; its keys and MCP tool choices stay. */
+  'plugins.setUse'(
     id: string,
-    use: { scope: import('./connectors').ConnectorScope; providers: import('./types').AgentProvider[] },
-  ): import('./connectors').InstalledConnector
+    use: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
+  ): import('./plugins').InstalledPlugin
   /** With `identityId`, keeps the value for that identity only, splitting the slot. */
-  'connectors.setCredential'(
+  'plugins.setCredential'(
     id: string,
     slot: string,
     value: { token: string; fields: Record<string, string> },
     identityId?: string,
-  ): import('./connectors').InstalledConnector
-  'connectors.removeCredential'(
-    id: string,
-    slot: string,
-    identityId?: string,
-  ): import('./connectors').InstalledConnector
+  ): import('./plugins').InstalledPlugin
+  'plugins.removeCredential'(id: string, slot: string, identityId?: string): import('./plugins').InstalledPlugin
   /** Opens the service's sign-in; the host keeps the token once the browser comes back to its loopback callback. */
-  'connectors.signIn'(
+  'plugins.signIn'(
     id: string,
     slot: string,
     input: { clientId: string; clientSecret?: string; sandbox: boolean },
   ): { url: string }
-  'connectors.setPart'(id: string, server: string, on: boolean): import('./connectors').InstalledConnector
+  'plugins.setPart'(id: string, server: string, on: boolean): import('./plugins').InstalledPlugin
   /** Adds one of Ramu's built-in connectors (Jira, Linear) with no review, ready for its sign-in; added once. */
-  'connectors.addBuiltIn'(name: import('./connectors').BuiltInConnector): import('./connectors').InstalledConnector
-  'connectors.addIndex'(url: string): import('./connectors').ConnectorIndexInfo[]
-  'connectors.removeIndex'(url: string): import('./connectors').ConnectorIndexInfo[]
-  /** Installs a folder as a Development connector, reloaded when its files change. */
-  'connectors.dev'(folder: string): import('./connectors').InstalledConnector
-  /** Pushes a Development connector's folder to a private repository on the person's own GitHub account. */
-  'connectors.share'(connectorId: string): { url: string }
-  'connectors.dataSources'(): { id: string; label: string; connector: string }[]
+  'plugins.addBuiltIn'(name: import('./plugins').BuiltInConnector): import('./plugins').InstalledPlugin
+  'plugins.addIndex'(url: string): import('./plugins').PluginIndexInfo[]
+  'plugins.removeIndex'(url: string): import('./plugins').PluginIndexInfo[]
+  /** Installs a folder as a Development plugin, reloaded when its files change. */
+  'plugins.dev'(folder: string): import('./plugins').InstalledPlugin
+  /** Pushes a Development plugin's folder to a private repository on the person's own GitHub account. */
+  'plugins.share'(pluginId: string): { url: string }
+  'plugins.dataSources'(): { id: string; label: string; plugin: string }[]
   /**
-   * A safety read by the host's maintenance model of a staged or installed skill or connector, or an MCP server with the
+   * A safety read by the host's maintenance model of a staged or installed skill or plugin, or an MCP server with the
    * tools it listed: what it would do that the person should know before agents use it.
    */
   'tools.audit'(
@@ -900,7 +896,7 @@ export interface RamuMethods extends ArtifactMethods {
       | { kind: 'skill'; stageId: string }
       | { kind: 'skill'; skillId: string }
       | { kind: 'plugin'; stageId: string }
-      | { kind: 'plugin'; connectorId: string }
+      | { kind: 'plugin'; pluginId: string }
       | { kind: 'mcp'; connectionId: string; tools?: { name: string; description?: string }[] },
   ): import('./toolAudit').ToolAudit
   /**
@@ -2367,8 +2363,8 @@ export type PushEvents = {
   'menu:action': { action: 'settings' | 'check-updates' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
-  /** A `ramu://connector/install` link from getramu.dev: Settings → Connectors opens its review. */
-  'connector:link': { link: string }
+  /** A `ramu://plugin/install` link from getramu.dev: Settings → Plugins opens its review. */
+  'plugin:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
@@ -2388,14 +2384,14 @@ export type PushEvents = {
   'rules:changed': Record<string, never>
   /** A linked chat app connected, failed, or changed who may talk there. */
   'channels:changed': null
-  'connectors:changed': null
+  'plugins:changed': null
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null
   'identities:changed': null
   'account:changed': null
   /** The guardrail stopped an action that would act as another identity than the project's. */
   'identities:mismatch': import('./identities').IdentityMismatch
-  'connectors:signInFailed': { connectorId: string; slot: string; message: string }
+  'plugins:signInFailed': { pluginId: string; slot: string; message: string }
   /** `rejected`: the server no longer accepts this device's token, so reconnecting is pointless until it is paired again. */
   'background:connection': {
     connected: boolean

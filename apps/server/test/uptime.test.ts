@@ -122,7 +122,7 @@ describe('uptime watch', () => {
     const input = startIncident.mock.calls[0]![0]
     expect(input).toMatchObject({ projectId: 'p1', title: 'Down: shop.example', subject: 'down:p1' })
     expect(input.brief).toContain('HTTP 502 after 340 ms')
-    expect(input.brief).toContain('platform connector')
+    expect(input.brief).toContain('platform plugin')
     expect(input.brief).toContain('roll back')
     expect(incidentOpened).toHaveBeenCalledWith(
       expect.objectContaining({

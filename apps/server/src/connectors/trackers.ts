@@ -1,10 +1,10 @@
-// Ramu's built-in Jira and Linear connectors. Each is an ordinary connector manifest, written to a folder and read like
-// any other, so its MCP server, key and card work as every connector's do. What is built in is the rest: checking the
+// Ramu's built-in Jira and Linear connectors. Each is an ordinary plugin manifest, written to a folder and read like
+// any other, so its MCP server, key and card work as every plugin's do. What is built in is the rest: checking the
 // key, reading the person's issues for Work → Issues and linking a pull request on an issue, through the service's own
 // API with the saved key and no model.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { RAMU_EXTENSION, type BuiltInTracker } from '@ramu/shared/connectors'
+import { RAMU_EXTENSION, type BuiltInTracker } from '@ramu/shared/plugins'
 import type { IssueState } from '@ramu/shared/issues'
 import { readBounded } from './bounded'
 

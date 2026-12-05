@@ -9,7 +9,7 @@ import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestion
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { brandOf } from '../../../connectors/parts'
-import { openToolSettings, reviewConnectorInstall, reviewSkillInstall } from '../../../connectors/openToolSettings'
+import { openToolSettings, reviewPluginInstall, reviewSkillInstall } from '../../../connectors/openToolSettings'
 import { ipcQueryKeyOn } from '../../../dataQueries'
 import { queryInvokerFor } from '../../../git/hostQuery'
 import { t, useLanguage } from '../../../i18n'
@@ -36,7 +36,7 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   const { refetch } = query
   useEffect(() => {
     // Turning the tool on in Settings → Connectors, here or on another device, changes what the card shows.
-    const stops = (['workspace:changed', 'connectors:changed', 'mcp:changed'] as const).map((channel) =>
+    const stops = (['workspace:changed', 'plugins:changed', 'mcp:changed'] as const).map((channel) =>
       on(channel, () => void refetch()),
     )
     return () => stops.forEach((stop) => stop())
@@ -80,7 +80,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   const turnOn = (projectId: string | null) =>
     run(async () => {
       if (card.tool.kind === 'plugin') {
-        reviewConnectorInstall(card.tool.index, card.tool.name, projectId ?? undefined)
+        reviewPluginInstall(card.tool.index, card.tool.name, projectId ?? undefined)
         return
       }
       if (card.tool.kind === 'skill') {
@@ -212,7 +212,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
               variant="default"
               size="sm"
               disabled={busy}
-              onClick={() => openToolSettings('connectors', status.connectorId)}
+              onClick={() => openToolSettings('plugins', status.pluginId)}
             >
               {t('Finish setup')}
             </Button>

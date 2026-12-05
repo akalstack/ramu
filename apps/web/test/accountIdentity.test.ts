@@ -74,11 +74,11 @@ it('reads an account with no identity as for all identities', () => {
 it('sends a guardrail card to the page where that kind of account is connected', () => {
   expect(accountSection('provider:claude-code:default')).toBe('providers')
   expect(accountSection('forge:github:cli-octocat')).toBe('git')
-  expect(accountSection('plugin:vercel-cli')).toBe('connectors')
+  expect(accountSection('plugin:vercel-cli')).toBe('plugins')
   expect(accountSection('media:gemini')).toBe('providers')
   expect(accountSection('browser:default')).toBe('browser')
-  // MCP servers and connectors are in Settings → Connectors on the desktop, where the card opens instead.
+  // MCP servers are in Settings → Connectors and plugins in Settings → Plugins on the desktop, where the card opens instead.
   expect(accountToolSettingsSection('mcp:linear')).toBe('mcp')
-  expect(accountToolSettingsSection('plugin:vercel-cli')).toBe('connectors')
+  expect(accountToolSettingsSection('plugin:vercel-cli')).toBe('plugins')
   expect(accountToolSettingsSection('provider:claude-code:default')).toBeNull()
 })

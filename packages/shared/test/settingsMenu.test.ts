@@ -12,6 +12,7 @@ describe('settings menu', () => {
       'review',
       'models',
       'connectors',
+      'plugins',
       'skills',
       'threads',
       'routines',
@@ -26,11 +27,12 @@ describe('settings menu', () => {
     expect(pages('App')).toEqual(['appearance', 'editor', 'shortcuts', 'about'])
   })
 
-  it('names the sections for the work, with connectors and skills beside the other settings', () => {
+  it('names the sections for the work, with connectors, plugins and skills beside the other settings', () => {
     const ids: string[] = SETTINGS_MENU.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
     const label = (id: string) => SETTINGS_MENU.find((entry) => entry.id === id)?.label
     expect(label('connectors')).toBe('Connectors')
+    expect(label('plugins')).toBe('Plugins')
     expect(label('providers')).toBe('Accounts and providers')
     expect(label('agent-setup')).toBe('Rules and environment')
     expect(label('usage')).toBe('Usage and limits')

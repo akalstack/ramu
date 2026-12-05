@@ -1,4 +1,4 @@
-// The same tools on several hosts: a connector, a skill or a MCP connector travels as its setup (where it comes from,
+// The same tools on several hosts: a plugin, a skill or a MCP connector travels as its setup (where it comes from,
 // which tools are on and which ask) and each host installs it from there after its own review. Keys, sign-ins, OAuth
 // clients, local paths and workspace state never travel.
 import { z } from 'zod'
@@ -22,21 +22,21 @@ const project = z
   .nullable()
   .optional()
 
-const portableConnector = z.object({
+const portablePlugin = z.object({
   kind: z.literal('plugin'),
   name,
   /** The index it was installed from; null when it came straight from a Git address. */
   index: z.string().max(2000).nullable(),
-  /** The Git address, for a connector installed from one or to find it when the index is not on the receiving host. */
+  /** The Git address, for a plugin installed from one or to find it when the index is not on the receiving host. */
   location: z.string().max(2000),
   path: z.string().max(500),
   commit: z
     .string()
     .regex(/^[0-9a-f]{7,64}$/)
     .nullable(),
-  /** An identity's connector reaches only that identity's projects; null is every project. */
+  /** An identity's plugin reaches only that identity's projects; null is every project. */
   identityId: z.string().max(100).nullable(),
-  /** Tool choices for each of its MCP servers, by the server's name in the connector. */
+  /** Tool choices for each of its MCP servers, by the server's name in the plugin. */
   servers: z.record(z.string().max(200), toolChoices).refine((value) => Object.keys(value).length <= 20),
   project,
 })
@@ -86,9 +86,9 @@ const portableMcp = z.object({
   project,
 })
 
-export const portableToolSchema = z.discriminatedUnion('kind', [portableConnector, portableSkill, portableMcp])
+export const portableToolSchema = z.discriminatedUnion('kind', [portablePlugin, portableSkill, portableMcp])
 export type PortableTool = z.infer<typeof portableToolSchema>
-export type PortableConnector = z.infer<typeof portableConnector>
+export type PortablePlugin = z.infer<typeof portablePlugin>
 export type PortableSkill = z.infer<typeof portableSkill>
 export type PortableMcpServer = z.infer<typeof portableMcp>
 
@@ -126,7 +126,7 @@ export type ToolState = 'new' | 'update' | 'same' | 'connect-here'
 
 /** What a host has, by what it means on any host, to compare a tool from another host with. */
 export interface ToolsHere {
-  connectors: { name: string; commit: string | null }[]
+  plugins: { name: string; commit: string | null }[]
   /** Skills for every project (`projectId` null) and each project's own. */
   skills: { name: string; source: string | null; content: string; projectId: string | null }[]
   /** This host's project on a remote, by `remoteKey`, or null when it has none. */
@@ -138,7 +138,7 @@ export interface ToolsHere {
 
 export function toolState(tool: PortableTool, here: ToolsHere): ToolState {
   if (tool.kind === 'plugin') {
-    const installed = here.connectors.find((connector) => connector.name === tool.name)
+    const installed = here.plugins.find((plugin) => plugin.name === tool.name)
     if (!installed) return 'new'
     return tool.commit && installed.commit !== tool.commit ? 'update' : 'same'
   }
@@ -248,7 +248,7 @@ export function rehosted(availability: ToolAvailability | undefined, host: Named
 }
 
 /**
- * Whether a tool kept on these hosts belongs on `host`. On **All your hosts**, an identity's connector reaches only hosts
+ * Whether a tool kept on these hosts belongs on `host`. On **All your hosts**, an identity's plugin reaches only hosts
  * that have that identity; a host chosen by name gets it either way, and a wiped host is still the host it was. A
  * project's tool reaches only hosts with a project on its remote.
  */

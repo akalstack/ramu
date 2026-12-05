@@ -82,12 +82,12 @@ Usage:
                                  is off. release gives the Ramu Link slot back. ramu tunnel alone shows its state.
   ramu account login|status|logout
                                  Sign this host in to the optional Ramu account with a code confirmed in any browser
-  ramu connector new <name> [--mcp] [--cli]
-                                 Write a working connector folder (manifest, a skill, a README) to build on
-  ramu connector check [folder] [--json]
-                                 Validate a connector: manifest, skills, MCP servers and their tools, ability mappings
-  ramu connector dev [folder]       Install a folder as a Development connector here; it reloads when its files change
-  ramu tools                     List connectors, skills and MCP servers your other hosts sent here to review
+  ramu plugin new <name> [--mcp] [--cli]
+                                 Write a working plugin folder (manifest, a skill, a README) to build on
+  ramu plugin check [folder] [--json]
+                                 Validate a plugin: manifest, skills, MCP servers and their tools, ability mappings
+  ramu plugin dev [folder]       Install a folder as a Development plugin here; it reloads when its files change
+  ramu tools                     List plugins, skills and MCP servers your other hosts sent here to review
   ramu tools install <name>      Review one and install it here; keys it needs are typed here and never shown
   ramu tools remove <name>       Remove one here that its other host removed
   ramu tools dismiss <name>      Drop one from the list until a newer version is sent
@@ -637,19 +637,19 @@ if (command === 'start') {
 } else if (command === 'plugin') {
   const [, action, target] = positional
   if (action === 'new') {
-    if (!target) fail('Name the connector: ramu connector new <name>')
-    const { newConnector } = await import('./connectors/authoring')
+    if (!target) fail('Name the plugin: ramu plugin new <name>')
+    const { newPlugin } = await import('./plugins/authoring')
     try {
-      const root = newConnector(process.cwd(), target, { mcp: flags.has('mcp'), cli: flags.has('cli') })
+      const root = newPlugin(process.cwd(), target, { mcp: flags.has('mcp'), cli: flags.has('cli') })
       console.log(
-        `Wrote ${root}.\nNext: cd ${target} && ramu connector dev . to try it in a thread, then ramu connector check .`,
+        `Wrote ${root}.\nNext: cd ${target} && ramu plugin dev . to try it in a thread, then ramu plugin check .`,
       )
     } catch (error) {
       fail((error as Error).message)
     }
   } else if (action === 'check') {
-    const { checkConnector } = await import('./connectors/authoring')
-    const report = await checkConnector(target ?? '.')
+    const { checkPlugin } = await import('./plugins/authoring')
+    const report = await checkPlugin(target ?? '.')
     if (flags.has('json')) console.log(JSON.stringify(report, null, 2))
     else {
       for (const server of report.servers)
@@ -662,14 +662,14 @@ if (command === 'start') {
     process.exit(report.problems.length ? 1 : 0)
   } else if (action === 'dev') {
     const { resolve } = await import('node:path')
-    const connector = await call<{ name: string; credentials: { label: string; state: string }[] }>('connectors.dev', [
+    const plugin = await call<{ name: string; credentials: { label: string; state: string }[] }>('plugins.dev', [
       resolve(target ?? '.'),
     ])
-    const missing = connector.credentials.filter((slot) => slot.state !== 'saved').map((slot) => slot.label)
+    const missing = plugin.credentials.filter((slot) => slot.state !== 'saved').map((slot) => slot.label)
     console.log(
-      `${connector.name} is added here as a Development connector and reloads when a file changes.${missing.length ? ` Add ${missing.join(', ')} in Settings → Work and tools → Connectors.` : ''}`,
+      `${plugin.name} is added here as a Development plugin and reloads when a file changes.${missing.length ? ` Add ${missing.join(', ')} on its card in Settings → Work and tools → Plugins.` : ''}`,
     )
-  } else fail('Use ramu connector new <name>, ramu connector check [folder] or ramu connector dev [folder].')
+  } else fail('Use ramu plugin new <name>, ramu plugin check [folder] or ramu plugin dev [folder].')
 } else if (command === 'tools') {
   const { toolsCommand } = await import('./toolsCli')
   const { createInterface } = await import('node:readline/promises')

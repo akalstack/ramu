@@ -1,7 +1,7 @@
 // Links a thread's pull request on the Jira or Linear issue the thread was started from, through Ramu's built-in
 // connector. Writing to the tracker follows the connector's own choice for writing on an issue: Allow links straight
 // away, Ask shows the approval card in the thread and links only once the person allows it.
-import type { BuiltInTracker } from '@ramu/shared/connectors'
+import type { BuiltInTracker } from '@ramu/shared/plugins'
 import type { TrackerIssueLink } from './issueIndex'
 
 const LINKED_KEY = 'tracker-issue-linked'

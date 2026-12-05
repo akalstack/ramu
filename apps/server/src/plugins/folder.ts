@@ -1,6 +1,6 @@
-// Reads a connector folder in the Claude Code and Codex layout into what it would add, without running anything: the
+// Reads a plugin folder in the Claude Code and Codex layout into what it would add, without running anything: the
 // manifest, `skills/<name>/SKILL.md`, `.mcp.json`, `agents/<name>.md` (read as skills) and `AGENTS.md`. Every part is bounded, and a
-// problem is reported with its file instead of stopping the read, so `ramu connector check` can name them all at once.
+// problem is reported with its file instead of stopping the read, so `ramu plugin check` can name them all at once.
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
@@ -8,23 +8,23 @@ import { parse } from 'yaml'
 import type { Ability } from '@ramu/shared/providers/abilities'
 import {
   MANIFEST_PATHS,
-  CONNECTOR_LIMITS,
+  PLUGIN_LIMITS,
   UNUSED_PARTS,
   manifestProblems,
   mcpFile,
-  connectorManifest,
+  pluginManifest,
   readRamuExtension,
-  type ConnectorContents,
-  type ConnectorCredential,
-  type ConnectorManifest,
-  type ConnectorMcpServer,
-  type ConnectorProblem,
+  type PluginContents,
+  type PluginCredential,
+  type PluginManifest,
+  type PluginMcpServer,
+  type PluginProblem,
   type RamuExtension,
   type UnusedPart,
-} from '@ramu/shared/connectors'
+} from '@ramu/shared/plugins'
 import { readSkillFolder, skillMetadata } from '../memory/skillFiles'
 
-export interface ConnectorSkill {
+export interface PluginSkill {
   name: string
   description: string
   /** Base64 file contents by path, SKILL.md included. */
@@ -32,22 +32,22 @@ export interface ConnectorSkill {
   scripts: string[]
 }
 
-/** Everything read from a connector folder. Nothing in it has been saved or run. */
-export interface ConnectorFolder {
+/** Everything read from a plugin folder. Nothing in it has been saved or run. */
+export interface PluginFolder {
   root: string
-  manifest: ConnectorManifest
+  manifest: PluginManifest
   extension: RamuExtension
-  skills: ConnectorSkill[]
-  mcpServers: Record<string, ConnectorMcpServer>
+  skills: PluginSkill[]
+  mcpServers: Record<string, PluginMcpServer>
   rule: string | null
-  contents: ConnectorContents
+  contents: PluginContents
   /** Variables its MCP servers read that no declared slot fills, asked for as keys of their own. */
   asked: string[]
   /** A hash per part, so an update can say what changed and whether it needs approval again. */
-  fingerprint: ConnectorFingerprint
+  fingerprint: PluginFingerprint
 }
 
-export interface ConnectorFingerprint {
+export interface PluginFingerprint {
   skills: Record<string, string>
   scripts: Record<string, string>
   mcp: Record<string, string>
@@ -108,7 +108,7 @@ function findManifest(root: string): { file: string; json: unknown } | { file: s
   for (const file of MANIFEST_PATHS) {
     let text: string | null
     try {
-      text = readText(root, file, CONNECTOR_LIMITS.manifestBytes)
+      text = readText(root, file, PLUGIN_LIMITS.manifestBytes)
     } catch (error) {
       return { file, error: (error as Error).message }
     }
@@ -122,13 +122,13 @@ function findManifest(root: string): { file: string; json: unknown } | { file: s
   return { file: 'plugin.json', error: `No manifest: add plugin.json, ${MANIFEST_PATHS.slice(1).join(' or ')}.` }
 }
 
-export function readConnectorFolder(folder: string): ConnectorFolder {
+export function readPluginFolder(folder: string): PluginFolder {
   const root = resolve(folder)
   if (!existsSync(root) || !lstatSync(root).isDirectory()) throw new Error(`${folder} is not a folder.`)
-  const problems: ConnectorProblem[] = []
+  const problems: PluginProblem[] = []
   const found = findManifest(root)
-  if ('error' in found) throw new ConnectorReadError([{ file: found.file, message: found.error }])
-  // Claude Code accepts a display name such as "Notion"; Ramu keys connectors by the lowercase, dashed form of it.
+  if ('error' in found) throw new PluginReadError([{ file: found.file, message: found.error }])
+  // Claude Code accepts a display name such as "Notion"; Ramu keys plugins by the lowercase, dashed form of it.
   const json =
     found.json && typeof found.json === 'object' && typeof (found.json as { name?: unknown }).name === 'string'
       ? {
@@ -140,15 +140,15 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
             .replace(/^-+|-+$/g, ''),
         }
       : found.json
-  const parsed = connectorManifest.safeParse(json)
-  if (!parsed.success) throw new ConnectorReadError(manifestProblems(parsed.error, found.file))
+  const parsed = pluginManifest.safeParse(json)
+  if (!parsed.success) throw new PluginReadError(manifestProblems(parsed.error, found.file))
   const manifest = parsed.data
   const { extension: declared, problems: extensionProblems } = readRamuExtension(manifest, found.file)
   let extension = declared
   problems.push(...extensionProblems)
 
   // Skills
-  const skills: ConnectorSkill[] = []
+  const skills: PluginSkill[] = []
   const skillsDir = join(root, 'skills')
   let totalBytes = 0
   let totalFiles = 0
@@ -157,9 +157,9 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
     const names = readdirSync(skillsDir).filter(
       (name) => !name.startsWith('.') && existsSync(join(skillsDir, name, 'SKILL.md')),
     )
-    if (names.length > CONNECTOR_LIMITS.skills)
-      problems.push({ file: 'skills', message: `A connector has at most ${CONNECTOR_LIMITS.skills} skills.` })
-    for (const name of names.slice(0, CONNECTOR_LIMITS.skills)) {
+    if (names.length > PLUGIN_LIMITS.skills)
+      problems.push({ file: 'skills', message: `A plugin has at most ${PLUGIN_LIMITS.skills} skills.` })
+    for (const name of names.slice(0, PLUGIN_LIMITS.skills)) {
       const file = `skills/${name}/SKILL.md`
       try {
         const folder = readSkillFolder(join(skillsDir, name), { skipHidden: true })
@@ -167,8 +167,8 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
         // Claude Code names a skill by its SKILL.md, whatever its folder is called; so does Ramu.
         if (skills.some((skill) => skill.name === meta.name)) throw new Error(`Two skills are named ${meta.name}.`)
         const bytes = Object.values(folder.files).reduce((sum, value) => sum + Math.ceil((value.length * 3) / 4), 0)
-        if (bytes > CONNECTOR_LIMITS.skillBytes)
-          throw new Error(`The skill is larger than ${CONNECTOR_LIMITS.skillBytes / 1024 / 1024} MB.`)
+        if (bytes > PLUGIN_LIMITS.skillBytes)
+          throw new Error(`The skill is larger than ${PLUGIN_LIMITS.skillBytes / 1024 / 1024} MB.`)
         totalBytes += bytes
         totalFiles += Object.keys(folder.files).length
         skills.push({
@@ -182,21 +182,21 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
       }
     }
   }
-  if (totalFiles > CONNECTOR_LIMITS.files)
-    problems.push({ file: 'skills', message: `A connector has at most ${CONNECTOR_LIMITS.files} files.` })
-  if (totalBytes > CONNECTOR_LIMITS.totalBytes)
+  if (totalFiles > PLUGIN_LIMITS.files)
+    problems.push({ file: 'skills', message: `A plugin has at most ${PLUGIN_LIMITS.files} files.` })
+  if (totalBytes > PLUGIN_LIMITS.totalBytes)
     problems.push({
       file: 'skills',
-      message: `A connector is at most ${CONNECTOR_LIMITS.totalBytes / 1024 / 1024} MB.`,
+      message: `A plugin is at most ${PLUGIN_LIMITS.totalBytes / 1024 / 1024} MB.`,
     })
 
   // Slash commands become skills: Claude Code runs both the same way, and every agent Ramu runs reads skills.
   const commandsDir = join(root, 'commands')
   const commandSkills = existsSync(commandsDir) && lstatSync(commandsDir).isDirectory()
   if (commandSkills)
-    for (const file of commandFiles(commandsDir).slice(0, CONNECTOR_LIMITS.skills - skills.length)) {
+    for (const file of commandFiles(commandsDir).slice(0, PLUGIN_LIMITS.skills - skills.length)) {
       try {
-        const text = readText(root, `commands/${file}`, CONNECTOR_LIMITS.skillBytes)
+        const text = readText(root, `commands/${file}`, PLUGIN_LIMITS.skillBytes)
         if (text === null) continue
         const parsedCommand = frontmatter(text)
         const body = (parsedCommand?.body ?? text).trim()
@@ -224,14 +224,13 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
     }
 
   // MCP servers: inline in the manifest, a file it names, or `.mcp.json`.
-  let mcpServers: Record<string, ConnectorMcpServer> = {}
+  let mcpServers: Record<string, PluginMcpServer> = {}
   const mcpPath = typeof manifest.mcpServers === 'string' ? manifest.mcpServers.replace(/^\.\//, '') : '.mcp.json'
   if (manifest.mcpServers && typeof manifest.mcpServers === 'object') mcpServers = manifest.mcpServers
-  else if (!inside(root, mcpPath))
-    problems.push({ file: found.file, message: 'mcpServers points outside the connector.' })
+  else if (!inside(root, mcpPath)) problems.push({ file: found.file, message: 'mcpServers points outside the plugin.' })
   else
     try {
-      const text = readText(root, mcpPath, CONNECTOR_LIMITS.manifestBytes)
+      const text = readText(root, mcpPath, PLUGIN_LIMITS.manifestBytes)
       if (text !== null) {
         const json = JSON.parse(text) as unknown
         // Claude Code also reads a file that is only the servers, without the `mcpServers` wrapper.
@@ -244,9 +243,9 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
     } catch (error) {
       problems.push({ file: mcpPath, message: (error as Error).message })
     }
-  if (Object.keys(mcpServers).length > CONNECTOR_LIMITS.mcpServers) {
-    problems.push({ file: mcpPath, message: `A connector has at most ${CONNECTOR_LIMITS.mcpServers} MCP servers.` })
-    mcpServers = Object.fromEntries(Object.entries(mcpServers).slice(0, CONNECTOR_LIMITS.mcpServers))
+  if (Object.keys(mcpServers).length > PLUGIN_LIMITS.mcpServers) {
+    problems.push({ file: mcpPath, message: `A plugin has at most ${PLUGIN_LIMITS.mcpServers} MCP servers.` })
+    mcpServers = Object.fromEntries(Object.entries(mcpServers).slice(0, PLUGIN_LIMITS.mcpServers))
   }
   for (const [name, server] of Object.entries(mcpServers))
     if ('url' in server) {
@@ -265,7 +264,7 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
     for (const entry of readdirSync(agentsDir)
       .filter((name) => name.endsWith('.md'))
       .sort()
-      .slice(0, Math.max(0, CONNECTOR_LIMITS.skills - skills.length))) {
+      .slice(0, Math.max(0, PLUGIN_LIMITS.skills - skills.length))) {
       const file = `agents/${entry}`
       try {
         const text = readText(root, file, 64 * 1024)!
@@ -303,7 +302,7 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
     }
 
   // Values an MCP server reads from the person's environment (`${GITHUB_TOKEN}`, as Claude Code plugins write them)
-  // become keys the connector asks for, the way its own declared keys are, unless a declared key already fills them.
+  // become keys the plugin asks for, the way its own declared keys are, unless a declared key already fills them.
   const filled = new Set(extension.credentials.flatMap((slot) => [slot.env, ...slot.fields.map((field) => field.env)]))
   const wanted = new Set<string>()
   for (const server of Object.values(mcpServers)) {
@@ -311,10 +310,10 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
       'url' in server ? [server.url, ...Object.values(server.headers)] : [...Object.values(server.env), ...server.args]
     for (const value of values)
       for (const match of value.matchAll(/\$\{([A-Z][A-Z0-9_]*)\}/g))
-        if (!CONNECTOR_ROOT_NAMES.has(match[1]!) && !filled.has(match[1]!)) wanted.add(match[1]!)
+        if (!PLUGIN_ROOT_NAMES.has(match[1]!) && !filled.has(match[1]!)) wanted.add(match[1]!)
   }
-  const asked: ConnectorCredential[] = [...wanted]
-    .slice(0, Math.max(0, CONNECTOR_LIMITS.credentials - extension.credentials.length))
+  const asked: PluginCredential[] = [...wanted]
+    .slice(0, Math.max(0, PLUGIN_LIMITS.credentials - extension.credentials.length))
     .map((env) => ({
       id: env.toLowerCase().replace(/_/g, '-').slice(0, 40),
       label: env.charAt(0) + env.slice(1).toLowerCase().replace(/_/g, ' '),
@@ -337,17 +336,17 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
     if (!server || !('url' in server))
       problems.push({
         file: found.file,
-        message: `The ${account.label} sign-in names ${account.server}, which is not a remote MCP server the connector declares.`,
+        message: `The ${account.label} sign-in names ${account.server}, which is not a remote MCP server the plugin declares.`,
       })
   }
 
-  // Ability mappings must name a server the connector declares; the tool is checked once the server runs.
+  // Ability mappings must name a server the plugin declares; the tool is checked once the server runs.
   const abilities = Object.entries(extension.abilities).flatMap(([ability, target]) => {
     if (!target) return []
     if (!mcpServers[target.server])
       problems.push({
         file: found.file,
-        message: `${ability} is mapped to server ${target.server}, which the connector does not declare.`,
+        message: `${ability} is mapped to server ${target.server}, which the plugin does not declare.`,
       })
     return [
       {
@@ -377,7 +376,7 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
   add('apps', existsSync(join(root, '.app.json')))
 
   const author = manifest.author ? manifest.author.name : null
-  const contents: ConnectorContents = {
+  const contents: PluginContents = {
     name: manifest.name,
     version: manifest.version ?? null,
     description: manifest.description ?? '',
@@ -437,7 +436,7 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
     requires: extension.requires?.ramu ?? null,
     problems,
   }
-  const fingerprint: ConnectorFingerprint = {
+  const fingerprint: PluginFingerprint = {
     skills: Object.fromEntries(skills.map((skill) => [skill.name, hash(skill.files)])),
     scripts: Object.fromEntries(
       skills.map((skill) => [skill.name, hash(skill.scripts.map((path) => [path, skill.files[path]]))]),
@@ -462,16 +461,16 @@ export function readConnectorFolder(folder: string): ConnectorFolder {
 }
 
 /** A manifest that cannot be read at all: nothing else is worth reporting until it is fixed. */
-export class ConnectorReadError extends Error {
-  constructor(readonly problems: ConnectorProblem[]) {
+export class PluginReadError extends Error {
+  constructor(readonly problems: PluginProblem[]) {
     super(problems.map((problem) => `${problem.file}: ${problem.message}`).join('\n'))
   }
 }
 
-/** What changed between two reads of a connector, and whether it asks for approval again. */
-export function connectorChanges(
-  before: ConnectorFingerprint,
-  after: ConnectorFingerprint,
+/** What changed between two reads of a plugin, and whether it asks for approval again. */
+export function pluginChanges(
+  before: PluginFingerprint,
+  after: PluginFingerprint,
 ): { changes: string[]; needsApproval: boolean } {
   const changes: string[] = []
   let needsApproval = false
@@ -503,8 +502,8 @@ export function connectorChanges(
   return { changes, needsApproval }
 }
 
-/** Names Ramu fills with the connector's own folder, never asked for. */
-const CONNECTOR_ROOT_NAMES = new Set(['CLAUDE_PLUGIN_ROOT', 'PLUGIN_ROOT', 'CODEX_PLUGIN_ROOT'])
+/** Names Ramu fills with the plugin's own folder, never asked for. */
+const PLUGIN_ROOT_NAMES = new Set(['CLAUDE_PLUGIN_ROOT', 'PLUGIN_ROOT', 'CODEX_PLUGIN_ROOT'])
 
 /** The first line of text that is not a heading, for a description a file did not give. */
 function firstLine(text: string) {

@@ -661,7 +661,7 @@ export function McpSettings() {
       )}
       <SettingsCardList>
         {data &&
-          view.paged.shown.map(({ connection, status, reason, checkedAt, toolCount, connector }) => (
+          view.paged.shown.map(({ connection, status, reason, checkedAt, toolCount, plugin }) => (
             <SettingsCard
               key={connection.id}
               title={
@@ -836,8 +836,8 @@ export function McpSettings() {
                     {t('Add account')}
                   </Button>
                 )}
-                {/* A connector's server is changed or removed with its connector. */}
-                {!connector && (
+                {/* A plugin's server is changed or removed with its plugin. */}
+                {!plugin && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -851,7 +851,7 @@ export function McpSettings() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className={connector ? 'ml-auto' : undefined}
+                  className={plugin ? 'ml-auto' : undefined}
                   disabled={!canAdminister || busy}
                   onClick={() =>
                     void act(async () => {
@@ -876,9 +876,9 @@ export function McpSettings() {
                 >
                   {t('Disconnect')}
                 </Button>
-                {connector ? (
-                  <Button size="sm" variant="ghost" onClick={() => openToolSettings('connectors', connector.id)}>
-                    {t('Open connector')}
+                {plugin ? (
+                  <Button size="sm" variant="ghost" onClick={() => openToolSettings('plugins', plugin.id)}>
+                    {t('Open plugin')}
                   </Button>
                 ) : (
                   <Button

@@ -2,5 +2,5 @@
 /apt/pool/:tag/:file https://github.com/akalstack/ramu/releases/download/:tag/:file 302
 # The install script is kept in the repository (scripts/install.sh), so a fix reaches `curl … | sh` without a deploy.
 /install.sh https://raw.githubusercontent.com/akalstack/ramu/main/scripts/install.sh 302
-# The connector directory was the plugin directory; old links keep working.
-/plugins /connectors 301
+# The plugin directory was briefly at /connectors; links to it keep working.
+/connectors /plugins 301

@@ -1,4 +1,4 @@
-import type { BuiltInSuite } from '@ramu/shared/connectors'
+import type { BuiltInSuite } from '@ramu/shared/plugins'
 import { google } from './google'
 import { microsoft } from './microsoft'
 import type { Suite } from './suite'

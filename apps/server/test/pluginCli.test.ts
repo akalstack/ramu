@@ -2,40 +2,40 @@ import { describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ConnectorCli, ConnectorCredential } from '@ramu/shared/connectors'
+import type { PluginCli, PluginCredential } from '@ramu/shared/plugins'
 import {
   cliCommand,
   cliCommandReads,
   cliOutput,
   credentialEnvironment,
-  registerConnectorCliTools,
-  runConnectorCli,
-  type ConnectorCliTarget,
-} from '../src/connectors/cli'
-import type { ConnectorSecret } from '../src/connectors/service'
+  registerPluginCliTools,
+  runPluginCli,
+  type PluginCliTarget,
+} from '../src/plugins/cli'
+import type { PluginSecret } from '../src/plugins/service'
 
 type Handler = (
   args: Record<string, unknown>,
   extra: { signal?: AbortSignal },
 ) => Promise<{ isError?: boolean; content: { text: string }[] }>
 
-const slot: ConnectorCredential = {
+const slot: PluginCredential = {
   id: 'token',
   label: 'API token',
   env: 'CLOUDFLARE_API_TOKEN',
   kind: 'token',
   fields: [{ id: 'account', label: 'Account ID', env: 'CLOUDFLARE_ACCOUNT_ID', kind: 'text' }],
 }
-const cli: ConnectorCli = { binaries: ['wrangler'], npx: 'wrangler@4', reads: [['whoami'], ['d1', 'list']] }
-const fly: ConnectorCliTarget = {
-  connector: 'fly-cli',
-  connectorId: 'p3',
+const cli: PluginCli = { binaries: ['wrangler'], npx: 'wrangler@4', reads: [['whoami'], ['d1', 'list']] }
+const fly: PluginCliTarget = {
+  plugin: 'fly-cli',
+  pluginId: 'p3',
   cli: { binaries: ['fly', 'flyctl'], reads: [['status'], ['releases']] },
 }
-const target: ConnectorCliTarget = { connector: 'cloudflare', connectorId: 'p1', cli, slot }
-const secret: ConnectorSecret = { token: 'tok_secret', fields: { account: 'acc_1' }, account: 'Ana' }
+const target: PluginCliTarget = { plugin: 'cloudflare', pluginId: 'p1', cli, slot }
+const secret: PluginSecret = { token: 'tok_secret', fields: { account: 'acc_1' }, account: 'Ana' }
 
-function setup(approve: boolean, saved: ConnectorSecret | null = secret, entry: ConnectorCliTarget = target) {
+function setup(approve: boolean, saved: PluginSecret | null = secret, entry: PluginCliTarget = target) {
   const tools = new Map<string, Handler>()
   const server = { registerTool: (name: string, _def: unknown, handler: Handler) => void tools.set(name, handler) }
   const asked: string[] = []
@@ -47,7 +47,7 @@ function setup(approve: boolean, saved: ConnectorSecret | null = secret, entry: 
   const source = { id: 's1', parentId: null, cwd: '/tmp/shop', settings: { access: 'full' } }
   const run = vi.fn(async () => ({ exitCode: 0, output: 'ok', timedOut: false }))
   const secretOf = vi.fn(async () => saved)
-  registerConnectorCliTools(
+  registerPluginCliTools(
     server as never,
     { clis: () => [entry], secret: secretOf },
     source as never,
@@ -63,10 +63,10 @@ function setup(approve: boolean, saved: ConnectorSecret | null = secret, entry: 
 }
 
 describe('platform_cli', () => {
-  it('is not offered when no installed connector has a CLI', () => {
+  it('is not offered when no installed plugin has a CLI', () => {
     const tools = new Map<string, Handler>()
     const server = { registerTool: (name: string, _def: unknown, handler: Handler) => void tools.set(name, handler) }
-    registerConnectorCliTools(
+    registerPluginCliTools(
       server as never,
       { clis: () => [], secret: async () => null },
       {} as never,
@@ -95,13 +95,13 @@ describe('platform_cli', () => {
     expect(approved.run).toHaveBeenCalled()
   })
 
-  it('refuses sign-in and token arguments, a missing credential and a connector that is not installed', async () => {
+  it('refuses sign-in and token arguments, a missing credential and a plugin that is not installed', async () => {
     const { tool, run } = setup(true)
     await expect(tool({ platform: 'cloudflare', args: ['login'] }, {})).rejects.toThrow('Sign-in is the person’s')
     await expect(tool({ platform: 'cloudflare', args: ['deploy', '--api-token=x'] }, {})).rejects.toThrow(
       'Leave it out',
     )
-    await expect(tool({ platform: 'railway', args: ['status'] }, {})).rejects.toThrow('No connector named railway')
+    await expect(tool({ platform: 'railway', args: ['status'] }, {})).rejects.toThrow('No plugin named railway')
     expect(run).not.toHaveBeenCalled()
     const unsaved = setup(true, null)
     await expect(unsaved.tool({ platform: 'cloudflare', args: ['whoami'] }, {})).rejects.toThrow(
@@ -111,9 +111,9 @@ describe('platform_cli', () => {
   })
 
   it('runs a local tool with no credential, asking without naming an account', async () => {
-    const godot: ConnectorCliTarget = {
-      connector: 'godot',
-      connectorId: 'p2',
+    const godot: PluginCliTarget = {
+      plugin: 'godot',
+      pluginId: 'p2',
       cli: { binaries: ['godot'], reads: [['--version']] },
     }
     const { tool, run, asked, secretOf } = setup(true, null, godot)
@@ -159,7 +159,7 @@ describe('platform_cli', () => {
   })
 })
 
-describe('connector CLIs', () => {
+describe('plugin CLIs', () => {
   it('treats only the listed prefixes as reads', () => {
     expect(cliCommandReads(cli, ['d1', 'list', '--json'])).toBe(true)
     expect(cliCommandReads(cli, ['d1'])).toBe(false)
@@ -199,13 +199,13 @@ describe('connector CLIs', () => {
 })
 
 describe.skipIf(process.platform === 'win32')('a signed-in CLI’s own HOME', () => {
-  const node: ConnectorCliTarget = {
-    connector: 'probe',
-    connectorId: 'p9',
+  const node: PluginCliTarget = {
+    plugin: 'probe',
+    pluginId: 'p9',
     cli: { binaries: ['node'], reads: [] },
     slot,
   }
-  const secret: ConnectorSecret = { token: 't', fields: {}, account: '' }
+  const secret: PluginSecret = { token: 't', fields: {}, account: '' }
 
   it('refuses a folder in the shared temporary folder that another account could have made or opened', async () => {
     const shared = mkdtempSync(join(tmpdir(), 'ramu-tmp-'))
@@ -214,12 +214,12 @@ describe.skipIf(process.platform === 'win32')('a signed-in CLI’s own HOME', ()
     try {
       const base = join(shared, `ramu-cli-${process.getuid!()}`)
       mkdirSync(base, { mode: 0o777 })
-      await expect(runConnectorCli(node, ['-v'], shared, secret)).rejects.toThrow(/another account|others can open/)
+      await expect(runPluginCli(node, ['-v'], shared, secret)).rejects.toThrow(/another account|others can open/)
       rmSync(base, { recursive: true })
       // A link planted where the folder goes could send the CLI's files anywhere.
       mkdirSync(join(shared, 'elsewhere'), { mode: 0o700 })
       symlinkSync(join(shared, 'elsewhere'), base)
-      await expect(runConnectorCli(node, ['-v'], shared, secret)).rejects.toThrow(/another account|others can open/)
+      await expect(runPluginCli(node, ['-v'], shared, secret)).rejects.toThrow(/another account|others can open/)
     } finally {
       if (previous === undefined) delete process.env.TMPDIR
       else process.env.TMPDIR = previous

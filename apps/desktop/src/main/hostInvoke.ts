@@ -25,7 +25,7 @@ const DOMAINS = new Set([
   'computer',
   'reviews',
   'skills',
-  'connectors',
+  'plugins',
   'identities',
   'settingsTransfer',
   'toolSync',

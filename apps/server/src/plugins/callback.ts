@@ -1,8 +1,8 @@
-// The loopback callback a connector's sign-in returns to: listening on this computer only while one sign-in is open, so
-// the service redirects the person's browser back to Ramu with the code, which never passes through a connector.
+// The loopback callback a plugin's sign-in returns to: listening on this computer only while one sign-in is open, so
+// the service redirects the person's browser back to Ramu with the code, which never passes through a plugin.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { CONNECTOR_CALLBACK_PORT } from '@ramu/shared/connectors'
+import { PLUGIN_CALLBACK_PORT } from '@ramu/shared/plugins'
 
 export interface CallbackListener {
   redirectUri: string
@@ -16,7 +16,7 @@ export interface CallbackListener {
 export function listenForCallback(
   options: { port?: number; timeoutMs?: number; service?: string } = {},
 ): Promise<CallbackListener> {
-  const port = options.port ?? CONNECTOR_CALLBACK_PORT
+  const port = options.port ?? PLUGIN_CALLBACK_PORT
   let redirectUri = `http://localhost:${port}/plugin/callback`
   return new Promise((ready, refuse) => {
     let finish: (value: { state: string; code: string }) => void = () => {}

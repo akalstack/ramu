@@ -197,7 +197,7 @@ const NO_CREDITS =
   /(insufficient|not enough|out of|no (more )?|zero) (credits?|balance|funds)|credits? (are |is )?(exhausted|depleted|insufficient)|payment required|\b402\b/i
 /** The largest video file kept. */
 const VIDEO_MAX_BYTES = 200 * 1024 * 1024
-/** What a connector's paid call makes, for the card that asks before the first one in a thread. */
+/** What a plugin's paid call makes, for the card that asks before the first one in a thread. */
 const SPENT_ON: Partial<Record<Ability, { title: string; what: string }>> = {
   model_3d: { title: '3D model', what: 'a 3D model' },
   image_generation: { title: 'Image', what: 'an image' },
@@ -275,7 +275,7 @@ export interface ModelOptions {
 }
 
 /**
- * Arguments for a 3D service's tool: the image as a local path when the tool reads files on this host (a connector's
+ * Arguments for a 3D service's tool: the image as a local path when the tool reads files on this host (a plugin's
  * server runs here, and tool arguments are limited to 256 KB), else as a data URL; the description where the tool
  * takes one; and the options it has fields for.
  */
@@ -378,7 +378,7 @@ export function taskArguments(schema: Record<string, unknown>, task: string, pat
   return { [key]: task, ...(wait ? { [wait]: false } : {}) }
 }
 
-/** Whether an https origin is one a connector declared, exactly or as `https://*.domain` for any of its subdomains. */
+/** Whether an https origin is one a plugin declared, exactly or as `https://*.domain` for any of its subdomains. */
 export function declaredOrigin(origin: string, declared: readonly string[]): boolean {
   return declared.some((entry) =>
     entry.startsWith('https://*.')
@@ -536,7 +536,7 @@ const slug = (text: string) =>
     .slice(0, 40) || 'image'
 
 /**
- * Whether a connector's call spends the account's credits, so the first one in a thread asks and its check reads only the
+ * Whether a plugin's call spends the account's credits, so the first one in a thread asks and its check reads only the
  * balance: the paid abilities, and any ability a service makes as a background job.
  */
 const paidMapping = (ability: Ability, tool: AbilityMcpTool) => ASKED_MCP_ABILITIES.includes(ability) || !!tool.status
@@ -1038,7 +1038,7 @@ export class AbilityService {
     if (base.ability === 'model_3d')
       throw new Refusal(
         'unavailable',
-        'No 3D model service is set up here. Offer to find one with connector_find (Meshy and Tripo make models) and add it with connector_add; if none fits, offer connector_create. Until then build the shapes in code and say so.',
+        'No 3D model service is set up here. Offer to find one with plugin_search (Meshy and Tripo make models) and add it with plugin_install; if none fits, offer plugin_create. Until then build the shapes in code and say so.',
       )
     throw new Refusal(
       'unavailable',
@@ -1101,7 +1101,7 @@ export class AbilityService {
       mcpArguments(schema, text, inputs),
   ) {
     if (!this.host.mcp) throw new Error('MCP connector is not available on this host.')
-    // The making tool's own shape: its fields inside one object, and the fixed values its connector gives it. A status,
+    // The making tool's own shape: its fields inside one object, and the fixed values its plugin gives it. A status,
     // balance or refine call is asked with its id alone.
     const making = ![tool.status, tool.balance, tool.refine].includes(tool.tool)
     const shaped = (schema: Record<string, unknown>) => {
@@ -1197,7 +1197,7 @@ export class AbilityService {
     if (!check.ok && asked)
       throw new Refusal(
         'unavailable',
-        `${check.detail ?? 'The service did not pass its check.'} Tell the person; they can add credits or change the key on the connector's card in Settings → Work and tools → Connectors. Continue without the model and say so.`,
+        `${check.detail ?? 'The service did not pass its check.'} Tell the person; they can add credits or change the key on the plugin's card in Settings → Work and tools → Plugins. Continue without the model and say so.`,
       )
     return check.ok ? this.viaMcp(session, base, prepared, tool, started, signal) : null
   }
@@ -1211,7 +1211,7 @@ export class AbilityService {
     const base = { connectionId: tool.connectionId, tool: tool.tool, ability, checkedAt: new Date().toISOString() }
     try {
       // Making a model, a video, audio or a background job's image spends credits, so its check only reads the account's
-      // balance, when the connector names a tool for it.
+      // balance, when the plugin names a tool for it.
       if (paidMapping(ability, tool)) {
         if (!tool.balance) return { ...base, ok: true }
         const balance = await this.mcpCall(session, { ...tool, tool: tool.balance }, '', signal, [], () => ({}))
@@ -1257,7 +1257,7 @@ export class AbilityService {
         'unavailable',
         `${ABILITY_LABELS[base.ability]} cannot run on a MCP connector tool. Choose a provider for it in Settings → Models → Abilities.`,
       )
-    // A tool picked by hand in Settings keeps what its connector declared: the status tool and where files download from.
+    // A tool picked by hand in Settings keeps what its plugin declared: the status tool and where files download from.
     const declared = this.preferences().autoMcp?.[base.ability]
     const full = declared?.connectionId === choice.connectionId ? { ...declared, ...choice } : choice
     if (paidMapping(base.ability, full)) await this.approveSpend(session, base.ability, full, prepared, signal)
@@ -1299,7 +1299,7 @@ export class AbilityService {
   }
 
   /**
-   * The first paid call to a connector's service in a thread asks first, naming the service and what is sent, since each
+   * The first paid call to a plugin's service in a thread asks first, naming the service and what is sent, since each
    * one spends the account's credits. Later calls to the same service in the thread do not ask again.
    */
   private async approveSpend(
@@ -1333,9 +1333,9 @@ export class AbilityService {
   }
 
   /**
-   * A 3D model from a connector's service. A service that works in the background returns a task id, which the mapped
+   * A 3D model from a plugin's service. A service that works in the background returns a task id, which the mapped
    * status tool is asked about every few seconds until the file is ready, it fails, Stop is pressed or ten minutes
-   * pass. The GLB is kept only when its bytes are glTF, downloaded only from an origin the connector declared.
+   * pass. The GLB is kept only when its bytes are glTF, downloaded only from an origin the plugin declared.
    */
   private async modelViaMcp(
     session: AgentSessionInfo,
@@ -1414,8 +1414,8 @@ export class AbilityService {
   }
 
   /**
-   * A video from a connector's service, waited on like a 3D model when the service works in the background. The file is
-   * kept only when its bytes are a video, downloaded only from an origin the connector declared.
+   * A video from a plugin's service, waited on like a 3D model when the service works in the background. The file is
+   * kept only when its bytes are a video, downloaded only from an origin the plugin declared.
    */
   private async videoViaMcp(
     session: AgentSessionInfo,
@@ -1596,7 +1596,7 @@ export class AbilityService {
   /**
    * Images or audio from a service that makes them as background jobs: the making tool starts one job or several (one
    * per file), each is waited on through the status tool, and every finished file is downloaded from an origin the
-   * connector declared and kept only when its bytes are what was asked for.
+   * plugin declared and kept only when its bytes are what was asked for.
    */
   private async filesViaJob(
     session: AgentSessionInfo,
@@ -1749,16 +1749,14 @@ export class AbilityService {
     return { model }
   }
 
-  /** Downloads one https file from an origin the connector declared, following redirects only to declared origins. */
+  /** Downloads one https file from an origin the plugin declared, following redirects only to declared origins. */
   private async fetchFile(url: string, choice: AbilityMcpTool, signal: AbortSignal, limit: number): Promise<Buffer> {
     const allowed = choice.downloads ?? []
     let current = url
     for (let hop = 0; hop < 5; hop++) {
       const parsed = new URL(current)
       if (parsed.protocol !== 'https:' || parsed.username || !declaredOrigin(parsed.origin, allowed))
-        throw new Error(
-          `The file is at ${parsed.origin}, which the connector does not list as a place to download from.`,
-        )
+        throw new Error(`The file is at ${parsed.origin}, which the plugin does not list as a place to download from.`)
       const response = await (
         this.host.download ?? ((target, stop) => fetch(target, { redirect: 'manual', signal: stop }))
       )(current, signal)

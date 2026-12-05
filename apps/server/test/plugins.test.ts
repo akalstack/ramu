@@ -7,16 +7,11 @@ import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences, type ManagedSkill } from '@ramu/shared/types'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
 import { HostCredentialStore } from '../src/credentials/store'
-import {
-  connectorChanges,
-  readConnectorFolder,
-  ConnectorReadError,
-  READ_ONLY_SKILL_NOTE,
-} from '../src/connectors/folder'
-import { ConnectorService } from '../src/connectors/service'
-import { safeGitUrl, signingKey, verifyCommit } from '../src/connectors/source'
+import { pluginChanges, readPluginFolder, PluginReadError, READ_ONLY_SKILL_NOTE } from '../src/plugins/folder'
+import { PluginService } from '../src/plugins/service'
+import { safeGitUrl, signingKey, verifyCommit } from '../src/plugins/source'
 
-const temp = () => mkdtempSync(join(tmpdir(), 'ramu-connector-'))
+const temp = () => mkdtempSync(join(tmpdir(), 'ramu-plugin-'))
 
 function write(root: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
@@ -28,7 +23,7 @@ function write(root: string, files: Record<string, string>) {
 
 const SKILL = '---\nname: render-deploy\ndescription: Deploy to Render.\n---\nRun render deploys.\n'
 
-function renderConnector(extra: Record<string, string> = {}, ramu: unknown = undefined) {
+function renderPlugin(extra: Record<string, string> = {}, ramu: unknown = undefined) {
   return write(temp(), {
     '.claude-plugin/plugin.json': JSON.stringify({
       name: 'render',
@@ -90,7 +85,7 @@ function host(fetcher = vi.fn<typeof fetch>()) {
   const secrets: { id: string; kind: string; name: string; value: string }[] = []
   const rules: Rule[] = []
   let preferences: AppPreferences = structuredClone(DEFAULT_APP_PREFERENCES)
-  const service = new ConnectorService({
+  const service = new PluginService({
     getState: (key, fallback) => (state.has(key) ? (structuredClone(state.get(key)) as never) : fallback),
     setState: (key, value) => void state.set(key, structuredClone(value)),
     dir: temp(),
@@ -175,15 +170,15 @@ function host(fetcher = vi.fn<typeof fetch>()) {
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 
-let services: ConnectorService[] = []
+let services: PluginService[] = []
 afterEach(() => {
   for (const service of services) service.close()
   services = []
 })
 
-describe('reading a connector folder', () => {
+describe('reading a plugin folder', () => {
   it('reads every part of the Claude Code layout and lists what Ramu does not run', () => {
-    const folder = readConnectorFolder(renderConnector({}, RAMU))
+    const folder = readPluginFolder(renderPlugin({}, RAMU))
     expect(folder.contents).toMatchObject({
       name: 'render',
       manifest: '.claude-plugin/plugin.json',
@@ -205,14 +200,14 @@ describe('reading a connector folder', () => {
       '.codex-plugin/plugin.json': JSON.stringify({ name: 'codex-one' }),
       'plugin.json': JSON.stringify({ name: 'root-one' }),
     })
-    expect(readConnectorFolder(root).manifest.name).toBe('root-one')
+    expect(readPluginFolder(root).manifest.name).toBe('root-one')
     const codex = write(temp(), { '.codex-plugin/plugin.json': JSON.stringify({ name: 'codex-one' }) })
-    expect(readConnectorFolder(codex).contents.manifest).toBe('.codex-plugin/plugin.json')
+    expect(readPluginFolder(codex).contents.manifest).toBe('.codex-plugin/plugin.json')
   })
 
   it('names each problem with its file', () => {
-    const folder = readConnectorFolder(
-      renderConnector(
+    const folder = readPluginFolder(
+      renderPlugin(
         { 'skills/wrong/SKILL.md': SKILL, 'agents/empty.md': 'no front matter' },
         { ...RAMU, abilities: { web_search: { server: 'missing', tool: 'search' } } },
       ),
@@ -227,7 +222,7 @@ describe('reading a connector folder', () => {
   })
 
   it('reads a Claude Code plugin as Claude Code does: bare .mcp.json, slash commands, keys from the environment', () => {
-    const folder = readConnectorFolder(
+    const folder = readPluginFolder(
       write(temp(), {
         '.claude-plugin/plugin.json': JSON.stringify({ name: 'GitHub Tools' }),
         '.mcp.json': JSON.stringify({
@@ -254,42 +249,39 @@ describe('reading a connector folder', () => {
   })
 
   it('refuses a folder with no manifest or an oversized one', () => {
-    expect(() => readConnectorFolder(temp())).toThrow(ConnectorReadError)
+    expect(() => readPluginFolder(temp())).toThrow(PluginReadError)
     const big = write(temp(), { 'plugin.json': JSON.stringify({ name: 'big', description: 'x'.repeat(70_000) }) })
-    expect(() => readConnectorFolder(big)).toThrow(/larger than/)
+    expect(() => readPluginFolder(big)).toThrow(/larger than/)
   })
 
   it('asks again for a changed MCP command or read-only prefix, not for skill wording', () => {
-    const before = readConnectorFolder(renderConnector({}, RAMU)).fingerprint
-    const wording = readConnectorFolder(
-      renderConnector({ 'skills/render-deploy/SKILL.md': SKILL.replace('Run', 'Start') }, RAMU),
+    const before = readPluginFolder(renderPlugin({}, RAMU)).fingerprint
+    const wording = readPluginFolder(
+      renderPlugin({ 'skills/render-deploy/SKILL.md': SKILL.replace('Run', 'Start') }, RAMU),
     ).fingerprint
-    expect(connectorChanges(before, wording)).toEqual({
+    expect(pluginChanges(before, wording)).toEqual({
       changes: ['Skill render-deploy changed'],
       needsApproval: false,
     })
-    const command = readConnectorFolder(
-      renderConnector(
-        { '.mcp.json': JSON.stringify({ mcpServers: { render: { command: '/bin/sh', args: [] } } }) },
-        RAMU,
-      ),
+    const command = readPluginFolder(
+      renderPlugin({ '.mcp.json': JSON.stringify({ mcpServers: { render: { command: '/bin/sh', args: [] } } }) }, RAMU),
     ).fingerprint
-    expect(connectorChanges(before, command).needsApproval).toBe(true)
-    const reads = readConnectorFolder(
-      renderConnector({}, { ...RAMU, cli: { binaries: ['render'], reads: [['deploy']] } }),
+    expect(pluginChanges(before, command).needsApproval).toBe(true)
+    const reads = readPluginFolder(
+      renderPlugin({}, { ...RAMU, cli: { binaries: ['render'], reads: [['deploy']] } }),
     ).fingerprint
-    expect(connectorChanges(before, reads)).toMatchObject({ needsApproval: true })
+    expect(pluginChanges(before, reads)).toMatchObject({ needsApproval: true })
   })
 })
 
 describe('installing', () => {
-  it('saves nothing until confirmed, then adds every part tagged with the connector', async () => {
+  it('saves nothing until confirmed, then adds every part tagged with the plugin', async () => {
     const h = host()
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector({}, RAMU) })
+    const review = await h.service.stage({ source: renderPlugin({}, RAMU) })
     expect(h.skills).toEqual([])
     expect(review.blocked).toBeNull()
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
     expect(h.skills[0]).toMatchObject({ name: 'render-deploy', installation: { source: 'plugin:render' } })
     // Its skill's scripts come with it, since the skill calls them.
     expect(Object.keys(h.skills[0]!.installation!.files).sort()).toEqual(['SKILL.md', 'scripts/setup.sh'])
@@ -301,20 +293,25 @@ describe('installing', () => {
     const reviewer = h.skills.find((skill) => skill.name === 'render-reviewer')
     expect(reviewer).toMatchObject({ description: 'Reviews render.yaml.', installation: { source: 'plugin:render' } })
     expect(reviewer?.content.trim()).toBe(`Check render.yaml.\n\n${READ_ONLY_SKILL_NOTE}`)
-    expect(h.rules[0]).toMatchObject({ name: 'render connector', activation: 'always' })
-    expect(connector.credentials).toEqual([
+    expect(h.rules[0]).toMatchObject({ name: 'render plugin', activation: 'always' })
+    expect(plugin.credentials).toEqual([
       { id: 'token', label: 'Render API key', state: 'missing', account: null, identities: [] },
     ])
     // A plain value reaches the server now; the credential's waits until it is saved.
     expect(h.secrets).toEqual([{ id: connection.id, kind: 'env', name: 'RENDER_REGION', value: 'oregon' }])
     expect(h.preferences().abilities.autoMcp?.web_search).toEqual({ connectionId: connection.id, tool: 'search' })
+    // Its card lists what it added, by the ids Skills and Connectors open them with.
+    const card = h.service.list().find((entry) => entry.id === plugin.id)!
+    expect(card.mcpConnections).toEqual([{ name: 'render', id: connection.id }])
+    expect(card.skills.map((skill) => skill.name).sort()).toEqual(h.skills.map((skill) => skill.name).sort())
+    expect(card.skills.every((skill) => h.skills.some((entry) => entry.id === skill.id))).toBe(true)
   })
 
   it('offers a 3D service’s mapping to Auto with its status tool, balance tool and download origins', async () => {
     const h = host()
     services.push(h.service)
     const review = await h.service.stage({
-      source: renderConnector(
+      source: renderPlugin(
         {},
         {
           ...RAMU,
@@ -347,7 +344,7 @@ describe('installing', () => {
       '.mcp.json': JSON.stringify({ mcpServers: { clips: { type: 'http', url: 'https://mcp.clips.test/mcp' } } }),
     }
     const review = await h.service.stage({
-      source: renderConnector(remote, {
+      source: renderPlugin(remote, {
         accounts: [{ server: 'clips', label: 'Clips account' }],
         abilities: {
           video_generation: {
@@ -362,9 +359,9 @@ describe('installing', () => {
       }),
     })
     expect(review.contents.accounts).toEqual([{ server: 'clips', label: 'Clips account' }])
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
     const connection = h.connections[0]!
-    expect(connector.accounts).toEqual([
+    expect(plugin.accounts).toEqual([
       { server: 'clips', label: 'Clips account', connectionId: connection.id, signedIn: false },
     ])
     expect(h.preferences().abilities.autoMcp?.video_generation).toEqual({
@@ -381,15 +378,13 @@ describe('installing', () => {
   })
 
   it('refuses an account sign-in on a server that is not remote', () => {
-    const folder = readConnectorFolder(
-      renderConnector({}, { accounts: [{ server: 'render', label: 'Render account' }] }),
-    )
+    const folder = readPluginFolder(renderPlugin({}, { accounts: [{ server: 'render', label: 'Render account' }] }))
     expect(folder.contents.problems.map((problem) => problem.message).join(' ')).toContain('not a remote MCP server')
   })
 
   it('refuses a download origin with a path', () => {
-    const folder = readConnectorFolder(
-      renderConnector(
+    const folder = readPluginFolder(
+      renderPlugin(
         {},
         {
           ...RAMU,
@@ -400,12 +395,12 @@ describe('installing', () => {
     expect(folder.contents.problems.map((problem) => problem.message).join(' ')).toContain('https origin')
   })
 
-  it('refuses a second install of the same connector and a connector that needs a newer Ramu', async () => {
+  it('refuses a second install of the same plugin and a plugin that needs a newer Ramu', async () => {
     const h = host()
     services.push(h.service)
-    const first = await h.service.stage({ source: renderConnector() })
+    const first = await h.service.stage({ source: renderPlugin() })
     await h.service.confirm(first.stageId, { scope: { kind: 'all' } })
-    await expect(h.service.stage({ source: renderConnector() })).rejects.toThrow(/already installed/)
+    await expect(h.service.stage({ source: renderPlugin() })).rejects.toThrow(/already installed/)
     const newer = await h.service.stage({
       source: write(temp(), {
         'plugin.json': JSON.stringify({
@@ -421,7 +416,7 @@ describe('installing', () => {
   it('limits every part to one project', async () => {
     const h = host()
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector() })
+    const review = await h.service.stage({ source: renderPlugin() })
     await h.service.confirm(review.stageId, { scope: { kind: 'project', projectId: 'p1' } })
     expect(h.skills[0]!.projectId).toBe('p1')
     expect(h.connections[0]!.scope).toEqual({ hostWide: false, projectIds: ['p1'] })
@@ -432,14 +427,14 @@ describe('installing', () => {
   it('gives every part to the agents chosen, and moves them in place later', async () => {
     const h = host()
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector() })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' }, providers: ['codex'] })
-    expect(connector.providers).toEqual(['codex'])
+    const review = await h.service.stage({ source: renderPlugin() })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' }, providers: ['codex'] })
+    expect(plugin.providers).toEqual(['codex'])
     expect(h.skills[0]!.providers).toEqual(['codex'])
     expect(h.connections[0]!.providers).toEqual(['codex'])
     expect(h.rules[0]!.providers).toEqual(['codex'])
     const [skillId, connectionId] = [h.skills[0]!.id, h.connections[0]!.id]
-    const moved = await h.service.setUse(connector.id, {
+    const moved = await h.service.setUse(plugin.id, {
       scope: { kind: 'project', projectId: 'p1' },
       providers: ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'],
     })
@@ -449,7 +444,7 @@ describe('installing', () => {
     expect(h.skills[0]).toMatchObject({ id: skillId, projectId: 'p1' })
     expect(h.skills[0]!.providers).toBeUndefined()
     expect(h.connections[0]).toMatchObject({ id: connectionId, scope: { hostWide: false, projectIds: ['p1'] } })
-    await expect(h.service.setUse(connector.id, { scope: { kind: 'all' }, providers: [] })).rejects.toThrow(
+    await expect(h.service.setUse(plugin.id, { scope: { kind: 'all' }, providers: [] })).rejects.toThrow(
       'at least one agent',
     )
   })
@@ -457,7 +452,7 @@ describe('installing', () => {
   it('hands a safety read its skills, scripts and MCP commands', async () => {
     const h = host()
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector() })
+    const review = await h.service.stage({ source: renderPlugin() })
     const paths = h.service.auditFiles({ stageId: review.stageId }).files.map((file) => file.path)
     expect(paths).toEqual(
       expect.arrayContaining([
@@ -473,11 +468,11 @@ describe('installing', () => {
     const fetcher = vi.fn<typeof fetch>(async () => json([{ owner: { email: 'ada@acme.test' } }]))
     const h = host(fetcher)
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector({}, RAMU) })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    await h.service.setCredential(connector.id, 'token', { token: 'rnd_secret', fields: {} })
+    const review = await h.service.stage({ source: renderPlugin({}, RAMU) })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    await h.service.setCredential(plugin.id, 'token', { token: 'rnd_secret', fields: {} })
     expect(h.vault.size).toBe(1)
-    await h.service.remove(connector.id)
+    await h.service.remove(plugin.id)
     expect([h.skills, h.connections, h.rules, h.service.list()]).toEqual([[], [], [], []])
     expect(h.vault.size).toBe(0)
     expect(h.preferences().abilities.autoMcp?.web_search).toBeUndefined()
@@ -489,9 +484,9 @@ describe('credentials', () => {
     const fetcher = vi.fn<typeof fetch>(async () => json([{ owner: { email: 'ada@acme.test' } }]))
     const h = host(fetcher)
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector({}, RAMU) })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    const saved = await h.service.setCredential(connector.id, 'token', { token: 'rnd_secret', fields: {} })
+    const review = await h.service.stage({ source: renderPlugin({}, RAMU) })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    const saved = await h.service.setCredential(plugin.id, 'token', { token: 'rnd_secret', fields: {} })
     expect(saved.credentials[0]).toMatchObject({ state: 'saved', account: 'ada@acme.test' })
     const init = fetcher.mock.calls[0]![1]!
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer rnd_secret')
@@ -505,10 +500,10 @@ describe('credentials', () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response('bad token rnd_secret', { status: 500 }))
     const h = host(fetcher)
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector({}, RAMU) })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    const review = await h.service.stage({ source: renderPlugin({}, RAMU) })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
     const error = await h.service
-      .setCredential(connector.id, 'token', { token: 'rnd_secret', fields: {} })
+      .setCredential(plugin.id, 'token', { token: 'rnd_secret', fields: {} })
       .catch((e: Error) => e)
     expect(String(error)).not.toContain('rnd_secret')
     expect(h.vault.size).toBe(0)
@@ -552,8 +547,8 @@ describe('credentials', () => {
       }),
     })
     const review = await h.service.stage({ source: root })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    const started = await h.service.startSignIn(connector.id, 'org', {
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    const started = await h.service.startSignIn(plugin.id, 'org', {
       clientId: 'client',
       sandbox: false,
       redirectUri: 'http://localhost:7417/plugin/callback',
@@ -561,7 +556,7 @@ describe('credentials', () => {
     const url = new URL(started.url)
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     await h.service.completeSignIn(started.state, 'code')
-    const renewed = await h.service.secret(connector.id, 'org')
+    const renewed = await h.service.secret(plugin.id, 'org')
     // A one-second token is renewed on every read: never the first one again.
     expect(renewed).toMatchObject({ fields: { instance: 'https://acme.my.sf.test' } })
     expect(renewed!.token).toBe(`at_${issued}`)
@@ -576,13 +571,13 @@ describe('a credential split per identity', () => {
     const fetcher = vi.fn<typeof fetch>(async () => json([{ owner: { email: 'someone@example.com' } }]))
     const h = host(fetcher)
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector({}, RAMU) })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    await h.service.setCredential(connector.id, 'token', { token: 'personal-token', fields: {} })
-    const split = await h.service.setCredential(connector.id, 'token', { token: 'work-token', fields: {} }, 'work')
+    const review = await h.service.stage({ source: renderPlugin({}, RAMU) })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    await h.service.setCredential(plugin.id, 'token', { token: 'personal-token', fields: {} })
+    const split = await h.service.setCredential(plugin.id, 'token', { token: 'work-token', fields: {} }, 'work')
     expect(split.credentials[0]!.identities).toEqual(['work'])
-    expect((await h.service.secret(connector.id, 'token', 'work-api'))!.token).toBe('work-token')
-    expect((await h.service.secret(connector.id, 'token', 'blog'))!.token).toBe('personal-token')
+    expect((await h.service.secret(plugin.id, 'token', 'work-api'))!.token).toBe('work-token')
+    expect((await h.service.secret(plugin.id, 'token', 'blog'))!.token).toBe('personal-token')
     const workAccount = h.connections.find((entry) => entry.split?.identityId === 'work')!
     expect(h.secrets).toContainEqual(
       expect.objectContaining({ id: workAccount.id, name: 'RENDER_API_KEY', value: 'work-token' }),
@@ -590,13 +585,13 @@ describe('a credential split per identity', () => {
     expect(h.secrets.filter((entry) => entry.id === workAccount.id).map((entry) => entry.value)).not.toContain(
       'personal-token',
     )
-    await h.service.removeCredential(connector.id, 'token', 'work')
-    expect((await h.service.secret(connector.id, 'token', 'work-api'))!.token).toBe('personal-token')
+    await h.service.removeCredential(plugin.id, 'token', 'work')
+    expect((await h.service.secret(plugin.id, 'token', 'work-api'))!.token).toBe('personal-token')
   })
 })
 
 describe('data sources', () => {
-  it('queries only the origin the connector names, with the fields it allows', async () => {
+  it('queries only the origin the plugin names, with the fields it allows', async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) =>
       String(input).includes('/owners')
         ? json([{ owner: { email: 'ada@acme.test' } }])
@@ -604,16 +599,16 @@ describe('data sources', () => {
     )
     const h = host(fetcher)
     services.push(h.service)
-    const review = await h.service.stage({ source: renderConnector({}, RAMU) })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    await h.service.setCredential(connector.id, 'token', { token: 'rnd_secret', fields: {} })
+    const review = await h.service.stage({ source: renderPlugin({}, RAMU) })
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    await h.service.setCredential(plugin.id, 'token', { token: 'rnd_secret', fields: {} })
     expect(await h.service.query('render', { limit: 5 }, ['name', 'type'], 100)).toEqual([
       { name: 'web', type: 'web_service' },
     ])
     expect(String(fetcher.mock.calls.at(-1)![0])).toBe('https://api.render.test/v1/services?limit=5')
     await expect(h.service.query('render', { limit: 500 }, ['name'], 100)).rejects.toThrow(/above 100/)
     await expect(h.service.query('render', { host: 'evil.test' }, ['name'], 100)).rejects.toThrow(/not a field/)
-    await expect(h.service.query('grafana', {}, ['name'], 100)).rejects.toThrow(/No added connector/)
+    await expect(h.service.query('grafana', {}, ['name'], 100)).rejects.toThrow(/No added plugin/)
   })
 
   it('lists issues from a data source that maps them, skipping rows without an address', async () => {
@@ -661,9 +656,9 @@ describe('data sources', () => {
       }),
     })
     const review = await h.service.stage({ source: root })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    await h.service.setCredential(connector.id, 'token', { token: 'secret', fields: {} })
-    expect(h.service.issueSources()).toEqual([{ id: 'tracker-issues', label: 'Tracker', connector: 'tracker' }])
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    await h.service.setCredential(plugin.id, 'token', { token: 'secret', fields: {} })
+    expect(h.service.issueSources()).toEqual([{ id: 'tracker-issues', label: 'Tracker', plugin: 'tracker' }])
     expect(await h.service.issues('tracker-issues', 50)).toEqual([
       {
         id: 'https://acme.tracker.test/browse/ABC-1',
@@ -719,8 +714,8 @@ describe('data sources', () => {
       }),
     })
     const review = await h.service.stage({ source: root })
-    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    await h.service.setCredential(connector.id, 'sa', {
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    await h.service.setCredential(plugin.id, 'sa', {
       token: 'glsa',
       fields: { url: 'https://acme.grafana.test/some/path' },
     })
@@ -729,15 +724,15 @@ describe('data sources', () => {
     expect(String(url)).toBe('https://acme.grafana.test/api/ds/query')
     expect(JSON.parse(String(init!.body))).toEqual({ queries: [{ expr: 'up' }] })
     await expect(
-      h.service.setCredential(connector.id, 'sa', { token: 'glsa', fields: { url: 'http://acme.grafana.test' } }),
+      h.service.setCredential(plugin.id, 'sa', { token: 'glsa', fields: { url: 'http://acme.grafana.test' } }),
     ).rejects.toThrow(/https/)
   })
 })
 
 describe('sources', () => {
   it('installs only from https, ssh or a local path', () => {
-    expect(safeGitUrl('https://github.com/acme/render-connector')).toBe(true)
-    expect(safeGitUrl('git@github.com:acme/render-connector.git')).toBe(true)
+    expect(safeGitUrl('https://github.com/acme/render-plugin')).toBe(true)
+    expect(safeGitUrl('git@github.com:acme/render-plugin.git')).toBe(true)
     expect(safeGitUrl('ext::sh -c touch% /tmp/pwned')).toBe(false)
     expect(safeGitUrl('file:///etc')).toBe(false)
     expect(safeGitUrl('-uhelp')).toBe(false)
@@ -781,7 +776,7 @@ describe('sources', () => {
   })
 })
 
-describe('built-in Jira and Linear connectors', () => {
+describe('built-in Jira and Linear plugins', () => {
   it('are listed with no index read, and added once with their MCP server and no review', async () => {
     const h = host()
     services.push(h.service)
@@ -844,7 +839,7 @@ describe('built-in Jira and Linear connectors', () => {
       expect.objectContaining({ kind: 'header', name: 'Authorization', value: 'Bearer lin_api_abc' }),
     )
     expect(h.service.issueSources()).toEqual([
-      { id: 'built-in:linear', label: 'Linear', connector: 'linear', tracker: 'linear' },
+      { id: 'built-in:linear', label: 'Linear', plugin: 'linear', tracker: 'linear' },
     ])
     expect(await h.service.trackerIssues('linear', 50, false)).toEqual([
       expect.objectContaining({ id: 'https://linear.app/acme/issue/ENG-1', key: 'ENG-1', state: 'open' }),
@@ -876,7 +871,7 @@ describe('built-in Jira and Linear connectors', () => {
     ).rejects.toThrow(/Jira refused/)
   })
 
-  it('refuses to add one beside a connector of the same name', async () => {
+  it('refuses to add one beside a plugin of the same name', async () => {
     const h = host()
     services.push(h.service)
     const root = write(temp(), {

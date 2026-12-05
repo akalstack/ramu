@@ -1,5 +1,5 @@
 // Which identity an account belongs to, shown and changed where the account itself is connected (a provider login, a
-// GitHub token, a deploy or media account, an MCP server, a connector, a browser profile) instead of on a separate list.
+// GitHub token, a deploy or media account, an MCP server, a plugin, a browser profile) instead of on a separate list.
 // With fewer than two identities nothing here renders, so a person with one identity never sees the concept.
 import { useContext } from 'react'
 import { suggestedAccountIdentity, type Identity } from '@ramu/shared/identities'
@@ -48,9 +48,9 @@ export function useAccountIdentities() {
 }
 
 /** The Settings section an account of this key is connected in on the desktop, or null for a Settings page. */
-export function accountToolSettingsSection(accountKey: string): 'mcp' | 'connectors' | null {
+export function accountToolSettingsSection(accountKey: string): 'mcp' | 'plugins' | null {
   const kind = accountKey.slice(0, accountKey.indexOf(':'))
-  return kind === 'mcp' ? 'mcp' : kind === 'plugin' ? 'connectors' : null
+  return kind === 'mcp' ? 'mcp' : kind === 'plugin' ? 'plugins' : null
 }
 
 /** Where an account of this key is connected, so a guardrail card can send the person straight there. */
@@ -60,7 +60,7 @@ export function accountSection(accountKey: string): string {
     provider: 'providers',
     media: 'providers',
     forge: 'git',
-    plugin: 'connectors',
+    plugin: 'plugins',
     browser: 'browser',
   }
   return sections[kind] ?? 'identities'

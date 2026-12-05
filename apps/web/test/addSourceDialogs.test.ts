@@ -35,7 +35,7 @@ vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: stat
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({}) }))
 vi.mock('../src/Menu', () => ({ Dialog: 'dialog', Dropdown: 'dropdown', Menu: 'menu' }))
 vi.mock('../src/settings/InstalledSkills', () => ({ InstalledSkills: 'installed-skills' }))
-vi.mock('../src/settings/Connectors', () => ({
+vi.mock('../src/plugins/Credentials', () => ({
   AccountSignIn: 'account-sign-in',
   Credential: 'credential',
   startAccountSignIn: async () => true,
@@ -50,7 +50,7 @@ vi.mock('../src/connectors/toolSync', () => ({
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 
 import { SkillsSection } from '../src/connectors/SkillsSection'
-import { ConnectorsSection } from '../src/connectors/ConnectorsSection'
+import { PluginsSection } from '../src/plugins/PluginsSection'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 function* walk(node: ReactNode): Generator<ReactElement<Props>> {
@@ -76,24 +76,28 @@ beforeEach(() => {
 
 function render<P extends object>(component: (props: P) => ReactNode, props: P) {
   state.index = 0
-  return component(props)
+  const tree = component(props)
+  // A section that hands its props to a shared body renders that body, as React would.
+  return isValidElement<Props>(tree) && typeof tree.type === 'function'
+    ? (tree.type as (props: Props) => ReactNode)(tree.props)
+    : tree
 }
 
 it.each([
   {
     name: 'a skill source',
-    section: () => render(SkillsSection, { onOpenConnectors() {} }),
+    section: () => render(SkillsSection, { onOpenPlugins() {} }),
     item: 'source',
     dialog: 'AddSkillSource',
     stage: 'skills.stage',
     submit: (onSubmit: (...args: string[]) => void) => onSubmit('acme/skils', ''),
   },
   {
-    name: 'a connector address',
-    section: () => render(ConnectorsSection, {} as Parameters<typeof ConnectorsSection>[0]),
+    name: 'a plugin address',
+    section: () => render(PluginsSection, {} as Parameters<typeof PluginsSection>[0]),
     item: 'source',
     dialog: 'AddSource',
-    stage: 'connectors.stage',
+    stage: 'plugins.stage',
     submit: (onSubmit: (...args: string[]) => void) => onSubmit('github.com/acme/plgin'),
   },
 ])(
@@ -117,11 +121,11 @@ it.each([
   },
 )
 
-it('a connector address that stages closes the dialog for the review', async () => {
+it('a plugin address that stages closes the dialog for the review', async () => {
   state.invoke.mockImplementation(async (method: string) =>
-    method === 'connectors.stage' ? { contents: { name: 'render' } } : [],
+    method === 'plugins.stage' ? { contents: { name: 'render' } } : [],
   )
-  const section = () => render(ConnectorsSection, {} as Parameters<typeof ConnectorsSection>[0])
+  const section = () => render(PluginsSection, {} as Parameters<typeof PluginsSection>[0])
   menuItem(section(), 'source').onSelect()
   ;(find(section(), named('AddSource'))!.props.onSubmit as (value: string) => void)('github.com/acme/render')
   await vi.waitFor(() => expect(find(section(), named('AddSource'))).toBeUndefined())

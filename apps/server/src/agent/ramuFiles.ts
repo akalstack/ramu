@@ -17,8 +17,8 @@ const FOLDER_TOOLS: Record<string, string> = {
     'Ramu’s skills are not edited as files. Use skill_find to list and read one, and skill_update to change it; the person approves the change on a card.',
   memory:
     'Ramu’s memory is not edited as files. Use memory_search and memory_read to find a note, and memory_update, memory_save or memory_forget to change it.',
-  connectors:
-    'Ramu’s connectors are not edited as files. Use connector_find, connector_add and connector_create, which show the person a card.',
+  plugins:
+    'Ramu’s plugins are not edited as files. Use plugin_search, plugin_install and plugin_create, which show the person a card.',
 }
 
 /**

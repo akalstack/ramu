@@ -1,4 +1,4 @@
-// This host's connectors, skills and MCP connectors as setup another host can install, what other hosts sent here, and
+// This host's plugins, skills and MCP connectors as setup another host can install, what other hosts sent here, and
 // which hosts each tool is kept on. Nothing here installs: a tool another host sent waits for the same review an
 // install from Customize has, on this host.
 import { execFileSync } from 'node:child_process'
@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { remoteKey } from '@ramu/shared/continuation'
 import type { McpConnectorManagement, McpConnectorToolChoice } from '@ramu/shared/mcp'
-import type { InstalledConnector } from '@ramu/shared/connectors'
+import type { InstalledPlugin } from '@ramu/shared/plugins'
 import {
   connectionAddress,
   keptOn,
@@ -43,7 +43,7 @@ const WAITING_MS = 30 * 24 * 60 * 60_000
 
 export interface ToolSources {
   workspace: Workspace
-  connectors?: { list(): InstalledConnector[] }
+  plugins?: { list(): InstalledPlugin[] }
   getMcpConnector?: () => { list(): McpConnectorManagement }
   learning?: { skills(): ManagedSkill[] }
   identities?: { settings(): { identities: { id: string }[] } }
@@ -58,7 +58,7 @@ const choicesOf = (entry: McpConnectorManagement['connections'][number] | undefi
     ]),
   )
 
-/** Skills people installed or wrote; learned ones stay with the host that learned them, and a connector's go with it. */
+/** Skills people installed or wrote; learned ones stay with the host that learned them, and a plugin's go with it. */
 const sharedSkill = (skill: ManagedSkill) =>
   skill.status === 'active' &&
   (skill.installation
@@ -124,27 +124,26 @@ export function portableTools(sources: ToolSources, kinds: readonly ToolKind[] =
   const tools: PortableTool[] = []
   const skipped: SkippedTool[] = []
   const mcp = sources.getMcpConnector?.().list().connections ?? []
-  const connectors = sources.connectors?.list() ?? []
-  const fromConnectors = new Set(connectors.flatMap((connector) => connector.mcpConnections.map((server) => server.id)))
+  const plugins = sources.plugins?.list() ?? []
+  const fromPlugins = new Set(plugins.flatMap((plugin) => plugin.mcpConnections.map((server) => server.id)))
   if (kinds.includes('plugin'))
-    for (const connector of connectors) {
-      const project =
-        connector.scope.kind === 'project' ? projectRef(sources.workspace, connector.scope.projectId) : null
-      if (connector.source.kind !== 'git') skipped.push({ kind: 'plugin', name: connector.name, reason: 'folder' })
-      else if (connector.scope.kind === 'project' && !project)
-        skipped.push({ kind: 'plugin', name: connector.name, reason: 'project' })
+    for (const plugin of plugins) {
+      const project = plugin.scope.kind === 'project' ? projectRef(sources.workspace, plugin.scope.projectId) : null
+      if (plugin.source.kind !== 'git') skipped.push({ kind: 'plugin', name: plugin.name, reason: 'folder' })
+      else if (plugin.scope.kind === 'project' && !project)
+        skipped.push({ kind: 'plugin', name: plugin.name, reason: 'project' })
       else
         tools.push({
           ...(project ? { project } : {}),
           kind: 'plugin',
-          name: connector.name,
-          index: connector.source.index,
-          location: connector.source.location,
-          path: connector.source.path,
-          commit: connector.source.commit,
-          identityId: connector.scope.kind === 'identity' ? connector.scope.identityId : null,
+          name: plugin.name,
+          index: plugin.source.index,
+          location: plugin.source.location,
+          path: plugin.source.path,
+          commit: plugin.source.commit,
+          identityId: plugin.scope.kind === 'identity' ? plugin.scope.identityId : null,
           servers: Object.fromEntries(
-            connector.mcpConnections
+            plugin.mcpConnections
               .map(
                 (server) => [server.name, choicesOf(mcp.find((entry) => entry.connection.id === server.id))] as const,
               )
@@ -174,7 +173,7 @@ export function portableTools(sources: ToolSources, kinds: readonly ToolKind[] =
     }
   }
   if (kinds.includes('mcp')) {
-    const shared = mcp.filter((entry) => !entry.connection.split && !fromConnectors.has(entry.connection.id))
+    const shared = mcp.filter((entry) => !entry.connection.split && !fromPlugins.has(entry.connection.id))
     const hostWide = new Set(
       shared.filter((entry) => entry.connection.scope.hostWide).map((entry) => entry.connection.name),
     )
@@ -227,12 +226,12 @@ export function portableTools(sources: ToolSources, kinds: readonly ToolKind[] =
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * The connectors and skills a thread's own tool calls show it used: a skill read from or named by its provider copy, and a
- * connector's command line run in a shell, or one of its skills. Inputs are read here and never kept.
+ * The plugins and skills a thread's own tool calls show it used: a skill read from or named by its provider copy, and a
+ * plugin's command line run in a shell, or one of its skills. Inputs are read here and never kept.
  */
 export function toolsUsedIn(
   events: AgentEvent[],
-  connectors: Pick<InstalledConnector, 'id' | 'name' | 'contents'>[],
+  plugins: Pick<InstalledPlugin, 'id' | 'name' | 'contents'>[],
   skills: Pick<ManagedSkill, 'name' | 'installation'>[],
 ) {
   const calls = events.flatMap((event) =>
@@ -242,22 +241,20 @@ export function toolsUsedIn(
     const named = new RegExp(`(?:^|[^\\w-])${escaped(skillExportName(skill.name))}(?![\\w-])`)
     return calls.some((call) => named.test(call.input))
   })
-  const usedConnectors = new Set(
+  const usedPlugins = new Set(
     usedSkills.flatMap((skill) => {
       const source = skill.installation?.source
       const owner = source?.startsWith('plugin:') ? source.slice('plugin:'.length) : null
-      return connectors
-        .filter((connector) => connector.name === owner || connector.id === owner)
-        .map((connector) => connector.name)
+      return plugins.filter((plugin) => plugin.name === owner || plugin.id === owner).map((plugin) => plugin.name)
     }),
   )
-  for (const connector of connectors)
-    for (const binary of connector.contents.cli?.binaries ?? []) {
+  for (const plugin of plugins)
+    for (const binary of plugin.contents.cli?.binaries ?? []) {
       const run = new RegExp(`(?:^|[\\s;&|(\`"'])${escaped(binary)}(?=$|[\\s;&|)"'])`)
-      if (calls.some((call) => call.shell && run.test(call.input))) usedConnectors.add(connector.name)
+      if (calls.some((call) => call.shell && run.test(call.input))) usedPlugins.add(plugin.name)
     }
   return {
-    connectors: usedConnectors,
+    plugins: usedPlugins,
     skills: new Set(
       usedSkills.filter((skill) => !skill.installation?.source.startsWith('plugin:')).map((skill) => skill.name),
     ),
@@ -269,9 +266,9 @@ const hasCommand = (command: string) => (isAbsolute(command) ? existsSync(comman
 /** This host's tools by what they mean on any host, to compare another host's tools with. */
 export function toolsHere(sources: ToolSources): ToolsHere {
   return {
-    connectors: (sources.connectors?.list() ?? []).map((connector) => ({
-      name: connector.name,
-      commit: connector.source.commit,
+    plugins: (sources.plugins?.list() ?? []).map((plugin) => ({
+      name: plugin.name,
+      commit: plugin.source.commit,
     })),
     skills: (sources.learning?.skills() ?? [])
       .filter((skill) => skill.status !== 'archived')

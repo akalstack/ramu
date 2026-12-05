@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { issueBrief, issueStateOf, mentionsIssue } from '../src/issues'
 import { splitHiddenContext } from '../src/chat/visibleMessage'
-import { readRamuExtension, type ConnectorManifest } from '../src/connectors'
+import { readRamuExtension, type PluginManifest } from '../src/plugins'
 import { WORK_TABS } from '../src/types/ui'
 
 const forge = { url: 'https://github.com/acme/api/issues/12', key: 'acme/api#12', number: 12 }
@@ -59,7 +59,7 @@ describe('issues', () => {
         {
           name: 'tracker',
           extensions: { 'dev.getramu': { credentials, dataSources: [{ ...source, rows }] } },
-        } as ConnectorManifest,
+        } as PluginManifest,
         'plugin.json',
       ).problems
     expect(read({ shape: 'objects' })).toEqual([])

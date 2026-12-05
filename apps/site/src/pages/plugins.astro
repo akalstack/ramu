@@ -5,16 +5,16 @@ import { LinkButton } from '@/components/site-button'
 import { REPO } from '@/lib/site'
 import data from '../data/plugins.json'
 
-const title = 'Connectors — Ramu'
+const title = 'Plugins — Ramu'
 const description =
-  'Connectors add a service to Ramu in one step: its skills, MCP servers, credential, safe CLI commands and abilities, for every provider. They use the plugin folder layout Claude Code and Codex already read.'
-const canonical = new URL('/connectors', Astro.site)
-const GUIDE = `${REPO}/blob/main/docs/guide/connectors.md`
+  'Plugins add a service to Ramu in one step: its skills, MCP servers, credential, safe CLI commands and abilities, for every provider. They use the plugin folder layout Claude Code and Codex already read.'
+const canonical = new URL('/plugins', Astro.site)
+const GUIDE = `${REPO}/blob/main/docs/guide/plugins.md`
 const TEMPLATE = 'https://github.com/akalstack/ramu-plugin-template'
 
-/** The link Ramu opens on this computer: the review for one listed connector. */
+/** The link Ramu opens on this computer: the review for one listed plugin. */
 const install = (name: string) =>
-  `ramu://connector/install?${new URLSearchParams({ source: name, index: data.index }).toString()}`
+  `ramu://plugin/install?${new URLSearchParams({ source: name, index: data.index }).toString()}`
 
 const adds = (plugin: (typeof data.plugins)[number]) =>
   [
@@ -105,7 +105,7 @@ const adds = (plugin: (typeof data.plugins)[number]) =>
         </a>
         <nav class="nav-links" aria-label="Primary">
           <a href="/#path">How it works</a>
-          <a href="#list">Connectors</a>
+          <a href="#list">Plugins</a>
           <a href="#build">Build one</a>
           <a href={GUIDE}>Docs</a>
           <a class="nav-cta" href="/#download">Download</a>
@@ -116,19 +116,19 @@ const adds = (plugin: (typeof data.plugins)[number]) =>
     <main>
       <section class="section" id="list">
         <div class="section-head">
-          <h2>Connectors for Ramu.</h2>
+          <h2>Plugins for Ramu.</h2>
           <p>
             One step adds a service's skills, MCP servers, credential and safe commands for every provider. Ramu shows
-            everything a connector adds before you add it, asks for its token once, and keeps that token on your
+            everything a plugin adds before you add it, asks for its token once, and keeps that token on your
             computer. <em>Open in Ramu</em> opens the review.
           </p>
           <label>
-            <span class="skip">Search connectors</span>
+            <span class="skip">Search plugins</span>
             <input
               class="plugin-search"
               type="search"
               id="plugin-search"
-              placeholder="Search connectors, such as deploy or analytics"
+              placeholder="Search plugins, such as deploy or analytics"
               autocomplete="off"
             />
           </label>
@@ -157,14 +157,14 @@ const adds = (plugin: (typeof data.plugins)[number]) =>
             ))
           }
         </ul>
-        <p id="plugin-none" class="section-head" hidden>No connector matches. Build one below.</p>
+        <p id="plugin-none" class="section-head" hidden>No plugin matches. Build one below.</p>
       </section>
 
       <section class="section section-split" id="build">
         <div class="section-head">
-          <h2>Build a connector in under 30 minutes.</h2>
+          <h2>Build a plugin in under 30 minutes.</h2>
           <p>
-            A connector is a folder in the plugin layout Claude Code and Codex already use: a manifest, skills, an{' '}
+            A plugin is a folder in the plugin layout Claude Code and Codex already use: a manifest, skills, an{' '}
             <code>.mcp.json</code>, and Ramu's own fields under <code>extensions["dev.getramu"]</code>, which other tools
             ignore.
           </p>
@@ -176,11 +176,11 @@ const adds = (plugin: (typeof data.plugins)[number]) =>
         <ol class="rows">
           <li>
             <h3><code>ramu plugin new render</code></h3>
-            <p>Writes a working connector: the manifest with its schema, a skill, a README, and with --mcp an MCP server.</p>
+            <p>Writes a working plugin: the manifest with its schema, a skill, a README, and with --mcp an MCP server.</p>
           </li>
           <li>
             <h3><code>ramu plugin dev .</code></h3>
-            <p>Adds the folder on your host as a Development connector; a thread uses it right away and it reloads on save.</p>
+            <p>Adds the folder on your host as a Development plugin; a thread uses it right away and it reloads on save.</p>
           </li>
           <li>
             <h3><code>ramu plugin check .</code></h3>

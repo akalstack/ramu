@@ -7235,12 +7235,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This host has not reported any models yet.': 'Host ini belum melaporkan model apa pun.',
   'Model set step': 'Langkah set model',
   'Reasoning effort level': 'Level effort penalaran',
-  'Deploys to {0} through its connector.': 'Deploy ke {0} lewat konektor-nya.',
+  'Deploys to {0} through its plugin.': 'Deploy ke {0} lewat konektor-nya.',
   'Ask the project’s agent to deploy, and Ramu asks before each command that changes anything.':
     'Minta agent proyek untuk men-deploy, dan Ramu bertanya sebelum setiap perintah yang mengubah sesuatu.',
   'Open Connectors': 'Buka Konektor',
-  'Reads {services} with your connectors’ credentials in Settings, read-only: {purpose}':
-    'Membaca {services} dengan kredensial konektormu di Pengaturan, hanya-baca: {purpose}',
   'Paste tokens on the machine running this host. Vercel, Netlify and Expo can also be signed in from here: their sign-in runs on the host and keeps the token there.':
     'Tempel token di mesin yang menjalankan host ini. Vercel, Netlify, dan Expo juga bisa login dari sini: proses loginnya berjalan di host dan tokennya tetap di sana.',
   'A Git address (GitHub, GitLab, or anywhere git can clone) or a folder on this computer.':
@@ -7267,17 +7265,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Marketplaces Browse lists. Claude Code marketplaces work too.':
     'Marketplace yang ditampilkan Jelajahi. Marketplace Claude Code juga bisa.',
   'Needs {what}': 'Perlu {what}',
-  'No listed connector matches.': 'Tidak ada konektor terdaftar yang cocok.',
-  'No connectors yet. Browse the index below, or install one from a Git address or a folder.':
+  'No listed plugin matches.': 'Tidak ada konektor terdaftar yang cocok.',
+  'No plugins yet. Browse the index below, or install one from a Git address or a folder.':
     'Belum ada konektor. Jelajahi indeks di bawah, atau pasang dari alamat Git atau folder.',
   'Not used in Ramu: {parts}': 'Tidak dipakai di Ramu: {parts}',
-  'One install adds a service’s skills, MCP servers, credential and safe commands for every provider. Connectors in the Claude Code and Codex layout work here too.':
+  'One install adds a service’s skills, MCP servers, credential and safe commands for every provider. Plugins in the Claude Code and Codex layout work here too.':
     'Sekali pasang menambahkan skill, server MCP, kredensial, dan perintah aman sebuah layanan untuk semua provider. Konektor dengan susunan Claude Code dan Codex juga bisa dipakai di sini.',
   'One project': 'Satu proyek',
   'Paste {label}. It stays in this computer’s credential store.':
     'Tempel {label}. Disimpan di penyimpanan kredensial komputer ini.',
-  'Connector source': 'Sumber konektor',
-  'Connectors listed in the indexes below. Each one shows what it adds before anything is installed.':
+  'Plugin source': 'Sumber konektor',
+  'Plugins listed in the indexes below. Each one shows what it adds before anything is installed.':
     'Konektor yang terdaftar di indeks di bawah. Masing-masing menunjukkan apa yang ditambahkannya sebelum dipasang.',
   'Reading…': 'Membaca…',
   'Remove {name}': 'Hapus {name}',
@@ -7287,8 +7285,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Berjalan tanpa bertanya: {commands}. Perintah lain meminta izin kamu.',
   Sandbox: 'Sandbox',
   'Scope: {scope}': 'Cakupan: {scope}',
-  'Search connectors': 'Cari konektor',
-  'Search connectors, such as render or analytics': 'Cari konektor, misalnya render atau analytics',
+  'Search plugins, such as render or analytics': 'Cari konektor, misalnya render atau analytics',
   'Sign in with your own client: paste its client id, then finish in the browser.':
     'Masuk dengan client kamu sendiri: tempel client ID-nya, lalu selesaikan di browser.',
   'Sign in with your own client: paste its client id and secret, then finish in the browser.':
@@ -7300,12 +7297,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Signed by {name}': 'Ditandatangani oleh {name}',
   Unsigned: 'Tanpa tanda tangan',
   'Update: {changes}': 'Pembaruan: {changes}',
-  '{count} connectors': '{count} konektor',
-  'Added connectors': 'Konektor terpasang',
-  'No connectors yet': 'Belum ada konektor',
-  'Install one in Settings → Connectors on the host.': 'Pasang di Pengaturan → Konektor di host.',
-  'Connectors are added and their credentials pasted on the host, which keeps them.':
-    'Konektor ditambahkan dan kredensialnya ditempel di host, yang menyimpannya.',
+  '{count} plugins': '{count} konektor',
   Hooks: 'Hook',
   'Slash commands': 'Perintah garis miring',
   'Language servers': 'Server bahasa',
@@ -7565,8 +7557,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Installed · {count}': 'Terpasang · {count}',
   'Marketplaces Available lists. Claude Code marketplaces work too.':
     'Marketplace yang didaftar di Tersedia. Marketplace Claude Code juga bisa.',
-  'No listed connector matches “{query}”.': 'Tidak ada konektor terdaftar yang cocok dengan “{query}”.',
-  'Nothing installed yet. Pick a connector below; each one shows what it adds first.':
+  'No listed plugin matches “{query}”.': 'Tidak ada konektor terdaftar yang cocok dengan “{query}”.',
+  'Nothing installed yet. Pick a plugin below; each one shows what it adds first.':
     'Belum ada yang terpasang. Pilih konektor di bawah; masing-masing menunjukkan apa yang ditambahkannya lebih dulu.',
   'Projects in folders matching {0}': 'Proyek di folder yang cocok dengan {0}',
   'Projects no rule picks use the default identity. Rules pick it from a folder or remote.':
@@ -7574,7 +7566,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Projects with a remote on {0}': 'Proyek dengan remote di {0}',
   'Projects with a remote on {0} owned by {1}': 'Proyek dengan remote di {0} milik {1}',
   'Suggested:': 'Saran:',
-  'The indexes list no connectors yet.': 'Indeks belum mendaftar konektor apa pun.',
+  'The indexes list no plugins yet.': 'Indeks belum mendaftar konektor apa pun.',
   'Used by {names}': 'Dipakai oleh {names}',
   '{name} could not be read: {error}': '{name} tidak bisa dibaca: {error}',
   'Commits use your Git config as they do today. Add identities later in Settings.':
@@ -7607,8 +7599,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.':
     '{0} tidak ada di proyek mana pun di host ini. Tinjau, beri komentar, dan gabungkan di sini; clone sebagai proyek, atau gunakan klona yang sudah ada, untuk mengerjakannya di thread atau meminta agen meninjaunya.',
   'Add a {0} account': 'Tambah akun {0}',
-  'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, connectors and browser profiles. Every account is for all identities until you put it in one.':
-    'Setiap akun memilih identitasnya di tempat kamu menghubungkannya: Penyedia, Git, Deploy, Media, MCP, konektor, dan profil browser. Setiap akun berlaku untuk semua identitas sampai kamu memasukkannya ke satu identitas.',
   'Identity for {0}': 'Identitas untuk {0}',
   'It signs in on its own and its tools are approved on their own. Projects of that identity use it in place of {0}; agents still see one server.':
     'Akun ini masuk sendiri dan alatnya disetujui sendiri. Proyek dengan identitas itu memakainya sebagai pengganti {0}; agen tetap melihat satu server.',
@@ -7620,11 +7610,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open browser or computer': 'Buka browser atau komputer',
   'Suggested change': 'Perubahan yang disarankan',
   'Suggests removing these lines': 'Menyarankan menghapus baris ini',
-  '1 skill from a turned-off connector is hidden.': '1 skill dari konektor yang dimatikan disembunyikan.',
-  'Comes with a connector: it updates, turns off and is removed with it.':
-    'Ikut dengan konektor: diperbarui, dimatikan, dan dihapus bersamanya.',
-  'Manage in Connectors': 'Kelola di Konektor',
-  '{0} skills from turned-off connectors are hidden.': '{0} skill dari konektor yang dimatikan disembunyikan.',
   'Learned by Ramu': 'Dipelajari oleh Ramu',
   'Learned from finished threads or written by you, for every provider. Each says where it applies.':
     'Dipelajari dari thread yang selesai atau ditulis oleh kamu, untuk semua penyedia. Masing-masing menyebut di mana berlakunya.',
@@ -7814,8 +7799,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 MCP server': '1 server MCP',
   '1 skill': '1 skill',
   'A rule': 'Sebuah aturan',
-  'Add a connector index': 'Tambahkan indeks konektor',
-  'Add a connector index…': 'Tambahkan indeks konektor…',
   'Add a service to every agent in one install: its skills, MCP servers, sign-in and safe commands.':
     'Tambahkan layanan ke setiap agent dalam sekali pasang: skill, server MCP, login, dan perintah amannya.',
   'Add a skill from its source': 'Tambahkan skill dari sumbernya',
@@ -7846,27 +7829,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'GitHub address or folder': 'Alamat GitHub atau folder',
   'Hosted by each service; you sign in with your own account.':
     'Dihosting oleh tiap layanan; kamu masuk dengan akun sendiri.',
-  'Add a connector from its address': 'Tambahkan konektor dari alamatnya',
   'Install {name}': 'Pasang {name}',
   'Instructions an agent picks up when a task needs them. Search to find more on skills.sh.':
     'Instruksi yang dipakai agent saat tugas membutuhkannya. Cari untuk menemukan lebih banyak di skills.sh.',
   'Instructions from its AGENTS.md, given to every agent.': 'Instruksi dari AGENTS.md-nya, diberikan ke setiap agent.',
-  'Its connectors appear under More connectors.': 'Konektornya muncul di Konektor lainnya.',
   'Its skills, MCP servers, rule and saved key go with it. Threads already running keep what they had.':
     'Skill, server MCP, aturan, dan kunci tersimpannya ikut terhapus. Thread yang sedang berjalan tetap memakai yang sudah ada.',
   'Learning never changes them.': 'Pembelajaran tidak pernah mengubahnya.',
   'Loading MCP servers…': 'Memuat server MCP…',
-  'Loading connectors…': 'Memuat konektor…',
   'Loading skills…': 'Memuat skill…',
   'Made and signed by Ramu.': 'Dibuat dan ditandatangani oleh Ramu.',
-  'More connectors': 'Konektor lainnya',
   'Name, such as release-notes': 'Nama, misalnya release-notes',
   'No agent this server is offered to is signed in here.':
     'Tidak ada agent yang ditawari server ini yang sudah login di sini.',
-  'No added connector matches.': 'Tidak ada konektor terpasang yang cocok.',
   'No installed skill matches.': 'Tidak ada skill terpasang yang cocok.',
-  'No connector matches "{0}". Try fewer words, or add one from its GitHub address.':
-    'Tidak ada konektor yang cocok dengan "{0}". Coba lebih sedikit kata, atau tambahkan dari alamat GitHub-nya.',
   'No server matches.': 'Tidak ada server yang cocok.',
   'No servers yet. Add one below or your own.':
     'Belum ada server. Tambahkan salah satu di bawah atau milik kamu sendiri.',
@@ -7903,8 +7879,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'When an agent should use it, in one sentence': 'Kapan agent harus memakainya, dalam satu kalimat',
   'Write a skill': 'Tulis skill',
   'Write a skill…': 'Tulis skill…',
-  'You paste it on the connector here; agents never see it.':
-    'Kamu menempelnya di konektor ini; agent tidak pernah melihatnya.',
   'Your servers': 'Server kamu',
   'and {0} more': 'dan {0} lainnya',
   'owner/repo, an address or a folder': 'owner/repo, alamat, atau folder',
@@ -7960,7 +7934,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No changed file or line matches “{0}”.': 'Tidak ada file atau baris berubah yang cocok dengan “{0}”.',
   'A script: agents may be told to run it. Read it before you copy it.':
     'Skrip: agen mungkin diminta menjalankannya. Baca dulu sebelum menyalinnya.',
-  'Added by the {0} connector': 'Ditambahkan oleh konektor {0}',
   'Also in {0}': 'Juga di {0}',
   'Always allow': 'Selalu izinkan',
   'Always allow lets this tool run without asking. Change it back in Settings → Connectors.':
@@ -7969,11 +7942,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose tools': 'Pilih tool',
   'Choose which tools ask before they run': 'Pilih tool mana yang bertanya sebelum berjalan',
   'Claude plugins': 'Plugin Claude',
-  'Claude’s connector directory. Ramu uses their skills, MCP servers, agents and slash commands.':
+  'Claude’s plugin directory. Ramu uses their skills, MCP servers, agents and slash commands.':
     'Direktori konektor Claude. Ramu memakai skill, server MCP, agen, dan slash command-nya.',
   'Its MCP servers': 'Server MCP-nya',
   'No file changes': 'Tidak ada perubahan file',
-  'Open connector': 'Buka konektor',
   'Connector': 'Konektor',
   'Review that one': 'Tinjau yang itu',
   'Show all {0}': 'Tampilkan semua {0}',
@@ -7982,15 +7954,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show what it tells agents': 'Tampilkan apa yang diberitahukan ke agen',
   'This file is binary or too large to show here.': 'File ini biner atau terlalu besar untuk ditampilkan di sini.',
   '{0} added': '{0} ditambahkan',
-  '{0} also lists a connector with this name.': '{0} juga mencantumkan konektor dengan nama ini.',
   '{0} changed': '{0} diubah',
   '{0} removed': '{0} dihapus',
   'Also review {0} next': 'Tinjau juga {0} setelahnya',
   'Pairs with {0}': 'Berpasangan dengan {0}',
-  'Ramu’s connector for it: runs its CLI with your saved sign-in, or reads its data into dashboards.':
-    'Konektor Ramu untuknya: menjalankan CLI-nya dengan login tersimpanmu, atau membaca datanya ke dashboard.',
-  'The service’s own connector: its skills teach agents the service in full, often with its MCP server.':
-    'Konektor milik layanan itu sendiri: skill-nya mengajari agent layanan itu sepenuhnya, sering dengan server MCP-nya.',
   'Allow production deploys in this thread': 'Izinkan deploy produksi di thread ini',
   'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.':
     'Izinkan di thread ini berlaku sampai thread selesai atau Ramu dimulai ulang; thread lain tetap bertanya.',
@@ -8435,13 +8402,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All your hosts': 'Semua host Anda',
   'Another version there': 'Versi lain di sana',
   'Available on': 'Tersedia di',
-  'Bring theme, models, rules, commit style, identities, connectors, skills and MCP servers to this host from another, or move them with a file. Credentials and paths never move.':
-    'Bawa tema, model, aturan, gaya commit, identitas, konektor, skill, dan server MCP ke host ini dari host lain, atau pindahkan dengan file. Kredensial dan path tidak pernah ikut.',
   'Checking your other hosts…': 'Memeriksa host Anda yang lain…',
   'Connect another host to choose it here. All your hosts reaches it once it connects.':
     'Hubungkan host lain untuk memilihnya di sini. Semua host Anda menjangkaunya setelah terhubung.',
-  'Copied {0} settings. {1} connectors, skills and servers wait for your review in Connectors and Skills.':
-    '{0} pengaturan disalin. {1} konektor, skill, dan server menunggu tinjauan Anda di Konektor dan Skill.',
   'Dismiss {name}': 'Abaikan {name}',
   'Enter {0} on this host next. Secrets never leave the host they were entered on.':
     'Masukkan {0} di host ini berikutnya. Rahasia tidak pernah meninggalkan host tempat rahasia dimasukkan.',
@@ -8453,8 +8416,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its tools are chosen here once it connects.': 'Alatnya dipilih di sini setelah terhubung.',
   'Not on {0}: {1}': 'Tidak ada di {0}: {1}',
   'Not there': 'Tidak ada di sana',
-  'Connectors, skills and MCP servers are not added yet: each waits in Connectors or Skills for its review here, where you add its key.':
-    'Konektor, skill, dan server MCP belum dipasang: masing-masing menunggu tinjauan di Konektor atau Skill di sini, tempat Anda menambahkan kuncinya.',
   'Review each one to install it here. Keys and sign-ins are added on this host.':
     'Tinjau masing-masing untuk memasangnya di sini. Kunci dan login ditambahkan di host ini.',
   'Runs in {0}': 'Berjalan di {0}',
@@ -8488,8 +8449,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Copy there': 'Salin ke sana',
   'Replace there': 'Ganti di sana',
   'Export tools': 'Ekspor alat',
-  'Only connectors, skills and MCP servers, to share with a colleague. Keys and paths stay here.':
-    'Hanya konektor, skill, dan server MCP, untuk dibagikan ke rekan kerja. Kunci dan path tetap di sini.',
   'Add and sign in': 'Tambah dan masuk',
   'Agents do not get it until you turn it on.': 'Agent tidak mendapatkannya sampai kamu menyalakannya.',
   'Agents use it in new turns.': 'Agent memakainya di giliran baru.',
@@ -8508,13 +8467,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Skill ini membawa 1 skrip yang dipanggil instruksinya. Ramu tidak pernah menjalankannya sendiri.',
   'It comes with {0} scripts its instructions call. Ramu never runs them itself.':
     'Skill ini membawa {0} skrip yang dipanggil instruksinya. Ramu tidak pernah menjalankannya sendiri.',
-  'Its connector adds this server with skills that show agents how to use it.':
-    'Konektornya menambahkan server ini beserta skill yang menunjukkan cara agent memakainya.',
   'Its skills come with the scripts they call. Ramu never runs them itself.':
     'Skill-nya membawa skrip yang dipanggilnya. Ramu tidak pernah menjalankannya sendiri.',
   'One identity’s projects': 'Proyek satu identitas',
   'Reading its instructions, scripts and commands…': 'Membaca instruksi, skrip, dan perintahnya…',
-  'Review connector': 'Tinjau konektor',
   'Review the files before installing. Its scripts come with it; Ramu never runs them itself.':
     'Tinjau file sebelum memasang. Skripnya ikut terpasang; Ramu tidak pernah menjalankannya sendiri.',
   'Safety check': 'Pemeriksaan keamanan',
@@ -9753,4 +9709,71 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Fallback continues the thread when a usage limit is reached.':
     'Fallback melanjutkan thread saat batas pemakaian tercapai.',
   'Plan usage. {0}': 'Pemakaian paket. {0}',
+  '1 skill from a turned-off plugin is hidden.': '1 skill dari plugin yang dimatikan disembunyikan.',
+  'Add a plugin from its address': 'Tambahkan plugin dari alamatnya',
+  'Add a plugin index': 'Tambahkan indeks plugin',
+  'Add a plugin index…': 'Tambahkan indeks plugin…',
+  'Bring theme, models, rules, commit style, identities, plugins, skills and MCP servers to this host from another, or move them with a file. Credentials and paths never move.':
+    'Bawa tema, model, aturan, gaya commit, identitas, plugin, skill, dan server MCP ke host ini dari host lain, atau pindahkan dengan file. Kredensial dan path tidak pernah ikut pindah.',
+  'Comes with a plugin: it updates, turns off and is removed with it.':
+    'Datang bersama plugin: ikut diperbarui, dimatikan, dan dihapus bersamanya.',
+  'Connector · MCP server. Choose which tools ask before they run.':
+    'Konektor · server MCP. Pilih alat mana yang bertanya sebelum berjalan.',
+  'Copied {0} settings. {1} plugins, skills and servers wait for your review in Plugins, Skills and Connectors.':
+    '{0} pengaturan disalin. {1} plugin, skill, dan server menunggu tinjauanmu di Plugin, Skill, dan Konektor.',
+  'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, plugins and browser profiles. Every account is for all identities until you put it in one.':
+    'Setiap akun memilih identitasnya di tempat kamu menghubungkannya: Provider, Git, Deploy, Media, MCP, plugin, dan profil browser. Setiap akun berlaku untuk semua identitas sampai kamu memasukkannya ke salah satu.',
+  'From the {0} plugin': 'Dari plugin {0}',
+  'Its plugin adds this server with skills that show agents how to use it.':
+    'Plugin-nya menambahkan server ini beserta skill yang menunjukkan cara memakainya ke agent.',
+  'Its plugins appear under More plugins.': 'Plugin-nya muncul di Plugin lainnya.',
+  'Loading plugins…': 'Memuat plugin…',
+  'Loading services…': 'Memuat layanan…',
+  'Manage in Plugins': 'Kelola di Plugin',
+  'More plugins': 'Plugin lainnya',
+  'No added plugin matches.': 'Tidak ada plugin terpasang yang cocok.',
+  'No plugin matches "{0}". Try fewer words, or add one from its GitHub address.':
+    'Tidak ada plugin yang cocok dengan "{0}". Coba kata yang lebih sedikit, atau tambahkan dari alamat GitHub-nya.',
+  'No service matches.': 'Tidak ada layanan yang cocok.',
+  'None signed in yet. Pick one below.': 'Belum ada yang masuk. Pilih salah satu di bawah.',
+  'Only plugins, skills and MCP servers, to share with a colleague. Keys and paths stay here.':
+    'Hanya plugin, skill, dan server MCP, untuk dibagikan ke rekan kerja. Kunci dan path tetap di sini.',
+  'Open Plugins': 'Buka Plugin',
+  'Open plugin': 'Buka plugin',
+  'Packages from Ramu’s plugin index and others. One install adds their skills, connectors and MCP servers to every agent.':
+    'Paket dari indeks plugin Ramu dan indeks lain. Sekali pasang menambahkan skill, konektor, dan server MCP-nya ke setiap agent.',
+  Plugin: 'Plugin',
+  Plugins: 'Plugin',
+  'Plugins, skills and MCP servers are not added yet: each waits in Plugins, Skills or Connectors for its review here, where you add its key.':
+    'Plugin, skill, dan server MCP belum ditambahkan: masing-masing menunggu tinjauannya di Plugin, Skill, atau Konektor di sini, tempat kamu menambahkan kuncinya.',
+  'Ramu’s plugin for it: runs its CLI with your saved sign-in, or reads its data into dashboards.':
+    'Plugin Ramu untuknya: menjalankan CLI-nya dengan login yang kamu simpan, atau membaca datanya ke dasbor.',
+  'Reads {services} with your plugins’ credentials in Settings, read-only: {purpose}':
+    'Membaca {services} dengan kredensial plugin-mu di Pengaturan, hanya-baca: {purpose}',
+  'Review plugin': 'Tinjau plugin',
+  'Search plugins': 'Cari plugin',
+  'Search services': 'Cari layanan',
+  'Services built into Ramu. Sign in once and threads and routines can use them.':
+    'Layanan bawaan Ramu. Masuk sekali dan thread serta rutinitas bisa memakainya.',
+  'Show plugins': 'Tampilkan plugin',
+  'Sign in; there is nothing to install.': 'Cukup masuk; tidak ada yang perlu dipasang.',
+  'The service’s own plugin: its skills teach agents the service in full, often with its MCP server.':
+    'Plugin milik layanan itu sendiri: skill-nya mengajari agent layanan itu sepenuhnya, sering beserta server MCP-nya.',
+  'What it added': 'Yang ditambahkannya',
+  'You paste it on the plugin here; agents never see it.': 'Kamu menempelkannya di plugin di sini; agent tidak pernah melihatnya.',
+  '{0} also lists a plugin with this name.': '{0} juga mendaftarkan plugin dengan nama ini.',
+  '{0} skills from turned-off plugins are hidden.': '{0} skill dari plugin yang dimatikan disembunyikan.',
+  'From {0} · review it in Plugins on the host': 'Dari {0} · tinjau di Plugin di host',
+  'From {0} · review it in Skills on the host': 'Dari {0} · tinjau di Skill di host',
+  'Install one in Settings → Plugins on the host.': 'Pasang satu di Pengaturan → Plugin di host.',
+  'Installed plugins': 'Plugin terpasang',
+  'MCP servers: {0}': 'Server MCP: {0}',
+  'No plugins yet': 'Belum ada plugin',
+  'No services signed in yet': 'Belum ada layanan yang masuk',
+  'Plugins are installed and their credentials pasted on the host, which keeps them.':
+    'Plugin dipasang dan kredensialnya ditempel di host, yang menyimpannya.',
+  'Services are signed in to on the host, which keeps the sign-in.': 'Login ke layanan dilakukan di host, yang menyimpan loginnya.',
+  'Sign in to Jira, Linear, Google or Microsoft in Settings → Connectors on the host.':
+    'Masuk ke Jira, Linear, Google, atau Microsoft di Pengaturan → Konektor di host.',
+  'Skills: {0}': 'Skill: {0}',
 }

@@ -1,14 +1,16 @@
-// Installed connectors on this host. A connector is read into a review first, and nothing is saved until the person confirms
+// Installed plugins on this host. A plugin is read into a review first, and nothing is saved until the person confirms
 // it; then its parts go where each kind already lives (Installed skills, MCP connectors, Rules), each
-// tagged with the connector so Remove takes them all out together. Credentials stay in the host's credential store and reach
-// only the connector's own MCP servers, CLI and data sources.
+// tagged with the plugin so Remove takes them all out together. Credentials stay in the host's credential store and reach
+// only the plugin's own MCP servers, CLI and data sources. Ramu's built-in connectors (Jira, Linear, Google, Microsoft)
+// are kept here too, as packages from the `ramu:built-in` index, so their key, servers and card work as a plugin's do;
+// people see them under Connectors, never as plugins.
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
-import { OAUTH_REFERENCE_NAME } from './mcp/oauth'
+import { OAUTH_REFERENCE_NAME } from '../connectors/mcp/oauth'
 import type { AgentProvider, AppPreferences, ManagedSkill } from '@ramu/shared/types'
 import type { ToolAuditFile } from '@ramu/shared/toolAudit'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
@@ -17,14 +19,14 @@ import {
   BUILT_IN_CONNECTORS,
   BUILT_IN_CONNECTOR_INDEX,
   BUILT_IN_TRACKERS,
-  CLAUDE_CONNECTOR_INDEX,
+  CLAUDE_PLUGIN_INDEX,
   isBuiltInConnector,
   isBuiltInSuite,
   isBuiltInTracker,
   listingMatches,
   type BuiltInConnector,
   type BuiltInTracker,
-  DEFAULT_CONNECTOR_INDEX,
+  DEFAULT_PLUGIN_INDEX,
   checkQuery,
   dataSourceRows,
   fillBody,
@@ -33,19 +35,19 @@ import {
   readPath,
   resolveIndexSource,
   type IndexEntry,
-  type InstalledConnector,
-  type ConnectorContents,
-  type ConnectorCredential,
-  type ConnectorIndexInfo,
-  type ConnectorListing,
-  type ConnectorMcpServer,
-  type ConnectorReview,
-  type ConnectorScope,
-  type ConnectorSourceInfo,
-  type ConnectorUpdate,
+  type InstalledPlugin,
+  type PluginContents,
+  type PluginCredential,
+  type PluginIndexInfo,
+  type PluginListing,
+  type PluginMcpServer,
+  type PluginReview,
+  type PluginScope,
+  type PluginSourceInfo,
+  type PluginUpdate,
   type RamuExtension,
-} from '@ramu/shared/connectors'
-import { RAMU_EXTENSION, UNUSED_PART_NAMES, connectorPicture } from '@ramu/shared/connectors'
+} from '@ramu/shared/plugins'
+import { RAMU_EXTENSION, UNUSED_PART_NAMES, pluginPicture } from '@ramu/shared/plugins'
 import { HostCredentialStore } from '../credentials/store'
 import { skillMetadata } from '../memory/skillFiles'
 import { SavedCredential } from '../workspace/forge/savedCredential'
@@ -53,12 +55,12 @@ import { platformCli } from './cliPath'
 import { gh } from '../workspace/forge/github'
 import { git } from '../workspace/git'
 import type { AbilityMcpTool } from '@ramu/shared/providers/abilities'
-import { mapConnectorAbilities } from './abilities'
-import { connectorChanges, readConnectorFolder, type ConnectorFingerprint, type ConnectorFolder } from './folder'
+import { mapPluginAbilities } from './abilities'
+import { pluginChanges, readPluginFolder, type PluginFingerprint, type PluginFolder } from './folder'
 import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } from './source'
-import { readBounded } from './bounded'
-import { TRACKERS, writeTrackerFolder } from './trackers'
-import { SUITES } from './suites/catalog'
+import { readBounded } from '../connectors/bounded'
+import { TRACKERS, writeTrackerFolder } from '../connectors/trackers'
+import { SUITES } from '../connectors/suites/catalog'
 import {
   suiteApi,
   suitePartClient,
@@ -67,16 +69,16 @@ import {
   type Suite,
   type SuiteApi,
   type SuitePart,
-} from './suites/suite'
+} from '../connectors/suites/suite'
 import type { IssueState } from '@ramu/shared/issues'
 
-const STATE_KEY = 'connectors:v1'
+const STATE_KEY = 'plugins:v1'
 const STAGE_MS = 30 * 60_000
 const UPDATE_EVERY_MS = 24 * 60 * 60_000
 const ROOT_VARIABLES = /\$\{(?:CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT|CODEX_PLUGIN_ROOT)\}/g
 
 /** The value saved for one credential slot. `fields` holds the slot's extra values (an address, a region). */
-export interface ConnectorSecret {
+export interface PluginSecret {
   token: string
   fields: Record<string, string>
   account: string
@@ -88,24 +90,24 @@ export interface ConnectorSecret {
   sandbox?: boolean
 }
 
-interface ConnectorRecord {
+interface PluginRecord {
   id: string
   name: string
-  contents: ConnectorContents
-  source: ConnectorSourceInfo
-  scope: ConnectorScope
+  contents: PluginContents
+  source: PluginSourceInfo
+  scope: PluginScope
   installedAt: number
   updatedAt: number
   enabled: boolean
   /** The agents its skills, MCP servers and rule are for; absent means every agent. */
   providers?: AgentProvider[]
-  fingerprint: ConnectorFingerprint
+  fingerprint: PluginFingerprint
   extension: RamuExtension
-  mcpServers: Record<string, ConnectorMcpServer>
+  mcpServers: Record<string, PluginMcpServer>
   parts: { skills: string[]; mcp: Record<string, string>; rule: string | null }
   /** A built-in suite's products the person turned off, by server name: their servers stay off while it is on. */
   partsOff?: string[]
-  /** The installed copy's folder; for a Development connector, the person's own folder. */
+  /** The installed copy's folder; for a Development plugin, the person's own folder. */
   root: string
   ref: string | null
   signingKey: string | null
@@ -115,7 +117,7 @@ interface ConnectorRecord {
    * as `meshy-3d-generation`), so companions, listings and updates find it by either.
    */
   listedAs?: string
-  update: ConnectorUpdate | null
+  update: PluginUpdate | null
   credentials: Record<
     string,
     {
@@ -127,7 +129,7 @@ interface ConnectorRecord {
   >
 }
 
-/** The agents chosen for a connector, or undefined when that is every agent. */
+/** The agents chosen for a plugin, or undefined when that is every agent. */
 function chosenProviders(providers: AgentProvider[] | undefined): AgentProvider[] | undefined {
   if (!providers) return undefined
   const chosen = AGENT_PROVIDERS.filter((provider) => providers.includes(provider))
@@ -136,13 +138,13 @@ function chosenProviders(providers: AgentProvider[] | undefined): AgentProvider[
 }
 
 interface State {
-  connectors: ConnectorRecord[]
+  plugins: PluginRecord[]
   indexes: { url: string; name: string }[]
 }
 
 interface Staged {
-  review: ConnectorReview
-  folder: ConnectorFolder
+  review: PluginReview
+  folder: PluginFolder
   cleanup: () => Promise<void>
   expires: number
   signingKey: string | null
@@ -151,7 +153,7 @@ interface Staged {
   listedAs: string | null
 }
 
-export interface ConnectorHost {
+export interface PluginHost {
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Where installed copies and clones are kept. */
@@ -170,9 +172,9 @@ export interface ConnectorHost {
   identityOf?(projectId: string | null): string | null
   rules: { save(input: RuleInput): Rule; remove(id: string): void }
   projects(): { id: string }[]
-  /** Whether a connector may reach a project under that project's identity; every connector is for every identity by default. */
-  identityAllows?(connectorId: string, projectId: string | null): boolean
-  /** App preferences, for pointing Auto at a connector's ability tools. */
+  /** Whether a plugin may reach a project under that project's identity; every plugin is for every identity by default. */
+  identityAllows?(pluginId: string, projectId: string | null): boolean
+  /** App preferences, for pointing Auto at a plugin's ability tools. */
   preferences?: { load(): AppPreferences; save(preferences: AppPreferences): void }
   changed(): void
   credentials?: HostCredentialStore
@@ -208,11 +210,11 @@ interface IndexListing {
   error: string | null
   commit: string | null
   skipped?: number
-  connectorRoot?: string
+  pluginRoot?: string
 }
 
-/** Whether installing gives agents anything: a connector of only hooks or language servers would add nothing here. */
-const usable = (contents: ConnectorContents) =>
+/** Whether installing gives agents anything: a plugin of only hooks or language servers would add nothing here. */
+const usable = (contents: PluginContents) =>
   contents.skills.length > 0 ||
   contents.credentials.length > 0 ||
   contents.mcpServers.length > 0 ||
@@ -221,7 +223,7 @@ const usable = (contents: ConnectorContents) =>
   contents.abilities.length > 0 ||
   contents.dataSources.length > 0
 
-/** An MCP address without its query, so a connector's `?utm_source=connector` still matches the same server. */
+/** An MCP address without its query, so a plugin's `?utm_source=plugin` still matches the same server. */
 function serverAddress(url: string) {
   try {
     const parsed = new URL(url)
@@ -231,7 +233,7 @@ function serverAddress(url: string) {
   }
 }
 
-/** One issue a connector's issue data source listed, as its fields map it. */
+/** One issue a plugin's issue data source listed, as its fields map it. */
 export interface ConnectorIssueRow {
   id: string
   key: string
@@ -250,14 +252,14 @@ export interface ConnectorIssueRow {
   assignedToMe: boolean
 }
 
-export class ConnectorService {
+export class PluginService {
   private staged = new Map<string, Staged>()
   private watchers = new Map<string, FSWatcher>()
   private listings = new Map<string, IndexListing>()
   private readonly credentials: HostCredentialStore
   private readonly fetcher: typeof fetch
 
-  constructor(private readonly host: ConnectorHost) {
+  constructor(private readonly host: PluginHost) {
     this.credentials = host.credentials ?? new HostCredentialStore()
     this.fetcher = host.fetch ?? fetch
     mkdirSync(host.dir, { recursive: true, mode: 0o700 })
@@ -265,7 +267,7 @@ export class ConnectorService {
 
   private state(): State {
     const saved = this.host.getState<Partial<State> | null>(STATE_KEY, null)
-    return { connectors: saved?.connectors ?? [], indexes: saved?.indexes ?? [] }
+    return { plugins: saved?.plugins ?? [], indexes: saved?.indexes ?? [] }
   }
 
   private save(state: State) {
@@ -273,30 +275,34 @@ export class ConnectorService {
     this.host.changed()
   }
 
-  private record(id: string): ConnectorRecord {
-    const found = this.state().connectors.find((connector) => connector.id === id)
-    if (!found) throw new Error('That connector is not installed.')
+  private record(id: string): PluginRecord {
+    const found = this.state().plugins.find((plugin) => plugin.id === id)
+    if (!found) throw new Error('That plugin is not installed.')
     return found
   }
 
-  list(): InstalledConnector[] {
-    return this.state().connectors.map((connector) => this.view(connector))
+  list(): InstalledPlugin[] {
+    const skills = this.host.skills.list()
+    return this.state().plugins.map((plugin) => this.view(plugin, skills))
   }
 
-  private view(connector: ConnectorRecord): InstalledConnector {
+  private view(plugin: PluginRecord, skills = this.host.skills.list()): InstalledPlugin {
     return {
-      id: connector.id,
-      name: connector.name,
-      contents: connector.contents,
-      source: connector.source,
-      scope: connector.scope,
-      providers: connector.providers ?? [...AGENT_PROVIDERS],
-      installedAt: connector.installedAt,
-      updatedAt: connector.updatedAt,
-      enabled: connector.enabled,
-      mcpConnections: Object.entries(connector.parts.mcp).map(([name, id]) => ({ name, id })),
-      accounts: (connector.extension.accounts ?? []).map((account) => {
-        const connectionId = connector.parts.mcp[account.server] ?? null
+      id: plugin.id,
+      name: plugin.name,
+      contents: plugin.contents,
+      source: plugin.source,
+      scope: plugin.scope,
+      providers: plugin.providers ?? [...AGENT_PROVIDERS],
+      installedAt: plugin.installedAt,
+      updatedAt: plugin.updatedAt,
+      enabled: plugin.enabled,
+      mcpConnections: Object.entries(plugin.parts.mcp).map(([name, id]) => ({ name, id })),
+      skills: skills
+        .filter((skill) => plugin.parts.skills.includes(skill.id))
+        .map((skill) => ({ name: skill.name, id: skill.id })),
+      accounts: (plugin.extension.accounts ?? []).map((account) => {
+        const connectionId = plugin.parts.mcp[account.server] ?? null
         const connection = connectionId
           ? this.host.mcp.connections().find((entry) => entry.id === connectionId)
           : undefined
@@ -307,18 +313,18 @@ export class ConnectorService {
             connection?.transport.type === 'http' && !!connection.transport.headerSecretRefs[OAUTH_REFERENCE_NAME],
         }
       }),
-      ...(connector.source.kind === 'built-in' && isBuiltInSuite(connector.name)
+      ...(plugin.source.kind === 'built-in' && isBuiltInSuite(plugin.name)
         ? {
-            parts: SUITES[connector.name].parts.map((part) => ({
+            parts: SUITES[plugin.name].parts.map((part) => ({
               server: part.server,
               label: part.label,
-              connectionId: connector.parts.mcp[part.server] ?? null,
-              on: !connector.partsOff?.includes(part.server),
+              connectionId: plugin.parts.mcp[part.server] ?? null,
+              on: !plugin.partsOff?.includes(part.server),
             })),
           }
         : {}),
-      credentials: connector.extension.credentials.map((slot) => {
-        const saved = connector.credentials[slot.id]
+      credentials: plugin.extension.credentials.map((slot) => {
+        const saved = plugin.credentials[slot.id]
         return {
           id: slot.id,
           label: slot.label,
@@ -331,17 +337,17 @@ export class ConnectorService {
           identities: Object.keys(saved?.identities ?? {}),
         }
       }),
-      update: connector.update,
-      byRamu: connector.byRamu,
-      picture: connector.source.kind === 'git' ? connectorPicture(connector.source.location) : null,
-      companion: this.companionOf(connector.name, connector.extension.companion, connector.extension.companionFrom),
+      update: plugin.update,
+      byRamu: plugin.byRamu,
+      picture: plugin.source.kind === 'git' ? pluginPicture(plugin.source.location) : null,
+      companion: this.companionOf(plugin.name, plugin.extension.companion, plugin.extension.companionFrom),
     }
   }
 
   // ---- Review ----
 
   /**
-   * Reads a connector into a review: a Git URL (`ref` a branch, tag or commit), a folder on this host, or a listing in an
+   * Reads a plugin into a review: a Git URL (`ref` a branch, tag or commit), a folder on this host, or a listing in an
    * index. Nothing is saved; the review expires after 30 minutes.
    */
   async stage(input: {
@@ -352,9 +358,9 @@ export class ConnectorService {
     replaces?: string
     /** An exact commit to install instead of the index's newest; its signature is checked the same way. */
     commit?: string
-  }): Promise<ConnectorReview> {
+  }): Promise<PluginReview> {
     this.sweep()
-    if (this.staged.size >= 20) throw new Error('Too many connector reviews are open. Finish or cancel one first.')
+    if (this.staged.size >= 20) throw new Error('Too many plugin reviews are open. Finish or cancel one first.')
     const listing = input.index ? await this.listing(input.index, input.source) : null
     const location = listing?.url ?? input.source
     const path = listing?.path ?? input.path ?? ''
@@ -382,34 +388,34 @@ export class ConnectorService {
         signedBy = signerName(key, listing.entry.author?.name ?? listing.entry.name)
       }
     }
-    let read: ConnectorFolder
+    let read: PluginFolder
     try {
-      read = readConnectorFolder(path ? join(dir, path) : dir)
+      read = readPluginFolder(path ? join(dir, path) : dir)
     } catch (error) {
       await cleanup()
       throw error
     }
     const old = input.replaces
       ? this.record(input.replaces)
-      : this.state().connectors.find((connector) => connector.name === read.manifest.name)
+      : this.state().plugins.find((plugin) => plugin.name === read.manifest.name)
     if (old && !input.replaces) throw new Error(`${read.manifest.name} is already installed. Use Update on its card.`)
-    if (old && old.name !== read.manifest.name) throw new Error('That source is a different connector.')
+    if (old && old.name !== read.manifest.name) throw new Error('That source is a different plugin.')
     const keyChanged = !!old && (old.signingKey ?? null) !== (listing?.signingKey ?? old.signingKey ?? null)
-    const diff = old ? connectorChanges(old.fingerprint, read.fingerprint) : { changes: [], needsApproval: true }
+    const diff = old ? pluginChanges(old.fingerprint, read.fingerprint) : { changes: [], needsApproval: true }
     for (const replaced of this.replacedServers(read.mcpServers))
       diff.changes.push(`Takes over your ${replaced.name} MCP server; turn its tools on again after installing`)
     if (keyChanged) diff.changes.unshift('The author’s signing key changed')
     const requires = read.extension.requires?.ramu
     const blocked =
       requires && newerVersion(requires, this.host.ramuVersion)
-        ? `This connector needs Ramu ${requires} or newer. Update Ramu first.`
+        ? `This plugin needs Ramu ${requires} or newer. Update Ramu first.`
         : read.contents.problems.length
           ? `Fix ${read.contents.problems.length === 1 ? 'one problem' : `${read.contents.problems.length} problems`} first.`
           : !usable(read.contents)
-            ? `Nothing in this connector works in Ramu: it only has ${read.contents.unused.map((part) => UNUSED_PART_NAMES[part].toLowerCase()).join(', ') || 'nothing Ramu reads'}.`
+            ? `Nothing in this plugin works in Ramu: it only has ${read.contents.unused.map((part) => UNUSED_PART_NAMES[part].toLowerCase()).join(', ') || 'nothing Ramu reads'}.`
             : this.dataSourceClash(read, old?.id)
     const stageId = randomUUID()
-    const review: ConnectorReview = {
+    const review: PluginReview = {
       stageId,
       contents: read.contents,
       source: {
@@ -438,27 +444,27 @@ export class ConnectorService {
     return review
   }
 
-  private dataSourceClash(read: ConnectorFolder, except?: string): string | null {
+  private dataSourceClash(read: PluginFolder, except?: string): string | null {
     const taken = new Map(
       this.state()
-        .connectors.filter((connector) => connector.id !== except)
-        .flatMap((connector) => connector.extension.dataSources.map((source) => [source.id, connector.name] as const)),
+        .plugins.filter((plugin) => plugin.id !== except)
+        .flatMap((plugin) => plugin.extension.dataSources.map((source) => [source.id, plugin.name] as const)),
     )
     const clash = read.extension.dataSources.find((source) => taken.has(source.id))
     return clash ? `${taken.get(clash.id)} already provides the data source ${clash.id}.` : null
   }
 
-  review(stageId: string): ConnectorReview {
+  review(stageId: string): PluginReview {
     return this.stagedFor(stageId).review
   }
 
   /**
-   * What a staged or installed connector hands agents, as text for a safety read: its skills and their scripts, the
+   * What a staged or installed plugin hands agents, as text for a safety read: its skills and their scripts, the
    * commands its MCP servers run, its rule's instructions, and the commands it lets run without asking.
    */
-  auditFiles(ref: { stageId: string } | { connectorId: string }): { name: string; files: ToolAuditFile[] } {
+  auditFiles(ref: { stageId: string } | { pluginId: string }): { name: string; files: ToolAuditFile[] } {
     const folder =
-      'stageId' in ref ? this.stagedFor(ref.stageId).folder : readConnectorFolder(this.record(ref.connectorId).root)
+      'stageId' in ref ? this.stagedFor(ref.stageId).folder : readPluginFolder(this.record(ref.pluginId).root)
     const text = (data: string) => {
       const bytes = Buffer.from(data, 'base64')
       return bytes.length > 256 * 1024 || bytes.includes(0) ? null : bytes.toString('utf8')
@@ -482,7 +488,7 @@ export class ConnectorService {
 
   private stagedFor(stageId: string): Staged {
     const staged = this.staged.get(stageId)
-    if (!staged || staged.expires < Date.now()) throw new Error('This review expired. Open the connector again.')
+    if (!staged || staged.expires < Date.now()) throw new Error('This review expired. Open the plugin again.')
     return staged
   }
 
@@ -503,20 +509,20 @@ export class ConnectorService {
   // ---- Install ----
 
   /**
-   * Saves every part of a reviewed connector, its skills' scripts included since the skills call them; Ramu never runs
-   * them itself. An update keeps the projects and agents the connector already has.
+   * Saves every part of a reviewed plugin, its skills' scripts included since the skills call them; Ramu never runs
+   * them itself. An update keeps the projects and agents the plugin already has.
    */
   async confirm(
     stageId: string,
     options: {
-      scope: ConnectorScope
+      scope: PluginScope
       /** The agents it is for; every agent when left out. */
       providers?: AgentProvider[]
       development?: boolean
-      /** A Development connector the person asked an agent to make: its abilities are offered to Auto at once. */
+      /** A Development plugin the person asked an agent to make: its abilities are offered to Auto at once. */
       offerAbilities?: boolean
     },
-  ): Promise<InstalledConnector> {
+  ): Promise<InstalledPlugin> {
     const staged = this.stagedFor(stageId)
     if (staged.review.blocked) throw new Error(staged.review.blocked)
     const { folder, review } = staged
@@ -535,7 +541,7 @@ export class ConnectorService {
       cpSync(folder.root, root, { recursive: true, filter: (path) => !/[\\/]\.git(?:[\\/]|$)/.test(path) })
     }
     const now = Date.now()
-    const record: ConnectorRecord = {
+    const record: PluginRecord = {
       id,
       name: folder.manifest.name,
       contents: folder.contents,
@@ -567,14 +573,14 @@ export class ConnectorService {
       throw error
     }
     const state = this.state()
-    this.save({ ...state, connectors: [...state.connectors.filter((connector) => connector.id !== id), record] })
+    this.save({ ...state, plugins: [...state.plugins.filter((plugin) => plugin.id !== id), record] })
     if (old && old.root !== root && old.source.kind !== 'development')
       rmSync(old.root, { recursive: true, force: true })
     this.staged.delete(stageId)
     if (!development) await staged.cleanup()
     if (development) this.watch(record)
     await this.refillSecrets(record)
-    // A Development connector's abilities are not offered to Auto until it is installed normally, unless the person asked
+    // A Development plugin's abilities are not offered to Auto until it is installed normally, unless the person asked
     // for it to be made for this.
     const tools = development && !options.offerAbilities ? [] : this.abilityTools(id)
     const before = old ? Object.values(old.parts.mcp) : []
@@ -586,15 +592,15 @@ export class ConnectorService {
   }
 
   private mapAbilities(tools: ({ ability: string } & AbilityMcpTool)[], removed: string[]) {
-    if (this.host.preferences) mapConnectorAbilities(this.host.preferences, tools, removed)
+    if (this.host.preferences) mapPluginAbilities(this.host.preferences, tools, removed)
   }
 
-  private projectIdOf(scope: ConnectorScope) {
+  private projectIdOf(scope: PluginScope) {
     return scope.kind === 'project' ? scope.projectId : null
   }
 
-  /** Writes the connector's parts, replacing the previous version's in place so their ids (and approvals) carry over. */
-  private async apply(record: ConnectorRecord, folder: ConnectorFolder, old: ConnectorRecord | null) {
+  /** Writes the plugin's parts, replacing the previous version's in place so their ids (and approvals) carry over. */
+  private async apply(record: PluginRecord, folder: PluginFolder, old: PluginRecord | null) {
     const projectId = this.projectIdOf(record.scope)
     const existingSkills = new Map(
       this.host.skills
@@ -645,7 +651,7 @@ export class ConnectorService {
       if (!folder.skills.some((skill) => skill.name === stale.name)) this.host.skills.remove(stale.id)
 
     const scope = projectId ? { hostWide: false, projectIds: [projectId] } : { hostWide: true, projectIds: [] }
-    // A server the person added by hand at the same address becomes the connector's, instead of a second copy beside it.
+    // A server the person added by hand at the same address becomes the plugin's, instead of a second copy beside it.
     for (const replaced of this.replacedServers(folder.mcpServers)) await this.host.mcp.remove(replaced.id)
     const taken = new Set(
       this.host.mcp
@@ -675,7 +681,7 @@ export class ConnectorService {
     if (old?.parts.rule) this.host.rules.remove(old.parts.rule)
     if (folder.rule?.trim()) {
       const input: RuleInput = {
-        name: `${record.name} connector`,
+        name: `${record.name} plugin`,
         body: folder.rule.trim().slice(0, 8000),
         projectId,
         providers: record.providers ?? [],
@@ -694,7 +700,7 @@ export class ConnectorService {
     }
   }
 
-  private transport(server: ConnectorMcpServer, root: string): McpConnectorConnection['transport'] {
+  private transport(server: PluginMcpServer, root: string): McpConnectorConnection['transport'] {
     const fill = (value: string) => value.replace(ROOT_VARIABLES, root)
     if ('url' in server) return { type: 'http', url: fill(server.url), headerSecretRefs: {} }
     const command = fill(server.command)
@@ -710,10 +716,10 @@ export class ConnectorService {
   }
 
   /**
-   * Puts the connector's environment and headers on its MCP servers: plain values from `.mcp.json`, `${VAR}` filled from
+   * Puts the plugin's environment and headers on its MCP servers: plain values from `.mcp.json`, `${VAR}` filled from
    * the saved credentials, and every slot's value under its own variable. A server whose credential is missing waits.
    */
-  private async refillSecrets(record: ConnectorRecord, identity: string | null = null) {
+  private async refillSecrets(record: PluginRecord, identity: string | null = null) {
     const values: Record<string, string> = {}
     for (const slot of record.extension.credentials) {
       const secret = await this.secretFor(record.id, slot.id, identity).catch(() => null)
@@ -745,12 +751,12 @@ export class ConnectorService {
 
   // ---- Credentials ----
 
-  private saved(connectorId: string, slotId: string, identity: string | null = null) {
+  private saved(pluginId: string, slotId: string, identity: string | null = null) {
     const suffix = identity ? `@${identity}` : ''
-    return new SavedCredential<ConnectorSecret>(
+    return new SavedCredential<PluginSecret>(
       {
-        key: `plugin-credential:${connectorId}:${slotId}${suffix}`,
-        connectionId: `plugin-${connectorId}-${slotId}${suffix}`,
+        key: `plugin-credential:${pluginId}:${slotId}${suffix}`,
+        connectionId: `plugin-${pluginId}-${slotId}${suffix}`,
         shown: 'account',
       },
       (key, fallback) => this.host.getState(key, fallback),
@@ -759,45 +765,41 @@ export class ConnectorService {
     )
   }
 
-  private slot(record: ConnectorRecord, slotId: string): ConnectorCredential {
+  private slot(record: PluginRecord, slotId: string): PluginCredential {
     const slot = record.extension.credentials.find((entry) => entry.id === slotId)
-    if (!slot) throw new Error('That connector has no such credential.')
+    if (!slot) throw new Error('That plugin has no such credential.')
     return slot
   }
 
-  /** The saved value for a slot of the installed connector named `name`, for a Ramu feature built on that service. */
-  async credentialOf(name: string, slotId: string): Promise<ConnectorSecret | null> {
-    const connector = this.state().connectors.find((entry) => entry.name === name && entry.enabled)
-    return connector && connector.extension.credentials.some((slot) => slot.id === slotId)
-      ? this.secret(connector.id, slotId)
+  /** The saved value for a slot of the installed plugin named `name`, for a Ramu feature built on that service. */
+  async credentialOf(name: string, slotId: string): Promise<PluginSecret | null> {
+    const plugin = this.state().plugins.find((entry) => entry.name === name && entry.enabled)
+    return plugin && plugin.extension.credentials.some((slot) => slot.id === slotId)
+      ? this.secret(plugin.id, slotId)
       : null
   }
 
-  /** Whether a slot of the installed connector named `name` has a value saved, without reading it. */
+  /** Whether a slot of the installed plugin named `name` has a value saved, without reading it. */
   hasCredential(name: string, slotId: string): boolean {
-    const connector = this.state().connectors.find((entry) => entry.name === name && entry.enabled)
-    return !!connector?.credentials[slotId]?.account
+    const plugin = this.state().plugins.find((entry) => entry.name === name && entry.enabled)
+    return !!plugin?.credentials[slotId]?.account
   }
 
   /**
    * The value a project uses: its identity's own when the slot was split for it, otherwise the one for every identity.
    * An identity is never given another identity's value.
    */
-  async secret(connectorId: string, slotId: string, projectId?: string | null): Promise<ConnectorSecret | null> {
+  async secret(pluginId: string, slotId: string, projectId?: string | null): Promise<PluginSecret | null> {
     const identity = projectId === undefined ? null : (this.host.identityOf?.(projectId) ?? null)
-    const own = identity && this.record(connectorId).credentials[slotId]?.identities?.[identity] ? identity : null
-    return this.secretFor(connectorId, slotId, own)
+    const own = identity && this.record(pluginId).credentials[slotId]?.identities?.[identity] ? identity : null
+    return this.secretFor(pluginId, slotId, own)
   }
 
   /** The saved value for a slot (one identity's, or the shared one), renewing a sign-in that is about to expire. */
-  private async secretFor(
-    connectorId: string,
-    slotId: string,
-    identity: string | null,
-  ): Promise<ConnectorSecret | null> {
-    const record = this.record(connectorId)
+  private async secretFor(pluginId: string, slotId: string, identity: string | null): Promise<PluginSecret | null> {
+    const record = this.record(pluginId)
     const slot = this.slot(record, slotId)
-    const saved = this.saved(connectorId, slotId, identity)
+    const saved = this.saved(pluginId, slotId, identity)
     const value = await saved.read()
     if (!value) return null
     if (slot.kind === 'sign-in' && value.refreshToken && value.expiresAt && value.expiresAt - Date.now() < 5 * 60_000) {
@@ -810,13 +812,13 @@ export class ConnectorService {
 
   /** Checks a pasted value with the slot's check request, then keeps it; a failed check keeps nothing. */
   async setCredential(
-    connectorId: string,
+    pluginId: string,
     slotId: string,
     input: { token: string; fields: Record<string, string> },
     /** Keep it for one identity, splitting the slot: that identity's projects use it, the others the shared one. */
     identity: string | null = null,
   ) {
-    const record = this.record(connectorId)
+    const record = this.record(pluginId)
     const slot = this.slot(record, slotId)
     if (slot.kind !== 'token') throw new Error('This credential is a sign-in. Use Sign in.')
     const token = input.token.trim()
@@ -829,10 +831,10 @@ export class ConnectorService {
       record.source.kind === 'built-in' && isBuiltInTracker(record.name)
         ? await TRACKERS[record.name].check({ token, fields }, this.fetcher)
         : await this.check(slot, { token, fields })
-    await this.saved(connectorId, slotId, identity).save({ token, fields, account })
-    const current = this.record(connectorId).credentials[slotId]
+    await this.saved(pluginId, slotId, identity).save({ token, fields, account })
+    const current = this.record(pluginId).credentials[slotId]
     this.mark(
-      connectorId,
+      pluginId,
       slotId,
       identity
         ? {
@@ -842,11 +844,11 @@ export class ConnectorService {
           }
         : { account, failed: null, ...(current?.identities ? { identities: current.identities } : {}) },
     )
-    await this.refillSecrets(this.record(connectorId), identity)
-    return this.view(this.record(connectorId))
+    await this.refillSecrets(this.record(pluginId), identity)
+    return this.view(this.record(pluginId))
   }
 
-  private checkFields(slot: ConnectorCredential, input: Record<string, string>): Record<string, string> {
+  private checkFields(slot: PluginCredential, input: Record<string, string>): Record<string, string> {
     const fields: Record<string, string> = {}
     for (const field of slot.fields) {
       const value = (input[field.id] ?? field.default ?? '').trim()
@@ -873,7 +875,7 @@ export class ConnectorService {
 
   /** Runs the slot's check, returning who the value belongs to; with no check, the slot's label. */
   private async check(
-    slot: ConnectorCredential,
+    slot: PluginCredential,
     values: { token: string; fields: Record<string, string> },
   ): Promise<string> {
     if (!slot.check) return slot.label
@@ -882,33 +884,31 @@ export class ConnectorService {
     return typeof identity === 'string' && identity ? identity.slice(0, 200) : slot.label
   }
 
-  private mark(connectorId: string, slotId: string, value: ConnectorRecord['credentials'][string]) {
+  private mark(pluginId: string, slotId: string, value: PluginRecord['credentials'][string]) {
     const state = this.state()
     this.save({
       ...state,
-      connectors: state.connectors.map((connector) =>
-        connector.id === connectorId
-          ? { ...connector, credentials: { ...connector.credentials, [slotId]: value } }
-          : connector,
+      plugins: state.plugins.map((plugin) =>
+        plugin.id === pluginId ? { ...plugin, credentials: { ...plugin.credentials, [slotId]: value } } : plugin,
       ),
     })
   }
 
-  async removeCredential(connectorId: string, slotId: string, identity: string | null = null) {
-    const record = this.record(connectorId)
+  async removeCredential(pluginId: string, slotId: string, identity: string | null = null) {
+    const record = this.record(pluginId)
     this.slot(record, slotId)
     if (identity) {
-      await this.saved(connectorId, slotId, identity).remove()
+      await this.saved(pluginId, slotId, identity).remove()
       const current = record.credentials[slotId]
       const { [identity]: _gone, ...others } = current?.identities ?? {}
-      this.mark(connectorId, slotId, {
+      this.mark(pluginId, slotId, {
         account: current?.account ?? null,
         failed: current?.failed ?? null,
         identities: others,
       })
-      return this.view(this.record(connectorId))
+      return this.view(this.record(pluginId))
     }
-    await this.saved(connectorId, slotId).remove()
+    await this.saved(pluginId, slotId).remove()
     const { [slotId]: removed, ...rest } = record.credentials
     // Values kept for single identities stay; only the shared one goes.
     if (removed?.identities && Object.keys(removed.identities).length)
@@ -916,11 +916,9 @@ export class ConnectorService {
     const state = this.state()
     this.save({
       ...state,
-      connectors: state.connectors.map((connector) =>
-        connector.id === connectorId ? { ...connector, credentials: rest } : connector,
-      ),
+      plugins: state.plugins.map((plugin) => (plugin.id === pluginId ? { ...plugin, credentials: rest } : plugin)),
     })
-    return this.view(this.record(connectorId))
+    return this.view(this.record(pluginId))
   }
 
   /**
@@ -928,7 +926,7 @@ export class ConnectorService {
    * value is sent only in the headers or body the template asks for, never logged, and replaced in any error text.
    */
   async request(
-    slot: ConnectorCredential,
+    slot: PluginCredential,
     template: { method: 'GET' | 'POST'; url: string; headers: Record<string, string>; body?: unknown },
     values: { token: string; fields: Record<string, string> },
     query: Record<string, unknown>,
@@ -982,7 +980,7 @@ export class ConnectorService {
     if (!response.ok)
       throw new Error(
         response.status === 401 || response.status === 403
-          ? `${slot.label} was refused (${response.status}). Check it in Settings → Work and tools → Connectors.`
+          ? `${slot.label} was refused (${response.status}). Check it in Settings → Work and tools → Plugins.`
           : `${url.host} answered ${response.status}: ${scrub(text).slice(0, 200)}`,
       )
     try {
@@ -996,11 +994,11 @@ export class ConnectorService {
 
   /** The authorize URL for a sign-in slot, with PKCE; `complete` exchanges the code the loopback callback received. */
   async startSignIn(
-    connectorId: string,
+    pluginId: string,
     slotId: string,
     input: { clientId: string; clientSecret?: string; sandbox: boolean; redirectUri: string },
   ) {
-    const record = this.record(connectorId)
+    const record = this.record(pluginId)
     const slot = this.slot(record, slotId)
     if (slot.kind !== 'sign-in' || !slot.signIn) throw new Error('This credential is a token. Paste it instead.')
     const clientId = input.clientId.trim()
@@ -1022,7 +1020,7 @@ export class ConnectorService {
     if (slot.signIn.scopes.length) url.searchParams.set('scope', slot.signIn.scopes.join(' '))
     for (const [key, value] of Object.entries(slot.signIn.params)) url.searchParams.set(key, value)
     this.signIns.set(state, {
-      connectorId,
+      pluginId,
       slotId,
       verifier,
       clientId,
@@ -1037,7 +1035,7 @@ export class ConnectorService {
   private signIns = new Map<
     string,
     {
-      connectorId: string
+      pluginId: string
       slotId: string
       verifier: string
       clientId: string
@@ -1052,7 +1050,7 @@ export class ConnectorService {
     const pending = this.signIns.get(state)
     this.signIns.delete(state)
     if (!pending || pending.expires < Date.now()) throw new Error('This sign-in expired. Start it again.')
-    const record = this.record(pending.connectorId)
+    const record = this.record(pending.pluginId)
     const slot = this.slot(record, pending.slotId)
     const endpoints = pending.sandbox && slot.signIn!.sandbox ? slot.signIn!.sandbox : slot.signIn!
     const tokens = await this.tokenCall(endpoints.tokenUrl, {
@@ -1098,10 +1096,10 @@ export class ConnectorService {
   }
 
   private fromTokens(
-    slot: ConnectorCredential,
+    slot: PluginCredential,
     tokens: Record<string, unknown>,
-    context: { clientId: string; clientSecret?: string; sandbox: boolean; previous?: ConnectorSecret },
-  ): ConnectorSecret {
+    context: { clientId: string; clientSecret?: string; sandbox: boolean; previous?: PluginSecret },
+  ): PluginSecret {
     const instanceField = slot.signIn?.instanceField
     const instance = instanceField && typeof tokens[instanceField] === 'string' ? String(tokens[instanceField]) : null
     const expiresIn = typeof tokens.expires_in === 'number' ? tokens.expires_in : Number(tokens.expires_in)
@@ -1118,7 +1116,7 @@ export class ConnectorService {
     }
   }
 
-  private async renew(slot: ConnectorCredential, value: ConnectorSecret): Promise<ConnectorSecret> {
+  private async renew(slot: PluginCredential, value: PluginSecret): Promise<PluginSecret> {
     const endpoints = value.sandbox && slot.signIn!.sandbox ? slot.signIn!.sandbox : slot.signIn!
     const tokens = await this.tokenCall(endpoints.tokenUrl, {
       grant_type: 'refresh_token',
@@ -1136,29 +1134,29 @@ export class ConnectorService {
 
   // ---- Updates and removal ----
 
-  /** Checks each Git connector's source for a newer commit, at most once a day per connector unless forced. */
+  /** Checks each Git plugin's source for a newer commit, at most once a day per plugin unless forced. */
   async checkUpdates(force = false) {
-    for (const connector of this.state().connectors) {
-      if (connector.source.kind !== 'git') continue
-      if (!force && connector.update && Date.now() - connector.update.checkedAt < UPDATE_EVERY_MS) continue
+    for (const plugin of this.state().plugins) {
+      if (plugin.source.kind !== 'git') continue
+      if (!force && plugin.update && Date.now() - plugin.update.checkedAt < UPDATE_EVERY_MS) continue
       try {
-        const listing = connector.source.index
-          ? await this.listing(connector.source.index, connector.listedAs ?? connector.name).catch(() => null)
+        const listing = plugin.source.index
+          ? await this.listing(plugin.source.index, plugin.listedAs ?? plugin.name).catch(() => null)
           : null
         const commit =
-          listing?.sha ?? (await latestCommit(listing?.url ?? connector.source.location, connector.ref ?? undefined))
-        if (commit === connector.source.commit) {
-          this.setUpdate(connector.id, null)
+          listing?.sha ?? (await latestCommit(listing?.url ?? plugin.source.location, plugin.ref ?? undefined))
+        if (commit === plugin.source.commit) {
+          this.setUpdate(plugin.id, null)
           continue
         }
         const review = await this.stage({
-          source: connector.source.index ? (connector.listedAs ?? connector.name) : connector.source.location,
-          index: connector.source.index ?? undefined,
+          source: plugin.source.index ? (plugin.listedAs ?? plugin.name) : plugin.source.location,
+          index: plugin.source.index ?? undefined,
           ref: commit,
-          path: connector.source.path,
-          replaces: connector.id,
+          path: plugin.source.path,
+          replaces: plugin.id,
         })
-        this.setUpdate(connector.id, {
+        this.setUpdate(plugin.id, {
           commit,
           checkedAt: Date.now(),
           changes: review.changes,
@@ -1171,29 +1169,29 @@ export class ConnectorService {
     }
   }
 
-  private setUpdate(id: string, update: ConnectorUpdate | null) {
+  private setUpdate(id: string, update: PluginUpdate | null) {
     const state = this.state()
     this.save({
       ...state,
-      connectors: state.connectors.map((connector) => (connector.id === id ? { ...connector, update } : connector)),
+      plugins: state.plugins.map((plugin) => (plugin.id === id ? { ...plugin, update } : plugin)),
     })
   }
 
   /** A review of the update the daily check found: the same review as an install, naming what changed. */
   updateReview(id: string, commit?: string) {
-    const connector = this.record(id)
-    if (connector.source.kind !== 'git') throw new Error('Only connectors installed from Git update.')
+    const plugin = this.record(id)
+    if (plugin.source.kind !== 'git') throw new Error('Only plugins installed from Git update.')
     return this.stage({
-      source: connector.source.index ? connector.name : connector.source.location,
-      index: connector.source.index ?? undefined,
-      ref: connector.update?.commit ?? connector.ref ?? undefined,
-      path: connector.source.path,
-      replaces: connector.id,
+      source: plugin.source.index ? plugin.name : plugin.source.location,
+      index: plugin.source.index ?? undefined,
+      ref: plugin.update?.commit ?? plugin.ref ?? undefined,
+      path: plugin.source.path,
+      replaces: plugin.id,
       ...(commit ? { commit } : {}),
     })
   }
 
-  private async removeParts(record: ConnectorRecord, keep: ConnectorRecord | null) {
+  private async removeParts(record: PluginRecord, keep: PluginRecord | null) {
     const kept = (list: string[], value: string) => keep && list.includes(value)
     for (const id of record.parts.skills) if (!kept(keep?.parts.skills ?? [], id)) this.host.skills.remove(id)
     for (const id of Object.values(record.parts.mcp))
@@ -1202,7 +1200,7 @@ export class ConnectorService {
     if (record.parts.rule && record.parts.rule !== keep?.parts.rule) this.host.rules.remove(record.parts.rule)
   }
 
-  /** Takes out every skill, server, rule and credential the connector added. */
+  /** Takes out every skill, server, rule and credential the plugin added. */
   async remove(id: string) {
     const record = this.record(id)
     this.watchers.get(id)?.close()
@@ -1217,34 +1215,34 @@ export class ConnectorService {
     if (record.source.kind !== 'development')
       rmSync(join(this.host.dir, 'installed', id), { recursive: true, force: true })
     const state = this.state()
-    this.save({ ...state, connectors: state.connectors.filter((connector) => connector.id !== id) })
+    this.save({ ...state, plugins: state.plugins.filter((plugin) => plugin.id !== id) })
   }
 
   /**
-   * Moves an installed connector to other projects or agents: its parts are written again from its installed folder, in
+   * Moves an installed plugin to other projects or agents: its parts are written again from its installed folder, in
    * place, so its MCP servers keep their tool choices and its keys stay.
    */
-  async setUse(id: string, use: { scope: ConnectorScope; providers: AgentProvider[] }) {
+  async setUse(id: string, use: { scope: PluginScope; providers: AgentProvider[] }) {
     const old = this.record(id)
     const scope = use.scope
     if (scope.kind === 'project' && !this.host.projects().some((project) => project.id === scope.projectId))
       throw new Error('Choose a project on this host.')
     const { providers: _previous, ...rest } = old
     const providers = chosenProviders(use.providers)
-    const record: ConnectorRecord = {
+    const record: PluginRecord = {
       ...rest,
       scope,
       ...(providers ? { providers } : {}),
       updatedAt: Date.now(),
       parts: { skills: [], mcp: {}, rule: null },
     }
-    await this.apply(record, readConnectorFolder(old.root), old)
+    await this.apply(record, readPluginFolder(old.root), old)
     const state = this.state()
-    this.save({ ...state, connectors: state.connectors.map((connector) => (connector.id === id ? record : connector)) })
+    this.save({ ...state, plugins: state.plugins.map((plugin) => (plugin.id === id ? record : plugin)) })
     return this.view(record)
   }
 
-  /** Turns one MCP server of a connector on or off, keeping its definition, so its approvals carry over. */
+  /** Turns one MCP server of a plugin on or off, keeping its definition, so its approvals carry over. */
   private enableServer(connectionId: string, enabled: boolean) {
     const connection = this.host.mcp.connections().find((entry) => entry.id === connectionId)
     if (!connection) return
@@ -1261,7 +1259,7 @@ export class ConnectorService {
     const state = this.state()
     this.save({
       ...state,
-      connectors: state.connectors.map((connector) => (connector.id === id ? { ...connector, enabled } : connector)),
+      plugins: state.plugins.map((plugin) => (plugin.id === id ? { ...plugin, enabled } : plugin)),
     })
     return this.view(this.record(id))
   }
@@ -1270,7 +1268,7 @@ export class ConnectorService {
    * Turns one product of a built-in suite on or off. Off disables its server, so threads lose its tools at their next
    * step while the suite's other products keep working on the same sign-in.
    */
-  setPart(id: string, server: string, on: boolean): InstalledConnector {
+  setPart(id: string, server: string, on: boolean): InstalledPlugin {
     const record = this.record(id)
     if (record.source.kind !== 'built-in' || !isBuiltInSuite(record.name))
       throw new Error('Only Google and Microsoft have parts to turn on and off.')
@@ -1284,7 +1282,7 @@ export class ConnectorService {
     const state = this.state()
     this.save({
       ...state,
-      connectors: state.connectors.map((connector) => (connector.id === id ? { ...connector, partsOff } : connector)),
+      plugins: state.plugins.map((plugin) => (plugin.id === id ? { ...plugin, partsOff } : plugin)),
     })
     return this.view(this.record(id))
   }
@@ -1295,7 +1293,7 @@ export class ConnectorService {
    */
   async suiteClient(connection: McpConnectorConnection, projectId: string | null): Promise<Client | null> {
     const id = connection.split?.base ?? connection.id
-    for (const record of this.state().connectors) {
+    for (const record of this.state().plugins) {
       if (record.source.kind !== 'built-in' || !isBuiltInSuite(record.name)) continue
       const server = Object.entries(record.parts.mcp).find(([, connectionId]) => connectionId === id)?.[0]
       const suite = SUITES[record.name]
@@ -1308,14 +1306,14 @@ export class ConnectorService {
 
   /**
    * The parts named in `servers` that are on and signed in, each with its suite's API, for the host's own reads (new
-   * mail, upcoming meetings) that start routines without a model. `source` names the connector and part.
+   * mail, upcoming meetings) that start routines without a model. `source` names the plugin and part.
    */
   async suiteParts(
     servers: string[],
     projectId: string | null,
   ): Promise<{ source: string; part: SuitePart; api: SuiteApi }[]> {
     const found: { source: string; part: SuitePart; api: SuiteApi }[] = []
-    for (const record of this.state().connectors) {
+    for (const record of this.state().plugins) {
       if (record.source.kind !== 'built-in' || !isBuiltInSuite(record.name) || !record.enabled) continue
       const suite = SUITES[record.name]
       if (!(await this.secret(record.id, suiteSlot(suite), projectId))) continue
@@ -1330,7 +1328,7 @@ export class ConnectorService {
     return found
   }
 
-  private suiteRecordApi(record: ConnectorRecord, suite: Suite, projectId: string | null): SuiteApi {
+  private suiteRecordApi(record: PluginRecord, suite: Suite, projectId: string | null): SuiteApi {
     const slot = suiteSlot(suite)
     const token = async () => {
       const secret = await this.secret(record.id, slot, projectId)
@@ -1342,26 +1340,26 @@ export class ConnectorService {
 
   // ---- Built in ----
 
-  private builtIn(name: BuiltInConnector): ConnectorRecord | undefined {
-    return this.state().connectors.find((connector) => connector.source.kind === 'built-in' && connector.name === name)
+  private builtIn(name: BuiltInConnector): PluginRecord | undefined {
+    return this.state().plugins.find((plugin) => plugin.source.kind === 'built-in' && plugin.name === name)
   }
 
   /**
    * Adds one of Ramu's built-in connectors, which ship in Ramu and need no review: its folder is written from Ramu's own
    * manifest and installed for every project and agent, waiting for its sign-in. Adding it again returns the same one.
    */
-  async addBuiltIn(name: BuiltInConnector): Promise<InstalledConnector> {
+  async addBuiltIn(name: BuiltInConnector): Promise<InstalledPlugin> {
     const existing = this.builtIn(name)
     if (existing) return this.view(existing)
-    if (this.state().connectors.some((connector) => connector.name === name))
+    if (this.state().plugins.some((plugin) => plugin.name === name))
       throw new Error(
-        `A connector named ${name} is already added. Remove it to use Ramu’s built-in ${builtInLabel(name)}.`,
+        `A plugin named ${name} is already added. Remove it to use Ramu’s built-in ${builtInLabel(name)}.`,
       )
     const id = randomUUID()
     const root = writeBuiltInFolder(join(this.host.dir, 'installed', id, 'built-in'), name)
-    const folder = readConnectorFolder(root)
+    const folder = readPluginFolder(root)
     const now = Date.now()
-    const record: ConnectorRecord = {
+    const record: PluginRecord = {
       id,
       name,
       contents: folder.contents,
@@ -1396,7 +1394,7 @@ export class ConnectorService {
       throw error
     }
     const state = this.state()
-    this.save({ ...state, connectors: [...state.connectors, record] })
+    this.save({ ...state, plugins: [...state.plugins, record] })
     return this.view(record)
   }
 
@@ -1405,11 +1403,11 @@ export class ConnectorService {
    * server address reaches it while its key, sign-in and tool choices stay.
    */
   private async refreshBuiltIns() {
-    for (const old of this.state().connectors) {
+    for (const old of this.state().plugins) {
       if (old.source.kind !== 'built-in' || !isBuiltInConnector(old.name)) continue
-      const folder = readConnectorFolder(writeBuiltInFolder(old.root, old.name))
+      const folder = readPluginFolder(writeBuiltInFolder(old.root, old.name))
       if (JSON.stringify(folder.fingerprint) === JSON.stringify(old.fingerprint)) continue
-      const record: ConnectorRecord = {
+      const record: PluginRecord = {
         ...old,
         contents: folder.contents,
         fingerprint: folder.fingerprint,
@@ -1420,13 +1418,13 @@ export class ConnectorService {
       }
       await this.apply(record, folder, old)
       const state = this.state()
-      this.save({ ...state, connectors: state.connectors.map((entry) => (entry.id === old.id ? record : entry)) })
+      this.save({ ...state, plugins: state.plugins.map((entry) => (entry.id === old.id ? record : entry)) })
       await this.refillSecrets(record)
     }
   }
 
-  /** Ramu's built-in connectors as listings, beside the indexes' connectors. */
-  private builtInListings(): ConnectorListing[] {
+  /** Ramu's built-in connectors as listings, beside the indexes' plugins. */
+  private builtInListings(): PluginListing[] {
     return BUILT_IN_CONNECTORS.map((name) => ({
       index: BUILT_IN_CONNECTOR_INDEX,
       indexName: 'Ramu',
@@ -1472,23 +1470,21 @@ export class ConnectorService {
 
   // ---- Development ----
 
-  /** Installs a folder as a Development connector, reloaded whenever one of its files changes. */
-  async dev(folder: string): Promise<InstalledConnector> {
+  /** Installs a folder as a Development plugin, reloaded whenever one of its files changes. */
+  async dev(folder: string): Promise<InstalledPlugin> {
     const root = resolve(folder)
-    const existing = this.state().connectors.find(
-      (connector) => connector.source.kind === 'development' && connector.root === root,
-    )
+    const existing = this.state().plugins.find((plugin) => plugin.source.kind === 'development' && plugin.root === root)
     const review = await this.stage({ source: root, ...(existing ? { replaces: existing.id } : {}) })
     return this.confirm(review.stageId, { scope: existing?.scope ?? { kind: 'all' }, development: true })
   }
 
   /**
-   * Shares a Development connector: its folder becomes a repository on the person's own GitHub account (private, through
+   * Shares a Development plugin: its folder becomes a repository on the person's own GitHub account (private, through
    * their `gh` sign-in) and is pushed, so they can open a pull request to an index from there. Later shares push again.
    */
   async share(id: string): Promise<{ url: string }> {
     const record = this.record(id)
-    if (record.source.kind !== 'development') throw new Error('Only a Development connector is shared from its folder.')
+    if (record.source.kind !== 'development') throw new Error('Only a Development plugin is shared from its folder.')
     const root = record.root
     if (!existsSync(join(root, '.git'))) await git(root, ['init', '-b', 'main'])
     await git(root, ['add', '--all'])
@@ -1500,9 +1496,9 @@ export class ConnectorService {
     return { url: (await git(root, ['remote', 'get-url', 'origin'])).trim() }
   }
 
-  /** Watches every Development connector again after a restart. */
+  /** Watches every Development plugin again after a restart. */
   start() {
-    for (const connector of this.state().connectors) if (connector.source.kind === 'development') this.watch(connector)
+    for (const plugin of this.state().plugins) if (plugin.source.kind === 'development') this.watch(plugin)
     this.settleCommands()
     void this.refreshBuiltIns().catch(() => {})
     void this.checkUpdates().catch(() => {})
@@ -1511,32 +1507,29 @@ export class ConnectorService {
   }
 
   /**
-   * The connector one pairs with: a Ramu connector's companion in Claude's directory or the marketplace it names, or for a
-   * connector there, the Ramu connector that names it (read from Ramu's index as last fetched).
+   * The plugin one pairs with: a Ramu plugin's companion in Claude's directory or the marketplace it names, or for a
+   * plugin there, the Ramu plugin that names it (read from Ramu's index as last fetched).
    */
-  /** Every name an installed connector goes by: its manifest's, and the index entry's it was installed from. */
+  /** Every name an installed plugin goes by: its manifest's, and the index entry's it was installed from. */
   private installedNames() {
     return new Set(
-      this.state().connectors.flatMap((connector) => [
-        connector.name,
-        ...(connector.listedAs ? [connector.listedAs] : []),
-      ]),
+      this.state().plugins.flatMap((plugin) => [plugin.name, ...(plugin.listedAs ? [plugin.listedAs] : [])]),
     )
   }
 
   private companionOf(name: string, declared: string | undefined, from?: { name: string; index: string }) {
     const installed = this.installedNames()
     if (from) return { index: from.index, name: from.name, installed: installed.has(from.name) }
-    if (declared) return { index: CLAUDE_CONNECTOR_INDEX, name: declared, installed: installed.has(declared) }
+    if (declared) return { index: CLAUDE_PLUGIN_INDEX, name: declared, installed: installed.has(declared) }
     const ramu = this.listings
-      .get(DEFAULT_CONNECTOR_INDEX)
+      .get(DEFAULT_PLUGIN_INDEX)
       ?.entries.find((entry) => entry.extensions?.[RAMU_EXTENSION]?.companion === name)
-    return ramu ? { index: DEFAULT_CONNECTOR_INDEX, name: ramu.name, installed: installed.has(ramu.name) } : null
+    return ramu ? { index: DEFAULT_PLUGIN_INDEX, name: ramu.name, installed: installed.has(ramu.name) } : null
   }
 
   /** Hand-added MCP servers at the same address as one of these, which installing them would duplicate. */
-  private replacedServers(servers: Record<string, ConnectorMcpServer>) {
-    const owned = new Set(this.state().connectors.flatMap((connector) => Object.values(connector.parts.mcp)))
+  private replacedServers(servers: Record<string, PluginMcpServer>) {
+    const owned = new Set(this.state().plugins.flatMap((plugin) => Object.values(plugin.parts.mcp)))
     const addresses = new Set(
       Object.values(servers).flatMap((server) => ('url' in server ? [serverAddress(server.url)] : [])),
     )
@@ -1553,7 +1546,7 @@ export class ConnectorService {
 
   /** A server saved with a per-shell path while that path still exists gets the lasting one, before it disappears. */
   private settleCommands() {
-    const owned = new Set(this.state().connectors.flatMap((connector) => Object.values(connector.parts.mcp)))
+    const owned = new Set(this.state().plugins.flatMap((plugin) => Object.values(plugin.parts.mcp)))
     for (const connection of this.host.mcp.connections()) {
       if (!owned.has(connection.id) || connection.transport.type !== 'stdio') continue
       const lasting = lastingPath(connection.transport.command)
@@ -1563,7 +1556,7 @@ export class ConnectorService {
     }
   }
 
-  private watch(record: ConnectorRecord) {
+  private watch(record: PluginRecord) {
     this.watchers.get(record.id)?.close()
     if (!existsSync(record.root)) return
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -1576,7 +1569,7 @@ export class ConnectorService {
       watcher.unref?.()
       this.watchers.set(record.id, watcher)
     } catch {
-      // Recursive watching is unavailable on this platform; `ramu connector dev` again reloads it.
+      // Recursive watching is unavailable on this platform; `ramu plugin dev` again reloads it.
     }
   }
 
@@ -1587,33 +1580,32 @@ export class ConnectorService {
 
   // ---- What the agent and dashboards use ----
 
-  /** Installed, enabled connectors that apply to a project. */
+  /** Installed, enabled plugins that apply to a project. */
   forProject(projectId: string | null) {
-    return this.state().connectors.filter(
-      (connector) =>
-        connector.enabled &&
-        (connector.scope.kind === 'all' ||
-          (connector.scope.kind === 'project' && connector.scope.projectId === projectId)) &&
-        (this.host.identityAllows?.(connector.id, projectId) ?? true),
+    return this.state().plugins.filter(
+      (plugin) =>
+        plugin.enabled &&
+        (plugin.scope.kind === 'all' || (plugin.scope.kind === 'project' && plugin.scope.projectId === projectId)) &&
+        (this.host.identityAllows?.(plugin.id, projectId) ?? true),
     )
   }
 
   /**
-   * The CLIs of connectors that apply to a project, with the slot that signs each in. A connector with no credential slot
+   * The CLIs of plugins that apply to a project, with the slot that signs each in. A plugin with no credential slot
    * runs a local tool (a game engine) that has nothing to sign in.
    */
   clis(projectId: string | null) {
-    return this.forProject(projectId).flatMap((connector) => {
-      const cli = connector.extension.cli
-      const slot = connector.extension.credentials.find(
-        (entry) => entry.id === (cli?.credential ?? connector.extension.credentials[0]?.id),
+    return this.forProject(projectId).flatMap((plugin) => {
+      const cli = plugin.extension.cli
+      const slot = plugin.extension.credentials.find(
+        (entry) => entry.id === (cli?.credential ?? plugin.extension.credentials[0]?.id),
       )
       return cli
         ? [
             {
-              connector: connector.name,
-              connectorId: connector.id,
-              development: connector.source.kind === 'development',
+              plugin: plugin.name,
+              pluginId: plugin.id,
+              development: plugin.source.kind === 'development',
               cli,
               ...(slot ? { slot } : {}),
             },
@@ -1622,18 +1614,18 @@ export class ConnectorService {
     })
   }
 
-  /** The data source a dashboard names, with its connector and slot. */
+  /** The data source a dashboard names, with its plugin and slot. */
   dataSource(id: string) {
-    for (const connector of this.state().connectors) {
-      if (!connector.enabled) continue
-      const source = connector.extension.dataSources.find((entry) => entry.id === id)
-      if (source) return { connector, source, slot: this.slot(connector, source.credential) }
+    for (const plugin of this.state().plugins) {
+      if (!plugin.enabled) continue
+      const source = plugin.extension.dataSources.find((entry) => entry.id === id)
+      if (source) return { plugin, source, slot: this.slot(plugin, source.credential) }
     }
     return null
   }
 
   /**
-   * Runs a data source's query with its connector's saved credential: the fields are checked against what the source
+   * Runs a data source's query with its plugin's saved credential: the fields are checked against what the source
    * declares, the request goes only to the origin it names, and the rows are the columns the table asks for.
    */
   async query(
@@ -1646,35 +1638,35 @@ export class ConnectorService {
   ) {
     const found = this.dataSource(id)
     if (!found)
-      throw new Error(`No added connector provides ${id}. Add its connector in Settings → Work and tools → Connectors.`)
+      throw new Error(`No added plugin provides ${id}. Add its plugin in Settings → Work and tools → Plugins.`)
     const checked = checkQuery(found.source.query, input)
     if (!checked.ok) throw new Error(`${found.source.label}: ${checked.error}`)
-    const secret = await this.secret(found.connector.id, found.slot.id, projectId ?? null)
+    const secret = await this.secret(found.plugin.id, found.slot.id, projectId ?? null)
     if (!secret)
       throw new Error(
-        `${found.slot.label} for ${found.connector.name} is not saved on this host. Add it in Settings → Work and tools → Connectors.`,
+        `${found.slot.label} for ${found.plugin.name} is not saved on this host. Add it in Settings → Work and tools → Plugins.`,
       )
     const response = await this.request(found.slot, found.source.request, secret, checked.query)
     return dataSourceRows(response, found.source.rows, columns, limit, checked.query)
   }
 
   /**
-   * Where Work → Issues reads issues from connectors: each signed-in built-in tracker (Jira, Linear), and enabled
-   * connectors' data sources that list issues.
+   * Where Work → Issues reads issues from plugins: each signed-in built-in tracker (Jira, Linear), and enabled
+   * plugins' data sources that list issues.
    */
-  issueSources(): { id: string; label: string; connector: string; tracker?: BuiltInTracker }[] {
+  issueSources(): { id: string; label: string; plugin: string; tracker?: BuiltInTracker }[] {
     return [
       // A data source's id has no colon, so a built-in tracker's never clashes with one.
       ...BUILT_IN_TRACKERS.filter((name) => this.trackerReady(name)).map((name) => ({
         id: `built-in:${name}`,
         label: TRACKERS[name].label,
-        connector: name,
+        plugin: name,
         tracker: name,
       })),
-      ...this.state().connectors.flatMap((connector) =>
-        connector.enabled
-          ? connector.extension.dataSources.flatMap((source) =>
-              source.issues ? [{ id: source.id, label: source.label, connector: connector.name }] : [],
+      ...this.state().plugins.flatMap((plugin) =>
+        plugin.enabled
+          ? plugin.extension.dataSources.flatMap((source) =>
+              source.issues ? [{ id: source.id, label: source.label, plugin: plugin.name }] : [],
             )
           : [],
       ),
@@ -1690,12 +1682,12 @@ export class ConnectorService {
   }
 
   /**
-   * The issues an issue data source lists, at most `limit`, read with its query's defaults and the connector's saved
+   * The issues an issue data source lists, at most `limit`, read with its query's defaults and the plugin's saved
    * credential. Rows missing a key, title or web address are skipped.
    */
   async issues(id: string, limit: number): Promise<ConnectorIssueRow[]> {
     const fields = this.dataSource(id)?.source.issues
-    if (!fields) throw new Error(`No added connector lists issues as ${id}.`)
+    if (!fields) throw new Error(`No added plugin lists issues as ${id}.`)
     const paths = [
       fields.id,
       fields.key,
@@ -1735,18 +1727,18 @@ export class ConnectorService {
   }
 
   dataSources() {
-    return this.state().connectors.flatMap((connector) =>
-      connector.enabled
-        ? connector.extension.dataSources.map((source) => ({
+    return this.state().plugins.flatMap((plugin) =>
+      plugin.enabled
+        ? plugin.extension.dataSources.map((source) => ({
             id: source.id,
             label: source.label,
-            connector: connector.name,
+            plugin: plugin.name,
           }))
         : [],
     )
   }
 
-  /** Ability mappings of installed connectors, as MCP connector connection and tool. */
+  /** Ability mappings of installed plugins, as MCP connector connection and tool. */
   abilityTools(id: string) {
     const record = this.record(id)
     return Object.entries(record.extension.abilities).flatMap(([ability, target]) => {
@@ -1772,12 +1764,12 @@ export class ConnectorService {
 
   // ---- Indexes ----
 
-  indexes(): ConnectorIndexInfo[] {
+  indexes(): PluginIndexInfo[] {
     const all = [
-      { url: DEFAULT_CONNECTOR_INDEX, name: 'ramu-plugins', builtIn: true },
-      { url: CLAUDE_CONNECTOR_INDEX, name: 'claude-plugins-official', builtIn: true },
+      { url: DEFAULT_PLUGIN_INDEX, name: 'ramu-plugins', builtIn: true },
+      { url: CLAUDE_PLUGIN_INDEX, name: 'claude-plugins-official', builtIn: true },
       ...this.state()
-        .indexes.filter((entry) => entry.url !== CLAUDE_CONNECTOR_INDEX)
+        .indexes.filter((entry) => entry.url !== CLAUDE_PLUGIN_INDEX)
         .map((entry) => ({ ...entry, builtIn: false })),
     ]
     return all.map((entry) => {
@@ -1804,7 +1796,7 @@ export class ConnectorService {
   }
 
   removeIndex(url: string) {
-    if (url === DEFAULT_CONNECTOR_INDEX || url === CLAUDE_CONNECTOR_INDEX)
+    if (url === DEFAULT_PLUGIN_INDEX || url === CLAUDE_PLUGIN_INDEX)
       throw new Error('The built-in indexes cannot be removed.')
     const state = this.state()
     this.save({ ...state, indexes: state.indexes.filter((entry) => entry.url !== url) })
@@ -1818,7 +1810,7 @@ export class ConnectorService {
     let fetched: Awaited<ReturnType<typeof fetchGitSource>> | null = null
     try {
       fetched = await fetchGitSource(join(this.host.dir, 'indexes'), url)
-      if (url === DEFAULT_CONNECTOR_INDEX && this.host.indexKey) {
+      if (url === DEFAULT_PLUGIN_INDEX && this.host.indexKey) {
         if (!(await verifyCommit(fetched.dir, fetched.commit, signingKey(this.host.indexKey))))
           throw new Error('The Ramu index is not signed by Akalstack’s key. Nothing from it was read.')
       }
@@ -1830,12 +1822,12 @@ export class ConnectorService {
       const parsed = readMarketplace(JSON.parse(readFileSync(file, 'utf8')))
       const entry = {
         at: Date.now(),
-        entries: parsed.connectors,
+        entries: parsed.plugins,
         name: parsed.name,
         error: null,
         commit: fetched.commit,
         skipped: parsed.skipped.length,
-        ...(parsed.connectorRoot ? { connectorRoot: parsed.connectorRoot } : {}),
+        ...(parsed.pluginRoot ? { pluginRoot: parsed.pluginRoot } : {}),
       }
       this.listings.set(url, entry)
       return entry
@@ -1846,7 +1838,7 @@ export class ConnectorService {
         name: cached?.name ?? url,
         error: (error as Error).message.slice(0, 300),
         commit: null,
-        ...(cached?.connectorRoot ? { connectorRoot: cached.connectorRoot } : {}),
+        ...(cached?.pluginRoot ? { pluginRoot: cached.pluginRoot } : {}),
       }
       this.listings.set(url, failed)
       if (force) throw error
@@ -1856,17 +1848,17 @@ export class ConnectorService {
     }
   }
 
-  /** Every listed connector across indexes, matching `query` in its name, description or keywords. */
-  async browse(query = ''): Promise<ConnectorListing[]> {
+  /** Every listed plugin across indexes, matching `query` in its name, description or keywords. */
+  async browse(query = ''): Promise<PluginListing[]> {
     for (const index of this.indexes()) await this.readIndex(index.url)
     return this.listed(query)
   }
 
   /** The listings as the indexes were last read, without reading them again; empty until something browses. */
-  listed(query = ''): ConnectorListing[] {
+  listed(query = ''): PluginListing[] {
     const installed = this.installedNames()
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-    const out: ConnectorListing[] = this.builtInListings().filter((listing) => listingMatches(listing, query))
+    const out: PluginListing[] = this.builtInListings().filter((listing) => listingMatches(listing, query))
     for (const index of this.indexes()) {
       const read = this.listings.get(index.url)
       if (!read) continue
@@ -1885,14 +1877,14 @@ export class ConnectorService {
           description: entry.description ?? '',
           source: source.path ? `${source.url}/${source.path}` : source.url,
           commit: source.sha ?? null,
-          byRamu: !!ramu?.byRamu && index.url === DEFAULT_CONNECTOR_INDEX,
+          byRamu: !!ramu?.byRamu && index.url === DEFAULT_PLUGIN_INDEX,
           signed:
             !!ramu?.signingKey ||
-            (index.url === DEFAULT_CONNECTOR_INDEX && !!this.host.indexKey && source.url === index.url),
+            (index.url === DEFAULT_PLUGIN_INDEX && !!this.host.indexKey && source.url === index.url),
           stacks: ramu?.stacks ?? [],
           keywords,
           category: entry.category ?? null,
-          picture: connectorPicture(source.url),
+          picture: pluginPicture(source.url),
           installed: installed.has(entry.name),
           alternatives: [],
           companion: (() => {
@@ -1902,8 +1894,8 @@ export class ConnectorService {
         })
       }
     }
-    // One card per connector name: the first index's listing (Ramu's own before Claude's), the others offered on it.
-    const byName = new Map<string, ConnectorListing>()
+    // One card per plugin name: the first index's listing (Ramu's own before Claude's), the others offered on it.
+    const byName = new Map<string, PluginListing>()
     for (const listing of out) {
       const first = byName.get(listing.name)
       if (first) first.alternatives.push({ index: listing.index, indexName: listing.indexName, source: listing.source })
@@ -1921,14 +1913,13 @@ export class ConnectorService {
     const ramu = entry.extensions?.[RAMU_EXTENSION]
     const source = resolveIndexSource(entry.source, {
       url: indexUrl,
-      connectorRoot: read.connectorRoot,
+      pluginRoot: read.pluginRoot,
     })
-    // A connector kept inside the index itself is pinned by the index's own signed commit.
+    // A plugin kept inside the index itself is pinned by the index's own signed commit.
     const inIndex = source.url === indexUrl
-    const signing =
-      ramu?.signingKey ?? (inIndex && indexUrl === DEFAULT_CONNECTOR_INDEX ? this.host.indexKey : undefined)
-    if (indexUrl === DEFAULT_CONNECTOR_INDEX && !signing)
-      throw new Error(`${name} is listed without a signing key. The Ramu index installs signed connectors only.`)
+    const signing = ramu?.signingKey ?? (inIndex && indexUrl === DEFAULT_PLUGIN_INDEX ? this.host.indexKey : undefined)
+    if (indexUrl === DEFAULT_PLUGIN_INDEX && !signing)
+      throw new Error(`${name} is listed without a signing key. The Ramu index installs signed plugins only.`)
     return {
       entry,
       url: source.url,
@@ -1936,7 +1927,7 @@ export class ConnectorService {
       ref: source.ref,
       sha: source.sha ?? (inIndex ? (read.commit ?? undefined) : undefined),
       signingKey: signing ?? null,
-      byRamu: !!ramu?.byRamu && indexUrl === DEFAULT_CONNECTOR_INDEX,
+      byRamu: !!ramu?.byRamu && indexUrl === DEFAULT_PLUGIN_INDEX,
     }
   }
 }

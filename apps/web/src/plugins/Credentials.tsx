@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { InstalledConnector } from '@ramu/shared/connectors'
+import type { InstalledPlugin } from '@ramu/shared/plugins'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
@@ -8,8 +8,8 @@ import { Dropdown } from '../Menu'
 import { t } from '../i18n'
 import { invoke as onThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
-import { useSettingsInvoke } from './SettingsScope'
-import { IdentityDropdown, IdentityName, useAccountIdentities } from './AccountIdentity'
+import { useSettingsInvoke } from '../settings/SettingsScope'
+import { IdentityDropdown, IdentityName, useAccountIdentities } from '../settings/AccountIdentity'
 
 const open = (url: string) => void onThisComputer('app.openExternal', url)
 
@@ -21,8 +21,8 @@ function Problem({ children }: { children: string }) {
   )
 }
 
-/** One credential slot on a connector's card: paste a token, sign in, or see who it belongs to. */
-/** Starts a connector's account sign-in on its MCP connection and opens the service's page on this computer. */
+/** One credential slot on a plugin's card: paste a token, sign in, or see who it belongs to. */
+/** Starts a plugin's account sign-in on its MCP connection and opens the service's page on this computer. */
 export async function startAccountSignIn(
   invoke: (method: 'mcpConnectors.signIn', connectionId: string) => Promise<{ url: string } | null>,
   connectionId: string,
@@ -41,7 +41,7 @@ export function AccountSignIn({
   viewOnly,
   onChanged,
 }: {
-  account: NonNullable<InstalledConnector['accounts']>[number]
+  account: NonNullable<InstalledPlugin['accounts']>[number]
   viewOnly: boolean
   onChanged: () => void
 }) {
@@ -99,20 +99,20 @@ export function AccountSignIn({
 }
 
 export function Credential({
-  connector,
+  plugin,
   slot,
   viewOnly,
   onChanged,
 }: {
-  connector: InstalledConnector
-  slot: InstalledConnector['credentials'][number]
+  plugin: InstalledPlugin
+  slot: InstalledPlugin['credentials'][number]
   viewOnly: boolean
   onChanged: () => void
 }) {
   const invoke = useSettingsInvoke()
   // With two or more identities, a value can be kept for one of them, splitting the slot.
   const { identities, identity } = useAccountIdentities()
-  const declared = connector.contents.credentials.find((entry) => entry.id === slot.id)
+  const declared = plugin.contents.credentials.find((entry) => entry.id === slot.id)
   const [token, setToken] = useState('')
   const [clientSecret, setClientSecret] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
@@ -156,7 +156,7 @@ export function Credential({
               size="sm"
               variant="ghost"
               disabled={viewOnly || busy}
-              onClick={() => void act(() => invoke('connectors.removeCredential', connector.id, slot.id, id))}
+              onClick={() => void act(() => invoke('plugins.removeCredential', plugin.id, slot.id, id))}
             >
               {t('Remove')}
             </Button>
@@ -200,7 +200,7 @@ export function Credential({
             size="sm"
             variant="ghost"
             disabled={viewOnly || busy}
-            onClick={() => void act(() => invoke('connectors.removeCredential', connector.id, slot.id))}
+            onClick={() => void act(() => invoke('plugins.removeCredential', plugin.id, slot.id))}
           >
             {t('Remove')}
           </Button>
@@ -220,7 +220,7 @@ export function Credential({
         event.preventDefault()
         if (declared.kind === 'sign-in')
           void act(async () => {
-            const { url } = await invoke('connectors.signIn', connector.id, slot.id, {
+            const { url } = await invoke('plugins.signIn', plugin.id, slot.id, {
               clientId: token.trim(),
               ...(declared.clientSecret ? { clientSecret: clientSecret.trim() } : {}),
               sandbox,
@@ -229,7 +229,7 @@ export function Credential({
           })
         else
           void act(() =>
-            invoke('connectors.setCredential', connector.id, slot.id, { token, fields }, forIdentity || undefined),
+            invoke('plugins.setCredential', plugin.id, slot.id, { token, fields }, forIdentity || undefined),
           ).then(() => setForIdentity(''))
       }}
     >
@@ -308,7 +308,7 @@ export function Credential({
             onChange={setForIdentity}
           />
         )}
-        {/* A connector saved before sign-ins said whether they have a sandbox keeps offering it. */}
+        {/* A plugin saved before sign-ins said whether they have a sandbox keeps offering it. */}
         {declared.kind === 'sign-in' && declared.sandbox !== false && (
           <label className="flex items-center gap-2 text-caption">
             <Checkbox checked={sandbox} onCheckedChange={(value) => setSandbox(value === true)} />

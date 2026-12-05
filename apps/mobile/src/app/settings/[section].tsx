@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { openLink } from '../../runtime/feedback'
 import { ConnectorSettings } from '../../components/ConnectorSettings'
+import { PluginSettings } from '../../components/PluginSettings'
 import { GrantSettings } from '../../components/GrantSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
@@ -513,7 +514,7 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
   git: 'Hosting accounts and their tokens are added in Ramu on the host.',
 }
 
-/** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, connectors…). */
+/** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, plugins, connectors…). */
 const SECTION_PANELS = new Set<string>([
   'account',
   'providers',
@@ -521,6 +522,7 @@ const SECTION_PANELS = new Set<string>([
   'git',
   'agent-setup',
   'connectors',
+  'plugins',
   'skills',
   'identities',
   'models',
@@ -586,6 +588,7 @@ export default function SettingsSectionPage() {
         {id === 'skills' ? <ManagedSkills key={`ManagedSkills:${selected}`} hostId={selected} locked={locked} /> : null}
         {id === 'connectors' ? <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} /> : null}
         {id === 'connectors' ? <AgentSetupSettings key={`AgentSetupSettings:${selected}`} hostId={selected} /> : null}
+        {id === 'plugins' ? <PluginSettings key={`PluginSettings:${selected}`} hostId={selected} /> : null}
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}

@@ -154,7 +154,7 @@ export const MCP_ABILITIES: readonly Ability[] = [
 /** The ones Auto can also try on a MCP connector tool, which have a sample check to run first. */
 export const AUTO_MCP_ABILITIES: readonly Ability[] = ['image_generation', 'web_search']
 /**
- * The ones Auto uses on a connector's mapped tool only after the person approves the first call in a thread, naming the
+ * The ones Auto uses on a plugin's mapped tool only after the person approves the first call in a thread, naming the
  * service: each call spends the account's credits, so Auto never spends them unasked.
  */
 export const ASKED_MCP_ABILITIES: readonly Ability[] = [

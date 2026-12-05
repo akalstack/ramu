@@ -679,7 +679,7 @@ describe('saved ability preferences', () => {
   })
 })
 
-describe('3D models on a connector’s service', () => {
+describe('3D models on a plugin’s service', () => {
   const GLB = Buffer.concat([Buffer.from('glTF'), Buffer.alloc(16, 1)])
   const meshy = { connectionId: 'm1', tool: 'text_to_3d', status: 'task_status', balance: 'balance' }
   const declared = { ...meshy, downloads: ['https://assets.meshy.ai'] }
@@ -801,7 +801,7 @@ describe('3D models on a connector’s service', () => {
     })
   })
 
-  it('uses a connector’s tool under Auto only after its balance check, and refuses an empty account', async () => {
+  it('uses a plugin’s tool under Auto only after its balance check, and refuses an empty account', async () => {
     const empty = meshyServer(['SUCCEEDED'], 0)
     const abilities = service(working, 'claude-code', undefined, {
       mcp: empty.mcp,
@@ -891,15 +891,15 @@ describe('3D models on a connector’s service', () => {
     expect(calls[0]).toEqual({ tool: 'meshy_image_to_3d', args: { file_path: join(cwd, 'fox.png') } })
   })
 
-  it('points the agent at connectors when no 3D service is set up', async () => {
+  it('points the agent at plugins when no 3D service is set up', async () => {
     expect(await service(working).call('thread', 'make_model', { prompt: 'a fox' })).toMatchObject({
       status: 'refused',
-      message: expect.stringContaining('connector_find'),
+      message: expect.stringContaining('plugin_search'),
     })
   })
 })
 
-describe('videos on a connector’s service', () => {
+describe('videos on a plugin’s service', () => {
   const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(16, 2)])
   const higgsfield = {
     connectionId: 'h1',

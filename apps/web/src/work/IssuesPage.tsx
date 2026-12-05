@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { mergedIssueRows, type IssueRow, type IssueState, type TrackedIssue } from '@ramu/shared/issues'
 import { forgeBrand } from '@ramu/shared/brands'
-import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/connectors'
+import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/plugins'
 import type { Computer } from '@ramu/shared/types'
 import { CircleDot, ExternalLink, GitPullRequest, MessageCircle, RefreshCw, SquarePen } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -19,7 +19,7 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useHostThreads } from './hostThreads'
 import { newThreadFromIssue } from '../NewThread'
-import { reviewConnectorInstall } from '../connectors/openToolSettings'
+import { reviewPluginInstall } from '../connectors/openToolSettings'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 
@@ -183,11 +183,11 @@ function ConnectTrackers() {
           {t('Sign in once and the issues assigned to you there are listed here too.')}
         </span>
       </span>
-      <Button size="sm" variant="secondary" onClick={() => reviewConnectorInstall(BUILT_IN_CONNECTOR_INDEX, 'jira')}>
+      <Button size="sm" variant="secondary" onClick={() => reviewPluginInstall(BUILT_IN_CONNECTOR_INDEX, 'jira')}>
         <BrandIcon brand="atlassian" size={12} />
         {t('Sign in to Jira')}
       </Button>
-      <Button size="sm" variant="secondary" onClick={() => reviewConnectorInstall(BUILT_IN_CONNECTOR_INDEX, 'linear')}>
+      <Button size="sm" variant="secondary" onClick={() => reviewPluginInstall(BUILT_IN_CONNECTOR_INDEX, 'linear')}>
         <BrandIcon brand="linear" size={12} />
         {t('Sign in to Linear')}
       </Button>

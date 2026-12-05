@@ -98,8 +98,8 @@ import { lentMediaKey } from './media/lentKeys'
 import { MediaAccounts } from './media/mediaAccounts'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { ProductionMigrations } from './workspace/deploy/migrations'
-import { registerConnectorCliTools } from './connectors/cli'
-import { draftConnectorsFolder, registerConnectorTools } from './connectors/tools'
+import { registerPluginCliTools } from './plugins/cli'
+import { draftPluginsFolder, registerPluginTools } from './plugins/tools'
 import { acceptOffer, setToolAvailability } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
@@ -266,8 +266,8 @@ import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
 import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
-import { ConnectorService } from './connectors/service'
-import { ToolSuggestions, registerSuggestTool } from './connectors/toolSuggestions'
+import { PluginService } from './plugins/service'
+import { ToolSuggestions, registerSuggestTool } from './plugins/toolSuggestions'
 import { SkillDirectory } from './memory/skillDirectory'
 import { loadProjectConfig } from './workspace/projectConfig'
 import { STACK_MANIFESTS, detectStack } from '@ramu/shared/toolSuggestions'
@@ -287,7 +287,7 @@ import { execFileSync } from 'node:child_process'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './connectors/mcp/policy'
-import { RAMU_INDEX_KEY } from '@ramu/shared/connectors'
+import { RAMU_INDEX_KEY } from '@ramu/shared/plugins'
 import { NO_PROJECT, type AgentSessionInfo, type RoutineInput, type SetupOmission } from '@ramu/shared/types'
 
 const config = loadConfig()
@@ -545,7 +545,7 @@ const nativeRequests = new Map<
   { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 >()
 /** Changes that alter which tools travel to the hosts this host added for agents. */
-const TOOL_CHANNELS = new Set(['toolSync:changed', 'connectors:changed', 'mcp:changed', 'memory:changed'])
+const TOOL_CHANNELS = new Set(['toolSync:changed', 'plugins:changed', 'mcp:changed', 'memory:changed'])
 const toolDelivery: { changed?: () => void } = {}
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
@@ -596,7 +596,7 @@ const identities = new IdentityService({
   })(),
 })
 void places.refresh().catch(() => {})
-// A MCP connector or connector put in one identity reaches only that identity's projects.
+// A MCP connector or plugin put in one identity reaches only that identity's projects.
 setConnectionIdentityScope((connectionId, projectId) => {
   const connections = getMcpConnector().policy.snapshot().connections
   const connection = connections.find((entry) => entry.id === connectionId)
@@ -609,7 +609,7 @@ setConnectionIdentityScope((connectionId, projectId) => {
   )
     return false
   if (!identities.allowed(projectId, accountKey('mcp', connectionId))) return false
-  // A connector's servers follow the identity the connector was put in.
+  // A plugin's servers follow the identity the plugin was put in.
   const account = connection?.serviceAccountId
   return (
     !account?.startsWith('plugin-') ||
@@ -723,7 +723,7 @@ const recordings = new Recordings({
 })
 // With computer use on, the native helpers are ready before the first frame or click needs them.
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
-// Made once connectors and MCP connector are, below; events from before then suggest nothing.
+// Made once plugins and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
 /**
  * Build daemons a thread's work started (Gradle, Kotlin, Nx…) are stopped once the thread and the daemon have rested ten
@@ -1669,16 +1669,16 @@ const getMcpConnector = (): McpConnectorService => {
       undefined,
       () => send('mcp:changed', {}),
       undefined,
-      (connection, session): Promise<Client | null> => connectors.suiteClient(connection, session.projectId),
+      (connection, session): Promise<Client | null> => plugins.suiteClient(connection, session.projectId),
     ))
   } catch {
     throw new Error('MCP connector configuration could not be loaded. Restore valid configuration on this host.')
   }
 }
-const connectors: ConnectorService = new ConnectorService({
+const plugins: PluginService = new PluginService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
-  dir: join(userData, 'connectors'),
+  dir: join(userData, 'plugins'),
   ramuVersion: serviceVersion,
   skills: {
     list: () => learning.skills(),
@@ -1714,18 +1714,18 @@ const connectors: ConnectorService = new ConnectorService({
   },
   changed: () => {
     send('memory:changed', {})
-    send('connectors:changed', null)
+    send('plugins:changed', null)
   },
   indexKey: RAMU_INDEX_KEY,
-  identityAllows: (connectorId, projectId) => identities.allowed(projectId, accountKey('plugin', connectorId)),
+  identityAllows: (pluginId, projectId) => identities.allowed(projectId, accountKey('plugin', pluginId)),
 })
-connectors.start()
-const issues = new IssueIndex(workspace, hostIssueSources(connectors), pullRequestIndex)
+plugins.start()
+const issues = new IssueIndex(workspace, hostIssueSources(plugins), pullRequestIndex)
 const issueWriteBack = new IssueWriteBack({
   issueOf: (taskId) => trackerIssueOf(workspace, taskId),
-  ready: (tracker) => connectors.trackerReady(tracker),
+  ready: (tracker) => plugins.trackerReady(tracker),
   choice: (tracker) => {
-    const servers = connectors.list().find((entry) => entry.source.kind === 'built-in' && entry.name === tracker)
+    const servers = plugins.list().find((entry) => entry.source.kind === 'built-in' && entry.name === tracker)
     return writeChoice(
       getMcpConnector().policy.snapshot().grants,
       (servers?.mcpConnections ?? []).map((server) => server.id),
@@ -1736,7 +1736,7 @@ const issueWriteBack = new IssueWriteBack({
     if (!session || !['starting', 'running'].includes(session.state)) return null
     return agents.requestPermission(session.id, subject, detail)
   },
-  link: (tracker, issueKey, pr) => connectors.linkPullRequest(tracker, issueKey, pr),
+  link: (tracker, issueKey, pr) => plugins.linkPullRequest(tracker, issueKey, pr),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   failed: (message) => console.warn(message),
@@ -1771,13 +1771,13 @@ suggestions.service = new ToolSuggestions({
       return []
     }
   },
-  connectors: () =>
-    connectors.list().map((connector) => ({
-      id: connector.id,
-      name: connector.name,
+  plugins: () =>
+    plugins.list().map((plugin) => ({
+      id: plugin.id,
+      name: plugin.name,
       needsSetup:
-        connector.credentials.some((slot) => slot.state !== 'saved') ||
-        (connector.accounts ?? []).some((account) => !account.signedIn),
+        plugin.credentials.some((slot) => slot.state !== 'saved') ||
+        (plugin.accounts ?? []).some((account) => !account.signedIn),
     })),
   skills: () =>
     learning
@@ -1788,9 +1788,9 @@ suggestions.service = new ToolSuggestions({
         source: skill.installation?.source ?? null,
         skill: skill.installation?.skill ?? null,
       })),
-  listings: () => connectors.listed(),
-  readListings: () => void connectors.browse().catch(() => {}),
-  browse: (query) => connectors.browse(query),
+  listings: () => plugins.listed(),
+  readListings: () => void plugins.browse().catch(() => {}),
+  browse: (query) => plugins.browse(query),
   findSkill: async (source, name) =>
     (await suggestedSkills.search(name)).some((skill) => skill.source === source && skill.skill === name),
   githubSignedIn: () => {
@@ -1842,7 +1842,7 @@ const account: AccountService = new AccountService({
         memory,
         mediaAccounts,
         getMcpConnector,
-        connectors,
+        plugins,
         hostBrowser,
         learning,
       },
@@ -1946,7 +1946,7 @@ agents.setupOmissions = (session, settings) => {
 // Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
 const agentHosts = new AgentHostService(workspace, undefined, account)
 toolDelivery.changed = startToolDelivery(
-  { workspace, connectors, getMcpConnector, learning, identities },
+  { workspace, plugins, getMcpConnector, learning, identities },
   agentHosts,
   () => send('toolSync:changed', null),
 ).changed
@@ -2121,12 +2121,12 @@ const noticeClaims = new NoticeClaims(
 // Routines started by a connected service's events read it with the saved sign-in and no model.
 const connectorTriggers = new ConnectorTriggers(routines, {
   connected: async (need) => {
-    if (need === 'linear') return connectors.trackerReady('linear')
+    if (need === 'linear') return plugins.trackerReady('linear')
     if (need === 'github')
       return (await githubAvailability(homedir())) === 'ready' || (await gitlabSignedIn().catch(() => false))
     if (need === 'slack') return channels.list().some((channel) => channel.kind === 'slack')
     const servers = need === 'mail' ? MAIL_SERVERS : CALENDAR_SERVERS
-    return connectors
+    return plugins
       .list()
       .some(
         (connector) =>
@@ -2158,15 +2158,11 @@ const connectorTriggers = new ConnectorTriggers(routines, {
       }
     const projectId = routine.projectId === NO_PROJECT ? null : routine.projectId
     if (rule.event === 'mail-received')
-      return newMail(await connectors.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
+      return newMail(await plugins.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
     if (rule.event === 'meeting-soon')
-      return meetingsSoon(
-        await connectors.suiteParts(CALENDAR_SERVERS, projectId),
-        rule.minutesBefore ?? 15,
-        Date.now(),
-      )
+      return meetingsSoon(await plugins.suiteParts(CALENDAR_SERVERS, projectId), rule.minutesBefore ?? 15, Date.now())
     if (rule.event === 'linear-issue-assigned') {
-      const issues = await connectors.trackerIssues('linear', 100, false)
+      const issues = await plugins.trackerIssues('linear', 100, false)
       return {
         items: issues
           .filter((issue) => issue.assignedToMe && issue.state === 'open')
@@ -2319,7 +2315,7 @@ const dispatcher = createDispatcher(
   {
     workspace,
     getMcpConnector,
-    connectors,
+    plugins,
     identities,
     account,
     browser: browserBroker,
@@ -2677,7 +2673,7 @@ async function performInvoke(
     if (!remote || device?.kind !== 'host') throw new InvokeRefused('Only a paired host can make this call.')
     const parsed = toolOfferSchema.safeParse(args?.[0])
     if (!parsed.success) throw new Error(describeValidationError(parsed.error))
-    const accepted = acceptOffer({ workspace, connectors, getMcpConnector, learning, identities }, parsed.data)
+    const accepted = acceptOffer({ workspace, plugins, getMcpConnector, learning, identities }, parsed.data)
     if (accepted.received) send('toolSync:changed', null)
     value = accepted
   } else if (method.startsWith('hostRoutines.')) {
@@ -2991,24 +2987,24 @@ const mcpHttp = createServer(async (req, res) => {
       ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
     })
   const deployProject = workspace.getTask(source.taskId).projectId
-  const connectorProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
-  registerConnectorCliTools(
+  const pluginProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
+  registerPluginCliTools(
     server,
     {
-      clis: () => connectors.clis(connectorProject),
-      secret: (id, slot) => connectors.secret(id, slot, connectorProject),
+      clis: () => plugins.clis(pluginProject),
+      secret: (id, slot) => plugins.secret(id, slot, pluginProject),
     },
     source,
     () => agents.get(source.id),
     (detail, signal) => agents.requestPermission(source.id, 'Platform CLI', detail, signal),
     (detail, signal) => agents.approveProductionDeploy(source.id, 'Platform CLI', detail, signal),
   )
-  registerConnectorTools(
+  registerPluginTools(
     server,
-    connectors,
-    (detail, signal) => agents.requestPermission(source.id, 'Connector', detail, signal),
-    () => send('connectors:changed', null),
-    draftConnectorsFolder,
+    plugins,
+    (detail, signal) => agents.requestPermission(source.id, 'Plugin', detail, signal),
+    () => send('plugins:changed', null),
+    draftPluginsFolder,
     (name) => {
       setToolAvailability(workspace, toolKey({ kind: 'plugin', name }), { all: true })
       send('toolSync:changed', null)

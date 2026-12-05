@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
-import { BUILT_IN_CONNECTORS, type BuiltInConnector, type ConnectorScope } from '@ramu/shared/connectors'
+import { BUILT_IN_CONNECTORS, type BuiltInConnector, type PluginScope } from '@ramu/shared/plugins'
 import type { AgentProvider } from '@ramu/shared/types'
-import { listenForCallback } from '../../connectors/callback'
-import type { ConnectorService } from '../../connectors/service'
+import { listenForCallback } from '../../plugins/callback'
+import type { PluginService } from '../../plugins/service'
 import { providerId } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -17,32 +17,32 @@ const source = z
   .min(1)
   .max(1000)
   .refine((value) => !value.startsWith('-'), 'That is not a source.')
-const scope: z.ZodType<ConnectorScope> = z.discriminatedUnion('kind', [
+const scope: z.ZodType<PluginScope> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('all') }),
   z.object({ kind: z.literal('project'), projectId: z.string().min(1).max(200) }),
   z.object({ kind: z.literal('identity'), identityId: z.string().min(1).max(200) }),
 ])
 const providers = z.array(providerId).min(1).max(5)
 
-/** Connectors: listing is readable by paired devices; installing, credentials and removal stay on the host. */
-export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
-  const service = (): ConnectorService => {
-    if (!ctx.connectors) throw new Error('Update this host for connectors')
-    return ctx.connectors
+/** Plugins: listing is readable by paired devices; installing, credentials and removal stay on the host. */
+export const registerPluginHandlers: RegisterHandlers = (ctx) => {
+  const service = (): PluginService => {
+    if (!ctx.plugins) throw new Error('Update this host for plugins')
+    return ctx.plugins
   }
   const admin = () => {
     if (ctx.host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
     return service()
   }
-  const changed = () => ctx.host.send('connectors:changed', null)
+  const changed = () => ctx.host.send('plugins:changed', null)
   return {
-    'connectors.list': { args: z.tuple([]), run: () => service().list() },
-    'connectors.indexes': { args: z.tuple([]), run: () => service().indexes() },
-    'connectors.browse': {
+    'plugins.list': { args: z.tuple([]), run: () => service().list() },
+    'plugins.indexes': { args: z.tuple([]), run: () => service().indexes() },
+    'plugins.browse': {
       args: z.tuple([z.string().max(200).optional()]),
       run: (query?: string) => service().browse(query),
     },
-    'connectors.stage': {
+    'plugins.stage': {
       args: z.tuple([
         z.object({
           source,
@@ -55,20 +55,20 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
       run: (input: { source: string; ref?: string; path?: string; index?: string; commit?: string }) =>
         admin().stage(input),
     },
-    'connectors.cancel': { args: z.tuple([id]), run: (stageId: string) => service().cancel(stageId) },
-    'connectors.confirm': {
+    'plugins.cancel': { args: z.tuple([id]), run: (stageId: string) => service().cancel(stageId) },
+    'plugins.confirm': {
       args: z.tuple([id, z.object({ scope, providers })]),
-      run: async (stageId: string, options: { scope: ConnectorScope; providers: AgentProvider[] }) => {
+      run: async (stageId: string, options: { scope: PluginScope; providers: AgentProvider[] }) => {
         const installed = await admin().confirm(stageId, options)
         changed()
         return installed
       },
     },
-    'connectors.updateReview': {
+    'plugins.updateReview': {
       args: z.tuple([id, commit.optional()]),
-      run: (connectorId: string, pinned?: string) => admin().updateReview(connectorId, pinned),
+      run: (pluginId: string, pinned?: string) => admin().updateReview(pluginId, pinned),
     },
-    'connectors.checkUpdates': {
+    'plugins.checkUpdates': {
       args: z.tuple([]),
       run: async () => {
         await admin().checkUpdates(true)
@@ -76,30 +76,30 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
         return service().list()
       },
     },
-    'connectors.remove': {
+    'plugins.remove': {
       args: z.tuple([id]),
-      run: async (connectorId: string) => {
-        await admin().remove(connectorId)
+      run: async (pluginId: string) => {
+        await admin().remove(pluginId)
         changed()
       },
     },
-    'connectors.setUse': {
+    'plugins.setUse': {
       args: z.tuple([id, z.object({ scope, providers })]),
-      run: async (connectorId: string, use: { scope: ConnectorScope; providers: AgentProvider[] }) => {
-        const connector = await admin().setUse(connectorId, use)
+      run: async (pluginId: string, use: { scope: PluginScope; providers: AgentProvider[] }) => {
+        const plugin = await admin().setUse(pluginId, use)
         changed()
-        return connector
+        return plugin
       },
     },
-    'connectors.setEnabled': {
+    'plugins.setEnabled': {
       args: z.tuple([id, z.boolean()]),
-      run: (connectorId: string, enabled: boolean) => {
-        const connector = admin().setEnabled(connectorId, enabled)
+      run: (pluginId: string, enabled: boolean) => {
+        const plugin = admin().setEnabled(pluginId, enabled)
         changed()
-        return connector
+        return plugin
       },
     },
-    'connectors.setCredential': {
+    'plugins.setCredential': {
       args: z.tuple([
         id,
         slotId,
@@ -110,27 +110,27 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
         z.string().min(1).max(100).optional(),
       ]),
       run: async (
-        connectorId: string,
+        pluginId: string,
         slot: string,
         value: { token: string; fields: Record<string, string> },
         identityId?: string,
       ) => {
         if (identityId && !ctx.identities?.settings().identities.some((identity) => identity.id === identityId))
           throw new Error('That identity is not on this host.')
-        const connector = await admin().setCredential(connectorId, slot, value, identityId ?? null)
+        const plugin = await admin().setCredential(pluginId, slot, value, identityId ?? null)
         changed()
-        return connector
+        return plugin
       },
     },
-    'connectors.removeCredential': {
+    'plugins.removeCredential': {
       args: z.tuple([id, slotId, z.string().min(1).max(100).optional()]),
-      run: async (connectorId: string, slot: string, identityId?: string) => {
-        const connector = await admin().removeCredential(connectorId, slot, identityId ?? null)
+      run: async (pluginId: string, slot: string, identityId?: string) => {
+        const plugin = await admin().removeCredential(pluginId, slot, identityId ?? null)
         changed()
-        return connector
+        return plugin
       },
     },
-    'connectors.signIn': {
+    'plugins.signIn': {
       args: z.tuple([
         id,
         slotId,
@@ -141,22 +141,22 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
         }),
       ]),
       run: async (
-        connectorId: string,
+        pluginId: string,
         slot: string,
         input: { clientId: string; clientSecret?: string; sandbox: boolean },
       ) => {
-        const connectors = admin()
-        const listener = await listenForCallback({ service: connectors.list().find((p) => p.id === connectorId)?.name })
+        const plugins = admin()
+        const listener = await listenForCallback({ service: plugins.list().find((p) => p.id === pluginId)?.name })
         try {
-          const started = await connectors.startSignIn(connectorId, slot, {
+          const started = await plugins.startSignIn(pluginId, slot, {
             ...input,
             redirectUri: listener.redirectUri,
           })
           listener.expect(started.state)
           void listener.received
-            .then(({ state, code }) => connectors.completeSignIn(state, code))
+            .then(({ state, code }) => plugins.completeSignIn(state, code))
             .then(changed, (error: Error) =>
-              ctx.host.send('connectors:signInFailed', { connectorId, slot, message: error.message }),
+              ctx.host.send('plugins:signInFailed', { pluginId, slot, message: error.message }),
             )
           return { url: started.url }
         } catch (error) {
@@ -165,23 +165,23 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
         }
       },
     },
-    'connectors.setPart': {
+    'plugins.setPart': {
       args: z.tuple([id, z.string().min(1).max(100), z.boolean()]),
-      run: (connectorId: string, server: string, on: boolean) => {
-        const connector = admin().setPart(connectorId, server, on)
+      run: (pluginId: string, server: string, on: boolean) => {
+        const plugin = admin().setPart(pluginId, server, on)
         changed()
-        return connector
+        return plugin
       },
     },
-    'connectors.addBuiltIn': {
+    'plugins.addBuiltIn': {
       args: z.tuple([z.enum(BUILT_IN_CONNECTORS)]),
       run: async (name: BuiltInConnector) => {
-        const connector = await admin().addBuiltIn(name)
+        const plugin = await admin().addBuiltIn(name)
         changed()
-        return connector
+        return plugin
       },
     },
-    'connectors.addIndex': {
+    'plugins.addIndex': {
       args: z.tuple([source]),
       run: async (url: string) => {
         const indexes = await admin().addIndex(url)
@@ -189,7 +189,7 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
         return indexes
       },
     },
-    'connectors.removeIndex': {
+    'plugins.removeIndex': {
       args: z.tuple([z.string().min(1).max(1000)]),
       run: (url: string) => {
         const indexes = admin().removeIndex(url)
@@ -197,15 +197,15 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
         return indexes
       },
     },
-    'connectors.dev': {
+    'plugins.dev': {
       args: z.tuple([z.string().min(1).max(1000)]),
       run: async (folder: string) => {
-        const connector = await admin().dev(folder)
+        const plugin = await admin().dev(folder)
         changed()
-        return connector
+        return plugin
       },
     },
-    'connectors.share': { args: z.tuple([id]), run: (connectorId: string) => admin().share(connectorId) },
-    'connectors.dataSources': { args: z.tuple([]), run: () => service().dataSources() },
+    'plugins.share': { args: z.tuple([id]), run: (pluginId: string) => admin().share(pluginId) },
+    'plugins.dataSources': { args: z.tuple([]), run: () => service().dataSources() },
   }
 }

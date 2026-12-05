@@ -14,7 +14,8 @@ For people using Ramu.
 - [Memory and learning](guide/memory-and-learning.md): what carries over between threads.
 - [Ramu account and settings backup](guide/account.md): optional free sign-in, end-to-end encrypted settings backups, and devices on the same account connecting to your hosts without a code.
 - [Identities and moving settings](guide/identities.md): work and personal accounts picked per project, and settings copied between hosts.
-- [Connectors](guide/connectors.md): add a service's skills, MCP servers, credential and CLI in one step, or build one.
+- [Plugins](guide/plugins.md): install packages from Ramu's plugin index and others (skills, MCP servers, a credential and a CLI in one step), or build one.
+- [Connectors](guide/connectors.md): sign in to Jira, Linear, Google and Microsoft, add MCP servers, and link chat apps as channels.
 - [Channels](guide/channels.md): reach Ramu's chat from Telegram, Discord, Slack or WhatsApp, with an allowlist, groups and status reactions.
 - [Shipping an app](guide/shipping.md): from one sentence to a live app with CI, previews and uptime.
 - [Deploying an app](guide/deploy.md): agents deploy to your own hosting account; production asks first, and the live app is watched.

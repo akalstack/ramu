@@ -39,8 +39,8 @@ export interface ArtifactCapabilities {
   /** Figures the person already sees in Ramu, read-only, each source granted on its own. */
   ramu?: { purpose: string; sources: RamuDataSource[] }
   /**
-   * Data sources of installed connectors (by id, such as `grafana`) the page's code queries with the credentials saved
-   * for those connectors, read-only, each granted on its own.
+   * Data sources of installed plugins (by id, such as `grafana`) the page's code queries with the credentials saved
+   * for those plugins, read-only, each granted on its own.
    */
   services?: { purpose: string; services: string[] }
 }

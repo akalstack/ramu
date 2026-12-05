@@ -71,7 +71,7 @@ A page declares what it uses and asks once in plain words the first time it open
 - **Notifications:** a few a day, on the desktop and as a phone push (its text goes through the push service), opening the artifact. **Artifacts** in the phone's alert settings turns them off.
 - **A project folder:** a page in a project can read one folder of it, never write.
 - **Ramu data:** read-only figures you already see in Ramu, each source allowed on its own: token use by day and provider (the last 30 days), thread titles and states, and pull requests on threads. Threads and pull requests are the artifact's project's when it has one. Never transcripts, files, credentials or settings.
-- **Connector data:** read-only queries to a [connector's data source](connectors.md) (such as Grafana, Amplitude or Salesforce) with the credential saved for the connector in **Settings → Connectors**. The page declares which and why, you allow each service once, and **Artifact settings** takes one back. A share link's viewers can't query them.
+- **Plugin data:** read-only queries to a [plugin's data source](plugins.md#ramus-fields) (such as Grafana, Amplitude or Salesforce) with the credential saved for the plugin in **Settings → Plugins**. The page declares which and why, you allow each service once, and **Artifact settings** takes one back. A share link's viewers can't query them.
 
 On the phone, an artifact run that keeps working shows as a Live Activity on iOS. Records you add offline wait on the phone and go in order when the host answers, and any it refuses are listed, not dropped. A question asked offline waits while the artifact stays open.
 

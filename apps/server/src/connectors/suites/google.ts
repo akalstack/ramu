@@ -2,7 +2,7 @@
 // offer no client registration and need a client marked for agents, so Ramu calls the REST APIs with its own tools and
 // the person's own Desktop client, whose id and secret they paste once.
 import { z } from 'zod'
-import { CONNECTOR_CALLBACK, RAMU_EXTENSION } from '@ramu/shared/connectors'
+import { PLUGIN_CALLBACK, RAMU_EXTENSION } from '@ramu/shared/plugins'
 import {
   cut,
   email,
@@ -605,7 +605,7 @@ export const google: Suite = {
             label: 'Google account',
             env: 'GOOGLE_ACCESS_TOKEN',
             kind: 'sign-in',
-            scope: `In Google Cloud, turn on the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs, make a Desktop app OAuth client, and paste its client id and secret. Ramu signs in at ${CONNECTOR_CALLBACK}.`,
+            scope: `In Google Cloud, turn on the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs, make a Desktop app OAuth client, and paste its client id and secret. Ramu signs in at ${PLUGIN_CALLBACK}.`,
             signIn: {
               authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
               tokenUrl: 'https://oauth2.googleapis.com/token',

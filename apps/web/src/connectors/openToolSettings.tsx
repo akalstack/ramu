@@ -1,15 +1,23 @@
 import { useEffect, useState } from 'react'
 
-export type ToolSettingsSection = 'connectors' | 'skills' | 'mcp'
+import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/plugins'
 
-/** Asks the Connectors or Skills section of Settings, when it is showing, to open on a target. */
+export type ToolSettingsSection = 'plugins' | 'connectors' | 'skills' | 'mcp'
+
+/** Asks the Plugins, Connectors or Skills section of Settings, when it is showing, to open on a target. */
 const IN_SETTINGS_EVENT = 'ramu:tool-settings-target'
-/** What a link to Connectors or Skills asks for: a section, and optionally one connector or MCP server in it opened on its details. */
+/**
+ * What a link to Plugins, Connectors or Skills asks for: a section, and optionally one plugin, built-in connector, MCP
+ * server or skill in it opened on its details.
+ */
 export interface ToolSettingsTarget {
   section: ToolSettingsSection
-  /** A connector's id in Connectors, or an MCP connection's id in MCP servers. */
+  /** A plugin's id in Plugins, a built-in connector's in Connectors, an MCP connection's in MCP servers or a skill's in Skills. */
   item?: string
-  /** A listed connector to open the install review of, in Connectors, chosen for one project when `projectId` is set. */
+  /**
+   * A listed plugin to open the install review of, in Plugins, chosen for one project when `projectId` is set; a built-in
+   * connector opens its sign-in in Connectors instead.
+   */
   install?: { index: string; name: string; projectId?: string }
   /** A skills.sh skill to open the install review of, in Skills, for one project when `projectId` is set. */
   installSkill?: { source: string; skill: string; projectId?: string }
@@ -19,14 +27,13 @@ export interface ToolSettingsTarget {
 let pending: ToolSettingsTarget | null = null
 
 /**
- * Opens Settings on the section that holds a target: Skills for skills, Connectors for connectors and MCP servers. The
- * section takes the target when it is already showing, or as it opens.
+ * Opens Settings on the section that holds a target: Skills for skills, Plugins for plugins, Connectors for built-in
+ * connectors and MCP servers. The section takes the target when it is already showing, or as it opens.
  */
 function show(target: ToolSettingsTarget) {
   pending = target
-  window.dispatchEvent(
-    new CustomEvent('ramu:settings', { detail: { section: target.section === 'skills' ? 'skills' : 'connectors' } }),
-  )
+  const section = target.section === 'mcp' ? 'connectors' : target.section
+  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
   window.dispatchEvent(new CustomEvent<ToolSettingsTarget>(IN_SETTINGS_EVENT, { detail: target }))
 }
 
@@ -55,11 +62,15 @@ export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]):
 }
 
 /**
- * Opens Connectors on the install review of one listed connector, such as a recommended MCP server's fuller connector, with one
- * project chosen when `projectId` is given.
+ * Opens Plugins on the install review of one listed plugin, such as a recommended MCP server's fuller plugin, with one
+ * project chosen when `projectId` is given. A built-in connector (Jira, Linear, Google, Microsoft) opens its sign-in in
+ * Connectors instead.
  */
-export function reviewConnectorInstall(index: string, name: string, projectId?: string) {
-  show({ section: 'connectors', install: { index, name, ...(projectId ? { projectId } : {}) } })
+export function reviewPluginInstall(index: string, name: string, projectId?: string) {
+  show({
+    section: index === BUILT_IN_CONNECTOR_INDEX ? 'connectors' : 'plugins',
+    install: { index, name, ...(projectId ? { projectId } : {}) },
+  })
 }
 /** Opens Skills on the install review of one skill in the skills.sh directory, for one project or every project. */
 export function reviewSkillInstall(source: string, skill: string, projectId?: string) {

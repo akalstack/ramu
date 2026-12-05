@@ -1,4 +1,4 @@
-/** What a model's safety read of a skill, connector or MCP server found, before or after it is installed. */
+/** What a model's safety read of a skill, plugin or MCP server found, before or after it is installed. */
 export interface ToolAudit {
   /** `safe`: nothing worrying; `caution`: worth a look first; `unsafe`: do not install as it is. */
   verdict: 'safe' | 'caution' | 'unsafe'
@@ -40,7 +40,7 @@ export interface ToolAuditFinding {
 
 export type ToolAuditKind = 'skill' | 'plugin' | 'mcp'
 
-/** One text the model reads: a skill's markdown, a script, a connector's MCP command, a server's tool description. */
+/** One text the model reads: a skill's markdown, a script, a plugin's MCP command, a server's tool description. */
 export interface ToolAuditFile {
   path: string
   text: string
@@ -50,7 +50,7 @@ const FILE_LIMIT = 30_000
 const TOTAL_LIMIT = 120_000
 
 /**
- * The texts that fit the read: a skill's or connector's own instructions first, then code, where harm hides, then other
+ * The texts that fit the read: a skill's or plugin's own instructions first, then code, where harm hides, then other
  * prose. What does not fit is named, so the person knows it was not read.
  */
 export function auditBudget(files: ToolAuditFile[]): { files: ToolAuditFile[]; skipped: string[] } {
@@ -79,7 +79,7 @@ const newFence = () => `RAMU-AUDIT-${Math.random().toString(36).slice(2, 10)}`
 
 export function auditPrompt(kind: ToolAuditKind, name: string, files: ToolAuditFile[]): string {
   const fence = newFence()
-  const what = kind === 'skill' ? 'agent skill' : kind === 'plugin' ? 'agent connector' : 'MCP server'
+  const what = kind === 'skill' ? 'agent skill' : kind === 'plugin' ? 'agent plugin' : 'MCP server'
   return [
     `You are reviewing an ${what} named "${name}" before a person lets their coding agents use it.`,
     'Agents follow skill instructions, may run its scripts and MCP commands, and call MCP tools with the person’s files and accounts.',

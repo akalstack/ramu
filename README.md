@@ -125,11 +125,12 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 - Ask an agent to change a setting: it shows the old and new value, and you apply or undo it.
 - Themes, English and Bahasa Indonesia.
 
-**🌐 Connectors, channels and shipping**
+**🌐 Plugins, connectors, channels and shipping**
 
-- [Connectors](docs/guide/connectors.md) add a service in one step: its tools, skills, MCP servers, CLI and credential, for every provider, with each MCP tool set to **Ask**, **Allow** or **Off**. Browse them at [getramu.dev/connectors](https://getramu.dev/connectors).
+- [Plugins](docs/guide/plugins.md) add a service in one install from Ramu's plugin index or another: its skills, MCP servers, CLI and credential, for every provider. Browse them at [getramu.dev/plugins](https://getramu.dev/plugins).
+- [Connectors](docs/guide/connectors.md) are what Ramu signs in to: Jira, Linear, Google and Microsoft built in, and MCP servers, with each tool set to **Ask**, **Allow** or **Off**.
 - [Channels](docs/guide/channels.md) reach Ramu's chat from Telegram, Discord, Slack or WhatsApp, with an allowlist of who may ask.
-- Agents deploy to your own Vercel, Netlify, Railway, Cloudflare or Fly.io account with the platform's CLI or connector. Production always waits for your OK, and migrations run first. [Deploying →](docs/guide/deploy.md)
+- Agents deploy to your own Vercel, Netlify, Railway, Cloudflare or Fly.io account with the platform's CLI or plugin. Production always waits for your OK, and migrations run first. [Deploying →](docs/guide/deploy.md)
 - **Set up CI** in one pull request. After a push, the thread hears how its checks went (GitHub and GitLab).
 
 **📱 Anywhere**

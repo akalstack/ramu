@@ -1,7 +1,7 @@
-// Connectors: one unit that adds a service to Ramu (skills, MCP servers, a rule, a credential, a CLI with
+// Plugins: one unit that adds a service to Ramu (skills, MCP servers, a rule, a credential, a CLI with
 // its safe commands, ability mappings and dashboard data sources), in the folder layout Claude Code and Codex already
 // use, so one repository works in all three. Ramu's own fields live under `extensions["dev.getramu"]`, which other tools
-// ignore. Everything here is pure: the host, both clients, `ramu connector check` and the index's CI validate with it.
+// ignore. Everything here is pure: the host, both clients, `ramu plugin check` and the index's CI validate with it.
 import { z } from 'zod'
 import { MCP_ABILITIES, type Ability } from './providers/abilities'
 import { STACK_IDS } from './stacks'
@@ -9,14 +9,14 @@ import { STACK_IDS } from './stacks'
 /** The key Ramu's fields sit under in a manifest's `extensions` block. */
 export const RAMU_EXTENSION = 'dev.getramu'
 /** Where an editor finds the manifest's JSON Schema. */
-export const CONNECTOR_SCHEMA_URL = 'https://getramu.dev/schema/plugin.json'
-/** The index Ramu lists by default, and the repository its connectors are added to with a pull request. */
-export const DEFAULT_CONNECTOR_INDEX = 'https://github.com/akalstack/ramu-plugins'
+export const PLUGIN_SCHEMA_URL = 'https://getramu.dev/schema/plugin.json'
+/** The index Ramu lists by default, and the repository its plugins are added to with a pull request. */
+export const DEFAULT_PLUGIN_INDEX = 'https://github.com/akalstack/ramu-plugins'
 /** Claude's own plugin directory, listed beside Ramu's: the same marketplace format, read without Akalstack's key. */
-export const CLAUDE_CONNECTOR_INDEX = 'https://github.com/anthropics/claude-plugins-official'
+export const CLAUDE_PLUGIN_INDEX = 'https://github.com/anthropics/claude-plugins-official'
 /**
  * Where Ramu's built-in connectors are listed: services that ship in Ramu, so they need a sign-in and no install
- * review. They list beside the indexes' connectors and are added on the first sign-in.
+ * review. They list beside the indexes' plugins and are added on the first sign-in.
  */
 export const BUILT_IN_CONNECTOR_INDEX = 'ramu:built-in'
 /** Ramu's built-in trackers, by name: their issues list in Work → Issues once signed in. */
@@ -39,25 +39,25 @@ export const isBuiltInConnector = (name: string): name is BuiltInConnector =>
   (BUILT_IN_CONNECTORS as readonly string[]).includes(name)
 /**
  * The key Akalstack signs the Ramu index's commits with. A clone of the index whose commit this key did not sign is
- * refused before anything in it is read, so a tampered index or a pushed-over connector never reaches the review.
+ * refused before anything in it is read, so a tampered index or a pushed-over plugin never reaches the review.
  */
 export const RAMU_INDEX_KEY =
   'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIS8gQ2jWc3cC2dgOV8KqFHnU1WQcSEdVddHVpx6uwQ3 Akalstack plugin index'
 /**
- * The loopback callback a connector's sign-in client registers; the host listens there only during a sign-in. Services
+ * The loopback callback a plugin's sign-in client registers; the host listens there only during a sign-in. Services
  * have this exact address on file, so its path keeps the word plugin.
  */
-export const CONNECTOR_CALLBACK_PORT = 7417
-export const CONNECTOR_CALLBACK = `http://localhost:${CONNECTOR_CALLBACK_PORT}/plugin/callback`
+export const PLUGIN_CALLBACK_PORT = 7417
+export const PLUGIN_CALLBACK = `http://localhost:${PLUGIN_CALLBACK_PORT}/plugin/callback`
 /** Manifest locations, read in this order: the first one found is the manifest. */
 export const MANIFEST_PATHS = ['plugin.json', '.claude-plugin/plugin.json', '.codex-plugin/plugin.json'] as const
 
-export const CONNECTOR_LIMITS = {
+export const PLUGIN_LIMITS = {
   manifestBytes: 64 * 1024,
   skills: 60,
-  /** Room for the references vendors bundle with a skill, as the connectors in Claude's directory do. */
+  /** Room for the references vendors bundle with a skill, as the plugins in Claude's directory do. */
   skillBytes: 2 * 1024 * 1024,
-  /** Every file a connector brings, skills' supporting files included. */
+  /** Every file a plugin brings, skills' supporting files included. */
   files: 1000,
   totalBytes: 16 * 1024 * 1024,
   mcpServers: 10,
@@ -67,15 +67,15 @@ export const CONNECTOR_LIMITS = {
   readPrefixes: 60,
 } as const
 
-/** Connector names are what Claude Code requires: lowercase kebab case. */
-export const CONNECTOR_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
+/** Plugin names are what Claude Code requires: lowercase kebab case. */
+export const PLUGIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
 
 /**
- * A marketplace a service publishes its own connector in, as a GitHub repository. Installing from it goes through the same
+ * A marketplace a service publishes its own plugin in, as a GitHub repository. Installing from it goes through the same
  * review as any other index, and the daily update check follows its newest commit.
  */
 const COMPANION_FROM = z.strictObject({
-  name: z.string().regex(CONNECTOR_NAME),
+  name: z.string().regex(PLUGIN_NAME),
   index: z
     .string()
     .max(200)
@@ -83,7 +83,7 @@ const COMPANION_FROM = z.strictObject({
 })
 const SLOT_ID = /^[a-z][a-z0-9_-]{0,39}$/
 const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/
-/** Environment a connector may not set: it would change how the CLI or server finds programs, or where it keeps a login. */
+/** Environment a plugin may not set: it would change how the CLI or server finds programs, or where it keeps a login. */
 const RESERVED_ENV = new Set([
   'PATH',
   'HOME',
@@ -140,7 +140,7 @@ const extraField = z.strictObject({
   default: z.string().max(200).optional(),
 })
 
-/** One HTTPS request made with a slot's value, never by the connector's own code. */
+/** One HTTPS request made with a slot's value, never by the plugin's own code. */
 const request = z.strictObject({
   method: z.enum(['GET', 'POST']).default('GET'),
   /** An https address, or one starting with `{field.<id>}` where that field is a `url` field. */
@@ -167,7 +167,7 @@ const credential = z
     page: httpsUrl.optional(),
     scope: z.string().trim().max(300).optional(),
     pattern: z.string().max(300).optional(),
-    fields: z.array(extraField).max(CONNECTOR_LIMITS.fields).default([]),
+    fields: z.array(extraField).max(PLUGIN_LIMITS.fields).default([]),
     signIn: z
       .strictObject({
         authorizeUrl: httpsUrl,
@@ -224,7 +224,7 @@ const cli = z.strictObject({
   /** Argument prefixes that only read: they run without asking, like a preview deploy. Every other command asks. */
   reads: z
     .array(z.array(z.string().min(1).max(60)).min(1).max(6))
-    .max(CONNECTOR_LIMITS.readPrefixes)
+    .max(PLUGIN_LIMITS.readPrefixes)
     .default([]),
   /** Environment set from a slot's field rather than its token, such as `CLOUDFLARE_ACCOUNT_ID`. */
   credential: z.string().regex(SLOT_ID).optional(),
@@ -332,7 +332,7 @@ const issueFields = z.strictObject({
 })
 
 const dataSource = z.strictObject({
-  /** What a dashboard's table names, such as `grafana`. Unique across installed connectors. */
+  /** What a dashboard's table names, such as `grafana`. Unique across installed plugins. */
   id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
   label: text(80),
   description: z.string().max(500).optional(),
@@ -347,28 +347,28 @@ const dataSource = z.strictObject({
 
 const ramuExtension = z
   .strictObject({
-    credentials: z.array(credential).max(CONNECTOR_LIMITS.credentials).default([]),
+    credentials: z.array(credential).max(PLUGIN_LIMITS.credentials).default([]),
     /**
      * Remote MCP servers that sign in with the service's own account (OAuth with no pasted key or client), such as a
-     * hosted server that bills the person's plan. The connector's card asks for each sign-in until it is done.
+     * hosted server that bills the person's plan. The plugin's card asks for each sign-in until it is done.
      */
     accounts: z
       .array(z.strictObject({ server: z.string().min(1).max(100), label: text(80) }))
-      .max(CONNECTOR_LIMITS.credentials)
+      .max(PLUGIN_LIMITS.credentials)
       .default([]),
     cli: cli.optional(),
     abilities: z.record(z.string(), ability).default({}),
-    dataSources: z.array(dataSource).max(CONNECTOR_LIMITS.dataSources).default([]),
+    dataSources: z.array(dataSource).max(PLUGIN_LIMITS.dataSources).default([]),
     stacks: z.array(z.enum(STACK_IDS)).max(STACK_IDS.length).default([]),
-    /** Services the connector suits, as words people search for ("deploy", "render", "analytics"). */
+    /** Services the plugin suits, as words people search for ("deploy", "render", "analytics"). */
     keywords: z.array(text(40)).max(20).default([]),
     requires: z.strictObject({ ramu: z.string().regex(/^\d+\.\d+\.\d+(-[\w.]+)?$/) }).optional(),
     /**
-     * The service's own connector in Claude's directory, which teaches agents the service while this one connects it to
+     * The service's own plugin in Claude's directory, which teaches agents the service while this one connects it to
      * Ramu (sign-in, safe commands, dashboard data). Installing either offers the other.
      */
-    companion: z.string().regex(CONNECTOR_NAME).optional(),
-    /** The service's own connector in the marketplace it publishes outside Claude's directory, instead of `companion`. */
+    companion: z.string().regex(PLUGIN_NAME).optional(),
+    /** The service's own plugin in the marketplace it publishes outside Claude's directory, instead of `companion`. */
     companionFrom: COMPANION_FROM.optional(),
   })
   .superRefine((value, context) => {
@@ -450,7 +450,7 @@ function validPattern(pattern: string): boolean {
 }
 
 /** Why a request template could reach somewhere the slot does not name, or null when its origin is fixed. */
-export function requestProblem(template: z.input<typeof request>, slot: ConnectorCredential): string | null {
+export function requestProblem(template: z.input<typeof request>, slot: PluginCredential): string | null {
   const field = /^\{field\.([a-z][a-z0-9_-]*)\}/.exec(template.url)?.[1]
   if (field) {
     const declared = slot.fields.find((entry) => entry.id === field)
@@ -474,7 +474,7 @@ export function requestProblem(template: z.input<typeof request>, slot: Connecto
 // ---- The manifest ----
 
 /** A server as `.mcp.json` declares it, the same shape Claude Code and Codex read. */
-export const connectorMcpServer = z.union([
+export const pluginMcpServer = z.union([
   z.object({
     command: text(500),
     args: z.array(z.string().max(1000)).max(60).default([]),
@@ -487,15 +487,13 @@ export const connectorMcpServer = z.union([
     headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,60}$/), z.string().max(2000)).default({}),
   }),
 ])
-export type ConnectorMcpServer = z.infer<typeof connectorMcpServer>
+export type PluginMcpServer = z.infer<typeof pluginMcpServer>
 export const mcpFile = z.object({
-  mcpServers: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/), connectorMcpServer),
+  mcpServers: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/), pluginMcpServer),
 })
 
-export const connectorManifest = z.object({
-  name: z
-    .string()
-    .regex(CONNECTOR_NAME, 'Name the connector in lowercase words joined by dashes, such as render-deploy.'),
+export const pluginManifest = z.object({
+  name: z.string().regex(PLUGIN_NAME, 'Name the plugin in lowercase words joined by dashes, such as render-deploy.'),
   version: z.string().trim().max(60).optional(),
   description: z.string().trim().max(1000).optional(),
   author: person.optional(),
@@ -514,11 +512,11 @@ export const connectorManifest = z.object({
   apps: z.unknown().optional(),
   extensions: z.record(z.string(), z.unknown()).optional(),
 })
-export type ConnectorManifest = z.infer<typeof connectorManifest>
+export type PluginManifest = z.infer<typeof pluginManifest>
 
 /** The manifest's JSON Schema, with Ramu's block in place, published at getramu.dev/schema/plugin.json for editors. */
-export function connectorJsonSchema(): Record<string, unknown> {
-  const schema = connectorManifest.extend({
+export function pluginJsonSchema(): Record<string, unknown> {
+  const schema = pluginManifest.extend({
     $schema: z.string().optional(),
     extensions: z
       .object({ [RAMU_EXTENSION]: ramuExtension.optional() })
@@ -527,19 +525,19 @@ export function connectorJsonSchema(): Record<string, unknown> {
   })
   return {
     ...z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }),
-    $id: CONNECTOR_SCHEMA_URL,
-    title: 'Ramu connector manifest',
+    $id: PLUGIN_SCHEMA_URL,
+    title: 'Ramu plugin manifest',
   }
 }
 export type RamuExtension = z.infer<typeof ramuExtension>
-export type ConnectorCredential = z.infer<typeof credential>
-export type ConnectorCli = z.infer<typeof cli>
-export type ConnectorDataSource = z.infer<typeof dataSource>
-export type ConnectorQueryField = z.infer<typeof queryField>
-export type ConnectorRequest = z.infer<typeof request>
-export type ConnectorRows = z.infer<typeof rows>
-export type ConnectorAbilities = Partial<Record<Ability, ConnectorAbility>>
-export type ConnectorAbility = z.infer<typeof ability>
+export type PluginCredential = z.infer<typeof credential>
+export type PluginCli = z.infer<typeof cli>
+export type PluginDataSource = z.infer<typeof dataSource>
+export type PluginQueryField = z.infer<typeof queryField>
+export type PluginRequest = z.infer<typeof request>
+export type PluginRows = z.infer<typeof rows>
+export type PluginAbilities = Partial<Record<Ability, PluginAbility>>
+export type PluginAbility = z.infer<typeof ability>
 
 export const EMPTY_EXTENSION: RamuExtension = {
   credentials: [],
@@ -550,16 +548,16 @@ export const EMPTY_EXTENSION: RamuExtension = {
   keywords: [],
 }
 
-export interface ConnectorProblem {
+export interface PluginProblem {
   file: string
   message: string
 }
 
 /** The manifest's Ramu block, validated; problems name the file and field. */
 export function readRamuExtension(
-  manifest: ConnectorManifest,
+  manifest: PluginManifest,
   file: string,
-): { extension: RamuExtension; problems: ConnectorProblem[] } {
+): { extension: RamuExtension; problems: PluginProblem[] } {
   const raw = manifest.extensions?.[RAMU_EXTENSION]
   if (raw === undefined) return { extension: EMPTY_EXTENSION, problems: [] }
   const parsed = ramuExtension.safeParse(raw)
@@ -574,7 +572,7 @@ export function readRamuExtension(
 }
 
 /** Zod issues as one problem each, naming the field. */
-export function manifestProblems(error: z.ZodError, file: string): ConnectorProblem[] {
+export function manifestProblems(error: z.ZodError, file: string): PluginProblem[] {
   return error.issues.map((issue) => ({
     file,
     message: `${issue.path.length ? `${issue.path.join('.')}: ` : ''}${issue.message}`,
@@ -583,7 +581,7 @@ export function manifestProblems(error: z.ZodError, file: string): ConnectorProb
 
 // ---- Indexes ----
 
-/** A connector's source in an index: a GitHub repository, any Git URL, or a folder relative to the index. */
+/** A plugin's source in an index: a GitHub repository, any Git URL, or a folder relative to the index. */
 export const indexSource = z.union([
   z.string().max(500),
   z.object({
@@ -620,7 +618,7 @@ export const indexSource = z.union([
 export type IndexSource = z.infer<typeof indexSource>
 
 export const indexEntry = z.object({
-  name: z.string().regex(CONNECTOR_NAME),
+  name: z.string().regex(PLUGIN_NAME),
   source: indexSource,
   description: z.string().max(1000).optional(),
   version: z.string().max(60).optional(),
@@ -638,19 +636,19 @@ export const indexEntry = z.object({
           signingKey: z.string().max(20_000).optional(),
           byRamu: z.boolean().optional(),
           stacks: z.array(z.enum(STACK_IDS)).optional(),
-          /** The service's own connector in Claude's directory that this one pairs with. */
-          companion: z.string().regex(CONNECTOR_NAME).optional(),
-          /** The service's own connector in its own marketplace. */
+          /** The service's own plugin in Claude's directory that this one pairs with. */
+          companion: z.string().regex(PLUGIN_NAME).optional(),
+          /** The service's own plugin in its own marketplace. */
           companionFrom: COMPANION_FROM.optional(),
           adds: z
             .object({
               skills: z.number().int().min(0).optional(),
               mcpServers: z.number().int().min(0).optional(),
-              credentials: z.array(z.string().max(80)).max(CONNECTOR_LIMITS.credentials).optional(),
-              accounts: z.array(z.string().max(80)).max(CONNECTOR_LIMITS.credentials).optional(),
+              credentials: z.array(z.string().max(80)).max(PLUGIN_LIMITS.credentials).optional(),
+              accounts: z.array(z.string().max(80)).max(PLUGIN_LIMITS.credentials).optional(),
               cli: z.string().max(60).optional(),
               abilities: z.array(z.string().max(40)).max(20).optional(),
-              dataSources: z.array(z.string().max(40)).max(CONNECTOR_LIMITS.dataSources).optional(),
+              dataSources: z.array(z.string().max(40)).max(PLUGIN_LIMITS.dataSources).optional(),
             })
             .optional(),
         })
@@ -663,7 +661,7 @@ export type IndexEntry = z.infer<typeof indexEntry>
 
 /** `.claude-plugin/marketplace.json`: the same file is a Claude Code marketplace and a Ramu index. */
 export const marketplaceFile = z.object({
-  name: z.string().regex(CONNECTOR_NAME),
+  name: z.string().regex(PLUGIN_NAME),
   owner: person.optional(),
   metadata: z
     .object({
@@ -682,14 +680,14 @@ export type MarketplaceFile = z.infer<typeof marketplaceFile>
  */
 export function readMarketplace(json: unknown): {
   name: string
-  connectorRoot?: string
-  connectors: IndexEntry[]
+  pluginRoot?: string
+  plugins: IndexEntry[]
   skipped: string[]
 } {
   const head = marketplaceFile.omit({ plugins: true }).parse(json)
   const raw = (json as { plugins?: unknown }).plugins
-  if (!Array.isArray(raw)) throw new Error('The marketplace lists no connectors.')
-  const connectors: IndexEntry[] = []
+  if (!Array.isArray(raw)) throw new Error('The marketplace lists no plugins.')
+  const plugins: IndexEntry[] = []
   const skipped: string[] = []
   for (const item of raw.slice(0, 2000)) {
     const entry =
@@ -697,13 +695,13 @@ export function readMarketplace(json: unknown): {
         ? { ...item, description: shorten((item as { description: string }).description, 1000) }
         : item
     const parsed = indexEntry.safeParse(entry)
-    if (parsed.success) connectors.push(parsed.data)
+    if (parsed.success) plugins.push(parsed.data)
     else skipped.push(String((item as { name?: unknown })?.name ?? '?').slice(0, 100))
   }
   return {
     name: head.name,
-    ...(head.metadata?.pluginRoot ? { connectorRoot: head.metadata.pluginRoot } : {}),
-    connectors,
+    ...(head.metadata?.pluginRoot ? { pluginRoot: head.metadata.pluginRoot } : {}),
+    plugins,
     skipped,
   }
 }
@@ -713,11 +711,11 @@ const shorten = (text: string, max: number) => (text.length > max ? `${text.slic
 /** The Git URL and folder an index entry points to. Relative paths resolve against the index's own repository. */
 export function resolveIndexSource(
   source: IndexSource,
-  index: { url: string; connectorRoot?: string },
+  index: { url: string; pluginRoot?: string },
 ): { url: string; path: string; ref?: string; sha?: string } {
   if (typeof source === 'string') {
     if (/^(https?:\/\/|git@|ssh:\/\/)/.test(source)) return { url: source, path: '' }
-    const root = index.connectorRoot?.replace(/^\.\/?/, '').replace(/\/$/, '')
+    const root = index.pluginRoot?.replace(/^\.\/?/, '').replace(/\/$/, '')
     const path = source.replace(/^\.\/?/, '')
     return { url: index.url, path: root && !path.startsWith(`${root}/`) ? `${root}/${path}` : path }
   }
@@ -728,7 +726,7 @@ export function resolveIndexSource(
 
 // ---- What the host reports ----
 
-/** Parts a connector brings that Ramu lists and never runs. */
+/** Parts a plugin brings that Ramu lists and never runs. */
 export const UNUSED_PARTS = ['hooks', 'commands', 'lspServers', 'outputStyles', 'monitors', 'apps'] as const
 export type UnusedPart = (typeof UNUSED_PARTS)[number]
 export const UNUSED_PART_NAMES: Record<UnusedPart, string> = {
@@ -740,8 +738,8 @@ export const UNUSED_PART_NAMES: Record<UnusedPart, string> = {
   apps: 'App connectors',
 }
 
-/** Everything a connector would add, as the install review and the card show it. */
-export interface ConnectorContents {
+/** Everything a plugin would add, as the install review and the card show it. */
+export interface PluginContents {
   name: string
   version: string | null
   description: string
@@ -766,29 +764,29 @@ export interface ConnectorContents {
     fields: { id: string; label: string; kind: 'text' | 'url' | 'secret'; values?: string[] }[]
     /** A sign-in that asks for the client's secret beside its id. */
     clientSecret?: boolean
-    /** A sign-in with a separate test environment to choose. Absent on connectors installed before this was kept. */
+    /** A sign-in with a separate test environment to choose. Absent on plugins installed before this was kept. */
     sandbox?: boolean
   }[]
-  /** Remote servers that sign in with the service's account; absent on connectors installed before accounts existed. */
+  /** Remote servers that sign in with the service's account; absent on plugins installed before accounts existed. */
   accounts?: { server: string; label: string }[]
   cli: { binaries: string[]; npx: string | null; reads: string[] } | null
-  abilities: ({ ability: Ability } & Omit<ConnectorAbility, never>)[]
+  abilities: ({ ability: Ability } & Omit<PluginAbility, never>)[]
   dataSources: { id: string; label: string; credential: string }[]
   stacks: string[]
   unused: UnusedPart[]
   requires: string | null
-  problems: ConnectorProblem[]
+  problems: PluginProblem[]
 }
 
-export type ConnectorScope =
+export type PluginScope =
   { kind: 'all' } | { kind: 'project'; projectId: string } | { kind: 'identity'; identityId: string }
 
-export interface ConnectorSourceInfo {
+export interface PluginSourceInfo {
   /** `built-in` ships in Ramu and has no source to fetch or update. */
   kind: 'git' | 'folder' | 'development' | 'built-in'
   /** The Git URL, or the folder on the host. */
   location: string
-  /** A folder within the repository, for a connector in a subfolder of an index. */
+  /** A folder within the repository, for a plugin in a subfolder of an index. */
   path: string
   /** The pinned commit; null for folders. */
   commit: string | null
@@ -797,21 +795,23 @@ export interface ConnectorSourceInfo {
   signedBy: string | null
 }
 
-export type ConnectorCredentialState = 'missing' | 'saved' | 'failed'
+export type PluginCredentialState = 'missing' | 'saved' | 'failed'
 
-export interface InstalledConnector {
+export interface InstalledPlugin {
   id: string
   name: string
-  contents: ConnectorContents
-  source: ConnectorSourceInfo
-  scope: ConnectorScope
+  contents: PluginContents
+  source: PluginSourceInfo
+  scope: PluginScope
   /** The agents its skills, MCP servers and rule are for. */
   providers: import('./types').AgentProvider[]
   installedAt: number
   updatedAt: number
   enabled: boolean
-  /** The MCP connections it added, by the server's name in the connector, whose tools are chosen in MCP servers. */
+  /** The MCP connections it added, by the server's name in the plugin, whose tools are chosen in MCP servers. */
   mcpConnections: { name: string; id: string }[]
+  /** The skills it added, whose details open in Skills. */
+  skills: { name: string; id: string }[]
   /**
    * Its account sign-ins, by remote server: the connection that signs in, and whether that sign-in is done. Absent
    * from hosts that have no account sign-ins.
@@ -825,23 +825,23 @@ export interface InstalledConnector {
   credentials: {
     id: string
     label: string
-    state: ConnectorCredentialState
+    state: PluginCredentialState
     account: string | null
     identities: string[]
   }[]
   /** What an update would change, when the daily check found one. */
-  update: ConnectorUpdate | null
+  update: PluginUpdate | null
   byRamu: boolean
   /** Its author's GitHub picture, for a service Ramu has no mark of its own for. */
   picture: string | null
   /**
-   * The connector it pairs with, and whether that is installed: for Ramu's own, the service's connector in Claude's directory;
+   * The plugin it pairs with, and whether that is installed: for Ramu's own, the service's plugin in Claude's directory;
    * for that one, Ramu's that connects it.
    */
   companion: { index: string; name: string; installed: boolean } | null
 }
 
-export interface ConnectorUpdate {
+export interface PluginUpdate {
   commit: string
   checkedAt: number
   /** One line per change, such as "Skill render-deploy changed" or "MCP server render now runs npx render-mcp@2". */
@@ -850,21 +850,21 @@ export interface ConnectorUpdate {
   needsApproval: boolean
 }
 
-/** A connector waiting for the person's review, before anything is saved. */
-export interface ConnectorReview {
+/** A plugin waiting for the person's review, before anything is saved. */
+export interface PluginReview {
   stageId: string
-  contents: ConnectorContents
-  source: ConnectorSourceInfo
-  /** Set when this review updates an installed connector. */
+  contents: PluginContents
+  source: PluginSourceInfo
+  /** Set when this review updates an installed plugin. */
   replaces: string | null
   changes: string[]
   needsApproval: boolean
   byRamu: boolean
-  /** Why the connector cannot be installed as it is, such as a newer Ramu requirement; the review shows it and disables Install. */
+  /** Why the plugin cannot be installed as it is, such as a newer Ramu requirement; the review shows it and disables Install. */
   blocked: string | null
 }
 
-export interface ConnectorListing {
+export interface PluginListing {
   index: string
   indexName: string
   name: string
@@ -880,24 +880,24 @@ export interface ConnectorListing {
   /** Its author's GitHub picture, for a service Ramu has no mark of its own for. */
   picture: string | null
   installed: boolean
-  /** The same connector name in other indexes; the card shows the first listing and offers these instead. */
+  /** The same plugin name in other indexes; the card shows the first listing and offers these instead. */
   alternatives: { index: string; indexName: string; source: string }[]
   /**
-   * The connector it pairs with: for Ramu's own, the service's connector in Claude's directory that teaches agents the
+   * The plugin it pairs with: for Ramu's own, the service's plugin in Claude's directory that teaches agents the
    * service; for that one, Ramu's that connects it (sign-in, safe commands, dashboard data).
    */
   companion: { index: string; name: string } | null
 }
 
 /** Whether a listing matches what the person typed: every word appears in its name, description, keywords or stacks. */
-export function listingMatches(listing: ConnectorListing, query: string): boolean {
+export function listingMatches(listing: PluginListing, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const haystack = [listing.name, listing.description, ...listing.keywords, ...listing.stacks].join(' ').toLowerCase()
   return words.every((word) => haystack.includes(word))
 }
 
-export interface ConnectorIndexInfo {
+export interface PluginIndexInfo {
   url: string
   name: string
   builtIn: boolean
@@ -908,17 +908,17 @@ export interface ConnectorIndexInfo {
   skipped: number
 }
 
-/** The link getramu.dev/connectors opens: the install review for one source. */
-export function connectorInstallLink(source: string, index?: string): string {
+/** The link getramu.dev/plugins opens: the install review for one source. */
+export function pluginInstallLink(source: string, index?: string): string {
   const params = new URLSearchParams({ source })
   if (index) params.set('index', index)
-  return `ramu://connector/install?${params.toString()}`
+  return `ramu://plugin/install?${params.toString()}`
 }
 
 export function parseInstallLink(link: string): { source: string; index: string | null } | null {
   try {
     const url = new URL(link)
-    if (url.protocol !== 'ramu:' || `${url.host}${url.pathname}` !== 'connector/install') return null
+    if (url.protocol !== 'ramu:' || `${url.host}${url.pathname}` !== 'plugin/install') return null
     const source = url.searchParams.get('source')
     return source ? { source, index: url.searchParams.get('index') } : null
   } catch {
@@ -953,7 +953,7 @@ const cell = (value: unknown): Cell =>
  */
 export function dataSourceRows(
   response: unknown,
-  shape: ConnectorRows,
+  shape: PluginRows,
   columns: readonly string[],
   limit: number,
   query: Record<string, unknown> = {},
@@ -1068,7 +1068,7 @@ export function fillBody(
 
 /** A data source's query as its fields allow, or the first problem. Unknown fields are refused, not dropped. */
 export function checkQuery(
-  fields: readonly ConnectorQueryField[],
+  fields: readonly PluginQueryField[],
   input: Record<string, unknown>,
 ): { ok: true; query: Record<string, unknown> } | { ok: false; error: string } {
   const known = new Set(fields.map((field) => field.name))
@@ -1107,14 +1107,14 @@ export function checkQuery(
   return { ok: true, query }
 }
 
-/** Repository owners that publish other people's connectors, whose own picture would not stand for the connector. */
+/** Repository owners that publish other people's plugins, whose own picture would not stand for the plugin. */
 const DIRECTORY_OWNERS = new Set(['anthropics', 'akalstack'])
 
 /**
- * The picture a connector's card shows when Ramu has no mark of its own for the service: the GitHub account its source
- * lives under, which for a vendor's connector is the vendor's logo. A connector kept inside a directory gets none.
+ * The picture a plugin's card shows when Ramu has no mark of its own for the service: the GitHub account its source
+ * lives under, which for a vendor's plugin is the vendor's logo. A plugin kept inside a directory gets none.
  */
-export function connectorPicture(source: string): string | null {
+export function pluginPicture(source: string): string | null {
   const match = /^(?:https?:\/\/|git@)github\.com[/:]([A-Za-z0-9-]{1,39})\//.exec(source.trim())
   const owner = match?.[1]
   return owner && !DIRECTORY_OWNERS.has(owner.toLowerCase())

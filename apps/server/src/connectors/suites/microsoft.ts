@@ -2,7 +2,7 @@
 // Microsoft's hosted servers for Microsoft 365 need a Copilot licence and Entra offers no client registration, so Ramu
 // calls Graph with its own tools and the person's own app registration, a public client whose id they paste once.
 import { z } from 'zod'
-import { CONNECTOR_CALLBACK, RAMU_EXTENSION } from '@ramu/shared/connectors'
+import { PLUGIN_CALLBACK, RAMU_EXTENSION } from '@ramu/shared/plugins'
 import {
   cut,
   email,
@@ -489,7 +489,7 @@ export const microsoft: Suite = {
             label: 'Microsoft account',
             env: 'MICROSOFT_ACCESS_TOKEN',
             kind: 'sign-in',
-            scope: `In Microsoft Entra, register an app for any organization and personal accounts, add the Mobile and desktop redirect ${CONNECTOR_CALLBACK}, and paste its Application (client) ID.`,
+            scope: `In Microsoft Entra, register an app for any organization and personal accounts, add the Mobile and desktop redirect ${PLUGIN_CALLBACK}, and paste its Application (client) ID.`,
             signIn: {
               authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
               tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',

@@ -36,8 +36,8 @@ export interface Services {
   hostBrowser?: import('../browser/hostBrowser').HostBrowser
   browser?: import('../browser/desktopBroker').DesktopBrowserBroker
   getMcpConnector?: () => import('../connectors/mcp/service').McpConnectorService
-  /** Installed connectors, their credentials and the indexes they are listed in. */
-  connectors?: import('../connectors/service').ConnectorService
+  /** Installed plugins, their credentials and the indexes they are listed in. */
+  plugins?: import('../plugins/service').PluginService
   /** Work, personal and client identities, and which one each project acts as. */
   identities?: import('../identities/service').IdentityService
   /** The optional Ramu account: sign-in, sealed settings backups and Your hosts. */
@@ -96,7 +96,7 @@ export interface Services {
   pullRequestWrites?: import('../background/pullRequestWrites').PullRequestWrites
   settingsChanges?: import('../settings/settingsChanges').SettingsChanges
   /** Tools suggested in threads from what they do. */
-  toolSuggestions?: import('../connectors/toolSuggestions').ToolSuggestions
+  toolSuggestions?: import('../plugins/toolSuggestions').ToolSuggestions
   learning?: LearningService
   memory?: MemoryService
   threads?: import('../background/threads').ThreadService

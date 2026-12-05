@@ -1,4 +1,4 @@
-// A connector's CLI, driven by the agent through `platform_cli`. Agents already know these CLIs, so Ramu adds only what an
+// A plugin's CLI, driven by the agent through `platform_cli`. Agents already know these CLIs, so Ramu adds only what an
 // agent cannot do for itself: the credential stays on the host (passed to the CLI in its environment, never in the
 // arguments or the transcript), commands that only read run straight away, and every other command asks the person
 // with a card naming it. A deploy follows Ramu's one rule for deploys, whichever way an agent makes them.
@@ -9,31 +9,31 @@ import { join } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { argvDeploy } from '@ramu/shared/deployActions'
-import type { ConnectorCli, ConnectorCredential } from '@ramu/shared/connectors'
+import type { PluginCli, PluginCredential } from '@ramu/shared/plugins'
 import { commandLine } from '@ramu/shared/stacks'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { cliEnvironment, platformCli } from './cliPath'
-import type { ConnectorSecret } from './service'
+import type { PluginSecret } from './service'
 
-export interface ConnectorCliTarget {
-  connector: string
-  connectorId: string
-  cli: ConnectorCli
+export interface PluginCliTarget {
+  plugin: string
+  pluginId: string
+  cli: PluginCli
   /** The credential that signs the CLI in; absent for a local tool with no account. */
-  slot?: ConnectorCredential
+  slot?: PluginCredential
 }
 
 const startsWith = (args: readonly string[], prefix: readonly string[]) =>
   prefix.length <= args.length && prefix.every((part, index) => args[index] === part)
 
-/** Whether a command only reads: its arguments start with one of the connector's read prefixes. */
-export function cliCommandReads(cli: Pick<ConnectorCli, 'reads'>, args: readonly string[]): boolean {
+/** Whether a command only reads: its arguments start with one of the plugin's read prefixes. */
+export function cliCommandReads(cli: Pick<PluginCli, 'reads'>, args: readonly string[]): boolean {
   return cli.reads.some((prefix) => startsWith(args, prefix))
 }
 
 /** The CLI to run and the arguments before the agent's: the installed one, else its package through npx. */
 export function cliCommand(
-  cli: Pick<ConnectorCli, 'binaries' | 'npx'>,
+  cli: Pick<PluginCli, 'binaries' | 'npx'>,
   find: (name: string) => string | null = platformCli,
 ): { executable: string; prefix: string[] } | null {
   for (const name of cli.binaries) {
@@ -62,7 +62,7 @@ export interface CliRun {
 }
 
 /** The variables a slot's saved value sets: the token under the slot's own, and each extra field under its own. */
-export function credentialEnvironment(slot: ConnectorCredential, secret: ConnectorSecret): Record<string, string> {
+export function credentialEnvironment(slot: PluginCredential, secret: PluginSecret): Record<string, string> {
   const env: Record<string, string> = { [slot.env]: secret.token }
   for (const field of slot.fields) if (secret.fields[field.id]) env[field.env] = secret.fields[field.id]!
   return env
@@ -82,15 +82,15 @@ async function privateFolder(path: string): Promise<void> {
 }
 
 /**
- * Runs the connector's CLI in `cwd` with the credential in its environment and none of Ramu's. HOME is a folder of Ramu's
- * own per connector, so the CLI never reads or writes the person's own CLI sign-in. A local tool with no account keeps
+ * Runs the plugin's CLI in `cwd` with the credential in its environment and none of Ramu's. HOME is a folder of Ramu's
+ * own per plugin, so the CLI never reads or writes the person's own CLI sign-in. A local tool with no account keeps
  * the person's HOME, where its own settings live (Godot's export templates, Unity's installed editors).
  */
-export async function runConnectorCli(
-  target: Pick<ConnectorCliTarget, 'connector' | 'cli' | 'slot'>,
+export async function runPluginCli(
+  target: Pick<PluginCliTarget, 'plugin' | 'cli' | 'slot'>,
   args: readonly string[],
   cwd: string,
-  secret: ConnectorSecret | null,
+  secret: PluginSecret | null,
   signal?: AbortSignal,
   spawner: typeof spawn = spawn,
 ): Promise<CliRun> {
@@ -98,7 +98,7 @@ export async function runConnectorCli(
   if (!command)
     throw new Error(`The ${target.cli.binaries[0]} CLI is not installed on this host. Ask the person to install it.`)
   const base = join(tmpdir(), `ramu-cli-${process.getuid?.() ?? 'user'}`)
-  const home = target.slot ? join(base, target.connector) : (process.env.HOME ?? tmpdir())
+  const home = target.slot ? join(base, target.plugin) : (process.env.HOME ?? tmpdir())
   if (target.slot) {
     await privateFolder(base)
     await privateFolder(home)
@@ -145,15 +145,15 @@ export async function runConnectorCli(
   })
 }
 
-const guide = (targets: readonly ConnectorCliTarget[]) =>
-  `Runs the CLI of an added connector (${targets.map((target) => `${target.connector}: ${target.cli.binaries[0]}`).join(', ')}) in this thread's checkout, signed in with the credential the person saved for the connector in Settings → Work and tools → Connectors when it has one (a local tool such as a game engine has none). Use it instead of running those CLIs yourself: the credential is passed to the CLI in its environment and never shown, a CLI you run yourself is signed out, and commands that only read run without a card. Pass the connector's name and the arguments after the CLI's name, such as ["status"] or ["deploy", "--detach"]; never pass a token or a login command. Commands that only read run straight away, and so does a preview deploy; a production deploy asks unless the person allowed production deploys for this thread, and the project's migrations run first; every other command asks the person with a card naming it, and a refusal is final for this request. Run non-interactive forms (--yes, --json, --detach, --no-tail) since there is no terminal to answer prompts. Write the platform's own config files yourself and commit them like any change. For a service no connector covers, call connector_find.`
+const guide = (targets: readonly PluginCliTarget[]) =>
+  `Runs the CLI of an added plugin (${targets.map((target) => `${target.plugin}: ${target.cli.binaries[0]}`).join(', ')}) in this thread's checkout, signed in with the credential the person saved for the plugin in Settings → Work and tools → Plugins when it has one (a local tool such as a game engine has none). Use it instead of running those CLIs yourself: the credential is passed to the CLI in its environment and never shown, a CLI you run yourself is signed out, and commands that only read run without a card. Pass the plugin's name and the arguments after the CLI's name, such as ["status"] or ["deploy", "--detach"]; never pass a token or a login command. Commands that only read run straight away, and so does a preview deploy; a production deploy asks unless the person allowed production deploys for this thread, and the project's migrations run first; every other command asks the person with a card naming it, and a refusal is final for this request. Run non-interactive forms (--yes, --json, --detach, --no-tail) since there is no terminal to answer prompts. Write the platform's own config files yourself and commit them like any change. For a service no plugin covers, call plugin_search.`
 
-/** The CLIs of connectors that apply to this thread's project, signed in with the value saved on this host. */
-export function registerConnectorCliTools(
+/** The CLIs of plugins that apply to this thread's project, signed in with the value saved on this host. */
+export function registerPluginCliTools(
   server: McpServer,
-  connectors: {
-    clis(): ConnectorCliTarget[]
-    secret(connectorId: string, slotId: string): Promise<ConnectorSecret | null>
+  plugins: {
+    clis(): PluginCliTarget[]
+    secret(pluginId: string, slotId: string): Promise<PluginSecret | null>
   },
   source: AgentSessionInfo,
   current: () => AgentSessionInfo,
@@ -164,9 +164,9 @@ export function registerConnectorCliTools(
    * null when refused. Throws when the migrations fail.
    */
   approveProduction: (detail: string, signal: AbortSignal | undefined) => Promise<string | null>,
-  run: typeof runConnectorCli = runConnectorCli,
+  run: typeof runPluginCli = runPluginCli,
 ) {
-  const targets = connectors.clis()
+  const targets = plugins.clis()
   if (!targets.length) return
   server.registerTool(
     'platform_cli',
@@ -178,12 +178,12 @@ export function registerConnectorCliTools(
       },
     },
     async ({ platform, args }: { platform: string; args: string[] }, extra) => {
-      const target = connectors.clis().find((entry) => entry.connector === platform)
-      if (!target) throw new Error(`No connector named ${platform} has a CLI here. Call connector_find to find one.`)
-      const secret = target.slot ? await connectors.secret(target.connectorId, target.slot.id) : null
+      const target = plugins.clis().find((entry) => entry.plugin === platform)
+      if (!target) throw new Error(`No plugin named ${platform} has a CLI here. Call plugin_search to find one.`)
+      const secret = target.slot ? await plugins.secret(target.pluginId, target.slot.id) : null
       if (target.slot && !secret)
         throw new Error(
-          `${target.slot.label} for ${target.connector} is not saved on this host. Ask the person to add it in Settings → Work and tools → Connectors.`,
+          `${target.slot.label} for ${target.plugin} is not saved on this host. Ask the person to add it in Settings → Work and tools → Plugins.`,
         )
       if (args.some((arg) => /^(login|logout)$/.test(arg) || /token/i.test(arg.split('=')[0] ?? '')))
         throw new Error('Sign-in is the person’s step in Settings, and the credential is passed for you. Leave it out.')
@@ -193,7 +193,7 @@ export function registerConnectorCliTools(
       const shown = `${target.cli.binaries[0]} ${commandLine(args)}`
       const deploy = argvDeploy([target.cli.binaries[0]!, ...args])
       const where = target.slot
-        ? `Run ${shown} with your ${target.connector} account, in ${session.cwd}.`
+        ? `Run ${shown} with your ${target.plugin} account, in ${session.cwd}.`
         : `Run ${shown} in ${session.cwd}.`
       const declined = new Error('The person declined this command. Do not retry it without a new request.')
       // A preview never touches what people use, so it runs like a read.

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { openDb } from '../src/db'
-import { READ_ONLY_SKILL_NOTE } from '../src/connectors/folder'
+import { READ_ONLY_SKILL_NOTE } from '../src/plugins/folder'
 import { hasV1Copy, removeV1Copy } from '../src/v1Profile'
 import { createV1Profile } from './fixtures/v1Profile'
 
@@ -159,9 +159,9 @@ it('turns custom agents into skills, and untouched review starters into Review b
   ])
   expect(read(db, 'SELECT COUNT(*) AS n FROM skill_revisions')).toEqual([{ n: 2 }])
   expect(stateOf(db, 'custom-agents')).toBeUndefined()
-  // The plugin that brought an agent is a connector that now owns its skill, so its next update replaces it.
+  // The plugin that brought an agent now owns its skill, so its next update replaces it.
   const writer = skills.find((skill) => skill.name === 'test-writer')
-  expect(stateOf(db, 'connectors:v1')).toEqual({ connectors: [{ parts: { skills: [writer?.id], agents: ['a3'] } }] })
+  expect(stateOf(db, 'plugins:v1')).toEqual({ plugins: [{ parts: { skills: [writer?.id], agents: ['a3'] } }] })
   db.close()
   const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
   expect(settings.pullRequestReview).toEqual({ enabled: true, step: null })
@@ -223,7 +223,7 @@ it('keeps a routine’s saved run state, webhook log, chat event and waiting que
   db.close()
 })
 
-it('keeps plugins and Shared MCP servers as connectors, with their installed copies in the connectors folder', () => {
+it('keeps plugins where they were and moves Shared MCP servers to MCP connectors', () => {
   const dir = v1Folder()
   const installed = join(dir, 'plugins', 'installed', 'p1', 'abc')
   mkdirSync(installed, { recursive: true })
@@ -244,17 +244,14 @@ it('keeps plugins and Shared MCP servers as connectors, with their installed cop
   v1.close()
   openDb(join(dir, 'ramu.db')).close()
   const db = new DatabaseSync(join(dir, 'ramu.db'))
-  const root = join(dir, 'connectors', 'installed', 'p1', 'abc')
-  expect(stateOf(db, 'connectors:v1')).toEqual({
-    connectors: [{ id: 'p1', root, parts: { skills: [], agents: [] } }],
+  expect(stateOf(db, 'plugins:v1')).toEqual({
+    plugins: [{ id: 'p1', root: installed, parts: { skills: [], agents: [] } }],
     indexes: [{ url: 'https://example.com/index' }],
   })
-  expect(stateOf(db, 'mcp-connectors:v1').policy.connections[0].transport.command).toBe(join(root, 'server.js'))
-  expect(stateOf(db, 'plugins:v1')).toBeUndefined()
+  expect(stateOf(db, 'mcp-connectors:v1').policy.connections[0].transport.command).toBe(join(installed, 'server.js'))
   expect(stateOf(db, 'shared-mcp:v1')).toBeUndefined()
   db.close()
-  expect(existsSync(join(root, 'plugin.json'))).toBe(true)
-  expect(existsSync(join(dir, 'plugins'))).toBe(false)
+  expect(existsSync(join(installed, 'plugin.json'))).toBe(true)
 })
 
 it('opens the saved window layout on the 2.0 place for the 1.x page it was on', () => {
@@ -265,7 +262,7 @@ it('opens the saved window layout on the 2.0 place for the 1.x page it was on', 
   db.close()
 })
 
-it('drops saved approvals for renamed tools, and labels ones saved without a label', () => {
+it('keeps saved approvals, and labels ones saved without a label', () => {
   const dir = v1Folder()
   const setup = new DatabaseSync(join(dir, 'ramu.db'))
   const key = (action: string) => `permission-approval:v1:${JSON.stringify(['claude-code', action, 'user', null])}`
@@ -276,7 +273,7 @@ it('drops saved approvals for renamed tools, and labels ones saved without a lab
   setup.close()
   openDb(join(dir, 'ramu.db')).close()
   const db = new DatabaseSync(join(dir, 'ramu.db'))
-  expect(stateOf(db, key('a'))).toBeUndefined()
+  expect(stateOf(db, key('a'))).toEqual({ createdAt: 1, label: 'mcp__ramu__plugin_install: vercel' })
   expect(stateOf(db, key('b'))).toEqual({ createdAt: 2, label: 'Bash: npm test' })
   expect(stateOf(db, key('c'))).toEqual({ createdAt: 3, label: 'Exact request (previous version)' })
   db.close()

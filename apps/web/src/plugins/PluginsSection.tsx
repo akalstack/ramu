@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, RefreshCw, Server, Share2 } from '@/icons'
+import { BookOpen, Check, ChevronDown, RefreshCw, Server, Share2 } from '@/icons'
 import {
   BUILT_IN_CONNECTOR_INDEX,
-  CLAUDE_CONNECTOR_INDEX,
+  CLAUDE_PLUGIN_INDEX,
   isBuiltInConnector,
-  DEFAULT_CONNECTOR_INDEX,
+  DEFAULT_PLUGIN_INDEX,
   listingMatches,
-  type InstalledConnector,
-  type ConnectorListing,
-  type ConnectorReview,
-  type ConnectorScope,
-} from '@ramu/shared/connectors'
-import type { PortableConnector, WaitingTool } from '@ramu/shared/toolSync'
+  type InstalledPlugin,
+  type PluginListing,
+  type PluginReview,
+  type PluginScope,
+} from '@ramu/shared/plugins'
+import type { PortablePlugin, WaitingTool } from '@ramu/shared/toolSync'
 import type { AgentProvider, Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
@@ -21,48 +21,55 @@ import { Input } from '@/components/ui/input'
 import { Dialog, Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
-import { AccountSignIn, Credential, startAccountSignIn } from '../settings/Connectors'
-import { takePendingConnectorSource } from '../settings/connectorLinks'
+import { AccountSignIn, Credential, startAccountSignIn } from './Credentials'
+import { takePendingPluginSource } from './pluginLinks'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
-import { ConnectorHeading, ConnectorParts, ConnectorSource } from './ConnectorParts'
-import { openToolSettings } from './openToolSettings'
-import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
+import { ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from '../connectors/parts'
+import { PluginHeading, PluginParts, PluginSource } from './PluginParts'
+import { openToolSettings } from '../connectors/openToolSettings'
+import {
+  AvailableOn,
+  mcpLogins,
+  RemoveElsewhere,
+  useRemoveElsewhere,
+  useToolSync,
+  WaitingTools,
+} from '../connectors/toolSync'
 import { useAppSettings } from '../settings/AppSettings'
-import { SafetyCheck } from './SafetyCheck'
-import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
+import { SafetyCheck } from '../connectors/SafetyCheck'
+import { EVERY_USE, UseFor, type UseChoice } from '../connectors/UseFor'
 
-/** A connector's scope as the place `UseFor` shows: '' for every project, `identity:<id>`, or a project id. */
-const placeOf = (scope: ConnectorScope) =>
+/** A plugin's scope as the place `UseFor` shows: '' for every project, `identity:<id>`, or a project id. */
+const placeOf = (scope: PluginScope) =>
   scope.kind === 'all' ? '' : scope.kind === 'identity' ? `identity:${scope.identityId}` : scope.projectId
-const scopeOf = (place: string): ConnectorScope =>
+const scopeOf = (place: string): PluginScope =>
   place.startsWith('identity:')
     ? { kind: 'identity', identityId: place.slice(9) }
     : place
       ? { kind: 'project', projectId: place }
       : { kind: 'all' }
 
-const matches = (connector: InstalledConnector, query: string) =>
+const matches = (plugin: InstalledPlugin, query: string) =>
   !query.trim() ||
   query
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean)
-    .every((word) => `${connector.name} ${connector.contents.description}`.toLowerCase().includes(word))
+    .every((word) => `${plugin.name} ${plugin.contents.description}`.toLowerCase().includes(word))
 
-/** What the other connector of a pair adds, by which side it is on. */
+/** What the other plugin of a pair adds, by which side it is on. */
 const companionText = (companion: { index: string }) =>
-  companion.index === DEFAULT_CONNECTOR_INDEX
-    ? t('Ramu’s connector for it: runs its CLI with your saved sign-in, or reads its data into dashboards.')
-    : t('The service’s own connector: its skills teach agents the service in full, often with its MCP server.')
+  companion.index === DEFAULT_PLUGIN_INDEX
+    ? t('Ramu’s plugin for it: runs its CLI with your saved sign-in, or reads its data into dashboards.')
+    : t('The service’s own plugin: its skills teach agents the service in full, often with its MCP server.')
 
 /** Cards Claude's directory shows before Show all. */
 const CLAUDE_PAGE = 24
 
 /** An index by the name people know it by. */
 const indexLabel = (entry: { index: string; indexName: string }) =>
-  entry.index === CLAUDE_CONNECTOR_INDEX
+  entry.index === CLAUDE_PLUGIN_INDEX
     ? t('Claude plugins')
     : entry.indexName === 'ramu-plugins'
       ? 'Ramu'
@@ -71,54 +78,75 @@ const indexLabel = (entry: { index: string; indexName: string }) =>
 /** A directory category, such as "development", as a label; the directory names them in English. */
 const categoryLabel = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
 
-/** Connectors: what is installed and what needs finishing, then what to add, Ramu's own first. */
-export function ConnectorsSection({
-  open: requested,
-  install,
-}: {
+interface SectionProps {
   open?: { id: string } | null
-  /** A listed connector whose install review opens on arrival, asked for from elsewhere such as a thread's suggestion. */
+  /** A listed plugin whose install review opens on arrival, asked for from elsewhere such as a thread's suggestion. */
   install?: { index: string; name: string; projectId?: string } | null
-}) {
+}
+
+/** Settings → Plugins: packages from the plugin indexes, what is installed and what needs finishing, Ramu's own first. */
+export function PluginsSection(props: SectionProps) {
+  return <Packages {...props} builtIn={false} />
+}
+
+/**
+ * Settings → Connectors → Services: the services built into Ramu (Jira, Linear, Google, Microsoft), signed in to here
+ * with no review. They are kept beside plugins on the host, so they share the card.
+ */
+export function BuiltInConnectors(props: SectionProps) {
+  return <Packages {...props} builtIn />
+}
+
+/** Whether an installed package or a listing is one of Ramu's built-in connectors rather than an index's plugin. */
+const builtInInstalled = (entry: InstalledPlugin) => entry.source.kind === 'built-in'
+const builtInListing = (entry: PluginListing) => entry.index === BUILT_IN_CONNECTOR_INDEX
+
+function Packages({ open: requested, install, builtIn }: SectionProps & { builtIn: boolean }) {
   useLanguage()
   const { invoke } = useHost()
   const { on } = useHostRuntime()
-  const [installed, setInstalled] = useState<InstalledConnector[] | null>(null)
-  const [listings, setListings] = useState<ConnectorListing[] | null>(null)
+  const [installed, setInstalled] = useState<InstalledPlugin[] | null>(null)
+  const [listings, setListings] = useState<PluginListing[] | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [review, setReview] = useState<ConnectorReview | null>(null)
-  // The listing a review came from, so the same connector in another index can be reviewed instead.
-  const [reviewing, setReviewing] = useState<ConnectorListing | null>(null)
-  // Connectors installed earlier in a pair whose next step (a key, choosing MCP tools) waits until the companion's review closes.
-  const [installedPair, setInstalledPair] = useState<InstalledConnector[]>([])
+  const [review, setReview] = useState<PluginReview | null>(null)
+  // The listing a review came from, so the same plugin in another index can be reviewed instead.
+  const [reviewing, setReviewing] = useState<PluginListing | null>(null)
+  // Plugins installed earlier in a pair whose next step (a key, choosing MCP tools) waits until the companion's review closes.
+  const [installedPair, setInstalledPair] = useState<InstalledPlugin[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState<'source' | 'index' | null>(null)
   const { status: sync } = useToolSync()
   const { preferences } = useAppSettings()
-  // A connector another host sent: once installed here, its servers' tools are turned on as they are there.
-  const [fromHost, setFromHost] = useState<PortableConnector | null>(null)
-  // The identity a received connector belongs to on its other host, when this host has that identity too.
+  // A plugin another host sent: once installed here, its servers' tools are turned on as they are there.
+  const [fromHost, setFromHost] = useState<PortablePlugin | null>(null)
+  // The identity a received plugin belongs to on its other host, when this host has that identity too.
   const [identity, setIdentity] = useState<{ id: string; name: string } | null>(null)
-  // The project here on the same remote as a received project connector's project there.
+  // The project here on the same remote as a received project plugin's project there.
   const [projectScope, setProjectScope] = useState<string | null>(null)
   useEffect(() => {
     if (requested) setOpenId(requested.id)
   }, [requested])
   const load = useCallback(() => {
-    void invoke('connectors.list').then(setInstalled, (reason) => setError(errorText(reason)))
-    void invoke('connectors.browse').then(setListings, (reason) => setError(errorText(reason)))
-  }, [invoke])
+    void invoke('plugins.list').then(
+      (list) => setInstalled(list.filter((entry) => builtInInstalled(entry) === builtIn)),
+      (reason) => setError(errorText(reason)),
+    )
+    void invoke('plugins.browse').then(
+      (list) => setListings(list.filter((entry) => builtInListing(entry) === builtIn)),
+      (reason) => setError(errorText(reason)),
+    )
+  }, [invoke, builtIn])
   useEffect(() => {
     load()
     void invoke('projects.list').then(setProjects, () => {})
-    const offConnectors = on('connectors:changed', load)
-    // An account sign-in finishes on the MCP connection the connector added.
+    const offPlugins = on('plugins:changed', load)
+    // An account sign-in finishes on the MCP connection the plugin added.
     const offMcp = on('mcp:changed', load)
     return () => {
-      offConnectors()
+      offPlugins()
       offMcp()
     }
   }, [load, invoke, on])
@@ -136,47 +164,45 @@ export function ConnectorsSection({
       setBusy(null)
     }
   }
-  const stage = (key: string, input: Parameters<typeof invoke<'connectors.stage'>>[1]) =>
-    act(key, async () => setReview(await invoke('connectors.stage', input)))
+  const stage = (key: string, input: Parameters<typeof invoke<'plugins.stage'>>[1]) =>
+    act(key, async () => setReview(await invoke('plugins.stage', input)))
   /**
    * After installing: a key one of them asks for first, else choosing what the first MCP server's tools may do, since a
    * server is useful only once it is on and some of its tools should ask before they run.
    */
-  const nextStep = (connectors: InstalledConnector[]) => {
+  const nextStep = (plugins: InstalledPlugin[]) => {
     setInstalledPair([])
     // A suite's parts come on together once it is signed in, each with its safe defaults, and its card stays open.
-    const suite = connectors.find(
-      (connector) => connector.parts && connector.credentials.every((slot) => slot.state === 'saved'),
-    )
+    const suite = plugins.find((plugin) => plugin.parts && plugin.credentials.every((slot) => slot.state === 'saved'))
     if (suite) {
       setOpenId(suite.id)
       void turnOnParts(suite).catch((reason) => setError(errorText(reason)))
       return
     }
-    const needsKey = connectors.find((connector) => connector.credentials.some((slot) => slot.state !== 'saved'))
-    const account = connectors.flatMap((connector) =>
-      (connector.accounts ?? [])
+    const needsKey = plugins.find((plugin) => plugin.credentials.some((slot) => slot.state !== 'saved'))
+    const account = plugins.flatMap((plugin) =>
+      (plugin.accounts ?? [])
         .filter((entry) => !entry.signedIn && entry.connectionId)
-        .map((entry) => ({ connector, entry })),
+        .map((entry) => ({ plugin, entry })),
     )[0]
-    const server = connectors.flatMap((connector) => connector.mcpConnections)[0]
+    const server = plugins.flatMap((plugin) => plugin.mcpConnections)[0]
     if (needsKey) setOpenId(needsKey.id)
     else if (account) {
       // A service that signs in with its own account opens its sign-in page straight away, as a key would be asked for.
-      setOpenId(account.connector.id)
+      setOpenId(account.plugin.id)
       void startAccountSignIn(invoke, account.entry.connectionId!).catch((reason) => setError(errorText(reason)))
     } else if (server) openToolSettings('mcp', server.id)
   }
-  /** The connector a review's connector pairs with, unless it is installed already. */
-  const companionFor = (staged: ConnectorReview) => {
+  /** The plugin a review's plugin pairs with, unless it is installed already. */
+  const companionFor = (staged: PluginReview) => {
     const listing = listings?.find((entry) => entry.name === staged.contents.name)
     const companion = listing?.companion
-    return companion && !installed?.some((connector) => connector.name === companion.name) ? companion : null
+    return companion && !installed?.some((plugin) => plugin.name === companion.name) ? companion : null
   }
   /** The same review an install from here opens: through its index when this host has it, else from its commit. */
   const reviewWaiting = (entry: WaitingTool) => {
-    const tool = entry.tool as PortableConnector
-    const here = installed?.find((connector) => connector.name === tool.name)
+    const tool = entry.tool as PortablePlugin
+    const here = installed?.find((plugin) => plugin.name === tool.name)
     const listing = listings?.find((item) => item.name === tool.name && item.index === tool.index)
     setFromHost(tool)
     setProjectScope(entry.projectId ?? null)
@@ -188,9 +214,9 @@ export function ConnectorsSection({
       setIdentity(owner ? { id: owner.id, name: owner.name } : null)
       setReview(
         here
-          ? await invoke('connectors.updateReview', here.id, tool.commit ?? undefined)
+          ? await invoke('plugins.updateReview', here.id, tool.commit ?? undefined)
           : await invoke(
-              'connectors.stage',
+              'plugins.stage',
               listing
                 ? { source: listing.name, index: listing.index, ...(tool.commit ? { commit: tool.commit } : {}) }
                 : {
@@ -206,9 +232,9 @@ export function ConnectorsSection({
    * Turns on a suite's parts that are on but were never turned on for this computer's logins, with each tool's default:
    * reading runs, everything else asks. A part turned on before keeps the person's choices.
    */
-  const turnOnParts = async (connector: InstalledConnector, only?: string) => {
+  const turnOnParts = async (plugin: InstalledPlugin, only?: string) => {
     const status = await invoke('mcpConnectors.status')
-    for (const part of connector.parts ?? []) {
+    for (const part of plugin.parts ?? []) {
       if (!part.connectionId || (only ? part.server !== only : !part.on)) continue
       const entry = status.connections.find((item) => item.connection.id === part.connectionId)
       if (!entry || entry.granted?.length) continue
@@ -217,9 +243,9 @@ export function ConnectorsSection({
     }
     load()
   }
-  /** Turns on a received connector's servers with the tools its other host has on, the rest off. */
-  const turnOnAsThere = async (connector: InstalledConnector, tool: PortableConnector) => {
-    const servers = connector.mcpConnections.filter((server) => tool.servers[server.name])
+  /** Turns on a received plugin's servers with the tools its other host has on, the rest off. */
+  const turnOnAsThere = async (plugin: InstalledPlugin, tool: PortablePlugin) => {
+    const servers = plugin.mcpConnections.filter((server) => tool.servers[server.name])
     if (!servers.length) return
     const status = await invoke('mcpConnectors.status')
     for (const server of servers) {
@@ -230,32 +256,33 @@ export function ConnectorsSection({
         await invoke('mcpConnectors.turnOn', server.id, logins, tool.servers[server.name], 'off').catch(() => {})
     }
   }
-  // A built-in connector being signed in to: once its key is saved, its next step (an account sign-in, then its tools)
+  // A built-in plugin being signed in to: once its key is saved, its next step (an account sign-in, then its tools)
   // follows as after an install.
   const [following, setFollowing] = useState<string | null>(null)
   useEffect(() => {
-    const connector = following ? installed?.find((entry) => entry.id === following) : undefined
-    if (!connector || connector.credentials.some((slot) => slot.state !== 'saved')) return
+    const plugin = following ? installed?.find((entry) => entry.id === following) : undefined
+    if (!plugin || plugin.credentials.some((slot) => slot.state !== 'saved')) return
     setFollowing(null)
-    nextStep([connector])
+    nextStep([plugin])
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the list each save reloads
   }, [installed, following])
-  /** Ramu's built-in connectors need no review: added at once, they open on their sign-in. */
+  /** Ramu's built-in plugins need no review: added at once, they open on their sign-in. */
   const signInBuiltIn = (name: string) => {
     if (!isBuiltInConnector(name)) return
     void act(`listing:${name}`, async () => {
-      const connector = await invoke('connectors.addBuiltIn', name)
+      const plugin = await invoke('plugins.addBuiltIn', name)
       load()
-      setOpenId(connector.id)
-      setFollowing(connector.id)
+      setOpenId(plugin.id)
+      setFollowing(plugin.id)
     })
   }
-  const openListing = (listing: ConnectorListing) => {
+  const openListing = (listing: PluginListing) => {
     if (listing.index === BUILT_IN_CONNECTOR_INDEX) return signInBuiltIn(listing.name)
     setReviewing(listing)
     void stage(`listing:${listing.name}`, { source: listing.name, index: listing.index })
   }
   useEffect(() => {
+    if (install && (install.index === BUILT_IN_CONNECTOR_INDEX) !== builtIn) return
     if (install?.index === BUILT_IN_CONNECTOR_INDEX) {
       const added = installed?.find((entry) => entry.source.kind === 'built-in' && entry.name === install.name)
       if (added) setOpenId(added.id)
@@ -264,25 +291,25 @@ export function ConnectorsSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for each request
   }, [install])
   // A getramu.dev install link that arrived before this opened goes straight to its review.
-  const [link] = useState(takePendingConnectorSource)
+  const [link] = useState(() => (builtIn ? null : takePendingPluginSource()))
   useEffect(() => {
     if (link) void stage('link', { source: link.source, ...(link.index ? { index: link.index } : {}) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the link the page opened with
   }, [link])
-  const shown = (installed ?? []).filter((connector) => matches(connector, query))
+  const shown = (installed ?? []).filter((plugin) => matches(plugin, query))
   const needsSetup = shown.filter(
-    (connector) =>
-      connector.credentials.some((slot) => slot.state !== 'saved') ||
-      (connector.accounts ?? []).some((account) => !account.signedIn),
+    (plugin) =>
+      plugin.credentials.some((slot) => slot.state !== 'saved') ||
+      (plugin.accounts ?? []).some((account) => !account.signedIn),
   )
-  const ready = shown.filter((connector) => !needsSetup.includes(connector))
+  const ready = shown.filter((plugin) => !needsSetup.includes(plugin))
   const available = useMemo(
     () => (listings ?? []).filter((listing) => !listing.installed && listingMatches(listing, query)),
     [listings, query],
   )
   const recommended = available.filter((listing) => listing.byRamu)
-  const claude = available.filter((listing) => !listing.byRamu && listing.index === CLAUDE_CONNECTOR_INDEX)
-  const others = available.filter((listing) => !listing.byRamu && listing.index !== CLAUDE_CONNECTOR_INDEX)
+  const claude = available.filter((listing) => !listing.byRamu && listing.index === CLAUDE_PLUGIN_INDEX)
+  const others = available.filter((listing) => !listing.byRamu && listing.index !== CLAUDE_PLUGIN_INDEX)
   // Claude's directory is long: a category narrows it, and a page of cards shows until the person asks for the rest.
   const [category, setCategory] = useState('')
   const [allClaude, setAllClaude] = useState(false)
@@ -294,32 +321,32 @@ export function ConnectorsSection({
   }, [claude])
   const inCategory = claude.filter((listing) => !category || listing.category === category)
   const claudeShown = allClaude || query ? inCategory : inCategory.slice(0, CLAUDE_PAGE)
-  const open = installed?.find((connector) => connector.id === openId) ?? null
-  const installedItem = (connector: InstalledConnector, setup: boolean) => (
+  const open = installed?.find((plugin) => plugin.id === openId) ?? null
+  const installedItem = (plugin: InstalledPlugin, setup: boolean) => (
     <ExtensionItem
-      key={connector.id}
-      name={connector.name}
-      picture={connector.picture}
-      subtitle={connector.contents.description || connector.source.location}
-      muted={!connector.enabled}
+      key={plugin.id}
+      name={plugin.name}
+      picture={plugin.picture}
+      subtitle={plugin.contents.description || plugin.source.location}
+      muted={!plugin.enabled}
       badge={
         <>
-          {connector.source.kind === 'development' && <Badge variant="outline">{t('Development')}</Badge>}
-          {connector.update && <Badge variant="secondary">{t('Update')}</Badge>}
-          {!connector.enabled && <Badge variant="outline">{t('Off')}</Badge>}
+          {plugin.source.kind === 'development' && <Badge variant="outline">{t('Development')}</Badge>}
+          {plugin.update && <Badge variant="secondary">{t('Update')}</Badge>}
+          {!plugin.enabled && <Badge variant="outline">{t('Off')}</Badge>}
         </>
       }
-      onOpen={() => setOpenId(connector.id)}
+      onOpen={() => setOpenId(plugin.id)}
       action={
         setup ? (
-          <Button size="sm" variant="secondary" onClick={() => setOpenId(connector.id)}>
+          <Button size="sm" variant="secondary" onClick={() => setOpenId(plugin.id)}>
             {t('Finish setup')}
           </Button>
         ) : undefined
       }
     />
   )
-  const listingItem = (listing: ConnectorListing) => (
+  const listingItem = (listing: PluginListing) => (
     <ExtensionItem
       key={`${listing.index}:${listing.name}`}
       name={listing.name}
@@ -354,78 +381,91 @@ export function ConnectorsSection({
   return (
     <div className="flex flex-col">
       <ToolSettingsHeader
-        title={t('Connectors')}
-        description={t(
-          'Add a service to every agent in one install: its skills, MCP servers, sign-in and safe commands.',
-        )}
+        title={builtIn ? t('Services') : t('Plugins')}
+        description={
+          builtIn
+            ? t('Services built into Ramu. Sign in once and threads and routines can use them.')
+            : t(
+                'Packages from Ramu’s plugin index and others. One install adds their skills, connectors and MCP servers to every agent.',
+              )
+        }
         query={query}
         onQuery={setQuery}
-        placeholder={t('Search connectors')}
+        placeholder={builtIn ? t('Search services') : t('Search plugins')}
         actions={
-          <>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('Check for updates')}
-              title={t('Check for updates')}
-              disabled={busy !== null}
-              onClick={() => void act('updates', async () => setInstalled(await invoke('connectors.checkUpdates')))}
-            >
-              <RefreshCw size={15} className={busy === 'updates' ? 'animate-spin' : undefined} />
-            </Button>
-            <Menu
-              standard
-              label={t('Add')}
-              icon={
-                <>
-                  {t('Add')}
-                  <ChevronDown size={13} />
-                </>
-              }
-              className="h-8 gap-1 rounded-(--radius-s) bg-fill px-3 text-control text-foreground hover:bg-fill-hover"
-              align="end"
-              items={[
-                { key: 'source', label: t('From a GitHub address or folder…'), onSelect: () => setAdding('source') },
-                { key: 'index', label: t('Add a connector index…'), onSelect: () => setAdding('index') },
-              ]}
-            />
-          </>
+          builtIn ? undefined : (
+            <>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('Check for updates')}
+                title={t('Check for updates')}
+                disabled={busy !== null}
+                onClick={() => void act('updates', async () => setInstalled(await invoke('plugins.checkUpdates')))}
+              >
+                <RefreshCw size={15} className={busy === 'updates' ? 'animate-spin' : undefined} />
+              </Button>
+              <Menu
+                standard
+                label={t('Add')}
+                icon={
+                  <>
+                    {t('Add')}
+                    <ChevronDown size={13} />
+                  </>
+                }
+                className="h-8 gap-1 rounded-(--radius-s) bg-fill px-3 text-control text-foreground hover:bg-fill-hover"
+                align="end"
+                items={[
+                  { key: 'source', label: t('From a GitHub address or folder…'), onSelect: () => setAdding('source') },
+                  { key: 'index', label: t('Add a plugin index…'), onSelect: () => setAdding('index') },
+                ]}
+              />
+            </>
+          )
         }
       />
       {error && <Quiet alert>{error}</Quiet>}
       {!installed || !listings ? (
-        <Quiet>{t('Loading connectors…')}</Quiet>
+        <Quiet>{builtIn ? t('Loading services…') : t('Loading plugins…')}</Quiet>
       ) : (
         <>
-          <WaitingTools
-            kind="plugin"
-            status={sync}
-            busy={busy}
-            onReview={reviewWaiting}
-            onRemove={(entry) => {
-              const here = installed.find((connector) => connector.name === entry.tool.name)
-              if (here) void act(entry.key, () => invoke('connectors.remove', here.id).then(load))
-            }}
-          />
+          {!builtIn && (
+            <WaitingTools
+              kind="plugin"
+              status={sync}
+              busy={busy}
+              onReview={reviewWaiting}
+              onRemove={(entry) => {
+                const here = installed.find((plugin) => plugin.name === entry.tool.name)
+                if (here) void act(entry.key, () => invoke('plugins.remove', here.id).then(load))
+              }}
+            />
+          )}
           {needsSetup.length > 0 && (
             <>
               <SectionTitle title={t('Needs setup')} help={t('Add the key each one asks for and it is ready.')} />
               <ExtensionGrid label={t('Needs setup')}>
-                {needsSetup.map((connector) => installedItem(connector, true))}
+                {needsSetup.map((plugin) => installedItem(plugin, true))}
               </ExtensionGrid>
             </>
           )}
-          <SectionTitle title={t('Installed')} count={ready.length} />
+          <SectionTitle title={builtIn ? t('Signed in') : t('Installed')} count={ready.length} />
           {ready.length ? (
-            <ExtensionGrid label={t('Installed')}>
-              {ready.map((connector) => installedItem(connector, false))}
+            <ExtensionGrid label={builtIn ? t('Signed in') : t('Installed')}>
+              {ready.map((plugin) => installedItem(plugin, false))}
             </ExtensionGrid>
+          ) : builtIn ? (
+            <Quiet>{query ? t('No service matches.') : t('None signed in yet. Pick one below.')}</Quiet>
           ) : (
-            <Quiet>{query ? t('No added connector matches.') : t('Nothing installed yet. Pick one below.')}</Quiet>
+            <Quiet>{query ? t('No added plugin matches.') : t('Nothing installed yet. Pick one below.')}</Quiet>
           )}
           {recommended.length > 0 && (
             <>
-              <SectionTitle title={t('Recommended')} help={t('Made and signed by Ramu.')} />
+              <SectionTitle
+                title={builtIn ? t('Built into Ramu') : t('Recommended')}
+                help={builtIn ? t('Sign in; there is nothing to install.') : t('Made and signed by Ramu.')}
+              />
               <ExtensionGrid label={t('Recommended')}>{recommended.map(listingItem)}</ExtensionGrid>
             </>
           )}
@@ -434,9 +474,7 @@ export function ConnectorsSection({
               <SectionTitle
                 title={t('Claude plugins')}
                 count={inCategory.length}
-                help={t(
-                  'Claude’s connector directory. Ramu uses their skills, MCP servers, agents and slash commands.',
-                )}
+                help={t('Claude’s plugin directory. Ramu uses their skills, MCP servers, agents and slash commands.')}
               />
               {categories.length > 1 && (
                 <div role="group" aria-label={t('Category')} className="mb-2 flex flex-wrap gap-1">
@@ -464,13 +502,13 @@ export function ConnectorsSection({
           )}
           {others.length > 0 && (
             <>
-              <SectionTitle title={t('More connectors')} help={t('From the other indexes you added.')} />
-              <ExtensionGrid label={t('More connectors')}>{others.map(listingItem)}</ExtensionGrid>
+              <SectionTitle title={t('More plugins')} help={t('From the other indexes you added.')} />
+              <ExtensionGrid label={t('More plugins')}>{others.map(listingItem)}</ExtensionGrid>
             </>
           )}
-          {query && !shown.length && !available.length && (
+          {!builtIn && query && !shown.length && !available.length && (
             <Quiet>
-              {t('No connector matches "{0}". Try fewer words, or add one from its GitHub address.', { '0': query })}
+              {t('No plugin matches "{0}". Try fewer words, or add one from its GitHub address.', { '0': query })}
             </Quiet>
           )}
         </>
@@ -487,7 +525,7 @@ export function ConnectorsSection({
               : []
           }
           onAlternative={(entry) => {
-            void invoke('connectors.cancel', review.stageId).catch(() => {})
+            void invoke('plugins.cancel', review.stageId).catch(() => {})
             setReview(null)
             void stage(`listing:${review.contents.name}`, { source: review.contents.name, index: entry.index })
           }}
@@ -503,7 +541,7 @@ export function ConnectorsSection({
           busy={busy === 'confirm'}
           companion={companionFor(review)}
           onCancel={() => {
-            void invoke('connectors.cancel', review.stageId).catch(() => {})
+            void invoke('plugins.cancel', review.stageId).catch(() => {})
             setReview(null)
             setFromHost(null)
             setIdentity(null)
@@ -511,52 +549,52 @@ export function ConnectorsSection({
           }}
           onConfirm={(options, withCompanion) =>
             void act('confirm', async () => {
-              const connector = await invoke('connectors.confirm', review.stageId, options)
+              const plugin = await invoke('plugins.confirm', review.stageId, options)
               setReview(null)
-              if (fromHost?.name === connector.name) await turnOnAsThere(connector, fromHost)
+              if (fromHost?.name === plugin.name) await turnOnAsThere(plugin, fromHost)
               setFromHost(null)
               setIdentity(null)
               load()
               const companion = companionFor(review)
               if (withCompanion && companion) {
                 // The pair installs in one go: the companion's own review next, then the first step either needs.
-                setInstalledPair([...installedPair, connector])
+                setInstalledPair([...installedPair, plugin])
                 void stage(`listing:${companion.name}`, { source: companion.name, index: companion.index })
-              } else nextStep([...installedPair, connector])
+              } else nextStep([...installedPair, plugin])
             })
           }
         />
       )}
       {open && (
-        <ConnectorDetail
-          connector={open}
+        <PluginDetail
+          plugin={open}
           sync={sync}
           projects={projects}
           busy={busy}
           onChanged={load}
           onClose={() => setOpenId(null)}
-          onUpdate={() => void act('update', async () => setReview(await invoke('connectors.updateReview', open.id)))}
-          onToggle={(enabled) => void act('toggle', () => invoke('connectors.setEnabled', open.id, enabled).then(load))}
+          onUpdate={() => void act('update', async () => setReview(await invoke('plugins.updateReview', open.id)))}
+          onToggle={(enabled) => void act('toggle', () => invoke('plugins.setEnabled', open.id, enabled).then(load))}
           onPart={(server, on) =>
             void act(`part:${server}`, async () => {
-              const connector = await invoke('connectors.setPart', open.id, server, on)
-              if (on) await turnOnParts(connector, server)
+              const plugin = await invoke('plugins.setPart', open.id, server, on)
+              if (on) await turnOnParts(plugin, server)
               else load()
             })
           }
           onUse={(use) =>
             void act('use', () =>
-              invoke('connectors.setUse', open.id, { scope: scopeOf(use.place), providers: use.providers }).then(load),
+              invoke('plugins.setUse', open.id, { scope: scopeOf(use.place), providers: use.providers }).then(load),
             )
           }
           onRemove={() =>
             void act('remove', async () => {
-              await invoke('connectors.remove', open.id)
+              await invoke('plugins.remove', open.id)
               setOpenId(null)
               load()
             })
           }
-          onShare={() => act('share', () => invoke('connectors.share', open.id))}
+          onShare={() => act('share', () => invoke('plugins.share', open.id))}
           onCompanion={(companion) => {
             setOpenId(null)
             void stage(`listing:${companion.name}`, { source: companion.name, index: companion.index })
@@ -576,7 +614,7 @@ export function ConnectorsSection({
             adding === 'source'
               ? void stage('source', { source: value }).then((done) => done && setAdding(null))
               : void act('index', async () => {
-                  await invoke('connectors.addIndex', value)
+                  await invoke('plugins.addIndex', value)
                   setAdding(null)
                   load()
                 })
@@ -587,7 +625,7 @@ export function ConnectorsSection({
   )
 }
 
-/** Everything a connector would add, before anything is saved, laid out the same as an installed connector's details. */
+/** Everything a plugin would add, before anything is saved, laid out the same as an installed plugin's details. */
 function InstallReview({
   review,
   alternatives,
@@ -600,19 +638,19 @@ function InstallReview({
   onConfirm,
   onCancel,
 }: {
-  review: ConnectorReview
-  /** The same connector listed in other indexes. */
+  review: PluginReview
+  /** The same plugin listed in other indexes. */
   alternatives: { index: string; indexName: string; source: string }[]
   onAlternative: (entry: { index: string; indexName: string; source: string }) => void
-  /** The connector this one pairs with, offered for review straight after. */
+  /** The plugin this one pairs with, offered for review straight after. */
   companion: { index: string; name: string } | null
   projects: Project[]
-  /** The identity a connector from another host belongs to there, chosen first when this host has it. */
+  /** The identity a plugin from another host belongs to there, chosen first when this host has it. */
   identity?: { id: string; name: string } | null
-  /** The project a connector from another host is for there, as the project on the same remote here. */
+  /** The project a plugin from another host is for there, as the project on the same remote here. */
   projectId?: string | null
   busy: boolean
-  onConfirm: (options: { scope: ConnectorScope; providers: AgentProvider[] }, withCompanion: boolean) => void
+  onConfirm: (options: { scope: PluginScope; providers: AgentProvider[] }, withCompanion: boolean) => void
   onCancel: () => void
 }) {
   useLanguage()
@@ -638,7 +676,7 @@ function InstallReview({
       onConfirm={() => onConfirm({ scope: scopeOf(use.place), providers: use.providers }, withCompanion)}
     >
       <div className="flex min-w-0 flex-col gap-3">
-        <ConnectorHeading contents={contents} source={source} byRamu={review.byRamu} />
+        <PluginHeading contents={contents} source={source} byRamu={review.byRamu} />
         {review.changes.length > 0 && (
           <div className="rounded-(--radius-s) bg-fill p-2.5 text-caption">
             <span className="mb-1 block font-medium text-foreground">
@@ -663,7 +701,7 @@ function InstallReview({
           />
         )}
         <SafetyCheck target={{ kind: 'plugin', stageId: review.stageId }} disabled={busy} />
-        <ConnectorParts contents={contents} />
+        <PluginParts contents={contents} />
         {companion && (
           <label className="flex items-start gap-2 rounded-(--radius-s) bg-fill px-3 py-2 text-caption">
             <Checkbox checked={withCompanion} onCheckedChange={(value) => setWithCompanion(value === true)} />
@@ -681,7 +719,7 @@ function InstallReview({
             className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
           >
             <span className="min-w-0 text-muted-foreground">
-              {t('{0} also lists a connector with this name.', { '0': indexLabel(entry) })}
+              {t('{0} also lists a plugin with this name.', { '0': indexLabel(entry) })}
             </span>
             <Button
               size="sm"
@@ -705,15 +743,15 @@ function InstallReview({
             <span className="block break-all">{scriptFiles.join(', ')}</span>
           </p>
         )}
-        <ConnectorSource source={source} />
+        <PluginSource source={source} />
       </div>
     </Dialog>
   )
 }
 
-/** An installed connector: its sign-in first when it still needs one, then what it adds and how to change it. */
-function ConnectorDetail({
-  connector,
+/** An installed plugin: its sign-in first when it still needs one, then what it adds and how to change it. */
+function PluginDetail({
+  plugin,
   sync,
   projects,
   busy,
@@ -727,7 +765,7 @@ function ConnectorDetail({
   onShare,
   onCompanion,
 }: {
-  connector: InstalledConnector
+  plugin: InstalledPlugin
   sync: ReturnType<typeof useToolSync>['status']
   projects: Project[]
   busy: string | null
@@ -743,11 +781,11 @@ function ConnectorDetail({
 }) {
   useLanguage()
   const [confirmRemove, setConfirmRemove] = useState(false)
-  const elsewhere = useRemoveElsewhere(`plugin:${connector.name}`, sync)
+  const elsewhere = useRemoveElsewhere(`plugin:${plugin.name}`, sync)
   if (confirmRemove)
     return (
       <Dialog
-        title={t('Remove {name}?', { name: displayName(connector.name) })}
+        title={t('Remove {name}?', { name: displayName(plugin.name) })}
         confirmLabel={t('Remove')}
         danger
         busy={busy === 'remove'}
@@ -762,7 +800,7 @@ function ConnectorDetail({
     )
   return (
     <Dialog
-      title={displayName(connector.name)}
+      title={displayName(plugin.name)}
       confirmLabel={t('Done')}
       cancellable={false}
       onConfirm={onClose}
@@ -774,73 +812,73 @@ function ConnectorDetail({
       }
     >
       <div className="flex min-w-0 flex-col gap-3">
-        <ConnectorHeading contents={connector.contents} source={connector.source} byRamu={connector.byRamu} />
+        <PluginHeading contents={plugin.contents} source={plugin.source} byRamu={plugin.byRamu} />
         <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2">
           <span className="flex flex-col">
-            <span className="text-control text-foreground">{connector.enabled ? t('On') : t('Off')}</span>
+            <span className="text-control text-foreground">{plugin.enabled ? t('On') : t('Off')}</span>
             <span className="text-caption text-muted-foreground">
-              {connector.enabled ? t('Agents use it in new turns.') : t('Agents do not get it until you turn it on.')}
+              {plugin.enabled ? t('Agents use it in new turns.') : t('Agents do not get it until you turn it on.')}
             </span>
           </span>
           <Switch
-            aria-label={t('Use {name}', { name: connector.name })}
-            checked={connector.enabled}
+            aria-label={t('Use {name}', { name: plugin.name })}
+            checked={plugin.enabled}
             disabled={busy !== null}
             onCheckedChange={onToggle}
           />
         </div>
-        {(connector.accounts ?? []).map((account) => (
+        {(plugin.accounts ?? []).map((account) => (
           <AccountSignIn key={account.server} account={account} viewOnly={false} onChanged={onChanged} />
         ))}
-        {connector.credentials.map((slot) => (
-          <Credential key={slot.id} connector={connector} slot={slot} viewOnly={false} onChanged={onChanged} />
+        {plugin.credentials.map((slot) => (
+          <Credential key={slot.id} plugin={plugin} slot={slot} viewOnly={false} onChanged={onChanged} />
         ))}
         <UseFor
-          value={{ providers: connector.providers, place: placeOf(connector.scope) }}
+          value={{ providers: plugin.providers, place: placeOf(plugin.scope) }}
           onChange={onUse}
           projects={projects}
           disabled={busy !== null}
           places={
-            connector.scope.kind === 'identity'
-              ? [{ value: placeOf(connector.scope), label: t('One identity’s projects') }]
+            plugin.scope.kind === 'identity'
+              ? [{ value: placeOf(plugin.scope), label: t('One identity’s projects') }]
               : []
           }
         />
-        <SafetyCheck target={{ kind: 'plugin', connectorId: connector.id }} disabled={busy !== null} />
-        {connector.update && (
+        <SafetyCheck target={{ kind: 'plugin', pluginId: plugin.id }} disabled={busy !== null} />
+        {plugin.update && (
           <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption">
-            <span className="min-w-0 text-muted-foreground">{connector.update.changes.join('; ')}</span>
+            <span className="min-w-0 text-muted-foreground">{plugin.update.changes.join('; ')}</span>
             <Button size="sm" variant="secondary" disabled={busy !== null} onClick={onUpdate}>
               {t('Review update')}
             </Button>
           </div>
         )}
-        {connector.companion && (
+        {plugin.companion && (
           <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption">
             <span className="flex min-w-0 flex-col">
               <span className="text-control text-foreground">
-                {t('Pairs with {0}', { '0': displayName(connector.companion.name) })}
+                {t('Pairs with {0}', { '0': displayName(plugin.companion.name) })}
               </span>
-              <span className="text-muted-foreground">{companionText(connector.companion)}</span>
+              <span className="text-muted-foreground">{companionText(plugin.companion)}</span>
             </span>
-            {connector.companion.installed ? (
+            {plugin.companion.installed ? (
               <Check size={15} className="flex-none text-muted-foreground" aria-label={t('Installed')} />
             ) : (
               <Button
                 size="sm"
                 variant="secondary"
                 className="flex-none"
-                onClick={() => onCompanion(connector.companion!)}
+                onClick={() => onCompanion(plugin.companion!)}
               >
                 {t('Review')}
               </Button>
             )}
           </div>
         )}
-        {connector.parts ? (
+        {plugin.parts ? (
           // One sign-in covers every part; each part is its own server, so turning one off takes only its tools.
           <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Its parts')}>
-            {connector.parts.map((part) => (
+            {plugin.parts.map((part) => (
               <li
                 key={part.server}
                 className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
@@ -862,7 +900,7 @@ function ConnectorDetail({
                   <Switch
                     aria-label={t('Use {name}', { name: part.label })}
                     checked={part.on}
-                    disabled={busy !== null || !connector.enabled}
+                    disabled={busy !== null || !plugin.enabled}
                     onCheckedChange={(on) => onPart(part.server, on)}
                   />
                 </span>
@@ -870,34 +908,57 @@ function ConnectorDetail({
             ))}
           </ul>
         ) : (
-          connector.mcpConnections.length > 0 && (
-            // Each server's tools are chosen where every MCP server's are; this is the way there.
-            <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Its MCP servers')}>
-              {connector.mcpConnections.map((server) => (
-                <li
-                  key={server.id}
-                  className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Server size={14} className="flex-none text-muted-foreground" aria-hidden />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-control text-foreground">{server.name}</span>
-                      <span className="text-muted-foreground">{t('Choose which tools ask before they run')}</span>
+          plugin.mcpConnections.length + plugin.skills.length > 0 && (
+            // What it added, each a way to where that kind lives: its servers' tools are chosen in Connectors, where
+            // every MCP server's are, and its skills open in Skills.
+            <section className="flex flex-col gap-1" aria-label={t('What it added')}>
+              <span className="text-caption font-medium text-muted-foreground">{t('What it added')}</span>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {plugin.mcpConnections.map((server) => (
+                  <li
+                    key={server.id}
+                    className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Server size={14} className="flex-none text-muted-foreground" aria-hidden />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-control text-foreground">{server.name}</span>
+                        <span className="text-muted-foreground">
+                          {t('Connector · MCP server. Choose which tools ask before they run.')}
+                        </span>
+                      </span>
                     </span>
-                  </span>
-                  <Button size="sm" variant="secondary" onClick={() => openToolSettings('mcp', server.id)}>
-                    {t('Choose tools')}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+                    <Button size="sm" variant="secondary" onClick={() => openToolSettings('mcp', server.id)}>
+                      {t('Choose tools')}
+                    </Button>
+                  </li>
+                ))}
+                {plugin.skills.map((skill) => (
+                  <li
+                    key={skill.id}
+                    className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <BookOpen size={14} className="flex-none text-muted-foreground" aria-hidden />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-control text-foreground">{skill.name}</span>
+                        <span className="text-muted-foreground">{t('Skill')}</span>
+                      </span>
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={() => openToolSettings('skills', skill.id)}>
+                      {t('Open')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )
         )}
-        <AvailableOn toolKey={`plugin:${connector.name}`} status={sync} />
-        <ConnectorParts contents={connector.contents} />
+        <AvailableOn toolKey={`plugin:${plugin.name}`} status={sync} />
+        <PluginParts contents={plugin.contents} />
         <div className="flex items-center justify-between gap-2">
-          <ConnectorSource source={connector.source} />
-          {connector.source.kind === 'development' && (
+          <PluginSource source={plugin.source} />
+          {plugin.source.kind === 'development' && (
             <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void onShare()}>
               <Share2 size={13} />
               {t('Share')}
@@ -927,7 +988,7 @@ function AddSource({
   const [value, setValue] = useState('')
   return (
     <Dialog
-      title={kind === 'source' ? t('Add a connector from its address') : t('Add a connector index')}
+      title={kind === 'source' ? t('Add a plugin from its address') : t('Add a plugin index')}
       confirmLabel={kind === 'source' ? t('Review') : t('Add')}
       busy={busy}
       confirmDisabled={!value.trim()}
@@ -938,14 +999,14 @@ function AddSource({
         <Input
           autoFocus
           aria-label={kind === 'source' ? t('GitHub address or folder') : t('Index address')}
-          placeholder={kind === 'source' ? 'github.com/acme/render-connector' : 'github.com/acme/connectors'}
+          placeholder={kind === 'source' ? 'github.com/acme/render-plugin' : 'github.com/acme/plugins'}
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
         <p className="m-0 text-caption text-muted-foreground">
           {kind === 'source'
             ? t('Nothing is saved until you review what it adds.')
-            : t('Its connectors appear under More connectors.')}
+            : t('Its plugins appear under More plugins.')}
         </p>
         {error && <Quiet alert>{error}</Quiet>}
       </div>

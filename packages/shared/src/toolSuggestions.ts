@@ -1,11 +1,11 @@
 // Tools suggested while a thread runs. The thread's agent suggests most of them with `tool_suggest` when it judges one
 // would help; a few cheap rules add the clearest cases without asking a model: a link a known service's tool handles,
-// and the one listed connector made for the project's stack.
-import { LINKED_CONNECTORS, RECOMMENDED_MCP_SERVERS, linkMatches } from './mcpCatalog'
-import type { ConnectorListing } from './connectors'
+// and the one listed plugin made for the project's stack.
+import { LINKED_PLUGINS, RECOMMENDED_MCP_SERVERS, linkMatches } from './mcpCatalog'
+import type { PluginListing } from './plugins'
 import { STACKS, STACK_IDS, type StackId } from './stacks'
 
-/** A recommended MCP connector by its catalog name, a connector listed in an index, or a skill in skills.sh. */
+/** A recommended MCP connector by its catalog name, a plugin listed in an index, or a skill in skills.sh. */
 export type SuggestedTool =
   | { kind: 'mcp'; name: string }
   | { kind: 'plugin'; index: string; name: string }
@@ -44,8 +44,8 @@ export type ToolSuggestionStatus =
   /** The server is added but no agent has it yet, such as after a sign-in. */
   | { state: 'added'; connectionId: string }
   | { state: 'sign-in'; connectionId: string }
-  /** The connector is installed and still needs its key or account. */
-  | { state: 'needs-setup'; connectorId: string }
+  /** The plugin is installed and still needs its key or account. */
+  | { state: 'needs-setup'; pluginId: string }
 
 export interface ToolSuggestionView {
   card: ToolSuggestionCard
@@ -78,23 +78,23 @@ export function linksIn(text: string, limit = 20): URL[] {
   return out
 }
 
-/** The tool a link belongs to: a recommended server, or a connector when the service's own server needs one. */
+/** The tool a link belongs to: a recommended server, or a plugin when the service's own server needs one. */
 export function toolForLink(url: URL): { tool: SuggestedTool; unlessSignedIn?: 'github' } | null {
   const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.links?.some((rule) => linkMatches(url, rule)))
   if (server) return { tool: { kind: 'mcp', name: server.name } }
-  const connector = LINKED_CONNECTORS.find((entry) => entry.links.some((rule) => linkMatches(url, rule)))
-  if (!connector) return null
+  const plugin = LINKED_PLUGINS.find((entry) => entry.links.some((rule) => linkMatches(url, rule)))
+  if (!plugin) return null
   return {
-    tool: { kind: 'plugin', index: connector.index, name: connector.name },
-    ...(connector.unlessSignedIn ? { unlessSignedIn: connector.unlessSignedIn } : {}),
+    tool: { kind: 'plugin', index: plugin.index, name: plugin.name },
+    ...(plugin.unlessSignedIn ? { unlessSignedIn: plugin.unlessSignedIn } : {}),
   }
 }
 
 /** The one listing in `candidates`, or null when there are none or several to choose between. */
-const only = (candidates: ConnectorListing[]) => (candidates.length === 1 ? candidates[0]! : null)
+const only = (candidates: PluginListing[]) => (candidates.length === 1 ? candidates[0]! : null)
 
-/** The only listed connector made for this stack that isn't installed. */
-export function connectorForStack(listings: readonly ConnectorListing[], stack: StackId): ConnectorListing | null {
+/** The only listed plugin made for this stack that isn't installed. */
+export function pluginForStack(listings: readonly PluginListing[], stack: StackId): PluginListing | null {
   return only(listings.filter((listing) => !listing.installed && listing.stacks.includes(stack)))
 }
 

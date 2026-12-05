@@ -1,4 +1,4 @@
-// Finding and starting a connector's CLI on the host, for platform_cli, connector authoring and narration.
+// Finding and starting a plugin's CLI on the host, for platform_cli, plugin authoring and narration.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { findExecutable } from '../providers/providerBinaries'

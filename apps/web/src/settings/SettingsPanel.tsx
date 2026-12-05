@@ -48,7 +48,7 @@ import { SystemSettings } from './SystemSettings'
 import { ToggleRow } from './ToggleRow'
 import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
-import { ConnectorSettings, SkillSettings } from '../connectors/ToolSettings'
+import { ConnectorSettings, PluginSettings, SkillSettings } from '../connectors/ToolSettings'
 import { CostPage } from '../usage/CostPage'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { RoutineSettings } from './RoutineSettings'
@@ -68,10 +68,10 @@ const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
   Rules: 'rules',
 }
-const CONNECTOR_TABS: Record<string, 'connectors' | 'mcp'> = {
-  Connectors: 'connectors',
-  'Install from a source': 'connectors',
+const CONNECTOR_TABS: Record<string, 'services' | 'mcp' | 'channels'> = {
+  Services: 'services',
   'MCP servers': 'mcp',
+  Channels: 'channels',
 }
 
 export function SettingsPanel({
@@ -318,7 +318,8 @@ export function SettingsPanel({
                   />
                 )}
                 {page === 'connectors' && <ConnectorSettings show={connectorTab} />}
-                {page === 'skills' && <SkillSettings onOpenConnectors={() => openAt('connectors', 'Services')} />}
+                {page === 'plugins' && <PluginSettings />}
+                {page === 'skills' && <SkillSettings onOpenPlugins={() => openAt('plugins', 'Plugins')} />}
                 {page === 'usage' && <CostPage embedded />}
                 {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'notifications' && <NotificationSettings {...draftProps} />}

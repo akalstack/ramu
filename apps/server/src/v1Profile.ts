@@ -3,12 +3,12 @@
 // reads a 1.x table, column or settings name.
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES, type ManagedSkill } from '@ramu/shared/types'
 import { preferenceLayerFromV1, preferencesFromV1 } from '@ramu/shared/v1Settings'
 import { convertV1Artifacts } from './interactive/v1Artifacts'
-import { READ_ONLY_SKILL_NOTE, skillName } from './connectors/folder'
+import { READ_ONLY_SKILL_NOTE, skillName } from './plugins/folder'
 
 /** The last 1.x release; a profile from before it is refused with this name, so the person knows what to install. */
 export const V1_LAST_RELEASE = '1.1.0-beta.23'
@@ -56,13 +56,12 @@ export function convertV1Profile(db: DatabaseSync, path: string) {
   convertRoutines(db)
   convertV1Artifacts(db)
   const directory = path === ':memory:' ? null : dirname(path)
-  convertConnectors(db, directory)
+  convertSharedMcp(db)
   const review = convertCustomAgents(db)
   convertStoredPreferences(db, review)
   convertWindowLayout(db)
   convertSavedApprovals(db)
   if (directory) {
-    moveConnectorsFolder(directory)
     convertSettingsFile(join(directory, SETTINGS), review)
     // 2.0 hosts never start a Live Activity while Ramu is closed, so the push-to-start tokens 1.x kept go.
     rmSync(join(directory, 'mobile-live-activities-starts.json'), { force: true })
@@ -187,55 +186,26 @@ const writeState = (db: DatabaseSync, key: string, value: unknown) =>
     .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .run(key, JSON.stringify(value))
 
-/** Strings in a saved value with one path prefix replaced, at any depth. */
-const withPrefix = (value: unknown, from: string, to: string): unknown =>
-  typeof value === 'string'
-    ? value.startsWith(from)
-      ? to + value.slice(from.length)
-      : value
-    : Array.isArray(value)
-      ? value.map((entry) => withPrefix(entry, from, to))
-      : value && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withPrefix(entry, from, to)]))
-        : value
-
 /**
- * 1.x kept plugins and Shared MCP servers; 2.0 calls them connectors and MCP connectors. Their saved state moves to the
- * 2.0 keys, and the installed copies' paths follow their folder from `plugins` to `connectors` in the profile.
+ * 1.x Shared MCP servers are 2.0's MCP connectors, so their saved state moves to that key. Plugins keep their 1.x state
+ * and folder: 2.0 reads them as they are.
  */
-function convertConnectors(db: DatabaseSync, directory: string | null) {
-  const plugins = readState<{ plugins?: unknown[] } & Record<string, unknown>>(db, 'plugins:v1')
+function convertSharedMcp(db: DatabaseSync) {
   const shared = readState<unknown>(db, 'shared-mcp:v1')
-  db.prepare("DELETE FROM app_state WHERE key IN ('plugins:v1', 'shared-mcp:v1')").run()
-  const moved = (value: unknown) =>
-    directory ? withPrefix(value, join(directory, 'plugins') + sep, join(directory, 'connectors') + sep) : value
-  if (plugins && typeof plugins === 'object') {
-    const { plugins: installed, ...rest } = plugins
-    writeState(db, 'connectors:v1', moved({ ...rest, connectors: installed ?? [] }))
-  }
-  if (shared !== undefined) writeState(db, 'mcp-connectors:v1', moved(shared))
-}
-
-/** The installed connectors' folder takes its 2.0 name, unless a 2.0 one is already there. */
-function moveConnectorsFolder(directory: string) {
-  const from = join(directory, 'plugins')
-  const to = join(directory, 'connectors')
-  if (existsSync(from) && !existsSync(to)) renameSync(from, to)
+  db.prepare("DELETE FROM app_state WHERE key = 'shared-mcp:v1'").run()
+  if (shared !== undefined) writeState(db, 'mcp-connectors:v1', shared)
 }
 
 /**
- * Each saved custom agent becomes a skill of the person's own with its instructions, inside the connector that brought
- * it if one did, so the connector's next update replaces it. Untouched review starters turn on **Review before pull
+ * Each saved custom agent becomes a skill of the person's own with its instructions, inside the plugin that brought
+ * it if one did, so the plugin's next update replaces it. Untouched review starters turn on **Review before pull
  * requests** instead; returns whether one did.
  */
 function convertCustomAgents(db: DatabaseSync): boolean {
   const saved = readState<CustomAgent[] | null>(db, 'custom-agents')
   db.prepare("DELETE FROM app_state WHERE key = 'custom-agents'").run()
   if (!Array.isArray(saved)) return false
-  const connectors = readState<{ connectors?: { parts: { skills: string[]; agents?: string[] } }[] }>(
-    db,
-    'connectors:v1',
-  )
+  const plugins = readState<{ plugins?: { parts: { skills: string[]; agents?: string[] } }[] }>(db, 'plugins:v1')
   const names = new Set(
     (db.prepare('SELECT data FROM managed_skills').all() as { data: string }[])
       .map((row) => JSON.parse(row.data) as ManagedSkill)
@@ -274,10 +244,10 @@ function convertCustomAgents(db: DatabaseSync): boolean {
     }
     insert.run(skill.id, JSON.stringify(skill))
     revision.run(skill.id, JSON.stringify(skill))
-    for (const connector of connectors?.connectors ?? [])
-      if (connector.parts.agents?.includes(agent.id)) connector.parts.skills.push(skill.id)
+    for (const plugin of plugins?.plugins ?? [])
+      if (plugin.parts.agents?.includes(agent.id)) plugin.parts.skills.push(skill.id)
   }
-  if (connectors) writeState(db, 'connectors:v1', connectors)
+  if (plugins) writeState(db, 'plugins:v1', plugins)
   return review
 }
 
@@ -312,11 +282,7 @@ function convertWindowLayout(db: DatabaseSync) {
   if (page) writeState(db, 'workspace', { ...layout, sidebar: page })
 }
 
-/**
- * Saved approvals match an exact request by a hash of its tool and input, so one for a tool 2.0 renamed (the
- * `plugin_*` tools are `connector_*`) can never match again and is dropped. Approvals saved before they carried a
- * label get the one Settings shows for them.
- */
+/** Approvals saved before they carried a label get the one Settings shows for them. */
 function convertSavedApprovals(db: DatabaseSync) {
   const rows = db.prepare("SELECT key, value FROM app_state WHERE key LIKE 'permission-approval:v1:%'").all() as {
     key: string
@@ -329,10 +295,7 @@ function convertSavedApprovals(db: DatabaseSync) {
     } catch {
       continue
     }
-    if (typeof meta.label === 'string' && /^mcp__ramu__plugin_/.test(meta.label))
-      db.prepare('DELETE FROM app_state WHERE key = ?').run(row.key)
-    else if (typeof meta.label !== 'string')
-      writeState(db, row.key, { ...meta, label: 'Exact request (previous version)' })
+    if (typeof meta.label !== 'string') writeState(db, row.key, { ...meta, label: 'Exact request (previous version)' })
   }
 }
 

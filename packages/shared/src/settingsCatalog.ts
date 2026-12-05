@@ -102,8 +102,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'connectors',
     title: 'Services',
-    words:
-      'connectors connectors install marketplace directory index extension service integration railway fly cloudflare supabase grafana amplitude salesforce',
+    words: 'connectors jira linear google microsoft gmail outlook calendar drive teams sign in service integration',
   },
   {
     section: 'connectors',
@@ -111,7 +110,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'telegram discord chat app bot channel allowlist owner can ask group reactions',
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
-  { section: 'connectors', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
+  {
+    section: 'plugins',
+    title: 'Plugins',
+    words:
+      'plugins install marketplace directory index extension package akalstack railway fly cloudflare supabase grafana amplitude salesforce',
+  },
+  { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
   {
     section: 'providers',
     title: 'Ramu account',
@@ -372,8 +377,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Suggest tools while threads run',
     path: 'suggestTools',
     help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
-    words:
-      'tool tools connector connectors mcp server skill recommend recommendation suggestion suggest card integration',
+    words: 'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
   },
   {
     section: 'system',

@@ -8,7 +8,7 @@ import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { HostCredentialStore } from '../src/credentials/store'
-import { ConnectorService } from '../src/connectors/service'
+import { PluginService } from '../src/plugins/service'
 import { McpConnectorService } from '../src/connectors/mcp/service'
 import { McpConnectorStorage } from '../src/connectors/mcp/storage'
 import type { ExternalMcpSession } from '../src/connectors/mcp/policy'
@@ -79,7 +79,7 @@ function fixture(fetcher: typeof fetch) {
   const state = new Map<string, unknown>()
   const vault = new Map<string, string>()
   const skills: ManagedSkill[] = []
-  let connectors: ConnectorService | undefined = undefined
+  let connectors: PluginService | undefined = undefined
   const upstream = vi.fn(async () => {
     throw new Error('A suite part never connects to a remote MCP server')
   })
@@ -91,7 +91,7 @@ function fixture(fetcher: typeof fetch) {
     (connection, session) => connectors!.suiteClient(connection, session.projectId),
   )
   cleanup.push(() => manager.close())
-  connectors = new ConnectorService({
+  connectors = new PluginService({
     getState: (key, fallback) => (state.has(key) ? (structuredClone(state.get(key)) as never) : fallback),
     setState: (key, value) => void state.set(key, structuredClone(value)),
     dir: mkdtempSync(join(tmpdir(), 'ramu-suites-')),

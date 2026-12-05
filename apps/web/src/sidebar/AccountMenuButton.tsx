@@ -1,4 +1,4 @@
-import { Blocks, ChartColumn, Settings } from '@/icons'
+import { Blocks, ChartColumn, Puzzle, Settings } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu } from '../Menu'
@@ -44,6 +44,7 @@ export function AccountMenuButton({ onOpen }: { onOpen: (section: SettingsSectio
           onSelect: () => onOpen('usage'),
         },
         { key: 'connectors', label: item(<Blocks size={14} />, t('Connectors')), onSelect: () => onOpen('connectors') },
+        { key: 'plugins', label: item(<Puzzle size={14} />, t('Plugins')), onSelect: () => onOpen('plugins') },
       ]}
       icon={
         user ? (

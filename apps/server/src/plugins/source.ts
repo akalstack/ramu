@@ -1,4 +1,4 @@
-// Where a connector's files come from: a Git repository pinned to one commit, or a folder on this host. A clone is shallow
+// Where a plugin's files come from: a Git repository pinned to one commit, or a folder on this host. A clone is shallow
 // and never runs hooks or submodules. When an index names the author's signing key, the pinned commit must be signed
 // by that key alone, checked with `git verify-commit` against a keyring or allowed-signers file holding only it.
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -7,7 +7,7 @@ import { git } from '../workspace/git'
 
 const SHA = /^[0-9a-f]{40}$/
 
-/** Git URLs a connector may come from: https, ssh or a local path. `ext::` and other transports that run commands are refused. */
+/** Git URLs a plugin may come from: https, ssh or a local path. `ext::` and other transports that run commands are refused. */
 export function safeGitUrl(url: string): boolean {
   if (url.length > 1000 || /[\s\0]/.test(url)) return false
   if (/^https:\/\/[^/]+\//.test(url)) return true
@@ -43,7 +43,7 @@ export async function fetchGitSource(
   ref?: string,
   run: typeof git = git,
 ): Promise<FetchedSource> {
-  if (!safeGitUrl(url)) throw new Error('Connectors install from an https or ssh Git address, or a folder.')
+  if (!safeGitUrl(url)) throw new Error('Plugins install from an https or ssh Git address, or a folder.')
   if (ref !== undefined && !/^[\w./-]{1,200}$/.test(ref)) throw new Error('That ref is not a branch, tag or commit.')
   await mkdir(parent, { recursive: true, mode: 0o700 })
   const dir = await mkdtemp(join(parent, 'source-'))
@@ -67,7 +67,7 @@ export async function fetchGitSource(
     return { dir, commit, cleanup }
   } catch (error) {
     await cleanup()
-    throw new Error(`Could not get the connector from ${url}: ${(error as Error).message.slice(0, 400)}`, {
+    throw new Error(`Could not get the plugin from ${url}: ${(error as Error).message.slice(0, 400)}`, {
       cause: error,
     })
   }

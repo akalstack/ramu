@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { listenForCallback } from '../src/connectors/callback'
+import { listenForCallback } from '../src/plugins/callback'
 
-it('ends a connector sign-in only for its own state, so another page cannot finish or cancel it', async () => {
+it('ends a plugin sign-in only for its own state, so another page cannot finish or cancel it', async () => {
   const listener = await listenForCallback({ port: 0, timeoutMs: 5_000 })
   try {
     const visit = (query: string) => fetch(`${listener.redirectUri}?${query}`).then((response) => response.status)

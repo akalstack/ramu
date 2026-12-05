@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
-import type { InstalledConnector } from '@ramu/shared/connectors'
+import type { InstalledPlugin } from '@ramu/shared/plugins'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { toolKey } from '@ramu/shared/toolSync'
 import { registerToolSyncHandlers } from '../src/ipc/handlers/toolSync'
@@ -45,13 +45,13 @@ const repository = (remote: string) => {
   return root
 }
 
-const connector = (overrides: Partial<InstalledConnector> = {}): InstalledConnector =>
+const plugin = (overrides: Partial<InstalledPlugin> = {}): InstalledPlugin =>
   ({
     id: 'p1',
     name: 'linear',
     source: {
       kind: 'git',
-      location: 'https://github.com/linear/connector',
+      location: 'https://github.com/linear/plugin',
       path: '',
       commit: 'abc1234',
       index: null,
@@ -61,7 +61,7 @@ const connector = (overrides: Partial<InstalledConnector> = {}): InstalledConnec
     mcpConnections: [{ name: 'linear', id: 'c-linear' }],
     credentials: [{ id: 'token', label: 'API key', state: 'saved', account: 'me', identities: [] }],
     ...overrides,
-  }) as InstalledConnector
+  }) as InstalledPlugin
 
 const connection = (
   id: string,
@@ -101,11 +101,8 @@ const sources = (workspace = appState()): ToolSources => {
   const home = process.env.HOME ?? '/home/me'
   return {
     workspace,
-    connectors: {
-      list: () => [
-        connector(),
-        connector({ id: 'p2', name: 'mine', source: { ...connector().source, kind: 'folder' } }),
-      ],
+    plugins: {
+      list: () => [plugin(), plugin({ id: 'p2', name: 'mine', source: { ...plugin().source, kind: 'folder' } })],
     },
     getMcpConnector: () => ({
       list: () =>
@@ -131,7 +128,7 @@ const sources = (workspace = appState()): ToolSources => {
         skill({ name: 'written' }),
         skill({ name: 'learned', changedBy: 'learning', sourceSessionId: 's1' }),
         skill({
-          name: 'from-connector',
+          name: 'from-plugin',
           installation: { source: 'plugin:linear', skill: 'x', cliVersion: '1', markdown: '', files: {} },
         }),
         skill({ name: 'per-project', projectId: 'p' }),
@@ -200,7 +197,7 @@ describe('tools across hosts on the server', () => {
     expect(receiveTools({ workspace: appState() }, tools, 'laptop', true)).toBe(0)
     laptop.workspace.setAppState('tool-sync-availability', { 'plugin:linear': { all: true } })
     expect(removeEverywhere(laptop, 'plugin:linear')).toBe(true)
-    const status = toolSyncStatus({ ...laptop, connectors: { list: () => [] } })
+    const status = toolSyncStatus({ ...laptop, plugins: { list: () => [] } })
     expect(Object.keys(status.removed)).toEqual(['plugin:linear'])
     expect(status.availability).toEqual({})
     // Installed here again, it is no longer asked to be removed elsewhere.
@@ -268,7 +265,7 @@ describe('tools across hosts on the server', () => {
     expect(reply).toEqual({ hostId: expect.any(String), hostName: expect.any(String), received: 1 })
     expect(waitingTools({ workspace }).map((entry) => entry.key)).toEqual(['plugin:linear'])
     expect(acceptOffer({ workspace }, offer).received).toBe(0)
-    // An identity's connector on All your hosts waits only where that identity is.
+    // An identity's plugin on All your hosts waits only where that identity is.
     const work = { ...offer, tools: [{ ...offer.tools[0]!, tool: { ...offer.tools[0]!.tool, identityId: 'work' } }] }
     const other = appState()
     expect(acceptOffer({ workspace: other }, work).received).toBe(0)
@@ -288,7 +285,7 @@ describe('tools across hosts on the server', () => {
     expect(receiveTools({ workspace: appState() }, [project!], 'laptop')).toBe(0)
   })
 
-  it('finds the skills a thread opened and the connector command lines it ran', () => {
+  it('finds the skills a thread opened and the plugin command lines it ran', () => {
     const events = [
       { kind: 'tool-use', toolUseId: '1', name: 'Skill', summary: '', input: '{"skill":"ramu-written"}' },
       {
@@ -314,6 +311,6 @@ describe('tools across hosts on the server', () => {
       [skill({ name: 'written' }), skill({ name: 'writ' })],
     )
     expect([...used.skills]).toEqual(['written'])
-    expect([...used.connectors]).toEqual(['linear'])
+    expect([...used.plugins]).toEqual(['linear'])
   })
 })

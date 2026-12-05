@@ -14,7 +14,7 @@ import {
 } from '../src/toolSync'
 
 const here = (overrides: Partial<ToolsHere> = {}): ToolsHere => ({
-  connectors: [],
+  plugins: [],
   skills: [],
   mcp: [],
   hasCommand: () => true,
@@ -26,7 +26,7 @@ const linear: PortableTool = {
   kind: 'plugin',
   name: 'linear',
   index: 'https://github.com/akalstack/ramu-plugins',
-  location: 'https://github.com/linear/linear-connector',
+  location: 'https://github.com/linear/linear-plugin',
   path: '',
   commit: 'abc1234',
   identityId: null,
@@ -42,10 +42,10 @@ const server = (transport: Extract<PortableTool, { kind: 'mcp' }>['transport']):
 })
 
 describe('tools across hosts', () => {
-  it('compares a connector by its pinned commit', () => {
+  it('compares a plugin by its pinned commit', () => {
     expect(toolState(linear, here())).toBe('new')
-    expect(toolState(linear, here({ connectors: [{ name: 'linear', commit: 'abc1234' }] }))).toBe('same')
-    expect(toolState(linear, here({ connectors: [{ name: 'linear', commit: 'def5678' }] }))).toBe('update')
+    expect(toolState(linear, here({ plugins: [{ name: 'linear', commit: 'abc1234' }] }))).toBe('same')
+    expect(toolState(linear, here({ plugins: [{ name: 'linear', commit: 'def5678' }] }))).toBe('update')
   })
 
   it('compares an installed skill by source and a written one by its text', () => {
@@ -101,7 +101,7 @@ describe('tools across hosts', () => {
       version: 2,
       exportedAt: 1,
       host: 'laptop',
-      groups: ['connectors', 'mcp'],
+      groups: ['plugins', 'mcp'],
       preferences: {},
       tools: [linear, server({ type: 'stdio', command: 'uvx', args: [], cwd: '~', env: [] })],
     })
@@ -113,10 +113,8 @@ describe('tools across hosts', () => {
       notes: [],
       tools: here({ hasCommand: () => false }),
     }
-    expect(
-      transferChanges(current, file, ['connectors', 'mcp']).map((change) => [change.label, change.before]),
-    ).toEqual([
-      ['Connector: linear', null],
+    expect(transferChanges(current, file, ['plugins', 'mcp']).map((change) => [change.label, change.before])).toEqual([
+      ['Plugin: linear', null],
       ['MCP server: Docs', 'Not set up here'],
     ])
     expect(transferChanges(current, file, ['mcp'])).toHaveLength(1)
@@ -125,7 +123,7 @@ describe('tools across hosts', () => {
 
 describe('which hosts a tool goes to', () => {
   const home: ToolHost = { hostId: 'h2', hostName: 'home-server', identities: [], remotes: [] }
-  it('keeps an identity connector on All your hosts to hosts with that identity, and a chosen host gets it anyway', () => {
+  it('keeps an identity plugin on All your hosts to hosts with that identity, and a chosen host gets it anyway', () => {
     const work: PortableTool = { ...linear, identityId: 'work' }
     expect(keptOn(work, { all: true }, home)).toBe(false)
     expect(keptOn(work, { all: true }, { ...home, identities: ['work'] })).toBe(true)

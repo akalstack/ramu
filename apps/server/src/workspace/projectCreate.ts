@@ -131,7 +131,7 @@ export function projectFactsText(config: ProjectConfig): string | undefined {
     stack.build ? `Build: ${stack.build}` : '',
     stack.test ? `Test: ${stack.test}` : '',
     stack.id && !STACKS[stack.id].installed
-      ? "Deploys: with the hosting platform's own connector (connector_find, connector_add) or its CLI. A preview deploy runs without asking; a production deploy, however you make it, asks the person and runs the migrations first."
+      ? "Deploys: with the hosting platform's own plugin (plugin_search, plugin_install) or its CLI. A preview deploy runs without asking; a production deploy, however you make it, asks the person and runs the migrations first."
       : '',
     stack.id && STACKS[stack.id].prerequisites ? `Needs: ${STACKS[stack.id].prerequisites}` : '',
     stack.database ? 'Stores data in Postgres: read DATABASE_URL (DATABASE_URL_UNPOOLED for migrations).' : '',

@@ -211,7 +211,7 @@ export function AbilitySettings({
                 ]}
                 onChange={(next) => {
                   const picked = mcpTools.find((entry) => mcpValue(entry) === next)
-                  // A connector's mapping keeps its status tool and download origins when the same tool is picked again.
+                  // A plugin's mapping keeps its status tool and download origins when the same tool is picked again.
                   setAutoMcp(
                     ability,
                     picked

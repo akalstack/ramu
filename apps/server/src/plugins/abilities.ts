@@ -2,10 +2,10 @@ import { ABILITIES, type Ability, type AbilityMcpTool } from '@ramu/shared/provi
 import type { AppPreferences } from '@ramu/shared/types'
 
 /**
- * Points Auto at a connector's mapped tools for abilities nobody chose yet, so Settings → Models → Abilities offers them
- * with no mapping by hand; each is used only once its live check passes. Removing the connector takes them back.
+ * Points Auto at a plugin's mapped tools for abilities nobody chose yet, so Settings → Models → Abilities offers them
+ * with no mapping by hand; each is used only once its live check passes. Removing the plugin takes them back.
  */
-export function mapConnectorAbilities(
+export function mapPluginAbilities(
   preferences: { load(): AppPreferences; save(preferences: AppPreferences): void },
   tools: ({ ability: string } & AbilityMcpTool)[],
   removed: string[] = [],

@@ -1,6 +1,6 @@
 // Tools suggested while a thread runs. The thread's agent suggests most of them with `tool_suggest` when it judges a
-// connector, skill or MCP server would help; two cheap rules add the clearest cases as events arrive, without asking a
-// model: a link a known service's tool handles, and the one listed connector made for the project's stack. Either way a
+// plugin, skill or MCP server would help; two cheap rules add the clearest cases as events arrive, without asking a
+// model: a link a known service's tool handles, and the one listed plugin made for the project's stack. Either way a
 // thread shows at most one waiting card, never for a tool already here or one the person put off for the project.
 // The card turns nothing on: Customize's own calls do that from the person's device.
 import { randomUUID } from 'node:crypto'
@@ -8,13 +8,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { AgentEvent } from '@ramu/shared/types'
 import { toolKind } from '@ramu/shared/chat/agentTools'
-import { LINKED_CONNECTORS, RECOMMENDED_MCP_SERVERS, serverAddress } from '@ramu/shared/mcpCatalog'
-import { CONNECTOR_NAME, type ConnectorListing } from '@ramu/shared/connectors'
+import { LINKED_PLUGINS, RECOMMENDED_MCP_SERVERS, serverAddress } from '@ramu/shared/mcpCatalog'
+import { PLUGIN_NAME, type PluginListing } from '@ramu/shared/plugins'
 import type { StackId } from '@ramu/shared/stacks'
 import {
   AGENT_SUGGESTIONS_PER_THREAD,
   linksIn,
-  connectorForStack,
+  pluginForStack,
   toolForLink,
   toolKey,
   type SuggestedTool,
@@ -31,7 +31,7 @@ const MAX_CARDS = 200
 const MAX_DISMISSED = 100
 /** Sessions whose current turn is remembered. */
 const MAX_TURNS = 200
-/** How often an empty connector list may ask for the indexes to be read. */
+/** How often an empty plugin list may ask for the indexes to be read. */
 const LISTINGS_RETRY_MS = 10 * 60_000
 
 export interface ToolSuggestionsHost {
@@ -43,15 +43,15 @@ export interface ToolSuggestionsHost {
   session(sessionId: string): { taskId: string; projectId: string; cwd: string } | null
   /** MCP connector connections: each one's address, its status, and whether any agent has it. */
   connections(): { id: string; url: string | null; status: string; granted: boolean }[]
-  connectors(): { id: string; name: string; needsSetup: boolean }[]
+  plugins(): { id: string; name: string; needsSetup: boolean }[]
   /** Installed skills, with the repository and skill an installed one came from. */
   skills(): { name: string; source: string | null; skill: string | null }[]
-  /** Connector listings as the indexes were last read. */
-  listings(): ConnectorListing[]
+  /** Plugin listings as the indexes were last read. */
+  listings(): PluginListing[]
   /** Reads the indexes in the background, so a later match has listings. */
   readListings(): void
   /** Listings matching `query`, reading the indexes first when they are stale. */
-  browse(query: string): Promise<ConnectorListing[]>
+  browse(query: string): Promise<PluginListing[]>
   /** The skill in the skills.sh directory, when `source` lists one by that name. */
   findSkill(source: string, name: string): Promise<boolean>
   /** Ramu already reaches GitHub through a signed-in `gh` or a saved account. */
@@ -74,7 +74,7 @@ const titleOf = (name: string) =>
 /** What an agent may suggest: a tool named by a catalog, never an address or a command. */
 export const agentSuggestion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('mcp'), name: z.enum(RECOMMENDED_MCP_SERVERS.map((server) => server.name)) }),
-  z.object({ kind: z.literal('plugin'), name: z.string().regex(CONNECTOR_NAME) }),
+  z.object({ kind: z.literal('plugin'), name: z.string().regex(PLUGIN_NAME) }),
   z.object({
     kind: z.literal('skill'),
     source: z
@@ -171,7 +171,7 @@ export class ToolSuggestions {
     if (input.kind === 'plugin') {
       const listing = (await this.host.browse(input.name)).find((entry) => entry.name === input.name)
       if (!listing)
-        throw new Error(`The connector directory does not list ${input.name}. Use a name connector_find returned.`)
+        throw new Error(`The plugin directory does not list ${input.name}. Use a name plugin_search returned.`)
       return {
         tool: { kind: 'plugin', index: listing.index, name: listing.name },
         described: this.describeListing(listing),
@@ -212,12 +212,12 @@ export class ToolSuggestions {
     // With no listings read yet, the next message tries again.
     if (stack && !listings.length) return
     this.stacksChecked.add(sessionId)
-    const listing = stack ? connectorForStack(listings, stack) : null
+    const listing = stack ? pluginForStack(listings, stack) : null
     if (stack && listing)
       this.offer(sessionId, { kind: 'plugin', index: listing.index, name: listing.name }, { kind: 'stack', stack })
   }
 
-  private listings(): ConnectorListing[] {
+  private listings(): PluginListing[] {
     const listings = this.host.listings()
     if (!listings.length && this.now() - this.listingsAskedAt > LISTINGS_RETRY_MS) {
       this.listingsAskedAt = this.now()
@@ -294,8 +294,8 @@ export class ToolSuggestions {
     return listing ? this.describeListing(listing) : null
   }
 
-  private describeListing(listing: ConnectorListing): Described {
-    const linked = LINKED_CONNECTORS.find((entry) => entry.name === listing.name && entry.index === listing.index)
+  private describeListing(listing: PluginListing): Described {
+    const linked = LINKED_PLUGINS.find((entry) => entry.name === listing.name && entry.index === listing.index)
     return { title: linked?.title ?? titleOf(listing.name), description: listing.description, signIn: false }
   }
 
@@ -317,16 +317,16 @@ export class ToolSuggestions {
         .some((skill) => skill.name === tool.name || (skill.source === tool.source && skill.skill === tool.name))
       return here ? { state: 'on' } : { state: 'open' }
     }
-    const connectors = this.host.connectors()
+    const plugins = this.host.plugins()
     if (tool.kind === 'plugin') {
-      const connector = connectors.find((entry) => entry.name === tool.name)
-      if (!connector) return { state: 'open' }
-      return connector.needsSetup ? { state: 'needs-setup', connectorId: connector.id } : { state: 'on' }
+      const plugin = plugins.find((entry) => entry.name === tool.name)
+      if (!plugin) return { state: 'open' }
+      return plugin.needsSetup ? { state: 'needs-setup', pluginId: plugin.id } : { state: 'on' }
     }
     const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === tool.name)
     if (!server) return { state: 'open' }
-    // The service's own connector brings the same server with its skills.
-    if (server.connector && connectors.some((entry) => entry.name === server.connector)) return { state: 'on' }
+    // The service's own plugin brings the same server with its skills.
+    if (server.plugin && plugins.some((entry) => entry.name === server.plugin)) return { state: 'on' }
     const address = serverAddress(server.url)
     const connection = this.host
       .connections()
@@ -361,7 +361,7 @@ export function registerSuggestTool(server: McpServer, suggestions: ToolSuggesti
     'tool_suggest',
     {
       description:
-        'Suggest a connector, skill or MCP server that would clearly help this thread, when the person has not asked for one. Name it as connector_find or skill_find returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to connector_add or skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
+        'Suggest a plugin, skill or MCP server that would clearly help this thread, when the person has not asked for one. Name it as plugin_search or skill_find returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to plugin_install or skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
       inputSchema: {
         tool: agentSuggestion,
         reason: z

@@ -1,4 +1,4 @@
-// A one-tool MCP server for `ramu connector check` tests.
+// A one-tool MCP server for `ramu plugin check` tests.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 

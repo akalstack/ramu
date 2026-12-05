@@ -590,13 +590,13 @@ it('reads Ramu data only for the sources declared and allowed, scoped to the pag
   expect(() => read('pullRequests')).toThrow('did not declare')
 })
 
-it('queries a connector data source only when the page declared it and the person allowed it', async () => {
+it('queries a plugin data source only when the page declared it and the person allowed it', async () => {
   const { registerArtifactHandlers } = await import('../src/ipc/handlers/artifacts')
   const { interactive, pages } = await setup()
   const declared = { services: { purpose: 'Signups beside errors', services: ['grafana'] } }
   const v = interactive.publish('s', (await interactive.preview('s', { ...input, html: html(declared) })).id, 'sv')
   const page = pages.keep('s', v.id, { projectId: 'p' })
-  const connectorQuery = vi.fn(async () => [{ Value: 3 }])
+  const pluginQuery = vi.fn(async () => [{ Value: 3 }])
   const methods = registerArtifactHandlers({
     pages,
     pageAi: new PageAi(
@@ -604,7 +604,7 @@ it('queries a connector data source only when the page declared it and the perso
       async () => ({ message: '', provider: 'codex', model: 'm' }),
       () => DEFAULT_AGENT_SETTINGS,
     ),
-    connectors: { query: connectorQuery },
+    plugins: { query: pluginQuery },
     activity: { run: (_l: string, _d: string, work: () => unknown) => work() },
   } as never)
   const query = (spec: Record<string, unknown>) => methods['artifacts.call']!.run(page.id, 'services.query', [spec])
@@ -613,11 +613,11 @@ it('queries a connector data source only when the page declared it and the perso
   await expect(query({ id: 'amplitude', event: 'Signed up', columns: ['value'] })).rejects.toThrow(
     'did not declare amplitude',
   )
-  expect(connectorQuery).not.toHaveBeenCalled()
+  expect(pluginQuery).not.toHaveBeenCalled()
   pages.grant(page.id, { services: ['grafana'] })
-  // Allowed, the query reaches the connector with the data source's own fields, the columns asked for and the project.
+  // Allowed, the query reaches the plugin with the data source's own fields, the columns asked for and the project.
   await expect(query(grafana)).resolves.toEqual([{ Value: 3 }])
-  expect(connectorQuery).toHaveBeenCalledWith(
+  expect(pluginQuery).toHaveBeenCalledWith(
     'grafana',
     { id: 'grafana', datasource: 'prom1', query: { expr: 'up' } },
     ['Value'],

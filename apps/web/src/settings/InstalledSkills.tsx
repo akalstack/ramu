@@ -73,10 +73,10 @@ export function InstalledSkills() {
     projectId: string
   } | null>(null)
   const [skillScope, setSkillScope] = useState('all')
-  // A connector's skills follow its switch in Connectors: a turned-off connector's skills are not listed as if they were in use.
-  const fromConnector = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
-  const hiddenOff = skills.filter((skill) => fromConnector(skill) && skill.status !== 'active').length
-  const listed = skills.filter((skill) => !fromConnector(skill) || skill.status === 'active')
+  // A plugin's skills follow its switch in Plugins: a turned-off plugin's skills are not listed as if they were in use.
+  const fromPlugin = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
+  const hiddenOff = skills.filter((skill) => fromPlugin(skill) && skill.status !== 'active').length
+  const listed = skills.filter((skill) => !fromPlugin(skill) || skill.status === 'active')
   const view = useListView(currentHost ? listed : [], {
     text: (skill) => `${skill.name} ${skill.description}`,
     match: (skill) =>
@@ -335,8 +335,8 @@ export function InstalledSkills() {
         {hiddenOff > 0 && (
           <p className="m-0 text-caption text-muted-foreground">
             {hiddenOff === 1
-              ? t('1 skill from a turned-off connector is hidden.')
-              : t('{0} skills from turned-off connectors are hidden.', { 0: hiddenOff })}
+              ? t('1 skill from a turned-off plugin is hidden.')
+              : t('{0} skills from turned-off plugins are hidden.', { 0: hiddenOff })}
           </p>
         )}
         {view.total === 0 ? (
@@ -375,14 +375,14 @@ export function InstalledSkills() {
                 </>
               }
               actions={
-                fromConnector(skill) ? (
+                fromPlugin(skill) ? (
                   <Button
                     variant="ghost"
                     size="sm"
-                    title={t('Comes with a connector: it updates, turns off and is removed with it.')}
-                    onClick={() => openToolSettings('connectors')}
+                    title={t('Comes with a plugin: it updates, turns off and is removed with it.')}
+                    onClick={() => openToolSettings('plugins')}
                   >
-                    {t('Manage in Connectors')}
+                    {t('Manage in Plugins')}
                   </Button>
                 ) : (
                   <>

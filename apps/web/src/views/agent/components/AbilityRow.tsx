@@ -58,7 +58,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
     call.tokens ? t('{0} tokens', { '0': (call.tokens.input + call.tokens.output).toLocaleString() }) : '',
     call.credits !== undefined ? t('{0} credits left', { '0': call.credits.toLocaleString() }) : '',
   ].filter(Boolean)
-  // A 3D model comes from a connector's service, so what was missing is set up under Connectors.
+  // A 3D model comes from a plugin's service, so what was missing is set up under Plugins.
   const model = call.ability === 'model_3d'
   const again = (other: boolean) => {
     setRunning(other ? 'other' : 'same')
@@ -105,12 +105,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
       {/* Running again needs the turn; setting up what was missing stays offered after the agent has moved on. */}
       {!dismissed && model && call.status === 'failed' && call.mcp && (
         <div className="flex flex-wrap gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className={GHOST_TEXT_BUTTON_CLASS}
-            onClick={() => openToolSettings('connectors')}
-          >
+          <Button variant="ghost" size="sm" className={GHOST_TEXT_BUTTON_CLASS} onClick={() => openToolSettings('mcp')}>
             {t('Open {0} in Connectors', { '0': call.mcp.server })}
           </Button>
         </div>
@@ -149,14 +144,14 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
                   window.dispatchEvent(
                     new CustomEvent('ramu:settings', {
                       detail: model
-                        ? { section: 'connectors' }
+                        ? { section: 'plugins' }
                         : { section: 'providers', target: isMediaAbility(call.ability) ? 'Media' : undefined },
                     }),
                   )
                 }
               >
                 {model
-                  ? t('Open Connectors')
+                  ? t('Open Plugins')
                   : isMediaAbility(call.ability)
                     ? t('Add a media key')
                     : t('Set up a provider')}

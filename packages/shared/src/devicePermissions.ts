@@ -124,7 +124,7 @@ const SETTINGS_DOMAINS = new Set([
   'mcp',
   'providers',
   'rules',
-  'connectors',
+  'plugins',
   'identities',
   'settingsTransfer',
   'toolSync',

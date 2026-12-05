@@ -1,15 +1,10 @@
 import type { ReactNode } from 'react'
 import { BarChart3, BookOpen, FileText, KeyRound, Server, Sparkles, SquareTerminal } from '@/icons'
 import { ABILITY_LABELS } from '@ramu/shared/providers/abilities'
-import {
-  UNUSED_PART_NAMES,
-  connectorPicture,
-  type ConnectorContents,
-  type ConnectorSourceInfo,
-} from '@ramu/shared/connectors'
+import { UNUSED_PART_NAMES, pluginPicture, type PluginContents, type PluginSourceInfo } from '@ramu/shared/plugins'
 import { Badge } from '@/components/ui/badge'
 import { t, useLanguage } from '../i18n'
-import { ExtensionIcon } from './parts'
+import { ExtensionIcon } from '../connectors/parts'
 
 /** How many of a long list show before "and N more" opens the rest. */
 const SHOWN = 3
@@ -28,7 +23,7 @@ function Part({ icon, title, children }: { icon: ReactNode; title: string; child
   )
 }
 
-/** A list that stays short however much a connector brings: the first few, then the rest on demand. */
+/** A list that stays short however much a plugin brings: the first few, then the rest on demand. */
 function Short<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {
   const head = items.slice(0, SHOWN)
   const rest = items.slice(SHOWN)
@@ -57,8 +52,8 @@ function Short<T>({ items, render }: { items: T[]; render: (item: T) => ReactNod
   )
 }
 
-/** Everything a connector adds, one kind per row with what it means for the person, read before and after installing. */
-export function ConnectorParts({ contents }: { contents: ConnectorContents }) {
+/** Everything a plugin adds, one kind per row with what it means for the person, read before and after installing. */
+export function PluginParts({ contents }: { contents: PluginContents }) {
   useLanguage()
   return (
     <ul className="m-0 list-none p-0" aria-label={t('What it adds')}>
@@ -103,7 +98,7 @@ export function ConnectorParts({ contents }: { contents: ConnectorContents }) {
       {contents.credentials.length > 0 && (
         <Part icon={<KeyRound size={15} />} title={t('Asks for')}>
           {contents.credentials.map((slot) => slot.label).join(', ')}.{' '}
-          {t('You paste it on the connector here; agents never see it.')}
+          {t('You paste it on the plugin here; agents never see it.')}
         </Part>
       )}
       {contents.cli && (
@@ -153,20 +148,20 @@ export function ConnectorParts({ contents }: { contents: ConnectorContents }) {
   )
 }
 
-/** The connector's tile, name and who made it, with whether it is Ramu's own and signed. */
-export function ConnectorHeading({
+/** The plugin's tile, name and who made it, with whether it is Ramu's own and signed. */
+export function PluginHeading({
   contents,
   source,
   byRamu,
 }: {
-  contents: ConnectorContents
-  source: ConnectorSourceInfo
+  contents: PluginContents
+  source: PluginSourceInfo
   byRamu: boolean
 }) {
   useLanguage()
   return (
     <div className="flex items-start gap-3">
-      <ExtensionIcon name={contents.name} picture={connectorPicture(source.location)} size={44} />
+      <ExtensionIcon name={contents.name} picture={pluginPicture(source.location)} size={44} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {contents.description && <p className="m-0 text-control text-soft">{contents.description}</p>}
         <div className="flex flex-wrap items-center gap-1">
@@ -193,8 +188,8 @@ export function ConnectorHeading({
   )
 }
 
-/** Where the connector comes from, in one quiet line under the details. */
-export function ConnectorSource({ source }: { source: ConnectorSourceInfo }) {
+/** Where the plugin comes from, in one quiet line under the details. */
+export function PluginSource({ source }: { source: PluginSourceInfo }) {
   if (source.kind === 'built-in') return null
   return (
     <p className="m-0 truncate text-caption text-muted-foreground" title={source.location}>

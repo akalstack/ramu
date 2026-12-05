@@ -8,7 +8,7 @@ import { SearchInput } from '../SearchInput'
 import { useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 
-/** A connector's or server's brand, when its name is one Ramu has a mark for. */
+/** A plugin's or server's brand, when its name is one Ramu has a mark for. */
 export function brandOf(name: string): BrandId | null {
   const key = name.toLowerCase().replace(/[^a-z0-9-]/g, '')
   const aliases: Record<string, BrandId> = {
@@ -25,7 +25,7 @@ export function brandOf(name: string): BrandId | null {
 }
 
 /**
- * The square tile beside every connector, skill and server: the brand's mark when Ramu has one, else the author's picture
+ * The square tile beside every plugin, skill and server: the brand's mark when Ramu has one, else the author's picture
  * (fetched through the host, as comment pictures are), else its first letter, so a list scans by shape and never
  * shows a gap.
  */
@@ -77,9 +77,9 @@ export function ExtensionIcon({
   )
 }
 
-/** A name as people read it: a connector's lowercase id gets a capital first letter. */
+/** A name as people read it: a plugin's lowercase id gets a capital first letter. */
 const ACRONYMS = new Set(['cli', 'mcp', 'lsp', 'api', 'sdk', 'ai', 'aws', 'gcp', 'sql', 'ui', 'pr', 'md'])
-/** A connector, skill or server's name as words: "fly-cli" reads "Fly CLI". */
+/** A plugin, skill or server's name as words: "fly-cli" reads "Fly CLI". */
 export const displayName = (name: string) =>
   name
     .split('-')
@@ -99,7 +99,7 @@ export function ExtensionGrid({ children, label }: { children: ReactNode; label:
 }
 
 /**
- * One connector, skill or server: its tile, name and one line about it, opening its details; the trailing action (Install,
+ * One plugin, skill or server: its tile, name and one line about it, opening its details; the trailing action (Install,
  * Turn on, a state) sits apart from the row so it can be pressed without opening it.
  */
 export function ExtensionItem({

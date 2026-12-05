@@ -10,7 +10,7 @@ import { useHost } from '../workspace/HostProvider'
 
 export type AuditTarget = Parameters<RamuMethods['tools.audit']>[0]
 
-/** Checks kept for this session, so reopening a skill or connector shows what was found without asking the model again. */
+/** Checks kept for this session, so reopening a skill or plugin shows what was found without asking the model again. */
 const kept = new Map<string, ToolAudit>()
 const keyOf = (hostId: string, target: AuditTarget) =>
   `${hostId}:${JSON.stringify({ ...target, ...('tools' in target ? { tools: target.tools?.length ?? 0 } : {}) })}`
@@ -37,7 +37,7 @@ const CATEGORY: Record<ToolAuditCategory, string> = {
 }
 
 /**
- * A safety read by the host's model of what a skill, connector or server tells agents and runs: scripts, commands, tool
+ * A safety read by the host's model of what a skill, plugin or server tells agents and runs: scripts, commands, tool
  * descriptions. It costs a model call, so it runs when asked; the result stays for the session.
  */
 export function SafetyCheck({

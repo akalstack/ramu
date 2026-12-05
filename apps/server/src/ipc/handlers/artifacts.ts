@@ -260,7 +260,7 @@ async function pageImage(ctx: HandlerContext, artifactId: string, prompt: string
 }
 
 /**
- * A connector data source the page declared and the person allowed, queried with the credential saved for its connector:
+ * A plugin data source the page declared and the person allowed, queried with the credential saved for its plugin:
  * rows as objects of the columns it asked for, at most 5,000.
  */
 async function queryDataSource(ctx: HandlerContext, artifactId: string, spec: z.infer<typeof pageServiceQuery>) {
@@ -269,9 +269,9 @@ async function queryDataSource(ctx: HandlerContext, artifactId: string, spec: z.
     throw new Error(`This artifact did not declare ${spec.id}.`)
   if (!page.grants.services || !page.grants.services.includes(spec.id))
     throw new Error(`This artifact is not allowed to read ${spec.id}. Allow it in Artifact settings.`)
-  if (!ctx.connectors) throw new Error('Update this host for artifacts that read data sources.')
+  if (!ctx.plugins) throw new Error('Update this host for artifacts that read data sources.')
   const { columns, ...query } = spec
-  return ctx.connectors.query(spec.id, query, columns, DATA_SOURCE_ROWS_MAX, page.projectId)
+  return ctx.plugins.query(spec.id, query, columns, DATA_SOURCE_ROWS_MAX, page.projectId)
 }
 
 function readRamuData(ctx: HandlerContext, artifactId: string, source: RamuDataSource) {

@@ -1,4 +1,4 @@
-// What an agent can do with connectors: search the indexes when a task needs a service Ramu does not know, and ask the
+// What an agent can do with plugins: search the indexes when a task needs a service Ramu does not know, and ask the
 // person to install one. The install is the same review as in Settings, shown as a card the agent cannot answer, on
 // the desktop or a phone; a credential is never pasted through the agent.
 import { existsSync } from 'node:fs'
@@ -6,18 +6,18 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { CONNECTOR_NAME, RAMU_EXTENSION, UNUSED_PART_NAMES, type ConnectorReview } from '@ramu/shared/connectors'
-import { checkConnector, newConnector } from './authoring'
-import type { ConnectorService } from './service'
+import { PLUGIN_NAME, RAMU_EXTENSION, UNUSED_PART_NAMES, type PluginReview } from '@ramu/shared/plugins'
+import { checkPlugin, newPlugin } from './authoring'
+import type { PluginService } from './service'
 
-/** Where connectors an agent drafts are kept, one folder each, outside any project. */
-export const draftConnectorsFolder = () => join(homedir(), 'Ramu Connectors')
+/** Where plugins an agent drafts are kept, one folder each, outside any project. */
+export const draftPluginsFolder = () => join(homedir(), 'Ramu Plugins')
 
 /** The review in plain words, as the approval card names it. */
-export function reviewText(review: ConnectorReview): string {
+export function reviewText(review: PluginReview): string {
   const { contents, source } = review
   const lines = [
-    `Add the ${contents.name} connector${contents.author ? ` by ${contents.author}` : ''}${review.byRamu ? ' (By Ramu)' : ''}?`,
+    `Add the ${contents.name} plugin${contents.author ? ` by ${contents.author}` : ''}${review.byRamu ? ' (By Ramu)' : ''}?`,
     contents.description,
     `Source: ${source.location}${source.path ? ` (${source.path})` : ''}${source.commit ? ` at ${source.commit.slice(0, 12)}` : ''}${contents.license ? `, ${contents.license} license` : ''}. ${source.signedBy ? `Signed by ${source.signedBy}.` : 'Unsigned.'}`,
   ]
@@ -34,7 +34,7 @@ export function reviewText(review: ConnectorReview): string {
   if (contents.rule) lines.push('A rule from its AGENTS.md.')
   if (contents.credentials.length)
     lines.push(
-      `Asks for: ${contents.credentials.map((slot) => slot.label).join(', ')} (pasted in Settings → Work and tools → Connectors).`,
+      `Asks for: ${contents.credentials.map((slot) => slot.label).join(', ')} (pasted in Settings → Work and tools → Plugins).`,
     )
   if (contents.cli)
     lines.push(
@@ -48,28 +48,28 @@ export function reviewText(review: ConnectorReview): string {
   return lines.filter(Boolean).join('\n')
 }
 
-export function registerConnectorTools(
+export function registerPluginTools(
   server: McpServer,
-  connectors: Pick<ConnectorService, 'browse' | 'stage' | 'confirm' | 'cancel' | 'list'>,
+  plugins: Pick<PluginService, 'browse' | 'stage' | 'confirm' | 'cancel' | 'list'>,
   /** Asks the person through the thread's approval card. Resolves false when refused. */
   requestApproval: (detail: string, signal?: AbortSignal) => Promise<boolean>,
-  installed: (connectorId: string) => void,
-  drafts: () => string = draftConnectorsFolder,
-  /** Keeps a connector on every host the person connects, as **Available on → All your hosts** does. */
+  installed: (pluginId: string) => void,
+  drafts: () => string = draftPluginsFolder,
+  /** Keeps a plugin on every host the person connects, as **Available on → All your hosts** does. */
   keepOnAllHosts?: (name: string) => void,
 ) {
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   server.registerTool(
-    'connector_find',
+    'plugin_search',
     {
       description:
-        'Search the connector directory for a service this task needs that Ramu does not know (a hosting platform, an analytics or issue tracker, an image service). Returns each listed connector with its source and whether it is added. When one would help but the person has not asked for it, call tool_suggest; call connector_add when they asked for the tool. When nothing fits, offer connector_create.',
+        'Search the plugin directory for a service this task needs that Ramu does not know (a hosting platform, an analytics or issue tracker, an image service). Returns each listed plugin with its source and whether it is added. When one would help but the person has not asked for it, call tool_suggest; call plugin_install when they asked for the tool. When nothing fits, offer plugin_create.',
       inputSchema: { query: z.string().trim().min(1).max(200) },
     },
     async ({ query }: { query: string }) => {
-      const listings = await connectors.browse(query)
+      const listings = await plugins.browse(query)
       return result({
-        connectors: listings.slice(0, 20).map((listing) => ({
+        plugins: listings.slice(0, 20).map((listing) => ({
           name: listing.name,
           description: listing.description,
           index: listing.indexName,
@@ -81,10 +81,10 @@ export function registerConnectorTools(
     },
   )
   server.registerTool(
-    'connector_add',
+    'plugin_install',
     {
       description:
-        'Ask the person to add a connector found with connector_find, when they asked for it (otherwise use tool_suggest). They see the full review (skills, MCP servers and the commands they run, the credential asked for, commands that run without asking) and decide; you cannot approve it, and a refusal is final for this request. A credential the connector needs is pasted by the person in Settings → Work and tools → Connectors on the host, never through you. New tools from it reach threads started after it is added.',
+        'Ask the person to add a plugin found with plugin_search, when they asked for it (otherwise use tool_suggest). They see the full review (skills, MCP servers and the commands they run, the credential asked for, commands that run without asking) and decide; you cannot approve it, and a refusal is final for this request. A credential the plugin needs is pasted by the person in Settings → Work and tools → Plugins on the host, never through you. New tools from it reach threads started after it is added.',
       inputSchema: {
         name: z.string().trim().min(1).max(64),
         hosts: z
@@ -97,11 +97,11 @@ export function registerConnectorTools(
     },
     async ({ name, hosts }: { name: string; hosts?: 'this' | 'all' }, extra) => {
       const everywhere = hosts === 'all' && !!keepOnAllHosts
-      if (connectors.list().some((connector) => connector.name === name)) {
+      if (plugins.list().some((plugin) => plugin.name === name)) {
         if (everywhere) {
           if (
             !(await requestApproval(
-              `Keep the ${name} connector on all your hosts? Each host reviews it and adds its own key.`,
+              `Keep the ${name} plugin on all your hosts? Each host reviews it and adds its own key.`,
               extra.signal,
             ))
           )
@@ -110,9 +110,9 @@ export function registerConnectorTools(
         }
         return result({ installed: true, name, ...(everywhere ? { hosts: 'all' } : {}) })
       }
-      const listing = (await connectors.browse(name)).find((entry) => entry.name === name)
-      if (!listing) throw new Error(`${name} is not listed in the connector directory. Call connector_find first.`)
-      const review = await connectors.stage({ source: listing.name, index: listing.index })
+      const listing = (await plugins.browse(name)).find((entry) => entry.name === name)
+      if (!listing) throw new Error(`${name} is not listed in the plugin directory. Call plugin_search first.`)
+      const review = await plugins.stage({ source: listing.name, index: listing.index })
       try {
         if (review.blocked) throw new Error(review.blocked)
         const card = everywhere
@@ -120,30 +120,30 @@ export function registerConnectorTools(
           : reviewText(review)
         if (!(await requestApproval(card, extra.signal)))
           throw new Error('The person declined the install. Do not retry it without a new request.')
-        const connector = await connectors.confirm(review.stageId, { scope: { kind: 'all' } })
-        installed(connector.id)
-        if (everywhere) keepOnAllHosts(connector.name)
-        const missing = connector.credentials.filter((slot) => slot.state !== 'saved').map((slot) => slot.label)
+        const plugin = await plugins.confirm(review.stageId, { scope: { kind: 'all' } })
+        installed(plugin.id)
+        if (everywhere) keepOnAllHosts(plugin.name)
+        const missing = plugin.credentials.filter((slot) => slot.state !== 'saved').map((slot) => slot.label)
         return result({
           installed: true,
           name,
           ...(everywhere ? { hosts: 'all' } : {}),
           next: missing.length
-            ? `Ask the person to add ${missing.join(' and ')} for ${name} in Settings → Work and tools → Connectors on the host.`
+            ? `Ask the person to add ${missing.join(' and ')} for ${name} in Settings → Work and tools → Plugins on the host.`
             : null,
         })
       } catch (error) {
-        await connectors.cancel(review.stageId).catch(() => {})
+        await plugins.cancel(review.stageId).catch(() => {})
         throw error
       }
     },
   )
   server.registerTool(
-    'connector_create',
+    'plugin_create',
     {
-      description: `Make a connector for a service the directory does not list, when the person asks for one ("connect Rodin for 3D models"). step "start" writes a working folder in ~/Ramu Connectors/<name> (mcp: true adds a Node MCP server, cli: true a CLI); then write its .claude-plugin/plugin.json, server and skill from the service's own documentation with your file tools. Declare the API key as a credential slot whose env the server reads, never a value; map an ability under extensions["${RAMU_EXTENSION}"].abilities (a service that makes each image, audio, video or 3D file as a background job needs a tool, a status tool for its job id, a balance tool, and downloads: the https origins its files come from). step "check" starts the servers and lists every problem with its file; fix them until it passes. step "install" asks the person through the connector review card and installs it as a Development connector whose abilities are used at once. The person pastes the key on the connector's card in Settings → Work and tools → Connectors; you never see it.`,
+      description: `Make a plugin for a service the directory does not list, when the person asks for one ("connect Rodin for 3D models"). step "start" writes a working folder in ~/Ramu Plugins/<name> (mcp: true adds a Node MCP server, cli: true a CLI); then write its .claude-plugin/plugin.json, server and skill from the service's own documentation with your file tools. Declare the API key as a credential slot whose env the server reads, never a value; map an ability under extensions["${RAMU_EXTENSION}"].abilities (a service that makes each image, audio, video or 3D file as a background job needs a tool, a status tool for its job id, a balance tool, and downloads: the https origins its files come from). step "check" starts the servers and lists every problem with its file; fix them until it passes. step "install" asks the person through the plugin review card and installs it as a Development plugin whose abilities are used at once. The person pastes the key on the plugin's card in Settings → Work and tools → Plugins; you never see it.`,
       inputSchema: {
-        name: z.string().regex(CONNECTOR_NAME).describe('Lowercase words joined by dashes, such as rodin-3d.'),
+        name: z.string().regex(PLUGIN_NAME).describe('Lowercase words joined by dashes, such as rodin-3d.'),
         step: z.enum(['start', 'check', 'install']),
         mcp: z.boolean().optional(),
         cli: z.boolean().optional(),
@@ -158,17 +158,16 @@ export function registerConnectorTools(
         if (existsSync(folder))
           return result({
             folder,
-            next: 'This connector folder already exists. Edit it, then call connector_create with step "check".',
+            next: 'This plugin folder already exists. Edit it, then call plugin_create with step "check".',
           })
-        newConnector(drafts(), name, { mcp: mcp ?? true, cli: cli ?? false })
+        newPlugin(drafts(), name, { mcp: mcp ?? true, cli: cli ?? false })
         return result({
           folder,
-          next: 'Write the manifest, the MCP server or CLI entry and the skill in this folder, then call connector_create with step "check".',
+          next: 'Write the manifest, the MCP server or CLI entry and the skill in this folder, then call plugin_create with step "check".',
         })
       }
-      if (!existsSync(folder))
-        throw new Error(`${folder} does not exist. Call connector_create with step "start" first.`)
-      const report = await checkConnector(folder)
+      if (!existsSync(folder)) throw new Error(`${folder} does not exist. Call plugin_create with step "start" first.`)
+      const report = await checkPlugin(folder)
       if (step === 'check' || report.problems.length)
         return result({
           folder,
@@ -177,32 +176,32 @@ export function registerConnectorTools(
           servers: report.servers,
           ...(step === 'install' && report.problems.length ? { next: 'Fix these problems before installing.' } : {}),
         })
-      const review = await connectors.stage({ source: folder })
+      const review = await plugins.stage({ source: folder })
       try {
         if (review.blocked) throw new Error(review.blocked)
         if (!(await requestApproval(`${reviewText(review)}\nMade in this thread, in ${folder}.`, extra.signal)))
           throw new Error('The person declined the install. Do not retry it without a new request.')
-        const connector = await connectors.confirm(review.stageId, {
+        const plugin = await plugins.confirm(review.stageId, {
           scope: { kind: 'all' },
           development: true,
           offerAbilities: true,
         })
-        installed(connector.id)
-        const missing = connector.credentials.filter((slot) => slot.state !== 'saved').map((slot) => slot.label)
+        installed(plugin.id)
+        const missing = plugin.credentials.filter((slot) => slot.state !== 'saved').map((slot) => slot.label)
         return result({
           installed: true,
           name,
           next: [
             missing.length
-              ? `Ask the person to add ${missing.join(' and ')} for ${name} in Settings → Work and tools → Connectors on the host.`
+              ? `Ask the person to add ${missing.join(' and ')} for ${name} in Settings → Work and tools → Plugins on the host.`
               : '',
-            'Its tools reach threads started after the install. Share on its card in Settings → Work and tools → Connectors pushes it to their own repository.',
+            'Its tools reach threads started after the install. Share on its card in Settings → Work and tools → Plugins pushes it to their own repository.',
           ]
             .filter(Boolean)
             .join(' '),
         })
       } catch (error) {
-        await connectors.cancel(review.stageId).catch(() => {})
+        await plugins.cancel(review.stageId).catch(() => {})
         throw error
       }
     },

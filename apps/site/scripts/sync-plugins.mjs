@@ -1,4 +1,4 @@
-// Copies the plugin index into src/data/plugins.json, which getramu.dev/connectors is built from. RAMU_PLUGINS_INDEX may
+// Copies the plugin index into src/data/plugins.json, which getramu.dev/plugins is built from. RAMU_PLUGINS_INDEX may
 // name a local checkout of akalstack/ramu-plugins or a marketplace.json URL; by default it reads the published index.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

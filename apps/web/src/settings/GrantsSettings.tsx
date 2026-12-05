@@ -33,16 +33,18 @@ export function useHostGrants(active = true): [HostGrants, () => void] {
         (status) => ({ enabled: status.enabled, installed: status.installed }),
         () => null,
       ),
-      invoke('connectors.list').then(
+      invoke('plugins.list').then(
         (list) =>
-          list.map((connector) => ({
-            id: connector.id,
-            name: connector.name,
-            enabled: connector.enabled,
-            needsSignIn:
-              !!connector.accounts?.some((account) => !account.signedIn) ||
-              connector.credentials.some((credential) => credential.state !== 'saved'),
-          })),
+          list
+            .filter((entry) => entry.source.kind === 'built-in')
+            .map((connector) => ({
+              id: connector.id,
+              name: connector.name,
+              enabled: connector.enabled,
+              needsSignIn:
+                !!connector.accounts?.some((account) => !account.signedIn) ||
+                connector.credentials.some((credential) => credential.state !== 'saved'),
+            })),
         () => null,
       ),
       invoke('channels.list').then(
@@ -94,7 +96,7 @@ export function GrantsSettings({
     const control = grant.control
     const call = (value: boolean) =>
       control.kind === 'connector'
-        ? invoke('connectors.setEnabled', control.id, value).then(() => {})
+        ? invoke('plugins.setEnabled', control.id, value).then(() => {})
         : control.kind === 'call'
           ? invoke(control.method, value)
           : Promise.resolve()
