@@ -128,23 +128,50 @@ const UNREADABLE_SHIP: ShipConfig = {
 }
 
 /**
- * The `ship` limits as committed on the default branch, never the checkout's copy: an agent works in the checkout and
- * could otherwise raise its own finish line. Null when there is no default branch or no file there.
+ * The project's own test or build command as committed on the default branch, for checking a goal Ramu gave a thread:
+ * Ramu runs it itself, outside the thread's access, so the checkout's copy an agent could edit is never read.
  */
-export async function committedShipConfig(root: string, options: { fetch?: boolean } = {}): Promise<ShipConfig | null> {
+export async function committedStackCommand(root: string, which: 'test' | 'build'): Promise<string | null> {
+  const ref = await committedConfigRef(root, false)
+  if (!ref) return null
+  for (const source of ['ramu.json', '.ramu/config.json']) {
+    const text = await git(root, ['show', `${ref}:${source}`]).catch(() => null)
+    if (text === null) continue
+    if (text.length > 256 * 1024) return null
+    try {
+      const parsed = projectConfigSchema.shape.stack.safeParse((JSON.parse(text) as { stack?: unknown }).stack)
+      return parsed.success ? (parsed.data?.[which] ?? null) : null
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/** The default branch's committed ref: the Git host's copy when there is one, else the local branch. */
+async function committedConfigRef(root: string, fetch: boolean): Promise<string | null> {
   const { defaultBranch } = await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))
   if (!defaultBranch) return null
-  // The Git host's copy when there is one; a local default branch can carry commits nobody reviewed. Fetched first when
-  // an agent starts shipping, so a remote-tracking ref rewritten in the checkout is replaced by what the host has.
+  // A local default branch can carry commits nobody reviewed. Fetched first when an agent starts shipping, so a
+  // remote-tracking ref rewritten in the checkout is replaced by what the host has.
   const remote = `refs/remotes/origin/${defaultBranch}`
-  if (options.fetch)
+  if (fetch)
     await Promise.race([
       git(root, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${defaultBranch}:${remote}`]).catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, FETCH_WAIT_MS).unref?.()),
     ])
-  const ref = (await git(root, ['rev-parse', '--verify', '--quiet', remote]).catch(() => '')).trim()
+  return (await git(root, ['rev-parse', '--verify', '--quiet', remote]).catch(() => '')).trim()
     ? remote
     : `refs/heads/${defaultBranch}`
+}
+
+/**
+ * The `ship` limits as committed on the default branch, never the checkout's copy: an agent works in the checkout and
+ * could otherwise raise its own finish line. Null when there is no default branch or no file there.
+ */
+export async function committedShipConfig(root: string, options: { fetch?: boolean } = {}): Promise<ShipConfig | null> {
+  const ref = await committedConfigRef(root, !!options.fetch)
+  if (!ref) return null
   for (const source of ['ramu.json', '.ramu/config.json']) {
     const text = await git(root, ['show', `${ref}:${source}`]).catch(() => null)
     if (text === null) continue

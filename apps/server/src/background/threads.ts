@@ -14,6 +14,7 @@ import {
   type StackPlan,
 } from '@ramu/shared/stacks'
 import { createProjectFolder, runCommand } from '../workspace/projectCreate'
+import { committedStackCommand } from '../workspace/projectConfig'
 import { RequestReplay } from '../agent/requestReplay'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -263,6 +264,10 @@ export interface ThreadRequest {
   bringChanges?: boolean
   readOnly?: boolean
   subject?: string
+  /** The finish line the thread keeps working toward on its own. */
+  goal?: string
+  /** Checks the goal with the project's own committed test or build command. */
+  checkWith?: 'test' | 'build'
 }
 
 interface Planned extends ThreadRequest {
@@ -366,6 +371,20 @@ const thread = z.object({
     .optional()
     .describe(
       'What the thread is about, such as "pr:491" or "review:auth-refresh". A later thread_start with the same subject continues that thread when it still fits (same provider and access, room in its context) instead of starting another.',
+    ),
+  goal: z
+    .string()
+    .min(1)
+    .max(8000)
+    .optional()
+    .describe(
+      'The finish line when the request has one that can be checked, such as "the billing tests pass" or "the fix is deployed to staging": the thread keeps working on its own until it is reached and reports back once. Leave it out for a question, a review or a one-step change.',
+    ),
+  checkWith: z
+    .enum(['test', 'build'])
+    .optional()
+    .describe(
+      "With goal: Ramu checks the goal with the project's own test or build command from its ramu.json before it counts as reached. Ignored when the project names none.",
     ),
 })
 
@@ -2194,6 +2213,7 @@ export class ThreadService {
         this.db
           .prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?')
           .run(session.id, task.id)
+        await this.applyGoal(session.id, entry)
         started.push({ taskId: task.id, title, projectName: entry.projectName })
       } catch (error) {
         started.push({ taskId: task.id, title, projectName: entry.projectName, error: messageOf(error) })
@@ -2201,6 +2221,25 @@ export class ThreadService {
     }
     this.changed()
     return started
+  }
+
+  /**
+   * Gives a started thread its finish line. Goals in Manual mode stay the person's to start, so there the brief alone
+   * carries it. The check is only ever the project's own committed command: Ramu runs it itself, outside the thread's
+   * access, so a command an agent wrote never gets that far.
+   */
+  private async applyGoal(sessionId: string, entry: Planned): Promise<void> {
+    const goal = entry.goal?.trim()
+    if (!goal || entry.readOnly) return
+    try {
+      this.agents.setGoal(sessionId, goal, false)
+    } catch {
+      return
+    }
+    const root = this.workspace.listProjects().find((project) => project.id === entry.projectId)?.root
+    if (!entry.checkWith || !root) return
+    const check = await committedStackCommand(root, entry.checkWith).catch(() => null)
+    if (check) this.agents.setGoal(sessionId, goal, true, check)
   }
 
   /**

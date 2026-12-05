@@ -5,13 +5,14 @@ import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
   WORK_CHECK_LABELS,
+  WORK_GOAL_LABELS,
   WORK_DEPLOY_LABELS,
   claimLine,
   type WorkCard,
   type WorkCardAnswer,
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
-import { CircleAlert, CircleCheck, CircleX, GitFork, GitPullRequest, Rocket, TriangleAlert } from '../icons'
+import { CircleAlert, CircleCheck, CircleX, GitFork, GitPullRequest, Rocket, Target, TriangleAlert } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -191,6 +192,26 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
               {say('+{0} more', { 0: card.files.length - FILES_SHOWN })}
             </T>
           ) : null}
+        </View>
+      ) : null}
+      {card.goal ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Target
+            size={14}
+            color={
+              card.goal.status === 'blocked' || card.goal.checked === false
+                ? c.warn
+                : card.goal.status === 'completed'
+                  ? c.ok
+                  : c.muted
+            }
+          />
+          <T size={font.caption} numberOfLines={1} style={{ flex: 1 }}>
+            {say(WORK_GOAL_LABELS[card.goal.status])}
+            {card.goal.checked !== null ? ` · ${say(card.goal.checked ? 'Check passed' : 'Check failed')}` : ''}
+            {' · '}
+            {card.goal.objective}
+          </T>
         </View>
       ) : null}
       {card.checks.map((check) => (

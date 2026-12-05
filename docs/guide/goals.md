@@ -18,6 +18,10 @@ The goal bar has **Pause goal** (**Resume goal** once paused), **Clear goal**, *
 - **Automatic goals** (on): agents create goals for work that needs more turns. Turn it off to use `/goal` yourself.
 - **Maximum continuation turns** (10): 1 to 1000, or unlimited. Your own messages don't count. A goal that reaches it stops, and a notice above the message box says so, with **Continue for N more turns** and **Raise limit** for that goal alone.
 
+## Goals on threads Ramu starts
+
+When you ask Ramu's chat for work with a finish line that can be checked, such as "the billing tests pass", the thread it starts gets that finish line as its goal. It keeps working toward it on its own and reports back once. Ramu checks it with the project's own `test` or `build` command from the `ramu.json` committed on the default branch, never the copy in the thread's checkout. If the project names no such command, the goal has no check. The thread's card in Ramu's chat shows the goal, its state and whether the check passed. If **Automatic goals** is off, the thread starts without a goal.
+
 ## Verification command
 
 Give a goal a command Ramu runs when the agent says it's done. Only you can set it: `/goal` in a message from another agent, a paired host or a terminal is sent as plain text.

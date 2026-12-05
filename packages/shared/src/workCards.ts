@@ -6,6 +6,7 @@ import type {
   AgentEvent,
   AgentSettings,
   ChangeReview,
+  ChatGoal,
   GoalEvidence,
   Task,
   TaskPullRequest,
@@ -85,6 +86,11 @@ export interface WorkCard {
   waiting: ThreadInputSummary | null
   /** Project, model and access can still change: the thread has not changed files and is not archived. */
   changeable: boolean
+  /**
+   * The finish line the thread works toward on its own: how it stands, and the project's check of it once that ran
+   * (null before then or without one).
+   */
+  goal: { objective: string; status: ChatGoal['status']; checked: boolean | null } | null
 }
 
 /** Each check verdict's words, as English translation keys, the same on the desktop and the phone. */
@@ -95,6 +101,15 @@ export const WORK_CHECK_LABELS: Record<WorkCheckVerdict, string> = {
   stale: 'Ran before the last edit',
   masked: 'Exit status hidden',
   'no-tests': 'No tests ran',
+}
+
+/** A goal's state on the card, as English translation keys, the same on the desktop and the phone. */
+export const WORK_GOAL_LABELS: Record<ChatGoal['status'], string> = {
+  active: 'Working toward it',
+  completed: 'Reached',
+  blocked: 'Blocked',
+  paused: 'Paused',
+  'turn-limit': 'Stopped at the turn limit',
 }
 
 /** A production deploy's state on the card, as an English translation key. */

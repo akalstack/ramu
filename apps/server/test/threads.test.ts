@@ -310,6 +310,32 @@ describe('thread_start', () => {
     expect(recorded).toEqual([{ id: 'caller', threads: [expect.objectContaining({ taskId: started.id })] }])
   })
 
+  it("gives a started thread its goal, checked only by the project's committed test command", async () => {
+    await callerIn(api)
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: apiRoot })
+    writeFileSync(join(apiRoot, 'ramu.json'), JSON.stringify({ stack: { test: 'pnpm test' } }))
+    git('add', 'ramu.json')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'config')
+    // The checkout's copy, which an agent could have edited, is never the check.
+    writeFileSync(join(apiRoot, 'ramu.json'), JSON.stringify({ stack: { test: 'true' } }))
+    await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Fix the billing tests', goal: 'The billing tests pass', checkWith: 'test' }],
+    })
+    expect(goals.at(-1)).toEqual({ id: 'started-1', objective: 'The billing tests pass', verify: 'pnpm test' })
+  })
+
+  it('starts the thread without a goal when goals are left to the person', async () => {
+    await callerIn(api)
+    vi.mocked((service as unknown as { agents: AgentService }).agents.setGoal).mockImplementationOnce(() => {
+      throw new Error('Goals are manual on this host')
+    })
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Fix the billing tests', goal: 'The billing tests pass', checkWith: 'test' }],
+    })
+    expect(out.started[0].error).toBeUndefined()
+    expect(goals).toEqual([])
+  })
+
   it('asks once before starting in another project, and starting nothing when the person declines', async () => {
     await callerIn(api)
     const { call } = tools('caller')

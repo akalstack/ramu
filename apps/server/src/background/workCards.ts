@@ -84,6 +84,9 @@ export class WorkCards {
       unobserved: unobservedClaims(goal?.evidence ?? goal?.claim?.evidence, files, checks),
       waiting: mergeInputSummaries(sessions.map((session) => session.inputSummary)),
       changeable: cardChangeable(task, files),
+      goal: goal
+        ? { objective: goal.objective, status: goal.status, checked: goal.check ? goal.check.ok : null }
+        : null,
     }
   }
 

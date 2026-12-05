@@ -4,6 +4,7 @@ import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
   WORK_CHECK_LABELS,
+  WORK_GOAL_LABELS,
   WORK_DEPLOY_LABELS,
   claimLine,
   type WorkCard,
@@ -27,6 +28,7 @@ import {
   Square,
   SquarePen,
   TriangleAlert,
+  Target,
 } from '@/icons'
 import { AgentControls } from '../chat/AgentControls'
 import { notifyError } from '../chat/Notifications'
@@ -242,6 +244,21 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
             {extraFiles > 0 && <li className="text-muted-foreground">{t('+{0} more', { 0: extraFiles })}</li>}
           </ul>
         </div>
+      )}
+
+      {card.goal && (
+        <p
+          className={`m-0 mt-2 flex min-w-0 items-center gap-2 text-caption ${card.goal.status === 'blocked' || card.goal.checked === false ? 'text-warn' : card.goal.status === 'completed' ? 'text-ok' : 'text-soft'}`}
+        >
+          <Target size={13} className="flex-none" aria-hidden="true" />
+          <span className="flex-none">
+            {t(WORK_GOAL_LABELS[card.goal.status])}
+            {card.goal.checked !== null && ` · ${card.goal.checked ? t('Check passed') : t('Check failed')}`}
+          </span>
+          <span className="min-w-0 truncate text-muted-foreground" title={card.goal.objective}>
+            {card.goal.objective}
+          </span>
+        </p>
       )}
 
       {card.checks.length > 0 && (

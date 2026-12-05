@@ -50,6 +50,7 @@ const card = (extra: Partial<WorkCard> = {}): WorkCard => ({
   deploy: null,
   unobserved: [],
   waiting: null,
+  goal: null,
   changeable: true,
   ...extra,
 })
