@@ -178,7 +178,7 @@ export function RoutinesPage({
   }
   return (
     <div className="routines-page h-full w-full overflow-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-6 pb-10">
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
         <header className="routines-heading [&_h1]:text-heading [&_h1]:font-semibold [&_h1]:tracking-[-0.01em] [&_h1]:m-[0_0_4px] [&_p]:m-0 [&_p]:text-control flex items-center justify-between gap-5 mb-6">
           <div>
             <h1>{t('Routines')}</h1>

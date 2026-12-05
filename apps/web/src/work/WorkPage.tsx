@@ -53,7 +53,11 @@ export function WorkPage({
   }
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Tabs value={tab} onValueChange={(value) => ws.setSidebar(value as GlobalPage)} className="flex-none px-6 pt-3">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => ws.setSidebar(value as GlobalPage)}
+        className="mx-auto w-full max-w-[760px] flex-none px-6 pt-6"
+      >
         <NeedsYouTabsList
           tabs={workTabsShown(issues, tab).map((id) => ({
             id,
@@ -249,7 +253,7 @@ function WorkThreads() {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-4 pb-10">
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
         <div className="flex flex-wrap items-center gap-2">
           <Dropdown
             label={t('State')}

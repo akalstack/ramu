@@ -225,7 +225,7 @@ export function PagesPage() {
   return (
     <div ref={setScroller} className="h-full w-full overflow-auto">
       {feeds}
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-6 pb-10">
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
         <header className="flex items-start justify-between gap-4">
           <div>
             <h1 className="m-[0_0_4px] text-heading font-semibold tracking-[-0.01em]">{t('Artifacts')}</h1>
