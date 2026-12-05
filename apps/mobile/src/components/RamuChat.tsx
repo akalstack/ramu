@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import type { ChoreStep, RamuChatInfo, RamuTopic } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { Archive, RotateCcw, Undo2 } from '../icons'
+import { Archive, RotateCcw, Server, Undo2 } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -140,8 +140,19 @@ export function RamuChat({ computerId }: { computerId: string }) {
           onPress={startFresh}
         />
       )}
-      {/* A host picker only when there is a choice, as on the desktop. */}
-      {reachable > 1 ? <HostChipButton compact onOpen={() => setHostsOpen(true)} /> : null}
+      {/* A host picker only when there is a choice, as on the desktop. With topic tabs the title already names the host,
+          so the picker is a button rather than a second name. */}
+      {reachable <= 1 ? null : topics.length && hostName ? (
+        <HeaderButton
+          actionId="ramu-choose-host"
+          icon={Server}
+          label={say('Choose host')}
+          systemIcon="server.rack"
+          onPress={() => setHostsOpen(true)}
+        />
+      ) : (
+        <HostChipButton compact onOpen={() => setHostsOpen(true)} />
+      )}
     </>
   )
   const counts = topicNeedsYou(needsYou, computerId)
