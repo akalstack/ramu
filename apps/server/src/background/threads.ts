@@ -61,6 +61,8 @@ import { ADVISOR_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
+import { isRamuChat } from '@ramu/shared/workThreads'
+import type { WorkSplits } from './workSplits'
 import { agentSettings } from '../ipc/schemas'
 
 /** Threads one call may start, and one thread may start in an hour. */
@@ -310,6 +312,30 @@ export const hostThreadRequest = z.object({
   from: z.object({ host: z.string().min(1).max(200), thread: z.string().max(200), request: z.string().max(4000) }),
 })
 
+const PART_ID = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
+  .describe('A short lowercase name for the part, such as "api"; needs refers to parts by it.')
+
+const splitPart = z.object({
+  id: PART_ID,
+  title: z.string().max(200).optional(),
+  prompt: z.string().min(1).max(100_000),
+  project: z.string().min(1).max(200),
+  needs: z
+    .array(PART_ID)
+    .max(MAX_THREADS_PER_CALL - 1)
+    .optional()
+    .describe("Parts whose result this one builds on, such as a web app needing the API's new field."),
+  shares: z
+    .array(z.string().min(1).max(500))
+    .max(20)
+    .optional()
+    .describe(
+      'Paths in this part whose diff the parts needing it get in their brief, such as openapi.yaml; without it, its API descriptions, schemas and types.',
+    ),
+})
+
 const thread = z.object({
   prompt: z.string().min(1).max(100_000),
   title: z.string().max(200).optional(),
@@ -343,6 +369,8 @@ export class ThreadService {
   private remoteRunning: Promise<void> | null = null
   private stopping = false
   private readonly messages = new Map<string, number[]>()
+  /** Requests across projects, for Ramu's chat; absent where splits are not followed. */
+  private splits?: Pick<WorkSplits, 'propose' | 'hold'>
 
   constructor(
     private readonly db: Db,
@@ -353,6 +381,11 @@ export class ThreadService {
     /** Threads this host's agents start on other paired hosts; absent where none can be added. */
     private readonly remote?: RemoteThreads,
   ) {}
+
+  /** Ramu's chat splits requests across projects and holds work a running thread already does on this host. */
+  useSplits(splits: Pick<WorkSplits, 'propose' | 'hold'>): void {
+    this.splits = splits
+  }
 
   private enabled(): boolean {
     return this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads !== false
@@ -578,17 +611,29 @@ export class ThreadService {
           const all = await this.plan(threads, callerTask, settings, extra.signal)
           // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
           const continued: { threadId: string; why: string }[] = []
-          const planned: Planned[] = []
+          const fresh: Planned[] = []
           for (const entry of all) {
             const into = entry.subject ? await this.continueSubject(callerTask, entry, settings) : null
             if (into) continued.push(into)
-            else planned.push(entry)
+            else fresh.push(entry)
           }
+          // In Ramu's chat, work a running thread already does waits on a card offering Reply and Start anyway.
+          const held =
+            this.splits && isRamuChat(callerTask)
+              ? this.splits.hold({ taskId: caller.taskId, sessionId }, fresh, settings)
+              : null
+          const planned = held ? fresh.filter((_entry, index) => !held.held.includes(index)) : fresh
+          const matched = held
+            ? held.split.parts.map((part) => ({ title: part.job, runningThread: part.match?.job ?? '' }))
+            : undefined
           if (!planned.length)
             return {
               started: [],
-              continued,
-              note: 'Sent to the thread already working on that subject; it reports back here.',
+              ...(continued.length ? { continued } : {}),
+              ...(matched ? { matched } : {}),
+              note: matched
+                ? 'A running thread already does this. The person sees a card with Reply, which sends it to that thread, and Start anyway.'
+                : 'Sent to the thread already working on that subject; it reports back here.',
               next: 'End your turn and do not poll.',
             }
           if (!this.preApproved(caller, planned)) {
@@ -617,11 +662,45 @@ export class ThreadService {
           return {
             started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
             ...(continued.length ? { continued } : {}),
+            ...(matched ? { matched } : {}),
             note: 'Each thread reports back here when it finishes or needs input.',
             next: 'End your turn and do not poll; use thread_status only if the person asks.',
           }
         }),
     )
+    if (this.splits && isRamuChat(this.workspace.getTask(session.taskId)))
+      server.registerTool(
+        'threads_split',
+        {
+          description: `When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), call this instead of thread_start, with one part per project. The person sees one card listing the parts, each with its project and the parts it needs, with Start all and Edit; nothing runs until they press Start all, so do not ask first. A part with needs starts by itself once each part it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. request is the person's request in one line. A part matching a running thread offers Reply to it instead. Up to ${MAX_THREADS_PER_CALL} parts; a request with one part goes to thread_start.`,
+          inputSchema: {
+            request: z.string().min(1).max(300),
+            parts: z.array(splitPart).min(2).max(MAX_THREADS_PER_CALL),
+            requestId: REQUEST_ID,
+          },
+        },
+        ({ request, parts, requestId }, extra) =>
+          this.once(sessionId, 'threads_split', requestId, async () => {
+            const caller = this.agents.get(sessionId)
+            const split = await this.splits!.propose(
+              { taskId: caller.taskId, sessionId },
+              { request, parts },
+              caller.settings,
+              extra.signal,
+            )
+            return {
+              splitId: split.id,
+              parts: split.parts.map((part) => ({
+                id: part.id,
+                project: part.project.name,
+                needs: part.needs,
+                ...(part.match ? { runningThread: part.match.job } : {}),
+              })),
+              note: 'The person sees one card with Start all and Edit. Parts with needs start by themselves; the card ends with the pull requests and their merge order.',
+              next: 'End your turn and do not poll.',
+            }
+          }),
+      )
     server.registerTool(
       'thread_continue_in_worktree',
       {

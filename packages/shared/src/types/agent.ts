@@ -472,6 +472,8 @@ type AgentEventBody =
   | { kind: 'routine'; routine: Routine }
   /** Threads this thread's agent started; each opens on its own. */
   | { kind: 'threads-started'; threads: StartedThread[] }
+  /** One request split across projects; the split card itself is read from the host by id. */
+  | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */
   | { kind: 'live'; card: import('./deploy').LiveCard }
   /** The thread is waiting for a test device while the host is full; the card reads its place from the host. */

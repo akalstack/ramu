@@ -28,6 +28,8 @@ const SELF_GATED = new Set([
   'session_search',
   // These show Ramu's own approval card outside Full access; settings changes wait in theirs for Apply.
   'thread_start',
+  // Only shows a card; nothing starts until the person presses Start all on it.
+  'threads_split',
   'thread_continue_in_worktree',
   'project_add',
   'settings_find',

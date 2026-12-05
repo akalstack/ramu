@@ -28,6 +28,8 @@ export class GitError extends Error {
     readonly cwd: string,
     readonly exitCode: number | null,
     readonly stderr: string,
+    /** What the command printed before it failed; `merge-tree` names the conflicted files there. */
+    readonly stdout = '',
   ) {
     super(message)
   }
@@ -95,11 +97,11 @@ function gitOnce(cwd: string, args: string[], opts: GitOptions): Promise<string>
         // Already gone.
       }
     }
-    const fail = (message: string, code: number | null, stderr: string) => {
+    const fail = (message: string, code: number | null, stderr: string, stdout = '') => {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      reject(new GitError(message, args, cwd, code, stderr))
+      reject(new GitError(message, args, cwd, code, stderr, stdout))
     }
     const collect = (into: Buffer[]) => (chunk: Buffer) => {
       size += chunk.length
@@ -119,7 +121,7 @@ function gitOnce(cwd: string, args: string[], opts: GitOptions): Promise<string>
         settled = true
         clearTimeout(timer)
         resolve(stdout)
-      } else fail(`git ${args[0]} failed: ${stderr.trim() || `exited with ${code ?? signal}`}`, code, stderr)
+      } else fail(`git ${args[0]} failed: ${stderr.trim() || `exited with ${code ?? signal}`}`, code, stderr, stdout)
     })
     // A child that inherited git's output can keep it open after git exits, so the limit rejects without waiting for it.
     const timer =

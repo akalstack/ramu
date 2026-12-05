@@ -518,6 +518,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'threads-started', threads })
   }
 
+  /** A request split across projects appears where it was asked as one card, read from the host by id. */
+  workSplitShown(sessionId: string, splitId: string): void {
+    this.record(sessionId, { kind: 'work-split', splitId })
+  }
+
   /** Preserve a person's stop in the conversation without sending a new request or waking the agent. */
   recordBackgroundTerminalStop(taskId: string, terminalId: string, command: string): void {
     for (const session of this.list(taskId)) {

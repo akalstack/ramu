@@ -1787,6 +1787,10 @@ export interface RamuMethods extends ArtifactMethods {
   'ramuChat.get'(): import('./types/workspace').RamuChatInfo
   /** A thread's card in the chat that started it, from host state; a thread on another host says where it lives. */
   'threads.card'(threadId: string): import('./workCards').WorkCardAnswer
+  /** A request Ramu's chat split across projects, as its card shows it, from host state. */
+  'threads.split'(splitId: string): import('./workCards').WorkSplit
+  /** The split card's Start all, Edit, Remove, Reply, Start anyway and Stop. */
+  'threads.splitAction'(splitId: string, action: import('./workCards').WorkSplitAction): import('./workCards').WorkSplit
   /**
    * The card's Change, before the thread changed files: another project moves the work there in one step (the old
    * thread stops and is archived), otherwise the model and access apply to the thread's agent.

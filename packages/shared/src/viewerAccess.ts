@@ -13,6 +13,8 @@ const viewerMethods = new Set([
   'threads.held',
   // A thread's card names only what a viewer can already read in that thread.
   'threads.card',
+  // A split card names only threads, projects and pull requests a viewer can already list.
+  'threads.split',
   'agent.get',
   'agent.events',
   'agent.tail',

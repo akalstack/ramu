@@ -140,6 +140,8 @@ export type TranscriptItem = (
   /** A project's Live card the agent showed. */
   | { kind: 'live'; id: string; card: import('@ramu/shared/types/deploy').LiveCard }
   | { kind: 'pull-request-writes'; id: string; cardId: string }
+  /** A request Ramu's chat split across projects; the card is read from the host by id. */
+  | { kind: 'work-split'; id: string; splitId: string }
   | { kind: 'review-draft'; id: string; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   | { kind: 'test-device-wait'; id: string; platform: import('@ramu/shared/testDevices').TestPlatform }
   /** A finished recording of the thread's test device or a browser tab. */

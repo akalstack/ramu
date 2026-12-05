@@ -430,3 +430,185 @@ export function cardOwner(starter: ThreadStarter, routineName: (id: string) => s
 /** Project, model and access can change until the thread changes files; an archived thread stays as it is. */
 export const cardChangeable = (task: Pick<Task, 'status'>, files: readonly WorkCardFile[]) =>
   task.status !== 'archived' && files.length === 0
+
+/**
+ * Where one part of a request across projects stands. `checkpoint`: its branch is pushed, with nothing left unpushed,
+ * and its checks pass (from the forge, or by exit code when the forge reports none), so parts that need it can start.
+ */
+export type WorkSplitPartState =
+  /** Listed on the card; nothing runs until Start all. */
+  | 'proposed'
+  /** Started all, and waits for the parts it needs to reach their checkpoint. */
+  | 'waiting'
+  | 'running'
+  | 'checkpoint'
+  /** Its thread finished without a pushed branch with passing checks. */
+  | 'finished'
+  | 'failed'
+  | 'stopped'
+  /** Sent to the running thread it matched instead of starting. */
+  | 'replied'
+
+/** Each part state's words, as English translation keys. */
+export const WORK_SPLIT_PART_LABELS: Record<WorkSplitPartState, string> = {
+  proposed: 'Not started',
+  waiting: 'Waiting',
+  running: 'Working',
+  checkpoint: 'Pushed, checks passed',
+  finished: 'Finished, not pushed with passing checks',
+  failed: 'Failed',
+  stopped: 'Stopped',
+  replied: 'Sent to the running thread',
+}
+
+/** One part of a request across projects: a thread in one project, and the parts whose result it builds on. */
+export interface WorkSplitPart {
+  /** A short name for the part, unique in its split, such as "api". */
+  id: string
+  job: string
+  /** The brief its thread starts with. */
+  prompt: string
+  project: { id: string; name: string }
+  /** The ids of parts this one builds on; it starts once each reaches its checkpoint. */
+  needs: string[]
+  state: WorkSplitPartState
+  /** Its thread, once started. */
+  taskId: string | null
+  sessionId: string | null
+  /** The branch its thread works on, once it has one. */
+  branch: string | null
+  pullRequest: TaskPullRequest | null
+  /** A running thread in the same project whose brief matches this part's, offered for Reply instead of starting. */
+  match: { taskId: string; job: string } | null
+  error: string | null
+}
+
+/** Two parallel parts in one project whose branches Git could not merge. */
+export interface WorkSplitConflict {
+  /** The two parts' ids. */
+  parts: [string, string]
+  project: string
+  /** The files Git could not merge. */
+  files: string[]
+}
+
+/** The split card: one request across projects, with its parts, conflicts and, at the end, the merge order. */
+export interface WorkSplit {
+  id: string
+  /** The person's request in one line. */
+  request: string
+  state: 'proposed' | 'running' | 'done' | 'stopped'
+  parts: WorkSplitPart[]
+  conflicts: WorkSplitConflict[]
+  /** Projects whose parallel parts' branches were compared and merge cleanly. */
+  clean: string[]
+  /** Part ids in the order their pull requests merge, from the parts' needs, once every part has one; null before. */
+  mergeOrder: string[] | null
+}
+
+/** A split card's actions, each applied on the host that holds the split. */
+export type WorkSplitAction =
+  /** Start all: every part that needs nothing starts now, the rest as their needs reach their checkpoint. */
+  | { kind: 'start' }
+  /** Edit, before the part started: another project or job (its title and brief). */
+  | { kind: 'edit'; partId: string; projectId?: string; job?: string; prompt?: string }
+  | { kind: 'remove'; partId: string }
+  /** Sends the part's brief to the running thread it matched, instead of starting it. */
+  | { kind: 'reply'; partId: string }
+  /** Keeps the part despite the running thread it matched; after Start all, it starts at once. */
+  | { kind: 'start-anyway'; partId: string }
+  /** Stops one part, or every part when none is named. */
+  | { kind: 'stop'; partId?: string }
+
+/** What makes a split's parts unusable, as a sentence for the agent, or null: unknown or repeated ids, a cycle. */
+export function splitProblem(parts: readonly { id: string; needs: readonly string[] }[]): string | null {
+  const ids = new Set<string>()
+  for (const part of parts) {
+    if (ids.has(part.id)) return `Two parts are named "${part.id}"; give each part its own id.`
+    ids.add(part.id)
+  }
+  for (const part of parts)
+    for (const need of part.needs) {
+      if (need === part.id) return `The part "${part.id}" cannot need itself.`
+      if (!ids.has(need)) return `The part "${part.id}" needs "${need}", which is not one of the parts.`
+    }
+  if (mergeOrder(parts).length < parts.length) return 'The parts need each other in a circle; one has to go first.'
+  return null
+}
+
+/**
+ * The order the parts' pull requests merge in: each after every part it needs, otherwise in the card's order. Parts that
+ * need each other in a circle are left out.
+ */
+export function mergeOrder(parts: readonly { id: string; needs: readonly string[] }[]): string[] {
+  const order: string[] = []
+  const placed = new Set<string>()
+  const known = new Set(parts.map((part) => part.id))
+  for (;;) {
+    const next = parts.find(
+      (part) => !placed.has(part.id) && part.needs.every((need) => placed.has(need) || !known.has(need)),
+    )
+    if (!next) return order
+    order.push(next.id)
+    placed.add(next.id)
+  }
+}
+
+const STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'that',
+  'this',
+  'from',
+  'into',
+  'then',
+  'when',
+  'add',
+  'make',
+  'please',
+  'open',
+  'pull',
+  'request',
+  'requests',
+  'prs',
+])
+
+function wordsOf(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word.length >= 3 && !STOP_WORDS.has(word)),
+  )
+}
+
+/**
+ * Whether a new request asks for the same work as a running thread's brief: most of the shorter one's words are in the
+ * other. Checked before starting, so asking again for work already running offers Reply instead.
+ */
+export function briefsMatch(request: string, brief: string): boolean {
+  const a = wordsOf(request)
+  const b = wordsOf(brief)
+  const [small, large] = a.size <= b.size ? [a, b] : [b, a]
+  if (small.size < 2) return false
+  let shared = 0
+  for (const word of small) if (large.has(word)) shared++
+  return shared / small.size >= 0.6
+}
+
+const SHARED_FILE =
+  /(^|\/)(openapi|swagger|schema|schemas|types?|contracts?|api)(\.[\w-]+)*\.(ya?ml|json|ts|graphql|gql|prisma|proto)$|\.(proto|graphql|gql|prisma|d\.ts)$|(^|\/)(types|schema|schemas|contracts?|proto)\//i
+
+/**
+ * The files a dependent part's brief gets the diff of: the ones the part it needs named as shared, otherwise the
+ * contract files among those it changed (API descriptions, schemas, types).
+ */
+export function sharedFiles(changed: readonly string[], named: readonly string[]): string[] {
+  if (named.length) {
+    const wanted = named.map((path) => path.replace(/^\.\//, '').replace(/\/+$/, ''))
+    return changed.filter((path) => wanted.some((name) => path === name || path.startsWith(`${name}/`)))
+  }
+  return changed.filter((path) => SHARED_FILE.test(path))
+}

@@ -234,6 +234,7 @@ import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/web
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
 import { RamuChat } from './background/ramuChat'
+import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
 import { TelegramTransport } from './connectors/channels/telegram'
@@ -1983,6 +1984,15 @@ const threadCheckpoints = new ThreadCheckpoints(
   changed,
 )
 const ramuChat = new RamuChat(workspace, agents)
+const workSplits = new WorkSplits({
+  workspace,
+  agents,
+  threads,
+  checks: (task) => pullRequestIndex.checksOf(task),
+  pullRequest: (task) => pullRequestIndex.forTask(task),
+  changed,
+})
+threads.useSplits(workSplits)
 // Channels reach Ramu's chat through the same methods a person's client calls; Can ask senders' work is priced as
 // routines' is, so a channel's limit reads like a routine's.
 const channelLanguage = () =>
@@ -2293,6 +2303,7 @@ const dispatcher = createDispatcher(
       void mobilePush.deliverReminder({ id: `${id}:${hostId}`, title, body }).catch(() => {}),
     threads,
     ramuChat,
+    workSplits,
     channels,
   },
 )
@@ -3670,6 +3681,7 @@ const tick = setInterval(() => {
   void uptime.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   void threads.tick().catch(console.error)
+  void workSplits.tick().catch(console.error)
   void channels.tick().catch(console.error)
   try {
     planLimits.observe(agents.usage?.all?.() ?? [])

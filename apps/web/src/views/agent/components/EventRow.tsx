@@ -1,6 +1,7 @@
 import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadMessageCard } from './StartedThreads'
 import { StartedThreadsEvent } from '../../../ramu/WorkCard'
+import { WorkSplitEvent } from '../../../ramu/SplitCard'
 import { LiveChatCard } from '../../../live/LiveCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
@@ -156,6 +157,8 @@ export function EventRow({
       return <RoutineChatCard routine={e.routine} />
     case 'threads-started':
       return <StartedThreadsEvent threads={e.threads} taskId={taskId} />
+    case 'work-split':
+      return <WorkSplitEvent splitId={e.splitId} />
     case 'live':
       return <LiveChatCard card={e.card} />
     case 'pull-request-writes':

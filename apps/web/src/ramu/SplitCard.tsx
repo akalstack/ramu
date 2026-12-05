@@ -1,0 +1,380 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import {
+  WORK_SPLIT_PART_LABELS,
+  type WorkSplit,
+  type WorkSplitAction,
+  type WorkSplitPart,
+  type WorkSplitPartState,
+} from '@ramu/shared/workCards'
+import { Button } from '@/components/desktop-button'
+import { Input } from '@/components/desktop-input'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  ExternalLink,
+  GitPullRequest,
+  MessageSquare,
+  Play,
+  Square,
+  SquarePen,
+  Trash2,
+  Workflow,
+} from '@/icons'
+import { notifyError } from '../chat/Notifications'
+import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
+import { t, useLanguage } from '../i18n'
+import { invoke as openOnThisComputer } from '../ipc'
+import { errorText } from '../lib/errors'
+import { Menu } from '../Menu'
+import { useHost } from '../workspace/HostProvider'
+import { useWorkspace } from '../workspace/workspace'
+
+const PART_TONE: Record<WorkSplitPartState, string> = {
+  proposed: 'text-muted-foreground',
+  waiting: 'text-muted-foreground',
+  running: 'text-foreground',
+  checkpoint: 'text-good',
+  finished: 'text-warn',
+  failed: 'text-bad',
+  stopped: 'text-muted-foreground',
+  replied: 'text-muted-foreground',
+}
+
+const SPLIT_STATE: Record<WorkSplit['state'], string> = {
+  proposed: 'Not started',
+  running: 'Working',
+  done: 'Done',
+  stopped: 'Stopped',
+}
+
+/** A request Ramu's chat split across projects, read from the host that holds it and acted on there. */
+export function WorkSplitEvent({ splitId }: { splitId: string }) {
+  const host = useHost()
+  const query = useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'threads.split', splitId),
+    queryFn: () => queryInvokerFor(host.id)('threads.split', splitId),
+    enabled: host.status !== 'offline',
+    // The host starts parts and reads branches on its own; a card with work under way is read again every few seconds.
+    refetchInterval: (current) => (current.state.data?.state === 'running' ? 4_000 : 30_000),
+  })
+  const { canWrite, viewOnly } = useHostWriteAccess()
+  const [busy, setBusy] = useState(false)
+  if (!query.data)
+    return (
+      <section className="my-2 rounded-(--radius-m) bg-fill p-[12px_15px] text-caption text-muted-foreground">
+        {query.error ? errorText(query.error) : t('Loading…')}
+      </section>
+    )
+  const act = async (action: WorkSplitAction) => {
+    if (!canWrite()) return false
+    setBusy(true)
+    try {
+      await host.invoke('threads.splitAction', splitId, action)
+      await query.refetch()
+      return true
+    } catch (error) {
+      notifyError(errorText(error), t('Requests across projects'))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <SplitCardView split={query.data} busy={busy} readOnly={viewOnly} onAct={act} />
+}
+
+/**
+ * One card for a request across projects: a row per part with its project, what it needs and its state, Start all and
+ * Edit before anything runs, Reply or Start anyway where a running thread already does a part, conflicts between
+ * parallel branches, and at the end the pull requests in their merge order.
+ */
+export function SplitCardView({
+  split,
+  busy,
+  readOnly,
+  onAct,
+}: {
+  split: WorkSplit
+  busy: boolean
+  readOnly: boolean
+  onAct: (action: WorkSplitAction) => Promise<boolean>
+}) {
+  useLanguage()
+  const [editing, setEditing] = useState<string | null>(null)
+  const jobOf = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
+  const unresolved = split.parts.some((part) => part.match && part.state === 'proposed')
+  const working = split.parts.some((part) => part.state === 'running')
+  const pulls = split.mergeOrder
+    ?.map((id) => split.parts.find((part) => part.id === id))
+    .filter((part): part is WorkSplitPart => !!part?.pullRequest)
+  return (
+    <section
+      className="my-2 rounded-(--radius-m) bg-fill p-[12px_15px] text-control"
+      aria-label={split.request}
+      data-split-card=""
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+        <strong className="min-w-0 flex-1 truncate font-medium">{split.request}</strong>
+        <span className="flex-none text-caption text-muted-foreground">{t(SPLIT_STATE[split.state])}</span>
+      </div>
+
+      <ol className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+        {split.parts.map((part) => (
+          <li key={part.id} className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) border border-(--line) p-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-medium">{part.job}</span>
+              <span className={`flex-none text-caption ${PART_TONE[part.state]}`}>
+                {t(WORK_SPLIT_PART_LABELS[part.state])}
+              </span>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+              <span>{part.project.name}</span>
+              {part.needs.length > 0 && <span>{t('After {0}', { 0: part.needs.map(jobOf).join(', ') })}</span>}
+              {part.branch && <span className="truncate font-mono">{part.branch}</span>}
+            </div>
+            {part.error && <div className="text-caption text-bad">{part.error}</div>}
+            {part.match && part.state === 'proposed' && (
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption text-warn">
+                <CircleAlert size={13} className="flex-none" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  {t('A running thread already does this: {0}', { 0: part.match.job })}
+                </span>
+                {!readOnly && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => void onAct({ kind: 'reply', partId: part.id })}
+                    >
+                      <MessageSquare data-icon="inline-start" />
+                      {t('Reply')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => void onAct({ kind: 'start-anyway', partId: part.id })}
+                    >
+                      {t('Start anyway')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+            {(part.pullRequest || (!readOnly && (part.taskId || part.state === 'proposed'))) && (
+              <div className="flex flex-wrap items-center gap-1">
+                {part.pullRequest && <PullRequestLink part={part} />}
+                {!readOnly && part.state === 'proposed' && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-expanded={editing === part.id}
+                    onClick={() => setEditing(editing === part.id ? null : part.id)}
+                  >
+                    <SquarePen data-icon="inline-start" />
+                    {t('Edit')}
+                  </Button>
+                )}
+                {!readOnly && part.state === 'running' && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => void onAct({ kind: 'stop', partId: part.id })}
+                  >
+                    <Square data-icon="inline-start" />
+                    {t('Stop')}
+                  </Button>
+                )}
+                {part.taskId && <OpenThread taskId={part.taskId} />}
+              </div>
+            )}
+            {editing === part.id && (
+              <EditPart
+                part={part}
+                busy={busy}
+                onCancel={() => setEditing(null)}
+                onSave={(action) =>
+                  void onAct(action).then((done) => {
+                    if (done) setEditing(null)
+                  })
+                }
+              />
+            )}
+          </li>
+        ))}
+      </ol>
+
+      {split.conflicts.map((conflict) => (
+        <div
+          key={conflict.parts.join(':')}
+          className="mt-2 flex min-w-0 items-start gap-2 text-caption text-bad"
+          role="status"
+        >
+          <CircleAlert size={13} className="mt-0.5 flex-none" aria-hidden="true" />
+          <span className="min-w-0">
+            {t('{0} and {1} conflict in {2}: {3}', {
+              0: jobOf(conflict.parts[0]),
+              1: jobOf(conflict.parts[1]),
+              2: conflict.project,
+              3: conflict.files.join(', '),
+            })}
+          </span>
+        </div>
+      ))}
+      {split.clean.map((project) => (
+        <div key={project} className="mt-2 flex items-center gap-2 text-caption text-good">
+          <CircleCheck size={13} aria-hidden="true" />
+          {t('Parallel parts in {0} merge without conflicts', { 0: project })}
+        </div>
+      ))}
+
+      {pulls && pulls.length > 0 && (
+        <div className="mt-2">
+          <div className="text-caption text-muted-foreground">{t('Merge in this order')}</div>
+          <ol className="m-0 list-decimal pl-5 text-caption">
+            {pulls.map((part) => (
+              <li key={part.id}>
+                <PullRequestLink part={part} named />
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {!readOnly && (split.state === 'proposed' || working) && (
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+          {split.state === 'proposed' && unresolved && (
+            <span className="mr-auto text-caption text-muted-foreground">
+              {t('Choose Reply or Start anyway first.')}
+            </span>
+          )}
+          {split.state === 'proposed' ? (
+            <Button size="sm" disabled={busy || unresolved} onClick={() => void onAct({ kind: 'start' })}>
+              <Play data-icon="inline-start" />
+              {t('Start all')}
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void onAct({ kind: 'stop' })}>
+              <Square data-icon="inline-start" />
+              {t('Stop all')}
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function PullRequestLink({ part, named = false }: { part: WorkSplitPart; named?: boolean }) {
+  const pull = part.pullRequest!
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="-ml-2"
+      onClick={() => void openOnThisComputer('app.openExternal', pull.url)}
+    >
+      <GitPullRequest data-icon="inline-start" />
+      {named
+        ? `${part.project.name} #${pull.number} · ${pullRequestRowDetail(pull, t)}`
+        : pullRequestRowDetail(pull, t)}
+      <ExternalLink data-icon="inline-end" />
+    </Button>
+  )
+}
+
+function OpenThread({ taskId }: { taskId: string }) {
+  const ws = useWorkspace()
+  return (
+    <Button variant="ghost" size="xs" className="ml-auto" onClick={() => ws.openTask(taskId)}>
+      {t('Open')}
+      <ChevronRight data-icon="inline-end" />
+    </Button>
+  )
+}
+
+/** Edit for one part before it starts: its project, its job and brief, or Remove. */
+function EditPart({
+  part,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  part: WorkSplitPart
+  busy: boolean
+  onCancel: () => void
+  onSave: (action: WorkSplitAction) => void
+}) {
+  useLanguage()
+  const ws = useWorkspace()
+  const [projectId, setProjectId] = useState(part.project.id)
+  const [job, setJob] = useState(part.job)
+  const [prompt, setPrompt] = useState(part.prompt)
+  const project = ws.projects.find((entry) => entry.id === projectId)
+  const changed = projectId !== part.project.id || job.trim() !== part.job || prompt.trim() !== part.prompt
+  return (
+    <div className="flex flex-col gap-2 pt-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="w-16 flex-none text-caption text-muted-foreground">{t('Project')}</span>
+        <Menu
+          standard
+          label={t('Project')}
+          items={ws.projects.map((entry) => ({
+            key: entry.id,
+            selected: entry.id === projectId,
+            label: entry.name,
+            onSelect: () => setProjectId(entry.id),
+          }))}
+          className="flex min-h-7 items-center gap-1.5 rounded-(--radius-s) px-2 text-control hover:bg-hover"
+          icon={<>{project?.name ?? part.project.name}</>}
+        />
+      </div>
+      <Input value={job} aria-label={t('Job')} onChange={(event) => setJob(event.target.value)} disabled={busy} />
+      <Textarea
+        value={prompt}
+        rows={3}
+        aria-label={t('Brief')}
+        onChange={(event) => setPrompt(event.target.value)}
+        disabled={busy}
+      />
+      <div className="flex items-center justify-end gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mr-auto"
+          disabled={busy}
+          onClick={() => onSave({ kind: 'remove', partId: part.id })}
+        >
+          <Trash2 data-icon="inline-start" />
+          {t('Remove')}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          {t('Cancel')}
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy || !changed || !job.trim() || !prompt.trim()}
+          onClick={() =>
+            onSave({
+              kind: 'edit',
+              partId: part.id,
+              ...(projectId !== part.project.id ? { projectId } : {}),
+              ...(job.trim() !== part.job ? { job: job.trim() } : {}),
+              ...(prompt.trim() !== part.prompt ? { prompt: prompt.trim() } : {}),
+            })
+          }
+        >
+          {t('Save')}
+        </Button>
+      </div>
+    </div>
+  )
+}

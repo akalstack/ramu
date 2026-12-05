@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../src/types'
 import {
+  briefsMatch,
   cardChangeable,
   changedFiles,
   deployState,
   masksStatus,
+  mergeOrder,
   observedChecks,
   ranNoTests,
   runsCheck,
+  sharedFiles,
+  splitProblem,
   toolCommand,
   unobservedClaims,
 } from '../src/workCards'
@@ -192,5 +196,58 @@ describe('the card’s files and claims', () => {
     expect(deployState([asked, { kind: 'request-resolved', requestId: 'r1', outcome: 'denied' } as AgentEvent])).toBe(
       'declined',
     )
+  })
+})
+
+describe('split cards', () => {
+  const parts = [
+    { id: 'web', needs: ['api'] },
+    { id: 'mobile', needs: ['api'] },
+    { id: 'api', needs: [] },
+  ]
+
+  it('merges each part after the parts it needs, otherwise in the card’s order', () => {
+    expect(mergeOrder(parts)).toEqual(['api', 'web', 'mobile'])
+    expect(
+      mergeOrder([
+        { id: 'a', needs: [] },
+        { id: 'b', needs: [] },
+      ]),
+    ).toEqual(['a', 'b'])
+    expect(
+      mergeOrder([
+        { id: 'c', needs: ['b'] },
+        { id: 'b', needs: ['a'] },
+        { id: 'a', needs: [] },
+      ]),
+    ).toEqual(['a', 'b', 'c'])
+  })
+
+  it('names what makes a split unusable', () => {
+    expect(splitProblem(parts)).toBeNull()
+    expect(splitProblem([...parts, { id: 'api', needs: [] }])).toMatch(/Two parts/)
+    expect(splitProblem([{ id: 'a', needs: ['a'] }])).toMatch(/itself/)
+    expect(splitProblem([{ id: 'a', needs: ['z'] }])).toMatch(/not one of the parts/)
+    expect(
+      splitProblem([
+        { id: 'a', needs: ['b'] },
+        { id: 'b', needs: ['a'] },
+      ]),
+    ).toMatch(/circle/)
+  })
+
+  it('matches a request asking for the same work as a running brief, and not unrelated work', () => {
+    const brief = 'Add a deliveryEta field to GET /orders/{id} and document it in openapi.yaml.'
+    expect(briefsMatch('Add the deliveryEta field to the orders endpoint', brief)).toBe(true)
+    expect(briefsMatch('Upgrade the logging library', brief)).toBe(false)
+    // One shared word is not the same work.
+    expect(briefsMatch('orders', brief)).toBe(false)
+  })
+
+  it('briefs dependent parts with the shared files: the ones named, otherwise the contract files', () => {
+    const changed = ['openapi.yaml', 'src/orders.ts', 'src/types/order.ts', 'schema.prisma', 'README.md']
+    expect(sharedFiles(changed, [])).toEqual(['openapi.yaml', 'src/types/order.ts', 'schema.prisma'])
+    expect(sharedFiles(changed, ['./src/'])).toEqual(['src/orders.ts', 'src/types/order.ts'])
+    expect(sharedFiles(['src/app.ts'], [])).toEqual([])
   })
 })

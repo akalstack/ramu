@@ -100,6 +100,8 @@ export interface Services {
   learning?: LearningService
   memory?: MemoryService
   threads?: import('../background/threads').ThreadService
+  /** Requests across projects that Ramu's chat split into parts. */
+  workSplits?: import('../background/workSplits').WorkSplits
   rules?: RuleStore
   /** Claude Code's copies of path rules; synced whenever rules or a project's repositories change. */
   ruleFiles?: RuleFiles

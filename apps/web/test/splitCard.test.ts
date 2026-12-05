@@ -1,0 +1,147 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+import type { TaskPullRequest } from '@ramu/shared/types'
+import type { WorkSplit, WorkSplitPart } from '@ramu/shared/workCards'
+import { SplitCardView } from '../src/ramu/SplitCard'
+
+vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn() }))
+vi.mock('../src/i18n', () => ({
+  useLanguage() {},
+  t: (text: string, values: Record<string, string | number> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
+}))
+vi.mock('../src/workspace/workspace', () => ({
+  useWorkspace: () => ({ tasks: [], projects: [], openTask: vi.fn(), task: () => undefined }),
+}))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ id: 'local', isLocal: true, status: 'connected', invoke: vi.fn() }),
+}))
+vi.mock('../src/composer/useHostWriteAccess', () => ({
+  useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
+}))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
+vi.mock('../src/Menu', () => ({ Menu: () => null }))
+
+const part = (extra: Partial<WorkSplitPart> & Pick<WorkSplitPart, 'id' | 'job'>): WorkSplitPart => ({
+  prompt: `Do ${extra.id}`,
+  project: { id: extra.id, name: extra.id },
+  needs: [],
+  state: 'proposed',
+  taskId: null,
+  sessionId: null,
+  branch: null,
+  pullRequest: null,
+  match: null,
+  error: null,
+  ...extra,
+})
+
+const split = (extra: Partial<WorkSplit> = {}): WorkSplit => ({
+  id: 'split-1',
+  request: 'Show the delivery ETA on the order page, web and app, open PRs',
+  state: 'proposed',
+  parts: [
+    part({ id: 'api', job: 'Add deliveryEta to orders' }),
+    part({ id: 'web', job: 'Show the ETA on the order page', needs: ['api'] }),
+    part({ id: 'mobile', job: 'Show the ETA in the app', needs: ['api'] }),
+  ],
+  conflicts: [],
+  clean: [],
+  mergeOrder: null,
+  ...extra,
+})
+
+const render = (value: WorkSplit, readOnly = false) =>
+  renderToStaticMarkup(createElement(SplitCardView, { split: value, busy: false, readOnly, onAct: async () => true }))
+
+const pull = (number: number, name: string): TaskPullRequest => ({
+  repoId: name,
+  number,
+  title: `PR ${number}`,
+  url: `https://forge.test/${name}/pull/${number}`,
+  state: 'open',
+  draft: false,
+  stage: 'review-required',
+})
+
+it('lists every part with its project and what it needs, with Start all and Edit before anything runs', () => {
+  const html = render(split())
+  expect(html).toContain('Show the delivery ETA on the order page, web and app, open PRs')
+  expect(html).toContain('Add deliveryEta to orders')
+  expect(html.match(/After Add deliveryEta to orders/g)).toHaveLength(2)
+  expect(html.match(/Not started/g)!.length).toBeGreaterThanOrEqual(3)
+  expect(html).toContain('Start all')
+  expect(html.match(/>Edit</g)).toHaveLength(3)
+  expect(html).not.toContain('disabled=""')
+})
+
+it('offers Reply and Start anyway for a part a running thread already does, and holds Start all until chosen', () => {
+  const html = render(
+    split({
+      parts: [part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } })],
+    }),
+  )
+  expect(html).toContain('A running thread already does this: Add deliveryEta to orders')
+  expect(html).toContain('Reply')
+  expect(html).toContain('Start anyway')
+  expect(html).toContain('Choose Reply or Start anyway first.')
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Start all/)
+})
+
+it('shows each part’s state while running, a conflict between parallel parts, and Stop all', () => {
+  const html = render(
+    split({
+      state: 'running',
+      parts: [
+        part({ id: 'api', job: 'API', state: 'checkpoint', taskId: 't1', branch: 'ramu/add-eta' }),
+        part({ id: 'web', job: 'Header', state: 'running', taskId: 't2', needs: ['api'] }),
+        part({ id: 'footer', job: 'Footer', state: 'running', taskId: 't3', needs: ['api'] }),
+        part({ id: 'mobile', job: 'App', state: 'waiting', needs: ['api'] }),
+      ],
+      conflicts: [{ parts: ['web', 'footer'], project: 'web', files: ['src/order-page.tsx'] }],
+    }),
+  )
+  expect(html).toContain('Pushed, checks passed')
+  expect(html).toContain('ramu/add-eta')
+  expect(html).toContain('Waiting')
+  expect(html).toContain('Header and Footer conflict in web: src/order-page.tsx')
+  expect(html).toContain('Stop all')
+  expect(html).not.toContain('Start all')
+  expect(html).not.toContain('>Edit<')
+})
+
+it('ends with the pull requests in their merge order', () => {
+  const html = render(
+    split({
+      state: 'done',
+      parts: [
+        part({ id: 'web', job: 'Web', state: 'finished', taskId: 't2', needs: ['api'], pullRequest: pull(2, 'web') }),
+        part({ id: 'api', job: 'API', state: 'checkpoint', taskId: 't1', pullRequest: pull(1, 'api') }),
+        part({
+          id: 'mobile',
+          job: 'App',
+          state: 'finished',
+          taskId: 't3',
+          needs: ['api'],
+          pullRequest: pull(3, 'mobile'),
+        }),
+      ],
+      clean: ['web'],
+      mergeOrder: ['api', 'web', 'mobile'],
+    }),
+  )
+  expect(html).toContain('Merge in this order')
+  const order = html.slice(html.indexOf('Merge in this order'))
+  expect(order.indexOf('api #1')).toBeLessThan(order.indexOf('web #2'))
+  expect(order.indexOf('web #2')).toBeLessThan(order.indexOf('mobile #3'))
+  expect(html).toContain('Parallel parts in web merge without conflicts')
+  expect(html).not.toContain('Stop all')
+})
+
+it('shows a viewer the card without its actions', () => {
+  const html = render(split(), true)
+  expect(html).toContain('Add deliveryEta to orders')
+  expect(html).not.toContain('Start all')
+  expect(html).not.toContain('>Edit<')
+})

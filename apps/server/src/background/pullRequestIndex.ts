@@ -222,6 +222,13 @@ export class PullRequestIndex {
     return this.rowOf(task, chosen)
   }
 
+  /** The checks on a thread's pull request as its Git host last said, for the same pull request its row shows. */
+  checksOf(task: Task): PullRequestSummary['checks'] {
+    const links = this.links()[task.id]
+    if (!links?.length) return null
+    return (links.findLast((entry) => entry.snapshot.state === 'open') ?? links.at(-1)!).snapshot.checks
+  }
+
   /** What Ramu itself knows about a pull request: replies drafted for it, or an agent of these threads working on it. */
   private localState(
     url: string,
