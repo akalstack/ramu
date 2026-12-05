@@ -103,7 +103,7 @@ it('converts a profile from the last 1.x release once, with its work intact and 
   const fresh = openDb(':memory:')
   expect(shape(db)).toEqual(shape(fresh))
   fresh.close()
-  expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2001 })
+  expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2002 })
   expect(read(db, 'SELECT id, name, root FROM projects ORDER BY id')).toEqual([
     { id: 'no-project', name: 'No project', root: null },
     { id: 'p', name: 'api', root: '/code/api' },

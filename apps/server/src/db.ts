@@ -29,7 +29,7 @@ const MIGRATIONS: Migration[] = [
   // Other hosts' threads this host can continue from their last checkpoint.
   (db) =>
     db.exec(
-      'CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL)',
     ),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
