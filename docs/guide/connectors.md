@@ -6,7 +6,7 @@ A connector is a service Ramu signs in to, so threads and routines can use it: a
 - **MCP servers:** servers you added, recommended hosted servers, and servers a [plugin](plugins.md) added. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
 - **Channels:** Telegram, Discord, Slack or WhatsApp linked as a [channel](channels.md), to reach Ramu's chat from the app.
 
-Packages from a plugin index, which bundle skills, MCP servers and more, are in [Plugins](plugins.md), next to Connectors. An MCP server a plugin added shows **From the ‹plugin› plugin** and **Open plugin** instead of **Remove** and **Edit**, since the plugin owns what it runs. Triggers that start routines are set on the routine ([Background work](background-work.md)).
+Packages from a plugin index, which bundle skills, MCP servers and more, are in [Plugins](plugins.md), next to Connectors. An MCP server a plugin added shows **From the ‹plugin› plugin** and **Open plugin** instead of **Remove** and **Edit**, since the plugin owns what it runs. **Find more** above the MCP servers opens Plugins showing only plugins that add tools. Triggers that start routines are set on the routine ([Background work](background-work.md)).
 
 ## Services built into Ramu
 

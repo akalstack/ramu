@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/plugins'
+import { BUILT_IN_CONNECTOR_INDEX, type PluginKind } from '@ramu/shared/plugins'
 
 export type ToolSettingsSection = 'plugins' | 'connectors' | 'skills' | 'mcp'
 
@@ -21,6 +21,8 @@ export interface ToolSettingsTarget {
   install?: { index: string; name: string; projectId?: string }
   /** A skills.sh skill to open the install review of, in Skills, for one project when `projectId` is set. */
   installSkill?: { source: string; skill: string; projectId?: string }
+  /** Plugins narrowed to one kind, such as those that add tools when looking for more connectors. */
+  kind?: PluginKind
 }
 
 // The target asked for before its Settings section was showing; that section takes it when it opens.
@@ -79,4 +81,8 @@ export function reviewSkillInstall(source: string, skill: string, projectId?: st
 /** Opens a section from anywhere, such as a thread's "Set up a 3D service" or a link in Memory and learning. */
 export function openToolSettings(section: ToolSettingsSection, item?: string) {
   show({ section, ...(item ? { item } : {}) })
+}
+/** Opens Plugins narrowed to one kind, such as Connectors' Find more for plugins that add tools. */
+export function findPlugins(kind: PluginKind) {
+  show({ section: 'plugins', kind })
 }

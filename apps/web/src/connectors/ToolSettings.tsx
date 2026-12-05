@@ -65,7 +65,11 @@ export function PluginSettings() {
   const target = useToolSettingsTarget(PLUGIN_SECTIONS)
   return (
     <div className="@container flex flex-col">
-      <PluginsSection open={target?.item ? { id: target.item } : null} install={target?.install ?? null} />
+      <PluginsSection
+        open={target?.item ? { id: target.item } : null}
+        install={target?.install ?? null}
+        kind={target ? (target.kind ?? null) : undefined}
+      />
     </div>
   )
 }

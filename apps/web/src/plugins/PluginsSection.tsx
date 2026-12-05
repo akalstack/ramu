@@ -87,6 +87,8 @@ interface SectionProps {
   open?: { id: string } | null
   /** A listed plugin whose install review opens on arrival, asked for from elsewhere such as a thread's suggestion. */
   install?: { index: string; name: string; projectId?: string } | null
+  /** The kind the list opens narrowed to, asked for from elsewhere such as Connectors' Find more. */
+  kind?: PluginKind | null
 }
 
 /** Settings → Plugins: packages from the plugin indexes, what is installed and what needs finishing, Ramu's own first. */
@@ -106,7 +108,7 @@ export function BuiltInConnectors(props: SectionProps) {
 const builtInInstalled = (entry: InstalledPlugin) => entry.source.kind === 'built-in'
 const builtInListing = (entry: PluginListing) => entry.index === BUILT_IN_CONNECTOR_INDEX
 
-function Packages({ open: requested, install, builtIn }: SectionProps & { builtIn: boolean }) {
+function Packages({ open: requested, install, kind: requestedKind, builtIn }: SectionProps & { builtIn: boolean }) {
   useLanguage()
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -302,7 +304,10 @@ function Packages({ open: requested, install, builtIn }: SectionProps & { builtI
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the link the page opened with
   }, [link])
   // What each is for narrows the list; the counts are of what the search leaves.
-  const [kind, setKind] = useState<PluginKind | ''>('')
+  const [kind, setKind] = useState<PluginKind | ''>(requestedKind ?? '')
+  useEffect(() => {
+    if (requestedKind !== undefined) setKind(requestedKind ?? '')
+  }, [requestedKind])
   const searched = (installed ?? []).filter((plugin) => matches(plugin, query))
   const searchedListings = useMemo(
     () => (listings ?? []).filter((listing) => !listing.installed && listingMatches(listing, query)),

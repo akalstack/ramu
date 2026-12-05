@@ -4125,6 +4125,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stopped at the turn limit': 'Berhenti di batas giliran',
   'Check passed': 'Pemeriksaan lulus',
   'Check failed': 'Pemeriksaan gagal',
+  'Find more': 'Cari lagi',
   'Timed out': 'Waktu habis',
   'Could not run': 'Tidak bisa dijalankan',
   'Exit code {0}': 'Kode keluar {0}',

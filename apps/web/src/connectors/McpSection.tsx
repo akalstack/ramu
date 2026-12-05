@@ -29,7 +29,7 @@ import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useAppSettings } from '../settings/AppSettings'
 import { ConnectionEditor, McpSettings, type Definition } from '../settings/McpSettings'
 import { errorText } from '../lib/errors'
-import { openToolSettings, reviewPluginInstall } from './openToolSettings'
+import { findPlugins, openToolSettings, reviewPluginInstall } from './openToolSettings'
 import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { t, useLanguage } from '../i18n'
 import { SafetyCheck } from './SafetyCheck'
@@ -232,10 +232,15 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
         onQuery={setQuery}
         placeholder={t('Search MCP servers')}
         actions={
-          <Button size="sm" variant="secondary" disabled={!canAdminister} onClick={() => setEditing('new')}>
-            <Plus size={14} />
-            {t('Add server')}
-          </Button>
+          <>
+            <Button size="sm" variant="ghost" onClick={() => findPlugins('tools')}>
+              {t('Find more')}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={!canAdminister} onClick={() => setEditing('new')}>
+              <Plus size={14} />
+              {t('Add server')}
+            </Button>
+          </>
         }
       />
       {error?.id === 'page' && <Quiet alert>{error.text}</Quiet>}
