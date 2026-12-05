@@ -43,6 +43,14 @@ import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { contextTokensShort } from '@ramu/shared/chat/compaction'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
 import {
+  projectMessage,
+  sendToRunningThread,
+  startInProject,
+  threadMessage,
+  type MentionProject,
+  type MentionThread,
+} from '@ramu/shared/ramuMentions'
+import {
   ArrowUp,
   Pencil,
   ChevronRight,
@@ -82,7 +90,7 @@ import { BUSY_MODE_DEVICE_KEY, resolveBusyMode } from '../runtime/busyMode'
 import { sharedValue } from '@ramu/shared/sharedFields'
 import { useModelFlow } from '../runtime/useModelFlow'
 import { fill, useT, useSay } from '../i18n'
-import { translate } from '@ramu/shared/i18n'
+import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import {
   Chip,
   IconButton,
@@ -871,7 +879,14 @@ export function Composer({
   compaction,
   nextMessages,
   textOnly,
+  ramuMentions,
 }: {
+  /**
+   * Ramu's message box: `@` also lists every host's running threads and projects. A message naming a thread goes
+   * straight into it, and one naming a project starts a thread there, each with no Ramu turn; on a topic's tab, a project
+   * on the topic's host starts in that topic.
+   */
+  ramuMentions?: { topic?: { host: string; topicId: string } }
   /** Messages go out as words only (to a sub-agent, through the thread's agent): no files and no model to pick. */
   textOnly?: boolean
   /** Predicted next messages for an empty box, shown as chips above it; tapping one puts it in the box to edit or send. */
@@ -962,7 +977,7 @@ export function Composer({
   const { c } = useTheme()
   const t = useT()
   const store = useStore()
-  const say = (text: string) => translate(store.language, text)
+  const say = (text: string, values?: TranslationValues) => translate(store.language, text, values)
   const [text, setText] = useState(() => (draftKey ? (store.drafts[draftKey] ?? '') : ''))
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
@@ -1032,6 +1047,12 @@ export function Composer({
     text: field.text,
     caret,
     onSecret: viewOnly ? undefined : () => setSecretSheet(true),
+    ramuMentions: !!ramuMentions,
+  })
+  // The threads and projects picked from `@` in this draft, newest first, as the desktop keeps them.
+  const [picked, setPicked] = useState<{ threads: MentionThread[]; projects: MentionProject[] }>({
+    threads: [],
+    projects: [],
   })
   // Each change the person makes to the box, so a send put back after failing never covers what they typed since.
   const edits = useRef(0)
@@ -1119,6 +1140,9 @@ export function Composer({
   }
   const pick = (choice: Parameters<typeof suggest.choose>[0]) => {
     const next = suggest.choose(choice)
+    const { thread, project } = next
+    if (thread) setPicked((old) => ({ ...old, threads: [thread, ...old.threads] }))
+    if (project) setPicked((old) => ({ ...old, projects: [project, ...old.projects] }))
     // Inline like the desktop: the mention stays in the sentence, as a short @name (coloured like a badge). A text field can't
     // swap its text for a view, so the full @"repo/path" is only filled in when the message is sent.
     if (next.file) {
@@ -1474,16 +1498,23 @@ export function Composer({
           else takeBack.current(sentState)
         } else if (submittedOwner) returnUnsent(submittedOwner, sentState, () => latestStore().drafts, store.setDraft)
       }
+      // A thread or project picked from `@` in Ramu's message box takes the message on its own host instead of Ramu.
+      const direct = ramuMentions ? threadMessage(expanded, picked.threads) : null
+      const started = ramuMentions && !direct ? projectMessage(expanded, picked.projects) : null
       clearBox()
       const editsAtSend = edits.current
-      let accepted: void | false
+      let accepted: void | false = undefined
       try {
-        accepted = await onSend(
-          expanded,
-          running ? sendMode : 'send',
-          sentState.attachments.map((a) => a.id),
-          merged,
-        )
+        if (direct) await sendToRunningThread(direct.thread, direct.text, store.invoke, say)
+        else if (started) await startInProject(started.project, started.text, store.invoke, say, ramuMentions?.topic)
+        else
+          accepted = await onSend(
+            expanded,
+            running ? sendMode : 'send',
+            sentState.attachments.map((a) => a.id),
+            merged,
+          )
+        if (direct || started) setPicked({ threads: [], projects: [] })
       } catch (error) {
         await putBack()
         throw error

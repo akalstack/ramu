@@ -192,6 +192,8 @@ export interface RamuChrome {
   above: ReactNode
   /** The header's title in place of "Ramu", such as the host's name once topic tabs say where this is. */
   title?: string
+  /** The topic tab on screen, where a project named through `@` on the topic's host starts its thread. */
+  topic?: { host: string; topicId: string }
 }
 
 export function ChatView({ id, started, ramu }: { id: string; started?: ThreadArrival; ramu?: RamuChrome }) {
@@ -1897,6 +1899,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                     onMcp={() => setMcpOpen(true)}
                     onFindQuote={(quote) => findQuote(quote)}
                     computerId={chat.computerId}
+                    ramuMentions={ramu ? { topic: ramu.topic } : undefined}
                     draftKey={queuedEdit.draftKey}
                     nextMessages={nextMessages}
                     onStop={() => store.stop(chat.id)}

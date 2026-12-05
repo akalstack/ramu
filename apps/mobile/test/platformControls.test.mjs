@@ -47,6 +47,7 @@ import * as navigation from '../src/runtime/navigation.ts'
 import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts.ts'
 import * as places from '../src/runtime/places.ts'
 import * as workThreads from '../../../packages/shared/src/workThreads.ts'
+import * as ramuMentions from '../../../packages/shared/src/ramuMentions.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -3245,6 +3246,112 @@ test('Send clears the message box even when the saved draft no longer matches it
   assert.deepEqual(sent, ['Ship it'])
   assert.equal(store.drafts['a:chat:task'], '')
   assert.equal(find(tree, 'TextInput').props.value ?? '', '')
+  hooks.dispose()
+})
+
+test('in Ramu’s chat, a project or thread picked from @ takes the message on its own host, and an offline one keeps it', async () => {
+  const hooks = hookHarness()
+  const calls = []
+  const alerts = []
+  const store = {
+    selected: 'a',
+    computers: [
+      { id: 'a', status: 'online' },
+      { id: 'b', name: 'Mac mini', status: 'online' },
+    ],
+    projects: [],
+    chats: [{ id: 'a:chat', taskId: 'chat', computerId: 'a', projectId: 'no-project' }],
+    missingMethods: {},
+    appPreferences: {},
+    drafts: {},
+    isOnline: () => true,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      store.drafts[key] = value
+    },
+    clearComposerDraft: () => true,
+    invoke: async (...args) => {
+      calls.push(args)
+      return args[1] === 'agent.list' ? [{ id: 'session-1', parentId: null }] : undefined
+    },
+  }
+  const project = { host: 'b', hostName: 'Mac mini', projectId: 'p2', name: 'web', online: true }
+  const thread = { host: 'b', hostName: 'Mac mini', taskId: 't1', title: 'Fix CI', projectName: 'web', online: true }
+  let chosen = project
+  const { Composer } = load('components/Composer.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useFocusEffect() {} },
+    'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+    '@ramu/shared/chat/composerDraft': {
+      composerDraft: (text) => ({ chips: [], segments: [{ kind: 'text', source: text }] }),
+    },
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({}) },
+    '../runtime/goalVerify': { canEditVerify: () => false },
+    '@ramu/shared/ramuMentions': ramuMentions,
+    // The picker hands back what it would insert, with the project or thread it names.
+    './ComposerSuggest': {
+      SuggestionList: 'SuggestionList',
+      useComposerSuggest: () => ({
+        visible: true,
+        choices: [],
+        loading: false,
+        choose: () => {
+          const insertion = `@"${chosen.name ?? chosen.title}" `
+          return {
+            text: insertion,
+            caret: insertion.length,
+            insertion,
+            ...(chosen === project ? { project } : { thread }),
+          }
+        },
+      }),
+    },
+  })
+  const sent = []
+  const props = {
+    computerId: 'a',
+    taskId: 'chat',
+    draftKey: 'a:chat:chat',
+    running: false,
+    model: { provider: 'claude-code', model: 'opus' },
+    onModel() {},
+    onSend: async (text) => void sent.push(text),
+    ramuMentions: { topic: { host: 'b', topicId: 'billing' } },
+  }
+  const render = () => hooks.render(() => Composer(props))
+  const write = async (words) => {
+    find(render(), 'SuggestionList').props.onChoose({})
+    find(render(), 'TextInput').props.onChangeText(`${store.drafts['a:chat:chat']}${words}`)
+    nodes(render())
+      .find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Send')
+      .props.onPress()
+    await settle()
+    // The emptied box is drawn before a failed send's words come back.
+    render()
+    await settle()
+  }
+  await write('add a dark mode toggle')
+  assert.deepEqual(calls, [['b', 'ramuChat.startThread', 'p2', 'add a dark mode toggle', 'billing']])
+  chosen = thread
+  await write('use the release scheme')
+  assert.deepEqual(calls.slice(1), [
+    ['b', 'agent.list', 't1'],
+    ['b', 'agent.submit', 'session-1', 'use the release scheme', 'queue'],
+  ])
+  assert.deepEqual(sent, [])
+  assert.deepEqual(alerts, [])
+  // A host that is offline says so, and the message stays in the box to send later.
+  thread.online = false
+  await write('ship it')
+  assert.equal(calls.length, 3)
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0][0], 'Could not send')
+  // The composer runs in its own realm here, so the shared module's Error reaches the alert as text.
+  assert.match(alerts[0][1], /Mac mini is offline, so the message was not sent\.$/)
+  assert.equal(store.drafts['a:chat:chat'], '@"Fix CI" ship it')
+  assert.deepEqual(sent, [])
   hooks.dispose()
 })
 

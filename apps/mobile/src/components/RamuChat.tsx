@@ -190,6 +190,7 @@ export function RamuChat({ computerId }: { computerId: string }) {
             right,
             // With topic tabs, their Ramu tab already says where this is; the header names the host instead.
             ...(tabs && hostName ? { title: hostName } : {}),
+            ...(topic ? { topic: { host: computerId, topicId: topic.id } } : {}),
             above: (
               <>
                 {tabs}
