@@ -12,12 +12,10 @@ import {
 import { Button } from '@/components/desktop-button'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { t, useLanguage } from '../i18n'
+import { endFollow } from './endFollow'
 
 /** The thread whose commands the notes inside it are about; null where its host cannot be asked. */
 export const CommandThread = createContext<string | null>(null)
-
-/** How close to its end an output counts as being read there, so new lines keep it in view. */
-const END_SLACK = 24
 
 /** What a command the provider runs has printed. */
 export function CommandOutput({
@@ -78,7 +76,7 @@ function LiveOutput({
   const [state, setState] = useState({ key, read: NO_COMMAND_READ })
   const [attempt, setAttempt] = useState(0)
   const pre = useRef<HTMLPreElement>(null)
-  const atEnd = useRef(true)
+  const [follow] = useState(endFollow)
   useEffect(() => {
     if (offline) return
     let active = true
@@ -117,8 +115,8 @@ function LiveOutput({
   }, [ask, key, running, offline, attempt])
   const read = state.key === key ? state.read : NO_COMMAND_READ
   useLayoutEffect(() => {
-    if (pre.current && atEnd.current) pre.current.scrollTop = pre.current.scrollHeight
-  }, [read.output])
+    if (pre.current) follow.follow(pre.current)
+  }, [follow, read.output])
   const notice = commandReadNotice(read, running, !offline)
   return (
     <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : inTool ? 'pt-2.5' : 'space-y-1'}>
@@ -143,9 +141,8 @@ function LiveOutput({
           ref={pre}
           tabIndex={0}
           aria-label={t('Output')}
-          onScroll={({ currentTarget: element }) => {
-            atEnd.current = element.scrollTop + element.clientHeight >= element.scrollHeight - END_SLACK
-          }}
+          onScroll={({ currentTarget }) => follow.scrolled(currentTarget)}
+          onWheel={({ currentTarget, deltaY }) => follow.wheel(currentTarget, deltaY)}
           className={
             inTool
               ? 'tool-output m-0 max-h-[260px] overflow-auto scroll-fade-y whitespace-pre-wrap break-words p-[6px_12px_10px] font-mono text-caption text-muted-foreground'
