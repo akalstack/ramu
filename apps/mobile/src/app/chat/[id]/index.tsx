@@ -49,6 +49,7 @@ import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
 import { foldTurns, rowsShowRun } from '../../../runtime/turns'
+import { isOpenRequest } from '../../../runtime/threadActivity'
 import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
@@ -106,7 +107,7 @@ import { GalleryItem, ImageGalleryProvider } from '../../../components/ImageGall
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass, TopFade } from '../../../components/Glass'
-import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
+import { ComposerDock, KeyboardLift, tabBarDock, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { PendingBubble } from '../../../components/Outbox'
 import { SteeringBubble } from '../../../components/SteeringBubble'
@@ -316,7 +317,9 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   }
   // The message box's home-indicator padding hides behind the keys, so the keyboard covers that much less of the list
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
-  const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
+  // Over the tab bar (Ramu's home chat) the box keeps a gap above it, which the rising keys take over too.
+  const tabBar = tabBarDock(!!ramu)
+  const keyboardSlack = (ios ? Math.max(0, insets.bottom - space.s) : -space.s) + tabBar.gap
   const keyboard = useKeyboardHeight()
   // Native scroll-edge chrome overlays the list; UIKit supplies its top inset. Beside the thread list the page draws its
   // own header above the list instead, as on Android.
@@ -943,6 +946,16 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
         ])
       : pageRows
   shownRows.current = listRows
+  // The "Approval needed" pill points at the request's own card, lit up as a find's match is, rather than a copy of it.
+  const showRequest = () => {
+    const index = pageRows.findIndex(isOpenRequest)
+    if (index < 0) return false
+    toTop(index, false)
+    const at = Date.now()
+    setFound({ id: pageRows[index]!.id, at })
+    setTimeout(() => setFound((current) => (current?.at === at ? null : current)), 2600)
+    return true
+  }
   shownKeys.current = listRows.map(rowKey)
   // A message on its way carries the day label its own row will have (the rule `itemMeta` follows), so the host's copy
   // lands where it was drawn instead of a label appearing above it and pushing it down.
@@ -1736,10 +1749,10 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                 }}
               />
             ) : null}
-            <KeyboardLift keyboard={keyboard}>
+            <KeyboardLift keyboard={keyboard} gap={tabBar.gap}>
               <BottomFade height={composerHeight * 0.75} color={c.page} />
               {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
-              <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
+              <ComposerDock overTabBar={!!ramu} onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
                 {chat.status === 'archived' && !viewer ? (
                   // An archived thread takes no messages; it is unarchived first, which is offered right here.
                   <Glass
@@ -1786,6 +1799,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                         ) : null}
                         <ThreadActivity
                           inlineStatus
+                          onShowRequest={showRequest}
                           // A done thread's goal is paused with it; it shows again when the thread is reopened.
                           chat={chat.doneAt ? { ...chat, goal: null } : chat}
                           onEditQueued={offline ? undefined : editQueued}

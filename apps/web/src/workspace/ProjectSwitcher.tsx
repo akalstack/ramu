@@ -1,4 +1,5 @@
 import { WorktreeManager } from './WorktreeManager'
+import { ProjectActions } from './ProjectActions'
 import { isGlobalPage, type Project } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
 import { Check, ChevronDown, Folder, FolderPlus, Settings2 } from '@/icons'
@@ -9,6 +10,8 @@ import { useAddProject } from './addProject'
 import { SearchInput } from '../SearchInput'
 import { hostStorageFor, type HostStorage } from '../hostStorage'
 import { useHost } from './HostProvider'
+import { useProjectIdentity } from './identities'
+import { identityReason, identityTextColor } from '../settings/IdentityChip'
 
 function readLocations(hostStorage: HostStorage): {
   projects: Record<string, string>
@@ -29,10 +32,12 @@ function readLocations(hostStorage: HostStorage): {
 /** Keep navigation memory mounted, while Chats uses its own project list. */
 export function ProjectSwitcher() {
   useLanguage()
-  const hostStorage = hostStorageFor(useHost().id)
+  const hostId = useHost().id
+  const hostStorage = hostStorageFor(hostId)
   const ws = useWorkspace()
   const active = ws.ui.activeTaskId
   const project = active ? ws.projectOf(active) : ws.projects.find((entry) => entry.id === ws.composing)
+  const identity = useProjectIdentity(hostId, project?.id)
   const workspace = active ? ws.workspaceOf(active) : project ? projectCtx(project.id) : null
   const [locations] = useState(() => readLocations(hostStorage))
   const lastProject = useRef(locations.projects)
@@ -112,7 +117,17 @@ export function ProjectSwitcher() {
         disabled={addProject.busy}
         icon={
           <>
-            <Folder size={14} />
+            {/* With several identities the folder takes the project's identity color, and says which and why. */}
+            <span
+              className="inline-flex flex-none"
+              title={identity ? `${identityReason(identity)} · ${identity.email}` : undefined}
+            >
+              <Folder
+                size={14}
+                className={identity ? identityTextColor(identity.color) : 'text-soft'}
+                aria-label={identity ? identity.name : undefined}
+              />
+            </span>
             <span className="dropdown-value [.sidebar-scope_&]:block [.sidebar-scope_&]:flex-1 [.sidebar-scope_&]:relative [.sidebar-scope_&]:top-[-1px] flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
               {project?.name ?? t('Choose project')}
             </span>
@@ -132,6 +147,7 @@ export function ProjectSwitcher() {
         }
         items={items}
       />
+      <ProjectActions project={project} />
     </div>
   )
 }

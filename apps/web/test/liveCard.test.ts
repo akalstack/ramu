@@ -177,9 +177,9 @@ it('offers Stop for an app running on this computer, and no menu to a viewer', a
   expect(state.menu).toEqual([])
 })
 
-it('leaves nothing about the live app in the sidebar, but keeps every project’s Finish line… there', () => {
+it('leaves nothing about the live app in the project menu, but keeps every project’s Finish line… there', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-  const file = read('../src/sidebar/projects/ProjectGroup.tsx')
+  const file = read('../src/workspace/ProjectActions.tsx')
   expect(file).not.toMatch(/Live app|LiveApp|deploy\./)
   expect(file).toMatch(/key: 'finish-line'[\s\S]*Finish line…[\s\S]*<ShipSection projectId=\{project\.id\} \/>/)
   expect(existsSync(new URL('../src/sidebar/projects/LiveAppDialog.tsx', import.meta.url))).toBe(false)

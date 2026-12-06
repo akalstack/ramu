@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { NO_PROJECT, type Task } from '@ramu/shared/types'
-import { archivedThreads, projectThreadPreview, sidebarThreads } from '../src/sidebar/projects/threadLists'
+import { archivedThreads, sidebarSections, sidebarThreads } from '../src/sidebar/projects/threadLists'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -45,27 +45,77 @@ it('returns reopened threads to active lists and supports old threads without do
   expect(result.done).toEqual([])
 })
 
-it('bounds local and remote project previews, keeps an older active thread, and expands without including done or pinned threads', async () => {
-  const { projectThreadPreview } = await import('../src/sidebar/projects/threadLists')
+const sections = (
+  tasks: Task[],
+  options: Partial<Parameters<typeof sidebarSections>[1]> = {},
+): Record<string, string[]> =>
+  Object.fromEntries(
+    sidebarSections(tasks, { limit: 3, expanded: () => false, folded: () => false, ...options }).sections.map(
+      (section) => [section.key, section.rows.map((row) => `${'-'.repeat(row.depth)}${row.thread.id}`)],
+    ),
+  )
+
+it('lists every project’s open threads by state, pinned first, newest first in each', () => {
   const tasks = [
-    ...Array.from({ length: 15 }, (_, i) => task(`thread-${i}`, { lastActiveAt: 100 - i })),
-    task('pinned', { pinnedAt: 5 }),
-    task('done', { doneAt: 5 }),
-    task('archived', { status: 'archived' }),
-    task('elsewhere', { projectId: 'other' }),
+    task('idle-old', { lastActiveAt: 1 }),
+    task('idle-new', { projectId: 'other', lastActiveAt: 9 }),
+    task('asks', { status: 'needs-input', projectId: NO_PROJECT }),
+    task('runs', { status: 'running' }),
+    task('check', { status: 'ready-for-review' }),
+    task('kept', { pinnedAt: 3, status: 'running' }),
   ]
-  const preview = projectThreadPreview(tasks, 'project', 3, false, 'thread-12')
-  expect(preview.tasks.map((entry) => entry.id)).toEqual(['thread-0', 'thread-1', 'thread-2', 'thread-12'])
-  expect(preview.hasMore).toBe(true)
-  expect(projectThreadPreview(tasks, 'project', 3, true).tasks).toHaveLength(15)
-  expect(projectThreadPreview(tasks, 'empty', 3, false)).toMatchObject({ tasks: [], hasMore: false })
+  const result = sidebarSections(tasks, { limit: 3, expanded: () => false, folded: () => false })
+  expect(result.sections.map((section) => section.key)).toEqual(['pinned', 'needs-you', 'working', 'review', 'idle'])
+  expect(sections(tasks).idle).toEqual(['idle-new', 'idle-old'])
 })
 
-it('bounds projectless threads like a project', () => {
-  const loose = Array.from({ length: 8 }, (_, i) => task(`loose-${i}`, { projectId: NO_PROJECT, lastActiveAt: 10 - i }))
-  const preview = projectThreadPreview(loose, NO_PROJECT, 5, false)
-  expect(preview.tasks).toHaveLength(5)
-  expect(preview.hasMore).toBe(true)
+it('bounds Idle to its first threads until expanded, keeping the open thread in view', () => {
+  const tasks = Array.from({ length: 6 }, (_, i) => task(`t${i}`, { lastActiveAt: 10 - i }))
+  const capped = sidebarSections(tasks, { limit: 3, expanded: () => false, folded: () => false, activeId: 't5' })
+  expect(capped.sections[0]!.rows.map((row) => row.thread.id)).toEqual(['t0', 't1', 't2', 't5'])
+  expect(capped.sections[0]!.hidden).toBe(2)
+  expect(sections(tasks, { expanded: () => true }).idle).toHaveLength(6)
+})
+
+it('never caps Needs you or Working', () => {
+  const tasks = Array.from({ length: 5 }, (_, i) => task(`w${i}`, { status: 'running' }))
+  expect(sections(tasks).working).toHaveLength(5)
+})
+
+it('nests a thread under the thread that started it in the same state, and folds it away on request', () => {
+  const origin = (taskId: string) => ({ groupId: 'g', taskId, title: null })
+  const tasks = [
+    task('parent', { lastActiveAt: 5 }),
+    task('review', { lastActiveAt: 9, startedFrom: origin('parent') }),
+    task('asks', { status: 'needs-input', startedFrom: origin('parent') }),
+  ]
+  expect(sections(tasks)).toEqual({ 'needs-you': ['asks'], idle: ['parent', '-review'] })
+  expect(sections(tasks, { folded: (id) => id === 'parent' }).idle).toEqual(['parent'])
+})
+
+it('folds quiet routine runs into the newest and keeps runs that still have something to show', () => {
+  const run = (id: string, lastActiveAt: number, extra: Partial<Task> = {}) =>
+    task(id, { routineId: 'daily', lastActiveAt, ...extra })
+  const tasks = [
+    run('newest', 50),
+    run('quiet', 40),
+    run('waiting', 30, { status: 'needs-input' }),
+    run('unread', 20),
+    run('open', 10),
+    task('person', { lastActiveAt: 5 }),
+  ]
+  const result = sidebarSections(tasks, {
+    limit: 10,
+    expanded: () => false,
+    folded: () => false,
+    activeId: 'open',
+    unread: new Set(['unread']),
+  })
+  expect(sections(tasks, { limit: 10, activeId: 'open', unread: new Set(['unread']) })).toEqual({
+    'needs-you': ['waiting'],
+    idle: ['newest', 'unread', 'open', 'person'],
+  })
+  expect(result.earlierRuns).toEqual({ newest: 1 })
 })
 
 it('keeps a host tree key independent of which host is on screen', async () => {
@@ -81,28 +131,6 @@ it('reads a shared section as closed from its own key or any host namespace, and
   expect(sharedSectionKeys(['host:mini:section:done', 'host:mini:host'], 'section:done')).toEqual([
     'host:mini:section:done',
   ])
-})
-
-it('folds quiet routine runs into the newest and keeps runs that still have something to show', async () => {
-  const { projectThreadPreview } = await import('../src/sidebar/projects/threadLists')
-  const run = (id: string, lastActiveAt: number, extra: Partial<Task> = {}) =>
-    task(id, { routineId: 'daily', lastActiveAt, ...extra })
-  const tasks = [
-    run('newest', 50),
-    run('quiet', 40),
-    run('waiting', 30, { status: 'needs-input' }),
-    run('unread', 20),
-    run('open', 10),
-    task('person', { lastActiveAt: 5 }),
-  ]
-  const preview = projectThreadPreview(tasks, 'project', 10, false, 'open', new Set(['unread']))
-  expect(preview.tasks.map((entry) => entry.id)).toEqual(['newest', 'waiting', 'unread', 'open', 'person'])
-  expect(preview.earlierRuns).toEqual({ newest: 1 })
-  expect(preview.hasMore).toBe(true)
-
-  const expanded = projectThreadPreview(tasks, 'project', 10, true, 'open')
-  expect(expanded.tasks).toHaveLength(6)
-  expect(expanded.earlierRuns).toEqual({})
 })
 
 it('lists only archived threads for the Archived view, most recently active first', () => {
@@ -122,5 +150,5 @@ it('never lists Ramu’s chat with threads, open, done or archived', () => {
   expect(active.map((entry) => entry.id)).toEqual(['loose'])
   expect(done).toEqual([])
   expect(archivedThreads(tasks)).toEqual([])
-  expect(projectThreadPreview(tasks, NO_PROJECT, 10, true).tasks.map((entry) => entry.id)).toEqual(['loose'])
+  expect(sections(active).idle).toEqual(['loose'])
 })

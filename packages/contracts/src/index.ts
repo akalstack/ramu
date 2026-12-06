@@ -168,6 +168,11 @@ export const SOCKET_EVENT_KEYS: Readonly<Record<string, 'sessionId' | 'id'>> = {
 
 /** Terminal output one connection may have sent and unacknowledged before the host holds back further chunks. */
 export const TERMINAL_FLOW_WINDOW = 1_000_000
+/**
+ * Calls one socket may have running on the host at once. A client holds further calls until the host answers one, so a
+ * burst waits on the device instead of being refused; the host refuses past it with status 429.
+ */
+export const MAX_SOCKET_CALLS = 32
 export const MAX_SUBSCRIBED_CHANNELS = 64
 export const MAX_SUBSCRIBED_KEYS = 200
 export const MAX_SUBSCRIBED_SKIPPED_KINDS = 64
