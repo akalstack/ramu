@@ -361,17 +361,6 @@ export function useSettingsScope(section: string, host?: string) {
     return undo
   }
   /**
-   * A switch or a choice, saved at once on this host without Save; the result's `undo` puts it back. Refused, like Save,
-   * where this device may only view or lacks Change settings.
-   */
-  const apply = async (values: [path: string, value: unknown][]) => {
-    if (!ready || stale) throw new Error(t('Select a connected host.'))
-    if (latest.current.targets.some((entry) => entry.viewOnly)) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
-    if (latest.current.targets.some((entry) => entry.needsPermission))
-      throw new Error(t('This device needs {0} on this host.', { 0: t('Change settings') }))
-    return applyOn(latest.current.targets, values)
-  }
-  /**
    * Gives each linked host that differs, and that this device may change, this host's values of `paths`; saved at once,
    * with one `undo` for them all.
    */
@@ -390,7 +379,6 @@ export function useSettingsScope(section: string, host?: string) {
   }
   return {
     target,
-    apply,
     match,
     section,
     targets,

@@ -2,7 +2,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
-import type { SettingSchema } from '@ramu/shared/settingsCompatibility'
 
 const state = vi.hoisted(() => ({
   toasts: [] as { title: string; type?: string; actionProps?: { children: string; onClick: () => void } }[],
@@ -21,7 +20,7 @@ vi.mock('@/components/app-toaster', () => ({
 }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: (text: string) => state.errors.push(text) }))
 
-const { appliesAtOnce, changeWithUndo, changedTitle } = await import('../src/settings/applyNow')
+const { changeWithUndo } = await import('../src/settings/applyNow')
 const { GrantsSettings } = await import('../src/settings/GrantsSettings')
 const { SettingHosts } = await import('../src/settings/SettingHosts')
 type Scope = import('../src/settings/SettingsScope').SettingsScope
@@ -32,23 +31,12 @@ beforeEach(() => {
   state.errors = []
 })
 
-describe('a setting change applies at once', () => {
-  it('applies switches and choices at once, and leaves typed values for Save', () => {
-    const at = (path: string, schema: SettingSchema) => appliesAtOnce(path, schema)
-    expect(at('browserControl', { type: 'boolean' })).toBe(true)
-    expect(at('defaultAccess', { type: 'string', enum: ['edits', 'auto', 'full'] })).toBe(true)
-    expect(at('morningBrief', { type: 'string', pattern: '^off|..:..$' })).toBe(true)
-    expect(at('notifications.muted', { type: 'array', items: { type: 'string', enum: ['done'] } })).toBe(true)
-    expect(at('commitInstructions', { type: 'string', maxLength: 4000 })).toBe(false)
-    expect(at('fontSize', { type: 'number' })).toBe(false)
-    expect(at('$models', { type: 'object' })).toBe(false)
-  })
-
+describe('a change saved at once', () => {
   it('offers Undo, which restores the changed setting', async () => {
     let saved = false
     let shown = true
     await changeWithUndo(
-      changedTitle(['threadsStartThreads']),
+      'Matched Browser control on every host',
       async () => {
         saved = true
         return async () => {
@@ -61,7 +49,7 @@ describe('a setting change applies at once', () => {
     )
     expect(saved).toBe(true)
     expect(state.toasts).toHaveLength(1)
-    expect(state.toasts[0]!.title).toBe('Let threads start threads changed')
+    expect(state.toasts[0]!.title).toBe('Matched Browser control on every host')
     expect(state.toasts[0]!.actionProps!.children).toBe('Undo')
     state.toasts[0]!.actionProps!.onClick()
     await vi.waitFor(() => expect(saved).toBe(false))

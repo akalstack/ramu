@@ -229,7 +229,7 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
               icon={AppWindow}
               title={say('No artifacts yet')}
               detail={say(
-                'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on any interactive card in a thread.',
+                'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on a page shown in a thread.',
               )}
             />
           )

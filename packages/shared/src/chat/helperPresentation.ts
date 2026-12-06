@@ -66,6 +66,11 @@ export const foregroundCommands = (events: AgentEvent[]): Set<string> =>
  */
 const ANNOUNCED_WAITS = [
   /\b(?:i['’]?ll|i will|i['’]m going to|will)\s+(?:pick (?:it |this |them |that |these |those )?(?:back )?up|continue|resume|carry on|report back|check (?:back|the results?|on (?:it|them))|follow up|come back|get back|look at the results?|finish up)\b[^.!?\n]{0,80}?\b(?:when|once|after|as soon as)\b(?![^.!?\n]{0,30}\byou\b)/i,
+  // "I'll report when it finishes", "I'll merge once they pass": any first-person plan, as long as it follows a command.
+  /\b(?:i['’]?ll|i will|i['’]m going to)\b[^.!?\n]{0,80}?\b(?:when|once|after|as soon as) (?:it|they|these|those|both|all|everything|the\b[^.!?\n]{0,40}?)\s+(?:(?:has |have |is |are )?(?:finish|complete|end|pass|land)\w*|(?:is|are) done)\b/i,
+  /\b(?:when|once|after|as soon as) (?:it|they|these|those|both|all|everything|the\b[^.!?\n]{0,40}?)\s+(?:finish|complete|end|pass)\w*\b[^.!?\n]{0,4}?\bi(?:['’]?ll| will)\b/i,
+  // "The build and smoke test are still running", "Checks are running": a report on its own checks, not a dev server.
+  /\b(?:checks?|tests?|builds?|smoke|typechecks?|lint|installs?|suites?)\b[^.!?\n]{0,60}?\b(?:is|are) (?:still )?running\b/i,
   /\b(?:waiting|wait) (?:for|on|until) (?:the |these |those |them\b|it\b|its |their |both |all )[^.!?\n]{0,60}?\b(?:finish|complete|end|done|pass|fail|run|build|test|install|check|suite)/i,
 ]
 

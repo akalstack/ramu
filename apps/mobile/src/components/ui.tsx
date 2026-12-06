@@ -425,15 +425,114 @@ export function Divider({ inset = 0 }: { inset?: number }) {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong, marginLeft: inset }} />
 }
 
+type Palette = ReturnType<typeof useTheme>['c']
+/** The wash behind a tone's pill, mark or notice: the state colors have their own, everything else sits on the fill. */
+export const toneWash = (c: Palette, tone: Tone): string =>
+  tone === 'ok'
+    ? c.okWash
+    : tone === 'warn'
+      ? c.warnWash
+      : tone === 'bad'
+        ? c.badWash
+        : tone === 'accent'
+          ? c.accentWash
+          : c.fill
+export const toneColor = (c: Palette, tone: Tone): string =>
+  tone === 'ok' ? c.ok : tone === 'warn' ? c.warn : tone === 'bad' ? c.bad : tone === 'accent' ? c.accent : c.muted
+
+/** A short state as a rounded pill, washed in its tone's color. */
 export function Pill({ children, tone = 'muted', wash }: { children: ReactNode; tone?: Tone; wash?: string }) {
   const { c } = useTheme()
   return (
     <View
-      style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.full, backgroundColor: wash ?? c.fill }}
+      style={{
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: radius.full,
+        backgroundColor: wash ?? toneWash(c, tone),
+        flexShrink: 1,
+      }}
     >
-      <T size={11} weight="600" tone={tone}>
+      <T size={11} weight="600" tone={tone} numberOfLines={1}>
         {children}
       </T>
+    </View>
+  )
+}
+
+/** The round mark that starts a row: what the row is, tinted by its tone. Draw the icon in `toneColor`. */
+export function ToneMark({ tone = 'muted', children }: { tone?: Tone; children: ReactNode }) {
+  const { c } = useTheme()
+  return (
+    <View
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: radius.full,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: toneWash(c, tone),
+      }}
+    >
+      {children}
+    </View>
+  )
+}
+
+/** What the person should know before going on, on a tinted wash; only the icon takes the tone's color. */
+export function Notice({
+  tone = 'muted',
+  icon: Glyph,
+  title,
+  children,
+}: {
+  tone?: Tone
+  icon: Icon
+  title?: ReactNode
+  children?: ReactNode
+}) {
+  const { c } = useTheme()
+  return (
+    <View
+      accessibilityRole={tone === 'bad' ? 'alert' : undefined}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: space.s,
+        padding: space.m,
+        borderRadius: radius.s + 2,
+        backgroundColor: toneWash(c, tone),
+      }}
+    >
+      <Glyph size={15} color={toneColor(c, tone)} style={{ marginTop: 2 }} />
+      <View style={{ flex: 1, gap: 2 }}>
+        {title ? (
+          <T size={font.body - 1} weight="600">
+            {title}
+          </T>
+        ) : null}
+        {children ? (
+          <T size={font.caption} tone="soft">
+            {children}
+          </T>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
+/** One fact as a label and its value on a line, so a booking or an order reads like a receipt. */
+export function DetailRow({ label, icon: Glyph, children }: { label: string; icon?: Icon; children: ReactNode }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
+      <View style={{ width: '34%', maxWidth: 140, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {Glyph ? <Glyph size={13} color={c.muted} /> : null}
+        <T size={font.body - 1} tone="muted" style={{ flexShrink: 1 }}>
+          {label}
+        </T>
+      </View>
+      <View style={{ flex: 1 }}>{children}</View>
     </View>
   )
 }

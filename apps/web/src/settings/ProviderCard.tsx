@@ -1,9 +1,10 @@
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
+import { Notice } from '@/components/notice'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { CircleAlert, Clock, FolderOpen, Info, RefreshCw } from '@/icons'
+import { Clock, FolderOpen, Info, RefreshCw } from '@/icons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { InlineAction } from '@/components/inline-action'
 import { hoursUntil } from '@ramu/shared/updates'
@@ -405,25 +406,23 @@ export function ProviderCard({
       {enabled && status?.updateError && !status.updating && (
         // A failed update says so in one place, with what to do: try again, or run the CLI's own command by hand.
         <SettingsRow className="settings-stack">
-          <div role="alert" className="flex items-start gap-2.5 rounded-(--radius-s) bg-(--bad-wash) p-3">
-            <CircleAlert size={15} className="mt-0.5 flex-none text-bad" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <strong className="block text-control font-medium text-foreground">
-                {t('{0} could not be updated', { 0: providerName(provider) })}
-              </strong>
-              <p className="m-0 mt-0.5 text-caption text-soft [overflow-wrap:anywhere]">
-                {status.updateError.replace(/^CLI update failed:?\s*/, '')}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
+          <Notice
+            tone="bad"
+            role="alert"
+            title={t('{0} could not be updated', { 0: providerName(provider) })}
+            actions={
+              <>
                 <Button size="sm" variant="secondary" disabled={updating !== null} onClick={onUpdate}>
                   {t('Try again')}
                 </Button>
                 {status.updateCommand && (
                   <CopyButton text={status.updateCommand} label={t('Copy update command')} labelled />
                 )}
-              </div>
-            </div>
-          </div>
+              </>
+            }
+          >
+            {status.updateError.replace(/^CLI update failed:?\s*/, '')}
+          </Notice>
         </SettingsRow>
       )}
       {enabled && (

@@ -33,6 +33,7 @@ it('opens a destination only in the supplied host store, and a host-only selecti
     setSidebar: vi.fn(),
     openProject: vi.fn(),
     newTask: vi.fn(),
+    showRamu: vi.fn(),
   } as unknown as DestinationTarget
   expect(applyDestination(store, { kind: 'task', taskId: 'missing' })).toBe(false)
   expect(store.openTask).not.toHaveBeenCalled()
@@ -46,6 +47,9 @@ it('opens a destination only in the supplied host store, and a host-only selecti
   expect(applyDestination(store, { kind: 'host' })).toBe(true)
   expect(store.openTask).not.toHaveBeenCalled()
   expect(store.setSidebar).not.toHaveBeenCalled()
+  // Ramu's chat shows itself, not a thread left open from Ramu's list.
+  expect(applyDestination(store, { kind: 'ramu' })).toBe(true)
+  expect(store.showRamu).toHaveBeenCalled()
 })
 
 it('opens a destination the store already holds without waiting, and waits only for one it has not seen', () => {

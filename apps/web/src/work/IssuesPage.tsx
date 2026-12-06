@@ -6,6 +6,7 @@ import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/plugins'
 import type { Computer } from '@ramu/shared/types'
 import { CircleDot, ExternalLink, GitPullRequest, MessageCircle, RefreshCw, SquarePen } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { Pill } from '@/components/tone'
 import { InlineAction } from '@/components/inline-action'
 import { BrandIcon } from '@/components/brand-icon'
 import { ContentSkeleton } from '@/components/content-skeleton'
@@ -320,11 +321,9 @@ function IssueView({
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption text-muted-foreground">
           <TrackerMark issue={issue} />
           <span title={trackerName}>{issue.key}</span>
-          {issue.state === 'closed' && (
-            <span className="rounded-full bg-fill px-1.5 text-micro leading-4">{t('Closed')}</span>
-          )}
+          {issue.state === 'closed' && <Pill>{t('Closed')}</Pill>}
           {issue.status && <span>{issue.status}</span>}
-          {issue.assignedToMe && <span className="rounded-full bg-fill px-1.5 text-micro leading-4">{t('Yours')}</span>}
+          {issue.assignedToMe && <Pill>{t('Yours')}</Pill>}
           {row.projectName && <span>{row.projectName}</span>}
           {hostName && <span>{hostName}</span>}
           {issue.updatedAt > 0 && <span className="ml-auto tabular-nums">{timeAgo(issue.updatedAt)}</span>}

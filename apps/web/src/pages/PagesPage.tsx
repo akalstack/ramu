@@ -352,7 +352,7 @@ export function PagesPage() {
             <EmptyDescription>
               {!loading && !any
                 ? t(
-                    'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on any interactive card in a thread.',
+                    'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on a page shown in a thread.',
                   )
                 : t(
                     'Apps, docs and diagrams agents made for you to keep. Open them here or on your phone, and ask in any thread to change one.',

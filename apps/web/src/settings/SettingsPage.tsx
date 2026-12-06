@@ -336,48 +336,45 @@ export function SettingsPage({
             </fieldset>
           </div>
         </div>
-        {/* Switches and choices apply as they change, so Save shows only for typed changes waiting to be written. */}
-        {(hasChanges || busy || error) && (
-          <footer className="settings-page-footer border-t border-line [&_.error]:flex-1 [&_.error]:[overflow-wrap:anywhere] flex-none flex items-center gap-2 p-[12px_20px] min-h-[58px]">
-            {error && (
-              <span className="error text-bad small text-caption" role="alert">
-                {error}
-              </span>
-            )}
-            <span className="grow flex-1 min-w-0 text-left" />
-            <Button variant="secondary" className="bg-fill hover:bg-fill-hover" disabled={busy} onClick={onClose}>
-              {t('Cancel')}
-            </Button>
-            <Button
-              variant="default"
-              className={PRIMARY_ACTION_CLASS}
-              disabled={
-                busy ||
-                !hasChanges ||
-                (scope && !scope.ready) ||
-                !!scope?.readOnlyHosts.length ||
-                !!scope?.permissionHosts.length ||
-                undefined
-              }
-              title={
-                busy
-                  ? undefined
-                  : scope && !scope.ready
-                    ? t('Loading settings…')
-                    : scope?.readOnlyHosts.length
-                      ? t(VIEW_ONLY_WRITE_NOTICE)
-                      : scope?.permissionHosts.length
-                        ? t('Allow settings access on the host first.')
-                        : !hasChanges
-                          ? t('No changes to save yet.')
-                          : undefined
-              }
-              onClick={onSave}
-            >
-              {busy ? t('Saving…') : t('Save changes')}
-            </Button>
-          </footer>
-        )}
+        <footer className="settings-page-footer border-t border-line [&_.error]:flex-1 [&_.error]:[overflow-wrap:anywhere] flex-none flex items-center gap-2 p-[12px_20px] min-h-[58px]">
+          {error && (
+            <span className="error text-bad small text-caption" role="alert">
+              {error}
+            </span>
+          )}
+          <span className="grow flex-1 min-w-0 text-left" />
+          <Button variant="secondary" className="bg-fill hover:bg-fill-hover" disabled={busy} onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button
+            variant="default"
+            className={PRIMARY_ACTION_CLASS}
+            disabled={
+              busy ||
+              !hasChanges ||
+              (scope && !scope.ready) ||
+              !!scope?.readOnlyHosts.length ||
+              !!scope?.permissionHosts.length ||
+              undefined
+            }
+            title={
+              busy
+                ? undefined
+                : scope && !scope.ready
+                  ? t('Loading settings…')
+                  : scope?.readOnlyHosts.length
+                    ? t(VIEW_ONLY_WRITE_NOTICE)
+                    : scope?.permissionHosts.length
+                      ? t('Allow settings access on the host first.')
+                      : !hasChanges
+                        ? t('No changes to save yet.')
+                        : undefined
+            }
+            onClick={onSave}
+          >
+            {busy ? t('Saving…') : t('Save changes')}
+          </Button>
+        </footer>
       </DialogContent>
     </Dialog>
   )

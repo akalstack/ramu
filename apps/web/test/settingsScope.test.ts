@@ -104,8 +104,13 @@ it('edits the host the person is on and says where a linked host differs', async
   expect(settings.targets.map((entry) => entry.id)).toEqual(['laptop'])
   expect(settings.peers.map((entry) => entry.id)).toEqual(['server'])
   expect(settings.differing('browserControl')).toEqual([{ id: 'server', name: 'Home server', locked: false }])
-  await act(async () => void (await settings.apply([['browserControl', false]])))
-  // A switch writes only here; the linked host keeps its own value.
+  await act(
+    async () =>
+      void (await settings.save({ ...settings.preferences, browserControl: false }, settings.models, [
+        'browserControl',
+      ])),
+  )
+  // Save writes only here; the linked host keeps its own value.
   expect(state.patches.map((patch) => patch.host)).toEqual(['laptop'])
   expect(state.values.server!.browserControl).toBe(false)
   expect(scope!.differing('browserControl')).toEqual([])
