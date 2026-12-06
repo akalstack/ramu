@@ -2392,6 +2392,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} new': '{0} baru',
   'This file cannot be shown here.': 'Berkas ini tidak bisa ditampilkan di sini.',
   'Opens the file': 'Membuka berkas',
+  'Opens the thread': 'Membuka thread',
   'Drop to add to the message': 'Lepas untuk menambahkan ke pesan',
   'Drop to add as a project': 'Lepas untuk menambahkan sebagai proyek',
   '{0} build daemons': '{0} daemon build',

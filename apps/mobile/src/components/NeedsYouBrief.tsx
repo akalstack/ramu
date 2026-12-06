@@ -59,10 +59,16 @@ export function BriefRowView({
   row,
   divider,
   where,
+  compact = false,
+  others = 0,
 }: {
   row: BriefRow
   divider: boolean
   where: (chat: Chat) => string
+  /** One line that opens the thread, for above a message box: the step itself is taken in that thread. */
+  compact?: boolean
+  /** With `compact`: how many more things need the person besides this one. */
+  others?: number
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -189,6 +195,44 @@ export function BriefRowView({
     />
   ) : null
   const place = chat ? where(chat) : ''
+  if (compact)
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[title, detail, others ? say('+{0} more', { 0: others }) : ''].filter(Boolean).join(', ')}
+        accessibilityHint={say('Opens the thread')}
+        accessibilityState={{ disabled: !chat }}
+        disabled={!chat}
+        onPress={() => {
+          tap()
+          go()
+        }}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          minHeight: 36,
+          paddingHorizontal: space.m + 2,
+          backgroundColor: pressed ? c.pressed : 'transparent',
+        })}
+      >
+        <Mark size={14} color={toneColor} />
+        <T size={font.control} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+          <T size={font.control} weight="500">
+            {title}
+          </T>
+          <T size={font.control} tone={look.tone === 'neutral' ? 'muted' : look.tone}>
+            {detail ? ` · ${detail}` : ''}
+          </T>
+        </T>
+        {others ? (
+          <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+            {say('+{0} more', { 0: others })}
+          </T>
+        ) : null}
+        {chat ? <ChevronRight size={14} color={c.placeholder} /> : null}
+      </Pressable>
+    )
   // Tapping the row opens the thread; the buttons under it finish the step from here.
   return (
     <View>
