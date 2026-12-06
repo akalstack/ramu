@@ -951,6 +951,10 @@ export class AgentService {
     return this.parts.store.eventsOfKinds(...args)
   }
 
+  userMessageSeqs(...args: Parameters<SessionStore['userMessageSeqs']>) {
+    return this.parts.store.userMessageSeqs(...args)
+  }
+
   eventCount(...args: Parameters<SessionStore['eventCount']>) {
     return this.parts.store.eventCount(...args)
   }
@@ -1359,7 +1363,7 @@ export class AgentService {
       this.db.exec('ROLLBACK')
       throw error
     }
-    const asked = this.events(id).flatMap((e, i) => (e.kind === 'user' && !e.agentId ? [i + 1] : []))
+    const asked = this.userMessageSeqs(id)
     this.record(id, {
       kind: 'settings',
       settings: s.settings,

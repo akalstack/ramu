@@ -80,3 +80,13 @@ it('reads only the kinds asked for, in order', () => {
   save('done', [events[0]!, events[1]!, events[2]!, events[4]!, events[5]!])
   expect(nextMessagePoint(svc.eventsOfKinds('done', NEXT_MESSAGE_KINDS), 'idle')).not.toBeNull()
 })
+
+it('finds the person’s messages exactly as reading the whole transcript does', () => {
+  for (let seed = 1; seed <= 500; seed++) {
+    const events = conversation(seed)
+    save(`u${seed}`, events)
+    expect(svc.userMessageSeqs(`u${seed}`), `conversation ${seed}`).toEqual(
+      events.flatMap((e, i) => (e.kind === 'user' && !e.agentId ? [i + 1] : [])),
+    )
+  }
+})

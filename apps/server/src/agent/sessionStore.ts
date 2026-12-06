@@ -349,6 +349,16 @@ export class SessionStore {
       .map((row) => JSON.parse(row.event) as AgentEvent)
   }
 
+  /** The seq of each message the person sent in this session, oldest first, read by the kind index without parsing. */
+  userMessageSeqs(id: string): number[] {
+    const rows = this.db
+      .prepare(
+        "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq",
+      )
+      .all(id) as { seq: number }[]
+    return rows.map((row) => row.seq)
+  }
+
   /** Everything asked of the person in this session and what became of it. */
   requestEvents(id: string): AgentEvent[] {
     return this.eventsOfKinds(id, REQUEST_KINDS)

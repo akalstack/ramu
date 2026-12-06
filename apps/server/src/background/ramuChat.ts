@@ -33,7 +33,10 @@ export class RamuChat {
 
   constructor(
     private readonly workspace: Workspace,
-    private readonly agents: Pick<AgentService, 'list' | 'get' | 'events' | 'context' | 'startFresh' | 'openIdle'>,
+    private readonly agents: Pick<
+      AgentService,
+      'list' | 'get' | 'userMessageSeqs' | 'eventsOfKinds' | 'context' | 'startFresh' | 'openIdle'
+    >,
   ) {}
 
   /** This host's chat, created on first use. Concurrent first calls share one creation. */
@@ -87,9 +90,11 @@ export class RamuChat {
     // Ramu's chat and its topics are long-lived chats; every other thread keeps its session.
     if (session.parentId || this.workspace.getTask(session.taskId).kind !== 'ramu-chat') return false
     if (BUSY.includes(session.state)) return false
-    const events = this.agents.events(sessionId)
-    if (!events.some((e) => e.kind === 'user' && !e.agentId)) return false
-    const fresh = events.findLast((e) => e.kind === 'settings' && e.handoffInfo?.cause === 'fresh')
+    // Read by kind: the chat's transcript is long, and reading it whole would hold up every message sent to it.
+    if (!this.agents.userMessageSeqs(sessionId).length) return false
+    const fresh = this.agents
+      .eventsOfKinds(sessionId, ['settings'])
+      .findLast((e) => e.kind === 'settings' && e.handoffInfo?.cause === 'fresh')
     // A fresh session already waits for this message.
     if (fresh?.kind === 'settings' && fresh.handoffInfo?.toSeq === undefined) return false
     const began = fresh?.at ?? session.createdAt

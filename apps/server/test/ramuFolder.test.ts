@@ -85,7 +85,8 @@ describe('Ramu’s chat', () => {
       agents: {
         list: () => sessions,
         get: (id: string) => sessions.find((s) => s.id === id)!,
-        events: () => events,
+        userMessageSeqs: () => events.flatMap((e, i) => (e.kind === 'user' && !e.agentId ? [i + 1] : [])),
+        eventsOfKinds: (_id: string, kinds: AgentEvent['kind'][]) => events.filter((e) => kinds.includes(e.kind)),
         context: () => ({ used: percent, max: 100, percent, at: 0 }),
         startFresh: async (id: string) => {
           fresh.push(id)

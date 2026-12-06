@@ -95,6 +95,7 @@ export interface SessionProcessHost
       SessionStore,
       | 'emit'
       | 'events'
+      | 'eventsOfKinds'
       | 'get'
       | 'hasRunningTasks'
       | 'isRecoveryPending'
@@ -330,6 +331,13 @@ export class SessionProcess {
     request: string,
     attachments: Attachment[],
   ): { resume: string | null; built: BuiltHandoff } | 'too-large' | null {
+    // A resumed session already has the conversation unless a delta waits for it. Its settings events say so, read by
+    // kind, so a long thread is not read whole on every launch.
+    if (resume) {
+      const waiting = this.host.eventsOfKinds(id, ['settings']).findLast((e) => e.kind === 'settings' && e.handoff)
+      const pending = waiting?.kind === 'settings' ? waiting.handoffInfo : undefined
+      if (!pending || pending.toSeq !== undefined || pending.mode !== 'delta') return null
+    }
     const s = this.host.get(id)
     const events = this.host.events(id)
     const at = events.findLastIndex((e) => e.kind === 'settings' && e.handoff)
