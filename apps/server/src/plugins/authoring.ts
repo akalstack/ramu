@@ -1,6 +1,6 @@
 // `ramu plugin new` and `ramu plugin check`: a working plugin folder from a template, and every problem in one, each
 // with its file and the fix, before anyone installs it. The index repository's CI runs the same check.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -148,7 +148,14 @@ export async function checkPlugin(
       problems.push({ file: mcpFile, message: `${name}'s url may not use variables; put secrets in headers.` })
   }
   const servers: CheckReport['servers'] = []
-  if (options.startServers !== false)
+  // A server that imports packages nobody installed yet cannot start; say so instead of a closed connection.
+  const uninstalled = hasDependencies(read.root) && !existsSync(join(read.root, 'node_modules'))
+  if (options.startServers !== false && uninstalled && Object.values(read.mcpServers).some((s) => !('url' in s)))
+    problems.push({
+      file: 'package.json',
+      message: `Its packages are not installed, so its MCP servers cannot start. Run npm install in ${read.root}, then check again.`,
+    })
+  else if (options.startServers !== false)
     for (const [name, server] of Object.entries(read.mcpServers)) {
       if ('url' in server) continue
       const command = server.command.replace(ROOT, read.root)
@@ -199,4 +206,13 @@ export async function checkPlugin(
       .then((out) => !['N', ''].includes(out.trim()))
       .catch(() => null)
   return { name: read.manifest.name, problems, servers, signed }
+}
+
+function hasDependencies(root: string): boolean {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies?: object }
+    return Object.keys(manifest.dependencies ?? {}).length > 0
+  } catch {
+    return false
+  }
 }

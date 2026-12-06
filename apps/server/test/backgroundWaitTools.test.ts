@@ -298,12 +298,18 @@ it('reads a promise to continue after background work, not one to continue after
     "I'll report back once the build completes.",
     'Waiting for the install to finish, then I will continue.',
     'I will continue as soon as the checks pass.',
+    'The final check is running: lint, web tests, build and desktop smoke. I’ll report when it finishes.',
+    'Checks are still running; I’ll finish smoke, commit and merge once they pass.',
+    "Checks are running on the branch. When they finish I'll merge into main.",
+    'The build and desktop smoke test are still running.',
   ])
     expect(announcesWait(text), text).toBe(true)
   for (const text of [
     "I'll continue when you reply.",
     'The dev server is running at http://localhost:5173.',
     'All tests passed.',
+    "I'll add it once you approve the plan.",
+    'The button will show when the thread is idle.',
   ])
     expect(announcesWait(text), text).toBe(false)
 })

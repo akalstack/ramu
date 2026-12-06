@@ -26,6 +26,7 @@ import { MediaFileView, isMedia, isSvg } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
 import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
+import { PaneBanner } from '../components/pane-banner'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
 const WRAP_KEY = 'ramu.word-wrap'
@@ -438,13 +439,9 @@ function TextFileView({
           </Button>
         )}
       </div>
-      {error && (
-        <div className="error text-bad banner [&.warn]:[background:var(--warn-wash)] [&.warn]:text-warn [&_button]:text-control [&_button]:p-[2px_8px] p-[7px_12px] flex gap-2 items-center text-control">
-          {error}
-        </div>
-      )}
+      {error && <PaneBanner tone="bad">{error}</PaneBanner>}
       {conflict && (
-        <div className="banner [&.warn]:[background:var(--warn-wash)] [&.warn]:text-warn [&_button]:text-control [&_button]:p-[2px_8px] p-[7px_12px] flex gap-2 items-center text-control warn text-warn">
+        <PaneBanner tone="warn">
           {conflict.disk === null
             ? t('This file was deleted on disk.')
             : t('This file changed on disk while you have unsaved edits.')}
@@ -488,7 +485,7 @@ function TextFileView({
           >
             {t('Keep mine')}
           </Button>
-        </div>
+        </PaneBanner>
       )}
       <div ref={diffHost} className="editor-host flex-1 min-h-0" style={{ display: comparing ? 'block' : 'none' }} />
       <div

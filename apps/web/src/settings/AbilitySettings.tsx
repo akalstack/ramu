@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, CircleAlert, X } from '@/icons'
+import { Check, X } from '@/icons'
 import {
   ABILITIES,
   ABILITY_LABELS,
@@ -23,6 +23,7 @@ import type { AppPreferences } from '@ramu/shared/types'
 import { MEDIA_SERVICE_NAMES, MEDIA_SERVICES, type MediaService } from '@ramu/shared/types/media'
 import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
+import { Notice } from '@/components/notice'
 import { Switch } from '@/components/ui/switch'
 import { Dropdown } from '../Menu'
 import { formatLocale, t, useLanguage } from '../i18n'
@@ -360,12 +361,8 @@ export function ProviderAbilities({ status, onChecked }: { status: ProviderStatu
         })}
       </ul>
       {failureEntries.length > 0 && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-(--radius-s) bg-(--bad-wash) px-2.5 py-2 text-caption text-soft"
-        >
-          <CircleAlert size={13} className="mt-0.5 flex-none text-bad" aria-hidden />
-          <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+        <Notice tone="bad" role="status">
+          <div className="space-y-1">
             {failureEntries.map(([detail, labels]) => (
               <p key={detail} className="m-0">
                 {failureEntries.length === 1 && labels.length === failedCount
@@ -374,7 +371,7 @@ export function ProviderAbilities({ status, onChecked }: { status: ProviderStatu
               </p>
             ))}
           </div>
-        </div>
+        </Notice>
       )}
       {error && (
         <p className="error m-0 text-bad small text-caption" role="alert">

@@ -52,6 +52,7 @@ import { matchesWords } from '@ramu/shared/search/matchWords'
 import { ProviderIcon } from './ProviderIcon'
 import { usageTone, useUsage, windowLabel } from '../settings/Usage'
 import { loginPeak } from '@ramu/shared/providers/routing'
+import { Pill } from '@/components/tone'
 
 type Tab = 'all' | 'sets' | AgentProvider
 const keyOf = (model: Pick<AgentModel, 'provider' | 'id'>) => `${model.provider}:${model.id}`
@@ -485,19 +486,16 @@ export function ModelPicker({
                           {labels.get(model)!.route}
                         </span>
                       )}
-                      {modelTags(model).legacy && (
-                        <span className="flex-none rounded-full bg-fill px-1.5 text-caption text-muted-foreground">
-                          {t('Legacy')}
-                        </span>
-                      )}
+                      {modelTags(model).legacy && <Pill size="caption">{t('Legacy')}</Pill>}
                       {modelTags(model).isNew && (
-                        <span className="flex-none rounded-full bg-primary/10 px-1.5 text-caption text-(--accent)">
+                        <Pill tone="accent" size="caption">
                           {t('New')}
-                        </span>
+                        </Pill>
                       )}
                       {modelTags(model).retires && (
-                        <span
-                          className="flex-none rounded-full bg-[color-mix(in_srgb,var(--warn)_12%,transparent)] px-1.5 text-caption text-warn"
+                        <Pill
+                          tone="warn"
+                          size="caption"
                           title={t('Its provider retires this model on {0}.', {
                             0: new Date(modelTags(model).retires!).toLocaleDateString(),
                           })}
@@ -508,7 +506,7 @@ export function ModelPicker({
                               day: 'numeric',
                             }),
                           })}
-                        </span>
+                        </Pill>
                       )}
                     </span>
                     {!editingFavorites && (

@@ -84,17 +84,22 @@ export function useComputerVideo(
     events.addEventListener('track', (event) => {
       const stream = event.streams?.[0] ?? new native.MediaStream([event.track])
       connected = true
-      if (mounted) setState((previous) => ({ ...previous, status: 'live', streamURL: stream.toURL() }))
-      // The native side mutes a track that stops receiving frames: the screenshots show again until frames return, so a
-      // still screen (a test device sends video only when its picture changes) is never a blank one.
-      const track = event.track as unknown as { addEventListener(type: 'mute' | 'unmute', listener: () => void): void }
-      track.addEventListener('mute', () => {
-        if (mounted)
-          setState((previous) => (previous.status === 'live' ? { ...previous, status: 'connecting' } : previous))
-      })
+      // A remote track stays muted until its first frame arrives; until then the screenshots keep showing, so a still
+      // screen is never a blank one. After that the video stays, holding its last frame while a test device's picture
+      // is still (it sends video only when the picture changes): going back to screenshots then made the screen blink.
+      const live = () => {
+        if (mounted) setState((previous) => ({ ...previous, status: 'live', streamURL: stream.toURL() }))
+      }
+      const track = event.track as unknown as {
+        muted?: boolean
+        addEventListener(type: 'unmute', listener: () => void): void
+      }
+      if (!track.muted) return live()
+      let first = true
       track.addEventListener('unmute', () => {
-        if (mounted)
-          setState((previous) => (previous.status === 'connecting' ? { ...previous, status: 'live' } : previous))
+        if (!first) return
+        first = false
+        live()
       })
     })
     events.addEventListener('connectionstatechange', () => {

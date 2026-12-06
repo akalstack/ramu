@@ -80,6 +80,7 @@ import { useAddProject } from '../workspace/addProject'
 import { PullRequestNotice, RawError, readFailureText } from './PullRequestNotice'
 import { PullRequestPeople } from './PullRequestPickers'
 import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
+import { Pill } from '@/components/tone'
 
 type View = Extract<ViewDescriptor, { kind: 'pull-request' }>
 
@@ -670,10 +671,10 @@ export function PullRequestView({
               <FileDiff size={14} />
               {t('Files changed')}
               {!!fileCount.data?.files.length && (
-                <span className="min-w-4 rounded-full bg-fill px-1.5 text-micro leading-4 text-muted-foreground tabular-nums">
+                <Pill className="min-w-4 justify-center leading-4 font-normal tabular-nums">
                   {fileCount.data.files.length}
                   {fileCount.data.more ? '+' : ''}
-                </span>
+                </Pill>
               )}
             </TabsTrigger>
           </TabsList>

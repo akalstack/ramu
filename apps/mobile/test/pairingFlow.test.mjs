@@ -35,6 +35,7 @@ function harness(os, options = {}) {
       ]
     },
   }
+  const { jsx, jsxs } = require('react/jsx-runtime')
   const mocks = {
     react,
     'react/jsx-runtime': require('react/jsx-runtime'),
@@ -80,7 +81,15 @@ function harness(os, options = {}) {
       PageScrollView: 'ScrollView',
       useSheetKeyboardOffset: () => 0,
     },
-    '../components/ui': { T: 'T', Card: 'Card', Toggle: 'Toggle', tap() {}, succeeded() {} },
+    '../components/ui': {
+      T: 'T',
+      Card: 'Card',
+      Toggle: 'Toggle',
+      Notice: ({ title, children, actions }) =>
+        jsxs('Notice', { children: [title ? jsx('T', { children: title }) : null, jsx('T', { children }), actions] }),
+      tap() {},
+      succeeded() {},
+    },
     '../components/Motion': { animateLayout() {} },
     '../i18n': {
       useT: () => new Proxy({}, { get: (_, key) => key }),
@@ -113,7 +122,10 @@ function harness(os, options = {}) {
   }
 }
 function nodes(tree) {
-  return !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)]
+  if (!tree || typeof tree !== 'object') return []
+  // A stubbed part drawn as a function (the Notice) is expanded to what it draws.
+  if (typeof tree.type === 'function') return nodes(tree.type(tree.props))
+  return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)]
 }
 const find = (tree, type, predicate = () => true) =>
   nodes(tree).find((node) => node.type === type && predicate(node.props))

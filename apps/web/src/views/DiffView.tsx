@@ -12,6 +12,7 @@ import { registerSelection } from '../editor/editorBuffers'
 import { DiffLayoutToggle, useDiffLayout } from '../git/diffLayout'
 import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
+import { PaneBanner } from '../components/pane-banner'
 
 type DiffViewDesc = Extract<ViewDescriptor, { kind: 'diff' }>
 
@@ -177,11 +178,7 @@ export function DiffView({
           {t('Open file')}
         </Button>
       </div>
-      {error && (
-        <div className="error text-bad banner [&.warn]:[background:var(--warn-wash)] [&.warn]:text-warn [&_button]:text-control [&_button]:p-[2px_8px] p-[7px_12px] flex gap-2 items-center text-control">
-          {error}
-        </div>
-      )}
+      {error && <PaneBanner tone="bad">{error}</PaneBanner>}
       <div className="relative flex-1 min-h-0">
         <div ref={host} className="editor-host h-full" />
         {loading && (

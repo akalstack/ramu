@@ -20,6 +20,12 @@ describe('ramu plugin new and check', () => {
     }
   })
 
+  it('asks for npm install when an MCP server has packages nobody installed yet', async () => {
+    const root = newPlugin(temp(), 'render-deploy', { mcp: true, cli: false })
+    const report = await checkPlugin(root)
+    expect(report.problems).toEqual([{ file: 'package.json', message: expect.stringContaining('Run npm install in') }])
+  })
+
   it('refuses a bad name and a folder that is not empty', () => {
     expect(() => newPlugin(temp(), 'Render Deploy', { mcp: false, cli: false })).toThrow(/lowercase/)
     const parent = temp()
