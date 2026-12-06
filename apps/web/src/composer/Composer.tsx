@@ -5,16 +5,7 @@ import { SuggestedText } from './SuggestedText'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/ui/button'
-import {
-  ArrowUp,
-  CornerDownRight,
-  ListEnd,
-  LoaderCircle,
-  Paperclip,
-  Play,
-  Square,
-  X,
-} from '@/icons'
+import { ArrowUp, CornerDownRight, ListEnd, LoaderCircle, Paperclip, Play, Square, X } from '@/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
