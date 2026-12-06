@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking, TextInput, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
@@ -8,7 +8,9 @@ import {
   WORK_CHECK_LABELS,
   WORK_GOAL_LABELS,
   WORK_DEPLOY_LABELS,
+  THREAD_CARD_LABELS,
   claimLine,
+  threadCardAction,
   type WorkCard,
   type WorkCardAnswer,
   type WorkCheckVerdict,
@@ -49,6 +51,12 @@ export function WorkCards({ threads, computerId }: { threads: StartedThread[]; c
   )
 }
 
+/** The thread as the phone's thread list has it, kept current by its host; undefined until the list has it. */
+function useLiveThread(computerId: string, taskId: string | null) {
+  const store = useStore()
+  return taskId ? store.chats.find((chat) => chat.computerId === computerId && chat.taskId === taskId) : undefined
+}
+
 /** A card read from `host`, again every few seconds while its thread works. */
 function useCard(host: string | null, threadId: string | null) {
   const store = useStore()
@@ -78,7 +86,16 @@ function useCard(host: string | null, threadId: string | null) {
 function StartedCard({ thread, computerId }: { thread: StartedThread; computerId: string }) {
   const say = useSay()
   const store = useStore()
-  const { answer, error } = useCard(computerId, thread.taskId || null)
+  const { answer, error, load } = useCard(computerId, thread.taskId || null)
+  // The rest of the card is read again as soon as the thread's live state changes, not at the next poll.
+  const live = useLiveThread(computerId, thread.taskId || null)
+  const liveKey = live ? `${threadCardAction(live)}:${live.status}:${live.executionState ?? ''}` : ''
+  const seen = useRef('')
+  useEffect(() => {
+    const before = seen.current
+    seen.current = liveKey
+    if (before && liveKey && before !== liveKey) load()
+  }, [liveKey, load])
   const elsewhere = answer && 'elsewhere' in answer ? answer.elsewhere : null
   // A thread on another paired host is read from that host when the phone reaches it too.
   const other = elsewhere ? store.computers.find((pc) => pc.name === elsewhere.host) : undefined
@@ -125,6 +142,19 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
   const openThread = useOpenThread()
   const [card, setCard] = useState(initial)
   useEffect(() => setCard(initial), [initial])
+  // Its actions follow the thread's live state, so Start now goes once the thread runs, however it started.
+  const live = useLiveThread(computerId, card.taskId)
+  const action = threadCardAction(
+    live ?? {
+      status: card.state,
+      hold: card.hold,
+      inputSummary: card.waiting,
+      executionState: card.working ? 'running' : undefined,
+    },
+  )
+  const working = live ? live.executionState === 'starting' || live.executionState === 'running' : card.working
+  const hold = action === 'start' || action === 'waiting' ? (live ?? card).hold : null
+  const status = live?.status ?? card.state
   const [sheet, setSheet] = useState<'change' | 'reply' | null>(null)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
@@ -162,17 +192,18 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
           {card.job}
         </T>
-        {card.hold ? (
+        {hold ? (
           // Its turn on the screen, or room to start, says more than the stored state.
           <T size={font.caption} tone="muted">
-            {say(holdStatus(card.hold).full, holdStatus(card.hold).values)}
+            {say(holdStatus(hold).full, holdStatus(hold).values)}
           </T>
         ) : (
-          <T
-            size={font.caption}
-            tone={card.state === 'failed' ? 'bad' : card.state === 'needs-input' ? 'warn' : 'muted'}
-          >
-            {say(STATE[card.state])}
+          <T size={font.caption} tone={status === 'failed' ? 'bad' : action === 'answer' ? 'warn' : 'muted'}>
+            {say(
+              action === 'answer' || action === 'running' || action === 'review'
+                ? THREAD_CARD_LABELS[action]
+                : STATE[status],
+            )}
           </T>
         )}
       </View>
@@ -273,15 +304,15 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         {card.sessionId && card.state !== 'archived' && writable ? (
           <Button kind="secondary" title={say('Reply')} disabled={busy} onPress={() => setSheet('reply')} />
         ) : null}
-        {card.hold?.kind === 'room' && writable ? (
+        {action === 'start' && writable ? (
           <Button
             kind="secondary"
-            title={say(card.hold.next ? 'Continue now' : 'Start now')}
+            title={say(hold?.kind === 'room' && hold.next ? 'Continue now' : 'Start now')}
             disabled={busy}
             onPress={() => run(() => store.invoke(computerId, 'threads.startNow', card.taskId))}
           />
         ) : null}
-        {card.working && card.sessionId && writable ? (
+        {working && card.sessionId && writable ? (
           <Button
             kind="secondary"
             title={say('Stop')}
@@ -291,7 +322,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         ) : null}
         <Button
           kind="secondary"
-          title={card.waiting ? say('Answer') : say('Open')}
+          title={say(action === 'answer' ? 'Answer' : action === 'review' ? 'Review' : 'Open')}
           onPress={() => openThread(store.resolveChat(computerId, card.taskId))}
         />
       </View>
