@@ -30,7 +30,7 @@ test('Everything leads the row and is never editable; topics follow in the hostâ
   assert.deepEqual(
     chips.map((chip) => [chip.key, chip.label, chip.emoji ?? null, chip.channel, chip.badge, chip.editable]),
     [
-      [EVERYTHING, 'Everything', null, false, 2, false],
+      [EVERYTHING, 'Main chat', null, false, 2, false],
       ['a', 'Release', 'ðŸš€', false, 0, true],
       ['b', 'Support', null, true, 1, true],
       ['c', 'Plain', null, false, 0, true],

@@ -8,7 +8,7 @@ const BUSY = ['starting', 'running', 'needs-input']
 const TITLE = 'Ramu'
 
 /**
- * Refuses removing, renaming or archiving Ramu's main chat (Everything): it is the one chat that sees every topic and
+ * Refuses removing, renaming or archiving Ramu's main chat: it is the one chat that sees every topic and
  * thread, so it is always there. Its topics are removed by closing them.
  */
 export function guardMainChat(
@@ -18,7 +18,7 @@ export function guardMainChat(
 ): void {
   if (workspace.getAppState<string | null>(RAMU_CHAT, null) !== taskId) return
   const verb = action === 'delete' ? 'deleted' : action === 'rename' ? 'renamed' : 'archived'
-  throw new Error(`Ramu’s main chat (Everything) cannot be ${verb}.`)
+  throw new Error(`Ramu’s main chat cannot be ${verb}.`)
 }
 
 /**

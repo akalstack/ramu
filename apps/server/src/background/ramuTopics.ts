@@ -5,6 +5,8 @@ import {
   type TopicChannelBinding,
   type TopicProject,
   type RamuTopic,
+  type TopicFolder,
+  type TopicLayout,
   type StartedThread,
   type TopicModel,
   type AgentEvent,
@@ -30,6 +32,8 @@ interface TopicRow {
   icon: string | null
   model: string | null
   carried: string | null
+  position: number | null
+  folder_id: string | null
 }
 
 /** The most of the main chat's conversation Move to a topic carries into the topic's chat. */
@@ -94,13 +98,82 @@ export class RamuTopics {
 
   list(includeClosed = false): RamuTopic[] {
     const rows = this.db
-      .prepare(`SELECT * FROM ramu_topics ${includeClosed ? '' : 'WHERE closed_at IS NULL'} ORDER BY created_at, rowid`)
+      .prepare(
+        `SELECT * FROM ramu_topics ${includeClosed ? '' : 'WHERE closed_at IS NULL'} ORDER BY position IS NULL, position, created_at, rowid`,
+      )
       .all() as unknown as TopicRow[]
     return rows.map((row) => this.toTopic(row))
   }
 
   get(id: string): RamuTopic {
     return this.toTopic(this.row(id))
+  }
+
+  /** The folders of Ramu's list, in the person's order. */
+  folders(): TopicFolder[] {
+    return (
+      this.db.prepare('SELECT id, title FROM ramu_topic_folders ORDER BY position, created_at').all() as unknown as {
+        id: string
+        title: string
+      }[]
+    ).map((row) => ({ id: row.id, title: row.title }))
+  }
+
+  /** Makes a folder at the end of the list, and puts the topics named in it. */
+  createFolder(title: string, topicIds: string[] = []): TopicFolder {
+    const name = title.trim()
+    if (!name) throw new Error('Name the folder.')
+    const id = randomUUID()
+    const last = this.db.prepare('SELECT MAX(position) AS last FROM ramu_topic_folders').get() as {
+      last: number | null
+    }
+    this.db
+      .prepare('INSERT INTO ramu_topic_folders (id, title, position, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, name, (last.last ?? -1) + 1, Date.now())
+    for (const topicId of topicIds) {
+      this.row(topicId)
+      this.db.prepare('UPDATE ramu_topics SET folder_id = ? WHERE id = ?').run(id, topicId)
+    }
+    this.changed()
+    return { id, title: name }
+  }
+
+  renameFolder(id: string, title: string): TopicFolder {
+    const name = title.trim()
+    if (!name) throw new Error('Name the folder.')
+    this.folderRow(id)
+    this.db.prepare('UPDATE ramu_topic_folders SET title = ? WHERE id = ?').run(name, id)
+    this.changed()
+    return { id, title: name }
+  }
+
+  /** Removes a folder; its topics stay open and move back to the top level, where they were in the list. */
+  deleteFolder(id: string): void {
+    this.folderRow(id)
+    this.db.prepare('UPDATE ramu_topics SET folder_id = NULL WHERE folder_id = ?').run(id)
+    this.db.prepare('DELETE FROM ramu_topic_folders WHERE id = ?').run(id)
+    this.changed()
+  }
+
+  /**
+   * Saves how the person arranged the list by dragging: the folders' order, and each named topic's order and folder.
+   * Every id is checked first, so a stale layout changes nothing.
+   */
+  arrange(layout: TopicLayout): void {
+    for (const id of layout.folderIds) this.folderRow(id)
+    for (const topic of layout.topics) {
+      this.row(topic.id)
+      if (topic.folderId) this.folderRow(topic.folderId)
+    }
+    layout.folderIds.forEach((id, position) =>
+      this.db.prepare('UPDATE ramu_topic_folders SET position = ? WHERE id = ?').run(position, id),
+    )
+    layout.topics.forEach((topic, position) =>
+      this.db
+        .prepare('UPDATE ramu_topics SET position = ?, folder_id = ? WHERE id = ?')
+        .run(position, topic.folderId, topic.id),
+    )
+    this.changed()
   }
 
   /** The open topic with this title, compared without case, for a `<topic>:` prefix in a chat app. */
@@ -441,6 +514,11 @@ export class RamuTopics {
     return row
   }
 
+  private folderRow(id: string): void {
+    if (!this.db.prepare('SELECT 1 FROM ramu_topic_folders WHERE id = ?').get(id))
+      throw new Error('That folder is not on this host.')
+  }
+
   private toTopic(row: TopicRow): RamuTopic {
     const channels = this.db
       .prepare('SELECT * FROM ramu_topic_channels WHERE topic_id = ? ORDER BY created_at')
@@ -455,6 +533,7 @@ export class RamuTopics {
       ...(row.instructions ? { instructions: row.instructions } : {}),
       ...(row.icon ? { icon: row.icon } : {}),
       ...(row.model ? { model: JSON.parse(row.model) as TopicModel } : {}),
+      ...(row.folder_id ? { folderId: row.folder_id } : {}),
       threadIds: this.threadIds(row.id),
       channels: channels.map((binding) => ({
         channelId: binding.channel_id,

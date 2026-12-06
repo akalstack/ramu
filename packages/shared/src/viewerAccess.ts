@@ -17,6 +17,8 @@ const viewerMethods = new Set([
   'threads.split',
   // Topics name only threads and projects a viewer can already list; which thread an offer started, likewise.
   'ramuChat.topics',
+  // A folder is only a name the person grouped topics under.
+  'ramuChat.topicFolders',
   'ramuChat.offerState',
   'agent.get',
   'agent.events',

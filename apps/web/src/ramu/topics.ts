@@ -43,6 +43,22 @@ export function useRamuTopics(hostId: string, enabled = true) {
   return query
 }
 
+/** The folders of a host's Ramu list, read again whenever its workspace changes. */
+export function useTopicFolders(hostId: string, enabled = true) {
+  const query = useQuery({
+    queryKey: ipcQueryKeyOn(hostId, 'ramuChat.topicFolders'),
+    queryFn: () => queryInvokerFor(hostId)('ramuChat.topicFolders'),
+    enabled,
+    staleTime: 30_000,
+  })
+  const { refetch } = query
+  useEffect(
+    () => (enabled ? onHostEvent(hostId, 'workspace:changed', () => void refetch()) : undefined),
+    [enabled, hostId, refetch],
+  )
+  return query
+}
+
 /** When a topic was last worked in: its own chat or any of its threads. */
 export function topicLastActive(topic: RamuTopic, task: (taskId: string) => Task | undefined): number {
   return Math.max(

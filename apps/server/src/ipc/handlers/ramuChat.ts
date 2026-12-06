@@ -7,6 +7,7 @@ import {
   TOPIC_INSTRUCTIONS_MAX,
   type AgentSettings,
   type TopicModel,
+  type TopicLayout,
   type TopicProject,
 } from '@ramu/shared/types'
 import type { WorkSplitAction } from '@ramu/shared/workCards'
@@ -206,6 +207,33 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
     'ramuChat.topicMove': {
       args: z.tuple([z.array(id).min(1).max(200), id.nullable()]),
       run: (taskIds: string[], topicId: string | null) => topics().move(taskIds, topicId),
+    },
+    'ramuChat.topicFolders': {
+      args: z.tuple([]),
+      run: () => ctx.ramuTopics?.folders() ?? [],
+    },
+    'ramuChat.folderCreate': {
+      args: z.tuple([z.string().trim().min(1).max(80), z.array(id).max(200).optional()]),
+      run: (title: string, topicIds?: string[]) => topics().createFolder(title, topicIds),
+    },
+    'ramuChat.folderRename': {
+      args: z.tuple([id, z.string().trim().min(1).max(80)]),
+      run: (folderId: string, title: string) => topics().renameFolder(folderId, title),
+    },
+    'ramuChat.folderDelete': {
+      args: z.tuple([id]),
+      run: (folderId: string) => topics().deleteFolder(folderId),
+    },
+    'ramuChat.topicArrange': {
+      args: z.tuple([
+        z
+          .object({
+            folderIds: z.array(id).max(200),
+            topics: z.array(z.object({ id, folderId: id.nullable() }).strict()).max(500),
+          })
+          .strict(),
+      ]),
+      run: (layout: TopicLayout) => topics().arrange(layout),
     },
     'ramuChat.topicBind': {
       args: z.tuple([

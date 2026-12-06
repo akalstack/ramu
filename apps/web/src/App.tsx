@@ -117,6 +117,7 @@ import {
   type Section,
 } from '@ramu/shared/sections'
 import { useRamuTopics, useSelectedTopic } from './ramu/topics'
+import { setShownRamuChat } from './ramu/shownChat'
 import { StaleTopicNote } from './ramu/TopicTabs'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
@@ -567,6 +568,11 @@ function Shell() {
   const topicId = useSelectedTopic(shownHost)
   const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
   const ramuChatId = ramuPage ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
+  // A reply in the chat on screen is already read, so it raises no notice and no unread mark.
+  useEffect(() => {
+    setShownRamuChat(shownHost, ramuChatId ?? null)
+    return () => setShownRamuChat(shownHost, null)
+  }, [shownHost, ramuChatId])
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   const startProject =
