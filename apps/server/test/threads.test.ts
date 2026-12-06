@@ -1106,6 +1106,27 @@ describe('Ramu’s chat and threads it did not start', () => {
     })
   })
 
+  it('still reports to Ramu’s chat after a restart left it restored, but not to a stopped one', async () => {
+    const { other } = await setup()
+    await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
+    sessions.get('chat')!.state = 'restored'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Brief applied.' }),
+    )
+    await service.tick()
+    expect(submitted).toHaveLength(2)
+    expect(submitted[1]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
+    sessions.get('chat')!.state = 'stopped'
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 3, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Brief applied again.' }),
+    )
+    await service.tick()
+    expect(submitted).toHaveLength(2)
+  })
+
   it('stops following when the person unlinks it', async () => {
     const { other } = await setup()
     await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })

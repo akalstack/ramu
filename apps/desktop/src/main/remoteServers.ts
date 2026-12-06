@@ -72,10 +72,11 @@ export interface ComputerUpdate {
   /** `auto` hands the route back to this device, which moves to the fastest that answers. */
   routeMode?: 'auto' | 'manual'
 }
+/** The OS credential store's encryption (Electron's safeStorage), asynchronous as its current API is. */
 export interface Sealer {
-  available: boolean
-  seal(text: string): string
-  open(text: string): string
+  available(): Promise<boolean>
+  seal(text: string): Promise<string>
+  open(text: string): Promise<string>
 }
 
 const MAX_NAME = 60
@@ -90,6 +91,9 @@ export class RemoteServers {
   private signature = ''
   private records = new Map<string, StoredServer>()
   private endpoints = new Map<string, RuntimeEndpoint & { kind: 'http' }>()
+  /** Sealed tokens already opened, by their sealed text, so `endpoint` answers without waiting on the credential store. */
+  private opened = new Map<string, string>()
+  private unlocking: Promise<void> | null = null
   constructor(
     private readonly path: string,
     private readonly sealer: Sealer,
@@ -205,17 +209,56 @@ export class RemoteServers {
       const endpoint = {
         kind: 'http' as const,
         url: server.url,
-        token: server.sealed ? this.sealer.open(server.token) : server.token,
+        token: server.sealed ? this.opened.get(server.token) : server.token,
       }
-      this.endpoints.set(id, endpoint)
-      return { ...endpoint }
+      if (endpoint.token === undefined) {
+        // Not opened yet, as when the keychain was locked at startup: try again, so a later call finds it.
+        if (!this.unlocking) void this.unlock()
+        return null
+      }
+      const ready = { ...endpoint, token: endpoint.token }
+      this.endpoints.set(id, ready)
+      return { ...ready }
     } catch {
       return null
     }
   }
 
+  /**
+   * Opens every saved sealed token with the credential store; call before the first `endpoint`. A call while one runs
+   * waits for it and tries again, so it sees tokens the keychain refused a moment ago.
+   */
+  unlock(): Promise<void> {
+    const run = (this.unlocking ?? Promise.resolve()).then(() => this.openAll())
+    const tracked = run.finally(() => {
+      if (this.unlocking === tracked) this.unlocking = null
+    })
+    this.unlocking = tracked
+    return tracked
+  }
+
+  private async openAll(): Promise<void> {
+    this.load()
+    for (const server of this.records.values()) {
+      if (!server.sealed || this.opened.has(server.token)) continue
+      try {
+        this.opened.set(server.token, await this.sealer.open(server.token))
+      } catch {
+        // The credential store would not open it just now (a locked keychain); the next unlock tries again.
+      }
+    }
+  }
+
+  /** Seals a token when the credential store can, remembering what it opens to. */
+  private async sealToken(token: string): Promise<{ token: string; sealed: boolean }> {
+    if (!(await this.sealer.available())) return { token, sealed: false }
+    const sealed = await this.sealer.seal(token)
+    this.opened.set(sealed, token)
+    return { token: sealed, sealed: true }
+  }
+
   /** Saves a computer after it accepted a pairing code. Pairing the same address again replaces the old entry. */
-  add(
+  async add(
     address: string,
     name: string | undefined,
     token: string,
@@ -224,10 +267,11 @@ export class RemoteServers {
     identity: PairedIdentity = {},
     /** Whether `name` was chosen on this device; undefined when that is known only once the host answers. */
     named: boolean | undefined = false,
-  ): SavedServer {
-    const url = parseRemoteUrl(address),
-      file = this.read()
-    const sealed = this.sealer.available
+  ): Promise<SavedServer> {
+    const url = parseRemoteUrl(address)
+    // Sealed first: the file is read and written with no wait between, so concurrent saves never undo each other.
+    const stored = await this.sealToken(token)
+    const file = this.read()
     // The host's own id says which computer this is, so pairing it again at a new address keeps the saved entry's id and
     // everything keyed to it (drafts, unread state, queued messages). Without an id the address or tunnel target decides.
     const sameHost = identity.hostId
@@ -245,8 +289,8 @@ export class RemoteServers {
       ...(kept ? { named: true } : named === undefined ? {} : { named: named && !!name?.trim() }),
       url,
       pairedAt: now,
-      token: sealed ? this.sealer.seal(token) : token,
-      sealed,
+      token: stored.token,
+      sealed: stored.sealed,
       ...(ssh ? { ssh } : {}),
       ...(identity.deviceId ? { deviceId: identity.deviceId } : {}),
       ...(identity.hostId ? { hostId: identity.hostId } : {}),
@@ -288,12 +332,13 @@ export class RemoteServers {
    * Stores a renewed token. The write completes before the token is ever used, so a crash leaves the previous token
    * (which the host keeps until the new one's first use) working.
    */
-  rotate(id: string, token: string, now = Date.now(), keyBound = false) {
+  async rotate(id: string, token: string, now = Date.now(), keyBound = false) {
+    const stored = await this.sealToken(token)
     const file = this.read(),
       server = file.servers.find((entry) => entry.id === id)
     if (!server) return
-    server.sealed = this.sealer.available
-    server.token = server.sealed ? this.sealer.seal(token) : token
+    server.sealed = stored.sealed
+    server.token = stored.token
     server.renewedAt = now
     if (keyBound) server.keyBound = true
     else delete server.keyBound

@@ -1250,7 +1250,7 @@ export default function NewChat() {
             <View style={{ flex: 1 }}>
               <T weight="500">{workspace.name}</T>
               <T tone="muted" size={font.caption}>
-                {t.existingWorkspace}
+                {workspace.branch ?? t.existingWorkspace}
               </T>
             </View>
             {workspaceId === workspace.id ? <Check size={16} color={c.accent} /> : null}

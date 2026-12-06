@@ -12,6 +12,7 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHost } from './HostProvider'
 import { WorkspaceNameDialog } from './WorkspaceNameDialog'
 import { useWorkspace, worktreeCtx } from './workspace'
+import { worktreeMatches } from './workspaceModel'
 
 /**
  * Every worktree of one project in one place: which threads use it, a name that says what it is for, and a way to
@@ -31,7 +32,7 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
   const online = !viewOnly && host.status === 'connected'
   const wanted = query.trim().toLowerCase()
   const worktrees = ws.workspaces
-    .filter((entry) => entry.projectId === project.id && entry.name.toLowerCase().includes(wanted))
+    .filter((entry) => entry.projectId === project.id && worktreeMatches(entry, wanted))
     .sort((a, b) => b.createdAt - a.createdAt)
   const threadsOf = (id: string) => ws.tasks.filter((task) => task.workspaceId === id)
   const remove = async (worktree: WorktreeWorkspace) => {
@@ -85,6 +86,7 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
                 <span className="w-full truncate text-control">{worktree.name}</span>
                 <span className="w-full truncate text-caption text-muted-foreground">
                   {[
+                    ...(worktree.branch ? [worktree.branch] : []),
                     threads.length === 0
                       ? t('No threads')
                       : threads.length === 1

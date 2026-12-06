@@ -4,6 +4,7 @@ import type { Section } from '@ramu/shared/sections'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'
+import { t } from '../i18n'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { Collapse } from '../sidebar/projects/Collapse'
 import { useSharedSidebarSection } from '../sidebar/projects/sidebarExpansion'
@@ -121,7 +122,7 @@ export function ListGroup({
 
 /**
  * A row in a section's list, styled as a thread row: a title, one line of status under it, and a dot when it waits on
- * the person. `depth` indents it under the row it belongs to.
+ * the person (red) or has news not seen yet (grey, with a bolder title). `depth` indents it under the row it belongs to.
  */
 export function ListRow({
   icon,
@@ -129,6 +130,7 @@ export function ListRow({
   status,
   trailing,
   attention = false,
+  unread = false,
   selected = false,
   depth = 0,
   className,
@@ -139,6 +141,7 @@ export function ListRow({
   status?: ReactNode
   trailing?: ReactNode
   attention?: boolean
+  unread?: boolean
   selected?: boolean
   depth?: number
 }) {
@@ -161,9 +164,19 @@ export function ListRow({
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span className={cn('min-w-0 flex-1 truncate', unread && !attention && 'font-medium text-foreground')}>
+            {title}
+          </span>
           {trailing}
-          {attention && <span className="size-1.5 flex-none rounded-full bg-bad" aria-hidden="true" />}
+          {attention ? (
+            <span className="size-1.5 flex-none rounded-full bg-bad" aria-hidden="true" />
+          ) : (
+            unread && (
+              <span className="size-1.5 flex-none rounded-full bg-muted-foreground">
+                <span className="sr-only">{t('Unread')}</span>
+              </span>
+            )
+          )}
         </span>
         {status && <span className="truncate text-caption text-muted-foreground">{status}</span>}
       </span>

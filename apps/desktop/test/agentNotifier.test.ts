@@ -30,13 +30,15 @@ function setup(
   focused = true,
   elsewhere = false,
   notifications?: unknown,
+  reportsTo?: string,
 ) {
   const send = vi.fn()
   const invoke = vi.fn(async (method: string) => {
     if (method === 'notifications.elsewhere') return elsewhere
     if (method === 'agent.goal') return goal
     if (method === 'agent.get') return { id: 's1', taskId: 't1', title: 'A thread' }
-    if (method === 'tasks.list') return [{ id: 't1', title: 'A thread', helperSummary: helpers[0] ?? null }]
+    if (method === 'tasks.list')
+      return [{ id: 't1', title: 'A thread', helperSummary: helpers[0] ?? null, ...(reportsTo ? { reportsTo } : {}) }]
     return null
   })
   const window = {
@@ -111,6 +113,23 @@ it('still says a turn is done when its goal was paused by the user', async () =>
   expect(await turnEnds(heldGoal({ status: 'paused', pausedBy: 'user' }))).toHaveBeenCalledTimes(1)
   expect(await turnEnds(heldGoal({ status: 'paused' }))).toHaveBeenCalledTimes(1)
   expect(await turnEnds(null)).toHaveBeenCalledTimes(1)
+})
+
+it('leaves a thread that reports to a chat to that chat, but still says when it needs the person', async () => {
+  const { notifier, send } = setup(null, [], true, false, undefined, 'chat')
+  const state = (value: string) =>
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: value } })
+  state('running')
+  state('idle')
+  state('running')
+  state('failed')
+  await flush()
+  expect(send).not.toHaveBeenCalled()
+  state('running')
+  state('needs-input')
+  await flush()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledWith('notify:inapp', expect.objectContaining({ kind: 'input' }))
 })
 
 it('holds the finished notice while a helper still runs and sends it when the thread goes idle again', async () => {

@@ -27,12 +27,13 @@ export function commitUnread(storage: HostStorage, current: Set<string>, next: S
 }
 
 /**
- * A chat that stops working while you look elsewhere is marked until you open it. `watching` must be false for every
- * chat of a host that is not on screen, or a hidden host would clear the mark of whatever chat it last had open.
+ * A chat that stops working while you look elsewhere is marked until you open it. A thread that reports to the chat that
+ * started or follows it is not: that chat's reply is what the person reads. `watching` must be false for every chat of a
+ * host that is not on screen, or a hidden host would clear the mark of whatever chat it last had open.
  */
 export function statusUnread(
   current: ReadonlySet<string>,
-  tasks: readonly { id: string; status: TaskStatus }[],
+  tasks: readonly { id: string; status: TaskStatus; reportsTo?: string }[],
   previous: Map<string, TaskStatus>,
   watching: (taskId: string) => boolean,
 ): Set<string> {
@@ -41,7 +42,7 @@ export function statusUnread(
   for (const task of tasks) {
     const before = previous.get(task.id)
     const looking = watching(task.id)
-    if (before === 'running' && FINISHED.includes(task.status) && !looking) next.add(task.id)
+    if (before === 'running' && FINISHED.includes(task.status) && !looking && !task.reportsTo) next.add(task.id)
     if (looking) next.delete(task.id)
     previous.set(task.id, task.status)
   }

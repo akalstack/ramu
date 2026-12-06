@@ -23,7 +23,7 @@ afterEach(() => {
   dirs.length = 0
 })
 
-it('lists concrete aliases from ssh config and skips patterns', () => {
+it('lists concrete aliases from ssh config and skips patterns', async () => {
   expect(parseSshConfigHosts('Host build staging # note\n  HostName x\nHost *\nHost !bad *.corp\nhost prod')).toEqual([
     'build',
     'staging',
@@ -38,7 +38,7 @@ it('lists concrete aliases from ssh config and skips patterns', () => {
   expect(listSshHosts(join(home, 'nowhere'))).toEqual([])
 })
 
-it('reads the last JSON line and builds the forward address', () => {
+it('reads the last JSON line and builds the forward address', async () => {
   expect(parseRemoteReport('Welcome!\n{"state":"ready","listening":"0.0.0.0:7788"}\n')).toMatchObject({
     state: 'ready',
     listening: '0.0.0.0:7788',
@@ -50,14 +50,14 @@ it('reads the last JSON line and builds the forward address', () => {
   expect(() => remoteForward('nope')).toThrow()
 })
 
-it('never lets a target act as an ssh option', () => {
+it('never lets a target act as an ssh option', async () => {
   const args = tunnelArgs('build', 49200, '127.0.0.1:7788')
   expect(args.slice(-2)).toEqual(['--', 'build'])
   expect(args).toContain('127.0.0.1:49200:127.0.0.1:7788')
   expect(args).toContain('BatchMode=yes')
 })
 
-it('turns ssh errors into next steps', () => {
+it('turns ssh errors into next steps', async () => {
   expect(explainSshFailure('build', 'Host key verification failed.')).toMatch(/ssh build/)
   expect(explainSshFailure('build', 'build: Permission denied (publickey).')).toMatch(/key-based/)
   expect(explainSshFailure('nope', 'ssh: Could not resolve hostname nope')).toMatch(/Cannot find nope/)
@@ -66,7 +66,11 @@ it('turns ssh errors into next steps', () => {
 function ssh(reply: { stdout: string; stderr?: string; code?: number }) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-ssh '))
   dirs.push(dir)
-  const servers = new RemoteServers(join(dir, 's.json'), { available: false, seal: (t) => t, open: (t) => t })
+  const servers = new RemoteServers(join(dir, 's.json'), {
+    available: async () => false,
+    seal: async (t) => t,
+    open: async (t) => t,
+  })
   const calls: string[][] = []
   const tunnels = new SshComputers(servers, async (args) => {
     calls.push(args)
@@ -98,14 +102,14 @@ it('asks the other host to start ramu and reports why it cannot', async () => {
   await expect(ssh({ stdout: '' }).tunnels.provision('-oProxyCommand=x', 'pair')).rejects.toThrow(/user@host/)
 })
 
-it('reads the distributions WSL lists, which it prints as UTF-16, and leaves Docker’s own out', () => {
+it('reads the distributions WSL lists, which it prints as UTF-16, and leaves Docker’s own out', async () => {
   expect(
     parseWslList(Buffer.from('\uFEFFUbuntu\r\nDebian-12\r\ndocker-desktop\r\ndocker-desktop-data\r\n\r\n', 'utf16le')),
   ).toEqual(['Ubuntu', 'Debian-12'])
   expect(parseWslList(Buffer.from('Ubuntu\n', 'utf8'))).toEqual(['Ubuntu'])
 })
 
-it('reaches a WSL distribution through wsl.exe and holds one session open in place of a tunnel', () => {
+it('reaches a WSL distribution through wsl.exe and holds one session open in place of a tunnel', async () => {
   expect(wslDistro('wsl:Ubuntu-24.04')).toBe('Ubuntu-24.04')
   expect(wslDistro('build')).toBeNull()
   // A name that could read as an option to wsl.exe is not a distribution.

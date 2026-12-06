@@ -266,7 +266,7 @@ export class ComputerRegistry {
     try {
       const renewed = await this.deps.renew(endpoint.url, endpoint.token)
       if (renewed && !this.stopped && this.deps.servers.get(id))
-        this.deps.servers.rotate(id, renewed.token, now, renewed.bound === true)
+        await this.deps.servers.rotate(id, renewed.token, now, renewed.bound === true)
     } catch {
       // Offline: keep the current token.
     }
@@ -521,7 +521,7 @@ export class ComputerRegistry {
         return undefined
       })) as { hostname?: string } | undefined
     // Like Tailscale and NetBird: unless you name it, a computer is called what it calls itself.
-    const saved = this.deps.servers.add(
+    const saved = await this.deps.servers.add(
       url,
       label?.trim() || status?.hostname,
       token,
@@ -571,7 +571,7 @@ export class ComputerRegistry {
       opened.discard()
       throw error
     }
-    const saved = this.deps.servers.add(
+    const saved = await this.deps.servers.add(
       opened.url,
       label?.trim() || status?.hostname,
       opened.token,

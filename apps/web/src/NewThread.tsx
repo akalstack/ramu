@@ -54,6 +54,7 @@ import {
 import { AgentControls } from './chat/AgentControls'
 import { Composer } from './composer/Composer'
 import { ComposerTray } from './composer/ComposerTray'
+import { StartNotice } from './composer/StartNotice'
 import { ComposerStack } from './composer/ComposerStack'
 import { ramu } from './ipc'
 import { ownHostId } from './hosts'
@@ -1044,65 +1045,51 @@ export function NewThread({
         }
       >
         {!pending && !general && workspaceDraft.problem && (
-          <p
-            className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-3 text-caption leading-[1.45] text-muted-foreground"
-            role="status"
+          <StartNotice
+            tone="warn"
+            action={workspaceDraft.confirmed ? { label: t('Retry'), onSelect: workspaceDraft.retry } : undefined}
           >
-            <span>
-              {workspaceDraft.confirmed
-                ? t('Workspace choice is kept for this session but could not be saved.')
-                : t('Choose where to work before starting. The saved workspace choice could not be restored.')}
-            </span>
-            {workspaceDraft.confirmed && (
-              <Button variant="ghost" size="xs" className="-my-1" onClick={workspaceDraft.retry}>
-                {t('Retry')}
-              </Button>
-            )}
-          </p>
+            {workspaceDraft.confirmed
+              ? t('Workspace choice is kept for this session but could not be saved.')
+              : t('Choose where to work before starting. The saved workspace choice could not be restored.')}
+          </StartNotice>
         )}
         {!pending && workspaceId && !existingWorkspace && (
-          <p className="m-0 px-3 text-caption leading-[1.45] text-muted-foreground" role="status">
-            {t('Saved workspace is unavailable. Choose another workspace.')}
-          </p>
+          <StartNotice tone="warn">{t('Saved workspace is unavailable. Choose another workspace.')}</StartNotice>
         )}
         {/* Nothing while they load, and the picker above names the choice: only what went wrong is said. */}
         {!pending && !general && !workspaceId && options.data && (resolution.reason || options.data.configError) && (
-          <p className="m-0 px-3 text-caption leading-[1.45] text-muted-foreground" role="status">
+          <StartNotice tone="warn">
             {[
               resolution.reason ? `${t('Using current checkout')} — ${resolution.reason}` : null,
               options.data.configError ? t(options.data.configError) : null,
             ]
               .filter(Boolean)
               .join(' · ')}
-          </p>
+          </StartNotice>
         )}
         {!pending && !general && !queues && !options.data && options.error && (
-          <p className="m-0 px-3 text-caption leading-[1.45] text-warn" role="status">
-            {t('Could not load where this project works.')}{' '}
-            <Button
-              variant="ghost"
-              size="xs"
-              className="-my-1"
-              disabled={options.isFetching}
-              title={errorText(options.error)}
-              onClick={() => void options.refetch()}
-            >
-              {t('Retry')}
-            </Button>
-          </p>
+          <StartNotice
+            tone="warn"
+            action={{
+              label: t('Retry'),
+              disabled: options.isFetching,
+              title: errorText(options.error),
+              onSelect: () => void options.refetch(),
+            }}
+          >
+            {t('Could not load where this project works.')}
+          </StartNotice>
         )}
         {!pending && busyNote && (
-          <p className="m-0 px-3 text-caption leading-[1.45] text-muted-foreground" role="status">
-            {t(busyNote.text, busyNote.values)}{' '}
-            <Button
-              variant="ghost"
-              size="xs"
-              className="-my-1"
-              onClick={() => workspaceDraft.choose({ mode: 'worktree', branch: workspaceDraft.choice.branch })}
-            >
-              {t('Use a new worktree')}
-            </Button>
-          </p>
+          <StartNotice
+            action={{
+              label: t('Use a new worktree'),
+              onSelect: () => workspaceDraft.choose({ mode: 'worktree', branch: workspaceDraft.choice.branch }),
+            }}
+          >
+            {t(busyNote.text, busyNote.values)}
+          </StartNotice>
         )}
         {!pending && !general && mode === 'worktree' && !workspaceId && (
           <NewWorktreeSummary
@@ -1214,7 +1201,7 @@ export function NewThread({
                               <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis">
                                 {w.name}
                                 <span className="muted text-muted-foreground block block">
-                                  {t('Existing isolated worktree')}
+                                  {w.branch ?? t('Existing isolated worktree')}
                                 </span>
                               </span>
                             </>

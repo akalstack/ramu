@@ -25,6 +25,12 @@ describe('unread marks', () => {
     expect([...statusUnread(marked, [task('a', 'ready-for-review')], previous, () => true)]).toEqual([])
   })
 
+  it('leaves a thread that reports to a chat unmarked: the chat’s reply is what you read', () => {
+    const previous = new Map<string, TaskStatus>([['a', 'running']])
+    const linked = { ...task('a', 'ready-for-review'), reportsTo: 'chat' }
+    expect([...statusUnread(new Set(), [linked], previous, () => false)]).toEqual([])
+  })
+
   it('never clears a mark on a host that is not on screen', () => {
     // A hidden store still has an active chat; the watching test is false for every chat of that host.
     const hiddenHostWatching = (_taskId: string) => false

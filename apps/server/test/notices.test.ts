@@ -38,3 +38,21 @@ it('ignores helpers, and clears a deleted thread', () => {
   notices.forgetTask('t1')
   expect(notices.list()).toHaveLength(0)
 })
+
+it('leaves a thread that reports to a chat to that chat, unless it stops on the person', () => {
+  const notices = new NeedsYouNotices(
+    () => {},
+    () => 'Fix login',
+    () => {},
+    () => {},
+    (taskId) => taskId === 't1',
+  )
+  notices.observe(session, { kind: 'state', state: 'running' })
+  notices.observe(session, { kind: 'state', state: 'idle' })
+  notices.observe(session, { kind: 'state', state: 'running' })
+  notices.observe(session, { kind: 'state', state: 'failed' })
+  expect(notices.list()).toHaveLength(0)
+  notices.observe(session, { kind: 'state', state: 'running' })
+  notices.observe(session, { kind: 'state', state: 'needs-input' })
+  expect(notices.list()).toMatchObject([{ id: 'agent:s1', kind: 'input' }])
+})

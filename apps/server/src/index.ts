@@ -656,6 +656,14 @@ workspace.settingsStore = new SettingsStore(userData)
 adoptWorktreeDefault(workspace)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
+/** A thread whose outcome goes to the chat that started or follows it; that chat's reply is what tells the person. */
+const reportsToChat = (taskId: string) => {
+  try {
+    return !!workspace.getTask(taskId).reportsTo
+  } catch {
+    return false
+  }
+}
 const mobilePush = new MobilePush(
   join(userData, 'mobile-push.json'),
   () => devices.list(),
@@ -686,6 +694,7 @@ const noticeRouter = new NoticeRouter({
   remember: (ids) => workspace.setAppState('notice-events', ids),
 })
 mobilePush.route = (notice) => noticeRouter.notify(notice)
+mobilePush.reported = (taskId) => reportsToChat(taskId)
 mobilePush.dealtWith = (matches) => {
   noticeRouter.settle(matches)
   void channels.handled(matches).catch(console.error)
@@ -1111,6 +1120,7 @@ const notices = new NeedsYouNotices(
     }
   },
   (taskId) => mobilePush.forgetTask(taskId),
+  (taskId) => reportsToChat(taskId),
 )
 const diagnostics = new LocalDiagnostics(workspace)
 process.on('uncaughtExceptionMonitor', (error) => diagnostics.record('service-crash', error))

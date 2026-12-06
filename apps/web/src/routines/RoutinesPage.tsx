@@ -1154,7 +1154,7 @@ function RoutineEditor({
                     { value: '', label: t('Current checkout') },
                     ...ws.workspaces
                       .filter((w) => w.projectId === input.projectId)
-                      .map((w) => ({ value: w.id, label: w.name })),
+                      .map((w) => ({ value: w.id, label: w.branch ? `${w.name} · ${w.branch}` : w.name })),
                   ]}
                 />
               </label>

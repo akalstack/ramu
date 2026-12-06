@@ -42,9 +42,9 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'ramu hosts '))
   dirs.push(dir)
   const servers = new RemoteServers(join(dir, 'remote-servers.json'), {
-    available: false,
-    seal: (t) => t,
-    open: (t) => t,
+    available: async () => false,
+    seal: async (t) => t,
+    open: async (t) => t,
   })
   const streams = new Map<string, (...args: PushArgs) => void>(),
     stops: string[] = [],
@@ -79,10 +79,10 @@ function setup() {
   return { servers, streams, stops, delivered, counts, deps, ssh, registry: new ComputerRegistry(deps) }
 }
 
-it('lists this host first and connects every saved host at once', () => {
+it('lists this host first and connects every saved host at once', async () => {
   const { servers, streams, registry } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a'),
-    b = servers.add('10.0.0.3:7788', 'Server', 'b')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a'),
+    b = await servers.add('10.0.0.3:7788', 'Server', 'b')
   registry.start()
   expect([...streams.keys()].sort()).toEqual(['http://10.0.0.2:7788', 'http://10.0.0.3:7788'])
   const list = registry.list(LOCAL)
@@ -93,10 +93,10 @@ it('lists this host first and connects every saved host at once', () => {
   expect([a.id, b.id]).toEqual(list.computers.slice(1).map((c) => c.id))
 })
 
-it('tracks each host’s connection independently, including a rejected token', () => {
+it('tracks each host’s connection independently, including a rejected token', async () => {
   const { servers, streams, registry, deps } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a'),
-    b = servers.add('10.0.0.3:7788', 'Server', 'b')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a'),
+    b = await servers.add('10.0.0.3:7788', 'Server', 'b')
   registry.start()
   streams.get('http://10.0.0.2:7788')!('background:connection', { connected: true })
   streams.get('http://10.0.0.3:7788')!('background:connection', { connected: false, rejected: true })
@@ -107,10 +107,10 @@ it('tracks each host’s connection independently, including a rejected token', 
   expect(deps.changed).toHaveBeenCalled()
 })
 
-it('shows a host on another Ramu version as such, and reads nothing from it until it reconnects on this one', () => {
+it('shows a host on another Ramu version as such, and reads nothing from it until it reconnects on this one', async () => {
   const { servers, streams, registry, deps } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a'),
-    b = servers.add('10.0.0.3:7788', 'Server', 'b')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a'),
+    b = await servers.add('10.0.0.3:7788', 'Server', 'b')
   registry.start()
   streams.get('http://10.0.0.2:7788')!('background:connection', { connected: false, outdated: 'host' })
   streams.get('http://10.0.0.3:7788')!('background:connection', { connected: false, outdated: 'app' })
@@ -121,7 +121,7 @@ it('shows a host on another Ramu version as such, and reads nothing from it unti
   expect(registry.status(a.id)).toBe('connected')
 })
 
-it('shows this host as connecting, not offline, while the app restarts its service', () => {
+it('shows this host as connecting, not offline, while the app restarts its service', async () => {
   const { registry } = setup()
   const local = () => registry.list(LOCAL).computers.find((c) => c.id === LOCAL)!.status
   registry.setLocalStatus(false, true)
@@ -132,10 +132,10 @@ it('shows this host as connecting, not offline, while the app restarts its servi
   expect(local()).toBe('offline')
 })
 
-it('retrying an offline host keeps the other host connected and delivering events', () => {
+it('retrying an offline host keeps the other host connected and delivering events', async () => {
   const { servers, streams, stops, delivered, registry } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a'),
-    b = servers.add('10.0.0.3:7788', 'Server', 'b')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a'),
+    b = await servers.add('10.0.0.3:7788', 'Server', 'b')
   registry.start()
   streams.get('http://10.0.0.2:7788')!('background:connection', { connected: false, waiting: 'network' })
   const other = streams.get('http://10.0.0.3:7788')!
@@ -150,7 +150,7 @@ it('retrying an offline host keeps the other host connected and delivering event
 
 it('counts working and waiting threads per host when their state changes', async () => {
   const { servers, streams, counts, registry } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a')
   registry.start()
   counts.set('http://10.0.0.2:7788', { running: 2, needsInput: 1 })
   streams.get('http://10.0.0.2:7788')!('agent:event', { sessionId: 's', event: { kind: 'state', state: 'running' } })
@@ -167,9 +167,9 @@ it('counts working and waiting threads per host when their state changes', async
   expect(registry.list(a.id).current).toBe(a.id)
 })
 
-it('delivers each host’s events to that host only', () => {
+it('delivers each host’s events to that host only', async () => {
   const { servers, streams, delivered, registry } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a')
   registry.start()
   streams.get('http://10.0.0.2:7788')!('fs:changed', { cwd: '/repo', path: 'a.ts' })
   expect(delivered).toEqual([[a.id, 'fs:changed']])
@@ -228,9 +228,9 @@ it('keeps a spent pairing credential when the first request cannot reach the hos
   expect(confirmed.grantedUnreachable).toBeUndefined()
 })
 
-it('forgets a host and stops its connection, but never this host', () => {
+it('forgets a host and stops its connection, but never this host', async () => {
   const { servers, stops, registry } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a')
   registry.start()
   registry.forget(a.id)
   expect(stops).toEqual(['http://10.0.0.2:7788'])
@@ -240,10 +240,10 @@ it('forgets a host and stops its connection, but never this host', () => {
   expect(() => registry.endpoint(a.id)).toThrow(/no longer saved/)
 })
 
-it('pauses one host persistently and resumes without disturbing another connection', () => {
+it('pauses one host persistently and resumes without disturbing another connection', async () => {
   const { servers, streams, stops, deps, registry } = setup()
-  const a = servers.add('10.0.0.2:7788', 'Studio', 'a'),
-    b = servers.add('10.0.0.3:7788', 'Server', 'b')
+  const a = await servers.add('10.0.0.2:7788', 'Studio', 'a'),
+    b = await servers.add('10.0.0.3:7788', 'Server', 'b')
   registry.start()
   const other = streams.get(b.url)
   registry.update(a.id, { enabled: false, name: 'Workstation' })
@@ -259,9 +259,9 @@ it('pauses one host persistently and resumes without disturbing another connecti
   expect(subscribe).not.toHaveBeenCalled()
 })
 
-it('does not connect a saved paused host at startup', () => {
+it('does not connect a saved paused host at startup', async () => {
   const { servers, streams, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'a')
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'a')
   servers.update(saved.id, { enabled: false })
   registry.start()
   expect(streams.size).toBe(0)
@@ -270,7 +270,7 @@ it('does not connect a saved paused host at startup', () => {
 
 it('cancels a pending activity refresh when a host is forgotten', async () => {
   const { servers, streams, deps, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'a')
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'a')
   registry.start()
   streams.get('http://10.0.0.2:7788')!('background:connection', { connected: true })
   registry.forget(saved.id)
@@ -280,7 +280,7 @@ it('cancels a pending activity refresh when a host is forgotten', async () => {
 
 it('ignores activity replies from a connection that has gone offline', async () => {
   const { servers, streams, deps, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'a')
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'a')
   const reply = holdFirstCount(deps.invoke)
   registry.start()
   const receive = streams.get('http://10.0.0.2:7788')!
@@ -298,7 +298,7 @@ it('ignores activity replies from a connection that has gone offline', async () 
 
 it('keeps only one activity request in flight and coalesces further changes', async () => {
   const { servers, streams, deps, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'a')
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'a')
   const reply = holdFirstCount(deps.invoke)
   registry.start()
   const receive = streams.get(saved.url)!
@@ -318,8 +318,8 @@ it('keeps only one activity request in flight and coalesces further changes', as
 it('reciprocal A↔B connections stay direct and never echo events or counts back to their origin', async () => {
   const a = setup(),
     b = setup()
-  const remoteB = a.servers.add('10.0.0.2:7788', 'B', 'a-on-b')
-  const remoteA = b.servers.add('10.0.0.1:7788', 'A', 'b-on-a')
+  const remoteB = await a.servers.add('10.0.0.2:7788', 'B', 'a-on-b')
+  const remoteA = await b.servers.add('10.0.0.1:7788', 'A', 'b-on-a')
   a.counts.set(remoteB.url, { running: 2, needsInput: 1 })
   b.counts.set(remoteA.url, { running: 3, needsInput: 0 })
   a.registry.start()
@@ -351,7 +351,7 @@ it('reciprocal A↔B connections stay direct and never echo events or counts bac
 
 it('brings up the tunnel before subscribing to an SSH host, and tears it down when forgotten', async () => {
   const { servers, streams, registry, ssh } = setup()
-  const saved = servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
+  const saved = await servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
     target: 'build',
     remote: '127.0.0.1:7788',
   })
@@ -371,7 +371,7 @@ it('brings up the tunnel before subscribing to an SSH host, and tears it down wh
 it('shows an SSH host as offline and retries when its tunnel cannot open', async () => {
   const { servers, streams, registry, ssh } = setup()
   ssh.ensure.mockRejectedValueOnce(new Error('build is not a trusted host yet'))
-  const saved = servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
+  const saved = await servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
     target: 'build',
     remote: '127.0.0.1:7788',
   })
@@ -389,7 +389,7 @@ it('keeps an unreachable SSH host offline through its retries instead of flicker
   let fail: (error: Error) => void = () => {}
   ssh.ensure.mockRejectedValueOnce(new Error('down'))
   ssh.ensure.mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)))
-  const saved = servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
+  const saved = await servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
     target: 'build',
     remote: '127.0.0.1:7788',
   })
@@ -404,9 +404,9 @@ it('keeps an unreachable SSH host offline through its retries instead of flicker
   expect(registry.status(saved.id)).toBe('offline')
 })
 
-it('defaults browsing to all hosts and shares the filter without changing workspace ownership', () => {
+it('defaults browsing to all hosts and shares the filter without changing workspace ownership', async () => {
   const { registry, servers } = setup()
-  const remote = servers.add('10.0.0.9:7788', 'Studio', 'token')
+  const remote = await servers.add('10.0.0.9:7788', 'Studio', 'token')
   expect(registry.list(LOCAL).scope).toBeNull()
   expect(registry.list(remote.id).scope).toBeNull()
   registry.setScope(remote.id)
@@ -423,7 +423,7 @@ it('defaults browsing to all hosts and shares the filter without changing worksp
 it('rotates a host token after connecting, once a month, and keeps the old one when the host declines', async () => {
   const flush = () => vi.advanceTimersByTimeAsync(0)
   const { servers, streams, deps, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'old')
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'old')
   vi.mocked(deps.renew).mockResolvedValue({ token: 'n'.repeat(64) })
   registry.start()
   streams.get('http://10.0.0.2:7788')!('background:connection', { connected: true })
@@ -442,7 +442,7 @@ it('rotates a host token after connecting, once a month, and keeps the old one w
   const rotated = setup()
   rotated.deps.follow = follow
   rotated.deps.thisDevice = () => ({ os: 'macos', form: 'computer' })
-  rotated.servers.add('10.0.0.4:7788', 'Laptop', 'first')
+  await rotated.servers.add('10.0.0.4:7788', 'Laptop', 'first')
   vi.mocked(rotated.deps.renew).mockResolvedValue({ token: 'r'.repeat(64) })
   const registry3 = new ComputerRegistry(rotated.deps)
   registry3.start()
@@ -459,7 +459,7 @@ it('rotates a host token after connecting, once a month, and keeps the old one w
   registry3.stop()
 
   const declined = setup()
-  const second = declined.servers.add('10.0.0.3:7788', 'Server', 'keep')
+  const second = await declined.servers.add('10.0.0.3:7788', 'Server', 'keep')
   vi.mocked(declined.deps.renew).mockResolvedValueOnce(null)
   declined.registry.start()
   declined.streams.get('http://10.0.0.3:7788')!('background:connection', { connected: true })
@@ -485,7 +485,10 @@ function answeringAs(hostId: string, token = 'tok', routes: string[] = []) {
 
 it('moves a saved host to a new address only after the address proves it is the paired host', async () => {
   const { servers, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, {
+    deviceId: 'dev1',
+    hostId: HOST,
+  })
   const seen = answeringAs(HOST)
   expect(await registry.reviewAddress(saved.id, '10.0.0.9:7788')).toBe('moved')
   expect(servers.get(saved.id)?.url).toBe('http://10.0.0.9:7788')
@@ -496,7 +499,10 @@ it('moves a saved host to a new address only after the address proves it is the 
 
 it('remembers the other addresses a verified host names, and uses them only after they prove it too', async () => {
   const { servers, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, {
+    deviceId: 'dev1',
+    hostId: HOST,
+  })
   answeringAs(HOST, 'tok', ['http://10.0.0.9:7788'])
   expect(await registry.reviewAddress(saved.id, '10.0.0.5:7788')).toBe('moved')
   expect(servers.routesOf(saved.id)).toEqual(['http://10.0.0.9:7788'])
@@ -509,15 +515,18 @@ it('remembers the other addresses a verified host names, and uses them only afte
 
 it('keeps the working address when the new one is another host, or the pairing predates host identity', async () => {
   const { servers, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, {
+    deviceId: 'dev1',
+    hostId: HOST,
+  })
   answeringAs('d'.repeat(32))
   expect(await registry.reviewAddress(saved.id, '10.0.0.9:7788')).toBe('mismatch')
   expect(servers.get(saved.id)?.url).toBe('http://10.0.0.2:7788')
-  const old = servers.add('10.0.0.3:7788', 'Old', 'tok')
+  const old = await servers.add('10.0.0.3:7788', 'Old', 'tok')
   expect(await registry.reviewAddress(old.id, '10.0.0.8:7788')).toBe('unsupported')
   expect(servers.get(old.id)?.url).toBe('http://10.0.0.3:7788')
   expect(await registry.reviewAddress(saved.id, '10.0.0.2:7788')).toBe('unchanged')
-  const secure = servers.add('https://studio.example', 'Secure', 'tok', Date.now(), undefined, {
+  const secure = await servers.add('https://studio.example', 'Secure', 'tok', Date.now(), undefined, {
     deviceId: 'dev2',
     hostId: HOST,
   })
@@ -527,7 +536,7 @@ it('keeps the working address when the new one is another host, or the pairing p
 
 it('leaves an encrypted route for the local network only with consent, and keeps a route chosen by hand', async () => {
   const { servers, registry } = setup()
-  const secure = servers.add('https://studio.example', 'Secure', 'tok', Date.now(), undefined, {
+  const secure = await servers.add('https://studio.example', 'Secure', 'tok', Date.now(), undefined, {
     deviceId: 'dev2',
     hostId: HOST,
   })
@@ -546,9 +555,9 @@ it('leaves an encrypted route for the local network only with consent, and keeps
   vi.unstubAllGlobals()
 })
 
-it('recognizes a nearby result by the host id bound at pairing', () => {
+it('recognizes a nearby result by the host id bound at pairing', async () => {
   const { servers, registry } = setup()
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, { hostId: HOST })
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, { hostId: HOST })
   expect(registry.byHostId(HOST)).toBe(saved.id)
   expect(registry.byHostId('e'.repeat(32))).toBeNull()
 })
@@ -557,9 +566,9 @@ it('renews at once to bind a token to this computer’s key, and asks a host tha
   const flush = () => vi.advanceTimersByTimeAsync(0)
   const { servers, streams, deps, registry } = setup()
   deps.holdsKey = () => true
-  const saved = servers.add('10.0.0.2:7788', 'Studio', 'old')
+  const saved = await servers.add('10.0.0.2:7788', 'Studio', 'old')
   // Renewed a moment ago, before this computer had a key: not due by time, due because nothing is bound.
-  servers.rotate(saved.id, 'a'.repeat(64))
+  await servers.rotate(saved.id, 'a'.repeat(64))
   vi.mocked(deps.renew).mockResolvedValue({ token: 'b'.repeat(64), bound: true })
   registry.start()
   const connect = async () => {
@@ -577,7 +586,7 @@ it('renews at once to bind a token to this computer’s key, and asks a host tha
   // An older host renews without binding: it is not asked again at every connection.
   const older = setup()
   older.deps.holdsKey = () => true
-  const other = older.servers.add('10.0.0.3:7788', 'Old host', 'old')
+  const other = await older.servers.add('10.0.0.3:7788', 'Old host', 'old')
   vi.mocked(older.deps.renew).mockResolvedValue({ token: 'c'.repeat(64) })
   older.registry.start()
   const again = async () => {
@@ -590,7 +599,7 @@ it('renews at once to bind a token to this computer’s key, and asks a host tha
   expect(older.servers.keyBound(other.id)).toBe(false)
 })
 
-it('waits longer each time no faster route answers, up to ten minutes', () => {
+it('waits longer each time no faster route answers, up to ten minutes', async () => {
   expect([0, 1, 2, 3, 5, 9].map(upgradeWait)).toEqual([60_000, 60_000, 120_000, 240_000, 600_000, 600_000])
 })
 
@@ -605,8 +614,8 @@ it('takes a host’s own name when it connects, the account’s name over it, an
       ? { running: true, hostname: own.get(urlOf(target)) }
       : { running: 0, needsInput: 0 },
   ) as unknown as ComputerDeps['invoke']
-  const copied = servers.add('10.0.0.2:7788', 'ip-172-31-5-9', 'a', 1, undefined, { hostId: 'host-a' })
-  const chosen = servers.add('10.0.0.3:7788', 'Desk', 'b', 1, undefined, {}, true)
+  const copied = await servers.add('10.0.0.2:7788', 'ip-172-31-5-9', 'a', 1, undefined, { hostId: 'host-a' })
+  const chosen = await servers.add('10.0.0.3:7788', 'Desk', 'b', 1, undefined, {}, true)
   registry.start()
   streams.get('http://10.0.0.2:7788')!('background:connection', { connected: true })
   streams.get('http://10.0.0.3:7788')!('background:connection', { connected: true })

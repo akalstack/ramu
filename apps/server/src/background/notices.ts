@@ -17,6 +17,8 @@ export class NeedsYouNotices {
     /** These were read or cleared, on whichever device; not the oldest making room for a new one. */
     private readonly read: (ids: string[]) => void = () => {},
     private readonly forgotten: (taskId: string) => void = () => {},
+    /** Whether the thread reports its outcome to a chat that tells the person, so its own finish or failure is not news. */
+    private readonly reported: (taskId: string) => boolean = () => false,
   ) {}
 
   list(): NeedsYouNotice[] {
@@ -50,6 +52,8 @@ export class NeedsYouNotices {
             ? 'done'
             : null
     if (!kind) return
+    // The chat it reports to says how it went; only a thread stopped on the person is worth its own notice.
+    if (kind !== 'input' && this.reported(session.taskId)) return
     const body = kind === 'done' ? 'Finished' : kind === 'failed' ? 'Stopped with an error' : 'Needs your input'
     this.set(
       [

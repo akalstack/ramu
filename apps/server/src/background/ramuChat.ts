@@ -1,4 +1,4 @@
-import { NO_PROJECT, type RamuChatInfo } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RamuChatInfo } from '@ramu/shared/types'
 import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
@@ -8,7 +8,7 @@ const BUSY = ['starting', 'running', 'needs-input']
 const TITLE = 'Ramu'
 
 /**
- * Refuses removing, renaming or archiving Ramu's main chat (Everything): it is the one chat that sees every topic and
+ * Refuses removing, renaming or archiving Ramu's main chat: it is the one chat that sees every topic and
  * thread, so it is always there. Its topics are removed by closing them.
  */
 export function guardMainChat(
@@ -18,7 +18,7 @@ export function guardMainChat(
 ): void {
   if (workspace.getAppState<string | null>(RAMU_CHAT, null) !== taskId) return
   const verb = action === 'delete' ? 'deleted' : action === 'rename' ? 'renamed' : 'archived'
-  throw new Error(`Ramu’s main chat (Everything) cannot be ${verb}.`)
+  throw new Error(`Ramu’s main chat cannot be ${verb}.`)
 }
 
 /**
@@ -33,7 +33,7 @@ export class RamuChat {
 
   constructor(
     private readonly workspace: Workspace,
-    private readonly agents: Pick<AgentService, 'list' | 'get' | 'events' | 'context' | 'startFresh'>,
+    private readonly agents: Pick<AgentService, 'list' | 'get' | 'events' | 'context' | 'startFresh' | 'openIdle'>,
   ) {}
 
   /** This host's chat, created on first use. Concurrent first calls share one creation. */
@@ -55,7 +55,10 @@ export class RamuChat {
     // that way gets its name back.
     const task = this.workspace.getTask(taskId)
     if (task.title !== TITLE || task.titleSource !== 'manual') this.workspace.renameTask(taskId, TITLE)
-    return { taskId, folder: this.workspace.agentScope(taskId).cwd }
+    // Opened idle, as a topic's chat is, so the app shows Ramu's chat rather than the composer that starts a new thread.
+    const scope = this.workspace.agentScope(taskId)
+    if (!this.agents.list(taskId).length) this.agents.openIdle(taskId, scope, DEFAULT_AGENT_SETTINGS)
+    return { taskId, folder: scope.cwd }
   }
 
   private exists(taskId: string): boolean {

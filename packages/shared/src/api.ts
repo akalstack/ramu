@@ -1820,7 +1820,7 @@ export interface RamuMethods extends ArtifactMethods {
    * the last few exchanges.
    */
   'ramuChat.startFresh'(topicTaskId?: string): import('./types/workspace').RamuChatInfo
-  /** The open topics of Ramu's chat on this host, oldest first. */
+  /** The open topics of Ramu's chat on this host, in the order the person arranged them, then oldest first. */
   'ramuChat.topics'(): import('./types/workspace').RamuTopic[]
   /** Makes a topic with its own chat; threads named move into it, and their projects join it. */
   'ramuChat.topicCreate'(input: {
@@ -1852,6 +1852,15 @@ export interface RamuMethods extends ArtifactMethods {
   'ramuChat.topicClose'(topicId: string): import('./types/workspace').RamuTopic
   /** Moves threads into a topic, or back to the main chat with null. */
   'ramuChat.topicMove'(taskIds: string[], topicId: string | null): import('./types/workspace').RamuTopic | null
+  /** The folders of Ramu's list on this host, in order. */
+  'ramuChat.topicFolders'(): import('./types/workspace').TopicFolder[]
+  /** Makes a folder at the end of Ramu's list, holding the topics named. */
+  'ramuChat.folderCreate'(title: string, topicIds?: string[]): import('./types/workspace').TopicFolder
+  'ramuChat.folderRename'(folderId: string, title: string): import('./types/workspace').TopicFolder
+  /** Removes a folder; its topics move back to the top level and stay open. */
+  'ramuChat.folderDelete'(folderId: string): void
+  /** Saves the order of folders and topics, and each topic's folder, after the person drags in Ramu's list. */
+  'ramuChat.topicArrange'(layout: import('./types/workspace').TopicLayout): void
   /** Sends a chat-app group or thread bound to a topic to another topic, or to the main chat with null. */
   'ramuChat.topicBind'(
     binding: { channelId: string; conversationId: string; thread: string },

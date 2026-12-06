@@ -43,7 +43,7 @@ export function ThreadSidebar() {
   const tree = useSidebarExpansion(host.id)
   const doneSection = useSharedSidebarSection('section:done')
   const folders = useFolderDrop(useAddProject())
-  // The list follows Ramu's selection: Everything lists every thread, a topic only the threads it started.
+  // The list follows Ramu's selection: the main chat lists every thread, a topic only the threads it started.
   const topicId = useSelectedTopic(host.id)
   const topic = useRamuTopics(host.id, !!topicId && host.status !== 'offline').data?.find(
     (entry) => entry.id === topicId,

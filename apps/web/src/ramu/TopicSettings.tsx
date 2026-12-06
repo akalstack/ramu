@@ -187,7 +187,7 @@ export function TopicSettingsSheet({ topic, onClose }: { topic: RamuTopic; onClo
             setModel(value && !('use' in value) ? { provider: value.provider, model: value.model } : null)
           }
         />
-        <span>{t('The default model is the one Everything runs on.')}</span>
+        <span>{t('The default model is the one the main chat runs on.')}</span>
       </div>
     </Dialog>
   )

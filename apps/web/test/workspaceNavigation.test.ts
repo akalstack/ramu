@@ -1,7 +1,9 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { AUTO_PROJECT, NO_PROJECT, type WorkspaceUiState } from '@ramu/shared/types'
 import {
   activateWorkspaceContext,
+  activeAfterRefresh,
+  worktreeMatches,
   composesOnHome,
   projectCtx,
   startsInThreads,
@@ -67,4 +69,28 @@ it('starts in Threads on its list, keeping a workspace tool that was open', () =
   for (const tool of ['explorer', 'search', 'scm'] as const) expect(startsInThreads(tool)).toBe(tool)
   for (const page of ['ramu', 'needs-you', 'pulls', 'usage', 'work', 'projects'] as const)
     expect(startsInThreads(page)).toBe('projects')
+})
+
+describe('the thread in the center after the lists reload', () => {
+  const known = new Set(['a', 'b'])
+  it('keeps no thread when none was open, so Ramu stays on its chat', () => {
+    expect(activeAfterRefresh(null, ['a', 'b'], known)).toBeNull()
+  })
+  it('keeps a thread that still exists', () => {
+    expect(activeAfterRefresh('a', ['a', 'b'], known)).toBe('a')
+  })
+  it('hands a thread that is gone over to the last open tab, or to none', () => {
+    expect(activeAfterRefresh('gone', ['a', 'b'], known)).toBe('b')
+    expect(activeAfterRefresh('gone', [], known)).toBeNull()
+  })
+})
+
+describe('searching worktrees', () => {
+  const worktree = { name: 'Fix quote popup', branch: 'ramu/quote-popup' }
+  it('matches the name or the branch, in any case', () => {
+    expect(worktreeMatches(worktree, 'QUOTE')).toBe(true)
+    expect(worktreeMatches(worktree, 'ramu/quote')).toBe(true)
+    expect(worktreeMatches(worktree, 'billing')).toBe(false)
+    expect(worktreeMatches({ name: 'No branch yet' }, 'ramu/')).toBe(false)
+  })
 })

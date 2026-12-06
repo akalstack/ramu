@@ -3221,8 +3221,18 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
       } catch {
         continue
       }
-      // A starting thread the person stopped is not woken up by the threads it started.
-      if (['stopped', 'failed', 'restored'].includes(source.state)) continue
+      // A starting thread the person stopped is not woken up by the threads it started. One restored after a restart is
+      // not either, unless it is Ramu's chat or a topic: keeping track of its threads is what it is for.
+      if (['stopped', 'failed'].includes(source.state)) continue
+      if (source.state === 'restored') {
+        let chat = false
+        try {
+          chat = isRamuChat(this.workspace.getTask(source.taskId))
+        } catch {
+          /* A deleted starting thread takes no report. */
+        }
+        if (!chat) continue
+      }
       const title = this.workspace.getTask(row.targetTaskId).title
       const text = [
         `Report from the thread "${title}" (threadId ${row.targetTaskId}): ${REPORTS[outcome.status as ThreadReportOutcome]}.`,

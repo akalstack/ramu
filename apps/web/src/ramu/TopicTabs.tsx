@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { TopicChannelBinding, RamuTopic } from '@ramu/shared/types'
+import type { TopicChannelBinding, RamuTopic, TopicFolder } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
@@ -13,6 +13,8 @@ import { Dialog, type MenuEntry } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { TOPIC_STALE_MS, topicLastActive, selectTopic } from './topics'
+import { isChannelTopic } from './channelTopics'
+import { arrangedTopics, arrangement, type ListLayout } from './topicLayout'
 
 /** Calls on the topics of the host on screen, reading the list again after each change. */
 export function useTopicCalls() {
@@ -20,6 +22,19 @@ export function useTopicCalls() {
   const queries = useQueryClient()
   const { canWrite } = useHostWriteAccess()
   const refresh = () => queries.invalidateQueries({ queryKey: ipcQueryKeyOn(host.id, 'ramuChat.topics') })
+  const refreshFolders = () =>
+    Promise.all([refresh(), queries.invalidateQueries({ queryKey: ipcQueryKeyOn(host.id, 'ramuChat.topicFolders') })])
+  /** Runs a folder change, telling the person when the host refuses it. */
+  const folderCall = async (call: () => Promise<unknown>) => {
+    if (!canWrite()) return
+    try {
+      await call()
+    } catch (error) {
+      notifyError(errorText(error), t('Folder'))
+    } finally {
+      await refreshFolders()
+    }
+  }
   return {
     host,
     canWrite,
@@ -43,6 +58,21 @@ export function useTopicCalls() {
         notifyError(errorText(error), t('Close topic'))
       }
     },
+    createFolder: (title: string, topicIds: string[]) =>
+      folderCall(() => host.invoke('ramuChat.folderCreate', title, topicIds)),
+    renameFolder: (folderId: string, title: string) =>
+      folderCall(() => host.invoke('ramuChat.folderRename', folderId, title)),
+    deleteFolder: (folderId: string) => folderCall(() => host.invoke('ramuChat.folderDelete', folderId)),
+    /** Saves a dragged layout, showing it at once; the host's answer then replaces it. */
+    arrange: (layout: ListLayout) => {
+      queries.setQueryData<RamuTopic[]>(ipcQueryKeyOn(host.id, 'ramuChat.topics'), (current) =>
+        current ? arrangedTopics(current, layout) : current,
+      )
+      queries.setQueryData<TopicFolder[]>(ipcQueryKeyOn(host.id, 'ramuChat.topicFolders'), (current) =>
+        current ? layout.folders.flatMap(({ id }) => current.filter((folder) => folder.id === id)) : current,
+      )
+      return folderCall(() => host.invoke('ramuChat.topicArrange', arrangement(layout)))
+    },
     bind: async (binding: TopicChannelBinding, topicId: string | null) => {
       try {
         await host.invoke(
@@ -58,7 +88,7 @@ export function useTopicCalls() {
   }
 }
 
-/** Names a new topic, or renames one. */
+/** Names a new topic or folder, or renames one. */
 export function TopicNameDialog({
   title,
   confirmLabel,
@@ -177,16 +207,37 @@ function TopicProjectsDialog({ topic, onClose }: { topic: RamuTopic; onClose: ()
  * A topic's actions, for its row in Ramu's list: renaming, its projects, where its chat-app groups go, and closing it.
  * `dialogs` holds the rename or projects dialog while one is open.
  */
-export function useTopicMenu(topic: RamuTopic, topics: RamuTopic[]): { items: MenuEntry[]; dialogs: ReactNode } {
+export function useTopicMenu(
+  topic: RamuTopic,
+  topics: RamuTopic[],
+  /** The list's folders and how to move a topic between them; absent where the topic has no place in a list. */
+  folders?: { list: TopicFolder[]; move: (folderId: string | null) => void },
+): { items: MenuEntry[]; dialogs: ReactNode } {
   const calls = useTopicCalls()
   const { viewOnly } = useHostWriteAccess()
-  const [dialog, setDialog] = useState<'rename' | 'projects' | null>(null)
+  const [dialog, setDialog] = useState<'rename' | 'projects' | 'folder' | null>(null)
+  const folderItems: MenuEntry[] = folders
+    ? [
+        {
+          key: 'folder',
+          label: t('Move to folder'),
+          submenu: [
+            ...folders.list
+              .filter((folder) => folder.id !== topic.folderId)
+              .map((folder) => ({ key: folder.id, label: folder.title, onSelect: () => folders.move(folder.id) })),
+            ...(topic.folderId ? [{ key: 'out', label: t('Out of folder'), onSelect: () => folders.move(null) }] : []),
+            { key: 'new', label: t('New folder…'), onSelect: () => setDialog('folder') },
+          ],
+        },
+      ]
+    : []
   const groups = topic.channels.filter((binding) => !binding.thread)
   const items: MenuEntry[] = viewOnly
     ? []
     : [
         { key: 'rename', label: t('Rename…'), onSelect: () => setDialog('rename') },
         { key: 'projects', label: t('Projects…'), onSelect: () => setDialog('projects') },
+        ...folderItems,
         ...groups.flatMap((binding): MenuEntry[] => [
           { key: `sep:${binding.conversationId}`, separator: true },
           {
@@ -219,6 +270,15 @@ export function useTopicMenu(topic: RamuTopic, topics: RamuTopic[]): { items: Me
         />
       )}
       {dialog === 'projects' && <TopicProjectsDialog topic={topic} onClose={() => setDialog(null)} />}
+      {dialog === 'folder' && (
+        <TopicNameDialog
+          title={t('New folder')}
+          confirmLabel={t('Create folder')}
+          name=""
+          onSave={(title) => calls.createFolder(title, [topic.id])}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </>
   )
   return { items, dialogs }
@@ -239,13 +299,15 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** A quiet line in a topic untouched for a week, offering to close it. */
+/** A quiet line in a topic untouched for a week, offering to close it. A chat-app group's topic is never offered: a
+ * quiet group is normal, and its next message would only start the topic again. */
 export function StaleTopicNote({ topic, now = Date.now() }: { topic: RamuTopic; now?: number }) {
   useLanguage()
   const ws = useWorkspace()
   const calls = useTopicCalls()
   const [kept, setKept] = useState(false)
-  if (kept || now - topicLastActive(topic, (taskId) => ws.task(taskId)) < TOPIC_STALE_MS) return null
+  if (kept || isChannelTopic(topic) || now - topicLastActive(topic, (taskId) => ws.task(taskId)) < TOPIC_STALE_MS)
+    return null
   return (
     <div
       role="status"

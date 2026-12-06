@@ -20,6 +20,7 @@ import { NO_PROJECT, type WorktreePlanEntry } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import * as git from '../src/workspace/git'
 import { Workspace } from '../src/workspace/workspace'
+import { RAMU_CHAT } from '../src/workspace/ramuFolder'
 
 function sh(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -645,7 +646,10 @@ describe('multiple independent conversations in an isolated workspace', () => {
       mode: 'worktree',
       workspaceId: first.workspaceId!,
     })
-    expect(ws.listWorkspaces(project.id)).toHaveLength(1)
+    expect(ws.listWorkspaces(project.id)).toEqual([
+      expect.objectContaining({ id: first.workspaceId, branch: binding!.taskBranch }),
+    ])
+    expect(binding!.taskBranch).toBeTruthy()
     await ws.deleteTask(third.id, true)
     expect(existsSync(binding!.cwd)).toBe(false)
     expect(ws.listWorkspaces(project.id)).toHaveLength(0)
@@ -715,6 +719,49 @@ describe('thread activity timestamps', () => {
       session('legacy', start + 6000)
       event('legacy', 1, { kind: 'user', text: 'Old timestamp-free message' })
       expect(workspace.getTask(task.id).lastActiveAt).toBe(start + 6000)
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('threads that report to a chat', () => {
+  it('names the live chat a thread reports to, and none once that chat is stopped', async () => {
+    const db = openDb(':memory:')
+    try {
+      const workspace = new Workspace(db, join(tmp, 'report-worktrees'))
+      const chat = await workspace.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+      const started = await workspace.createTask({ projectId: NO_PROJECT, title: 'Started', mode: 'current' })
+      const followed = await workspace.createTask({ projectId: NO_PROJECT, title: 'Followed', mode: 'current' })
+      const alone = await workspace.createTask({ projectId: NO_PROJECT, title: 'Alone', mode: 'current' })
+      const session = (id: string, taskId: string, state: string, at: number) =>
+        db
+          .prepare(
+            'INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(id, taskId, 'codex', tmp, state, at)
+      session('chat-old', chat.id, 'stopped', 1)
+      session('chat', chat.id, 'idle', 2)
+      session('started', started.id, 'running', 3)
+      db.prepare(
+        'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, target_session_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run('link', 'group', chat.id, 'chat', started.id, 'started', 1, 3)
+      db.prepare(
+        'INSERT INTO thread_followers (follower_task_id, target_task_id, reported, created_at) VALUES (?, ?, ?, ?)',
+      ).run(chat.id, followed.id, null, 4)
+      expect(workspace.getTask(started.id).reportsTo).toBe(chat.id)
+      expect(workspace.getTask(followed.id).reportsTo).toBe(chat.id)
+      expect(workspace.getTask(alone.id).reportsTo).toBeUndefined()
+      // After a restart only Ramu's chat and its topics still take reports.
+      db.prepare("UPDATE agent_sessions SET state = 'restored' WHERE id = 'chat'").run()
+      expect(workspace.getTask(started.id).reportsTo).toBeUndefined()
+      workspace.setAppState(RAMU_CHAT, chat.id)
+      expect(workspace.getTask(started.id).reportsTo).toBe(chat.id)
+      expect(workspace.getTask(followed.id).reportsTo).toBe(chat.id)
+      // A stopped chat takes no report, so the thread tells the person itself.
+      db.prepare("UPDATE agent_sessions SET state = 'stopped' WHERE id = 'chat'").run()
+      expect(workspace.getTask(started.id).reportsTo).toBeUndefined()
+      expect(workspace.getTask(followed.id).reportsTo).toBeUndefined()
     } finally {
       db.close()
     }

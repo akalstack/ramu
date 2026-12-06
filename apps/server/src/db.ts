@@ -37,6 +37,11 @@ ALTER TABLE ramu_topics ADD COLUMN icon TEXT;
 ALTER TABLE ramu_topics ADD COLUMN model TEXT;
 ALTER TABLE ramu_topics ADD COLUMN carried TEXT;`
 
+/** Folders in Ramu's list and where each topic sits there; a topic with no position follows the arranged ones. */
+const TOPIC_FOLDERS = `CREATE TABLE IF NOT EXISTS ramu_topic_folders (id TEXT PRIMARY KEY, title TEXT NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL);
+ALTER TABLE ramu_topics ADD COLUMN position INTEGER;
+ALTER TABLE ramu_topics ADD COLUMN folder_id TEXT REFERENCES ramu_topic_folders(id) ON DELETE SET NULL;`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -64,6 +69,15 @@ const MIGRATIONS: Migration[] = [
     )
     for (const statement of TOPIC_SETTINGS.split(';').map((entry) => entry.trim()))
       if (statement && !has.has(statement.split(' ')[5]!)) db.exec(statement)
+  },
+  // Folders in Ramu's list, and the order and folder of each topic the person arranged there. As for the topic settings
+  // above, only the columns a profile lacks are added.
+  (db) => {
+    const has = new Set(
+      (db.prepare('PRAGMA table_info(ramu_topics)').all() as { name: string }[]).map((column) => column.name),
+    )
+    for (const statement of TOPIC_FOLDERS.split(';').map((entry) => entry.trim()))
+      if (statement && !(statement.startsWith('ALTER') && has.has(statement.split(' ')[5]!))) db.exec(statement)
   },
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
@@ -171,6 +185,7 @@ CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL
 
 ${TOPIC_TABLES}
 ${TOPIC_SETTINGS}
+${TOPIC_FOLDERS}
 ${THREAD_FOLLOWERS}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);

@@ -90,6 +90,11 @@ describe('Ramu’s chat', () => {
         startFresh: async (id: string) => {
           fresh.push(id)
         },
+        openIdle: (taskId: string) => {
+          const session = { id: `idle-${taskId}`, taskId } as AgentSessionInfo
+          sessions.push(session)
+          return session
+        },
       } as unknown as ConstructorParameters<typeof RamuChat>[1],
     }
   }

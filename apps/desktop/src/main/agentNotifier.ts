@@ -72,8 +72,9 @@ export function createAgentNotifier(options: {
         if (goal && (goalContinues(goal) || goal.status === 'blocked')) return
       }
       const task = ((await options.invoke('tasks.list')) as Task[]).find((entry) => entry.id === session.taskId)
-      // A sub-agent only ever needs you when it asks for approval; finishing or failing is reported in its chat.
-      if (session.parentId && kind !== 'input') return
+      // A sub-agent only ever needs you when it asks for approval; finishing or failing is reported in its chat. So is a
+      // thread's that reports to the chat that started or follows it: that chat's reply is the news.
+      if ((session.parentId || task?.reportsTo) && kind !== 'input') return
       if (kind === 'done' && task?.helperSummary?.active) {
         waitingForHelpers.add(sessionId)
         if (waitingForHelpers.size > 500) waitingForHelpers.delete(waitingForHelpers.values().next().value!)
