@@ -118,6 +118,9 @@ describe('Ramu goals', () => {
     expect(prompt).toContain('do not by themselves make a task need a goal')
     expect(prompt).toContain('Reassess when the scope grows')
     expect(prompt).toContain('audit ALL requirements')
+    // A quick unrelated request mid-goal needs no goal report; a pending answer says what to report.
+    expect(prompt).toContain('only answered an unrelated side request leaves the goal as it was')
+    expect(prompt).toContain('else blocked naming what you wait for')
     expect(goalInstructions({ mode: 'manual', maxTurns: 10 }, null)).toContain('explicitly requests')
   })
 
@@ -515,6 +518,8 @@ describe('Ramu goals', () => {
     expect([...calls.keys()]).toEqual(['set_goal', 'get_goal', 'update_goal'])
     expect(descriptions.get('set_goal')).toContain('find and fix whatever is broken')
     expect(descriptions.get('set_goal')).toContain('do not by themselves make a task need a goal')
+    // Off is saved as Manual, so the tool never tells an agent that goals are prohibited.
+    expect(descriptions.get('set_goal')).not.toContain('Off prohibits')
     expect((await calls.get('set_goal')!({ objective: 'Check a timestamp' })).isError).toBe(true)
     expect(service.getGoal(id)).toBeNull()
     expect(
@@ -530,6 +535,7 @@ describe('Ramu goals', () => {
     expect(refused.isError).toBe(true)
     expect(refused.content[0].text).toContain('needs evidence')
     expect(descriptions.get('update_goal')).toContain('evidence.checks')
+    expect(descriptions.get('update_goal')).toContain('an answer or approval you wait for')
     expect(
       (await calls.get('update_goal')!({ status: 'completed', reason: 'Tests pass', evidence })).isError,
     ).toBeUndefined()
