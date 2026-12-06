@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useQueries } from '@tanstack/react-query'
 import { NO_PROJECT, workTabsShown, type Computer, type GlobalPage, type Task, type WorkTab } from '@ramu/shared/types'
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
-import { groupByStarter, type HostThread, type StarterGroup } from '@ramu/shared/workThreads'
+import { groupByState, type HostThread, type ThreadStateKey } from '@ramu/shared/workThreads'
 import { Tabs } from '@/components/ui/tabs'
-import { CalendarClock, FolderOpen, MessageCircle, SquarePen, Sparkles, User } from '@/icons'
+import { Circle, CircleAlert, Eye, FolderOpen, LoaderCircle, MessageCircle, Pin, SquarePen } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { PageHeader } from '@/components/page-header'
 import { RoutinesPage } from '../routines/RoutinesPage'
@@ -17,8 +16,6 @@ import { Dropdown, Menu, type MenuEntry } from '../Menu'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
 import { MergedRow, useHostThreads, type HostThreads } from './hostThreads'
 import { withDayHeadings } from './dayHeadings'
 import { ThreadList, type ThreadListRow } from '../sidebar/projects/ThreadList'
@@ -99,26 +96,11 @@ function Heading({ icon, label, count }: { icon?: ReactNode; label: string; coun
   )
 }
 
-/** The routines each connected host has, by id, for naming the groups their runs are in. */
-function useRoutineNames(computers: Computer[]) {
-  const connected = computers.filter((computer) => computer.status === 'connected').map((computer) => computer.id)
-  const results = useQueries({
-    queries: connected.map((host) => ({
-      queryKey: ipcQueryKeyOn(host, 'routines.list'),
-      queryFn: () => queryInvokerFor(host)('routines.list'),
-      staleTime: 30_000,
-    })),
-  })
-  return (host: string, routineId: string) =>
-    results[connected.indexOf(host)]?.data?.find((routine) => routine.id === routineId)?.name ?? t('Routine')
-}
-
-/** Threads across hosts by who started them, filtered by project, host and state. */
+/** Threads across hosts by what they need, filtered by project, host and state. */
 function WorkThreads() {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const sources = useHostThreads(computers)
-  const routineName = useRoutineNames(computers)
   const [state, setState] = useState<ThreadState>(() => (takeArchivedRequest() ? 'archived' : 'active'))
   useEffect(() => {
     const show = () => {
@@ -161,50 +143,38 @@ function WorkThreads() {
       .filter((task) => project === ALL || projectKey(source, task) === project)
       .filter((task) => identity === ALL || identityOf(source, task) === identity)
       .map((task) => ({ host: source.host, task }))
-  const row = (thread: HostThread, depth = 0): ThreadListRow => {
+  const row = (thread: HostThread): ThreadListRow => {
     const source = sources.find((entry) => entry.host === thread.host)
     return {
       key: `${thread.host}:${thread.task.id}`,
       taskId: thread.task.id,
-      render: () =>
-        source && (
-          <div style={depth ? { paddingLeft: depth * 16 } : undefined}>
-            <MergedRow task={thread.task} source={source} />
-          </div>
-        ),
+      render: () => source && <MergedRow task={thread.task} source={source} />,
     }
   }
 
   let list: ReactNode
   if (state === 'active') {
-    const groups = groupByStarter(
-      shown.flatMap((source) => pick(source, source.active)),
+    // Pinned threads lead, whatever their state; the rest list by what they need, most recent first in each.
+    const open = shown.flatMap((source) => pick(source, source.active)).sort((a, b) => pinnedFirst(a.task, b.task))
+    const pinned = open.filter((thread) => thread.task.pinnedAt)
+    const sections = [
+      ...(pinned.length ? [{ key: 'pinned', label: t('Pinned'), icon: <Pin />, threads: pinned }] : []),
+      ...groupByState(
+        open.filter((thread) => !thread.task.pinnedAt).map((thread) => ({ ...thread, status: thread.task.status })),
+      ).map((group) => ({
+        key: group.key,
+        label: t(group.label),
+        icon: STATE_ICONS[group.key],
+        threads: group.threads,
+      })),
+    ]
+    const rows = sections.flatMap((section): ThreadListRow[] => [
       {
-        lookup: (id, taskId) => sources.find((source) => source.host === id)?.tasks.find((task) => task.id === taskId),
-        routineName,
-        order: pinnedFirst,
-      },
-    )
-    const label = (group: StarterGroup) => {
-      const starter = group.starter
-      if (starter.kind === 'you') return t('You')
-      if (starter.kind === 'ramu') return 'Ramu'
-      return starter.kind === 'channel' ? starter.name : routineName(group.host ?? '', starter.routineId)
-    }
-    const ICONS: Record<StarterGroup['starter']['kind'], ReactNode> = {
-      you: <User />,
-      ramu: <Sparkles />,
-      routine: <CalendarClock />,
-      channel: <MessageCircle />,
-    }
-    const icon = (group: StarterGroup) => ICONS[group.starter.kind]
-    const rows = groups.flatMap((group): ThreadListRow[] => [
-      {
-        key: `group:${group.key}`,
+        key: `group:${section.key}`,
         heading: true,
-        render: () => <Heading icon={icon(group)} label={label(group)} count={group.rows.length} />,
+        render: () => <Heading icon={section.icon} label={section.label} count={section.threads.length} />,
       },
-      ...group.rows.map((entry) => row(entry.thread, entry.depth)),
+      ...section.threads.map((thread) => row(thread)),
     ])
     list = rows.length ? (
       <ThreadList rows={rows} />
@@ -324,6 +294,13 @@ function WorkThreads() {
       </div>
     </div>
   )
+}
+
+const STATE_ICONS: Record<ThreadStateKey, ReactNode> = {
+  'needs-you': <CircleAlert />,
+  working: <LoaderCircle />,
+  review: <Eye />,
+  idle: <Circle />,
 }
 
 // Filters sit in one row with New thread; select triggers otherwise stretch to the row's width.

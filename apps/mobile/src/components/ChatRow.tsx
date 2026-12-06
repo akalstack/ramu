@@ -79,9 +79,6 @@ type ChatRowProps = {
   earlierRuns?: number
   /** The list offers Select: while selecting, a tap picks the row instead of opening it. */
   selectable?: boolean
-  /** Listed under its project's header, so its own row leaves the project out. */
-  inProject?: boolean
-  /** Listed under a header with an icon, so its title starts where the header's does. */
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
 }
@@ -91,7 +88,6 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.divider === b.divider &&
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
-  a.inProject === b.inProject &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -101,14 +97,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
  * otherwise the opening of its latest reply; then where it runs (host, project, branch), with its small marks and
  * agents at the end. `divider` draws the inset hairline above it.
  */
-export const ChatRow = memo(function ChatRow({
-  chat,
-  divider,
-  selectable,
-  earlierRuns,
-  inProject,
-  queued,
-}: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
@@ -186,7 +175,7 @@ export const ChatRow = memo(function ChatRow({
   // Without a state to report, the reply says what the thread came to, which is what a person scans the list for; a
   // thread at work with nothing said yet shows its step.
   const reply = state ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
-  // Where it runs: the host when there are several, the project outside its own group, and the branch last, so a long
+  // Where it runs: the host when there are several, the project, and the branch last, so a long
   // one is cut short before the rest. A host that cannot be reached says so beside its name.
   const hostName = useStoreValue(({ computers }) =>
     computers.length > 1 ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
@@ -197,7 +186,7 @@ export const ChatRow = memo(function ChatRow({
   const where = [
     hostName ? shortHostName(hostName) : '',
     online ? '' : strings.offline,
-    inProject ? '' : (projectName ?? say('No project')),
+    projectName ?? say('No project'),
     branch,
   ]
     .filter(Boolean)

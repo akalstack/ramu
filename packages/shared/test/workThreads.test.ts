@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/types'
-import { groupByStarter, isRamuChat, threadStarter, type HostThread } from '../src/workThreads'
+import { groupByState, isRamuChat, threadStarter, type ThreadStateGroup } from '../src/workThreads'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
   ({ id, projectId: 'p', title: id, status: 'idle', lastActiveAt: 0, createdAt: 0, ...extra }) as Task
@@ -47,28 +47,41 @@ describe('who started a thread', () => {
   })
 })
 
-describe('Work groups threads by starter', () => {
-  const listed = (tasks: Task[]): HostThread[] => tasks.map((entry) => ({ host: 'h', task: entry }))
-  const group = (tasks: Task[]) =>
-    groupByStarter(listed(tasks), {
-      lookup: (_host, id) => lookup(id),
-      routineName: () => 'Nightly',
-      order: (a, b) => b.lastActiveAt - a.lastActiveAt,
-    }).map((entry) => ({ key: entry.key, rows: entry.rows.map((row) => `${row.thread.task.id}@${row.depth}`) }))
+describe('Work lists open threads by state', () => {
+  const thread = (id: string, status: string) => ({ id, status })
+  const threads = [
+    thread('idle1', 'idle'),
+    thread('asks', 'needs-input'),
+    thread('review', 'ready-for-review'),
+    thread('runs', 'running'),
+    thread('broke', 'failed'),
+    thread('idle2', 'idle'),
+    thread('idle3', 'idle'),
+    thread('gone', 'archived'),
+  ]
+  const shape = (groups: ThreadStateGroup<{ id: string; status: string }>[]) =>
+    groups.map((group) => [group.key, group.threads.map((entry) => entry.id), group.hidden])
 
-  it('lists You, Ramu, then each routine, nesting threads under the thread that started them', () => {
-    expect(group([mine, review, fromChat, orphan, nightly, nightlyHelper, otherHost])).toEqual([
-      { key: 'you', rows: ['mine@0', 'review@1'] },
-      { key: 'ramu', rows: ['fromChat@0', 'orphan@0', 'elsewhere@0'] },
-      { key: 'routine:h:s1', rows: ['nightly@0', 'helper@1'] },
+  it('puts what needs the person first, then work in progress, review and idle, leaving empty states out', () => {
+    expect(shape(groupByState(threads))).toEqual([
+      ['needs-you', ['asks', 'broke'], 0],
+      ['working', ['runs'], 0],
+      ['review', ['review'], 0],
+      ['idle', ['idle1', 'idle2', 'idle3'], 0],
     ])
+    expect(groupByState([thread('a', 'idle')]).map((group) => group.label)).toEqual(['Idle'])
   })
 
-  it('keeps a thread with its starter when the thread that started it is not listed', () => {
-    expect(group([review, nightlyHelper])).toEqual([
-      { key: 'you', rows: ['review@0'] },
-      { key: 'routine:h:s1', rows: ['helper@0'] },
+  it('caps the quiet states until expanded, never the ones that need the person or are working', () => {
+    const many = [...threads, thread('asks2', 'needs-input'), thread('runs2', 'running')]
+    expect(shape(groupByState(many, { limit: 1 }))).toEqual([
+      ['needs-you', ['asks', 'broke', 'asks2'], 0],
+      ['working', ['runs', 'runs2'], 0],
+      ['review', ['review'], 0],
+      ['idle', ['idle1'], 2],
     ])
+    const open = groupByState(many, { limit: 1, expanded: new Set(['idle']) }).at(-1)!
+    expect([open.threads.length, open.total, open.hidden]).toEqual([3, 3, 0])
   })
 })
 
@@ -76,16 +89,7 @@ describe('a channel’s Can ask threads', () => {
   const asked = task('asked', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } })
   const lookupAll = (id: string) => [...all, asked].find((entry) => entry.id === id)
 
-  it('belong to the channel, grouped after the routines', () => {
+  it('belong to the channel', () => {
     expect(threadStarter(asked, lookupAll)).toEqual({ kind: 'channel', channelId: 'c1', name: 'Telegram @ramu_bot' })
-    const groups = groupByStarter(
-      [mine, nightly, asked].map((entry) => ({ host: 'h', task: entry })),
-      { lookup: (_host, id) => lookupAll(id), routineName: () => 'Nightly', order: () => 0 },
-    )
-    expect(groups.map((entry) => [entry.key, entry.host])).toEqual([
-      ['you', null],
-      ['routine:h:s1', 'h'],
-      ['channel:h:c1', 'h'],
-    ])
   })
 })

@@ -1,6 +1,6 @@
 import type { Task } from './types'
 
-/** Who started a thread, which is how Work → Threads groups them. */
+/** Who started a thread, which a host's work cards name. */
 export type ThreadStarter =
   | { kind: 'you' }
   | { kind: 'ramu' }
@@ -12,14 +12,6 @@ export type ThreadStarter =
 export interface HostThread {
   host: string
   task: Task
-}
-
-/** One starter's threads, each with how deep it nests under the thread that started it. */
-export interface StarterGroup {
-  key: string
-  host: string | null
-  starter: ThreadStarter
-  rows: { thread: HostThread; depth: number }[]
 }
 
 /** Ramu's chat is a thread under the hood, but it is the Ramu page, never a row in a thread list. */
@@ -52,70 +44,58 @@ export function threadStarter(task: Task, lookup: (taskId: string) => Task | und
   }
 }
 
-const starterKey = (host: string, starter: ThreadStarter) =>
-  starter.kind === 'routine'
-    ? `routine:${host}:${starter.routineId}`
-    : starter.kind === 'channel'
-      ? `channel:${host}:${starter.channelId}`
-      : starter.kind
+/** The states Work lists open threads under, most urgent first. */
+export type ThreadStateKey = 'needs-you' | 'working' | 'review' | 'idle'
+
+/** Each state's heading, untranslated; every client translates it. */
+export const THREAD_STATE_LABELS: Record<ThreadStateKey, string> = {
+  'needs-you': 'Needs you',
+  working: 'Working',
+  review: 'Ready for review',
+  idle: 'Idle',
+}
+
+const STATE_ORDER: ThreadStateKey[] = ['needs-you', 'working', 'review', 'idle']
+
+/** The state a thread lists under: a question or a failure needs the person; archived threads list under none. */
+export function threadState(status: string): ThreadStateKey | null {
+  if (status === 'needs-input' || status === 'failed') return 'needs-you'
+  if (status === 'running') return 'working'
+  if (status === 'ready-for-review') return 'review'
+  return status === 'idle' ? 'idle' : null
+}
+
+/** One state's threads, in the order given. */
+export interface ThreadStateGroup<T> {
+  key: ThreadStateKey
+  label: string
+  /** Rows to draw: all that need the person or are working, otherwise the first `limit` until expanded. */
+  threads: T[]
+  total: number
+  /** Threads out of view; 0 when everything shows. */
+  hidden: number
+}
 
 /**
- * Threads grouped by who started them: You, then Ramu, then each routine by `routineName`, then each channel by name. A thread started by another
- * listed thread nests under it; one whose starter is not listed (finished, archived or elsewhere) stands on its own in
- * its starter's group. Within a level, `order` decides.
+ * Open threads by what they need, so the list answers "what needs me, and what is at work?" whatever project the
+ * threads belong to: Needs you, Working, Ready for review, then Idle. A state with no threads is left out. Needs you
+ * and Working are never capped; the others show their first `limit` until their key is in `expanded`.
  */
-export function groupByStarter(
-  threads: HostThread[],
-  {
-    lookup,
-    routineName,
-    order,
-  }: {
-    /** Every thread a host has, including ones the list leaves out, so a starter is found through them. */
-    lookup: (host: string, taskId: string) => Task | undefined
-    routineName: (host: string, routineId: string) => string
-    order: (a: Task, b: Task) => number
-  },
-): StarterGroup[] {
-  const listed = new Set(threads.map(({ host, task }) => `${host}:${task.id}`))
-  const children = new Map<string, HostThread[]>()
-  const roots: HostThread[] = []
+export function groupByState<T extends { status: string }>(
+  threads: readonly T[],
+  options: { limit?: number; expanded?: ReadonlySet<string> } = {},
+): ThreadStateGroup<T>[] {
+  const buckets = new Map<ThreadStateKey, T[]>()
   for (const thread of threads) {
-    const parent = parentOf(thread.task, (id) => lookup(thread.host, id))
-    const parentKey = parent && `${thread.host}:${parent.id}`
-    if (parentKey && listed.has(parentKey) && parentKey !== `${thread.host}:${thread.task.id}`)
-      children.set(parentKey, [...(children.get(parentKey) ?? []), thread])
-    else roots.push(thread)
+    const key = threadState(thread.status)
+    if (key) buckets.set(key, [...(buckets.get(key) ?? []), thread])
   }
-  const byOrder = (a: HostThread, b: HostThread) => order(a.task, b.task)
-  const groups = new Map<string, StarterGroup>()
-  for (const root of roots.sort(byOrder)) {
-    const starter = threadStarter(root.task, (id) => lookup(root.host, id))
-    const key = starterKey(root.host, starter)
-    const group = groups.get(key) ?? {
-      key,
-      host: starter.kind === 'routine' || starter.kind === 'channel' ? root.host : null,
-      starter,
-      rows: [],
-    }
-    groups.set(key, group)
-    const visited = new Set<string>()
-    const add = (thread: HostThread, depth: number) => {
-      const id = `${thread.host}:${thread.task.id}`
-      if (visited.has(id)) return
-      visited.add(id)
-      group.rows.push({ thread, depth })
-      for (const child of (children.get(id) ?? []).sort(byOrder)) add(child, depth + 1)
-    }
-    add(root, 0)
-  }
-  const RANK: Record<ThreadStarter['kind'], number> = { you: 0, ramu: 1, routine: 2, channel: 3 }
-  const rank = (group: StarterGroup) => RANK[group.starter.kind]
-  const name = (group: StarterGroup) =>
-    group.starter.kind === 'routine' && group.host
-      ? routineName(group.host, group.starter.routineId)
-      : group.starter.kind === 'channel'
-        ? group.starter.name
-        : ''
-  return [...groups.values()].sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)))
+  return STATE_ORDER.flatMap((key) => {
+    const all = buckets.get(key)
+    if (!all) return []
+    const capped =
+      options.limit !== undefined && key !== 'needs-you' && key !== 'working' && !options.expanded?.has(key)
+    const threads = capped ? all.slice(0, options.limit) : all
+    return [{ key, label: THREAD_STATE_LABELS[key], threads, total: all.length, hidden: all.length - threads.length }]
+  })
 }

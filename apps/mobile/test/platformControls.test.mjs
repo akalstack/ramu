@@ -6372,19 +6372,17 @@ for (const os of ['ios', 'android']) {
     const stack = order.find((node) => node.props?.agents)
     assert.deepEqual([...stack.props.agents], ['codex'])
     assert.equal(stack.props.working, undefined)
-    // The third line says where it runs: the project outside its own group, and always the branch.
+    // The third line says where it runs: the project, and always the branch.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
     const says = (text) => nodes(tree).some((node) => node.props?.children === text)
     tree = ChatRow({ chat: placed })
     assert.ok(says('ramu · main'))
-    tree = ChatRow({ chat: placed, inProject: true })
-    assert.ok(says('main'))
     // Every row has its three lines, also before the first reply.
     assert.ok(says('No replies yet'))
     // With several hosts each row names its own first, and says when it cannot be reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
-    tree = ChatRow({ chat: placed, inProject: true })
-    assert.ok(says('mac-mini · main'))
+    tree = ChatRow({ chat: placed })
+    assert.ok(says('mac-mini · ramu · main'))
     host = 'offline'
     tree = ChatRow({ chat: placed })
     assert.ok(says('mac-mini · Offline · ramu · main'))
@@ -6396,7 +6394,7 @@ for (const os of ['ios', 'android']) {
     tree = ChatRow({ chat: { ...placed, status: 'failed' } })
     assert.equal(inset(), undefined)
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'bad' && node.props.children === 'now'))
-    tree = ChatRow({ chat: placed, inProject: true })
+    tree = ChatRow({ chat: placed })
     assert.equal(inset(), undefined)
     // A goal has the same mark in its own shape.
     const marked = (extra) => {
@@ -10562,7 +10560,7 @@ test('the status filters count only the threads they list, so a failed thread ma
   hooks.dispose()
 })
 
-test('Work → Threads lists a channel’s Can ask threads under the channel, and narrows by identity across hosts', () => {
+test('Work → Threads lists open threads by state whatever their project, and narrows by identity across hosts', () => {
   const hooks = hookHarness()
   const thread = (id, computerId, projectId, extra = {}) => ({
     id: `${computerId}:${id}`,
@@ -10579,8 +10577,9 @@ test('Work → Threads lists a channel’s Can ask threads under the channel, an
   })
   const chats = [
     thread('asked', 'a', 'a:work', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } }),
-    thread('mine', 'a', 'a:work'),
+    thread('mine', 'a', 'a:work', { status: 'needs-input' }),
     thread('home', 'b', 'b:home'),
+    thread('busy', 'b', 'b:home', { status: 'running' }),
   ]
   const snapshot = (identities, projects) => ({
     settings: { identities: identities.map(([id, name]) => ({ id, name })) },
@@ -10626,7 +10625,9 @@ test('Work → Threads lists a channel’s Can ask threads under the channel, an
         threadReads: { a: 'read', b: 'read' },
       }),
     },
-    '../i18n': { useT: () => ({ homeAll: 'All', projects: 'Projects' }) },
+    '../i18n': {
+      useT: () => ({ homeAll: 'All', homeRunning: 'Running', homeWaiting: 'Waiting', projects: 'Projects' }),
+    },
     './Overlays': { useTabActions: () => null },
   })
   const render = () => nodes(hooks.render(() => WorkThreads({ tabs: null })))
@@ -10637,21 +10638,22 @@ test('Work → Threads lists a channel’s Can ask threads under the channel, an
       .props.data.map((row) =>
         row.kind === 'chat'
           ? row.chat.taskId
-          : row.kind === 'project'
-            ? `project:${row.group.projectId}`
-            : `${row.kind}:${row.name ?? row.text}`,
+          : row.kind === 'projects'
+            ? `projects:${row.count}`
+            : `${row.kind}:${row.text}`,
       ),
   ]
   const tree = render()
+  // Each state is one section across projects and hosts; the projects themselves stay folded at the end.
   assert.deepEqual(rows(tree), [
-    'label:Projects',
-    'project:a:work',
+    'label:Needs you',
     'mine',
-    'project:b:home',
-    'home',
-    'label:Channels',
-    'channel:Telegram @ramu_bot',
+    'label:Working',
+    'busy',
+    'label:Idle',
     'asked',
+    'home',
+    'projects:2',
   ])
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
@@ -10662,14 +10664,7 @@ test('Work → Threads lists a channel’s Can ask threads under the channel, an
     ['Only Work', 'Only Home'],
   )
   drafts = { 'pref-device:identityView': 'only:w' }
-  assert.deepEqual(rows(render()), [
-    'label:Projects',
-    'project:a:work',
-    'mine',
-    'label:Channels',
-    'channel:Telegram @ramu_bot',
-    'asked',
-  ])
+  assert.deepEqual(rows(render()), ['label:Needs you', 'mine', 'label:Idle', 'asked', 'projects:1'])
   hooks.dispose()
 })
 
