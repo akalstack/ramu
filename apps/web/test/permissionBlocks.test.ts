@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { toBlocks } from '../src/views/agent/lib/blocks'
 import { PermissionRequestCard } from '../src/views/agent/components/PermissionRequestCard'
 import type { AgentEvent } from '@ramu/shared/types'
+import { threadStartBrief } from '@ramu/shared/approvalBrief'
 
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},
@@ -19,7 +20,10 @@ vi.mock('@/components/desktop-button', () => ({
   }: ComponentProps<'button'> & { variant?: string; size?: string }) => createElement('button', props),
 }))
 vi.mock('../src/Menu', () => ({
-  Dropdown: () => null,
+  Menu: ({ label }: { label: string }) => createElement('button', null, label),
+}))
+vi.mock('../src/chat/MarkdownText', () => ({
+  MarkdownText: ({ children }: { children: string }) => createElement('div', null, children),
 }))
 vi.mock('../src/workspace/addProject', () => ({ pickHostFolder: vi.fn() }))
 vi.mock('../src/workspace/HostProvider', () => ({
@@ -97,7 +101,7 @@ describe('permission request visibility', () => {
         outcome: undefined,
       }),
     )
-    expect(pendingMarkup).toContain('Allow once')
+    expect(pendingMarkup).toContain('>Allow<')
     expect(pendingMarkup).toContain('Deny')
 
     // A new project's card names where its folder goes and offers to change it before creating.
@@ -136,6 +140,47 @@ describe('permission request visibility', () => {
         outcome: 'denied',
       }),
     )
-    expect(deniedMarkup).toContain('Denied')
+    expect(deniedMarkup).toContain('Denied · git status')
+    expect(deniedMarkup).not.toContain('>Allow<')
+  })
+
+  it('asks to start a thread in plain words, with its facts as chips and the prompt behind Show details', () => {
+    const event: Extract<AgentEvent, { kind: 'permission-request' }> = {
+      kind: 'permission-request',
+      requestId: 'req-thread',
+      toolName: 'starting a thread in ramu',
+      title: 'Allow starting a thread in ramu?',
+      detail: 'Add thread_archive tool · ramu · new worktree\n**Who may archive what:**',
+      approvalOnceOnly: true,
+      brief: threadStartBrief(
+        [
+          {
+            prompt: 'Agents can archive threads they started.\n\n**Who may archive what:**\n- Its own threads',
+            title: 'Add thread_archive tool for agents',
+            project: 'ramu',
+            checkout: 'worktree',
+            checkWith: 'test',
+          },
+        ],
+        { model: 'Opus 5.5', effort: 'high', access: 'auto' },
+      ),
+    }
+    const markup = renderToStaticMarkup(
+      createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: true, outcome: undefined }),
+    )
+    expect(markup).toContain('Start a thread in {0}?')
+    expect(markup).toContain('Add thread_archive tool for agents')
+    for (const chip of ['ramu', 'New worktree', 'Opus 5.5 · high', 'Auto', 'Checks with tests'])
+      expect(markup).toContain(chip)
+    expect(markup).toContain('Agents can archive threads they started.')
+    // The full prompt waits behind Show details, and the noisy once-only note is only the Allow button's tooltip.
+    expect(markup).toContain('Show details')
+    expect(markup).not.toContain('Who may archive what')
+    expect(markup).not.toContain('<p class="m-0 text-caption text-muted-foreground">Applies to this request only.</p>')
+
+    const done = renderToStaticMarkup(
+      createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed' }),
+    )
+    expect(done).toContain('Allowed · Start a thread in {0}: Add thread_archive tool for agents')
   })
 })

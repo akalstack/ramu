@@ -1,3 +1,4 @@
+import { approvalView } from '@ramu/shared/approvalCard'
 import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
@@ -409,6 +410,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         id: e.requestId,
         title: e.title,
         command: e.detail,
+        view: approvalView(e),
         decision: resolved.has(e.requestId)
           ? /allow|approv/.test(resolved.get(e.requestId)!)
             ? 'allow'

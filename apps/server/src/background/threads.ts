@@ -23,6 +23,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { clipText } from '@ramu/shared/text'
+import { threadStartBrief } from '@ramu/shared/approvalBrief'
+import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import {
   continuationGroup,
   matchProject,
@@ -777,6 +779,16 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
                 : `starting ${planned.length} threads`,
               planned.map(describe).join('\n\n'),
               extra.signal,
+              {
+                brief: threadStartBrief(
+                  planned.map((entry) => ({
+                    ...entry,
+                    project: entry.projectName,
+                    checkout: entry.readOnly ? 'current' : entry.mode,
+                  })),
+                  { ...(await this.modelNamed(settings)), access: settings.access },
+                ),
+              },
             )
             if (!allowed)
               return {
@@ -955,6 +967,18 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
         ),
       ].join('\n\n'),
       signal,
+      {
+        brief: (() => {
+          const brief = threadStartBrief(threads, {
+            host: host.name,
+            ...(choice.model ? { model: choice.model } : {}),
+            ...(choice.effort ? { effort: choice.effort } : {}),
+            access: settings.access,
+          })
+          // The person must see a Git identity mismatch before the request.
+          return warnings.length ? { ...brief, summary: [...warnings, brief.summary].join('\n\n') } : brief
+        })(),
+      },
     )
     if (!allowed)
       return { started: [], declined: true, message: 'The person chose not to start these threads. Do not retry.' }
@@ -2009,6 +2033,15 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
   }
 
   /** The settings for a model picked by handle from any provider signed in on this host. */
+  /** The model a thread runs, by the name its picker shows, for the card that asks to start it. */
+  private async modelNamed(settings: AgentSettings): Promise<{ model?: string; effort?: string | null }> {
+    const models = await this.agents.catalog().catch(() => [])
+    const model = models
+      .flatMap((catalog) => catalog.models)
+      .find((entry) => entry.provider === settings.provider && entry.id === settings.model)
+    return { model: model ? modelLabel(model).name : settings.model, effort: settings.effort }
+  }
+
   private async localModel(
     base: AgentSettings,
     handle?: string,

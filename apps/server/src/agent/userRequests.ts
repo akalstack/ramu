@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { matchesCommand, PermissionApprovals } from './permissionApprovals'
-import type { AgentEvent, AgentQuestion, AgentSessionInfo, PermissionScope, AppPreferences } from '@ramu/shared/types'
+import type {
+  AgentEvent,
+  AgentQuestion,
+  AgentSessionInfo,
+  PermissionScope,
+  AppPreferences,
+  ApprovalBrief,
+} from '@ramu/shared/types'
 import {
   answerMessage,
   questionKey,
@@ -72,6 +79,8 @@ export interface PermissionOptions {
   projectLocation?: { name: string; parent: string }
   /** A host the agent named that is not linked yet: the card links it before it allows. */
   hostLink?: { name: string }
+  /** What the card shows at a glance: the item's name, its facts and a short summary. */
+  brief?: ApprovalBrief
 }
 
 /** The line a production deploy's card adds to say what happens when it is allowed. */
@@ -160,6 +169,7 @@ export class UserRequests {
         ...(options.productionDeploy ? { productionDeploy: true as const } : {}),
         ...(options.projectLocation ? { projectLocation: { ...options.projectLocation } } : {}),
         ...(options.hostLink ? { hostLink: { ...options.hostLink } } : {}),
+        ...(options.brief ? { brief: options.brief } : {}),
       })
       this.host.setState(id, 'needs-input')
       signal?.addEventListener('abort', abort, { once: true })

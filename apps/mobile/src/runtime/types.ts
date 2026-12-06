@@ -200,6 +200,8 @@ export type TranscriptItem = (
       id: string
       title: string
       command: string
+      /** What the card shows: the question, the item's name, its facts, summary and details. */
+      view: import('@ramu/shared/approvalCard').ApprovalView
       decision?: 'allow' | 'deny'
       /** Where an approval was saved, so it can be forgotten. */
       saved?: 'project' | 'user'

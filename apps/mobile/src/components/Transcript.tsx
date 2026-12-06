@@ -97,8 +97,25 @@ import {
   Send,
   MousePointerClick,
   MessageSquareReply,
+  MessageSquarePlus,
+  FileText,
+  Plug,
+  Monitor,
+  Smartphone,
+  Rocket,
+  FolderPlus,
+  Server,
+  Folder,
+  GitBranch,
+  Sparkles,
+  ShieldCheck,
+  ListChecks,
+  FolderGit2,
   type LucideIcon,
 } from '../icons'
+import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
+import type { ApprovalFact } from '@ramu/shared/types'
+import { FactChip, RequestCard, RequestCode, RequestDetails, RequestDone } from './RequestCard'
 import { pickFolder } from '../runtime/folderPick'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
@@ -2579,12 +2596,13 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   const store = useStore()
   const { decide, forgetApproval } = store
   const router = useRouter()
-  const [rule, setRule] = useState('exact')
   // A new project's folder: what the host proposed until the person picks another.
   const [parent, setParent] = useState(item.projectLocation?.parent ?? null)
   const chat = store.chats.find((entry) => entry.id === chatId)
   const viewer = store.computers?.find((host) => host.id === chat?.computerId)?.access === 'viewer'
   const [problem, setProblem] = useState<string | null>(null)
+  const view = item.view
+  const question = say(view.question.text, view.question.values)
   const createProject = () => {
     if (!chat?.sessionId || !parent || parent === item.projectLocation?.parent) return decide(chatId, item.id, 'allow')
     setProblem(null)
@@ -2595,49 +2613,161 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   }
   if (item.decision) {
     const allowed = item.decision === 'allow'
+    const what = view.subject ? `${question.replace(/\?$/, '')}: ${view.subject}` : view.label
     return (
-      <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
-        {allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={c.bad} />}
-        <T size={font.control} tone="muted" mono numberOfLines={1} style={{ flex: 1 }}>
-          {item.saved === 'project'
+      <RequestDone
+        icon={allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={c.bad} />}
+        text={`${
+          item.saved === 'project'
             ? say('Allowed for this project')
             : item.saved === 'user'
               ? say('Allowed for this user')
-              : say(allowed ? 'Allowed' : 'Denied')}{' '}
-          · {item.command}
-        </T>
-        {item.saved ? (
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => {
-              tap()
-              forgetApproval(chatId, item.id, item.saved!)
-            }}
-          >
-            <T size={font.caption} tone="accent">
-              {say('Forget')}
-            </T>
-          </Pressable>
-        ) : null}
-      </View>
+              : say(allowed ? 'Allowed' : 'Denied')
+        } · ${what}`}
+        action={
+          item.saved ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => {
+                tap()
+                forgetApproval(chatId, item.id, item.saved!)
+              }}
+            >
+              <T size={font.caption} tone="accent">
+                {say('Forget')}
+              </T>
+            </Pressable>
+          ) : null
+        }
+      />
     )
   }
-  const pattern = rule === 'exact' ? undefined : rule
+  // Saved approvals and wider grants sit behind one quiet Always allow…, as on the desktop.
+  const always: [string, () => void][] = [
+    ...(item.rememberable
+      ? ['exact', ...(item.patterns ?? [])].flatMap((rule): [string, () => void][] => {
+          const pattern = rule === 'exact' ? undefined : rule
+          const named = (label: string) =>
+            item.patterns?.length ? `${label} · ${rule === 'exact' ? say('This exact request') : rule}` : label
+          return [
+            ...(item.rememberable!.project
+              ? ([
+                  [named(say('Allow for this project')), () => decide(chatId, item.id, 'allow', 'project', pattern)],
+                ] as [string, () => void][])
+              : []),
+            [named(say('Allow for this user')), () => decide(chatId, item.id, 'allow', 'user', pattern)],
+          ]
+        })
+      : []),
+    ...(item.productionDeploy
+      ? ([[say('Allow production deploys in this thread'), () => decide(chatId, item.id, 'allow', 'thread')]] as [
+          string,
+          () => void,
+        ][])
+      : []),
+    ...(item.always
+      ? ([[say('Always allow'), () => decide(chatId, item.id, 'allow', 'user')]] as [string, () => void][])
+      : []),
+  ]
+  const chooseAlways = () => {
+    tap()
+    if (Platform.OS === 'ios')
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: say('Always allow…'),
+          options: [...always.map((a) => a[0]), say('Cancel')],
+          cancelButtonIndex: always.length,
+        },
+        (index) => always[index]?.[1](),
+      )
+    else
+      Alert.alert(say('Always allow…'), undefined, [
+        ...always.map(([label, run]) => ({ text: label, onPress: run })),
+        { text: say('Cancel'), style: 'cancel' as const },
+      ])
+  }
+  const summary = view.summary
   return (
-    <Card style={{ padding: space.m, gap: space.m }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-        <ShieldAlert size={16} color={c.warn} strokeWidth={1.8} style={{ marginTop: 3 }} />
-        {/* A long command title wraps inside the card; the full command is in the block below. */}
-        <T size={font.body} weight="600" numberOfLines={3} style={{ flex: 1, minWidth: 0 }}>
-          {say(item.title)}
+    <RequestCard
+      icon={APPROVAL_ICONS[view.icon]}
+      question={question}
+      subject={view.subject}
+      facts={
+        view.facts.length
+          ? view.facts.map((fact, index) => (
+              <FactChip
+                key={index}
+                icon={FACT_ICONS[fact.kind]}
+                label={TRANSLATED_FACTS.has(fact.kind) ? say(fact.text) : fact.text}
+              />
+            ))
+          : null
+      }
+      details={
+        view.details ? (
+          <RequestDetails>
+            {view.details.kind === 'code' ? (
+              <T size={font.caption + 1} mono tone="soft" selectable>
+                {view.details.text}
+              </T>
+            ) : (
+              <Markdown text={view.details.text} density="compact" />
+            )}
+          </RequestDetails>
+        ) : null
+      }
+      actions={
+        <>
+          {item.hostLink ? (
+            <Button title={say('Continue')} onPress={() => decide(chatId, item.id, 'allow')} />
+          ) : item.projectLocation ? (
+            <Button title={say('Create project')} onPress={createProject} />
+          ) : (
+            <Button
+              title={say('Allow')}
+              accessibilityLabel={`${say('Allow')}. ${say('Applies to this request only.')}`}
+              onPress={() => decide(chatId, item.id, 'allow')}
+            />
+          )}
+          <Button
+            kind="secondary"
+            title={say(item.projectLocation || item.hostLink ? 'Not now' : 'Deny')}
+            onPress={() => decide(chatId, item.id, 'deny')}
+          />
+          {always.length ? <Button kind="ghost" title={say('Always allow…')} onPress={chooseAlways} /> : null}
+          {item.hostLink ? (
+            <T size={font.caption} tone="muted">
+              {say(
+                'Link it in Ramu on the computer this thread runs on (Settings → Hosts and phones → Linked hosts), then tap Continue.',
+              )}
+            </T>
+          ) : null}
+        </>
+      }
+    >
+      {summary ? (
+        summary.kind === 'code' ? (
+          <RequestCode>{summary.text}</RequestCode>
+        ) : summary.kind === 'file' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            <T size={font.caption + 1} mono numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1 }}>
+              {summary.path}
+            </T>
+            {summary.added ? <T size={font.caption} mono tone="ok">{`+${summary.added}`}</T> : null}
+            {summary.removed ? <T size={font.caption} mono tone="bad">{`−${summary.removed}`}</T> : null}
+          </View>
+        ) : (
+          <T size={font.control} tone="soft" numberOfLines={3}>
+            {plainSummary(summary.text)}
+          </T>
+        )
+      ) : null}
+      {view.reason ? (
+        <T size={font.caption} tone="muted" numberOfLines={2}>
+          {view.reason}
         </T>
-      </View>
-      <View style={{ backgroundColor: c.code, borderRadius: radius.s, padding: space.m }}>
-        <T size={font.caption + 1} mono tone="soft">
-          {item.command}
-        </T>
-      </View>
+      ) : null}
       {item.reviewRule ? (
         <T size={font.caption} tone="muted">
           {say('Always ask')}: {item.reviewRule}
@@ -2672,85 +2802,43 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           {problem}
         </T>
       ) : null}
-      {/* As on the desktop: the rule a saved approval covers, then every choice at once, Allow once first. */}
-      {item.rememberable && item.patterns?.length ? (
-        <View style={{ gap: space.s }}>
-          <T size={font.caption} tone="muted">
-            {say('Don’t ask again for')}
-          </T>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-            {['exact', ...item.patterns].map((value) => (
-              <Chip
-                key={value}
-                small
-                label={value === 'exact' ? say('This exact request') : value}
-                selected={rule === value}
-                maxLabelWidth={220}
-                onPress={() => setRule(value)}
-              />
-            ))}
-          </View>
-        </View>
-      ) : null}
-      <View style={{ gap: space.s }}>
-        {item.hostLink ? (
-          <Button title={say('Continue')} onPress={() => decide(chatId, item.id, 'allow')} />
-        ) : item.projectLocation ? (
-          <Button title={say('Create project')} onPress={createProject} />
-        ) : (
-          <Button title={say('Allow once')} onPress={() => decide(chatId, item.id, 'allow')} />
-        )}
-        {item.rememberable?.project ? (
-          <Button
-            kind="secondary"
-            title={say('Allow for this project')}
-            onPress={() => decide(chatId, item.id, 'allow', 'project', pattern)}
-          />
-        ) : null}
-        {item.rememberable ? (
-          <Button
-            kind="secondary"
-            title={say('Allow for this user')}
-            onPress={() => decide(chatId, item.id, 'allow', 'user', pattern)}
-          />
-        ) : null}
-        {item.productionDeploy ? (
-          <Button
-            kind="secondary"
-            title={say('Allow production deploys in this thread')}
-            onPress={() => decide(chatId, item.id, 'allow', 'thread')}
-          />
-        ) : null}
-        {item.always ? (
-          <Button
-            kind="secondary"
-            title={say('Always allow')}
-            onPress={() => decide(chatId, item.id, 'allow', 'user')}
-          />
-        ) : null}
-        <Button
-          kind="secondary"
-          title={say(item.projectLocation || item.hostLink ? 'Not now' : 'Deny')}
-          onPress={() => decide(chatId, item.id, 'deny')}
-        />
-      </View>
-      <T size={font.caption} tone="muted">
-        {say(
-          item.rememberable
-            ? 'Saved approvals apply to the selected rule. Allow once applies only to this request.'
-            : item.always
-              ? 'Always allow lets this tool run without asking. Change it back in Settings → Connectors.'
-              : item.productionDeploy
-                ? 'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.'
-                : item.projectLocation
-                  ? 'Your next project goes in the same place unless you change it.'
-                  : item.hostLink
-                    ? 'Link it in Ramu on the computer this thread runs on (Settings → Hosts and phones → Linked hosts), then tap Continue.'
-                    : 'Applies to this request only.',
-        )}
-      </T>
-    </Card>
+    </RequestCard>
   )
+}
+
+/** A summary's Markdown read as plain text, for the few lines a card shows: bold marks, list dashes and code ticks go. */
+const plainSummary = (text: string) =>
+  text
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+
+const APPROVAL_ICONS: Record<ApprovalIcon, LucideIcon> = {
+  thread: MessageSquarePlus,
+  command: SquareTerminal,
+  file: FileText,
+  tool: Plug,
+  browser: Globe,
+  computer: Monitor,
+  device: Smartphone,
+  'pull-request': GitPullRequest,
+  deploy: Rocket,
+  project: FolderPlus,
+  host: Server,
+  access: ShieldAlert,
+}
+
+const FACT_ICONS: Record<ApprovalFact['kind'], LucideIcon> = {
+  project: Folder,
+  checkout: GitFork,
+  branch: GitBranch,
+  model: Sparkles,
+  access: ShieldCheck,
+  goal: Target,
+  check: ListChecks,
+  host: Server,
+  server: Plug,
+  repo: FolderGit2,
 }
 
 /** As on the desktop: why Full access still asks, in one line, so the person decides at a glance. */

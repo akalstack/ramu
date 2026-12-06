@@ -156,6 +156,30 @@ export interface ProviderWaitFields {
   reason?: string
 }
 
+/** One short fact an approval card shows as a chip, such as the project or the model a new thread runs. */
+export interface ApprovalFact {
+  kind: 'project' | 'checkout' | 'model' | 'access' | 'goal' | 'check' | 'host' | 'server' | 'branch' | 'repo'
+  text: string
+}
+
+/**
+ * What an approval card shows at a glance. `question` is an English translation key, filled with `values`, so each
+ * device asks it in the person's language; `summary` is a few lines of Markdown, and `details` the full request.
+ */
+export interface ApprovalBrief {
+  question?: { text: string; values?: Record<string, string> }
+  /** The item's own name, such as a new thread's title. */
+  subject?: string
+  facts?: ApprovalFact[]
+  summary?: string
+  /** A command to run, shown as code. */
+  command?: string
+  /** A file to change, with its line counts when known. */
+  file?: { path: string; added?: number; removed?: number }
+  details?: string
+  detailsAs?: 'markdown' | 'code'
+}
+
 /** How far an approval reaches: this request, the thread (for Ramu's own asks that offer it), a project or the user. */
 export type PermissionScope = 'once' | 'thread' | 'project' | 'user'
 export interface SavedPermissionRule {
@@ -596,6 +620,8 @@ type AgentEventBody =
       approvalProjectId?: string
       approvalSessionId?: string
       approvalProvider?: AgentProvider
+      /** What the card shows at a glance, when the asker knows more than `title` and `detail` say. */
+      brief?: ApprovalBrief
     }
   /** Plan usage a provider reported. Handed to the usage store and never recorded in the chat. */
   | { kind: 'usage'; readings: UsageReading[] }

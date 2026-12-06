@@ -1,16 +1,43 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { Check, FolderOpen, ShieldQuestion } from '@/icons'
+import {
+  Check,
+  ChevronDown,
+  FileText,
+  FlaskConical,
+  Folder,
+  FolderGit2,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  GitFork,
+  GitPullRequest,
+  Globe,
+  MessageSquarePlus,
+  Monitor,
+  Plug,
+  Rocket,
+  Server,
+  ShieldCheck,
+  ShieldQuestion,
+  Smartphone,
+  Sparkles,
+  SquareTerminal,
+  Target,
+  X,
+} from '@/icons'
+import { approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
+import { FactChip, RequestCard, RequestCardDone, RequestCode, RequestDetails } from '@/components/request-card'
+import { GHOST_TEXT_BUTTON_CLASS } from '@/components/button-classes'
+import { MarkdownText } from '../../../chat/MarkdownText'
 import { pickHostFolder } from '../../../workspace/addProject'
-import { useEffect, useRef, useState } from 'react'
-import type { AgentEvent, PermissionScope } from '@ramu/shared/types'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { AgentEvent, ApprovalFact, PermissionScope } from '@ramu/shared/types'
 import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
-import { Dropdown } from '../../../Menu'
+import { Menu, type MenuEntry } from '../../../Menu'
 import { FullAccessWhy } from './FullAccessWhy'
-import { Outcome } from './Outcome'
-import { REQUEST_CARD_CLASS } from '../styles'
 import { ownHostId } from '../../../hosts'
 import type { LinkProgress } from '../../../workspace/linkHost'
 import { agentReachable, linkedAs, type LinkTarget } from '../../../settings/agentHostLinks'
@@ -31,10 +58,9 @@ export function PermissionRequestCard({
   const { invoke, id: host } = useHost()
   // A new project's folder: what the host proposed until the person picks another.
   const [parent, setParent] = useState(e.projectLocation?.parent ?? null)
-  const [pattern, setPattern] = useState(e.approvalPatterns?.[0] ?? 'exact')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const act = async (allow: boolean, scope: PermissionScope = 'once') => {
+  const act = async (allow: boolean, scope: PermissionScope = 'once', pattern = 'exact') => {
     setBusy(true)
     setError(null)
     try {
@@ -115,48 +141,242 @@ export function PermissionRequestCard({
       setBusy(false)
     }
   }
-  // Allowed: one quiet line saying what ran on whose say, as on the phone, with Forget for an approval that was saved.
-  if (outcome && (outcome.startsWith('allowed') || outcome === 'approved' || outcome === 'allow'))
-    return (
-      <div
-        data-activity-request={e.requestId}
-        className="flex min-w-0 items-center gap-2 text-caption text-muted-foreground"
-        role="status"
-      >
-        <Check size={13} className="flex-none text-ok" aria-hidden />
-        <span className="min-w-0 truncate font-mono" title={e.approvalCommand ?? e.title}>
-          {translate(
-            savedScope === 'project'
-              ? 'Allowed for this project'
-              : savedScope === 'user'
-                ? 'Allowed for this user'
-                : 'Allowed',
+  const view = approvalView(e)
+  const question = translate(view.question.text, view.question.values)
+  const done = (icon: ReactNode, text: string) => (
+    <RequestCardDone
+      data-activity-request={e.requestId}
+      icon={icon}
+      title={view.label}
+      actions={
+        <>
+          {savedScope && (
+            <>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="h-5 flex-none px-1.5"
+                disabled={busy}
+                onClick={() => void forget()}
+              >
+                {translate('Forget')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="h-5 flex-none px-1.5"
+                onClick={() =>
+                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
+                }
+              >
+                {translate('Manage approvals')}
+              </Button>
+            </>
           )}
-          {` · ${e.approvalCommand ?? e.title}`}
-        </span>
-        {savedScope && (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="h-5 flex-none px-1.5"
-            disabled={busy}
-            onClick={() => void forget()}
-          >
-            {translate('Forget')}
-          </Button>
-        )}
-        {error && <span className="text-bad">{error}</span>}
-      </div>
+          {error && <span className="text-bad">{error}</span>}
+        </>
+      }
+    >
+      {text} · {view.subject ? `${question.replace(/\?$/, '')}: ${view.subject}` : view.label}
+    </RequestCardDone>
+  )
+  // Answered: one quiet line saying what it was and how it ended, with Forget for an approval that was saved.
+  if (outcome && (outcome.startsWith('allowed') || outcome === 'approved' || outcome === 'allow'))
+    return done(
+      <Check size={13} className="text-ok" />,
+      translate(
+        savedScope === 'project'
+          ? 'Allowed for this project'
+          : savedScope === 'user'
+            ? 'Allowed for this user'
+            : outcome === 'allowed-auto'
+              ? 'Allowed by Auto'
+              : 'Allowed',
+      ),
     )
+  if (!pending)
+    return done(
+      <X size={13} className={outcome === 'denied' ? 'text-bad' : undefined} />,
+      translate(outcome === 'denied' ? 'Denied' : outcome ? 'Cancelled' : 'Not answered'),
+    )
+  const Icon = APPROVAL_ICONS[view.icon]
+  const always: MenuEntry[] = [
+    ...(e.approvalKey
+      ? (['exact', ...(e.approvalPatterns ?? [])] as const).flatMap((rule, index, rules): MenuEntry[] => [
+          ...(rules.length > 1
+            ? [{ key: `h-${rule}`, heading: rule === 'exact' ? translate('This exact request') : rule }]
+            : []),
+          ...(e.approvalProjectId
+            ? [
+                {
+                  key: `project-${index}`,
+                  label: translate('Allow for this project'),
+                  onSelect: () => void act(true, 'project', rule),
+                },
+              ]
+            : []),
+          {
+            key: `user-${index}`,
+            label: translate('Allow for this user'),
+            onSelect: () => void act(true, 'user', rule),
+          },
+        ])
+      : []),
+    ...(e.productionDeploy
+      ? [
+          {
+            key: 'thread',
+            label: translate('Allow production deploys in this thread'),
+            title: translate(
+              'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.',
+            ),
+            onSelect: () => void act(true, 'thread'),
+          },
+        ]
+      : []),
+    ...(e.approvalAlways
+      ? [
+          {
+            key: 'always',
+            label: translate('Always allow {0}', { '0': e.approvalAlways }),
+            title: translate(
+              'Always allow lets this tool run without asking. Change it back in Settings → Connectors.',
+            ),
+            onSelect: () => void act(true, 'user'),
+          },
+        ]
+      : []),
+  ]
+  const summary = view.summary
   return (
-    <div data-activity-request={e.requestId} className={`${REQUEST_CARD_CLASS} [&_pre]:text-soft`}>
-      <div className="card-title flex items-center gap-[7px] font-semibold">
-        <ShieldQuestion size={15} /> {e.title}
-      </div>
-      {e.detail && <pre>{e.detail}</pre>}
-      {e.approvalFullAccess && pending && <FullAccessWhy reason={e.approvalFullAccess.reason} />}
-      {e.projectLocation && parent && pending && (
-        <p className="m-0 mt-2 flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
+    <RequestCard
+      data-activity-request={e.requestId}
+      icon={<Icon size={15} />}
+      question={question}
+      subject={view.subject}
+      facts={
+        view.facts.length > 0 &&
+        view.facts.map((fact, index) => {
+          const FactIcon = FACT_ICONS[fact.kind]
+          return (
+            <FactChip key={index} icon={<FactIcon />}>
+              {TRANSLATED_FACTS.has(fact.kind) ? translate(fact.text) : fact.text}
+            </FactChip>
+          )
+        })
+      }
+      details={
+        view.details && (
+          <RequestDetails>
+            {view.details.kind === 'code' ? (
+              <RequestCode>{view.details.text}</RequestCode>
+            ) : (
+              <MarkdownText density="compact">{view.details.text}</MarkdownText>
+            )}
+          </RequestDetails>
+        )
+      }
+      actions={
+        <>
+          {e.hostLink ? (
+            linking === 'waiting' ? (
+              <Button variant="secondary" onClick={() => stopLinking.current?.abort()}>
+                {translate('Stop waiting')}
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                className={PRIMARY_ACTION_CLASS}
+                disabled={busy || !!linking || !linksHere}
+                title={translate('Linking lasts until you forget it under Settings → Hosts and phones → Linked hosts.')}
+                onClick={() => void linkAndAllow(e.hostLink!.name)}
+              >
+                {translate(linking ? 'Linking…' : 'Link {0}', { '0': e.hostLink.name })}
+              </Button>
+            )
+          ) : e.projectLocation ? (
+            <Button
+              variant="default"
+              className={PRIMARY_ACTION_CLASS}
+              disabled={busy}
+              title={translate('Your next project goes in the same place unless you change it.')}
+              onClick={() => void createProject()}
+            >
+              {translate('Create project')}
+            </Button>
+          ) : (
+            <Button
+              variant="default"
+              className={PRIMARY_ACTION_CLASS}
+              disabled={busy}
+              title={translate('Applies to this request only.')}
+              onClick={() => void act(true)}
+            >
+              {translate('Allow')}
+            </Button>
+          )}
+          <Button variant="secondary" disabled={busy} onClick={() => void act(false)}>
+            {translate(e.projectLocation || e.hostLink ? 'Not now' : 'Deny')}
+          </Button>
+          {always.length > 0 && (
+            <Menu
+              label={translate('Always allow…')}
+              icon={
+                <span className="inline-flex items-center gap-1 px-1">
+                  {translate('Always allow…')}
+                  <ChevronDown size={12} aria-hidden />
+                </span>
+              }
+              className={`${GHOST_TEXT_BUTTON_CLASS} h-auto min-h-[26px] px-1.5`}
+              disabled={busy}
+              items={always}
+            />
+          )}
+        </>
+      }
+      footer={
+        <>
+          {e.hostLink && (linking === 'waiting' || !linksHere) && (
+            <p className="m-0 text-caption text-muted-foreground" role="status">
+              {linking === 'waiting'
+                ? translate(
+                    'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.',
+                    { '0': e.hostLink.name },
+                  )
+                : translate('Link it from Ramu on the computer this thread runs on.')}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="m-0 text-caption text-bad">
+              {error}
+            </p>
+          )}
+        </>
+      }
+    >
+      {summary && (
+        <div className="flex flex-col gap-1.5">
+          {summary.kind === 'code' ? (
+            <RequestCode>{summary.text}</RequestCode>
+          ) : summary.kind === 'file' ? (
+            <p className="m-0 flex min-w-0 items-center gap-2 text-control">
+              <span className="min-w-0 truncate font-mono text-caption text-foreground" title={summary.path}>
+                {summary.path}
+              </span>
+              {!!summary.added && <span className="flex-none text-caption text-ok">+{summary.added}</span>}
+              {!!summary.removed && <span className="flex-none text-caption text-bad">−{summary.removed}</span>}
+            </p>
+          ) : (
+            <MarkdownText density="compact" className="line-clamp-3 text-control text-soft">
+              {summary.text}
+            </MarkdownText>
+          )}
+        </div>
+      )}
+      {view.reason && <p className="m-0 mt-1.5 line-clamp-2 text-caption text-muted-foreground">{view.reason}</p>}
+      {e.approvalFullAccess && <FullAccessWhy reason={e.approvalFullAccess.reason} />}
+      {e.projectLocation && parent && (
+        <p className="m-0 mt-1.5 flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
           <FolderOpen size={13} className="flex-none" aria-hidden />
           <span className="truncate" title={`${parent}/${e.projectLocation.name}`}>
             {translate('In {0}', { '0': parent })}
@@ -176,139 +396,38 @@ export function PermissionRequestCard({
         </p>
       )}
       {e.approvalReviewRule && (
-        <p className="m-0 mt-2 text-caption text-muted-foreground">
+        <p className="m-0 mt-1.5 text-caption text-muted-foreground">
           {translate('Always ask')}: {e.approvalReviewRule}
         </p>
       )}
-      {pending ? (
-        <div className="mt-2 space-y-2">
-          {!!e.approvalPatterns?.length && (
-            <div className="flex flex-wrap items-center gap-2 text-caption">
-              <span>{translate('Don’t ask again for')}</span>
-              <Dropdown
-                label={translate('Approval rule')}
-                value={pattern}
-                onChange={setPattern}
-                options={[
-                  { value: 'exact', label: translate('This exact request') },
-                  ...e.approvalPatterns.map((value) => ({ value, label: value })),
-                ]}
-              />
-            </div>
-          )}
-          <div className="row flex flex-wrap gap-1.5">
-            {e.hostLink ? (
-              linking === 'waiting' ? (
-                <Button variant="secondary" onClick={() => stopLinking.current?.abort()}>
-                  {translate('Stop waiting')}
-                </Button>
-              ) : (
-                <Button
-                  variant="default"
-                  className={PRIMARY_ACTION_CLASS}
-                  disabled={busy || !!linking || !linksHere}
-                  onClick={() => void linkAndAllow(e.hostLink!.name)}
-                >
-                  {translate(linking ? 'Linking…' : 'Link {0}', { '0': e.hostLink.name })}
-                </Button>
-              )
-            ) : e.projectLocation ? (
-              <Button
-                variant="default"
-                className={PRIMARY_ACTION_CLASS}
-                disabled={busy}
-                onClick={() => void createProject()}
-              >
-                {translate('Create project')}
-              </Button>
-            ) : (
-              <Button variant="default" className={PRIMARY_ACTION_CLASS} disabled={busy} onClick={() => void act(true)}>
-                {translate('Allow once')}
-              </Button>
-            )}
-            {e.approvalKey && e.approvalProjectId && (
-              <Button variant="secondary" disabled={busy} onClick={() => void act(true, 'project')}>
-                {translate('Allow for this project')}
-              </Button>
-            )}
-            {e.approvalKey && (
-              <Button variant="secondary" disabled={busy} onClick={() => void act(true, 'user')}>
-                {translate('Allow for this user')}
-              </Button>
-            )}
-            {e.productionDeploy && (
-              <Button variant="secondary" disabled={busy} onClick={() => void act(true, 'thread')}>
-                {translate('Allow production deploys in this thread')}
-              </Button>
-            )}
-            {e.approvalAlways && (
-              <Button variant="secondary" disabled={busy} onClick={() => void act(true, 'user')}>
-                {translate('Always allow')}
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              className="bg-fill hover:bg-fill-hover"
-              disabled={busy}
-              onClick={() => void act(false)}
-            >
-              {translate(e.projectLocation || e.hostLink ? 'Not now' : 'Deny')}
-            </Button>
-          </div>
-          {e.hostLink && (linking === 'waiting' || !linksHere) && (
-            <p className="m-0 text-caption text-muted-foreground" role="status">
-              {linking === 'waiting'
-                ? translate(
-                    'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.',
-                    {
-                      '0': e.hostLink.name,
-                    },
-                  )
-                : translate('Link it from Ramu on the computer this thread runs on.')}
-            </p>
-          )}
-          <p className="m-0 text-caption text-muted-foreground">
-            {translate(
-              e.approvalKey
-                ? 'Saved approvals apply to the selected rule. Allow once applies only to this request.'
-                : e.approvalAlways
-                  ? 'Always allow lets this tool run without asking. Change it back in Settings → Connectors.'
-                  : e.productionDeploy
-                    ? 'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.'
-                    : e.projectLocation
-                      ? 'Your next project goes in the same place unless you change it.'
-                      : e.hostLink
-                        ? 'Linking lasts until you forget it under Settings → Hosts and phones → Linked hosts.'
-                        : 'Applies to this request only.',
-            )}
-          </p>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Outcome outcome={outcome} />
-          {savedScope && (
-            <>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void forget()}>
-                {translate('Forget approval')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
-                }
-              >
-                {translate('Manage approvals')}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="m-0 mt-2 text-caption text-bad">
-          {error}
-        </p>
-      )}
-    </div>
+    </RequestCard>
   )
+}
+
+const APPROVAL_ICONS: Record<ApprovalIcon, typeof ShieldQuestion> = {
+  thread: MessageSquarePlus,
+  command: SquareTerminal,
+  file: FileText,
+  tool: Plug,
+  browser: Globe,
+  computer: Monitor,
+  device: Smartphone,
+  'pull-request': GitPullRequest,
+  deploy: Rocket,
+  project: FolderPlus,
+  host: Server,
+  access: ShieldQuestion,
+}
+
+const FACT_ICONS: Record<ApprovalFact['kind'], typeof ShieldQuestion> = {
+  project: Folder,
+  checkout: GitFork,
+  branch: GitBranch,
+  model: Sparkles,
+  access: ShieldCheck,
+  goal: Target,
+  check: FlaskConical,
+  host: Server,
+  server: Plug,
+  repo: FolderGit2,
 }
