@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NO_PROJECT, workTabsShown, type Computer, type GlobalPage, type Task, type WorkTab } from '@ramu/shared/types'
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
-import { groupByState, type HostThread, type ThreadStateKey } from '@ramu/shared/workThreads'
+import {
+  groupByState,
+  nestUnderParents,
+  oneAgentForAll,
+  parentThreadId,
+  type HostThread,
+  type ThreadStateKey,
+} from '@ramu/shared/workThreads'
 import { Tabs } from '@/components/ui/tabs'
 import { Circle, CircleAlert, Eye, FolderOpen, LoaderCircle, MessageCircle, Pin, SquarePen } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { PageHeader } from '@/components/page-header'
 import { RoutinesPage } from '../routines/RoutinesPage'
-import { PullRequestsPage, usePullRequestsWaiting } from '../git/PullRequestsPage'
+import { PullRequestsPage, useOpenPullRequestRows } from '../git/PullRequestsPage'
+import { pullRequestCounts } from '@ramu/shared/countBadges'
 import { PagesPage } from '../pages/PagesPage'
 import { IssuesPage, useIssuesAvailable } from './IssuesPage'
 import { NeedsYouEmpty, NeedsYouTabsList } from '../needs-you/NeedsYouParts'
@@ -40,7 +48,8 @@ export function WorkPage({
 }) {
   useLanguage()
   const ws = useWorkspace()
-  const pullsWaiting = usePullRequestsWaiting()
+  // Pull requests waiting on the person in red, the other open ones as a plain number.
+  const pulls = pullRequestCounts(useOpenPullRequestRows())
   const issues = useIssuesAvailable()
   const labels: Record<WorkTab, string> = {
     work: t('Threads'),
@@ -58,7 +67,8 @@ export function WorkPage({
               tabs={workTabsShown(issues, tab).map((id) => ({
                 id,
                 label: labels[id],
-                count: id === 'pulls' ? pullsWaiting : 0,
+                count: id === 'pulls' ? pulls.other : 0,
+                badge: id === 'pulls' ? pulls.waiting : 0,
               }))}
             />
           </Tabs>
@@ -110,6 +120,8 @@ function WorkThreads() {
     return () => window.removeEventListener('ramu:archived', show)
   }, [])
   const [host, setHost] = useState(ALL)
+  // Threads whose started threads are folded away, by host and id.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [project, setProject] = useState(ALL)
   const [identity, setIdentity] = useState(ALL)
   const shown = sources.filter((source) => host === ALL || source.host === host)
@@ -143,14 +155,50 @@ function WorkThreads() {
       .filter((task) => project === ALL || projectKey(source, task) === project)
       .filter((task) => identity === ALL || identityOf(source, task) === identity)
       .map((task) => ({ host: source.host, task }))
-  const row = (thread: HostThread): ThreadListRow => {
+  const hideAgents = oneAgentForAll(shown.flatMap((source) => source.tasks))
+  const keyOf = (thread: HostThread) => `${thread.host}:${thread.task.id}`
+  const row = (thread: HostThread, nest?: { depth: number; descendants: number }): ThreadListRow => {
     const source = sources.find((entry) => entry.host === thread.host)
+    const key = keyOf(thread)
     return {
-      key: `${thread.host}:${thread.task.id}`,
+      key,
       taskId: thread.task.id,
-      render: () => source && <MergedRow task={thread.task} source={source} />,
+      render: () =>
+        source && (
+          <MergedRow
+            task={thread.task}
+            source={source}
+            hideAgents={hideAgents}
+            depth={nest?.depth}
+            subthreads={
+              nest?.descendants
+                ? {
+                    count: nest.descendants,
+                    open: !folded.has(key),
+                    onToggle: () =>
+                      setFolded((current) => {
+                        const next = new Set(current)
+                        if (!next.delete(key)) next.add(key)
+                        return next
+                      }),
+                  }
+                : undefined
+            }
+          />
+        ),
     }
   }
+  // A thread sits under the thread on its host that started it, when both are in one section.
+  const nested = (threads: HostThread[]) =>
+    nestUnderParents(
+      threads,
+      keyOf,
+      (thread) => {
+        const parent = parentThreadId(thread.task)
+        return parent && `${thread.host}:${parent}`
+      },
+      (key) => folded.has(key),
+    ).map((entry) => row(entry.thread, entry))
 
   let list: ReactNode
   if (state === 'active') {
@@ -174,7 +222,7 @@ function WorkThreads() {
         heading: true,
         render: () => <Heading icon={section.icon} label={section.label} count={section.threads.length} />,
       },
-      ...section.threads.map((thread) => row(thread)),
+      ...nested(section.threads),
     ])
     list = rows.length ? (
       <ThreadList rows={rows} />

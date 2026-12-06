@@ -50,17 +50,28 @@ function useSnapshots(host: string | null) {
   const [servers, setServers] = useState<Record<string, ThreadServer[]>>({})
   const [round, setRound] = useState(0)
   useEffect(() => {
+    // A read a busy host has not answered by the next poll is left to finish rather than asked for again.
+    const reading = new Set<string>()
+    const once = (name: string, work: () => Promise<unknown>) => {
+      if (reading.has(name)) return
+      reading.add(name)
+      void work().finally(() => reading.delete(name))
+    }
     const read = () => {
       for (const id of key ? key.split(',') : [])
-        void store
-          .invoke(id, 'resources.snapshot')
-          .then((snapshot) => setSnapshots((current) => ({ ...current, [id]: snapshot })))
-          .catch(() => setSnapshots(({ [id]: _gone, ...rest }) => rest))
+        once(`snapshot:${id}`, () =>
+          store
+            .invoke(id, 'resources.snapshot')
+            .then((snapshot) => setSnapshots((current) => ({ ...current, [id]: snapshot })))
+            .catch(() => setSnapshots(({ [id]: _gone, ...rest }) => rest)),
+        )
       for (const id of key ? key.split(',') : [])
-        void store
-          .invoke(id, 'servers.list')
-          .then((list) => setServers((current) => ({ ...current, [id]: list })))
-          .catch(() => setServers(({ [id]: _gone, ...rest }) => rest))
+        once(`servers:${id}`, () =>
+          store
+            .invoke(id, 'servers.list')
+            .then((list) => setServers((current) => ({ ...current, [id]: list })))
+            .catch(() => setServers(({ [id]: _gone, ...rest }) => rest)),
+        )
     }
     read()
     const timer = setInterval(read, POLL_MS)

@@ -6,17 +6,30 @@ import { ScreenCovered } from '../../components/screenCovered'
 import { HoldStore } from '../../runtime/store'
 import { useTheme } from '../../theme'
 import { useBackgroundWork } from '../../runtime/backgroundWork'
-import { usePullRequestsWaiting } from '../../runtime/pullRequestsWaiting'
+import { PullRequestFeed, useOpenPullRequestRows } from '../../runtime/pullRequestsWaiting'
+import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { useSay, useT } from '../../i18n'
 
 // The app's places, as a native tab bar (Liquid Glass on iOS 26), the same four the desktop has: Ramu, Work, Needs you and
 // Settings. Each tab holds its own stack, so a thread opened from any of them pushes on the root stack above the bar.
 export default function TabsLayout() {
+  return (
+    <PullRequestFeed>
+      <Tabs />
+    </PullRequestFeed>
+  )
+}
+
+function Tabs() {
   const { c, scheme } = useTheme()
   const t = useT()
   const say = useSay()
   const { needsYou } = useBackgroundWork()
-  const pullsWaiting = usePullRequestsWaiting()
+  // Needs you counts the threads waiting on the person and low hosts; Work counts the pull requests waiting on them that
+  // no thread on Needs you holds, so one thing is never counted on both tabs (see packages/shared/src/countBadges.ts).
+  const workWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
+  const waitingLabel = (tab: string, count: number) =>
+    count > 0 ? `${tab}, ${say('{0} need you', { 0: count })}` : undefined
   // A thread, a sheet or Settings over the tabs: what is under it waits for the store, instead of following every
   // change, and its working animations rest.
   const [covered, setCovered] = useState(false)
@@ -50,16 +63,16 @@ export default function TabsLayout() {
             <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left', selected: 'bubble.left.fill' }} md="chat_bubble" />
             <NativeTabs.Trigger.Label>{say('Ramu')}</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="work">
+          <NativeTabs.Trigger name="work" accessibilityLabel={waitingLabel(say('Work'), workWaiting)}>
             <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
             <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
-            {pullsWaiting > 0 ? <NativeTabs.Trigger.Badge>{String(pullsWaiting)}</NativeTabs.Trigger.Badge> : null}
+            {workWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(workWaiting)}</NativeTabs.Trigger.Badge> : null}
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="needs-you">
+          <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYou.needsYou)}>
             <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
             <NativeTabs.Trigger.Label>{t.needsYou}</NativeTabs.Trigger.Label>
             {needsYou.needsYou > 0 ? (
-              <NativeTabs.Trigger.Badge>{String(needsYou.needsYou)}</NativeTabs.Trigger.Badge>
+              <NativeTabs.Trigger.Badge>{badgeText(needsYou.needsYou)}</NativeTabs.Trigger.Badge>
             ) : null}
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="settings">

@@ -1,14 +1,19 @@
-import { useEffect, useState } from 'react'
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import type { RepositoryPullRequests } from '@ramu/shared/types'
-import { inPullRequestFilter, mergedPullRequestRows } from '@ramu/shared/pullRequests'
+import { mergedPullRequestRows, type MergedPullRequestRow } from '@ramu/shared/pullRequests'
 import { useStore } from './store'
 
-/** The hosts keep their own short cache; this only decides how often the badge asks them. */
+/** The hosts keep their own short cache; this only decides how often the counts ask them. */
 const EVERY = 120_000
 
-/** Open pull requests waiting on the person across every online host, for the Pull requests tab's badge. */
-export function usePullRequestsWaiting(): number {
+const Rows = createContext<MergedPullRequestRow[]>([])
+
+/**
+ * Reads every online host's open pull requests once for the whole tab bar, so the Work tab's badge and its Pull
+ * requests chip count from one read instead of each polling on its own.
+ */
+export function PullRequestFeed({ children }: { children: ReactNode }) {
   const store = useStore()
   const online = store.computers
     .filter((pc) => pc.status === 'online')
@@ -44,8 +49,18 @@ export function usePullRequestsWaiting(): number {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the online hosts; the store's invoke is stable
   }, [online])
   // A pull request whose repository several hosts have counts once.
-  const ids = online.split(',').filter(Boolean)
-  return mergedPullRequestRows(ids.map((host) => ({ host, repositories: lists[host] ?? [] }))).filter((row) =>
-    inPullRequestFilter(row, 'needs-you'),
-  ).length
+  const rows = useMemo(
+    () =>
+      mergedPullRequestRows(
+        online
+          .split(',')
+          .filter(Boolean)
+          .map((host) => ({ host, repositories: lists[host] ?? [] })),
+      ),
+    [online, lists],
+  )
+  return createElement(Rows.Provider, { value: rows }, children)
 }
+
+/** The open pull requests the tab bar last read, across every online host. */
+export const useOpenPullRequestRows = () => useContext(Rows)

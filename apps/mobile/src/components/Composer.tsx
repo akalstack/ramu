@@ -421,7 +421,7 @@ export function ModelChip({
             minWidth: 0,
             gap: 4,
             height: 34,
-            paddingHorizontal: space.m - 2,
+            paddingHorizontal: space.s,
             borderRadius: radius.full,
             backgroundColor: pressed ? c.pressed : 'transparent',
           })}
@@ -1694,7 +1694,7 @@ export function Composer({
           )}
         </T>
       ) : null}
-      <View style={{ paddingTop: space.s }}>
+      <View style={{ paddingTop: space.xs }}>
         <View style={{ paddingHorizontal: space.s }}>
           <DictationStatus
             state={dictation.snapshot.state}
@@ -1738,7 +1738,7 @@ export function Composer({
               fontSize: font.body,
               lineHeight: 21,
               maxHeight: 140,
-              minHeight: 40,
+              minHeight: 36,
               paddingHorizontal: space.m + 2,
               paddingTop: 6,
               paddingBottom: 6,
@@ -1776,7 +1776,7 @@ export function Composer({
             alignItems: 'center',
             paddingHorizontal: space.s - 2,
             paddingBottom: space.s - 2,
-            gap: 4,
+            gap: 2,
           }}
         >
           {textOnly ? null : (

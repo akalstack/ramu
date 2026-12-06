@@ -13,7 +13,7 @@ export function Chips<K extends string>({
 }: {
   value: K
   onChange: (key: K) => void
-  options: { key: K; label: string; count?: number }[]
+  options: { key: K; label: string; count?: number; badge?: number; accessibilityLabel?: string }[]
   /** A control before the chips, such as the host chip. */
   lead?: ReactNode
 }) {
@@ -30,6 +30,8 @@ export function Chips<K extends string>({
           key={option.key}
           label={option.label}
           count={option.count}
+          badge={option.badge}
+          accessibilityLabel={option.accessibilityLabel}
           selected={option.key === value}
           onPress={() => onChange(option.key)}
         />
