@@ -899,6 +899,7 @@ function Shell() {
               {ramuChatId && !openTopic && (
                 <HomeLive
                   key={`live:${shownHost}`}
+                  chat={{ hostId: shownHost, taskId: ramuChatId }}
                   className="flex-none max-h-[40%] w-full max-w-[calc(var(--chat-column-width)_+_2rem)] mx-auto overflow-auto px-4 pt-3"
                 />
               )}
