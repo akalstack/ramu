@@ -60,21 +60,29 @@ export function ThreadServers({
     setServers([])
     if (!online || !owner || !taskId) return
     let active = true
-    const read = () =>
-      void invoke.current(hostId, 'servers.list', taskId).then(
-        (list) => {
-          // Build daemons are not servers to open; Resources lists them, and Ramu stops them once the thread rests.
-          if (!active) return
-          const mine = list.filter((server) => server.taskId === taskId && !server.daemon)
-          setServers(mine)
-          // The last server stopped (here or by the agent): the sheet closes rather than staying open on nothing.
-          if (!mine.length && sheet.current.open) sheet.current.onClose()
-        },
-        // A host without the call, or a read that failed, shows nothing rather than a stale list.
-        () => {
-          if (active) setServers([])
-        },
-      )
+    // A read a busy host has not answered by the next poll is left to finish rather than asked for again.
+    let reading = false
+    const read = () => {
+      if (reading) return
+      reading = true
+      void invoke
+        .current(hostId, 'servers.list', taskId)
+        .then(
+          (list) => {
+            // Build daemons are not servers to open; Resources lists them, and Ramu stops them once the thread rests.
+            if (!active) return
+            const mine = list.filter((server) => server.taskId === taskId && !server.daemon)
+            setServers(mine)
+            // The last server stopped (here or by the agent): the sheet closes rather than staying open on nothing.
+            if (!mine.length && sheet.current.open) sheet.current.onClose()
+          },
+          // A host without the call, or a read that failed, shows nothing rather than a stale list.
+          () => {
+            if (active) setServers([])
+          },
+        )
+        .finally(() => (reading = false))
+    }
     read()
     readNow.current = read
     // Rescheduled each time, so the pace follows the sheet opening and the thread starting or resting.

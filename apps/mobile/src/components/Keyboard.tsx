@@ -21,6 +21,7 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { space } from '../theme'
 import { ReadableColumn } from './ReadableColumn'
+import { liquidGlass } from './Glass'
 
 /**
  * Whether this app binary has the native keyboard tracker. Builds made before it was added do not, and drawing its view
@@ -121,18 +122,22 @@ export function useKeyboardInset() {
  */
 export function KeyboardLift({
   keyboard,
+  gap = 0,
   children,
   style,
 }: {
   keyboard: ReturnType<typeof useKeyboardHeight>
+  /** Extra room the children keep below them while the keys are down (ComposerDock's gap over a tab bar). */
+  gap?: number
   children: ReactNode
   style?: StyleProp<ViewStyle>
 }) {
   const insets = useSafeAreaInsets()
   // iOS: the home-indicator padding the children carry hides behind the keys, so lift a little less than the keyboard.
   // Android reports the keyboard height without the navigation-bar inset (edge to edge), so the children's own bottom
-  // padding would sit under the keys: lift a little more instead, leaving them `space.s` above the keyboard.
-  const slack = Platform.OS === 'android' ? -space.s : Math.max(0, insets.bottom - space.s)
+  // padding would sit under the keys: lift a little more instead, leaving them `space.s` above the keyboard. A gap
+  // kept over a tab bar is taken over by the rising keys too, so the box ends `space.s` above them either way.
+  const slack = (Platform.OS === 'android' ? -space.s : Math.max(0, insets.bottom - space.s)) + gap
   if (Platform.OS !== 'web')
     return (
       <NativeLift slack={slack} lift={keyboard.height ? Math.max(0, keyboard.height - slack) : 0} style={style}>
@@ -240,15 +245,35 @@ function NativePadding({
   return <Reanimated.View style={[style, padding]}>{children}</Reanimated.View>
 }
 
+/** The room the message box over the iPhone's floating tab bar keeps from it, and the box's own side margin. */
+const TAB_BAR_GAP = space.s + 2
+/** Where iOS 26's floating tab bar starts from each side of an iPhone, so the box above it shares its edges. */
+const TAB_BAR_EDGE = 21
+/** The message box's own side margin inside the dock (Composer's Glass). */
+const COMPOSER_MARGIN = space.s + 2
+
+/**
+ * How a message box over the tab bar sits: the iPhone's bar floats at the bottom (on iPad it is at the top or a
+ * sidebar), so there the box keeps a gap above it and, with Liquid Glass, lines up with its edges.
+ */
+export function tabBarDock(overTabBar: boolean) {
+  if (!overTabBar || Platform.OS !== 'ios' || Platform.isPad) return { gap: 0, inset: 0 }
+  return { gap: TAB_BAR_GAP, inset: liquidGlass ? TAB_BAR_EDGE - COMPOSER_MARGIN : 0 }
+}
+
 /** Shared floating input surface for threads and side questions. Keep keyboard lift and safe-area padding in one place. */
 export function ComposerDock({
   children,
   onLayout,
+  overTabBar = false,
 }: {
   children: ReactNode
   onLayout?: (event: LayoutChangeEvent) => void
+  /** Sits above the tab bar (Ramu's home chat): pass the same to KeyboardLift's gap via tabBarDock. */
+  overTabBar?: boolean
 }) {
   const insets = useSafeAreaInsets()
+  const { gap, inset } = tabBarDock(overTabBar)
   return (
     <View
       onLayout={onLayout}
@@ -257,8 +282,9 @@ export function ComposerDock({
         left: 0,
         right: 0,
         bottom: 0,
-        paddingBottom: Math.max(insets.bottom, space.s),
+        paddingBottom: Math.max(insets.bottom, space.s) + gap,
         paddingTop: space.xs,
+        paddingHorizontal: inset,
       }}
     >
       {/* Lined up with the transcript's readable column on a tablet. */}
