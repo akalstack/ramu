@@ -56,6 +56,7 @@ vi.mock('react', async (original) => ({
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewer }))
 vi.mock('../src/Menu', () => ({ Dialog: 'dialog' }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => state.host }))
+vi.mock('../src/workspace/workspace', () => ({ useRowStore: () => null }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('@/components/ui/checkbox', () => ({ Checkbox: 'checkbox' }))

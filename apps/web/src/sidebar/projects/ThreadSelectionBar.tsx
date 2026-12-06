@@ -9,6 +9,7 @@ import { useComputers } from '../../workspace/computers'
 import { offerThreadUndo } from './threadUndo'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
 import { useWorkspace } from '../../workspace/workspace'
+import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { errorText } from '../../workspace/TaskPane'
 import { DeleteThreadDialog } from '../../chat/DeleteThreadDialog'
 import { ICON_BUTTON_CLASS } from './constants'
@@ -33,19 +34,43 @@ export function useBulkThreadActions() {
     setError(null)
     try {
       await animateThreadListChange(async () => {
-        if (!canWrite()) return
-        try {
-          await work()
-        } finally {
-          // Also after a failure part of the way through, so the rows already changed are not left looking as before.
-          await ws.refresh()
-        }
+        if (canWrite()) await work()
       })
       return true
     } catch (reason) {
-      setError(errorText(reason))
+      if (!(reason instanceof ActionCancelled)) setError(errorText(reason))
       return false
     }
+  }
+  /**
+   * Changes every thread's row at once, then confirms them with the host one by one. A refusal, or losing write access
+   * or the host part of the way, puts back that row and the ones after it; the first refusal is what the bar says.
+   */
+  const changeEach = async (
+    ids: string[],
+    patch: ThreadPatch,
+    kind: string,
+    call: (id: string) => Promise<unknown>,
+  ): Promise<void> => {
+    let previous: Promise<unknown> | null = null
+    const step = (id: string) => {
+      if (!canWrite()) throw new ActionCancelled()
+      return call(id)
+    }
+    const changes = ids.map((id) => {
+      const before = previous
+      const change = ws.changeThread(
+        id,
+        patch,
+        () => (before ? before.then(() => step(id)) : step(id)),
+        `${id}:${kind}`,
+      )
+      previous = change
+      return change
+    })
+    const results = await Promise.allSettled(changes)
+    const refused = results.find((result) => result.status === 'rejected')
+    if (refused) throw refused.reason
   }
   const pick = (ids: ReadonlySet<string>) => ws.tasks.filter((task) => ids.has(task.id))
   return {
@@ -55,58 +80,68 @@ export function useBulkThreadActions() {
     clearError: () => setError(null),
     pin(tasks: Task[]) {
       const pin = !tasks.every((task) => task.pinnedAt)
-      void run(async () => {
-        for (const task of tasks) {
-          if (!canWrite()) return
-          if (!!task.pinnedAt !== pin) await host.invoke('tasks.pin', task.id, pin)
-        }
-      })
+      void run(() =>
+        changeEach(
+          tasks.filter((task) => !!task.pinnedAt !== pin).map((task) => task.id),
+          { pinnedAt: pin ? Date.now() : null },
+          'pin',
+          (id) => host.invoke('tasks.pin', id, pin),
+        ),
+      )
     },
     done(tasks: Task[]) {
       const done = !tasks.every((task) => task.doneAt)
+      const reopen = (ids: string[]) =>
+        run(() => changeEach(ids, { doneAt: null }, 'done', (id) => host.invoke('tasks.done', id, false)))
       void (async () => {
-        const changed: string[] = []
-        const finished = await run(async () => {
-          if (!canWrite()) return
-          const eligible = tasks
-            .filter((task) => task.status !== 'archived' && !!task.doneAt !== done && (done ? !busy(task) : true))
-            .map((task) => task.id)
-          // Nothing selected can be marked done: say so rather than clear the selection as if it had worked.
-          if (done && !eligible.length)
-            throw new Error(t('The selected threads are still working. Stop them, or wait, before marking them done.'))
-          // Marking done asks first when it would stop running work; keeping it running changes nothing.
-          if (done) {
-            if (!(await finishThreads(host.invoke, eligible))) return
-          } else for (const id of eligible) await host.invoke('tasks.done', id, false)
-          changed.push(...eligible)
-          threadSelection.clear()
-        })
-        if (finished && done && changed.length)
-          offerThreadUndo('done', changed.length, () =>
-            run(async () => {
-              for (const id of changed) await host.invoke('tasks.done', id, false)
-            }),
-          )
+        const eligible = tasks
+          .filter((task) => task.status !== 'archived' && !!task.doneAt !== done && (done ? !busy(task) : true))
+          .map((task) => task.id)
+        // Nothing selected can be marked done: say so rather than clear the selection as if it had worked.
+        if (done && !eligible.length) {
+          setError(t('The selected threads are still working. Stop them, or wait, before marking them done.'))
+          return
+        }
+        if (!done) {
+          if (await reopen(eligible)) threadSelection.clear()
+          return
+        }
+        if (!canWrite()) return
+        // The rows move to Done at once; marking done asks first when it would stop running work, and keeping it
+        // running puts them back. The question waits until every row has moved.
+        const finished = Promise.resolve().then(() => finishThreads(host.invoke, eligible))
+        const changed = await run(() =>
+          changeEach(eligible, { doneAt: Date.now() }, 'done', async () => {
+            if (!(await finished)) throw new ActionCancelled()
+          }),
+        )
+        if (!changed) return
+        threadSelection.clear()
+        offerThreadUndo('done', eligible.length, () => reopen(eligible))
       })()
     },
     archive(tasks: Task[]) {
       void (async () => {
         const archived: string[] = []
-        await run(async () => {
-          for (const task of tasks) {
-            if (!canWrite()) return
-            await host.invoke('tasks.archive', task.id, true)
-            archived.push(task.id)
-            ws.forgetTask(task.id)
-          }
-          threadSelection.clear()
-        })
-        // Offered for whatever was archived, also when a later thread failed: those are gone from the list all the same.
+        const changed = await run(() =>
+          changeEach(
+            tasks.map((task) => task.id),
+            { status: 'archived' },
+            'archive',
+            async (id) => {
+              await host.invoke('tasks.archive', id, true)
+              archived.push(id)
+              ws.forgetTask(id)
+            },
+          ),
+        )
+        if (changed) threadSelection.clear()
+        // Offered for whatever was archived, also when another thread failed: those are gone from the list all the same.
         if (archived.length)
           offerThreadUndo('archived', archived.length, () =>
-            run(async () => {
-              for (const id of archived) await host.invoke('tasks.archive', id, false)
-            }),
+            run(() =>
+              changeEach(archived, { status: 'idle' }, 'archive', (id) => host.invoke('tasks.archive', id, false)),
+            ),
           )
       })()
     },
@@ -116,7 +151,6 @@ export function useBulkThreadActions() {
     pick,
     finishDelete: async () => {
       ws.forgetTask(deleting[0]!.id)
-      await ws.refresh()
       setDeleting((queue) => queue.slice(1))
       if (deleting.length <= 1) threadSelection.clear()
     },

@@ -11,6 +11,7 @@ import { ownHostId } from './hosts'
 import { openBrowser, presentBrowser } from './views/browserPane'
 import { animateThreadListChange } from './workspace/threadListMotion'
 import { offerThreadUndo } from './sidebar/projects/threadUndo'
+import { runThreadAction } from './workspace/threadActions'
 import { Onboarding } from './onboarding/Onboarding'
 import { offerPairLink } from './pairLink'
 import { BackgroundActivity } from './chat/BackgroundActivity'
@@ -996,8 +997,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
     setRenaming(false)
     if (!canWrite() || !task || !title.trim() || title.trim() === task.title) return
     try {
-      await invoke('tasks.rename', task.id, title)
-      await ws.refresh()
+      await ws.changeThread(task.id, { title }, () => invoke('tasks.rename', task.id, title), `${task.id}:rename`)
     } catch (e) {
       setError(errorText(e))
     }
@@ -1060,20 +1060,30 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                     </>
                   ),
                   onSelect: async () => {
-                    let archived = false
-                    await animateThreadListChange(async () => {
-                      if (!canWrite()) return
-                      await invoke('tasks.archive', task.id, true)
-                      archived = true
-                      ws.forgetTask(task.id)
-                      await ws.refresh()
-                    })
+                    if (!canWrite()) return
+                    const archived = await animateThreadListChange(() =>
+                      runThreadAction(
+                        ws,
+                        task.id,
+                        { status: 'archived' },
+                        async () => {
+                          await invoke('tasks.archive', task.id, true)
+                          ws.forgetTask(task.id)
+                        },
+                        `${task.id}:archive`,
+                      ),
+                    )
                     if (archived)
                       offerThreadUndo('archived', 1, () =>
                         animateThreadListChange(async () => {
                           if (!canWrite()) return
-                          await invoke('tasks.archive', task.id, false)
-                          await ws.refresh()
+                          await runThreadAction(
+                            ws,
+                            task.id,
+                            { status: 'idle' },
+                            () => invoke('tasks.archive', task.id, false),
+                            `${task.id}:archive`,
+                          )
                         }),
                       )
                   },

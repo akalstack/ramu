@@ -30,7 +30,7 @@ export function showToast(message: string, action?: Toast['action'], options: { 
   emit()
 }
 /** An error, shown as a toast that clears itself. `again`: it answers a tap, so it shows every time. */
-export function showError(message: string, options: { again?: boolean } = {}) {
+export function showError(message: string, options: { again?: boolean; action?: Toast['action'] } = {}) {
   // Callers pass a rejected call's value; an Error object rendered as text would crash the screen.
   const text: unknown = message
   message = text instanceof Error ? text.message : String(text)
@@ -39,7 +39,7 @@ export function showError(message: string, options: { again?: boolean } = {}) {
   const now = Date.now()
   if (!options.again && lastError?.message === message && now - lastError.at < REPEAT_MS) return
   lastError = { message, at: now }
-  current = { message, error: true, id: ++counter }
+  current = { message, error: true, ...(options.action ? { action: options.action } : {}), id: ++counter }
   emit()
 }
 export function dismissToast(id?: number) {

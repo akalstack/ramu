@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   ownInvoke: vi.fn(),
   hostInvoke: vi.fn(),
   hostRefresh: vi.fn(),
+  hostChange: vi.fn((_id: string, _patch: unknown, call: () => Promise<unknown>) => call()),
   forget: vi.fn(),
   open: vi.fn(),
   select: vi.fn(),
@@ -76,6 +77,7 @@ const remoteStore = () => ({
   ui: { activeTaskId: 'same-id', openTaskIds: ['same-id'] },
   composing: null,
   refresh: state.hostRefresh,
+  changeThread: state.hostChange,
   forgetTask: state.forget,
   openTask: state.open,
   unread: new Set(['same-id']),
@@ -116,15 +118,28 @@ it('opens a row of the host on screen in its store directly', () => {
   expect(state.select).not.toHaveBeenCalled()
 })
 
-it('runs pin and done with the row host’s own invoke and refreshes only that host’s store', async () => {
+it('runs pin and done with the row host’s own invoke and shows them in that host’s store first', async () => {
   const buttons = elements(TaskRow({ task }))
   const pin = buttons.find((node) => node.props['aria-label'] === 'Pin thread')!
   ;(pin.props.onClick as (e: { stopPropagation(): void }) => void)({ stopPropagation() {} })
-  await vi.waitFor(() => expect(state.hostRefresh).toHaveBeenCalled())
-  expect(state.hostInvoke).toHaveBeenCalledWith('tasks.pin', 'same-id', true)
+  await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.pin', 'same-id', true))
+  expect(state.hostChange).toHaveBeenCalledWith(
+    'same-id',
+    { pinnedAt: expect.any(Number) },
+    expect.any(Function),
+    'same-id:pin',
+  )
   const done = buttons.find((node) => node.props['aria-label'] === 'Mark thread done')!
   ;(done.props.onClick as (e: { stopPropagation(): void }) => void)({ stopPropagation() {} })
   await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.done', 'same-id', true, false))
+  expect(state.hostChange).toHaveBeenLastCalledWith(
+    'same-id',
+    { doneAt: expect.any(Number) },
+    expect.any(Function),
+    'same-id:done',
+  )
+  // The list follows the action's own result; no full reload of the host.
+  expect(state.hostRefresh).not.toHaveBeenCalled()
   expect(state.ownInvoke).not.toHaveBeenCalled()
   expect(state.forget).not.toHaveBeenCalled()
 })

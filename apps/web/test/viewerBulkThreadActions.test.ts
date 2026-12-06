@@ -29,7 +29,13 @@ vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewer 
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => state.host }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ tasks: state.rows, projects: [], refresh: state.refresh, forgetTask: state.forget }),
+  useWorkspace: () => ({
+    tasks: state.rows,
+    projects: [],
+    refresh: state.refresh,
+    forgetTask: state.forget,
+    changeThread: (_id: string, _patch: unknown, call: () => Promise<unknown>) => call(),
+  }),
 }))
 vi.mock('../src/sidebar/projects/threadUndo', () => ({ offerThreadUndo: vi.fn() }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))

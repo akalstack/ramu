@@ -14,6 +14,8 @@ vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac', i
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: vi.fn() }) }))
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
+vi.mock('../src/workspace/workspace', () => ({ useRowStore: () => null }))
+vi.mock('../src/workspace/threadActions', () => ({ runThreadAction: vi.fn() }))
 
 const { NeedsYouAction, rowActions, rowRequest, rowRequestText } =
   await import('../src/sidebar/projects/NeedsYouAction')

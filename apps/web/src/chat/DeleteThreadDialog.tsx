@@ -11,6 +11,7 @@ import { errorText } from '../lib/errors'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHost } from '../workspace/HostProvider'
+import { useRowStore } from '../workspace/workspace'
 
 /** Deletion approval belongs to the displayed host/thread and the exact commands the host reported. */
 export function DeleteThreadDialog({
@@ -28,6 +29,7 @@ export function DeleteThreadDialog({
 }) {
   useLanguage()
   const host = useHost()
+  const store = useRowStore()
   const { viewOnly, canWrite } = useHostWriteAccess()
   const scope = `${host.id}:${task.id}`
   const lastScope = useRef(scope)
@@ -96,6 +98,8 @@ export function DeleteThreadDialog({
             if (commands.length) await host.invoke('tasks.delete', task.id, removeFiles, removalReview(commands))
             else await host.invoke('tasks.delete', task.id, removeFiles)
             if (latest.current === approvedScope) await onDeleted()
+            // Gone from the lists at once, not when the host's next list arrives.
+            void store?.changeThread(task.id, { removed: true }, () => Promise.resolve())
           } catch (reason) {
             if (latest.current !== approvedScope) return
             setError(t(errorText(reason)))

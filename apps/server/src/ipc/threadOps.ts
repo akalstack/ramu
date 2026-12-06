@@ -37,6 +37,19 @@ export function threadHolds({
   }
 }
 
+/**
+ * Runs work a thread action sets off once the action has answered: the person's lists show the change while
+ * processes stop and resources are given back.
+ */
+const afterAnswer = (work: () => void) =>
+  setImmediate(() => {
+    try {
+      work()
+    } catch {
+      // Giving back is best effort, as it is when the thread is reopened and the work starts again.
+    }
+  })
+
 /** What finishing, archiving and deleting a thread involve, shared by the thread methods and cleanup. */
 export function threadOps({
   workspace,
@@ -188,27 +201,48 @@ export function threadOps({
       }
     })
   }
-  /** Marks a thread done or not; done holds its queue and gives back what its work was holding. */
+  /**
+   * Marks a thread done or not; done holds its queue and gives back what its work was holding. The person's lists
+   * change as soon as the state is saved: stopping and releasing run after the answer, and not at all when the thread
+   * was reopened (an Undo) in between.
+   */
   const setDone = (taskId: string, done: boolean, stopTurn = false) => {
     const task = workspace.setDone(taskId, done)
     if (done) {
       // Holds the queue first, so the turn that stops is not followed by the next queued message.
       agents.holdThread(taskId)
-      if (stopTurn)
-        for (const session of agents.list(taskId))
-          if (!session.parentId && WRITING_STATES.includes(session.state))
-            void agents.stopAndWait(session.id).catch(() => {})
-      releaseThread(taskId)
+      afterAnswer(() => {
+        if (!stillDone(taskId)) return
+        if (stopTurn)
+          for (const session of agents.list(taskId))
+            if (!session.parentId && WRITING_STATES.includes(session.state))
+              void agents.stopAndWait(session.id).catch(() => {})
+        releaseThread(taskId)
+      })
     }
     return task
   }
-  /** Archived threads stop watching and give their test device back; opening them again leases anew. */
-  const setArchived = (taskId: string, archived: boolean) => {
-    workspace.setArchived(taskId, archived)
-    if (archived) {
-      watchers.release(taskId)
-      void testDevices?.releaseThread(taskId)
+  const stillDone = (taskId: string) => {
+    try {
+      return !!workspace.getTask(taskId).doneAt
+    } catch {
+      // Deleted meanwhile: deleting stopped everything already.
+      return false
     }
+  }
+  /**
+   * Archived threads stop watching and give their test device back, after the answer; opening them again leases anew.
+   * Unarchiving a thread that is not archived leaves its state alone.
+   */
+  const setArchived = (taskId: string, archived: boolean) => {
+    if (!archived && workspace.getTask(taskId).status !== 'archived') return workspace.getTask(taskId)
+    const task = workspace.setArchived(taskId, archived)
+    if (archived)
+      afterAnswer(() => {
+        watchers.release(taskId)
+        void testDevices?.releaseThread(taskId)
+      })
+    return task
   }
   return { releaseThread, deleteThread, threadSummaries, setDone, setArchived }
 }

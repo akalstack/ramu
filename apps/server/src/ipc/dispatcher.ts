@@ -10,13 +10,21 @@ import type { RuntimeHost, Services } from './types'
 const WORKSPACE_MUTATIONS =
   /^(projects\.(create|addFolder|rename|setRouting|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control)|ramuChat\.(get|topicCreate|topicUpdate|topicClose|topicMove|startOffered))$/
 
+/** Methods that change only a thread's own row: clients re-read the thread list, not every project and repository. */
+const THREAD_ROW_MUTATIONS = /^tasks\.(rename|pin|done|archive)$/
+
 export function createDispatcher(host: RuntimeHost, services: Services) {
   const { workspace } = services
   // Bursts (create + setup + start) collapse into one trailing notification.
   let workspaceTimer: ReturnType<typeof setTimeout> | undefined
-  const announceWorkspaceChange = () => {
+  let threadsOnly = true
+  const announceWorkspaceChange = (method: string) => {
     clearTimeout(workspaceTimer)
-    workspaceTimer = setTimeout(() => host.send('workspace:changed', {}), 40)
+    threadsOnly &&= THREAD_ROW_MUTATIONS.test(method)
+    workspaceTimer = setTimeout(() => {
+      host.send('workspace:changed', threadsOnly ? { scope: 'threads' } : {})
+      threadsOnly = true
+    }, 40)
   }
   const ctx = createHandlerContext(host, services)
   const methods = registerHandlers(ctx)
@@ -63,10 +71,10 @@ export function createDispatcher(host: RuntimeHost, services: Services) {
       // Every connected client (desktop windows, paired phones) reloads its project and chat lists from this.
       if (result instanceof Promise)
         return result.then((value) => {
-          announceWorkspaceChange()
+          announceWorkspaceChange(method)
           return value
         })
-      announceWorkspaceChange()
+      announceWorkspaceChange(method)
       return result
     },
     close() {

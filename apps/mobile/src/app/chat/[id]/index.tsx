@@ -120,6 +120,7 @@ import { ContextMeter } from '../../../components/ContextMeter'
 import { useCompactOffer, useContextUsage } from '../../../runtime/useContextUsage'
 import { Presence, PressGrow, SentArrive, useReducedMotion } from '../../../components/Motion'
 import { ChatActionsSheet, confirmChatDeletion, offerThreadUndo } from '../../../components/ChatActions'
+import { runChatAction } from '../../../runtime/threadActions'
 import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
 import { moveQueued } from '../../../runtime/queueOrder'
 import { showError } from '../../../runtime/toast'
@@ -1377,10 +1378,19 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                               section: 'thread',
                               onPress: () => {
                                 if (viewerNow()) return
-                                void latestStore.current
-                                  .invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null)
-                                  .then(() => store.refresh(chat.computerId))
-                                  .catch((error) => showError(String(error)))
+                                void runChatAction(
+                                  () => latestStore.current,
+                                  chat.id,
+                                  { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
+                                  () =>
+                                    latestStore.current.invoke(
+                                      chat.computerId,
+                                      'tasks.pin',
+                                      chat.taskId,
+                                      chat.pinnedAt === null,
+                                    ),
+                                  `${chat.id}:pin`,
+                                )
                               },
                             },
                             {
@@ -1433,16 +1443,24 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                               onPress: () => {
                                 if (viewerNow()) return
                                 const archiving = chat.status !== 'archived'
-                                void latestStore.current
-                                  .invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving)
-                                  .then(() => store.refresh(chat.computerId))
+                                void runChatAction(
+                                  () => latestStore.current,
+                                  chat.id,
+                                  { status: archiving ? 'archived' : 'idle' },
+                                  () =>
+                                    latestStore.current.invoke(
+                                      chat.computerId,
+                                      'tasks.archive',
+                                      chat.taskId,
+                                      archiving,
+                                    ),
+                                  `${chat.id}:archive`,
+                                ).then((changed) => {
                                   // Archiving leaves the thread, as the sheet's Archive does.
-                                  .then(() => {
-                                    if (!archiving) return
-                                    offerThreadUndo(latestStore.current, chat, 'archived')
-                                    goBackOrHome(router)
-                                  })
-                                  .catch((error) => showError(String(error)))
+                                  if (!changed || !archiving) return
+                                  offerThreadUndo(latestStore.current, chat, 'archived')
+                                  goBackOrHome(router)
+                                })
                               },
                             },
                           ]
@@ -1786,12 +1804,13 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                       kind="secondary"
                       title={tr('Unarchive')}
                       onPress={() =>
-                        void store
-                          .invoke(chat.computerId, 'tasks.archive', chat.taskId, false)
-                          .then(() => store.refresh(chat.computerId))
-                          .catch((error) =>
-                            Alert.alert(tr('Unarchive'), error instanceof Error ? error.message : String(error)),
-                          )
+                        void runChatAction(
+                          () => latestStore.current,
+                          chat.id,
+                          { status: 'idle' },
+                          () => latestStore.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, false),
+                          `${chat.id}:archive`,
+                        )
                       }
                     />
                   </Glass>

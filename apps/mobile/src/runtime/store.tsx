@@ -11,6 +11,14 @@ import { PROTOCOL_HEADER, PROTOCOL_VERSION, UPDATE_APP_MESSAGE, UPDATE_HOST_MESS
 import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
+import {
+  applyThreadPatch,
+  changeRow,
+  createPendingChanges,
+  threadRemoved,
+  withPendingChanges,
+  type ThreadPatch,
+} from '@ramu/shared/chat/pendingChanges'
 import { relay as relayToHost } from './account'
 import { appForeground } from './chatViewport'
 import { requestPairing } from '@ramu/shared/pairRequest'
@@ -380,10 +388,11 @@ export interface Store extends State {
   loadEarlierWork(computerId: string, sessionId: string): Promise<void>
   setDraft(key: string, text: string): void
   /**
-   * Shows a change to a thread at once (pinned, done, archived, renamed) while the host makes it. The next read from the
-   * host replaces it, so a change the host refused goes back by itself.
+   * Shows a change to a thread at once (pinned, done, archived, renamed, deleted, a request answered) while `call` makes
+   * it on the host. It stays until a read started after the host confirmed it; a refusal takes it back and rethrows. With
+   * `key`, a repeat while one is on its way joins it instead of running again.
    */
-  patchChat(id: string, patch: Partial<Pick<Chat, 'pinnedAt' | 'doneAt' | 'status' | 'title'>>): void
+  changeChat<T>(id: string, patch: ThreadPatch, call: () => Promise<T>, key?: string): Promise<T>
   rememberExplorer(host: string, context: string, navigation: Omit<ExplorerNavigation, 'at'>): void
   addExplorerFile(input: ExplorerFileInput): Promise<ExplorerDestination>
   clearComposerDraft(key: string, expected: Partial<ComposerSnapshot>): boolean
@@ -648,6 +657,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
   const noticesRef = useRef(notices)
   noticesRef.current = notices
+  // Quick thread actions show at once over what the hosts last said (see `changeChat`).
+  const [pending] = useState(() => createPendingChanges<ThreadPatch>())
+  const [pendingVersion, setPendingVersion] = useState(0)
+  useEffect(() => pending.subscribe(() => setPendingVersion((version) => version + 1)), [pending])
+  const shownChats = useMemo(
+    () =>
+      pending.size
+        ? withPendingChanges(state.chats, pending, applyThreadPatch).filter(
+            (chat) => !threadRemoved(pending.patches(chat.id)),
+          )
+        : state.chats,
+    // `pendingVersion` stands for the pending changes, which live outside React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.chats, pending, pendingVersion],
+  )
   const change = (fn: (s: State) => State) => {
     const changed = fn(ref.current)
     const next = {
@@ -947,6 +971,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (payload.revision == null || payload.revision > (revisions.get(payload.sessionId) ?? 0))
           applyEvent(id, payload)
     }
+    const threadRead = pending.readStarted()
     const promise = (async () => {
       // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
@@ -1143,6 +1168,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         catalogs: { ...s.catalogs, [id]: catalogs },
         usage: { ...s.usage, [id]: usage },
       }))
+      // After the render that shows the read, so a confirmed change never flashes back for a frame.
+      setTimeout(() => pending.readLanded(threadRead, (chatId) => chatId.startsWith(`${id}:`)))
       markThreadRead(id, 'read')
       applyHeld()
       void flush(id)
@@ -2197,6 +2224,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }).current
   const store: Store = {
     ...state,
+    chats: shownChats,
     notifications,
     activity,
     syncing,
@@ -2533,8 +2561,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const sessionId of shown) shownSessions.current.delete(scoped(id, sessionId))
       }
     },
-    patchChat: (id, patch) =>
-      change((s) => ({ ...s, chats: s.chats.map((chat) => (chat.id === id ? { ...chat, ...patch } : chat)) })),
+    changeChat: (id, patch, call, key) => changeRow(pending, id, patch, call, key),
     caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(),
     subscribe: stableCalls.subscribe,
     isOnline: (id) => ref.current.computers.find((c) => c.id === id)?.status === 'online',

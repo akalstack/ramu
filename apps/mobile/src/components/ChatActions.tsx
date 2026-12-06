@@ -35,10 +35,12 @@ import type { MobileProject } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
-import { showError, showToast } from '../runtime/toast'
+import { showToast } from '../runtime/toast'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useT, useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
+import { runChatAction } from '../runtime/threadActions'
+import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { Button, Sheet, T, type Icon } from './ui'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
@@ -60,7 +62,7 @@ function hostAway(
 
 /** Presents one review for the selected host; it never retries a deletion automatically. */
 export async function confirmChatDeletion(
-  store: Pick<ReturnType<typeof useStore>, 'invoke' | 'refresh' | 'language' | 'computers' | 'chats'>,
+  store: Pick<ReturnType<typeof useStore>, 'invoke' | 'changeChat' | 'language' | 'computers' | 'chats'>,
   chat: Chat,
   done?: () => void,
   isCurrent: () => boolean = () => true,
@@ -91,10 +93,12 @@ export async function confirmChatDeletion(
       if (deleting || !isCurrent() || viewer()) return
       deleting = true
       try {
-        if (commands.length)
-          await store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees, removalReview(commands))
-        else await store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees)
-        await store.refresh(chat.computerId)
+        // Gone from the lists at once; a refusal brings it back with the reason.
+        await store.changeChat(chat.id, { removed: true }, () =>
+          commands.length
+            ? store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees, removalReview(commands))
+            : store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees),
+        )
         done?.()
       } catch (error) {
         Alert.alert(t('Could not update thread'), t(error instanceof Error ? error.message : String(error)))
@@ -170,12 +174,14 @@ export async function confirmChatDeletion(
 export function offerThreadUndo(store: ReturnType<typeof useStore>, chat: Chat, kind: 'done' | 'archived') {
   showToast(kind === 'done' ? 'threadDone' : 'threadArchived', {
     label: 'undo',
-    run: () => {
-      void store
-        .invoke(chat.computerId, kind === 'done' ? 'tasks.done' : 'tasks.archive', chat.taskId, false)
-        .then(() => store.refresh(chat.computerId))
-        .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-    },
+    run: () =>
+      void runChatAction(
+        () => store,
+        chat.id,
+        kind === 'done' ? { doneAt: null } : { status: 'idle' },
+        () => store.invoke(chat.computerId, kind === 'done' ? 'tasks.done' : 'tasks.archive', chat.taskId, false),
+        `${chat.id}:${kind === 'done' ? 'done' : 'archive'}`,
+      ),
   })
 }
 
@@ -198,21 +204,10 @@ export function useChatCommands(chat: Chat) {
   const writable = () =>
     latest().isOnline(chat.computerId) &&
     latest().computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
-  // A change shows on the row at once (`shown`); the host's answer and the read after it confirm it, or a refusal reads
-  // the thread back as it was.
-  const run = async (fn: () => Promise<unknown>, shown?: Parameters<ReturnType<typeof latest>['patchChat']>[1]) => {
-    if (hostAway(latest(), chat) || !writable()) return
-    if (shown) latest().patchChat(chat.id, shown)
-    try {
-      await fn()
-      await latest().refresh(chat.computerId)
-    } catch (error) {
-      if (shown)
-        void latest()
-          .refresh(chat.computerId)
-          .catch(() => {})
-      Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
-    }
+  // The row changes at once; the host's answer confirms it, and a refusal puts it back with a toast and Try again.
+  const change = async (patch: ThreadPatch, call: () => Promise<unknown>, kind: string) => {
+    if (hostAway(latest(), chat) || !writable()) return false
+    return runChatAction(latest, chat.id, patch, call, `${chat.id}:${kind}`)
   }
   return {
     viewOnly,
@@ -220,30 +215,36 @@ export function useChatCommands(chat: Chat) {
     archived: chat.status === 'archived',
     done: !!chat.doneAt,
     togglePin: () =>
-      run(() => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null), {
-        pinnedAt: chat.pinnedAt === null ? Date.now() : null,
-      }),
+      change(
+        { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
+        () => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null),
+        'pin',
+      ),
     toggleDone: async () => {
-      if (!writable()) return
-      const finish = chat.doneAt ? null : await confirmDone(latest().invoke, say, [chat])
-      if (!chat.doneAt && !finish) return
-      await run(
+      if (chat.doneAt) {
+        await change({ doneAt: null }, () => latest().invoke(chat.computerId, 'tasks.done', chat.taskId, false), 'done')
+        return
+      }
+      // The row moves to Done at once; when that would stop running work, the person is asked while it shows there.
+      const finished = await change(
+        { doneAt: Date.now() },
         async () => {
-          await latest().invoke(chat.computerId, 'tasks.done', ...(finish?.(chat.taskId) ?? [chat.taskId, false]))
-          if (!chat.doneAt) offerThreadUndo(latest(), chat, 'done')
+          const finish = await confirmDone(latest().invoke, say, [chat])
+          if (!finish) throw new ActionCancelled()
+          await latest().invoke(chat.computerId, 'tasks.done', ...finish(chat.taskId))
         },
-        { doneAt: chat.doneAt ? null : Date.now() },
+        'done',
       )
+      if (finished) offerThreadUndo(latest(), chat, 'done')
     },
-    toggleArchive: () => {
+    toggleArchive: async () => {
       const archiving = chat.status !== 'archived'
-      return run(
-        async () => {
-          await latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving)
-          if (archiving) offerThreadUndo(latest(), chat, 'archived')
-        },
+      const changed = await change(
         { status: archiving ? 'archived' : 'idle' },
+        () => latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving),
+        'archive',
       )
+      if (changed && archiving) offerThreadUndo(latest(), chat, 'archived')
     },
     /** Asks first; `done` runs after the chat is gone (a chat screen leaves itself). */
     confirmDelete: (done?: () => void, presented?: () => void) => {
@@ -304,17 +305,21 @@ export function ChatActionsSheet({
   const say = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const archived = chat.status === 'archived'
   const pinned = chat.pinnedAt !== null
-  const run = async (fn: () => Promise<unknown>, shown?: Parameters<typeof store.patchChat>[1]) => {
+  const run = async (fn: () => Promise<unknown>) => {
     if (hostAway(latestStore.current, chat) || !writable()) return
     onClose()
-    if (shown) store.patchChat(chat.id, shown)
     try {
       await fn()
       await store.refresh(chat.computerId)
     } catch (error) {
-      if (shown) void store.refresh(chat.computerId).catch(() => {})
       Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
     }
+  }
+  /** A quick action: the row changes at once, the host confirms after, and a refusal puts it back with Try again. */
+  const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string) => {
+    if (hostAway(latestStore.current, chat) || !writable()) return Promise.resolve(false)
+    onClose()
+    return runChatAction(() => latestStore.current, chat.id, patch, call, `${chat.id}:${kind}`)
   }
   const confirmDelete = () => commands.confirmDelete(onGone, onClose)
   const items: {
@@ -348,7 +353,12 @@ export function ChatActionsSheet({
     {
       icon: pinned ? PinOff : Pin,
       label: say(pinned ? 'Unpin' : 'Pin to top'),
-      onPress: () => void run(() => store.invoke(chat.computerId, 'tasks.pin', chat.taskId, !pinned)),
+      onPress: () =>
+        void change(
+          { pinnedAt: pinned ? null : Date.now() },
+          () => store.invoke(chat.computerId, 'tasks.pin', chat.taskId, !pinned),
+          'pin',
+        ),
     },
     {
       icon: Copy,
@@ -414,9 +424,12 @@ export function ChatActionsSheet({
       icon: archived ? ArchiveRestore : Archive,
       label: say(archived ? 'Unarchive' : 'Archive'),
       onPress: () =>
-        void run(async () => {
-          await store.invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived)
-          if (!archived) {
+        void change(
+          { status: archived ? 'idle' : 'archived' },
+          () => store.invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
+          'archive',
+        ).then((changed) => {
+          if (changed && !archived) {
             offerThreadUndo(store, chat, 'archived')
             onGone?.()
           }
@@ -450,9 +463,11 @@ export function ChatActionsSheet({
             returnKeyType="done"
             onSubmitEditing={() =>
               title.trim() &&
-              void run(() => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()), {
-                title: title.trim(),
-              })
+              void change(
+                { title: title.trim() },
+                () => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
+                'rename',
+              )
             }
             style={{
               color: c.text,
@@ -473,9 +488,11 @@ export function ChatActionsSheet({
               title={say('Save')}
               disabled={viewOnly || !title.trim() || title.trim() === chat.title}
               onPress={() =>
-                void run(() => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()), {
-                  title: title.trim(),
-                })
+                void change(
+                  { title: title.trim() },
+                  () => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
+                  'rename',
+                )
               }
             />
           </View>

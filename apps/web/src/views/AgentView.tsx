@@ -1402,7 +1402,16 @@ export const AgentView = memo(function AgentView({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => void act(() => invoke('tasks.done', session!.taskId, false))}
+                        onClick={() =>
+                          void act(() =>
+                            ws.changeThread(
+                              session!.taskId,
+                              { doneAt: null },
+                              () => invoke('tasks.done', session!.taskId, false),
+                              `${session!.taskId}:done`,
+                            ),
+                          )
+                        }
                       >
                         <RotateCcw size={14} /> {translate('Reopen')}
                       </Button>
@@ -1529,7 +1538,16 @@ export const AgentView = memo(function AgentView({
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => void act(() => invoke('tasks.archive', session!.taskId, false))}
+                        onClick={() =>
+                          void act(() =>
+                            ws.changeThread(
+                              session!.taskId,
+                              { status: 'idle' },
+                              () => invoke('tasks.archive', session!.taskId, false),
+                              `${session!.taskId}:archive`,
+                            ),
+                          )
+                        }
                       >
                         {translate('Unarchive')}
                       </Button>
