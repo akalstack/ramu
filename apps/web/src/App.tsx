@@ -263,14 +263,14 @@ function Shell() {
       () => !!document.querySelector('.shell.no-sidebar'),
     )
   /*
-   * Threads and Needs you both show a thread, each its own: leaving one remembers the thread it showed, and coming back
+   * Threads, Needs you and Ramu each show a thread of their own: leaving one remembers the thread it showed, and coming back
    * puts it back. Every other section keeps its own selection by staying mounted (SectionMount).
    */
   const sectionThreads = useRef(new Map<string, string | null>())
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
     const memory = sectionThreads.current
-    if (section === 'threads' || section === 'needs-you')
+    if (section === 'threads' || section === 'needs-you' || section === 'ramu')
       memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
     if (next === section) {
       if (next === 'threads' && ui.sidebar !== 'projects' && ui.activeTaskId) ws.setSidebar('projects')
@@ -279,9 +279,14 @@ function Shell() {
     const known = (id: string | null | undefined) => (id && ws.tasks.some((task) => task.id === id) ? id : null)
     if (next === 'threads') {
       const remembered = memory.get(`${shownHost}:threads`)
-      const id = remembered === undefined ? (section === 'needs-you' ? null : ui.activeTaskId) : known(remembered)
+      const id =
+        remembered === undefined
+          ? section === 'needs-you' || section === 'ramu'
+            ? null
+            : ui.activeTaskId
+          : known(remembered)
       ws.showSection(sectionSidebar('threads'), id)
-    } else if (next === 'needs-you') ws.showSection('needs-you', known(memory.get(`${shownHost}:needs-you`)))
+    } else if (next === 'needs-you' || next === 'ramu') ws.showSection(next, known(memory.get(`${shownHost}:${next}`)))
     else ws.setSidebar(sectionSidebar(next))
   }
   showSectionRef.current = showSection
@@ -563,7 +568,8 @@ function Shell() {
   const ramuTopics = useRamuTopics(shownHost, ramuPage && shownHostStatus !== 'offline')
   const topicId = useSelectedTopic(shownHost)
   const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
-  const ramuChatId = ramuPage ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
+  // A thread opened from Ramu's list or chat takes the center until a chat in the list is chosen again.
+  const ramuChatId = ramuPage && !threadShown ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   const startProject =
@@ -957,12 +963,12 @@ function Shell() {
             )}
             <ResizablePanel id="main" minSize={360}>
               <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-canvas rounded-(--radius-m) [box-shadow:inset_0_1px_0_rgb(var(--ink)_/_0.025),_0_8px_28px_rgba(0,_0,_0,_0.28)]">
-                {openTopic && ramuPage && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
-                {openTopic && ramuPage && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
+                {openTopic && ramuChatId && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
+                {openTopic && ramuChatId && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
                 <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
                   <SectionMount section="ramu" active={ramuPage}>
                     <RamuList topics={ramuTopics.data ?? []} topic={openTopic ?? null} />
-                    {!ramuChatId && <RamuChatStatus error={ramuChat.error} />}
+                    {!threadShown && !ramuChatId && <RamuChatStatus error={ramuChat.error} />}
                   </SectionMount>
                   <SectionMount section="threads" active={section === 'threads'}>
                     <SectionList

@@ -31,12 +31,13 @@ export function sectionSidebar(section: Section): Sidebar {
 }
 
 /**
- * Whether the center shows a thread: Threads' open thread or New thread (not its overview), or the thread Needs you
- * opened for a request. Every other section draws its own center.
+ * Whether the center shows a thread: Threads' open thread or New thread (not its overview), the thread Needs you
+ * opened for a request, or a thread opened from Ramu's list or chat (Ramu's chat itself shows when none is). Every
+ * other section draws its own center.
  */
 export function showsThread(ui: Pick<WorkspaceUiState, 'sidebar' | 'activeTaskId'>, composing: boolean): boolean {
   const section = sectionOf(ui.sidebar)
-  if (section === 'needs-you') return !!ui.activeTaskId
+  if (section === 'needs-you' || section === 'ramu') return !!ui.activeTaskId
   return section === 'threads' && ui.sidebar !== 'work' && (!!ui.activeTaskId || composing)
 }
 

@@ -16,7 +16,7 @@ const state = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState => ({
   hiddenRight: { tool: 'explorer', workspace: true },
 })
 
-it.each(['routines', 'ramu', 'work', 'pulls', 'usage'] as const)(
+it.each(['routines', 'work', 'pulls', 'usage', 'customize'] as const)(
   'opens projects, chats and worktrees after visiting %s, including an already-selected chat',
   (page) => {
     for (const destination of [projectCtx('project'), 'chat', 'another-chat', worktreeCtx('isolated')]) {
@@ -32,11 +32,11 @@ it.each(['routines', 'ramu', 'work', 'pulls', 'usage'] as const)(
   },
 )
 
-it('shows a thread opened from Needs you in Needs you itself', () => {
+it.each(['needs-you', 'ramu'] as const)('shows a thread opened from %s in that section itself', (page) => {
   for (const destination of [projectCtx('project'), 'chat', 'another-chat']) {
-    const after = activateWorkspaceContext(state('needs-you'), destination)
+    const after = activateWorkspaceContext(state(page), destination)
     expect(after.activeTaskId).toBe(destination)
-    expect(after.sidebar).toBe('needs-you')
+    expect(after.sidebar).toBe(page)
   }
 })
 

@@ -21,6 +21,7 @@ import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
+import { RamuStart } from '../ramu/RamuStart'
 import { Spinner } from '@/components/ui/spinner'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { revealFound, revealQuote } from '../lib/revealFound'
@@ -1346,6 +1347,15 @@ export const AgentView = memo(function AgentView({
                           working={working}
                           scrollToEnd={scrollToEnd}
                           onViewport={attach}
+                        />
+                      ) : ramuChat && !hydrating && session ? (
+                        // An empty Ramu chat says what is going on and offers things to ask, put in the box to send.
+                        <RamuStart
+                          taskId={session.taskId}
+                          onPrompt={(text) => {
+                            draft.set(text)
+                            requestAnimationFrame(() => focusComposer(root.current, Number.MAX_SAFE_INTEGER))
+                          }}
                         />
                       ) : (
                         // The window already carries the brand; a chat that opens at once shows nothing, a slow one a

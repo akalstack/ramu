@@ -9,12 +9,12 @@ import { ProviderFound } from './ProviderFound'
 import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSettings'
 
 /**
- * Customize's list, in the order a person reaches for them: the services agents sign in to, the MCP servers beside
- * them, then plugins, which bundle both with skills, then skills on their own.
+ * Customize's list: what agents sign in to first (Connectors, with MCP servers under it as the other kind of
+ * connection), then Plugins, which bundle connections with skills, then Skills on their own.
  */
-const PAGES: { id: ToolSettingsSection; label: string; detail: string; Icon: typeof Plug }[] = [
+const PAGES: { id: ToolSettingsSection; label: string; detail: string; Icon: typeof Plug; depth?: number }[] = [
   { id: 'connectors', label: 'Connectors', detail: 'Services built into Ramu', Icon: Plug },
-  { id: 'mcp', label: 'MCP servers', detail: 'Tools from other servers', Icon: Server },
+  { id: 'mcp', label: 'MCP servers', detail: 'Tools from other servers', Icon: Server, depth: 1 },
   { id: 'plugins', label: 'Plugins', detail: 'Skills and servers in one install', Icon: Puzzle },
   { id: 'skills', label: 'Skills', detail: 'Instructions for a kind of task', Icon: BookOpen },
 ]
@@ -37,9 +37,10 @@ export function CustomizeSection() {
   return (
     <>
       <SectionList label={t('Customize')}>
-        {PAGES.map(({ id, label, detail, Icon }) => (
+        {PAGES.map(({ id, label, detail, Icon, depth }) => (
           <ListRow
             key={id}
+            depth={depth}
             icon={<Icon />}
             title={t(label)}
             status={t(detail)}

@@ -675,8 +675,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         setUi({
           ...saved.workspace,
           openTaskIds,
+          // Ramu opens on its chat; the thread saved with the layout was Threads' or Needs you's.
           activeTaskId:
-            saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
+            sidebar !== 'ramu' && saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
               ? saved.workspace.activeTaskId
               : null,
           sidebar,
@@ -982,7 +983,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       showRamu() {
         setComposing(null)
         setComposingWorkspace(null)
-        setUi((u) => ({ ...u, sidebar: 'ramu' }))
+        // Ramu's chat itself, not a thread opened from its list.
+        setUi((u) => ({ ...u, sidebar: 'ramu', activeTaskId: null }))
       },
       newTask(projectId) {
         const active = ui.activeTaskId

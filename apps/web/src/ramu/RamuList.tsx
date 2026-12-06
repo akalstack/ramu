@@ -44,6 +44,12 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
   useLanguage()
   const host = useHost()
   const ws = useWorkspace()
+  // A thread opened from the list below (or from a chat) shows in the center; choosing a chat puts the chat back.
+  const threadOpen = !!ws.ui.activeTaskId
+  const openChat = (topicId: string | null) => {
+    selectTopic(host.id, topicId)
+    if (threadOpen) ws.showSection('ramu', null)
+  }
   const { select } = useHostSelection()
   const computers = useComputers()?.computers ?? []
   const reachable = computers.filter((computer) => computer.status === 'connected')
@@ -65,6 +71,7 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
   }
   const mainTask = main.data?.taskId ? ws.task(main.data.taskId) : undefined
   return (
+    // The rail already says this is Ramu, so the list has no heading; with several hosts it opens on the host picker.
     <SectionList
       label="Ramu"
       title={
@@ -86,14 +93,12 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
             className="-ml-2 flex min-h-7 max-w-full items-center gap-1.5 rounded-(--radius-s) px-2 text-control font-medium text-foreground hover:bg-hover"
             icon={
               <>
-                <span className="truncate">Ramu · {name}</span>
+                <span className="truncate">{name}</span>
                 <ChevronDown size={12} aria-hidden />
               </>
             }
           />
-        ) : (
-          'Ramu'
-        )
+        ) : undefined
       }
     >
       <ListRow
@@ -101,8 +106,8 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
         title={t('Everything')}
         status={status(mainTask)}
         attention={counts.main > 0}
-        selected={!topic}
-        onClick={() => selectTopic(host.id, null)}
+        selected={!topic && !threadOpen}
+        onClick={() => openChat(null)}
       />
       {topics.map((entry) => {
         const kind = entry.channels.map((binding) => kinds.get(binding.channelId)).find(Boolean)
@@ -122,8 +127,8 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
             }
             status={status(ws.task(entry.taskId))}
             attention={(counts.topics[entry.id] ?? 0) > 0}
-            selected={topic?.id === entry.id}
-            onOpen={() => selectTopic(host.id, entry.id)}
+            selected={topic?.id === entry.id && !threadOpen}
+            onOpen={() => openChat(entry.id)}
           />
         )
       })}

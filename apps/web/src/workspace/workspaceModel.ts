@@ -72,13 +72,18 @@ export const isWorkspaceCtx = (ctx: string) => isProjectCtx(ctx) || isWorktreeCt
 
 /**
  * Selecting workspace content moves to the Threads section while preserving workspace tools and open tabs. Needs you
- * shows the thread it lists in its own center, so a thread opened there stays in Needs you.
+ * and Ramu show a thread in their own center, so a thread opened from either stays there.
  */
 export function activateWorkspaceContext(ui: WorkspaceUiState, context: string): WorkspaceUiState {
   return {
     ...ui,
     activeTaskId: context,
-    sidebar: ui.sidebar === 'needs-you' ? 'needs-you' : isGlobalPage(ui.sidebar) ? 'projects' : ui.sidebar,
+    sidebar:
+      ui.sidebar === 'needs-you' || ui.sidebar === 'ramu'
+        ? ui.sidebar
+        : isGlobalPage(ui.sidebar)
+          ? 'projects'
+          : ui.sidebar,
   }
 }
 
