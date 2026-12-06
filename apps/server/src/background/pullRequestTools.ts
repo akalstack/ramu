@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { firstParagraph } from '@ramu/shared/approvalCard'
 import { coversPath } from '../agent/covers'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
 import { PULL_REQUEST_REACTIONS, PULL_REQUEST_SUPPORT } from '@ramu/shared/pullRequestSupport'
@@ -180,6 +181,17 @@ export function registerPullRequestTools(
               'opening a pull request',
               `${title}\n\n${newBranch ? `Commits move to the new branch ${newBranch}, which` : 'This branch'} is pushed and opened as a${draft ? ' draft' : ''} pull request into ${target} in ${binding.repoName}.`,
               extra.signal,
+              {
+                brief: {
+                  question: { text: draft ? 'Open a draft pull request?' : 'Open a pull request?' },
+                  subject: title,
+                  facts: [
+                    { kind: 'repo', text: binding.repoName },
+                    { kind: 'branch', text: newBranch ? `${newBranch} → ${target}` : `→ ${target}` },
+                  ],
+                  ...(body?.trim() ? { summary: firstParagraph(body), details: body, detailsAs: 'markdown' } : {}),
+                },
+              },
             )
             if (!allowed) return { opened: false, message: 'The person chose not to open it. Do not retry.' }
           }

@@ -7,6 +7,7 @@ import { isInside, ramuFolder, realTarget } from '../workspace/ramuFolder'
 import { readsOnly } from './autoCommandRules'
 import type { AgentEvent, AgentQuestion, AgentSessionState, AgentSettings } from '@ramu/shared/types'
 import { summarizeInput } from './toolSummaries'
+import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
 import type { PendingRequest } from './types'
 import { mcpCallSkipsCard } from './toolApprovals'
 
@@ -203,6 +204,7 @@ export function createCanUseTool({ settings, pending, record, setState, readOnly
           title: title ?? `Allow ${toolName}?`,
           detail: [fullAccessAsk ? '' : decisionReason, summarizeInput(toolInput)].filter(Boolean).join('\n'),
           approvalOnceOnly: suppressAlwaysAllowRule || fullAccessAsk,
+          ...withBrief(toolApprovalBrief(toolName, toolInput)),
           ...(fullAccessAsk ? { approvalFullAccess: { ...(decisionReason ? { reason: decisionReason } : {}) } } : {}),
           approvalPatterns:
             !fullAccessAsk && toolName === 'Bash' && !blockedPath && typeof toolInput.command === 'string'
@@ -227,3 +229,5 @@ export function createCanUseTool({ settings, pending, record, setState, readOnly
       setState('needs-input')
     })
 }
+
+const withBrief = (brief: ReturnType<typeof toolApprovalBrief>) => (brief ? { brief } : {})
