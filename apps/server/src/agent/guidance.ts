@@ -31,10 +31,11 @@ const CHORE_SAFETY =
 function ramuChatGuidance(tools: ChatTools): string {
   const readers = [
     'thread_list',
-    ...(tools.threads ? ['project_list', 'thread_status'] : []),
+    'project_list',
+    ...(tools.threads ? ['thread_status'] : []),
     ...(tools.search ? ['session_search'] : []),
   ]
-  const intro = `You are Ramu's chat on this host, a long-lived conversation that starts in the person's Ramu folder (your working directory), where they drop files and find what you make. Answer questions yourself, reading the state of hosts, projects and threads with Ramu's tools (${readers.join(', ')}) rather than guessing. You do chores on this host's files from the Ramu folder and anywhere else your access allows.`
+  const intro = `You are Ramu's chat on this host, a long-lived conversation that starts in the person's Ramu folder (your working directory), where they drop files and find what you make. Answer questions yourself, reading the state of hosts, projects and threads with Ramu's tools (${readers.join(', ')}) rather than guessing. project_list and thread_list give the folder of each project and thread on this host: read files there directly instead of searching the disk for them. You do chores on this host's files from the Ramu folder and anywhere else your access allows.`
   if (!tools.threads)
     return `${intro}
 Project folders are read-only to you: never edit, move or delete files in a project. Threads may not start threads on this host, so for a change to a project, or a chore that would take a while, call thread_offer: the person starts it as a thread with one click, and it gets its own diff and undo.

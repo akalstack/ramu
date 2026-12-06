@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -453,7 +453,7 @@ describe('thread_start', () => {
     expect(out.started[0].error).toBeUndefined()
     const [binding] = ws.listBindings(out.started[0].threadId)
     expect(binding!.mode).toBe('worktree')
-    expect(binding!.cwd).not.toBe(apiRoot)
+    expect(binding!.cwd).not.toBe(ws.listRepositories(api.id)[0]!.root)
     expect(readFileSync(join(binding!.cwd, 'schema.ts'), 'utf8')).toContain('dueDate')
     expect(readFileSync(join(apiRoot, 'schema.ts'), 'utf8')).toContain('dueDate')
     const brief = (events.get('started-1')![0] as { text: string }).text
@@ -1617,6 +1617,64 @@ describe('thread_list', () => {
     // A project thread reads its own related threads with thread_status instead.
     await callerIn(api)
     expect(tools('caller').registered.thread_list).toBeUndefined()
+  })
+})
+
+describe("where Ramu's chat reads projects and threads", () => {
+  const chatSession = async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat-session', chat.id)
+    return tools('chat-session')
+  }
+
+  it('gives each project its folder, says when a folder is missing, and keeps paths from another host', async () => {
+    const { call } = await chatSession()
+    const listed = await call('project_list', {})
+    expect(listed.projects).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'api', path: api.root }),
+        expect.objectContaining({ name: 'web', path: web.root }),
+      ]),
+    )
+    expect(listed.projects.every((project: object) => !('reachable' in project))).toBe(true)
+    // A project on a drive that is not mounted: the chat hears the folder is missing rather than searching for it.
+    rmSync(web.root!, { recursive: true })
+    expect((await call('project_list', {})).projects).toContainEqual(
+      expect.objectContaining({ name: 'web', path: web.root, reachable: false }),
+    )
+    expect(service.projectsForHost({ id: 'd', kind: 'host' } as DeviceInfo).projects.some((p) => 'path' in p)).toBe(
+      false,
+    )
+  })
+
+  it('lists project folders even where threads may not start threads', async () => {
+    ws.setAppState('app-preferences', { threadsStartThreads: false })
+    const { call, registered } = await chatSession()
+    expect(Object.keys(registered).sort()).toEqual(['project_list', 'thread_list'])
+    expect((await call('project_list', {})).projects).toContainEqual(expect.objectContaining({ path: api.root }))
+  })
+
+  it("gives each thread the folder it works in: its worktree and branch, or the project's checkout", async () => {
+    const { call } = await chatSession()
+    const shared = await ws.createTask({ projectId: api.id, title: 'Shared checkout', mode: 'current' })
+    const own = await ws.createTask({ projectId: api.id, title: 'Own branch', mode: 'worktree' })
+    await ws.setupTask(own.id)
+    const [binding] = ws.listBindings(own.id)
+    const rows = (await call('thread_list', {})).threads as { threadId: string }[]
+    expect(rows.find((row) => row.threadId === shared.id)).toMatchObject({ path: ws.listRepositories(api.id)[0]!.root })
+    expect(rows.find((row) => row.threadId === shared.id)).not.toHaveProperty('branch')
+    expect(rows.find((row) => row.threadId === own.id)).toMatchObject({
+      path: binding!.cwd,
+      branch: binding!.taskBranch,
+    })
+    expect(binding!.cwd).not.toBe(ws.listRepositories(api.id)[0]!.root)
+    // A thread with no project has no folder until it runs, and listing it does not make one.
+    const chore = await ws.createTask({ projectId: NO_PROJECT, title: 'Tidy downloads', mode: 'current' })
+    expect(
+      (await call('thread_list', {})).threads.find((row: { threadId: string }) => row.threadId === chore.id),
+    ).not.toHaveProperty('path')
+    expect(ws.existingThreadFolder(chore.id)).toBeNull()
   })
 })
 

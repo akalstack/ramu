@@ -42,6 +42,8 @@ import {
   type AgentSessionInfo,
   type AgentSettings,
   type MessageOrigin,
+  type Project,
+  type RepositoryBinding,
   type StartedThread,
   type Task,
   type ThreadReportOutcome,
@@ -577,13 +579,14 @@ export class ThreadService {
         { description: ADVISOR_TOOL_DESCRIPTION, inputSchema: { focus: z.string().max(4000).optional() } },
         ({ focus }) => this.result(() => this.advise(sessionId, focus), true),
       )
+    const chat = isRamuChat(this.workspace.getTask(session.taskId))
     // Reading what runs is not starting anything, so Ramu's chat has it even where threads may not start threads.
-    if (isRamuChat(this.workspace.getTask(session.taskId)))
+    if (chat)
       server.registerTool(
         'thread_list',
         {
           description:
-            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done) and its latest report. project narrows to one project by name; state "done" lists finished threads instead of active ones. Read-only: to change a thread, the person opens it.',
+            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Read-only: to change a thread, the person opens it.',
           inputSchema: {
             project: z.string().min(1).max(200).optional(),
             state: z.enum(['active', 'done']).optional(),
@@ -592,44 +595,47 @@ export class ThreadService {
         },
         ({ project, state, limit }) => this.result(() => this.listThreads(session.taskId, project, state, limit), true),
       )
-    if (!this.enabled()) return
-    server.registerTool(
-      'project_list',
-      {
-        description:
-          "List the projects on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build.",
-        inputSchema: { host: z.string().max(100).optional() },
-      },
-      ({ host }, extra) =>
-        result(async () => {
-          if (host) {
-            const target = await this.hostNamed(host, { sessionId, signal: extra.signal })
-            const answer = HOST_PROJECTS.parse(await this.remote!.hosts.invoke(target.id, 'hostThreads.projects', []))
+    // Ramu's chat reads project folders to answer questions, so it keeps project_list where threads may not start threads.
+    if (chat || this.enabled())
+      server.registerTool(
+        'project_list',
+        {
+          description:
+            "List the projects on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each project has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted. Another host's projects come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build.",
+          inputSchema: { host: z.string().max(100).optional() },
+        },
+        ({ host }, extra) =>
+          this.result(async () => {
+            if (host) {
+              const target = await this.hostNamed(host, { sessionId, signal: extra.signal })
+              const answer = HOST_PROJECTS.parse(await this.remote!.hosts.invoke(target.id, 'hostThreads.projects', []))
+              return {
+                host: target.name,
+                platform: answer.platform,
+                arch: answer.arch,
+                projects: answer.projects.map(({ id, name, aliases, description }) => ({
+                  id,
+                  name,
+                  ...(aliases?.length ? { aliases } : {}),
+                  ...(description ? { description } : {}),
+                })),
+              }
+            }
+            const current = this.workspace.getTask(this.agents.get(sessionId).taskId).projectId
             return {
-              host: target.name,
-              platform: answer.platform,
-              arch: answer.arch,
-              projects: answer.projects.map(({ id, name, aliases, description }) => ({
-                id,
-                name,
-                ...(aliases?.length ? { aliases } : {}),
-                ...(description ? { description } : {}),
+              ...hostFacts(),
+              projects: this.workspace.listProjects().map((project) => ({
+                id: project.id,
+                name: project.name,
+                ...this.projectPlace(project),
+                ...(project.aliases?.length ? { aliases: project.aliases } : {}),
+                ...(project.description ? { description: project.description } : {}),
+                ...(project.id === current ? { current: true } : {}),
               })),
             }
-          }
-          const current = this.workspace.getTask(this.agents.get(sessionId).taskId).projectId
-          return {
-            ...hostFacts(),
-            projects: this.workspace.listProjects().map((project) => ({
-              id: project.id,
-              name: project.name,
-              ...(project.aliases?.length ? { aliases: project.aliases } : {}),
-              ...(project.description ? { description: project.description } : {}),
-              ...(project.id === current ? { current: true } : {}),
-            })),
-          }
-        }),
-    )
+          }, chat),
+      )
+    if (!this.enabled()) return
     server.registerTool(
       'project_add',
       {
@@ -838,7 +844,7 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
       'thread_status',
       {
         description:
-          'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report and whether it waits for the person.',
+          'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report and whether it waits for the person; a thread on this host also has path, the folder it works in, and branch when it has its own worktree.',
         inputSchema: { threadId: z.string().max(100).optional() },
       },
       ({ threadId }) =>
@@ -851,7 +857,10 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
           if (threadId && !chosen.length && !chosenRemote.length)
             throw new Error('That thread is not related to this one.')
           return [
-            ...chosen.map((entry) => this.status(entry.taskId, entry.relation)),
+            ...chosen.map((entry) => ({
+              ...this.status(entry.taskId, entry.relation),
+              ...this.threadPlace(entry.taskId),
+            })),
             ...(await Promise.all(chosenRemote.map((row) => this.remote!.status(row)))),
           ]
         }),
@@ -2617,10 +2626,46 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
     return {
       threads: threads.slice(0, limit).map((task) => {
         const { relation: _relation, ...row } = this.status(task.id, '')
-        return { ...row, ...(state === 'done' ? { state: 'done' } : {}) }
+        return { ...row, ...this.threadPlace(task.id), ...(state === 'done' ? { state: 'done' } : {}) }
       }),
       ...(threads.length > limit ? { more: threads.length - limit } : {}),
     }
+  }
+
+  /**
+   * Where a project is on this host, so Ramu's chat reads it in place instead of searching the disk: its folder, each
+   * repository's when there are several, and reachable false when the folder is missing (a drive not mounted).
+   */
+  private projectPlace(project: Project) {
+    const repos = this.workspace.listRepositories(project.id)
+    const path = project.root ?? repos[0]?.root
+    if (!path) return {}
+    return {
+      path,
+      ...(repos.length > 1 ? { repos: repos.map((repo) => ({ name: repo.name, path: repo.root })) } : {}),
+      ...(existsSync(path) ? {} : { reachable: false }),
+    }
+  }
+
+  /**
+   * Where a thread here works: its worktree and branch, the project checkout it shares, or its own folder when it has
+   * no project. Only this host's own tools add it; paths never go to another host.
+   */
+  private threadPlace(taskId: string) {
+    const task = this.workspace.getTask(taskId)
+    if (task.projectId === NO_PROJECT) {
+      const folder = this.workspace.existingThreadFolder(taskId)
+      return folder ? { path: folder } : {}
+    }
+    const place = (binding: RepositoryBinding) => ({
+      path: binding.cwd,
+      ...(binding.taskBranch ? { branch: binding.taskBranch } : {}),
+    })
+    const bindings = this.workspace.listBindings(taskId)
+    if (bindings.length === 1) return place(bindings[0]!)
+    return bindings.length
+      ? { checkouts: bindings.map((binding) => ({ repo: binding.repoName, ...place(binding) })) }
+      : {}
   }
 
   private status(taskId: string, relation: string) {
