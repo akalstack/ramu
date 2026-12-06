@@ -32,6 +32,8 @@ export default defineConfig({
           index: resolve(__dirname, 'src/main/index.ts'),
           daemon: resolve(__dirname, '../server/src/index.ts'),
           cli: resolve(__dirname, '../server/src/cli.ts'),
+          // Runs on its own thread, so the server loads it by path from beside its own code.
+          transcriptWorker: resolve(__dirname, '../server/src/agent/transcriptWorker.ts'),
         },
         // Packages in this app's `dependencies` stay external and ship in node_modules; everything else is bundled. So
         // only a package that needs its own files at runtime (native addons, binaries, .wasm, or modules that artifact
