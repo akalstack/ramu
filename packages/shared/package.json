@@ -1,6 +1,6 @@
 {
   "name": "@ramu/shared",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0-alpha.2",
   "private": true,
   "description": "Pure logic shared by every Ramu app and the server.",
   "license": "MIT",
