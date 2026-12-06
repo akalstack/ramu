@@ -14,6 +14,7 @@ import { useGlobalSearchParams, useRouter } from 'expo-router'
 import { Bell, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
+import { isThreadViewed } from '../runtime/threadViewing'
 import { Glass } from './Glass'
 import { T, tap } from './ui'
 import { useSay } from '../i18n'
@@ -43,7 +44,11 @@ export function NoticeBanner() {
     opacity: slide.value,
     transform: [{ translateY: interpolate(slide.value, [0, 1], [-24, 0]) }],
   }))
-  const viewing = Boolean(notice && openChat === notice.chatId)
+  // In front already: a pushed thread, or one drawn inside a tab (Ramu's home chat), which has no `id` in the route.
+  const noticeSession = notice && store.chats.find((chat) => chat.id === notice.chatId)?.sessionId
+  const viewing = Boolean(
+    notice && (openChat === notice.chatId || (noticeSession && isThreadViewed(notice.computerId, noticeSession))),
+  )
   const key = notice ? keyOf(notice) : ''
   const park = () => setToasted((old) => new Set(old).add(key))
 

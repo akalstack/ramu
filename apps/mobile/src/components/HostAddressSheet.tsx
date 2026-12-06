@@ -109,7 +109,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
                 {
                   text: say('Encrypted routes only'),
                   onPress: () => {
-                    automaticRoute(computer.id)
+                    automaticRoute(computer.id, false)
                     onClose()
                   },
                 },

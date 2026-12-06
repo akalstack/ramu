@@ -10,19 +10,20 @@ import type { Chat, TranscriptItem } from './types'
 export const providerCommands = (chat: Chat) =>
   (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' }))
 
+/** A request in the transcript still waiting on the person: its card there is where it is answered. */
+export const isOpenRequest = (item: TranscriptItem) =>
+  (item.kind === 'permission' && item.decision === undefined) ||
+  (item.kind === 'question' && item.answers === undefined) ||
+  (item.kind === 'elicitation' && item.outcome === undefined) ||
+  (item.kind === 'secret' && item.outcome === undefined)
+
 export function mobileThreadActivity(chat: Chat, connected: boolean) {
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const groups = chat.items.flatMap((item, index) => (item.kind === 'agents' ? [{ item, index }] : []))
   const helpers = groups.flatMap(({ item, index }) =>
     item.agents.filter((task) => (index >= lastUser && lastUser >= 0 && !item.earlier) || helperActive(task)),
   )
-  const requests = chat.items.filter(
-    (item) =>
-      (item.kind === 'permission' && item.decision === undefined) ||
-      (item.kind === 'question' && item.answers === undefined) ||
-      (item.kind === 'elicitation' && item.outcome === undefined) ||
-      (item.kind === 'secret' && item.outcome === undefined),
-  )
+  const requests = chat.items.filter(isOpenRequest)
   const wait = chat.items.findLast((item) => item.kind === 'note' && item.wait)
   const waitIndex = wait ? chat.items.indexOf(wait) : -1
   const afterWait = chat.items

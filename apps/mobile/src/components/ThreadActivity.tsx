@@ -47,8 +47,14 @@ export function ThreadActivity({
   children,
   inlineStatus,
   onEditQueued,
+  onShowRequest,
 }: {
   chat: Chat
+  /**
+   * Brings the thread's own request card into view and says whether it found one. The transcript's card is where a
+   * request is answered, so the pill points at it instead of opening a second copy; without a card it opens the sheet.
+   */
+  onShowRequest?: () => boolean
   /** Takes a queued message back into the composer to change it. */
   onEditQueued?: QueuedEdit
   children?: ReactNode
@@ -150,6 +156,7 @@ export function ThreadActivity({
       tone={kind === 'connection' ? 'off' : kind === 'input' || kind === 'provider' ? 'attention' : 'quiet'}
       emphasis={kind === primaryKind}
       onPress={() => {
+        if (kind === 'input' && onShowRequest?.()) return
         setFromMore(false)
         setOpened(kind)
       }}

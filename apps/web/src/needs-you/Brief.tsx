@@ -335,14 +335,26 @@ const HOME_ROWS = 3
 const HOME_RUNNING = 3
 
 /**
- * Ramu's home, above the chat: what waits on the person, each answerable in place, then what is running and what
- * finished since the last visit. Absent when nothing is going on, so a quiet day leaves the chat alone.
+ * Ramu's home, above the chat: what other threads wait on the person, each answerable in place, then what is running
+ * and what finished since the last visit. Absent when nothing is going on, so a quiet day leaves the chat alone.
  */
-export function HomeLive({ className }: { className?: string }) {
+export function HomeLive({
+  className,
+  chat,
+}: {
+  className?: string
+  /** The chat shown below: its own requests are answered on their card in it, so they are not listed again here. */
+  chat?: { hostId: string; taskId: string }
+}) {
   useLanguage()
   const ws = useWorkspace()
   const { select } = useHostSelection()
-  const { model, rows, finished, task, view } = useBriefRows()
+  const { model, rows: every, finished, task, view } = useBriefRows()
+  const rows = chat
+    ? every.filter(
+        (row) => row.kind === 'low-memory' || briefRowHost(row) !== chat.hostId || row.chat.taskId !== chat.taskId,
+      )
+    : every
   const running = model.running
   if (!rows.length && !running.length && !finished) return null
   const more = rows.length - HOME_ROWS

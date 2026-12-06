@@ -1211,6 +1211,11 @@ export class Workspace {
     return folder
   }
 
+  /** A project-free thread's folder when it has one already; never makes one, so listing threads changes nothing. */
+  existingThreadFolder(taskId: string): string | null {
+    return this.noProjectFolder(taskId, false)
+  }
+
   /** File surfaces also expose each project-free chat's existing working folder. */
   fileBindings(ctx: string): RepositoryBinding[] {
     if (this.projectIdOf(ctx) !== NO_PROJECT) return this.listBindings(ctx)
