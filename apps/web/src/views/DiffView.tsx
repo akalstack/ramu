@@ -61,6 +61,8 @@ export function DiffView({
       lineHeight: Math.round(preferences.editorFontSize * 1.6),
       smoothScrolling: true,
       renderSideBySide: split,
+      // The split button decides: Monaco would otherwise fall back to one column in a pane under 900px wide.
+      useInlineViewWhenSpaceIsLimited: false,
     })
     editor.setModel({ original, modified })
 

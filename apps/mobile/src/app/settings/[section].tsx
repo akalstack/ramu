@@ -23,6 +23,11 @@ import { sectionById, type SettingsSection } from '../../runtime/settingsModel'
 import { useHostSettings } from '../../runtime/useHostSettings'
 import { translate } from '@ramu/shared/i18n'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
+import { OPEN_ON_KEY, openOnOf, type OpenOn } from '../../runtime/openOn'
+import { LANGUAGE_PACK_KEY, languageName } from '../../runtime/languagePacks'
+import { usePluginLanguages } from '../../components/PluginLanguages'
+import { saveLanguagePack } from '../../storage'
+import { setEnglishOverlay } from '@ramu/shared/i18n'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import {
@@ -61,7 +66,7 @@ import { PhonePermissions } from '../../components/DevicePermissions'
 function AppearancePage() {
   const say = useSay()
   const { appearance, setAppearance, textSize, setTextSize } = useTheme()
-  const { language, setLanguage, drafts, setDraft } = useStore()
+  const { drafts, setDraft } = useStore()
   const t = useT()
   return (
     <>
@@ -105,18 +110,21 @@ function AppearancePage() {
         inheritedLabel={t.textSizeDefault}
         onUseInherited={() => setTextSize('default')}
       />
-      <SectionLabel>{say('Language')}</SectionLabel>
+      <SectionLabel>{say('Open Ramu on')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        <Segmented<Language>
+        <Segmented<OpenOn>
           style={{ margin: space.m }}
-          value={language}
-          onChange={setLanguage}
+          value={openOnOf(drafts[OPEN_ON_KEY])}
+          onChange={(value) => setDraft(OPEN_ON_KEY, value === 'last' ? value : '')}
           options={[
-            { key: 'en', label: 'English' },
-            { key: 'id', label: 'Bahasa Indonesia' },
+            { key: 'ramu', label: say('Ramu’s chat') },
+            { key: 'last', label: say('Where you left off') },
           ]}
         />
       </Card>
+      <Hint>{say('Choose what Ramu shows when it starts. Saved on this device only.')}</Hint>
+      <SectionLabel>{say('Language')}</SectionLabel>
+      <LanguageChoice />
       <Hint>{say('Only changes this phone. Each computer keeps its own language.')}</Hint>
       <SectionLabel>{say('Feedback')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
@@ -129,6 +137,83 @@ function AppearancePage() {
       </Card>
       <VoiceSettings />
     </>
+  )
+}
+
+/**
+ * English, Indonesian and the languages the hosts' plugins add, by their own name. A chosen plugin language whose plugin
+ * is gone still shows as chosen, in English meanwhile, until another is picked, as on the desktop.
+ */
+function LanguageChoice() {
+  const say = useSay()
+  const { c } = useTheme()
+  const { language, setLanguage, drafts, setDraft } = useStore()
+  const offered = usePluginLanguages() ?? []
+  const chosenPack = drafts[LANGUAGE_PACK_KEY] ?? ''
+  const packs = [
+    ...offered.map((pack) => ({
+      code: pack.code,
+      label: say('{name} · from the {plugin} plugin', { name: languageName(pack.code), plugin: pack.plugin }),
+      pack,
+    })),
+    ...(chosenPack && !offered.some((pack) => pack.code === chosenPack)
+      ? [
+          {
+            code: chosenPack,
+            label: say('{name} · plugin not installed', { name: languageName(chosenPack) }),
+            pack: null,
+          },
+        ]
+      : []),
+  ]
+  const choose = (next: Language) => {
+    setEnglishOverlay(null)
+    saveLanguagePack(null)
+    setDraft(LANGUAGE_PACK_KEY, '')
+    setLanguage(next)
+  }
+  if (!packs.length)
+    return (
+      <Card style={{ marginHorizontal: space.l }}>
+        <Segmented<Language>
+          style={{ margin: space.m }}
+          value={language}
+          onChange={choose}
+          options={[
+            { key: 'en', label: 'English' },
+            { key: 'id', label: 'Bahasa Indonesia' },
+          ]}
+        />
+      </Card>
+    )
+  const rows = [
+    { key: 'en', label: 'English', selected: !chosenPack && language === 'en', pick: () => choose('en') },
+    { key: 'id', label: 'Bahasa Indonesia', selected: !chosenPack && language === 'id', pick: () => choose('id') },
+    ...packs.map(({ code, label, pack }) => ({
+      key: `pack:${code}`,
+      label,
+      selected: chosenPack === code,
+      pick: () => {
+        // A plugin language falls back to English, not to Indonesian, for text it does not translate.
+        setEnglishOverlay(pack?.strings ?? null)
+        saveLanguagePack(pack)
+        setLanguage('en')
+        setDraft(LANGUAGE_PACK_KEY, code)
+      },
+    })),
+  ]
+  return (
+    <Card style={{ marginHorizontal: space.l }}>
+      {rows.map((row, index) => (
+        <View key={row.key}>
+          {index ? <Divider inset={space.l} /> : null}
+          <Row accessibilityState={{ selected: row.selected }} onPress={row.pick}>
+            <T style={{ flex: 1 }}>{row.label}</T>
+            {row.selected ? <Check size={18} color={c.accent} /> : null}
+          </Row>
+        </View>
+      ))}
+    </Card>
   )
 }
 

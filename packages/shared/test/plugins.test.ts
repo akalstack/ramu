@@ -5,6 +5,7 @@ import {
   pluginPicture,
   pluginSourceAddress,
   pluginTrust,
+  pluginWaitsForKey,
   pluginKinds,
   pluginRunsCode,
   onlyLooks,
@@ -465,5 +466,17 @@ describe('pluginTrust', () => {
       signedBy: null,
     } as const
     expect(pluginTrust(false, source.index, pluginSourceAddress(source))).toBe('anthropic')
+  })
+})
+
+describe('a plugin waiting for its key', () => {
+  const slot = (state: 'saved' | 'missing') => ({ id: 'key', label: 'API key', state, account: null, identities: [] })
+  it('waits while it is on and a key is still to save', () => {
+    expect(pluginWaitsForKey({ enabled: true, credentials: [slot('saved'), slot('missing')] })).toBe(true)
+  })
+  it('does not wait once every key is saved, or while it is off', () => {
+    expect(pluginWaitsForKey({ enabled: true, credentials: [slot('saved')] })).toBe(false)
+    expect(pluginWaitsForKey({ enabled: true, credentials: [] })).toBe(false)
+    expect(pluginWaitsForKey({ enabled: false, credentials: [slot('missing')] })).toBe(false)
   })
 })

@@ -42,6 +42,8 @@ interface Choice {
 export interface ComposerHelpers {
   /** The thread's provider summarizes its own context when sent `/compact`. */
   compact?: boolean
+  /** Ramu's chat, where `/new` starts a new session in the same chat instead of a new thread. */
+  newSession?: boolean
 }
 
 export function useComposerSuggestions(
@@ -126,7 +128,21 @@ export function useComposerSuggestions(
       .find((r) => r.id === repoId)?.name ?? repoId
   const choices = useMemo(() => {
     const commands: Choice[] = [
-      { id: 'new', label: '/new', description: t('Start a new thread'), kind: 'Command', action: () => ws.newTask() },
+      helpers?.newSession
+        ? {
+            id: 'new',
+            label: '/new',
+            description: t('Start a new session; the next message carries the last few exchanges.'),
+            kind: 'Command',
+            insertion: '/new',
+          }
+        : {
+            id: 'new',
+            label: '/new',
+            description: t('Start a new thread'),
+            kind: 'Command',
+            action: () => ws.newTask(),
+          },
       {
         id: 'goal',
         label: '/goal',

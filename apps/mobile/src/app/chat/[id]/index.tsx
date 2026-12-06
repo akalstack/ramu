@@ -9,16 +9,7 @@ import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
-import {
-  Alert,
-  Keyboard as SystemKeyboard,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { Alert, Platform, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -114,6 +105,7 @@ import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass, TopFade } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
+import { useSendScroll } from '../../../components/sendScroll'
 import { PendingBubble } from '../../../components/Outbox'
 import { SteeringBubble } from '../../../components/SteeringBubble'
 import { useQueuedEdit } from '../../../components/queuedEdit'
@@ -333,16 +325,14 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   useEffect(() => () => scrollBusy.set(false), [])
   const topInset = ios && !inPane ? insets.top + (liquidGlass ? 54 : 44) : 0
   const toEnd = (animated: boolean) => scroll.current?.scrollToEnd({ animated: animated && !reducedMotion })
+  const sendScroll = useSendScroll(scroll, keyboard.height > 0)
   /**
    * Sending closes the keyboard and brings the end into view, as T3 Code does, so the message just sent (a steer
    * included) is seen at once even by a reader who had scrolled up; the list then follows the reply.
    */
   const followSend = () => {
-    if (keyboard.height > 0) SystemKeyboard.dismiss()
-    if (!away) return
     setAway(false)
-    // At once: a glide would head for the end as it was before the message was added.
-    requestAnimationFrame(() => toEnd(false))
+    sendScroll.toEnd()
   }
   // A row opened or closed by hand is what the reader is looking at: it keeps its place, and the list stops following
   // the end until they tap Scroll to latest or scroll back down themselves, so the transcript never glides away from it.
@@ -1619,6 +1609,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                 contentInsetEndAdjustment={endInset}
                 keyboardOffset={keyboardSlack}
                 keyboardLiftBehavior="whenAtEnd"
+                freeze={sendScroll.freeze}
                 // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
                 applyWorkaroundForContentInsetHitTestBug
                 ListHeaderComponent={
@@ -1851,6 +1842,17 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                       // As on the desktop, a sent "/mcp" opens this thread's MCP servers instead of reaching the agent.
                       if (text.trim() === '/mcp' && !attachments?.length) {
                         setMcpOpen(true)
+                        return
+                      }
+                      // In Ramu's chat, "/new" starts a new session in the same chat, as on the desktop; the next
+                      // message carries the last few exchanges.
+                      if (ramu && text.trim() === '/new' && !attachments?.length) {
+                        if (chat.sessionId)
+                          await store
+                            .invoke(chat.computerId, 'ramuChat.startFresh', chat.taskId)
+                            .catch((reason: unknown) =>
+                              showError(reason instanceof Error ? reason.message : String(reason)),
+                            )
                         return
                       }
                       // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.

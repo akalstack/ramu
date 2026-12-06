@@ -324,6 +324,12 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
       notifyError(error instanceof Error ? error.message : String(error), page.title)
     }
   }
+  // Making, renewing or revoking a link changes no artifact, so the list is read again here rather than on a change.
+  const actOnShares = (work: () => Promise<unknown>) =>
+    act(async () => {
+      await work()
+      setShares(await invoke('artifacts.shares', page.id))
+    })
   const shareLink = (share: ArtifactShare) =>
     artifactLink({ computerId: hostId, artifactId: share.artifactId, share: share.token })
   return (
@@ -370,11 +376,14 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
             {t('For devices paired with this host. Links expire after 30 days unless renewed.')}
           </p>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => void act(() => invoke('artifacts.share', page.id, false))}>
+            <Button variant="outline" onClick={() => void actOnShares(() => invoke('artifacts.share', page.id, false))}>
               {t('Read-only link')}
             </Button>
             {page.capabilities.records && (
-              <Button variant="outline" onClick={() => void act(() => invoke('artifacts.share', page.id, true))}>
+              <Button
+                variant="outline"
+                onClick={() => void actOnShares(() => invoke('artifacts.share', page.id, true))}
+              >
                 {t('Link that can add records')}
               </Button>
             )}
@@ -386,7 +395,7 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
                 event.preventDefault()
                 const name = editorName.trim()
                 if (!name) return
-                void act(() => invoke('artifacts.share', page.id, false, name)).then(() => setEditorName(''))
+                void actOnShares(() => invoke('artifacts.share', page.id, false, name)).then(() => setEditorName(''))
               }}
             >
               <label className="flex min-w-0 flex-1 flex-col gap-1 text-caption text-muted-foreground">
@@ -418,14 +427,14 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
               <Button
                 variant="ghost"
                 className={GHOST_TEXT_BUTTON_CLASS}
-                onClick={() => void act(() => invoke('artifacts.renewShare', share.token))}
+                onClick={() => void actOnShares(() => invoke('artifacts.renewShare', share.token))}
               >
                 {t('Renew')}
               </Button>
               <Button
                 variant="ghost"
                 className={GHOST_TEXT_BUTTON_CLASS}
-                onClick={() => void act(() => invoke('artifacts.revokeShare', share.token))}
+                onClick={() => void actOnShares(() => invoke('artifacts.revokeShare', share.token))}
               >
                 {t('Revoke')}
               </Button>

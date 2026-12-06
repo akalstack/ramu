@@ -1,33 +1,12 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BRAND_IDS, type BrandId } from '@ramu/shared/brands'
+import { brandOf } from '@ramu/shared/brands'
 import { cn } from 'cn'
 import { BrandIcon } from '@/components/brand-icon'
 import { RowButton } from '@/components/row-button'
 import { SearchInput } from '../SearchInput'
 import { useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
-
-/** A plugin's or server's brand, when its name is one Ramu has a mark for. */
-export function brandOf(name: string): BrandId | null {
-  // "Google calendar" and "google_calendar" are the server "google-calendar".
-  const key = name
-    .toLowerCase()
-    .replace(/[\s_]+/g, '-')
-    .replace(/[^a-z0-9-]/g, '')
-  const aliases: Record<string, BrandId> = {
-    context7: 'upstash',
-    flyio: 'fly',
-    godotengine: 'godot',
-    githubcopilot: 'github',
-    jira: 'atlassian',
-  }
-  if (aliases[key]) return aliases[key]
-  if ((BRAND_IDS as readonly string[]).includes(key)) return key as BrandId
-  // "fly-cli" or "grafana-mcp" is still Fly.io's or Grafana's.
-  const first = key.split('-')[0]!
-  return (BRAND_IDS as readonly string[]).includes(first) ? (first as BrandId) : (aliases[first] ?? null)
-}
 
 /**
  * The square tile beside every plugin, skill and server: the brand's mark when Ramu has one, else the author's picture

@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import type { ChoreStep, RamuChatInfo, RamuTopic } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { Archive, RotateCcw, Server, Undo2 } from '../icons'
+import { Archive, Server, Undo2 } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -11,7 +11,7 @@ import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ChatView } from '../app/chat/[id]/index'
 import { HostChipButton, HostSheet } from './HostChip'
-import { MorningBriefLine } from './MorningBrief'
+import { HomeLive } from './HomeLive'
 import { Header, HeaderButton, Screen } from './Screen'
 import { Segmented, T, tap } from './ui'
 
@@ -25,7 +25,7 @@ const MAIN_TAB = 'ramu'
 
 /**
  * Ramu's chat on one host, as the desktop's Ramu page: the host makes it on first ask (and again if it was deleted), and
- * it is a thread like any other, drawn by the thread screen with Ramu's header and the morning brief and chore steps
+ * it is a thread like any other, drawn by the thread screen with Ramu's header and what is running and chore steps
  * above its message box.
  */
 export function RamuChat({ computerId }: { computerId: string }) {
@@ -37,7 +37,6 @@ export function RamuChat({ computerId }: { computerId: string }) {
   const [info, setInfo] = useState<RamuChatInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hostsOpen, setHostsOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [topics, setTopics] = useState<RamuTopic[]>([])
   const [topicId, setTopicId] = useState<string | null>(null)
   const needsYou = useBackgroundWork().needsYou
@@ -84,19 +83,6 @@ export function RamuChat({ computerId }: { computerId: string }) {
   }, [computerId, online, take])
   const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
   const hostName = store.computers.find((pc) => pc.id === computerId)?.name
-  const startFresh = () => {
-    if (viewer || busy) return
-    tap()
-    setBusy(true)
-    void (
-      topic
-        ? store.invoke(computerId, 'ramuChat.startFresh', topic.taskId)
-        : store.invoke(computerId, 'ramuChat.startFresh')
-    )
-      .then(take)
-      .catch((reason: unknown) => showError(reason instanceof Error ? reason.message : String(reason)))
-      .finally(() => setBusy(false))
-  }
   const closeTopic = (open: RamuTopic) => {
     tap()
     Alert.alert(
@@ -131,15 +117,6 @@ export function RamuChat({ computerId }: { computerId: string }) {
           onPress={() => closeTopic(topic)}
         />
       ) : null}
-      {viewer ? null : (
-        <HeaderButton
-          actionId="ramu-start-fresh"
-          icon={RotateCcw}
-          label={say('Start fresh')}
-          systemIcon="arrow.counterclockwise"
-          onPress={startFresh}
-        />
-      )}
       {/* A host picker only when there is a choice, as on the desktop. With topic tabs the title already names the host,
           so the picker is a button rather than a second name. */}
       {reachable <= 1 ? null : topics.length && hostName ? (
@@ -194,7 +171,7 @@ export function RamuChat({ computerId }: { computerId: string }) {
             above: (
               <>
                 {tabs}
-                {topic ? null : <MorningBriefLine host={computerId} />}
+                {topic ? null : <HomeLive />}
                 {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
               </>
             ),

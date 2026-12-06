@@ -47,12 +47,14 @@ import {
   refuseFilesWithMention,
   sendToRunningThread,
   startInProject,
+  startProjectMention,
   threadMessage,
   type MentionProject,
   type MentionThread,
 } from '@ramu/shared/ramuMentions'
 import {
   ArrowUp,
+  FolderGit2,
   Pencil,
   ChevronRight,
   FileText,
@@ -1814,6 +1816,26 @@ export function Composer({
               />
             </>
           )}
+          {/* @project starts a thread there with no turn of Ramu's; this says so where it is used, as on the desktop. */}
+          {ramuMentions && !viewOnly ? (
+            <IconButton
+              native
+              icon={FolderGit2}
+              label={say('Start in a project')}
+              hint={say('Type @ and a project to start this as a thread there')}
+              size={34}
+              tone="muted"
+              style={{ borderRadius: radius.full }}
+              onPress={() => {
+                // Typed as if by hand, so the box opens its project list as it does for a typed @.
+                const next = startProjectMention(fieldNow.current.text)
+                if (next.text !== fieldNow.current.text) edit(next.text)
+                setCaret(next.caret)
+                setForced({ start: next.caret, end: next.caret })
+                textInput.current?.focus()
+              }}
+            />
+          ) : null}
 
           <View style={{ flex: 1, minWidth: 0 }} />
           {/* The phone's Tab: the suggestion goes into the box to change before sending. */}

@@ -8,12 +8,14 @@ import {
   pluginRunsCode,
   pluginSourceAddress,
   pluginTrust,
+  pluginWaitsForKey,
   type InstalledPlugin,
   type PluginKind,
 } from '@ramu/shared/plugins'
 import type { WaitingTool } from '@ramu/shared/toolSync'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
+import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
 import { RowLabel } from './SettingRows'
 import { Card, Chip, Divider, Row, SectionLabel, T } from './ui'
 
@@ -128,7 +130,6 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
           </Row>
         ) : null}
         {shown?.map((entry, index) => {
-          const missing = entry.credentials.filter((slot) => slot.state !== 'saved')
           // What a plugin added, so its skills and servers can be found in Skills and Connectors.
           const added = [
             entry.skills.length ? t('Skills: {0}', { 0: entry.skills.map((skill) => skill.name).join(', ') }) : null,
@@ -138,8 +139,9 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
           ]
           return (
             <View key={entry.id}>
-              {index ? <Divider inset={space.l} /> : null}
+              {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
               <Row style={{ paddingVertical: space.m }}>
+                <ExtensionIcon computerId={hostId} name={entry.name} picture={entry.picture} />
                 <RowLabel
                   title={entry.name}
                   description={entry.contents.description ?? ''}
@@ -154,7 +156,7 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
                         ),
                     !builtIn && pluginRunsCode(entry.contents) ? t('Runs code') : null,
                     entry.source.kind === 'development' ? t('Development') : null,
-                    missing.length ? t('Needs {what}', { what: missing.map((slot) => slot.label).join(', ') }) : null,
+                    pluginWaitsForKey(entry) ? t('Waiting for its key') : null,
                     entry.update ? t('Update available') : null,
                     ...(builtIn ? [] : added),
                   ]

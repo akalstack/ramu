@@ -7,24 +7,8 @@ import { T } from './ui'
 
 const pictures = new Map<string, string | null>()
 
-/**
- * A comment author's picture, fetched through the host as on the desktop, or their initials on a neutral disc; a bot
- * without a picture shows the bot mark.
- */
-export function CommentAvatar({
-  computerId,
-  name,
-  url,
-  bot,
-  size = 24,
-}: {
-  computerId: string
-  name: string | null
-  url?: string
-  bot?: boolean
-  size?: number
-}) {
-  const { c } = useTheme()
+/** A picture at `url`, fetched once through the host as on the desktop, since the phone may not reach the address. */
+export function useHostPicture(computerId: string, url: string | null | undefined): string | null {
   const store = useStore()
   const key = url ? `${computerId}|${url}` : ''
   const [picture, setPicture] = useState<string | null>(key ? (pictures.get(key) ?? null) : null)
@@ -43,6 +27,28 @@ export function CommentAvatar({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fetched once per host and address
   }, [key])
+  return picture
+}
+
+/**
+ * A comment author's picture, fetched through the host as on the desktop, or their initials on a neutral disc; a bot
+ * without a picture shows the bot mark.
+ */
+export function CommentAvatar({
+  computerId,
+  name,
+  url,
+  bot,
+  size = 24,
+}: {
+  computerId: string
+  name: string | null
+  url?: string
+  bot?: boolean
+  size?: number
+}) {
+  const { c } = useTheme()
+  const picture = useHostPicture(computerId, url)
   const initials = (name ?? '?')
     .replace(/\[bot\]$/i, '')
     .split(/[\s._-]+/)

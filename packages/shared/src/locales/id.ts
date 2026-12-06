@@ -9502,7 +9502,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'State': 'Status',
   'Choose host': 'Pilih host',
   'Start a new session; the next message carries the last few exchanges.': 'Mulai sesi baru; pesan berikutnya membawa beberapa percakapan terakhir.',
-  'Start fresh': 'Mulai baru',
   'Recent chores': 'Tugas terbaru',
   '1 item to the trash': '1 item ke tempat sampah',
   '{0} items to the trash': '{0} item ke tempat sampah',

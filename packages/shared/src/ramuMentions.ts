@@ -84,6 +84,15 @@ export const threadInsertion = (thread: Pick<MentionThread, 'title'>) => `@"${th
 export const projectInsertion = (project: Pick<MentionProject, 'name'>) => threadInsertion({ title: project.name })
 
 /**
+ * Start in a project: the box as if `@` had been typed at its start, so it opens its project list, with the caret after
+ * the `@`. Words already typed stay, after a space; a box that already starts with `@` only gets the caret there.
+ */
+export function startProjectMention(text: string): { text: string; caret: number } {
+  if (text.startsWith('@')) return { text, caret: 1 }
+  return { text: text.trim() ? `@ ${text}` : '@', caret: 1 }
+}
+
+/**
  * The thread a message is for, when it names one picked from `@`, and the message without the mention. The first
  * mention still in the text wins.
  */

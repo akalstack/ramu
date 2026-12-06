@@ -129,7 +129,7 @@ Installed and enabled, each theme is listed in **Settings → Appearance → Fro
 
 A translation is `locales/<code>.json`, named by its language code (`fr.json`, `pt-BR.json`), holding one object that maps Ramu's English text to the translation, the same shape as Ramu's own Indonesian. English and Indonesian are built in and can't be replaced. A plugin has at most 20 translations.
 
-Installed and enabled, each language is offered in **Settings → Appearance → Language** by its own name, marked with the plugin. Text it doesn't translate stays in English, and if the plugin is turned off or removed, the language setting you had before takes over. The language applies on the computer; the phone follows its own system language and does not use plugin translations. `ramu plugin check` reports an entry for text Ramu doesn't show and a translation whose `{placeholders}` don't match the English, and those entries are left out.
+Installed and enabled, each language is offered in **Settings → Appearance → Language** by its own name, marked with the plugin. Text it doesn't translate stays in English, and if the plugin is turned off or removed, the language setting you had before takes over. The phone offers the languages its reachable hosts' plugins add in its own **Settings → Appearance → Language**, and keeps the chosen one so it starts in it before any host answers; while no host offers it any longer, the phone shows English until the plugin is back or you pick another. `ramu plugin check` reports an entry for text Ramu doesn't show and a translation whose `{placeholders}` don't match the English, and those entries are left out.
 
 ### Ramu's fields
 

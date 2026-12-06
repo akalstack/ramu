@@ -11,11 +11,13 @@ import { showError } from '../runtime/toast'
 import { Overlays } from '../components/Overlays'
 import { NeedsYouBadge } from '../components/NeedsYouBadge'
 import { ModelNewsToast } from '../components/ModelNewsToast'
+import { PluginLanguages } from '../components/PluginLanguages'
 import {
   DarkTheme,
   DefaultTheme,
   Stack,
   ThemeProvider as NavigationThemeProvider,
+  type Href,
   usePathname,
   useRouter,
 } from 'expo-router'
@@ -35,6 +37,8 @@ import { usePhoneUsageSharing } from '../runtime/usageSharing'
 import { BackgroundWorkProvider } from '../runtime/backgroundWork'
 import { WELCOME_DISMISSED, showWelcome } from '../runtime/pairingModel'
 import { ONBOARDING_STEP, resumesOnboarding } from '../runtime/onboardingModel'
+import { OPEN_ON_KEY, openOnOf, placeToKeep, placeToOpen } from '../runtime/openOn'
+import { readLastPlace, saveLastPlace } from '../storage'
 
 // Deep links (and notification taps) into a sheet or chat still get the tabs underneath,
 // so sheets present as sheets and back always has somewhere to go.
@@ -45,13 +49,15 @@ export { AppErrorBoundary as ErrorBoundary } from '../components/AppErrorBoundar
 
 /**
  * Opens the first-run steps once per launch on a phone with no host, or one that left them part way after pairing, unless
- * a link opened another screen.
+ * a link opened another screen. Otherwise, with Open Ramu on set to Where you left off, it goes back to the tab or thread
+ * on screen when the app last closed.
  */
 function WelcomeGate() {
   const store = useStore()
   const router = useRouter()
   const path = usePathname()
   const checked = useRef(false)
+  const openOn = openOnOf(store.drafts[OPEN_ON_KEY])
   usePhoneUsageSharing(store.ready, store.language, store.computers.length)
   useEffect(() => {
     if (!store.ready || checked.current) return
@@ -59,11 +65,19 @@ function WelcomeGate() {
     const hosts = store.computers.length
     // A first run left part way after pairing (before notifications or done) resumes where it was.
     const resuming = resumesOnboarding(store.drafts[ONBOARDING_STEP], hosts) && path === '/'
-    if (!resuming && !showWelcome({ hosts, dismissed: store.drafts[WELCOME_DISMISSED] === 'yes', path })) return
-    const frame = requestAnimationFrame(() => router.push('/welcome'))
+    const welcome = resuming || showWelcome({ hosts, dismissed: store.drafts[WELCOME_DISMISSED] === 'yes', path })
+    const place = welcome ? null : placeToOpen({ openOn, saved: readLastPlace(), path, hosts })
+    if (!welcome && !place) return
+    const frame = requestAnimationFrame(() => (place ? router.navigate(place as Href) : router.push('/welcome')))
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the saved state has loaded
   }, [store.ready])
+  // Kept only once the start above was decided, so the Ramu tab every launch begins on does not replace the saved place.
+  useEffect(() => {
+    if (openOn !== 'last' || !checked.current) return
+    const place = placeToKeep(path)
+    if (place) saveLastPlace(place)
+  }, [openOn, path])
   return null
 }
 
@@ -100,6 +114,7 @@ function Navigator() {
       <PhoneThemeSync />
       <AccountHosts />
       <WelcomeGate />
+      <PluginLanguages />
       <ToneReader />
       <StatusBar style={statusBarStyle(c.window, scheme)} />
       <ThemeBackground />

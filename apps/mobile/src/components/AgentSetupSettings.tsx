@@ -10,6 +10,7 @@ import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { BottomSearch } from './BottomSearch'
 import { Button, Card, Chip, Divider, Row, SectionLabel, T } from './ui'
+import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
 import { RowLabel } from './SettingRows'
 
 const STATUS_LABEL: Record<McpConnectorManagement['connections'][number]['status'], string> = {
@@ -126,8 +127,9 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
         ) : null}
         {setup?.mcp.map((server, index) => (
           <View key={`${server.key}:${index}`}>
-            {index ? <Divider inset={space.l} /> : null}
+            {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
+              <ExtensionIcon computerId={hostId} name={server.name} />
               <RowLabel
                 title={server.name}
                 help={[
@@ -156,8 +158,9 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
         ) : null}
         {mcp?.connections.map(({ connection, status, reason, toolCount, plugin }, index) => (
           <View key={connection.id}>
-            {index ? <Divider inset={space.l} /> : null}
+            {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
+              <ExtensionIcon computerId={hostId} name={connection.name} />
               <RowLabel
                 title={connection.name}
                 help={[
@@ -175,8 +178,9 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
         ))}
         {mcp?.providerManaged?.map((server, index) => (
           <View key={`${server.provider}:${server.name}:${index}`}>
-            {index || mcp.connections.length ? <Divider inset={space.l} /> : null}
+            {index || mcp.connections.length ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
+              <ExtensionIcon computerId={hostId} name={server.name} />
               <RowLabel
                 title={server.name}
                 help={t('Only {provider} has it, from its own settings', { provider: providerName(server.provider) })}

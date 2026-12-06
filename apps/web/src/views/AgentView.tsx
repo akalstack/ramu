@@ -360,7 +360,7 @@ export const AgentView = memo(function AgentView({
   const allTasks = useMemo(() => latestTasks(events), [events])
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
   const compacts = session?.provider === 'claude-code'
-  const composerHelpers = useMemo(() => ({ compact: compacts }), [compacts])
+  const composerHelpers = useMemo(() => ({ compact: compacts, newSession: ramuChat }), [compacts, ramuChat])
   const { dock, openAgent, openAside, asides, panelOpen, setOpenAgent, setOpenAside, toggleAside } = useSidePanels({
     sessionId: view.sessionId,
     root,
@@ -800,6 +800,16 @@ export const AgentView = memo(function AgentView({
       if (!consumed.persisted) notifyError(translate('The local draft could not be cleared.'), 'Draft')
       if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
       setMcpOpen(true)
+      return
+    }
+    // In Ramu's chat, "/new" starts a new session in the same chat; the next message carries the last few exchanges.
+    if (ramuChat && submitted.trim() === '/new') {
+      const consumed = consume()
+      if (!consumed.persisted) notifyError(translate('The local draft could not be cleared.'), 'Draft')
+      if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
+      // Without a session yet the next message starts a new one anyway.
+      if (session)
+        void host.invoke('ramuChat.startFresh', session.taskId).catch((error) => notifyError(errorText(error), 'Ramu'))
       return
     }
     const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(submitted.trim())

@@ -15,7 +15,7 @@ import { showError } from '../runtime/toast'
 import { briefItemDetail, cleanupLine } from '../runtime/briefText'
 import { font, space, useTheme } from '../theme'
 import { useOpenThread } from './paneContext'
-import { Card, Divider, ROW_INSET, Row, SectionLabel, Sheet, T, tap } from './ui'
+import { Card, Divider, ROW_INSET, Row, SectionLabel, T } from './ui'
 
 /** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
 const BRIEF_REFRESH_MS = 60_000
@@ -26,7 +26,7 @@ type HostBrief = { host: string; brief: MorningBrief }
  * Today's morning brief from each of `hosts` that has one: absent before it goes out and once the person puts it away.
  * `read` asks again at once, after an action changed it.
  */
-export function useMorningBriefs(hosts: readonly string[]) {
+function useMorningBriefs(hosts: readonly string[]) {
   const store = useStore()
   const runtime = useRef(store)
   runtime.current = store
@@ -78,66 +78,6 @@ export function MorningBriefCards({ hosts }: { hosts: readonly string[] }) {
 }
 
 /**
- * Ramu's chat keeps the brief one tap away above its message box: a line naming the brief and what it holds, which opens
- * the whole card.
- */
-export function MorningBriefLine({ host }: { host: string }) {
-  const say = useSay()
-  const { c } = useTheme()
-  const { briefs, reload } = useMorningBriefs([host])
-  const [open, setOpen] = useState(false)
-  const shown = briefs[0]
-  if (!shown) return null
-  const { brief } = shown
-  const first = (
-    [
-      ['Needs a fix', brief.alerts.length],
-      ['Waiting on you', brief.waiting.count],
-      ['Finished since the last brief', brief.finished.count],
-      ['Running now', brief.running.count],
-      ['Today’s routines', brief.routines.length],
-    ] as const
-  ).find(([, count]) => count > 0)
-  return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={say('Morning brief')}
-        onPress={() => {
-          tap()
-          setOpen(true)
-        }}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          minHeight: 36,
-          paddingHorizontal: space.l,
-        }}
-      >
-        <Sparkles size={14} color={c.accent} />
-        <T size={font.caption} weight="600">
-          {say('Morning brief')}
-        </T>
-        <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
-          {first ? `${say(first[0])} · ${first[1]}` : ''}
-        </T>
-        <ChevronRight size={14} color={c.muted} />
-      </Pressable>
-      <Sheet open={open} onClose={() => setOpen(false)} title={say('Morning brief')}>
-        <MorningBriefCard
-          host={shown.host}
-          brief={brief}
-          named={false}
-          onChanged={reload}
-          onLeave={() => setOpen(false)}
-        />
-      </Sheet>
-    </>
-  )
-}
-
-/**
  * One host's brief: what waits on the person, what finished since the brief before, what is running, today's routines
  * and, once a week, what cleanup did. Every fact is the host's; nothing is written by a model.
  */
@@ -146,14 +86,11 @@ function MorningBriefCard({
   brief,
   named,
   onChanged,
-  onLeave,
 }: {
   host: string
   brief: MorningBrief
   named: boolean
   onChanged: () => void
-  /** The card is in a sheet that closes when a row opens something. */
-  onLeave?: () => void
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -170,7 +107,6 @@ function MorningBriefCard({
       .finally(() => setBusy(false))
   }
   const open = (item: BriefItem) => {
-    onLeave?.()
     openThread(store.resolveChat(host, item.taskId))
   }
   // Fix it starts or asks a thread on the host, which then opens.
@@ -178,7 +114,6 @@ function MorningBriefCard({
     act(async () => {
       const { taskId } = await store.invoke(host, 'notices.fix', alert.id)
       if (!taskId) return
-      onLeave?.()
       openThread(store.resolveChat(host, taskId))
     })
   const alertTitle = (alert: BriefAlert) =>
@@ -303,7 +238,6 @@ function MorningBriefCard({
                 <Row
                   accessibilityLabel={routine.name}
                   onPress={() => {
-                    onLeave?.()
                     router.push({ pathname: '/routines/[id]', params: { id: routine.routineId, computer: host } })
                   }}
                   style={{ paddingVertical: 11 }}

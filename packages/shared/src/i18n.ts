@@ -15,8 +15,17 @@ export function resolveLanguage(preference: LanguagePreference, systemLanguages:
   return 'en'
 }
 
+/**
+ * A plugin language the phone shows in place of English. It is kept for the whole app rather than passed to every call,
+ * since a plugin language is chosen once per device; the desktop keeps its own and never sets this.
+ */
+let englishOverlay: Readonly<Record<string, string>> | null = null
+export function setEnglishOverlay(table: Readonly<Record<string, string>> | null) {
+  englishOverlay = table
+}
+
 export function translate(language: Language, source: string, values: TranslationValues = {}): string {
-  return translateWith(language === 'id' ? indonesian : null, source, values)
+  return translateWith(language === 'id' ? indonesian : englishOverlay, source, values)
 }
 
 /** Translates with one table of English source text to its translation; text the table lacks stays English. */

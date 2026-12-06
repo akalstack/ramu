@@ -930,6 +930,10 @@ export interface InstalledPlugin {
   publishFailure?: PluginPublishFailure | null
 }
 
+/** On with a key still to save does nothing yet: its state says what it waits for, not that agents have it. */
+export const pluginWaitsForKey = (plugin: Pick<InstalledPlugin, 'enabled' | 'credentials'>) =>
+  plugin.enabled && plugin.credentials.some((slot) => slot.state !== 'saved')
+
 /** A theme an enabled plugin adds, to pick in Appearance beside the themes kept on the device. */
 export interface PluginTheme {
   pluginId: string

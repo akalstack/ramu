@@ -55,3 +55,12 @@ test('a message naming a picked project or thread is routed with the mention tak
   })
   assert.equal(threadMessage('@"Fix CI" ', threads), null)
 })
+
+test('Start in a project opens the project list as a typed @ would, keeping what was typed', async () => {
+  const { startProjectMention } = await import('@ramu/shared/ramuMentions')
+  assert.deepEqual({ ...startProjectMention('') }, { text: '@', caret: 1 })
+  assert.deepEqual({ ...startProjectMention('   ') }, { text: '@', caret: 1 })
+  assert.deepEqual({ ...startProjectMention('fix the login page') }, { text: '@ fix the login page', caret: 1 })
+  // A box that already starts with a mention is left alone, with the caret after its @.
+  assert.deepEqual({ ...startProjectMention('@"web" fix it') }, { text: '@"web" fix it', caret: 1 })
+})

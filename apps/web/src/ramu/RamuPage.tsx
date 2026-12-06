@@ -7,7 +7,7 @@ import { TopicActions } from './TopicTabs'
 import { TopicTabsList } from './TopicTabsList'
 import { selectTopic } from './topics'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, RotateCcw, Search, Undo2 } from '@/icons'
+import { ChevronDown, Search, Undo2 } from '@/icons'
 import { DeviceIcon } from '@/components/device-icon'
 import { PageHeader } from '@/components/page-header'
 import { t, useLanguage } from '../i18n'
@@ -42,7 +42,7 @@ export function useRamuChat(enabled: boolean) {
 
 /**
  * The Ramu page's header row: Ramu on this host and a host picker when there is a choice, the topic tabs when there are
- * topics, then a topic's own actions, Find and Start fresh.
+ * topics, then a topic's own actions and Find. `/new` in the message box starts a new session.
  */
 export function RamuHeader({ topics, topic }: { topics: RamuTopic[]; topic: RamuTopic | null }) {
   useLanguage()
@@ -51,18 +51,6 @@ export function RamuHeader({ topics, topic }: { topics: RamuTopic[]; topic: Ramu
   const computers = useComputers()?.computers ?? []
   const reachable = computers.filter((computer) => computer.status === 'connected')
   const name = computers.find((computer) => computer.id === host.id)?.name
-  const queries = useQueryClient()
-  const { canWrite, viewOnly } = useHostWriteAccess()
-  const [busy, setBusy] = useState(false)
-  const startFresh = () => {
-    if (!canWrite()) return
-    setBusy(true)
-    // An argument left undefined would reach the host as null, so the main chat is asked for with none.
-    void (topic ? host.invoke('ramuChat.startFresh', topic.taskId) : host.invoke('ramuChat.startFresh'))
-      .then((chat) => queries.setQueryData(ipcQueryKeyOn(host.id, 'ramuChat.get'), chat))
-      .catch((error) => notifyError(errorText(error), 'Ramu'))
-      .finally(() => setBusy(false))
-  }
   const { model } = useNeedsYouModel({ everyHost: true })
   return (
     <PageHeader
@@ -86,17 +74,6 @@ export function RamuHeader({ topics, topic }: { topics: RamuTopic[]; topic: Ramu
             onClick={() => window.dispatchEvent(new Event('ramu:find-in-chat'))}
           >
             <Search />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground hover:text-foreground"
-            disabled={busy || viewOnly}
-            title={t('Start a new session; the next message carries the last few exchanges.')}
-            onClick={startFresh}
-          >
-            <RotateCcw data-icon="inline-start" />
-            {t('Start fresh')}
           </Button>
         </>
       }

@@ -34,16 +34,8 @@ import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSyn
 import { t, useLanguage } from '../i18n'
 import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
-import {
-  Advanced,
-  brandOf,
-  ToolSettingsHeader,
-  displayName,
-  ExtensionGrid,
-  ExtensionItem,
-  Quiet,
-  SectionTitle,
-} from './parts'
+import { brandOf } from '@ramu/shared/brands'
+import { Advanced, ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 type Entry = McpConnectorManagement['connections'][number]

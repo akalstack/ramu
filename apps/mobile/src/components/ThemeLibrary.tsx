@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Share, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
@@ -25,6 +25,8 @@ import { keepCarriedPictures, themePictureData, withPhoneTones } from '../theme/
 import { Button, Card, Divider, IconButton, Row, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption, useSheetInputStyle } from './SheetOptions'
 import { Hint } from './SettingRows'
+import { useFromHostPlugins } from './hostPlugins'
+import { firstOffers } from '../runtime/pluginOffers'
 
 const SWATCHES = ['window', 'canvas', 'raised', 'primary', 'accent', 'ok', 'warn', 'bad'] as const
 
@@ -70,6 +72,9 @@ export function ThemeLibrary() {
   const [asking, setAsking] = useState(false)
   const [wish, setWish] = useState('')
   const [starting, setStarting] = useState(false)
+  // Themes the hosts' plugins add, picked like an imported one: a preview first, kept on this phone once chosen.
+  const pluginLists = useFromHostPlugins((invoke, host) => invoke(host, 'plugins.themes'))
+  const pluginThemes = useMemo(() => firstOffers(pluginLists ?? [], (entry) => entry.theme.id), [pluginLists])
   const revert = useRef(tryTheme)
   revert.current = tryTheme
   // Leaving this screen reverts a trial, so a bad palette can never strand the person elsewhere in the app.
@@ -244,6 +249,47 @@ export function ThemeLibrary() {
         </Card>
       ) : null}
       <Card style={{ marginHorizontal: space.l }}>{builtIn.map(row)}</Card>
+      {pluginThemes.length ? (
+        <>
+          <SectionLabel>{t('From plugins')}</SectionLabel>
+          <Card style={{ marginHorizontal: space.l }}>
+            {pluginThemes.map((entry, index) => {
+              const selected = !trial && theme.id === entry.theme.id
+              return (
+                <View key={entry.theme.id}>
+                  {index ? <Divider inset={space.l} /> : null}
+                  <Row
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`${entry.theme.name}, ${t('From the {0} plugin', { '0': entry.plugin })}`}
+                    disabled={busy}
+                    onPress={() =>
+                      void open(async () => ({
+                        ok: true,
+                        theme: entry.theme,
+                        images: entry.images,
+                        digest: await themeDigest(entry.theme),
+                        edited: false,
+                        issues: checkTheme(entry.theme),
+                      }))
+                    }
+                    style={{ paddingVertical: space.m }}
+                  >
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <T weight="500">{entry.theme.name}</T>
+                      <T size={font.caption} tone="muted">
+                        {t('From the {0} plugin', { '0': entry.plugin })}
+                      </T>
+                      <Swatches theme={entry.theme} scheme={scheme} />
+                    </View>
+                    {selected ? <Check size={17} color={c.primary} /> : null}
+                  </Row>
+                </View>
+              )
+            })}
+          </Card>
+        </>
+      ) : null}
       <SectionLabel>{t('Yours')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {themes.map(row)}

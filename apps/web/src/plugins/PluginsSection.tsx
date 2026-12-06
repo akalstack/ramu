@@ -12,6 +12,7 @@ import {
   pluginRunsCode,
   pluginSourceAddress,
   pluginTrust,
+  pluginWaitsForKey,
   type PluginKind,
   type InstalledPlugin,
   type PluginListing,
@@ -884,8 +885,7 @@ function PluginDetail({
         <RemoveElsewhere control={elsewhere} />
       </Dialog>
     )
-  // On with a key still to save does nothing yet: the card says what it waits for, not that agents have it.
-  const waitingForKey = plugin.credentials.some((slot) => slot.state !== 'saved')
+  const waitingForKey = pluginWaitsForKey(plugin)
   return (
     <Dialog
       title={displayName(plugin.name)}

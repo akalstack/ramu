@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { Directory, File, Paths } from 'expo-file-system'
 import { readLocalCommit, localCommitWriter, type LocalCommitStorage } from './localCommit'
 import { threadCopies } from './threadCopies'
+import type { PluginLanguage } from '@ramu/shared/plugins'
 
 const key = 'ramu.mobile.v1'
 const preferenceKey = 'ramu.mobile.appearance'
@@ -319,6 +320,42 @@ export function saveUsageSharing(text: string) {
     writeSmall(usageSharingKey, text)
   } catch {
     // Not saving it leaves sharing as it was; an install id that is not kept is made again next time.
+  }
+}
+
+const lastPlaceKey = 'ramu-last-place'
+/** The tab or thread on screen when the app last left it, for Open Ramu on: Where you left off. */
+export const readLastPlace = () => readSmall(lastPlaceKey)
+export function saveLastPlace(path: string) {
+  try {
+    writeSmall(lastPlaceKey, path)
+  } catch {
+    // Not kept, the app opens where it did before; nothing else depends on it.
+  }
+}
+
+const languagePackKey = 'ramu-language-pack'
+/** The plugin language chosen on this phone, kept whole so the app starts in it before any host answers. */
+export function readLanguagePack(): PluginLanguage | null {
+  try {
+    const value = JSON.parse(readSmall(languagePackKey) ?? 'null') as Partial<PluginLanguage> | null
+    return value && typeof value.code === 'string' && value.strings && typeof value.strings === 'object'
+      ? {
+          code: value.code,
+          pluginId: String(value.pluginId ?? ''),
+          plugin: String(value.plugin ?? ''),
+          strings: value.strings,
+        }
+      : null
+  } catch {
+    return null
+  }
+}
+export function saveLanguagePack(pack: PluginLanguage | null) {
+  try {
+    writeSmall(languagePackKey, JSON.stringify(pack))
+  } catch {
+    // Not kept, the phone starts in English until a host offers the language again.
   }
 }
 
