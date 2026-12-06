@@ -67,16 +67,20 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
   (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
-    FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id) AS startedFrom`
+    FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id) AS startedFrom,
+  (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
+    FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy`
 
 /**
  * SQLite returns the origin, the channel and the topic as JSON text; a thread nobody else started has no origin, a local
  * origin names no host, only a channel's Can ask threads name a channel, and only a topic and its threads name a topic.
  */
-function taskOf(row: Task & { startedFrom?: unknown; channel?: unknown; topic?: unknown }): Task {
-  const { startedFrom, channel, topic, ...rest } = row
+function taskOf(row: Task & { startedFrom?: unknown; channel?: unknown; topic?: unknown; followedBy?: unknown }): Task {
+  const { startedFrom, channel, topic, followedBy, ...rest } = row
+  const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const task: Task = {
     ...rest,
+    ...(followers?.length ? { followedBy: followers } : {}),
     ...(typeof channel === 'string' ? { channel: JSON.parse(channel) as TaskChannel } : {}),
     ...(typeof topic === 'string' ? { topic: JSON.parse(topic) as TaskTopic } : {}),
   }

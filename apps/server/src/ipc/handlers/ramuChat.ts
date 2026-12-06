@@ -95,6 +95,10 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
         return { started: ctx.admission?.startNow(threadId) ?? false }
       },
     },
+    'threads.unfollow': {
+      args: z.tuple([id, id.optional()]),
+      run: (threadId: string, followerTaskId?: string) => ramuThreads().unfollow(threadId, followerTaskId),
+    },
     'threads.changeCard': {
       args: z.tuple([id, z.object({ projectId: id.optional(), settings: agentSettings.optional() }).strict()]),
       run: (threadId: string, change: { projectId?: string; settings?: AgentSettings }) =>

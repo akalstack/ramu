@@ -58,12 +58,12 @@ async function setup() {
 describe('topics', () => {
   it('adds its tables to a profile from before topics, once', () => {
     const path = join(tmp, 'ramu.db')
-    // The profile as the release before topics left it: every migration but the last.
+    // The profile as the release before topics left it: without topics and the migrations after them.
     openDb(path).close()
     const raw = new DatabaseSync(path)
     raw.exec('DROP TABLE ramu_topic_channels; DROP TABLE ramu_topic_threads; DROP TABLE ramu_topics;')
     const version = (raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    raw.exec(`PRAGMA user_version = ${version - 1}`)
+    raw.exec(`PRAGMA user_version = ${version - 2}`)
     raw.close()
     const upgraded = openDb(path)
     expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: version })

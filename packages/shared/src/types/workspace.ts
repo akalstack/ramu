@@ -167,6 +167,11 @@ export interface Task {
    * has none here. Absent for threads a person started.
    */
   startedFrom?: ThreadOrigin | null
+  /**
+   * Ramu's chat or its topics following this thread after messaging it, though they did not start it: its reports go to
+   * them too. Absent when none follows it.
+   */
+  followedBy?: { taskId: string; title: string }[]
   /** The pull request for the thread's branch, from the host's last look; absent when there is none or it is unknown. */
   pullRequest?: import('./forge').TaskPullRequest | null
   /**

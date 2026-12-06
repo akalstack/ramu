@@ -1115,7 +1115,9 @@ function ThreadMessageCard({
       ? channelOriginTitle(from, say)
       : report
         ? say(REPORT_TITLES[from.outcome], { '0': from.title })
-        : say('Message from {0}', { '0': from.title })
+        : from.kind === 'thread-message' && from.ramuChat
+          ? say('Message from Ramu’s chat')
+          : say('Message from {0}', { '0': from.title })
   const taskId = thread?.taskId
   const go =
     taskId && !thread.host

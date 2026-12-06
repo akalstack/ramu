@@ -318,6 +318,8 @@ export type MessageOrigin =
       taskId?: string
       title: string
       host?: string
+      /** Ramu's chat or one of its topics sent it, as the agent managing the host rather than a thread. */
+      ramuChat?: boolean
       /** What the other thread's agent wrote, without the framing the agent here reads. */
       detail?: string
     }

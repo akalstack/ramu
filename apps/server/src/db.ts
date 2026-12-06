@@ -21,6 +21,13 @@ const TOPIC_TABLES = `CREATE TABLE IF NOT EXISTS ramu_topics (id TEXT PRIMARY KE
 CREATE TABLE IF NOT EXISTS ramu_topic_threads (task_id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES ramu_topics(id) ON DELETE CASCADE, moved_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ramu_topic_channels (channel_id TEXT NOT NULL, conversation_id TEXT NOT NULL, thread TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, topic_id TEXT REFERENCES ramu_topics(id) ON DELETE SET NULL, link TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (channel_id, conversation_id, thread));`
 
+/**
+ * Threads Ramu's chat (or a topic) follows without having started them: it messaged them, so their reports come back to
+ * it as from threads it started. A thread has one starter but can have several followers.
+ */
+const THREAD_FOLLOWERS = `CREATE TABLE IF NOT EXISTS thread_followers (follower_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, target_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, reported TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (follower_task_id, target_task_id));
+CREATE INDEX IF NOT EXISTS thread_followers_target ON thread_followers(target_task_id);`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -38,6 +45,8 @@ const MIGRATIONS: Migration[] = [
   // Topics: topic chats beside Ramu's chat, the threads moved into them, and the chat-app threads, topics and groups
   // bound to them (a group bound to no topic was sent back to the main chat on purpose).
   (db) => db.exec(TOPIC_TABLES),
+  // Threads Ramu's chat follows after messaging them.
+  (db) => db.exec(THREAD_FOLLOWERS),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
@@ -143,6 +152,7 @@ CREATE TABLE routine_copies (
 CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL);
 
 ${TOPIC_TABLES}
+${THREAD_FOLLOWERS}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

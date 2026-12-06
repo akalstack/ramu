@@ -982,6 +982,105 @@ describe('related threads', () => {
   })
 })
 
+describe('Ramu’s chat and threads it did not start', () => {
+  const setup = async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id)
+    const other = await ws.createTask({ projectId: web.id, title: 'Revamp the sidebar', mode: 'current' })
+    session('other', other.id).state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Sidebar plan drafted.' }),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+    return { chat, other }
+  }
+
+  it('messages any thread on the host as Ramu’s chat, follows it, and gets its next report', async () => {
+    const { chat, other } = await setup()
+    const status = await tools('chat').call('thread_status', { threadId: other.id })
+    expect(status).toEqual([expect.objectContaining({ threadId: other.id, relation: 'unrelated', state: 'completed' })])
+    const out = await tools('chat').call('thread_message', {
+      threadId: other.id,
+      text: 'Here is the brief.',
+      mode: 'queue',
+    })
+    expect(out).toMatchObject({ sent: true, following: true })
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]).toMatchObject({ id: 'other', mode: 'queue' })
+    expect(submitted[0]!.text).toContain('Message from Ramu’s chat')
+    expect(submitted[0]!.text).toContain('not from the person')
+    expect(submitted[0]!.from).toEqual({
+      kind: 'thread-message',
+      taskId: chat.id,
+      title: 'Ramu’s chat',
+      ramuChat: true,
+      detail: 'Here is the brief.',
+    })
+    expect(ws.getTask(other.id).followedBy).toEqual([{ taskId: chat.id, title: 'Ramu' }])
+    expect(await tools('chat').call('thread_status', {})).toEqual([
+      expect.objectContaining({ threadId: other.id, relation: 'following' }),
+    ])
+    // What the thread said before the message is not news; what it says after is.
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Brief applied.' }),
+    )
+    await service.tick()
+    expect(submitted).toHaveLength(2)
+    expect(submitted[1]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
+    expect(submitted[1]!.text).toContain('Brief applied.')
+    // A second message neither links it twice nor says it follows anew.
+    expect(
+      await tools('chat').call('thread_message', { threadId: other.id, text: 'One more thing.', mode: 'queue' }),
+    ).toEqual({
+      sent: true,
+      threadId: other.id,
+    })
+  })
+
+  it('stops following when the person unlinks it', async () => {
+    const { other } = await setup()
+    await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
+    service.unfollow(other.id)
+    expect(ws.getTask(other.id).followedBy).toBeUndefined()
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Brief applied.' }),
+    )
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    await expect(tools('chat').call('thread_status', {})).resolves.toEqual([])
+  })
+
+  it('refuses archived and deleted threads with a clear error', async () => {
+    const { other } = await setup()
+    ws.setArchived(other.id, true)
+    await expect(tools('chat').call('thread_message', { threadId: other.id, text: 'hi' })).rejects.toThrow(/archived/)
+    await expect(
+      tools('chat').call('thread_message', { threadId: '00000000-0000-4000-8000-000000000000', text: 'hi' }),
+    ).rejects.toThrow(/deleted or never existed/)
+    expect(submitted).toEqual([])
+  })
+
+  it('still refuses a project thread messaging or checking a thread it is not related to', async () => {
+    const { other } = await setup()
+    await callerIn(api)
+    await expect(tools('caller').call('thread_message', { threadId: other.id, text: 'hi' })).rejects.toThrow(
+      /not related/,
+    )
+    await expect(tools('caller').call('thread_status', { threadId: other.id })).rejects.toThrow(/not related/)
+    expect(submitted).toEqual([])
+    expect(ws.getTask(other.id).followedBy).toBeUndefined()
+  })
+})
+
 describe('threads.startInProject', () => {
   it('starts one thread in a project here for a person on another host, with nothing to report back to', async () => {
     const out = await service.startInProject(

@@ -98,6 +98,7 @@ An agent can start separate threads you own: a follow-up, the matching change in
   - Asked from a thread in another project, a linked thread starts in the new project with the brief and that goal.
   - Outside Full access it asks first, naming the folder and the generator.
 - Asked to work on a repository that isn't a project yet, the agent can add it. A Git URL is cloned beside your other repositories (or in the folder you name) with the host's own Git credentials, and a folder on the host is registered. A project that already has that remote is reused. Outside Full access it asks first. A repository cloned straight into a project's folder, by that tool or by the agent's own `git clone`, joins that project when the turn ends. The Explorer shows it once, as its own checkout, not also as a folder inside the project folder.
+- A thread can check on (`thread_status`) and message (`thread_message`) only the threads it started and the one that started it. Ramu's chat manages the host, so it can check on and message any thread here, however it was started. A thread it messages without having started it shows **Followed by Ramu's chat** in its header, and its reports go back to Ramu's chat until you stop that with the × beside it. The message card says **Message from Ramu's chat**. Ramu's chat can't message an archived or deleted thread, or a thread with more access than itself.
 - **Let threads start threads** (Settings → Threads) turns this off.
 
 ### On another host

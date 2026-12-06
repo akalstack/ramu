@@ -1,4 +1,5 @@
-import { ChevronRight, GitFork, MessageCircle, MessageSquareShare } from '@/icons'
+import { useState } from 'react'
+import { ChevronRight, Eye, GitFork, MessageCircle, MessageSquareShare, X } from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import type { MessageOrigin, StartedThread, TaskStatus, ThreadReportOutcome } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -6,6 +7,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
+import { useHost } from '../../../workspace/HostProvider'
+import { notifyError } from '../../../chat/Notifications'
+import { errorText } from '../../../lib/errors'
 import { CARET_CLASS, GHOST_TEXT_BUTTON_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 import { MessageTime } from './MessageTime'
 
@@ -42,6 +46,41 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
       <GitFork size={13} aria-hidden="true" />
       <span className="min-w-0 truncate">{label}</span>
     </Button>
+  )
+}
+
+/**
+ * Ramu's chat follows a thread it messaged without starting it, so the thread's reports go to the chat. The person sees
+ * that here and can stop it; the chat follows again only if it messages the thread again.
+ */
+export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { invoke } = useHost()
+  const [busy, setBusy] = useState(false)
+  const followers = ws.tasks.find((task) => task.id === taskId)?.followedBy
+  if (!taskId || !followers?.length) return null
+  const label = t('Ramu’s chat is following this thread')
+  return (
+    <span className="inline-flex max-w-[300px] items-center gap-1 text-caption text-muted-foreground" title={label}>
+      <Eye size={13} aria-hidden="true" />
+      <span className="min-w-0 truncate">{t('Followed by Ramu’s chat')}</span>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        disabled={busy}
+        aria-label={t('Stop following')}
+        title={t('Stop following: its reports no longer go to Ramu’s chat')}
+        onClick={() => {
+          setBusy(true)
+          void invoke('threads.unfollow', taskId)
+            .catch((error: unknown) => notifyError(errorText(error), t('Stop following')))
+            .finally(() => setBusy(false))
+        }}
+      >
+        <X size={12} />
+      </Button>
+    </span>
   )
 }
 
@@ -149,7 +188,9 @@ export function ThreadMessageCard({ from, at }: { from: Exclude<MessageOrigin, {
       ? channelOriginTitle(from, t)
       : report
         ? t(REPORT_TITLES[from.outcome], { '0': from.title })
-        : t('Message from {0}', { '0': from.title })
+        : from.kind === 'thread-message' && from.ramuChat
+          ? t('Message from Ramu’s chat')
+          : t('Message from {0}', { '0': from.title })
   const Icon = from.kind === 'channel-message' ? MessageCircle : report ? GitFork : MessageSquareShare
   return (
     <div
