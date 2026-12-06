@@ -8,6 +8,7 @@ import {
   chooseHostRoute,
   automaticRoutes,
   plainAllowed,
+  plainRoutesToOffer,
 } from '../src/runtime/hostRoutes.ts'
 import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
 const lan = 'http://192.168.1.3:7788'
@@ -346,4 +347,35 @@ test('only the saved address can say the pairing is gone, and a proven route sti
     usable: async () => true,
   })
   assert.equal(moved.address, vpn)
+})
+
+test('on Ramu Link with the local network undecided, the plain local routes are offered, fastest first', () => {
+  const link = 'https://ramu-abc.akalstack.com'
+  const routes = [link, vpn, 'http://example.com:7788', lan]
+  assert.deepEqual(plainRoutesToOffer({ address: link, routes }), [lan])
+  // Answered either way, or already on a plain route: nothing to ask.
+  assert.deepEqual(plainRoutesToOffer({ address: link, routes, plainLan: false }), [])
+  assert.deepEqual(plainRoutesToOffer({ address: link, routes, plainLan: true }), [])
+  assert.deepEqual(plainRoutesToOffer({ address: lan, routes: [link, vpn] }), [])
+  // A host that names no local route has nothing to offer.
+  assert.deepEqual(plainRoutesToOffer({ address: link, routes: [link, vpn] }), [])
+})
+
+test('declining the local network keeps Automatic on encrypted routes; allowing it lets Automatic reach home', async () => {
+  const link = 'https://ramu-abc.akalstack.com'
+  const tried = []
+  const choose = (plainLan) =>
+    chooseHostRoute({
+      address: link,
+      routes: [lan, vpn],
+      allowPlain: plainAllowed({ address: link, plainLan }),
+      signal: new AbortController().signal,
+      verify: async (address) => {
+        tried.push(address)
+        return address === link ? { state: 'unreachable' } : verified
+      },
+    })
+  assert.equal((await choose(false)).address, vpn)
+  assert.ok(!tried.includes(lan))
+  assert.equal((await choose(true)).address, lan)
 })
