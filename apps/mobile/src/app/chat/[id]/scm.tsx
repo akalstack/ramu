@@ -222,7 +222,20 @@ function FileRow({
 }
 
 /** A file Git could not merge: it opens conflict by conflict, and its menu keeps one side of the whole file. */
-function ConflictRow({ path, onOpen, onMenu }: { path: string; onOpen: () => void; onMenu?: () => void }) {
+function ConflictRow({
+  path,
+  resolved,
+  onOpen,
+  onMenu,
+  onStage,
+}: {
+  path: string
+  /** Its conflict markers are all gone; it only needs staging. */
+  resolved?: boolean
+  onOpen: () => void
+  onMenu?: () => void
+  onStage?: () => void
+}) {
   const { c } = useTheme()
   const say = useSay()
   const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : ''
@@ -238,13 +251,21 @@ function ConflictRow({ path, onOpen, onMenu }: { path: string; onOpen: () => voi
       }}
     >
       <View style={{ width: 24, alignItems: 'center' }}>
-        <Pill tone="warn" wash={c.warnWash}>
-          U
-        </Pill>
+        {resolved ? (
+          <Check size={16} color={c.ok} accessibilityLabel={say('No conflicts left')} />
+        ) : (
+          <Pill tone="warn" wash={c.warnWash}>
+            !
+          </Pill>
+        )}
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={say('Choose a side for each conflict in {0}', { 0: path })}
+        accessibilityLabel={
+          resolved
+            ? say('{0}: no conflicts left. Stage it to mark it resolved.', { 0: path })
+            : say('Choose a side for each conflict in {0}', { 0: path })
+        }
         onPress={() => {
           tap()
           onOpen()
@@ -258,7 +279,15 @@ function ConflictRow({ path, onOpen, onMenu }: { path: string; onOpen: () => voi
           {dir}
         </T>
       </Pressable>
-      {onMenu ? (
+      {resolved && onStage ? (
+        <IconButton
+          icon={Plus}
+          label={say('Mark {0} resolved', { 0: path })}
+          size={34}
+          tone="muted"
+          onPress={onStage}
+        />
+      ) : onMenu ? (
         <IconButton icon={Ellipsis} label={say('Resolve {0}', { 0: path })} size={34} tone="muted" onPress={onMenu} />
       ) : null}
     </View>
@@ -485,6 +514,12 @@ export default function SourceControl() {
   const unstaged = mine.filter((f) => f.staged === false)
   const changes: FileState[] = unstaged
   const conflicted = gitStatus ? unresolved(gitStatus.entries, true).map((entry) => entry.path) : []
+  // Conflicted files whose markers are gone, edited by hand or by an agent: one tap stages them.
+  const resolvedConflicts = gitStatus
+    ? unresolved(gitStatus.entries, true)
+        .filter((entry) => entry.resolved)
+        .map((entry) => entry.path)
+    : []
   const shownConflicted = filter.trim()
     ? conflicted.filter((path) => path.toLowerCase().includes(filter.trim().toLowerCase()))
     : conflicted
@@ -493,6 +528,7 @@ export default function SourceControl() {
   const shownStaged = needle ? staged.filter((f) => f.path.toLowerCase().includes(needle)) : staged
   const shownUnstaged = needle ? changes.filter((f) => f.path.toLowerCase().includes(needle)) : changes
   const gates = gitGates(gitStatus, commits.length)
+  const conflictsLeft = gates.conflicts - resolvedConflicts.length
   const loaded = gitStatus !== null
   const hasRemote = !!gitStatus?.remote
   const canWrite = canWriteHost(store.computers.find((pc) => pc.id === chat?.computerId))
@@ -916,7 +952,7 @@ export default function SourceControl() {
           notify: (message) => notify(message, true),
           openConflict,
         },
-        tr('Merge stopped on conflicts. Choose a side for each, then Continue.'),
+        tr('Merge stopped on conflicts. Choose a side for each, then finish the merge.'),
       ),
     )
   }
@@ -941,7 +977,7 @@ export default function SourceControl() {
             ? group(
                 {
                   key: 'head:conflicts',
-                  title: tr('Merge changes'),
+                  title: tr('Conflicts'),
                   count: shownConflicted.length,
                   open: !folded.conflicts,
                   onToggle: () => setFolded((f) => ({ ...f, conflicts: !f.conflicts })),
@@ -1019,7 +1055,9 @@ export default function SourceControl() {
           {row.divider ? <Divider inset={space.l} /> : null}
           <ConflictRow
             path={row.path}
+            resolved={resolvedConflicts.includes(row.path)}
             onOpen={() => openConflict(row.path)}
+            onStage={canWrite ? () => setStaged([row.path], true) : undefined}
             onMenu={
               canWrite
                 ? () => {
@@ -1184,24 +1222,46 @@ export default function SourceControl() {
                         {tr(gates.operation === 'rebase' ? 'Rebase in progress' : 'Merge in progress')}
                       </T>
                       <T size={font.control} tone="soft">
-                        {gates.conflicts
+                        {!gates.conflicts
                           ? tr(
-                              gates.conflicts === 1
-                                ? 'Resolve 1 conflicted file, stage it, then continue.'
-                                : 'Resolve {count} conflicted files, stage them, then continue.',
-                              { count: gates.conflicts },
+                              gates.operation === 'rebase'
+                                ? 'Rebasing. Every conflict is resolved, so the rebase can go on.'
+                                : 'Merging. Every conflict is resolved, so the merge can be finished.',
                             )
-                          : tr('Conflicts are resolved and staged.')}
+                          : conflictsLeft === 0
+                            ? tr('Merging. Every conflict is resolved; stage the files to finish.')
+                            : conflictsLeft === 1
+                              ? tr('1 file still has conflicts. Open it to choose a side, or let AI resolve it.')
+                              : tr(
+                                  '{0} files still have conflicts. Open each to choose a side, or let AI resolve them.',
+                                  { 0: conflictsLeft },
+                                )}
                       </T>
                     </View>
                   </View>
                   <View style={{ flexDirection: 'row', gap: space.s }}>
-                    <Button
-                      title={tr('Continue')}
-                      disabled={busy || gates.conflicts > 0}
-                      style={{ flex: 1 }}
-                      onPress={() => void run(() => continueOperation('git.continueOperation'), 'Continued')}
-                    />
+                    {conflictsLeft > 0 ? (
+                      <Button
+                        title={tr('Resolve with AI')}
+                        disabled={busy || !canWrite}
+                        style={{ flex: 1 }}
+                        onPress={() => void resolveWithAi()}
+                      />
+                    ) : gates.conflicts > 0 ? (
+                      <Button
+                        title={tr('Stage resolved ({0})', { 0: resolvedConflicts.length })}
+                        disabled={busy || !canWrite}
+                        style={{ flex: 1 }}
+                        onPress={() => setStaged(resolvedConflicts, true)}
+                      />
+                    ) : (
+                      <Button
+                        title={tr(gates.operation === 'rebase' ? 'Continue rebase' : 'Finish merge')}
+                        disabled={busy || !canWrite}
+                        style={{ flex: 1 }}
+                        onPress={() => void run(() => continueOperation('git.continueOperation'), 'Continued')}
+                      />
+                    )}
                     <Button
                       kind="secondary"
                       title={tr(gates.operation === 'rebase' ? 'Abort rebase' : 'Abort merge')}
@@ -1239,7 +1299,8 @@ export default function SourceControl() {
                   onError={(text) => notify(text, true)}
                 />
               ) : null}
-              {chat && binding && hasRemote && gitStatus?.branch ? (
+              {/* A merge or rebase finishes from its card; a pull request step beside it would compete. */}
+              {chat && binding && hasRemote && gitStatus?.branch && !gates.operation ? (
                 <CurrentPullRequest
                   chat={chat}
                   repoId={binding.repoId}
@@ -1391,7 +1452,7 @@ export default function SourceControl() {
             )
           }
         />
-        {tab === 'changes' && binding && !binding.notGit ? (
+        {tab === 'changes' && binding && !binding.notGit && !gates.operation ? (
           <View
             style={{
               backgroundColor: c.canvas,
@@ -1723,7 +1784,7 @@ export default function SourceControl() {
         </SheetGroup>
       </Sheet>
 
-      <Sheet open={sheet === 'conflicts'} onClose={() => setSheet(null)} title={tr('Merge changes')}>
+      <Sheet open={sheet === 'conflicts'} onClose={() => setSheet(null)} title={tr('Conflicts')}>
         <SheetGroup>
           <SheetOption
             icon={Sparkles}

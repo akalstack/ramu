@@ -169,14 +169,14 @@ Agents use `ci_setup`: it writes the same file into the thread's checkout (or re
 
 ## Conflicts
 
-When a merge, rebase or pull stops on conflicts, Source Control lists the files under **Merge changes**. Opening one shows each conflict as an editor would: **Current** (the branch you are on), **Incoming** (what is being merged in) and the common ancestor when Git recorded it, with a few lines above for context. The sides sit next to each other when the view has room and under each other when it is narrow, each with its own **Accept** button, and a long side scrolls in place.
+When a merge, rebase or pull stops on conflicts, Source Control lists the files under **Conflicts**, each with its file icon and folder, and a card at the top says what is left and offers the next step. Opening one shows each conflict as an editor would: **Current** (the branch you are on), **Incoming** (what is being merged in) and the common ancestor when Git recorded it, with a few lines above for context. The sides sit next to each other when the view has room and under each other when it is narrow, each with its own **Accept** button, and a long side scrolls in place.
 
 - **Accept current**, **Accept incoming** or **Accept both** on one conflict, on the whole file, or on every conflicted file at once (after a confirmation). Changes Git merged cleanly stay as they are.
 - A file with no markers (binary, or deleted on one side) takes one side as a whole.
 - **Resolve with AI** hands every conflicted file, or only the one you choose, to an agent thread that edits and stages them without committing.
-- **Edit in the editor** for anything else, then mark the file resolved.
+- **Edit in the editor** for anything else. A file whose markers are all gone, edited by you or by an agent, shows a check; **+** on it, or **Stage resolved** for all of them, marks it resolved.
 
-A file is staged once none of its conflicts are left, and the view moves on to the next conflicted file. Continue or abort the merge or rebase from Source Control.
+A file is staged once none of its conflicts are left, and the view moves on to the next conflicted file. While a merge or rebase runs, its card holds the one next step (**Resolve with AI**, then **Stage resolved**, then **Finish merge** or **Continue rebase**) beside **Abort**; the commit box and pull request steps come back once it is finished. The desktop and the phone work the same way.
 
 ## Commits
 

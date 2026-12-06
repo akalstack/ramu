@@ -97,7 +97,7 @@ export async function runBranchAction(
 }
 
 /**
- * Where a merge that stopped on conflicts leads: the Changes tab with its Merge changes group open, a notice saying what
+ * Where a merge that stopped on conflicts leads: the Changes tab with its Conflicts group open, a notice saying what
  * to do, and the first conflicted file; the rest follow from that file's Next conflicted file. Nothing happens without
  * conflicts.
  */

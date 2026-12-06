@@ -118,7 +118,7 @@ test('a new or renamed branch needs a valid name no branch has yet', () => {
   assert.equal(branchOptionBlock('rename', detached), 'Switch to a branch before renaming it.')
 })
 
-test('a merge that stopped on conflicts shows Merge changes, says what to do, then opens the first file', () => {
+test('a merge that stopped on conflicts shows Conflicts, says what to do, then opens the first file', () => {
   const steps = []
   const screen = {
     showConflicts: () => steps.push('changes'),
