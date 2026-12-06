@@ -2,6 +2,11 @@ import type { TranslationValues } from '@ramu/shared/i18n'
 import type { AgentTask } from '@ramu/shared/types'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 
+/** A message Ramu or another thread sent by itself (a report, a check result), not one the person wrote. */
+const automatic = (item: TranscriptItem) =>
+  item.kind === 'report' ||
+  (item.kind === 'user' && !item.steered && !!item.from && item.from.kind !== 'channel-message')
+
 /** Translates English catalog copy; the caller passes the app's translator. */
 type Say = (text: string, values?: TranslationValues) => string
 // Node tests import this file directly, which cannot load the shared translator, so English is filled here.
@@ -63,8 +68,9 @@ const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind ==
  * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
  * steps fold into one "Worked for …" row; the answer, failed or open steps, and unanswered prompts stay visible. That
  * row keeps counting as "Working for …" while the thread is still at work under it. Work the agent picks up by itself
- * after a clean result (a background command finished, a goal carried on) is its own "Worked for …"; only what
- * follows a steer reads "Continued for …".
+ * after a clean result that carries the turn on (a goal still active, the commands it waited on ending, a helper
+ * reporting back, a message from Ramu or another thread soon after) stays in the turn, so its clock never starts over:
+ * like what follows a steer, it reads "Continued for …".
  */
 export function foldTurns(
   items: TranscriptItem[],
@@ -77,11 +83,21 @@ export function foldTurns(
   nextSent = false,
 ): TranscriptItem[] {
   const turns: TranscriptItem[][] = []
-  // Work after a turn's end opens a turn too: a goal continuing on its own must not fold into the turn that finished.
+  // Work after a turn's end opens a turn too, unless the result it ended on says the agent carried the turn on.
   let ended = false
+  let continues = false
+  // Where the agent carried a turn on by itself: each starts a "Continued for" part.
+  const resumes = new Set<TranscriptItem>()
   for (const item of items) {
     const output =
       item.kind === 'text' || item.kind === 'thinking' || item.kind === 'tool' || item.kind === 'earlier-work'
+    if (ended && continues && turns.length && (output || automatic(item))) {
+      resumes.add(item)
+      turns.at(-1)!.push(item)
+      ended = false
+      continues = false
+      continue
+    }
     // A message steered into a running turn continues it: one start, one timer, one "Worked for".
     const opens = item.kind === 'user' && !(item.steered && turns.length)
     if (opens || !turns.length || (ended && output)) {
@@ -99,7 +115,10 @@ export function foldTurns(
       ended = false
     }
     turns.at(-1)!.push(item)
-    if (item.kind === 'end') ended = true
+    if (item.kind === 'end') {
+      ended = true
+      if (item.ended) continues = !!item.continues
+    }
   }
   const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
   const startOf = (turn: TranscriptItem[] | undefined) => turn?.find((item) => item.at !== undefined)?.at
@@ -116,7 +135,11 @@ export function foldTurns(
       while (tail > 0 && steps[tail - 1]!.kind === 'note') tail--
       const notes = steps.slice(tail)
       const body = steps.slice(0, tail)
-      const ends = turn.filter((item): item is Extract<TranscriptItem, { kind: 'end' }> => item.kind === 'end')
+      // A turn carried on after a result ends with what came after its last carry-on, not with that first result.
+      const lastResume = turn.findLastIndex((item) => resumes.has(item))
+      const ends = turn.filter(
+        (item, at): item is Extract<TranscriptItem, { kind: 'end' }> => item.kind === 'end' && at > lastResume,
+      )
       const result = ends.find((item) => item.ended)
       const isLast = index === turns.length - 1
       const finished = Boolean(result) || !isLast || (!live && !waiting)
@@ -165,19 +188,26 @@ export function foldTurns(
       // Each steered message starts a part. Only the last part ends in the answer; earlier ones fold whole, since what the
       // agent said there was overtaken by the steer. The first fold carries the turn's whole time, later ones how long
       // the work went on after their steer.
-      const parts: { steer?: TranscriptItem; items: TranscriptItem[] }[] = [{ items: [] }]
+      const parts: { steer?: TranscriptItem; resumedAt?: number; items: TranscriptItem[] }[] = [{ items: [] }]
       for (const item of body)
-        if (item.kind === 'user' && item.steered) parts.push({ steer: item, items: [] })
+        if ((item.kind === 'user' && item.steered) || (resumes.has(item) && automatic(item)))
+          parts.push({ steer: item, items: [] })
+        else if (resumes.has(item))
+          parts.push({ ...('at' in item && item.at !== undefined ? { resumedAt: item.at } : {}), items: [item] })
         else parts.at(-1)!.items.push(item)
       let first = true
       const shown = parts.flatMap((part, p) => {
         const last = p === parts.length - 1
+        // Updates sent with the message that heads this part stay right under it, above the work that folds.
+        let lead = 0
+        while (lead < part.items.length && joinedTo(part.items[lead]!)) lead++
+        const head = part.items.slice(0, lead)
         let start = part.items.length
         if (last) while (start > 0 && part.items[start - 1]!.kind === 'text') start--
-        const work = part.items.slice(0, start)
+        const work = part.items.slice(lead, Math.max(lead, start))
         const folded = work.filter(settled)
         const kept = work.filter((item) => !settled(item))
-        const from = part.steer && 'at' in part.steer ? part.steer.at : startedAt
+        const from = part.steer && 'at' in part.steer ? part.steer.at : (part.resumedAt ?? startedAt)
         const to = last ? endedAt : part.items.findLast((item) => item.kind !== 'note' && item.at !== undefined)?.at
         const span = from !== undefined && to !== undefined ? Math.max(0, to - from) : undefined
         const label = first
@@ -193,11 +223,12 @@ export function foldTurns(
         if (folded.length) first = false
         return [
           ...(part.steer ? [part.steer] : []),
+          ...head,
           ...(folded.length
             ? [
                 {
                   kind: 'summary' as const,
-                  id: `summary-${part.steer?.id ?? user?.id ?? index}`,
+                  id: `summary-${part.steer?.id ?? (p > 0 ? part.items[0]?.id : undefined) ?? user?.id ?? index}`,
                   label,
                   ...(running ? { running } : {}),
                   items: folded,
@@ -205,7 +236,7 @@ export function foldTurns(
               ]
             : []),
           ...kept,
-          ...part.items.slice(start),
+          ...part.items.slice(Math.max(lead, start)),
         ]
       })
       return [...(user ? [user] : []), ...shown, ...notes]

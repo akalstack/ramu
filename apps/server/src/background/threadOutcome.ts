@@ -2,6 +2,7 @@ import { clipText } from '@ramu/shared/text'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
+import { readSessionHelperSummary } from '../agent/helperSummaries'
 
 export type ThreadOutcome = 'running' | 'needs-input' | 'completed' | 'failed' | 'interrupted' | 'cancelled'
 
@@ -20,7 +21,8 @@ function lastError(db: Db, sessionId: string, failed: boolean): string | null {
 
 /**
  * What a thread's run has come to, from its final state and its last error, not from idleness alone. A thread that is
- * idle between goal continuations, or because it waits for a usage limit to reset, is still running.
+ * idle between goal continuations, while its helpers or awaited commands work, or because it waits for a usage limit
+ * to reset, is still running.
  */
 export function threadOutcome(
   db: Db,
@@ -45,6 +47,10 @@ export function threadOutcome(
   const goal = agents.getGoal(session.id)
   if (goalContinues(goal)) return { status: 'running', error: null }
   if (agents.queued(session.id).length) return { status: 'running', error: null }
+  // A turn that ended while its sub-agents, or the background commands it said it waits on, still work is a pause, not
+  // the end: the provider wakes it again with their results.
+  if (readSessionHelperSummary(db, session.id).active > 0 || agents.commandWakes?.summary({ sessionId: session.id }))
+    return { status: 'running', error: null }
   // The agent stopped on purpose and needs a person: a blocked goal, or one that used up its continuation turns.
   if (goal && ['blocked', 'turn-limit'].includes(goal.status))
     return { status: 'needs-input', error: goal.reason ? clipText(goal.reason, 300) : null }

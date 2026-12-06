@@ -379,11 +379,13 @@ test("the agent's background commands are processes, so the phone lists them wit
   )
 })
 
-test('work after a finished turn opens a running turn instead of folding into the finished one', () => {
+const LATER = 11 * 60_000
+
+test('work long after a finished turn opens a running turn instead of folding into the finished one', () => {
   const events = [
     ...finished,
-    { kind: 'thinking', text: 'Resuming the goal', at: 70_000 },
-    { kind: 'text', text: 'Building the hero next.', at: 71_000 },
+    { kind: 'thinking', text: 'Resuming the goal', at: 70_000 + LATER },
+    { kind: 'text', text: 'Building the hero next.', at: 71_000 + LATER },
   ]
   const rows = foldTurns(transcript(events), true, false)
   assert.deepEqual(
@@ -459,8 +461,8 @@ test('updates stay with the message they were sent with, whether it opened the t
   const work = [
     { kind: 'text', text: 'Done.', at: 3_000 },
     { kind: 'result', isError: false, text: '', costUsd: null, at: 4_000 },
-    { kind: 'text', text: 'More.', at: 9_000 },
-    { kind: 'result', isError: false, text: '', costUsd: null, at: 10_000 },
+    { kind: 'text', text: 'More.', at: 9_000 + LATER },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 10_000 + LATER },
   ]
   const opened = run([{ kind: 'user', text: 'Go', at: 2_000 }, report, ...work])
   assert.ok(opened.indexOf('Map') < opened.indexOf('Done.'))
@@ -472,6 +474,10 @@ test('updates stay with the message they were sent with, whether it opened the t
   ])
   assert.ok(late.indexOf('Done.') < late.indexOf('Fix it'))
   assert.ok(late.indexOf('Fix it') < late.indexOf('Map') && late.indexOf('Map') < late.indexOf('More.'))
+  // Carried on soon after, the first answer folds, and the update still sits right under the message it came with.
+  const soon = work.map((event, at) => (at < 2 ? event : { ...event, at: event.at - LATER }))
+  const carried = run([{ kind: 'user', text: 'Go', at: 2_000 }, report, ...soon])
+  assert.deepEqual(carried, ['Go', 'Map', 'summary', 'More.'])
 })
 
 test('work left on the host folds into its turn and counts as the work it stands for', () => {
@@ -483,9 +489,9 @@ test('work left on the host folds into its turn and counts as the work it stands
         { kind: 'earlier-work', from: 3, to: 6, steps, at: 2_500 },
         { kind: 'text', text: 'Done.', at: 3_000 },
         { kind: 'result', isError: false, text: '', costUsd: null, at: 4_000 },
-        { kind: 'earlier-work', from: 9, to: 12, steps: 2, at: 5_000 },
-        { kind: 'text', text: 'More.', at: 6_000 },
-        { kind: 'result', isError: false, text: '', costUsd: null, at: 7_000 },
+        { kind: 'earlier-work', from: 9, to: 12, steps: 2, at: 5_000 + LATER },
+        { kind: 'text', text: 'More.', at: 6_000 + LATER },
+        { kind: 'result', isError: false, text: '', costUsd: null, at: 7_000 + LATER },
       ]),
       false,
       false,
@@ -600,20 +606,25 @@ test('a turn lasted until the sub-agents it started were done, never past the tu
   assert.equal(summaries(foldTurns(transcript(next), false, false))[0].label, 'Worked for 2m 0s')
 })
 
-test('work the agent picked up by itself, as after a background command, is its own "Worked for"', () => {
-  const events = [
+test('work the agent picked up by itself soon after continues its turn; long after, it is its own "Worked for"', () => {
+  const events = (gap) => [
     ...finished,
-    { kind: 'thinking', text: 'The checks finished', at: 70_000 },
-    ...tool('b', 72_000),
-    { kind: 'text', text: 'They passed.', at: 90_000 },
-    { kind: 'result', isError: false, text: '', costUsd: null, at: 91_000 },
+    { kind: 'thinking', text: 'The checks finished', at: 70_000 + gap },
+    ...tool('b', 72_000 + gap),
+    { kind: 'text', text: 'They passed.', at: 90_000 + gap },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 91_000 + gap },
   ]
+  // A background command ending a few seconds after the turn: one clock for the whole turn, its next piece continued.
   assert.deepEqual(
-    summaries(foldTurns(transcript(events), false, false)).map((r) => r.label),
+    summaries(foldTurns(transcript(events(0)), false, false)).map((r) => r.label),
+    ['Worked for 1m 30s', 'Continued for 21s'],
+  )
+  assert.deepEqual(
+    summaries(foldTurns(transcript(events(LATER)), false, false)).map((r) => r.label),
     ['Worked for 1m 5s', 'Worked for 21s'],
   )
-  assert.deepEqual(summaries(foldTurns(transcript(events), true, false))[1].running, {
-    since: 70_000,
+  assert.deepEqual(summaries(foldTurns(transcript(events(LATER)), true, false))[1].running, {
+    since: 70_000 + LATER,
     text: 'Working for {0}',
   })
 })

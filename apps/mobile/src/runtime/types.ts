@@ -254,6 +254,8 @@ export type TranscriptItem = (
       interrupted: boolean
       /** A goal carried on by itself after this result: the work after it is the goal's next turn. */
       carried?: true
+      /** The agent picked the work up again by itself after this result and carried this turn on (`resumedTurns`). */
+      continues?: true
     }
   /** Live "Working for 12s" rule above the steps of the running turn. */
   /** A status line between turns, as on the desktop: settings changed, continued after restart, context compacted. */

@@ -51,7 +51,7 @@ import { offerThreadUndo } from './threadUndo'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
-import { threadStatus } from '@ramu/shared/chat/threadStatus'
+import { roomAction, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -532,13 +532,13 @@ export function TaskRow({
               )}
               <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done}>
                 <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
-                  {task.hold?.kind === 'room' && (
+                  {roomAction(task) && (
                     <Button
                       variant="ghost"
                       size="icon-xs"
                       className={ICON_BUTTON_CLASS}
                       disabled={unavailable}
-                      aria-label={t('Start now')}
+                      aria-label={roomAction(task) === 'continue' ? t('Continue now') : t('Start now')}
                       title={t('Starts it now, even though this host is busy.')}
                       onClick={(e) => {
                         e.stopPropagation()

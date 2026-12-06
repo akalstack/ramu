@@ -18,6 +18,7 @@ export interface ThreadStatus {
     | 'turn-limit'
     | 'finished'
     | 'waiting'
+    | 'checks'
   short: string
   full: string
   /** Values for `{0}`-style places in `short` and `full`. */
@@ -29,12 +30,20 @@ export interface ThreadStatus {
 /** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
 export function holdStatus(hold: ThreadHold): ThreadStatus {
   if (hold.kind === 'room')
-    return {
-      kind: 'waiting',
-      short: 'Waiting for room',
-      full: hold.host === 'mac' ? 'Waiting for room on this Mac' : 'Waiting for room on this computer',
-      next: 'It starts by itself when there is room, or choose Start now.',
-    }
+    return hold.next
+      ? {
+          kind: 'waiting',
+          short: 'Next turn waits',
+          full:
+            hold.host === 'mac' ? 'Next turn waits for room on this Mac' : 'Next turn waits for room on this computer',
+          next: 'It continues by itself when there is room, or choose Continue now.',
+        }
+      : {
+          kind: 'waiting',
+          short: 'Waiting for room',
+          full: hold.host === 'mac' ? 'Waiting for room on this Mac' : 'Waiting for room on this computer',
+          next: 'It starts by itself when there is room, or choose Start now.',
+        }
   if (hold.kind === 'app')
     return {
       kind: 'waiting',
@@ -47,6 +56,34 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
     short: 'Waiting for the screen',
     full: 'Waiting for the screen · number {0} in line',
     values: { 0: hold.position },
+  }
+}
+
+/**
+ * What a thread's start control offers, from the same task its sidebar row reads: **Start now** while its first turn
+ * waits for room, **Continue now** while a later turn does, and nothing once its agent is at work or waits on the
+ * person, so a card or notice read before the thread started never offers to start it again.
+ */
+export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): 'start' | 'continue' | null {
+  if (task?.hold?.kind !== 'room' || task.status === 'running' || task.status === 'needs-input') return null
+  return task.hold.next ? 'continue' : 'start'
+}
+
+/**
+ * A turn that ended while the commands it said it waits on (tests, a build) still run is not finished: the thread
+ * reads as running its checks, by name, and continues by itself when they end. Sub-agents still at work read as
+ * working instead.
+ */
+function checksStatus(task: Pick<Task, 'status' | 'helperSummary'>): ThreadStatus | null {
+  const helpers = task.helperSummary
+  if (task.status === 'running' || !helpers?.commands || helpers.commands !== helpers.active) return null
+  const names = helpers.commandNames?.join(', ')
+  return {
+    kind: 'checks',
+    short: 'Checks running · {0}',
+    full: names ? 'Checks running: {1}' : 'Checks running',
+    values: { 0: helpers.commands, ...(names ? { 1: names } : {}) },
+    next: 'It continues by itself when they finish.',
   }
 }
 
@@ -83,11 +120,13 @@ export function threadStatus(
           next: 'Answer to let the agent continue.',
         }
   // Waiting its turn says more than "Working", and a start held for room is not finished or stopped.
-  if (task.hold) return holdStatus(task.hold)
+  if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running')) return holdStatus(task.hold)
   // Independent helper work keeps the thread working after its parent goes idle, even before the stored status catches up.
   if (task.status === 'running' || (task.helperSummary?.active && task.status !== 'needs-input')) {
     // A hold on the goal does not stop a turn the person started; with only helpers at work, the thread itself waits.
     if (goalHold(unfinished) === 'provider-limit' && task.status !== 'running') return limit
+    const checks = checksStatus(task)
+    if (checks) return checks
     if (unfinished?.status === 'active' && unfinished.verifying)
       return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
     return unfinished?.status === 'active'

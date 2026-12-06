@@ -18,13 +18,24 @@ const nextSnapshotAt = () => (lastSnapshotAt = Math.max(lastSnapshotAt + 1, Date
 
 /**
  * What each thread waits for on this host: its turn on the screen or an app, or room to start. Read once per list, so
- * every row of one answer agrees.
+ * every row of one answer agrees. A thread whose agent is at work waits for nothing, whatever is in line after it; one
+ * that already has an agent waits for room for its next turn (a goal's continuation), not to start.
  */
-export function threadHolds({ computer, admission }: Pick<HandlerContext, 'computer' | 'admission'>) {
+export function threadHolds({
+  computer,
+  admission,
+  agents,
+}: Pick<HandlerContext, 'computer' | 'admission' | 'agents'>) {
   const turns = computer?.holds() ?? new Map<string, ThreadHold>()
   const host = process.platform === 'darwin' ? 'mac' : 'computer'
-  return (taskId: string): ThreadHold | null =>
-    turns.get(taskId) ?? (admission?.waiting(taskId) ? { kind: 'room', host } : null)
+  return (taskId: string): ThreadHold | null => {
+    const turn = turns.get(taskId)
+    if (turn) return turn
+    if (!admission?.waiting(taskId)) return null
+    const mains = agents.list(taskId).filter((session) => !session.parentId)
+    if (mains.some((session) => WORKING_STATES.has(session.state))) return null
+    return mains.length ? { kind: 'room', host, next: true } : { kind: 'room', host }
+  }
 }
 
 /** What finishing, archiving and deleting a thread involve, shared by the thread methods and cleanup. */
@@ -135,7 +146,7 @@ export function threadOps({
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
-    const holdOf = threadHolds({ computer, admission })
+    const holdOf = threadHolds({ computer, admission, agents })
     return tasks.map((task) => {
       const sessions = sessionsByTask.get(task.id) ?? []
       const main = sessions.at(-1)

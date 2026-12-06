@@ -46,12 +46,20 @@ const SELF_GATED = new Set([
  */
 const OWN_APPROVAL =
   /^((browser|computer)_|test_device_(observe|tap|type|key|scroll|drag|record_start)$|recording_(stop|pictures)$)/
-const gated = (name: string) => SELF_GATED.has(name) || OWN_APPROVAL.test(name)
+/**
+ * Archiving a thread or marking it done shows a card with Undo and refuses what could be lost (a pinned or kept thread,
+ * unsaved work, or what marking done stops); force, which goes ahead anyway, still asks.
+ */
+const UNLESS_FORCED = new Set(['thread_archive', 'thread_unarchive', 'thread_done', 'thread_reopen'])
+const gated = (name: string, input?: unknown) =>
+  SELF_GATED.has(name) ||
+  OWN_APPROVAL.test(name) ||
+  (UNLESS_FORCED.has(name) && (input as { force?: unknown } | undefined)?.force !== true)
 
 /** A Ramu tool by its bare name; a deferred call through tool_invoke is judged by the tool it invokes. */
 export function selfGatedRamuTool(name: string, input?: Record<string, unknown>): boolean {
-  if (name === 'tool_invoke') return typeof input?.name === 'string' && gated(input.name)
-  return gated(name)
+  if (name === 'tool_invoke') return typeof input?.name === 'string' && gated(input.name, input.arguments)
+  return gated(name, input)
 }
 
 /** The server a provider-side MCP call went to, as far as the approval card needs to know. */

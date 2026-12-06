@@ -21,6 +21,11 @@ export type Turn = {
   /** Its start is not loaded yet, so how long it took is not known. */
   cut?: boolean
   endedAt?: number
+  /**
+   * Where the agent picked the work up again by itself after a result and carried on this turn (see `resumedTurns`):
+   * a message from Ramu or another thread, or its first output. Each starts a "Continued for" part.
+   */
+  resumes?: Block[]
 }
 
 /** The open aside: the passage the next question is about, if any. keepFocus leaves the caret in the chat's composer. */

@@ -1,4 +1,5 @@
 import { TURN_OUTPUT_KINDS } from '@ramu/shared/chat/agentActivity'
+import { CONTINUE_GAP_MS } from '@ramu/shared/chat/turnResult'
 import { coversPath } from './covers'
 import { providerAccountId } from '../providers/providerBinaries'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
@@ -399,39 +400,77 @@ export class SessionStore {
         .filter((edge) => edge !== undefined)
         .sort((a, b) => a.seq - b.seq)[0]
     const resumedAfter = (seq: number) => workAfter(seq)?.at ?? null
-    /** Whether the work after this result was a goal's next turn: the last save of the goal before it is active, with its turn counted. */
-    const goalContinued = (result: number, work: number) => {
-      const goal = this.db
+    /**
+     * Whether the work after this result carried on the same turn, as `resumedTurns` decides over a transcript: a goal
+     * still active, a message from Ramu marked as continuing, or work resumed soon after the turn's last work, counting
+     * helpers that ended after the result.
+     */
+    // A message steered in after the turn's last call: the answer was written without it, so what follows is its work.
+    const lateSteer = (result: Edge) => {
+      const steer = find('user', "AND json_extract(event, '$.joined') IS NULL", 'DESC', result.seq)
+      if (!steer?.steered) return null
+      const ran = Math.max(
+        find('tool-use', '', 'DESC', result.seq)?.seq ?? 0,
+        find('earlier-work', "AND json_extract(event, '$.steps') > 0", 'DESC', result.seq)?.seq ?? 0,
+        find('result', '', 'DESC', result.seq)?.seq ?? 0,
+      )
+      return steer.seq > ran ? steer : null
+    }
+    const carriedOn = (result: Edge, work: Edge) => {
+      if (lateSteer(result)) return false
+      const row = this.db
         .prepare(
-          `SELECT json_extract(event, '$.goal.status') AS status, json_extract(event, '$.goal.turns') AS turns
-           FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'goal' AND seq > ? AND seq < ?
-           AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1`,
+          `SELECT
+             (SELECT json_extract(event, '$.goal.status') FROM agent_events WHERE session_id = ?1
+               AND json_extract(event, '$.kind') = 'goal' AND seq < ?3 AND json_extract(event, '$.agentId') IS NULL
+               ORDER BY seq DESC LIMIT 1) AS goal,
+             (SELECT 1 FROM agent_events WHERE session_id = ?1 AND seq > ?2 AND seq < ?3
+               AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.from.continues') = 1 LIMIT 1) AS continues,
+             (SELECT json_extract(event, '$.isError') FROM agent_events WHERE session_id = ?1 AND seq = ?2) AS failed,
+             (SELECT 1 FROM agent_events WHERE session_id = ?1 AND seq > ?2 AND seq < ?3
+               AND json_extract(event, '$.kind') = 'goal' AND json_extract(event, '$.agentId') IS NULL
+               AND json_extract(event, '$.goal') IS NOT NULL
+               AND COALESCE(json_extract(event, '$.goal.status'), '') NOT IN ('active', 'completed') LIMIT 1) AS held`,
         )
-        .get(id, result, work) as { status: string | null; turns: number | null } | undefined
-      return goal?.status === 'active' && (goal.turns ?? 0) > 0
+        .get(id, result.seq, work.seq) as {
+        goal: string | null
+        continues: number | null
+        failed: number | null
+        held: number | null
+      }
+      // A goal held after the result (paused, blocked, out of turns) and resumed later starts over: the wait was not work.
+      if (row.failed || row.held) return false
+      if (row.goal === 'active' || row.continues) return true
+      if (result.at === null || work.at === null) return false
+      const helpers = this.db
+        .prepare(
+          `SELECT MAX(json_extract(event, '$.endedAt')) AS ended FROM agent_events WHERE session_id = ?
+           AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.endedAt') BETWEEN ? AND ?`,
+        )
+        .get(id, result.at, work.at) as { ended: number | null }
+      return work.at - Math.max(result.at, helpers.ended ?? 0) <= CONTINUE_GAP_MS
     }
     let before = Number.MAX_SAFE_INTEGER
     // The earliest work found so far of a goal's run of turns, which the clock falls back to when no message heads it.
     let earliest: number | null = null
     for (;;) {
-      const user = find('user', "AND json_extract(event, '$.steered') IS NULL", 'DESC', before)
+      // A message Ramu or another thread sent by itself is work picked up by itself, not a person's new turn.
+      const user = find(
+        'user',
+        "AND json_extract(event, '$.steered') IS NULL AND (json_extract(event, '$.from') IS NULL OR json_extract(event, '$.from.kind') = 'channel-message')",
+        'DESC',
+        before,
+      )
       const result = find('result', '', 'DESC', before)
       if (!result || (user && user.seq > result.seq)) return user?.at ?? resumedAfter(user?.seq ?? 0) ?? earliest
       const work = workAfter(result.seq)
       const resumed = work && work.seq < before ? work.at : null
-      if (work && resumed !== null && goalContinued(result.seq, work.seq)) {
+      if (work && resumed !== null && carriedOn(result, work)) {
         earliest = resumed
         before = result.seq
         continue
       }
-      if (resumed !== null) {
-        const asked = find('user', "AND json_extract(event, '$.joined') IS NULL", 'DESC', result.seq)
-        const ran = Math.max(
-          find('tool-use', '', 'DESC', result.seq)?.seq ?? 0,
-          find('result', '', 'DESC', result.seq)?.seq ?? 0,
-        )
-        return (asked?.steered && asked.seq > ran ? asked.at : null) ?? resumed
-      }
+      if (resumed !== null) return lateSteer(result)?.at ?? resumed
       before = result.seq
     }
   }

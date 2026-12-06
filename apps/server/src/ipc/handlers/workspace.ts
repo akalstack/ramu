@@ -558,12 +558,24 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     },
     'tasks.done': {
       args: z.tuple([id, z.boolean(), z.boolean().optional()]),
-      run: (t: string, done: boolean, stopTurn = false) => setDone(t, done, stopTurn),
+      run: (t: string, done: boolean, stopTurn = false) => {
+        // Undo on the card of a thread that marks itself done after its turn keeps it open instead.
+        if (!done) threads?.cancelArchive(t)
+        return setDone(t, done, stopTurn)
+      },
     },
     'tasks.doneImpact': { args: z.tuple([id]), run: doneImpact },
     'tasks.archive': {
       args: z.tuple([id, z.boolean()]),
-      run: (t: string, archived: boolean) => void setArchived(t, archived),
+      run: (t: string, archived: boolean) => {
+        if (!archived) {
+          // Undo on the card of a thread that archives itself after its turn keeps it open instead.
+          threads?.cancelArchive(t)
+          // A thread that is not archived keeps its own state, which restoring would reset.
+          if (workspace.getTask(t).status !== 'archived') return
+        }
+        setArchived(t, archived)
+      },
     },
     'tasks.delete': {
       args: z.tuple([

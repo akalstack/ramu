@@ -6,6 +6,7 @@ import { NEW_THOUGHT, thoughtBlock, thoughtLine, thoughtTitle, tickThought } fro
 import { useChatFade } from '../../../chat/ChatMotion'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { MarkdownText } from '../../../chat/MarkdownText'
+import { endFollow } from '../../../chat/endFollow'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { useScrollFade } from '../hooks/useScrollFade'
 import { formatDuration } from '../lib/format'
@@ -39,11 +40,24 @@ export function ThinkingRow({ text, active = false }: { text: string; active?: b
     heading.label === 'Thought for {0}'
       ? translate(heading.label, { '0': formatDuration(heading.took) })
       : translate(heading.label)
-  // Follow the newest line while thinking streams.
+  // Follow the newest line while thinking streams, until the reader scrolls up in it.
+  const [follow] = useState(endFollow)
+  useEffect(() => {
+    const el = body.current
+    if (!el) return
+    const scrolled = () => follow.scrolled(el)
+    const wheeled = (event: WheelEvent) => follow.wheel(el, event.deltaY)
+    el.addEventListener('scroll', scrolled, { passive: true })
+    el.addEventListener('wheel', wheeled, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', scrolled)
+      el.removeEventListener('wheel', wheeled)
+    }
+  })
   useLayoutEffect(() => {
     const el = body.current
-    if (active && el) el.scrollTo({ top: el.scrollHeight, behavior: scrollMotion() })
-  }, [text, active, body])
+    if (active && el && follow.following) el.scrollTo({ top: el.scrollHeight, behavior: scrollMotion() })
+  }, [text, active, body, follow])
   return (
     <Collapsible open={open} onOpenChange={setOpen} className={`thinking ${DISCLOSURE_ROW_CLASS}`}>
       {/* Full width, so a streaming thought ends in an ellipsis at the column's edge instead of overflowing it. */}

@@ -185,31 +185,40 @@ const agent = (agentId: string, patch: Partial<Extract<AgentEvent, { kind: 'agen
   ...patch,
 })
 
-it('marks work the agent picked up by itself as continuing the turn above, timed from its first step', () => {
-  const events: AgentEvent[] = [
-    { kind: 'user', text: 'run the checks in the background', at: 1000 },
-    { kind: 'text', text: 'Started them.', at: 2000 },
-    { ...result('Started them.'), at: 3000 },
-    { kind: 'init', provider: 'claude-code', model: 'm', cwd: '/', providerSessionId: 's', at: 9000 },
-    { kind: 'tool-use', toolUseId: 'read', name: 'Read', summary: 'log', at: 10_000 },
-    { kind: 'text', text: 'They passed.', at: 12_000 },
-    { ...result('They passed.'), at: 13_000 },
-  ]
-  const turns = toTurns(
-    [
-      { kind: 'event', event: events[0]! },
-      { kind: 'event', event: events[1]! },
-      { kind: 'event', event: events[2]! },
-      { kind: 'tools', tools: [events[4] as Extract<AgentEvent, { kind: 'tool-use' }>] },
-      { kind: 'event', event: events[5]! },
-      { kind: 'event', event: events[6]! },
-    ],
-    events,
-  )
-  // Work picked up after a clean result is a turn of its own, with its own time.
-  expect(turns.map(({ startedAt, endedAt }) => ({ startedAt, endedAt }))).toEqual([
+it('keeps work the agent picked up by itself soon after in the turn above, and makes later work its own', () => {
+  const run = (gap: number) => {
+    const events: AgentEvent[] = [
+      { kind: 'user', text: 'run the checks in the background', at: 1000 },
+      { kind: 'text', text: 'Started them.', at: 2000 },
+      { ...result('Started them.'), at: 3000 },
+      { kind: 'init', provider: 'claude-code', model: 'm', cwd: '/', providerSessionId: 's', at: 3000 + gap },
+      { kind: 'tool-use', toolUseId: 'read', name: 'Read', summary: 'log', at: 4000 + gap },
+      { kind: 'text', text: 'They passed.', at: 6000 + gap },
+      { ...result('They passed.'), at: 7000 + gap },
+    ]
+    return toTurns(
+      [
+        { kind: 'event', event: events[0]! },
+        { kind: 'event', event: events[1]! },
+        { kind: 'event', event: events[2]! },
+        { kind: 'tools', tools: [events[4] as Extract<AgentEvent, { kind: 'tool-use' }>] },
+        { kind: 'event', event: events[5]! },
+        { kind: 'event', event: events[6]! },
+      ],
+      events,
+    )
+  }
+  // A background command ending a few seconds later carries the same turn on: one clock, its next piece marked.
+  const carried = run(6000)
+  expect(carried.map(({ startedAt, endedAt }) => ({ startedAt, endedAt }))).toEqual([
+    { startedAt: 1000, endedAt: 13_000 },
+  ])
+  expect(carried[0]!.resumes).toHaveLength(1)
+  // Long after the turn and its helpers stopped, it is a turn of its own, with its own time.
+  const later = 11 * 60_000
+  expect(run(later).map(({ startedAt, endedAt }) => ({ startedAt, endedAt }))).toEqual([
     { startedAt: 1000, endedAt: 3000 },
-    { startedAt: 10_000, endedAt: 13_000 },
+    { startedAt: 4000 + later, endedAt: 7000 + later },
   ])
 })
 

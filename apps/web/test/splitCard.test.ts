@@ -13,6 +13,7 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({ tasks: [], projects: [], openTask: vi.fn(), task: () => undefined }),
+  useWorkspaceTask: () => undefined,
 }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ id: 'local', isLocal: true, status: 'connected', invoke: vi.fn() }),

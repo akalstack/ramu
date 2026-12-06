@@ -107,7 +107,7 @@ export interface WorkspaceDefaults {
   worktreeBranchInstructions: string
 }
 export const DEFAULT_WORKSPACE_PREFERENCES: WorkspaceDefaults = {
-  defaultCheckoutMode: 'current',
+  defaultCheckoutMode: 'worktree',
   worktreeBranchNaming: 'fixed',
   worktreeBranchPrefix: 'ramu/',
   worktreeBranchInstructions: '',

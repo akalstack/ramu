@@ -22,6 +22,7 @@ import {
   ArrowDown,
   CircleArrowUp,
   Folder,
+  FolderGit2,
   GitBranch,
   GitFork,
   GitCompareArrows,
@@ -841,6 +842,8 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
     )
   const live = git?.chatId === chat.id ? git : undefined
   const branch = live?.branch ?? chat.branch
+  // A thread on the project's own checkout shares it with every other such thread.
+  const sharedCheckout = chat.mode === 'current' && !!branch
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const project =
     chat.projectId === STANDALONE ? tr('Standalone') : shown.projects.find((p) => p.id === chat.projectId)?.name
@@ -1263,16 +1266,19 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
           title={ramu ? (ramu.title ?? tr('Ramu')) : chat.title}
           subtitle={
             chat.projectId !== STANDALONE ? (
-              // The one line that tells threads apart: the project, then the host when there is more than one, else the
-              // branch. The rest (identity, branch, model, origin) is in the details the title opens.
+              // The one line that tells threads apart: the project, then the host when there is more than one, else where
+              // its changes land: its own worktree's branch, or the shared checkout other threads may also change. The
+              // rest (identity, branch, model, origin) is in the details the title opens.
               <View
                 accessible
                 accessibilityLabel={
                   severalHosts
                     ? tr('Project {0} on {1}', { 0: project ?? '', 1: hostName })
-                    : branch
-                      ? tr('Project {0}, branch {1}', { 0: project ?? '', 1: branch })
-                      : tr('Project {0}', { 0: project ?? '' })
+                    : sharedCheckout
+                      ? tr('Project {0}, shared checkout', { 0: project ?? '' })
+                      : branch
+                        ? tr('Project {0}, branch {1}', { 0: project ?? '', 1: branch })
+                        : tr('Project {0}', { 0: project ?? '' })
                 }
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
               >
@@ -1285,6 +1291,13 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                     <Monitor size={11} color={c.muted} />
                     <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
                       {hostName}
+                    </T>
+                  </>
+                ) : sharedCheckout ? (
+                  <>
+                    <FolderGit2 size={11} color={c.muted} />
+                    <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                      {tr('Shared checkout')}
                     </T>
                   </>
                 ) : branch ? (

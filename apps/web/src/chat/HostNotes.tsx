@@ -10,7 +10,7 @@ import {
   type HostResources,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import { holdStatus } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, roomAction } from '@ramu/shared/chat/threadStatus'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -27,11 +27,23 @@ const anyHost = invokeOn as unknown as Invoke
 
 const LINE_CLASS = 'mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-soft'
 
-/** **Start now** for a start waiting for room: it goes ahead at once, whatever the host's pressure. */
-export function StartNowButton({ taskId, disabled }: { taskId: string; disabled?: boolean }) {
+/**
+ * **Start now** for a start waiting for room, or **Continue now** for a thread's next turn waiting for it: it goes ahead
+ * at once, whatever the host's pressure. The host ignores it once the thread is already at work.
+ */
+export function StartNowButton({
+  taskId,
+  action = 'start',
+  disabled,
+}: {
+  taskId: string
+  action?: 'start' | 'continue'
+  disabled?: boolean
+}) {
   useLanguage()
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
+  const label = action === 'continue' ? t('Continue now') : t('Start now')
   return (
     <Button
       size="sm"
@@ -41,19 +53,23 @@ export function StartNowButton({ taskId, disabled }: { taskId: string; disabled?
       onClick={() => {
         setBusy(true)
         void invoke('threads.startNow', taskId)
-          .catch((error: unknown) => notifyError(errorText(error), t('Start now')))
+          .catch((error: unknown) => notifyError(errorText(error), label))
           .finally(() => setBusy(false))
       }}
     >
-      <Play size={14} /> {t('Start now')}
+      <Play size={14} /> {label}
     </Button>
   )
 }
 
-/** A start waiting for room on its host: one line above the message box, with Start now. */
+/**
+ * A thread waiting for room on its host, to start or for its next turn: one line above the message box, with Start now
+ * or Continue now. Never while its agent is at work or waits on the person.
+ */
 export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly: boolean }) {
   useLanguage()
-  if (task?.hold?.kind !== 'room') return null
+  const action = roomAction(task)
+  if (!action || task?.hold?.kind !== 'room') return null
   const waiting = holdStatus(task.hold)
   return (
     <div className={LINE_CLASS} role="status">
@@ -61,7 +77,7 @@ export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly
       <span className="min-w-0 flex-1 truncate">
         {t(waiting.full)} <span className="text-muted-foreground">{t(waiting.next!)}</span>
       </span>
-      {!readOnly && <StartNowButton taskId={task.id} />}
+      {!readOnly && <StartNowButton taskId={task.id} action={action} />}
     </div>
   )
 }

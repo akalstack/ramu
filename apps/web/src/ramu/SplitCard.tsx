@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import {
   WORK_SPLIT_PART_LABELS,
+  threadCardAction,
   type WorkSplit,
   type WorkSplitAction,
   type WorkSplitPart,
@@ -33,7 +34,7 @@ import { invoke as openOnThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
 import { Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
-import { useWorkspace } from '../workspace/workspace'
+import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
 
 const PART_TONE: Record<WorkSplitPartState, string> = {
   proposed: 'text-muted-foreground',
@@ -51,6 +52,23 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   running: 'Working',
   done: 'Done',
   stopped: 'Stopped',
+}
+
+/**
+ * A part's state, following its thread live on this host: a part whose thread waits for room to start (or its turn on
+ * the screen) says Waiting, and one whose thread runs again says Working, without waiting for the card's next read.
+ */
+function PartState({ part }: { part: WorkSplitPart }) {
+  const host = useHost()
+  const live = useWorkspaceTask(host.id, part.taskId && !part.host ? part.taskId : '')
+  const action = live ? threadCardAction(live) : null
+  const state: WorkSplitPartState =
+    part.state === 'running' && (action === 'start' || action === 'waiting')
+      ? 'waiting'
+      : part.state === 'finished' && action === 'running'
+        ? 'running'
+        : part.state
+  return <span className={`flex-none text-caption ${PART_TONE[state]}`}>{t(WORK_SPLIT_PART_LABELS[state])}</span>
 }
 
 /** A request Ramu's chat split across projects, read from the host that holds it and acted on there. */
@@ -129,9 +147,7 @@ export function SplitCardView({
           <li key={part.id} className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) border border-(--line) p-2">
             <div className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-medium">{part.job}</span>
-              <span className={`flex-none text-caption ${PART_TONE[part.state]}`}>
-                {t(WORK_SPLIT_PART_LABELS[part.state])}
-              </span>
+              <PartState part={part} />
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
               <span>{part.host ? t('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name}</span>

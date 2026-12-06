@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,13 +6,16 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentTask } from '@ramu/shared/types'
-import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
+import { announcesWait, holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { AgentService } from '../src/agent'
 import { registerBackgroundWaitTools } from '../src/agent/backgroundWaitTools'
 import { sessionGuidance } from '../src/agent/guidance'
 import { ToolRegistry } from '../src/agent/toolRegistry'
 import { mcpCallSkipsCard } from '../src/agent/toolApprovals'
 import { openDb, type Db } from '../src/db'
+import { threadOutcome } from '../src/background/threadOutcome'
+import { CommandWakes } from '../src/agent/commandWakes'
+import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import { fakeQuery } from '../src/providers/fakeAgent'
 
 let db: Db
@@ -112,7 +115,7 @@ it('marks the thread own running commands by task id, address or tool call, and 
   expect(svc.task(session.id, 'reviewer')?.awaited).toBeUndefined()
   // The thread counts as working while the agent waits, as it does for a sub-agent.
   update(session.id, 'reviewer', { status: 'completed' })
-  expect(svc.helperSummaries('t').get('t')).toEqual({ active: 3, waiting: 0, commands: 3 })
+  expect(svc.helperSummaries('t').get('t')).toEqual({ active: 3, waiting: 0, commands: 3, commandNames: ['pnpm test'] })
 
   expect((await call({ taskIds: ['shell-2', 'toolu_3'], waiting: false })).value).toEqual({
     matched: ['shell-2', 'toolu_3'],
@@ -120,7 +123,7 @@ it('marks the thread own running commands by task id, address or tool call, and 
   })
   expect(svc.task(session.id, 'task-2')?.awaited).toBeUndefined()
   expect(svc.task(session.id, 'task-2')?.status).toBe('running')
-  expect(svc.helperSummaries('t').get('t')).toEqual({ active: 1, waiting: 0, commands: 1 })
+  expect(svc.helperSummaries('t').get('t')).toEqual({ active: 1, waiting: 0, commands: 1, commandNames: ['pnpm test'] })
 })
 
 it('cannot mark a command that belongs to another thread', async () => {
@@ -259,4 +262,78 @@ it('captures a turn’s changes when it ends, past a background command still ru
   if (added) registry.live.delete(session.id)
   // Shutting down would capture once more, after the database has closed.
   svc.reviewHooks = undefined
+})
+
+it('keeps a thread running when its turn ends saying it waits on the background checks it started', async () => {
+  const session = await thread('t')
+  // A dev server from an earlier turn keeps running beside the next one without holding it.
+  command(session.id, 'dev-server', { name: 'pnpm dev' })
+  await svc.send(session.id, 'run the tests [background checks]')
+  await until(() => svc.get(session.id).state === 'idle' && !!svc.helperSummaries('t').get('t'))
+  const checks = svc
+    .events(session.id)
+    .flatMap((event) => (event.kind === 'agent' && event.name === 'pnpm test' ? [event.agentId] : []))
+  expect(checks).toHaveLength(1)
+  expect(svc.task(session.id, checks[0]!)).toMatchObject({ status: 'running', awaited: true })
+  expect(svc.task(session.id, 'dev-server')?.awaited).toBeUndefined()
+  expect(threadOutcome(db, svc, session.id).status).toBe('running')
+
+  update(session.id, checks[0]!, { status: 'completed', endedAt: Date.now() })
+  expect(threadOutcome(db, svc, session.id).status).toBe('completed')
+})
+
+it('leaves commands alone when the turn does not say it waits on them', async () => {
+  const session = await thread('t')
+  // Started in the turn that just replied without promising to come back for it.
+  command(session.id, 'dev-server', { name: 'pnpm dev' })
+  const tasks = (svc as unknown as { parts: { tasks: { holdAnnouncedWaits(id: string): string[] } } }).parts.tasks
+  expect(tasks.holdAnnouncedWaits(session.id)).toEqual([])
+  expect(svc.task(session.id, 'dev-server')?.awaited).toBeUndefined()
+  expect(threadOutcome(db, svc, session.id).status).toBe('completed')
+})
+
+it('reads a promise to continue after background work, not one to continue after the person answers', () => {
+  for (const text of [
+    'The tests are running in the background. I’ll pick up when they finish.',
+    "I'll report back once the build completes.",
+    'Waiting for the install to finish, then I will continue.',
+    'I will continue as soon as the checks pass.',
+  ])
+    expect(announcesWait(text), text).toBe(true)
+  for (const text of [
+    "I'll continue when you reply.",
+    'The dev server is running at http://localhost:5173.',
+    'All tests passed.',
+  ])
+    expect(announcesWait(text), text).toBe(false)
+})
+
+it("holds a thread on Ramu's own commands its turn said it waits on, and wakes it when they end", async () => {
+  const session = await thread('t')
+  const running: BackgroundTerminalInfo[] = []
+  const wake = vi.fn()
+  svc.commandWakes = new CommandWakes({ commands: () => running, mark: () => {}, wake })
+  svc.commandWakes.turnStarted(session.id, 0)
+  running.push({
+    id: 'term-1',
+    taskId: 't',
+    repoId: null,
+    cwd: tmp,
+    command: 'go test ./...',
+    state: 'running',
+    startedAt: 1,
+    endedAt: null,
+    exitCode: null,
+    cursor: 0,
+    capabilities: { inspect: true, stop: true, forceStop: false, input: false },
+  })
+  await svc.send(session.id, 'run the tests [background checks]')
+  await until(() => svc.get(session.id).state === 'idle' && !!svc.commandWakes?.summary({ sessionId: session.id }))
+  expect(threadOutcome(db, svc, session.id).status).toBe('running')
+  expect(svc.helperSummaries('t').get('t')?.commandNames).toContain('go test ./...')
+  expect(svc.sessionHelperSummary(session.id).commands).toBeGreaterThanOrEqual(1)
+
+  svc.commandWakes.exited('term-1', 0)
+  expect(wake).toHaveBeenCalledTimes(1)
+  expect(wake.mock.calls[0]![0]).toBe(session.id)
 })

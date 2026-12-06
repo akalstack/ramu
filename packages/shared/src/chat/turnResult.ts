@@ -63,3 +63,66 @@ export function goalCarriedOn(events: readonly AgentEvent[]): Set<AgentEvent> {
   }
   return carried
 }
+
+/**
+ * A message Ramu or another thread sent by itself (a report, a check result, its commands ending), not one a person
+ * wrote: the work it starts can continue the turn before, as work the agent picks up by itself does.
+ */
+export const automaticMessage = (event: AgentEvent): boolean =>
+  event.kind === 'user' && !event.steered && !!event.from && event.from.kind !== 'channel-message'
+
+/** Work picked up by itself this soon after the turn before (and its helpers) stopped continues that turn. */
+export const CONTINUE_GAP_MS = 10 * 60_000
+
+/**
+ * The results after which the agent picked the work up again by itself and carried on the same turn, so its clock and
+ * its "Worked for" keep running and the new work reads as "Continued for": a goal still active, a message from Ramu
+ * marked as continuing (the commands it waited on ended), or work resumed within `CONTINUE_GAP_MS` of the turn's last
+ * work, counting the sub-agents and background commands that ended after its result (a helper reporting back). A
+ * person's own message always starts a new turn, as does one steered in too late for the answer and a goal resumed
+ * after a hold.
+ */
+export function resumedTurns(events: readonly AgentEvent[]): Set<AgentEvent> {
+  const resumed = new Set<AgentEvent>()
+  // When each of the thread's helpers (sub-agents, background commands) ended, to measure the gap from its last work.
+  const helperEnds = events.flatMap((event) =>
+    event.kind === 'agent' && event.endedAt !== undefined ? [event.endedAt] : [],
+  )
+  let result: Extract<AgentEvent, { kind: 'result' }> | null = null
+  let goalActive = false
+  // A message steered in after the turn's last call: its answer was written without it, so the provider runs it as the
+  // next turn, which is that message's work, not work picked up by itself.
+  let lateSteer = false
+  const decide = (at: number | undefined, continues: boolean) => {
+    if (!result) return
+    const ended = result.at
+    if (goalActive || continues) resumed.add(result)
+    // Work with no time of its own (older transcripts) cannot tell; the next step that has one decides.
+    else if (at === undefined) return
+    else if (ended !== undefined) {
+      const lastWork = Math.max(ended, ...helperEnds.filter((end) => end >= ended && end <= at))
+      if (at - lastWork <= CONTINUE_GAP_MS) resumed.add(result)
+    }
+    result = null
+  }
+  for (const event of events) {
+    if (event.agentId) continue
+    if (event.kind === 'goal') {
+      goalActive = event.goal?.status === 'active'
+      // A goal held after the result (paused, blocked, out of turns) and resumed later starts over: the wait was not work.
+      if (result && event.goal && !['active', 'completed'].includes(event.goal.status)) result = null
+    } else if (event.kind === 'result') {
+      result = resultStopped(event) || lateSteer ? null : event
+      lateSteer = false
+    } else if (event.kind === 'user' && event.steered && !event.joined) lateSteer = true
+    else if (event.kind === 'user' && !event.steered) {
+      lateSteer = false
+      if (automaticMessage(event)) decide(event.at, event.from?.kind === 'ramu' && event.from.continues === true)
+      else result = null
+    } else {
+      if (result && (TURN_OUTPUT_KINDS.includes(event.kind) || event.kind === 'earlier-work')) decide(event.at, false)
+      if (event.kind === 'tool-use' || (event.kind === 'earlier-work' && event.steps)) lateSteer = false
+    }
+  }
+  return resumed
+}

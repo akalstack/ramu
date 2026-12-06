@@ -12,6 +12,7 @@ import {
   runsCheck,
   sharedFiles,
   splitProblem,
+  threadCardAction,
   toolCommand,
   unobservedClaims,
 } from '../src/workCards'
@@ -249,5 +250,41 @@ describe('split cards', () => {
     expect(sharedFiles(changed, [])).toEqual(['openapi.yaml', 'src/types/order.ts', 'schema.prisma'])
     expect(sharedFiles(changed, ['./src/'])).toEqual(['src/orders.ts', 'src/types/order.ts'])
     expect(sharedFiles(['src/app.ts'], [])).toEqual([])
+  })
+})
+
+describe('threadCardAction', () => {
+  const room = { kind: 'room', host: 'mac' } as const
+
+  it('offers Start now only while the start waits for room', () => {
+    expect(threadCardAction({ status: 'idle', hold: room })).toBe('start')
+    // The same thread once it runs, however it started: the card follows, and Start now is gone.
+    expect(threadCardAction({ status: 'running', hold: null, executionState: 'running' })).toBe('running')
+    expect(threadCardAction({ status: 'idle', hold: null, executionState: 'starting' })).toBe('running')
+    // A running thread never offers it, even while something is still in line for it.
+    expect(threadCardAction({ status: 'running', hold: room, executionState: 'running' })).toBe('running')
+  })
+
+  it('waits without Start now for its turn on the screen or an app', () => {
+    expect(threadCardAction({ status: 'running', hold: { kind: 'screen', position: 2 } })).toBe('waiting')
+  })
+
+  it('asks for an answer before anything else', () => {
+    expect(threadCardAction({ status: 'needs-input', hold: null })).toBe('answer')
+    expect(
+      threadCardAction({
+        status: 'running',
+        hold: room,
+        executionState: 'running',
+        inputSummary: { count: 1, approvals: 1, requests: [] } as never,
+      }),
+    ).toBe('answer')
+  })
+
+  it('reads helpers still at work as running, then a finished result as Review', () => {
+    expect(threadCardAction({ status: 'idle', helperSummary: { active: 1, waiting: 0 } as never })).toBe('running')
+    expect(threadCardAction({ status: 'ready-for-review', executionState: 'idle' })).toBe('review')
+    expect(threadCardAction({ status: 'idle', executionState: 'idle' })).toBe('open')
+    expect(threadCardAction({ status: 'failed', executionState: 'failed' })).toBe('open')
   })
 })

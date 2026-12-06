@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   marksGoal,
   newerTaskSnapshot,
+  roomAction,
   statusTone,
   threadStatus,
   titleSourceNote,
   type ThreadStatus,
 } from '../src/chat/threadStatus'
+import type { Task } from '../src/types/workspace'
 
 const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
   status: 'idle' as never,
@@ -15,6 +17,34 @@ const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
 })
 
 describe('threadStatus', () => {
+  it('reads a turn that ended while the checks it waits on still run as running its checks, by name', () => {
+    const checks = threadStatus(
+      task({
+        status: 'ready-for-review',
+        helperSummary: { active: 2, waiting: 0, commands: 2, commandNames: ['pnpm test', 'pnpm lint'] },
+      }),
+      true,
+    )
+    expect(checks).toMatchObject({
+      kind: 'checks',
+      short: 'Checks running · {0}',
+      full: 'Checks running: {1}',
+      values: { 0: 2, 1: 'pnpm test, pnpm lint' },
+    })
+    expect(checks?.next).toContain('continues by itself')
+    // A sub-agent still at work, or the agent's own turn, reads as working.
+    expect(
+      threadStatus(task({ status: 'idle', helperSummary: { active: 2, waiting: 0, commands: 1 } }), false)?.kind,
+    ).toBe('working')
+    expect(
+      threadStatus(task({ status: 'running', helperSummary: { active: 1, waiting: 0, commands: 1 } }), false)?.kind,
+    ).toBe('working')
+    // A host that does not send names still says how many.
+    expect(
+      threadStatus(task({ status: 'idle', helperSummary: { active: 1, waiting: 0, commands: 1 } }), false),
+    ).toMatchObject({ kind: 'checks', full: 'Checks running', values: { 0: 1 } })
+  })
+
   it('says what a thread waits for on its host, with its place in line, ahead of working', () => {
     expect(threadStatus(task({ status: 'running', hold: { kind: 'screen', position: 2 } }), false)).toMatchObject({
       kind: 'waiting',
@@ -180,4 +210,25 @@ it('gives every status of an unfinished goal its shape, and a finished run the d
   expect(marksGoal(status('finished'), goal)).toBe(false)
   expect(marksGoal(status('working'), { status: 'completed' })).toBe(false)
   expect(marksGoal(status('working'), null)).toBe(false)
+})
+
+describe('roomAction', () => {
+  const at = (status: Task['status'], hold?: Task['hold']) => ({ status, hold })
+  it('offers Start now for a first turn waiting for room and Continue now for a later one', () => {
+    expect(roomAction(at('idle', { kind: 'room', host: 'mac' }))).toBe('start')
+    expect(roomAction(at('ready-for-review', { kind: 'room', host: 'mac', next: true }))).toBe('continue')
+  })
+  it('offers nothing once the thread runs, waits on the person, finished or waits for something else', () => {
+    expect(roomAction(at('running', { kind: 'room', host: 'mac' }))).toBeNull()
+    expect(roomAction(at('needs-input', { kind: 'room', host: 'mac', next: true }))).toBeNull()
+    expect(roomAction(at('ready-for-review'))).toBeNull()
+    expect(roomAction(at('idle', { kind: 'screen', position: 2 }))).toBeNull()
+    expect(roomAction(undefined)).toBeNull()
+  })
+  it('says a goal thread waits for its next turn, not to start, and a running thread works', () => {
+    const next = threadStatus(task({ hold: { kind: 'room', host: 'mac', next: true } }), false)
+    expect(next).toMatchObject({ full: 'Next turn waits for room on this Mac' })
+    expect(next?.next).toContain('Continue now')
+    expect(threadStatus(task({ status: 'running', hold: { kind: 'room', host: 'mac' } }), false)?.kind).toBe('working')
+  })
 })

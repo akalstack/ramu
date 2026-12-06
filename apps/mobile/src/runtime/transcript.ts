@@ -21,7 +21,7 @@ import {
 } from '@ramu/shared/chat/questions'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
-import { failedResult, failureEchoes, goalCarriedOn, resultStopped } from '@ramu/shared/chat/turnResult'
+import { failedResult, failureEchoes, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
@@ -129,6 +129,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const helperEvents = new Map<string, AgentEvent[]>()
   const goals = goalChanges(events)
   const carried = goalCarriedOn(events)
+  const carriedOn = resumedTurns(events)
   const foreground = foregroundCommands(events)
   const revisions = interactiveRevisions(events)
   const updates = interactiveUpdates(events)
@@ -238,6 +239,22 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       })
     else if (e.kind === 'topic-moved')
       items.push({ kind: 'note', id, topicId: e.topicId, ...noteTitle('Moved to the topic “{0}”.', { 0: e.title }) })
+    else if (e.kind === 'thread-archived')
+      items.push({
+        kind: 'note',
+        id,
+        ...(e.afterTurn
+          ? noteTitle('Archives “{0}” when this turn ends.', { 0: e.title })
+          : noteTitle('Archived “{0}”.', { 0: e.title })),
+      })
+    else if (e.kind === 'thread-done')
+      items.push({
+        kind: 'note',
+        id,
+        ...(e.afterTurn
+          ? noteTitle('Marks “{0}” done when this turn ends.', { 0: e.title })
+          : noteTitle('Marked “{0}” done.', { 0: e.title })),
+      })
     else if (e.kind === 'topic-closed')
       items.push({
         kind: 'note',
@@ -517,6 +534,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ended: true,
         interrupted: resultStopped(e),
         ...(carried.has(e) ? { carried: true as const } : {}),
+        ...(carriedOn.has(e) ? { continues: true as const } : {}),
       })
     } else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state))
       items.push({ kind: 'end', id, ended: false, interrupted: false })

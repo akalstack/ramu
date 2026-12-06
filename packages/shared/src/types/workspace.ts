@@ -97,12 +97,13 @@ export type TitleSource = 'prompt' | 'ai' | 'provider' | 'manual'
 
 /**
  * What a thread waits for on its host before it goes on by itself: its turn on the main display or one app, with its
- * place in line (the thread using it is number 1), or room on a host under pressure to start its next turn.
+ * place in line (the thread using it is number 1), or room on a host under pressure to start or take its next turn.
  */
 export type ThreadHold =
   | { kind: 'screen'; position: number }
   | { kind: 'app'; app: string; position: number }
-  | { kind: 'room'; host: 'mac' | 'computer' }
+  /** `next`: the thread already ran and its next turn (a goal's continuation) waits, rather than its start. */
+  | { kind: 'room'; host: 'mac' | 'computer'; next?: boolean }
 
 export interface Task {
   id: string

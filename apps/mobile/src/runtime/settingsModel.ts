@@ -157,7 +157,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'choice',
           path: 'defaultCheckoutMode',
           title: 'Default workspace for new threads',
-          help: 'Choose the current checkout or an isolated worktree. Each draft can override this default.',
+          help: 'A new worktree gives each thread its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
           words: 'checkout workspace worktree isolation default branch naming',
           options: [
             { value: 'current', label: 'Current checkout' },
