@@ -12,6 +12,10 @@ import type { AgentTask } from '@ramu/shared/types'
 import { TASK_STATUS } from './TaskStatus'
 import { AgentTaskRow, HelperAvatar } from './AgentTaskRow'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
+import { cn } from 'cn'
+
+/** A 20px avatar the next one overlaps by 6px: its circle (centre 24px in, radius 10px) and a 2px gap are cut out. */
+const COVERED = '[mask-image:radial-gradient(circle_at_24px_50%,transparent_12px,#000_12.5px)]'
 
 /**
  * Groups the person opened or closed, by thread and group, so the choice outlasts the row scrolling out of the
@@ -66,11 +70,17 @@ export function AgentGroup({
         }
       >
         <span className="flex flex-none items-center" aria-hidden="true">
+          {/* The fills are see-through, so each covered avatar has the next one's circle (plus a 2px gap) cut out of
+              it rather than a ring painted in a guessed background colour, which showed as a box on a hover. */}
           {tasks.slice(0, 3).map((task, index) => (
-            <HelperAvatar key={task.agentId} task={task} className={index ? '-ml-1.5' : undefined} />
+            <HelperAvatar
+              key={task.agentId}
+              task={task}
+              className={cn(index && '-ml-1.5', (tasks.length > 3 || index < tasks.length - 1) && COVERED)}
+            />
           ))}
           {tasks.length > 3 && (
-            <span className="-ml-1.5 grid size-5 place-items-center rounded-full bg-accent text-micro text-muted-foreground [box-shadow:0_0_0_2px_var(--background)]">
+            <span className="-ml-1.5 grid size-5 place-items-center rounded-full bg-accent text-micro text-muted-foreground">
               +{tasks.length - 3}
             </span>
           )}

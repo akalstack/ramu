@@ -44,9 +44,12 @@ export function HelperAvatar({
   className?: string
 }) {
   return (
+    // No ring painted in a guessed colour: the fill is see-through, so the status dot gets a circle cut out under it
+    // (its radius plus a 1.5px gap) and the gap shows whatever is behind the row, a hover included.
     <span
       className={cn(
-        'relative grid size-5 flex-none place-items-center rounded-full bg-accent text-soft [box-shadow:0_0_0_2px_var(--background)]',
+        'relative grid size-5 flex-none place-items-center rounded-full bg-accent text-soft',
+        status && '[mask-image:radial-gradient(circle_at_18px_18px,transparent_5.5px,#000_6px)]',
         className,
       )}
       aria-hidden="true"
@@ -60,7 +63,7 @@ export function HelperAvatar({
       )}
       {status && (
         <span
-          className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full [box-shadow:0_0_0_2px_var(--background)] ${STATUS_DOT[status === 'running' && task.waitingFor === 'input' ? 'waiting' : status]}`}
+          className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ${STATUS_DOT[status === 'running' && task.waitingFor === 'input' ? 'waiting' : status]}`}
         />
       )}
     </span>

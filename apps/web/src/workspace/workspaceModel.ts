@@ -70,14 +70,21 @@ export const isWorktreeCtx = (ctx: string) => ctx.startsWith('worktree:')
 export const isProjectCtx = (ctx: string) => ctx.startsWith('project:')
 export const isWorkspaceCtx = (ctx: string) => isProjectCtx(ctx) || isWorktreeCtx(ctx)
 
-/** Selecting workspace content leaves a full-page destination while preserving workspace tools and open tabs. */
+/**
+ * Selecting workspace content moves to the Threads section while preserving workspace tools and open tabs. Needs you
+ * shows the thread it lists in its own center, so a thread opened there stays in Needs you.
+ */
 export function activateWorkspaceContext(ui: WorkspaceUiState, context: string): WorkspaceUiState {
   return {
     ...ui,
     activeTaskId: context,
-    sidebar: isGlobalPage(ui.sidebar) ? 'projects' : ui.sidebar,
+    sidebar: ui.sidebar === 'needs-you' ? 'needs-you' : isGlobalPage(ui.sidebar) ? 'projects' : ui.sidebar,
   }
 }
+
+/** Threads keeps a workspace tool that was open (Explorer, Search, Source Control); any other section opens its list. */
+export const startsInThreads = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState['sidebar'] =>
+  sidebar === 'explorer' || sidebar === 'search' || sidebar === 'scm' ? sidebar : 'projects'
 
 /** No project and Auto have no project pane to open, so their drafts stay on the New thread box. */
 export function composesOnHome(destination: string): boolean {

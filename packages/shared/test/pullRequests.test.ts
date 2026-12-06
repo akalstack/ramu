@@ -10,6 +10,7 @@ import {
   pullRequestWaitingLine,
   groupPullRequests,
   inPullRequestFilter,
+  pullRequestGroupOf,
   matchesPullRequest,
   matchesPullRequestFile,
   matchesPullRequestRow,
@@ -136,6 +137,18 @@ describe('the Pull requests page', () => {
     expect(numbers('review')).toEqual([3])
     expect(numbers('closed')).toEqual([4])
     expect(numbers('open')).toHaveLength(4)
+  })
+
+  it('groups what waits on you by what it needs, and the rest as Open', () => {
+    const group = (url: string) => pullRequestGroupOf(rows.find((row) => row.pr.url === url)!)
+    expect(group('u/3')).toBe('review')
+    expect(group('u/2')).toBe('changes')
+    expect(group('u/1')).toBe('merge')
+    expect(group('u/5')).toBe('open')
+    expect(group('u/4')).toBeNull()
+    expect(rows.filter((row) => pullRequestGroupOf(row) && pullRequestGroupOf(row) !== 'open')).toEqual(
+      rows.filter((row) => inPullRequestFilter(row, 'needs-you')),
+    )
   })
 
   it('finds a row by its project or repository', () => {

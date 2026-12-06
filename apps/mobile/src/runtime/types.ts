@@ -285,6 +285,8 @@ export type TranscriptItem = (
       held?: boolean
       /** How many times this same note happened back to back, shown once. */
       repeats?: number
+      /** A "Moved to the topic" line: the topic it opens. */
+      topicId?: string
       /** The mark drawn before the title, as the desktop's rows carry one. */
       icon?: NoteIcon
       /** A background command's note: drawn as a goal's note is, its first line in the row and the whole when opened. */

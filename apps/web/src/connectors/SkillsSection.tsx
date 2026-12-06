@@ -15,7 +15,7 @@ import { InstalledSkills } from '../settings/InstalledSkills'
 import { SkillFiles } from './SkillFiles'
 import { SkillsElsewhere } from './SkillsElsewhere'
 import type { WaitingTool } from '@ramu/shared/toolSync'
-import { Advanced, ToolSettingsHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
+import { Advanced, CatalogDetail, ToolSettingsHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { AvailableOn, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
@@ -71,6 +71,8 @@ export function SkillsSection({
   const [directoryError, setDirectoryError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<SkillInstallPreview | null>(null)
+  // A directory skill opened from its row, shown before anything is fetched.
+  const [looking, setLooking] = useState<DirectorySkill | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   useEffect(() => {
     if (shown) setOpenId(shown.id)
@@ -196,7 +198,7 @@ export function SkillsSection({
       name={entry.name}
       icon={<Sparkle size={16} />}
       subtitle={`${entry.source} · ${installs(entry.installs)}`}
-      onOpen={() => void install(entry.id, entry.source, entry.skill)}
+      onOpen={() => setLooking(entry)}
       action={
         <Button
           size="sm"
@@ -316,6 +318,25 @@ export function SkillsSection({
       <Advanced title={t('Advanced: copies, their source changes and supporting files')}>
         <InstalledSkills />
       </Advanced>
+      {looking && (
+        <CatalogDetail
+          name={looking.name}
+          icon={<Sparkle size={18} />}
+          description={t(
+            'A skill from skills.sh. Install shows its files and a safety check before anything is added.',
+          )}
+          facts={[
+            { label: t('From'), value: looking.source },
+            { label: t('Installs'), value: installs(looking.installs) },
+          ]}
+          actionLabel={t('Install')}
+          onAction={() => {
+            setLooking(null)
+            void install(looking.id, looking.source, looking.skill)
+          }}
+          onClose={() => setLooking(null)}
+        />
+      )}
       {preview && (
         <SkillReview
           preview={preview}

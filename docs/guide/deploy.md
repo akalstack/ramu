@@ -13,7 +13,7 @@ Each project with a live address or a production deploy has a **Live card**, rea
 
 The card shows in these places:
 
-- **Work**, above the threads, for every project with something live, a down app first. Filtering Work to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
+- **The threads overview** (the **Threads** section with no thread open), above the threads, for every project with something live, a down app first. Filtering it to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
 - **Ramu's chat**, when you ask how an app is doing: Ramu reads it with `live_status` and the card appears in the chat, read again from the host while it is on screen.
 - **The phone's Work tab**, the same cards, with the same **Open** and **Fix it**.
 - **Channels** such as Telegram, as text under Ramu's reply.
@@ -33,7 +33,7 @@ On the phone the menu has the switches, **Check it daily** and **Stop running on
 
 ## Signing in to a platform
 
-The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Settings → Connectors**; the agent never sees it.
+The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Customize → Connectors**; the agent never sees it.
 
 ## Deploying
 
@@ -75,7 +75,7 @@ This works on GitHub and GitLab. Only the newest push of a branch is followed. A
 
 ## Live address and uptime
 
-The live address is where people use the app, such as `https://shop.example.com`. Save it with **Set live address…** in the [Live card](#the-live-card)'s menu (or **Add a live address** on Work), edit it later, or clear it with **Forget live address**. An agent [shipping to **Live in production**](git-hosting.md#shipping-a-change) saves the address it deployed to, unless you saved one yourself. Without a saved address, Ramu uses the production deployment your Git host records (GitHub or GitLab), then the lasting address of an app [run on this computer](#on-this-computer). While **Watch the live address** is on (the default), the host checks it:
+The live address is where people use the app, such as `https://shop.example.com`. Save it with **Set live address…** in the [Live card](#the-live-card)'s menu (or **Add a live address** in the threads overview), edit it later, or clear it with **Forget live address**. An agent [shipping to **Live in production**](git-hosting.md#shipping-a-change) saves the address it deployed to, unless you saved one yourself. Without a saved address, Ramu uses the production deployment your Git host records (GitHub or GitLab), then the lasting address of an app [run on this computer](#on-this-computer). While **Watch the live address** is on (the default), the host checks it:
 
 - **What is checked:** every five minutes, one `GET` to the address and the project's health path (`"healthPath"` in the stack of `ramu.json`, such as `"/api/health"`; `/` by default). An answer within 10 seconds that is a success, a redirect, or a sign-in or rate-limit page counts as up. Redirects are followed on the same host name only. The card shows the last check with its status code and response time.
 - **Incidents:** two failed checks in a row make Ramu start a thread in the project titled **Down: …**, with the status code or the reason there was no answer. Ramu owns the thread, like one it starts from its chat, without waking its chat about it. The thread uses the model of the project's most recent thread, with at most Auto access. Its agent finds the latest deploy from the Git host and reads its logs through the platform's connector. When the last deploy is the likely cause, it offers to roll back, which asks you like any production deploy. A project has at most one open incident, and a project that goes down again continues the same thread while it is still open, the way Ramu reuses a thread for the same work.

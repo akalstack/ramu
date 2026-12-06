@@ -42,7 +42,10 @@ export function MergedRow({
   task,
   source,
   ...row
-}: { task: Task; source: HostThreads } & Pick<ComponentProps<typeof TaskRow>, 'depth' | 'hideAgents' | 'subthreads'>) {
+}: { task: Task; source: HostThreads } & Pick<
+  ComponentProps<typeof TaskRow>,
+  'depth' | 'hideAgents' | 'subthreads' | 'onOpen'
+>) {
   return (
     <HostScope host={source.host} store={source.store}>
       <TaskRow task={task} projectName={threadProjectName(source.projects, task.projectId)} {...row} />

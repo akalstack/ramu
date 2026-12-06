@@ -1,8 +1,8 @@
 # Connectors
 
-A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are in **Settings → Work and tools → Connectors**, on the desktop and the phone, in two tabs:
+A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Customize** on the rail (⌘8), as **Connectors** and **MCP servers** in its list, and on the phone in **Settings → Work and tools → Connectors**:
 
-- **Services:** the services built into Ramu, with **Sign in**. There is nothing to install or review.
+- **Connectors** (**Services** on the phone): the services built into Ramu. A row opens a short card about the service; **Sign in** on it is the only step. There is nothing to install or review, and a sign-in you leave unfinished leaves nothing behind.
 - **MCP servers:** servers you added, recommended hosted servers, and servers a [plugin](plugins.md) added. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
 
 Chat apps that reach Ramu's chat (Telegram, Discord, Slack, WhatsApp) are [channels](channels.md), in **Settings → Hosts and devices → Chat apps**. Packages from a plugin index, which bundle skills, MCP servers and more, are in [Plugins](plugins.md), next to Connectors. An MCP server a plugin added shows **From the ‹plugin› plugin** and **Open plugin** instead of **Remove** and **Edit**, since the plugin owns what it runs. **Find more** above the MCP servers opens Plugins showing only plugins that add tools. Triggers that start routines are set on the routine ([Background work](background-work.md)).
@@ -11,7 +11,7 @@ Chat apps that reach Ramu's chat (Telegram, Discord, Slack, WhatsApp) are [chann
 
 ### Jira and Linear
 
-Jira and Linear ship in Ramu. They are listed under **Built into Ramu** in **Services** with **Sign in**, and **Connect Jira or Linear** in [Work → Issues](needs-you.md#issues) opens the same sign-in. There is no review: the card opens on its key, and the issues assigned to you list in Work → Issues once it is saved.
+Jira and Linear ship in Ramu. They are listed under **Built into Ramu** in **Services** with **Sign in**, and **Connect Jira or Linear** in [Issues](needs-you.md#issues) opens the same sign-in. There is no review: the card opens on its key, and the issues assigned to you list in **Issues** once it is saved.
 
 | | Linear | Jira (Cloud) |
 | --- | --- | --- |
@@ -53,4 +53,4 @@ Each part has its own switch on the card. Turning one off takes its tools away f
 
 The id, secret and sign-in stay in the host's credential store, and Ramu renews the sign-in before it expires. Ramu calls the vendors' own APIs (Gmail, Calendar, Drive, Docs, Sheets and Slides; Microsoft Graph) from the host; nothing goes through a Ramu server.
 
-On the phone, **Settings → Connectors** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.
+On the phone, **Customize → Connectors** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.

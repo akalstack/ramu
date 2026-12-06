@@ -48,7 +48,7 @@ export function registerTopicTools(
     'topic_create',
     {
       description:
-        'When the person asks for a topic on a subject ("topic on the billing revamp", or "focus on the billing revamp"), make a topic: a tab beside Ramu’s chat with all of its abilities, kept to that subject. title names the subject, short (such as "Billing revamp"). projects names the projects it is about, if any. threadIds moves the related threads you started into it, so their cards show there; check thread_status first and pass only threads about the subject. The person sees the new tab at once; say in one line what moved.',
+        'When the person asks for a topic on a subject ("topic on the billing revamp", or "focus on the billing revamp"), make a topic: a chat of its own in Ramu’s list with all of the main chat’s abilities, kept to that subject. title names the subject, short (such as "Billing revamp"). projects names the projects it is about, if any. threadIds moves the related threads you started into it, so their cards show there; check thread_status first and pass only threads about the subject. The person sees the new topic at once; say in one line what moved.',
       inputSchema: {
         title: z.string().min(1).max(80),
         projects: z.array(z.string().min(1).max(200)).max(20).optional(),

@@ -82,12 +82,12 @@ describe('the account at the foot of the rail', () => {
     expect(html).toContain('Ada Lovelace')
   })
 
-  it('keeps Usage and Connectors one click from Settings, since they left the rail', () => {
+  it('opens Settings only; Usage and Customize have their own places on the rail', () => {
     state.account = status(false)
     const html = render()
     expect(html).toContain('Settings…')
-    expect(html).toContain('Usage')
-    expect(html).toContain('Connectors')
+    expect(html).not.toContain('Usage')
+    expect(html).not.toContain('Connectors')
   })
 })
 

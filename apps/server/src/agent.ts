@@ -555,6 +555,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'topic-closed', ...note })
   }
 
+  /** The main chat's line where Move to a topic moved the conversation on, linking to the new topic. */
+  topicMoved(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-moved' }>, 'kind'>): void {
+    this.record(sessionId, { kind: 'topic-moved', ...note })
+  }
+
   /** A thread an agent archived, as a card with Undo where it was asked. */
   threadArchived(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'thread-archived' }>, 'kind'>): void {
     this.record(sessionId, { kind: 'thread-archived', ...note })

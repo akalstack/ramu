@@ -401,6 +401,33 @@ export function pullRequestNeedsYou(row: Pick<PullRequestRow, 'pr' | 'stage'>): 
   )
 }
 
+/** The groups of the Pull requests list: the four that wait on the person, then every other open one (Other open). */
+export const PULL_REQUEST_GROUPS = ['review', 'changes', 'checks', 'merge', 'open'] as const
+export type PullRequestListGroup = (typeof PULL_REQUEST_GROUPS)[number]
+
+/** English source strings for `t()`. */
+export const PULL_REQUEST_GROUP_LABEL: Record<PullRequestListGroup, string> = {
+  review: 'Review requested',
+  changes: 'Changes requested',
+  checks: 'Checks failing',
+  merge: 'Ready to merge',
+  open: 'Other open',
+}
+
+/**
+ * Which group an open pull request lists under. A review asked of the person comes first; of their own, replies to
+ * review comments join Changes requested and merge conflicts join Checks failing, since both block the merge the same
+ * way. Every group but Open is exactly what `pullRequestNeedsYou` counts. Null for merged and closed ones.
+ */
+export function pullRequestGroupOf(row: Pick<PullRequestRow, 'pr' | 'stage'>): PullRequestListGroup | null {
+  if (row.pr.state !== 'open') return null
+  if (!pullRequestNeedsYou(row)) return 'open'
+  if (row.pr.group === 'review') return 'review'
+  if (row.stage === 'changes-requested' || row.stage === 'replies-ready') return 'changes'
+  if (row.stage === 'checks-failing' || row.stage === 'conflicts') return 'checks'
+  return 'merge'
+}
+
 export function inPullRequestFilter(row: Pick<PullRequestRow, 'pr' | 'stage'>, filter: PullRequestFilter): boolean {
   if (filter === 'closed') return row.pr.state !== 'open'
   if (row.pr.state !== 'open') return false

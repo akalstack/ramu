@@ -10,6 +10,6 @@ it('saves the layout while any page that fills the main area is open', () => {
   for (const page of ['projects', 'explorer', 'search', 'scm', ...GLOBAL_PAGES])
     expect(methods['ui.setWorkspace']!.args.safeParse(layout(page)).success).toBe(true)
   expect(methods['ui.setWorkspace']!.args.safeParse(layout('elsewhere')).success).toBe(false)
-  for (const page of ['inbox', 'schedules', 'usage', 'customize'])
+  for (const page of ['inbox', 'schedules', 'cost', 'settings'])
     expect(methods['ui.setWorkspace']!.args.safeParse(layout(page)).success).toBe(false)
 })

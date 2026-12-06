@@ -6,8 +6,12 @@ import {
   type TopicProject,
   type RamuTopic,
   type StartedThread,
+  type TopicModel,
+  type AgentEvent,
+  TOPIC_INSTRUCTIONS_MAX,
 } from '@ramu/shared/types'
 import type { AgentService } from '../agent'
+import { transcriptOf } from '../agent/handoff'
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
 import type { RamuChat } from './ramuChat'
@@ -22,7 +26,14 @@ interface TopicRow {
   projects: string
   created_at: number
   closed_at: number | null
+  instructions: string
+  icon: string | null
+  model: string | null
+  carried: string | null
 }
+
+/** The most of the main chat's conversation Move to a topic carries into the topic's chat. */
+export const TOPIC_CARRIED_MAX = 40_000
 
 interface BindingRow {
   channel_id: string
@@ -44,11 +55,18 @@ export function topicGuidance(db: Db, taskId: string): string | null {
   const row = db.prepare('SELECT * FROM ramu_topics WHERE task_id = ?').get(taskId) as TopicRow | undefined
   if (!row) return null
   const projects = JSON.parse(row.projects) as TopicProject[]
+  const named = (project: TopicProject) => (project.host ? `${project.name} (on ${project.host})` : project.name)
   const listed = projects.length
-    ? `Its projects: ${projects.map((project) => (project.host ? `${project.name} (on ${project.host})` : project.name)).join(', ')}. Start threads there by default; a thread in another project adds that project to this topic.`
+    ? `Its projects: ${projects.map(named).join(', ')}. Start threads in ${named(projects[0]!)} by default unless the request names another; a thread in another project adds that project to this topic.`
     : 'It has no projects yet; a thread you start in a project adds that project to this topic.'
+  const instructions = row.instructions?.trim()
+    ? `\nThe person's instructions for this topic:\n<topic-instructions>\n${row.instructions.trim()}\n</topic-instructions>`
+    : ''
+  const carried = row.carried
+    ? `\nThis topic was moved out of Ramu's main chat; the conversation so far:\n<moved-conversation>\n${row.carried}\n</moved-conversation>`
+    : ''
   return `This chat is a topic of Ramu's chat, about one subject: "${row.title}". Keep to it. ${listed}
-You have every ability of Ramu's chat. When you list threads, check on them or report on them, keep to this topic's own threads: those you started and those moved into it (thread_status shows exactly these). Requests on another topic belong in Ramu's main chat; say so in one line rather than doing them here.`
+You have every ability of Ramu's chat. When you list threads, check on them or report on them, keep to this topic's own threads: those you started and those moved into it (thread_status shows exactly these). Requests on another topic belong in Ramu's main chat; say so in one line rather than doing them here.${instructions}${carried}`
 }
 
 /**
@@ -66,7 +84,10 @@ export class RamuTopics {
       Workspace,
       'createTask' | 'getTask' | 'agentScope' | 'setArchived' | 'renameTask' | 'listProjects'
     >,
-    private readonly agents: Pick<AgentService, 'list' | 'openIdle' | 'threadsStarted' | 'topicClosed'>,
+    private readonly agents: Pick<
+      AgentService,
+      'list' | 'openIdle' | 'threadsStarted' | 'topicClosed' | 'topicMoved' | 'configure'
+    >,
     private readonly chat: Pick<RamuChat, 'ensure'>,
     private readonly changed: () => void,
   ) {}
@@ -115,7 +136,14 @@ export class RamuTopics {
    * runs on. Threads named in `threadIds` move into it, and their cards show there.
    */
   async create(
-    input: { title: string; projectIds?: string[]; projects?: TopicProject[]; threadIds?: string[] },
+    input: {
+      title: string
+      projectIds?: string[]
+      projects?: TopicProject[]
+      threadIds?: string[]
+      /** The main chat's conversation Move to a topic carries into this topic's chat. */
+      carried?: string
+    },
     sourceSessionId: string | null = null,
     /** Off for a group's own topic, which needs no thread opened for it in a chat app. */
     announce = true,
@@ -129,8 +157,15 @@ export class RamuTopics {
     this.workspace.renameTask(task.id, title)
     const id = randomUUID()
     this.db
-      .prepare('INSERT INTO ramu_topics (id, task_id, title, projects, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(id, task.id, title, JSON.stringify(projects), Date.now())
+      .prepare('INSERT INTO ramu_topics (id, task_id, title, projects, created_at, carried) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(
+        id,
+        task.id,
+        title,
+        JSON.stringify(projects),
+        Date.now(),
+        input.carried ? input.carried.slice(-TOPIC_CARRIED_MAX) : null,
+      )
     const main = await this.chat.ensure()
     const settings = this.agents.list(main.taskId).at(-1)?.settings ?? DEFAULT_AGENT_SETTINGS
     this.agents.openIdle(task.id, this.workspace.agentScope(task.id), settings)
@@ -190,8 +225,21 @@ export class RamuTopics {
     this.changed()
   }
 
-  /** Renames a topic or sets its projects; its chat keeps the same title. */
-  update(id: string, change: { title?: string; projectIds?: string[]; projects?: TopicProject[] }): RamuTopic {
+  /**
+   * Changes a topic's settings: its name (its chat is renamed with it), projects (the first is its default),
+   * instructions, icon, or model (null: the main chat's again); `applyModel` then puts its chat on that model.
+   */
+  update(
+    id: string,
+    change: {
+      title?: string
+      projectIds?: string[]
+      projects?: TopicProject[]
+      instructions?: string
+      icon?: string | null
+      model?: TopicModel | null
+    },
+  ): RamuTopic {
     const topic = this.get(id)
     if (change.title !== undefined) {
       const title = change.title.trim()
@@ -205,8 +253,55 @@ export class RamuTopics {
       const projects = this.projectsOf(change.projectIds ?? [], change.projects ?? [])
       this.db.prepare('UPDATE ramu_topics SET projects = ? WHERE id = ?').run(JSON.stringify(projects), id)
     }
+    if (change.instructions !== undefined) {
+      if (change.instructions.length > TOPIC_INSTRUCTIONS_MAX) throw new Error('Those instructions are too long.')
+      this.db.prepare('UPDATE ramu_topics SET instructions = ? WHERE id = ?').run(change.instructions.trim(), id)
+    }
+    if (change.icon !== undefined)
+      this.db.prepare('UPDATE ramu_topics SET icon = ? WHERE id = ?').run(change.icon?.trim() || null, id)
+    if (change.model !== undefined) {
+      this.db
+        .prepare('UPDATE ramu_topics SET model = ? WHERE id = ?')
+        .run(change.model ? JSON.stringify(change.model) : null, id)
+    }
     this.changed()
     return this.get(id)
+  }
+
+  /**
+   * **Move to a topic** from a message in Ramu's main chat: a new topic whose chat is given the conversation from that
+   * message on, and a line in the main chat that links to it.
+   */
+  async fromMessage(sessionId: string, seq: number, title: string): Promise<RamuTopic> {
+    const main = await this.chat.ensure()
+    const session = this.agents.list(main.taskId).find((entry) => entry.id === sessionId)
+    if (!session) throw new Error('Only a message in Ramu’s main chat moves to a topic.')
+    const events = (
+      this.db
+        .prepare('SELECT event FROM agent_events WHERE session_id = ? AND seq >= ? ORDER BY seq')
+        .all(sessionId, seq) as { event: string }[]
+    ).map((row) => JSON.parse(row.event) as AgentEvent)
+    if (!events.some((event) => event.kind === 'user' || event.kind === 'text'))
+      throw new Error('That message is not in this chat.')
+    const topic = await this.create({ title, carried: transcriptOf(events) }, sessionId)
+    this.agents.topicMoved(sessionId, { topicId: topic.id, title: topic.title })
+    return topic
+  }
+
+  /** Puts a topic's chat on its own model, or on the main chat's when it has none. */
+  async applyModel(topic: RamuTopic): Promise<void> {
+    const session = this.agents.list(topic.taskId).at(-1)
+    if (!session) return
+    const main = await this.chat.ensure()
+    const base = this.agents.list(main.taskId).at(-1)?.settings ?? DEFAULT_AGENT_SETTINGS
+    const model = topic.model ?? { provider: base.provider, model: base.model }
+    if (session.settings.provider === model.provider && session.settings.model === model.model) return
+    await this.agents.configure(session.id, {
+      ...session.settings,
+      provider: model.provider,
+      model: model.model,
+      ...(model.provider === session.settings.provider ? {} : { accountId: undefined }),
+    })
   }
 
   /**
@@ -357,6 +452,9 @@ export class RamuTopics {
       projects: JSON.parse(row.projects) as TopicProject[],
       createdAt: row.created_at,
       closedAt: row.closed_at,
+      ...(row.instructions ? { instructions: row.instructions } : {}),
+      ...(row.icon ? { icon: row.icon } : {}),
+      ...(row.model ? { model: JSON.parse(row.model) as TopicModel } : {}),
       threadIds: this.threadIds(row.id),
       channels: channels.map((binding) => ({
         channelId: binding.channel_id,

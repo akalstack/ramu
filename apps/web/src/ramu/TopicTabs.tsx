@@ -1,23 +1,21 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { TopicChannelBinding, RamuTopic } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
-import { Archive, Ellipsis, Target } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { Dialog, Menu, type MenuEntry } from '../Menu'
+import { Dialog, type MenuEntry } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { TOPIC_STALE_MS, topicLastActive, selectTopic } from './topics'
-import { topicTitleFrom } from './TopicTabsList'
 
 /** Calls on the topics of the host on screen, reading the list again after each change. */
-function useTopicCalls() {
+export function useTopicCalls() {
   const host = useHost()
   const queries = useQueryClient()
   const { canWrite } = useHostWriteAccess()
@@ -61,7 +59,7 @@ function useTopicCalls() {
 }
 
 /** Names a new topic, or renames one. */
-function TopicNameDialog({
+export function TopicNameDialog({
   title,
   confirmLabel,
   name,
@@ -175,50 +173,42 @@ function TopicProjectsDialog({ topic, onClose }: { topic: RamuTopic; onClose: ()
   )
 }
 
-/** A topic tab's actions in the page header: **Close topic**, and a menu with renaming, projects and its groups. */
-export function TopicActions({ topic, topics }: { topic: RamuTopic; topics: RamuTopic[] }) {
-  useLanguage()
+/**
+ * A topic's actions, for its row in Ramu's list: renaming, its projects, where its chat-app groups go, and closing it.
+ * `dialogs` holds the rename or projects dialog while one is open.
+ */
+export function useTopicMenu(topic: RamuTopic, topics: RamuTopic[]): { items: MenuEntry[]; dialogs: ReactNode } {
   const calls = useTopicCalls()
   const { viewOnly } = useHostWriteAccess()
   const [dialog, setDialog] = useState<'rename' | 'projects' | null>(null)
   const groups = topic.channels.filter((binding) => !binding.thread)
-  const items: MenuEntry[] = [
-    { key: 'rename', label: t('Rename…'), onSelect: () => setDialog('rename') },
-    { key: 'projects', label: t('Projects…'), onSelect: () => setDialog('projects') },
-    ...groups.flatMap((binding): MenuEntry[] => [
-      { key: `sep:${binding.conversationId}`, separator: true },
-      {
-        key: `send:${binding.conversationId}`,
-        label: t('Send {0} to…', { 0: binding.name }),
-        submenu: [
-          ...topics
-            .filter((other) => other.id !== topic.id)
-            .map((other) => ({
-              key: other.id,
-              label: other.title,
-              onSelect: () => void calls.bind(binding, other.id),
-            })),
-          { key: 'main', label: t('Main chat'), onSelect: () => void calls.bind(binding, null) },
-        ],
-      },
-    ]),
-    { key: 'sep:close', separator: true },
-    { key: 'close', label: t('Close topic'), onSelect: () => void calls.close(topic.id) },
-  ]
-  if (viewOnly) return null
-  return (
+  const items: MenuEntry[] = viewOnly
+    ? []
+    : [
+        { key: 'rename', label: t('Rename…'), onSelect: () => setDialog('rename') },
+        { key: 'projects', label: t('Projects…'), onSelect: () => setDialog('projects') },
+        ...groups.flatMap((binding): MenuEntry[] => [
+          { key: `sep:${binding.conversationId}`, separator: true },
+          {
+            key: `send:${binding.conversationId}`,
+            label: t('Send {0} to…', { 0: binding.name }),
+            submenu: [
+              ...topics
+                .filter((other) => other.id !== topic.id)
+                .map((other) => ({
+                  key: other.id,
+                  label: other.title,
+                  onSelect: () => void calls.bind(binding, other.id),
+                })),
+              { key: 'main', label: t('Main chat'), onSelect: () => void calls.bind(binding, null) },
+            ],
+          },
+        ]),
+        { key: 'sep:close', separator: true },
+        { key: 'close', label: t('Close topic'), onSelect: () => void calls.close(topic.id) },
+      ]
+  const dialogs = (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="text-muted-foreground hover:text-foreground"
-        title={t('Archive this topic; its threads keep running and the main chat gets a summary.')}
-        onClick={() => void calls.close(topic.id)}
-      >
-        <Archive data-icon="inline-start" />
-        {t('Close topic')}
-      </Button>
-      <Menu label={t('Topic options')} icon={<Ellipsis size={14} />} items={items} />
       {dialog === 'rename' && (
         <TopicNameDialog
           title={t('Rename topic')}
@@ -230,6 +220,22 @@ export function TopicActions({ topic, topics }: { topic: RamuTopic; topics: Ramu
       )}
       {dialog === 'projects' && <TopicProjectsDialog topic={topic} onClose={() => setDialog(null)} />}
     </>
+  )
+  return { items, dialogs }
+}
+
+/** **New topic**: names a topic of Ramu's chat on the host on screen and opens it. */
+export function NewTopicDialog({ onClose }: { onClose: () => void }) {
+  useLanguage()
+  const calls = useTopicCalls()
+  return (
+    <TopicNameDialog
+      title={t('New topic')}
+      confirmLabel={t('Start topic')}
+      name=""
+      onSave={(title) => calls.create(title)}
+      onClose={onClose}
+    />
   )
 }
 
@@ -253,39 +259,6 @@ export function StaleTopicNote({ topic, now = Date.now() }: { topic: RamuTopic; 
         {t('Keep')}
       </Button>
     </div>
-  )
-}
-
-/** **New topic** under a message in Ramu's main chat: a topic on its subject, opened at once. */
-export function TopicMessageButton({ taskId, text }: { taskId?: string; text: string }) {
-  useLanguage()
-  const ws = useWorkspace()
-  const calls = useTopicCalls()
-  const [open, setOpen] = useState(false)
-  const chat = taskId ? ws.task(taskId) : undefined
-  if (chat?.kind !== 'ramu-chat' || chat.topic || !text.trim()) return null
-  return (
-    <>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="text-muted-foreground hover:text-foreground"
-        aria-label={t('New topic')}
-        title={t('Start a topic on this')}
-        onClick={() => calls.canWrite() && setOpen(true)}
-      >
-        <Target size={14} />
-      </Button>
-      {open && (
-        <TopicNameDialog
-          title={t('New topic')}
-          confirmLabel={t('Start topic')}
-          name={topicTitleFrom(text)}
-          onSave={(title) => calls.create(title)}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
   )
 }
 

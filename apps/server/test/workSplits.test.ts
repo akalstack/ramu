@@ -159,6 +159,7 @@ beforeEach(async () => {
     events: (id: string) => events.get(id) ?? [],
     launchSettings: () => ({ advisor: false }),
     requestPermission: async () => true,
+    catalog: async () => [],
     threadsStarted: () => {},
     workSplitShown: (id: string, splitId: string) => shown.push({ id, splitId }),
     interrupt: vi.fn(async (id: string) => {

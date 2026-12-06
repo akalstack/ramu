@@ -1,6 +1,7 @@
 // Git CLI wrapper. Every call uses an argument array (never a shell string)
 // and an explicit, canonical working directory.
 import { createHash } from 'node:crypto'
+import { parseConflicts } from '@ramu/shared/conflicts'
 import { isProtectedBranch, syncConfirmationMessage, type SyncApproval } from '@ramu/shared/protectedBranch'
 import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
@@ -278,7 +279,40 @@ export async function status(cwd: string): Promise<GitStatus> {
     operation(cwd),
     git(cwd, ['remote']),
   ])
-  return { ...parseStatus(raw), operation: op, remote: !!remotes.trim() }
+  const parsed = parseStatus(raw)
+  await markResolved(cwd, parsed.entries)
+  return { ...parsed, operation: op, remote: !!remotes.trim() }
+}
+
+/** Conflicted files past this many, or larger than this, are not read for markers; they stay plainly conflicted. */
+const RESOLVED_CHECK_FILES = 200
+const RESOLVED_CHECK_BYTES = 2 * 1024 * 1024
+
+/**
+ * Marks each conflicted text file whose conflict markers are all gone, edited by hand or by an agent, so Source
+ * Control can offer to stage it rather than send the person back to a conflict that no longer exists.
+ */
+async function markResolved(cwd: string, entries: GitStatus['entries']): Promise<void> {
+  const conflicted = entries.filter((entry) => entry.staged === 'unmerged').slice(0, RESOLVED_CHECK_FILES)
+  if (!conflicted.length) return
+  // Only a file both sides still have can be resolved by editing; one side deleting it still needs a choice.
+  const stages = new Map<string, Set<string>>()
+  for (const line of (await git(cwd, ['ls-files', '-u', '-z']).catch(() => '')).split('\0').filter(Boolean)) {
+    const [meta, path] = line.split('\t')
+    if (path) stages.set(path, (stages.get(path) ?? new Set()).add(meta!.split(' ')[2]!))
+  }
+  await Promise.all(
+    conflicted.map(async (entry) => {
+      const sides = stages.get(entry.path)
+      if (!sides?.has('2') || !sides.has('3')) return
+      const abs = resolve(cwd, entry.path)
+      const info = await stat(abs).catch(() => null)
+      if (!info?.isFile() || info.size > RESOLVED_CHECK_BYTES) return
+      const bytes = await readFile(abs).catch(() => null)
+      if (!bytes || bytes.includes(0)) return
+      if (!parseConflicts(bytes.toString('utf8')).length) entry.resolved = true
+    }),
+  )
 }
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'

@@ -1,12 +1,18 @@
 const OPEN_ON_KEY = 'ramu.open-on'
 
-/** What Ramu shows when it starts: Ramu's chat, or the page and thread on screen when it last closed. */
-export type OpenOn = 'ramu' | 'last'
+/**
+ * What Ramu shows when it starts: the section and thread on screen when it last closed (the default, since every
+ * section keeps its place), Ramu's chat, or Threads with the thread that was open there.
+ */
+export type OpenOn = 'last' | 'ramu' | 'threads'
 
 /** Kept on this device: where a window starts is about the person at this screen, not the host. */
-export const openOn = (): OpenOn => (localStorage.getItem(OPEN_ON_KEY) === 'last' ? 'last' : 'ramu')
+export const openOn = (): OpenOn => {
+  const saved = localStorage.getItem(OPEN_ON_KEY)
+  return saved === 'ramu' || saved === 'threads' ? saved : 'last'
+}
 
 export function setOpenOn(value: OpenOn) {
-  if (value === 'last') localStorage.setItem(OPEN_ON_KEY, value)
-  else localStorage.removeItem(OPEN_ON_KEY)
+  if (value === 'last') localStorage.removeItem(OPEN_ON_KEY)
+  else localStorage.setItem(OPEN_ON_KEY, value)
 }

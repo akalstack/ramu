@@ -23,6 +23,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { NeedsYouList, NeedsYouMark, NeedsYouRow } from '../needs-you/NeedsYouParts'
 import { briefItemDetail, cleanupLine } from './briefText'
 import { showPullRequest } from '../git/PullRequestsPage'
+import { showUsage } from '../usage/showUsage'
 
 /** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
 const BRIEF_REFRESH_MS = 60_000
@@ -79,7 +80,7 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
         ? t('Review requested: {0}', { 0: alert.title })
         : alert.title
   const openAlert = (alert: BriefAlert) => {
-    if (alert.kind === 'usage') window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } }))
+    if (alert.kind === 'usage') showUsage()
     else if (alert.url && host === activeHost) showPullRequest(ws, alert.url, false)
     else if (alert.taskId) select(host, { kind: 'task', taskId: alert.taskId })
     else select(host, { kind: 'host' })

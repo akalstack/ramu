@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import { AUTO_PROJECT, NO_PROJECT, type WorkspaceUiState } from '@ramu/shared/types'
-import { activateWorkspaceContext, composesOnHome, projectCtx, worktreeCtx } from '../src/workspace/workspaceModel'
+import {
+  activateWorkspaceContext,
+  composesOnHome,
+  projectCtx,
+  startsInThreads,
+  worktreeCtx,
+} from '../src/workspace/workspaceModel'
 
 const state = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState => ({
   openTaskIds: [projectCtx('project'), 'chat', worktreeCtx('isolated')],
@@ -10,7 +16,7 @@ const state = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState => ({
   hiddenRight: { tool: 'explorer', workspace: true },
 })
 
-it.each(['needs-you', 'routines', 'ramu', 'work'] as const)(
+it.each(['routines', 'ramu', 'work', 'pulls', 'usage'] as const)(
   'opens projects, chats and worktrees after visiting %s, including an already-selected chat',
   (page) => {
     for (const destination of [projectCtx('project'), 'chat', 'another-chat', worktreeCtx('isolated')]) {
@@ -26,9 +32,18 @@ it.each(['needs-you', 'routines', 'ramu', 'work'] as const)(
   },
 )
 
+it('shows a thread opened from Needs you in Needs you itself', () => {
+  for (const destination of [projectCtx('project'), 'chat', 'another-chat']) {
+    const after = activateWorkspaceContext(state('needs-you'), destination)
+    expect(after.activeTaskId).toBe(destination)
+    expect(after.sidebar).toBe('needs-you')
+  }
+})
+
 it('returns to content after consecutive Needs you and Routines visits', () => {
   let current = state('needs-you')
   current = activateWorkspaceContext(current, projectCtx('project'))
+  expect(current.sidebar).toBe('needs-you')
   current = { ...current, sidebar: 'routines' }
   current = activateWorkspaceContext(current, 'chat')
   expect(current.sidebar).toBe('projects')
@@ -46,4 +61,10 @@ it('keeps Auto and No project drafts on Home, and opens a pane only for a real p
   expect(composesOnHome(AUTO_PROJECT)).toBe(true)
   expect(composesOnHome(NO_PROJECT)).toBe(true)
   expect(composesOnHome('project')).toBe(false)
+})
+
+it('starts in Threads on its list, keeping a workspace tool that was open', () => {
+  for (const tool of ['explorer', 'search', 'scm'] as const) expect(startsInThreads(tool)).toBe(tool)
+  for (const page of ['ramu', 'needs-you', 'pulls', 'usage', 'work', 'projects'] as const)
+    expect(startsInThreads(page)).toBe('projects')
 })

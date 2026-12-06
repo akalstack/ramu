@@ -118,8 +118,9 @@ export function AppearanceSettings({
           label={t('Open Ramu on')}
           value={stagedOpenOn}
           options={[
-            { value: 'ramu', label: t('Ramu’s chat') },
             { value: 'last', label: t('Where you left off') },
+            { value: 'ramu', label: t('Ramu’s chat') },
+            { value: 'threads', label: t('Threads') },
           ]}
           onChange={(value) => stageOpenOn(value as OpenOn)}
         />

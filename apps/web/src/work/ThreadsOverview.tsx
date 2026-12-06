@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { NO_PROJECT, workTabsShown, type Computer, type GlobalPage, type Task, type WorkTab } from '@ramu/shared/types'
+import { NO_PROJECT, type Computer, type Task } from '@ramu/shared/types'
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import {
   groupByState,
@@ -9,21 +9,13 @@ import {
   type HostThread,
   type ThreadStateKey,
 } from '@ramu/shared/workThreads'
-import { Tabs } from '@/components/ui/tabs'
 import { Circle, CircleAlert, Eye, FolderOpen, LoaderCircle, MessageCircle, Pin, SquarePen } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { PageHeader } from '@/components/page-header'
-import { RoutinesPage } from '../routines/RoutinesPage'
-import { PullRequestsPage, useOpenPullRequestRows } from '../git/PullRequestsPage'
-import { pullRequestCounts } from '@ramu/shared/countBadges'
-import { PagesPage } from '../pages/PagesPage'
-import { IssuesPage, useIssuesAvailable } from './IssuesPage'
-import { NeedsYouEmpty, NeedsYouTabsList } from '../needs-you/NeedsYouParts'
+import { NeedsYouEmpty } from '../needs-you/NeedsYouParts'
 import { currentLanguage, t, useLanguage } from '../i18n'
 import { Dropdown, Menu, type MenuEntry } from '../Menu'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
-import { useWorkspace } from '../workspace/workspace'
 import { MergedRow, useHostThreads, type HostThreads } from './hostThreads'
 import { withDayHeadings } from './dayHeadings'
 import { ThreadList, type ThreadListRow } from '../sidebar/projects/ThreadList'
@@ -35,57 +27,6 @@ import { WorkLive } from '../live/WorkLive'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { projectToOpen } from './projectHost'
 import { useHostsIdentities } from '../workspace/identities'
-
-/** Everything started or waiting to be: threads, routines, issues, pull requests and artifacts, one tab each. */
-export function WorkPage({
-  tab,
-  createRoutineRequested,
-  onCreateRoutineHandled,
-}: {
-  tab: WorkTab
-  createRoutineRequested: boolean
-  onCreateRoutineHandled: () => void
-}) {
-  useLanguage()
-  const ws = useWorkspace()
-  // Pull requests waiting on the person in red, the other open ones as a plain number.
-  const pulls = pullRequestCounts(useOpenPullRequestRows())
-  const issues = useIssuesAvailable()
-  const labels: Record<WorkTab, string> = {
-    work: t('Threads'),
-    routines: t('Routines'),
-    issues: t('Issues'),
-    pulls: t('Pull requests'),
-    artifacts: t('Artifacts'),
-  }
-  return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PageHeader
-        tabs={
-          <Tabs value={tab} onValueChange={(value) => ws.setSidebar(value as GlobalPage)} className="h-full">
-            <NeedsYouTabsList
-              tabs={workTabsShown(issues, tab).map((id) => ({
-                id,
-                label: labels[id],
-                count: id === 'pulls' ? pulls.other : 0,
-                badge: id === 'pulls' ? pulls.waiting : 0,
-              }))}
-            />
-          </Tabs>
-        }
-      />
-      <div className="flex min-h-0 min-w-0 flex-1">
-        {tab === 'work' && <WorkThreads />}
-        {tab === 'routines' && (
-          <RoutinesPage createRequested={createRoutineRequested} onCreateHandled={onCreateRoutineHandled} />
-        )}
-        {tab === 'issues' && <IssuesPage />}
-        {tab === 'pulls' && <PullRequestsPage />}
-        {tab === 'artifacts' && <PagesPage />}
-      </div>
-    </div>
-  )
-}
 
 type ThreadState = 'active' | 'done' | 'archived'
 
@@ -106,8 +47,11 @@ function Heading({ icon, label, count }: { icon?: ReactNode; label: string; coun
   )
 }
 
-/** Threads across hosts by what they need, filtered by project, host and state. */
-function WorkThreads() {
+/**
+ * The Threads section's center with no thread open: threads across hosts by what they need, filtered by project, host
+ * and state, with the finished and archived ones a choice away.
+ */
+export function ThreadsOverview() {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const sources = useHostThreads(computers)

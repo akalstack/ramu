@@ -512,6 +512,8 @@ type AgentEventBody =
    */
   | { kind: 'thread-offer'; offerId: string; prompt: string; projectId?: string; projectName?: string }
   | { kind: 'topic-closed'; title: string; threads: { title: string; status: import('./workspace').TaskStatus }[] }
+  /** The conversation from here on moved to a new topic, in Ramu's main chat: the line links to it. */
+  | { kind: 'topic-moved'; topicId: string; title: string }
   /**
    * An agent archived a thread with `thread_archive`; `afterTurn` when the thread archived itself, which happens once
    * its turn ends. The card offers Undo.

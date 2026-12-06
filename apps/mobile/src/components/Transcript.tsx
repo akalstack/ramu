@@ -174,6 +174,9 @@ import { SplitCard } from './SplitCard'
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
 
+/** Opens one of Ramu's topics by id, false when it is gone; set only where Ramu's chat shows its topics. */
+export const OpenTopic = createContext<((topicId: string) => boolean) | null>(null)
+
 /**
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
  * where it can't, so rows don't offer it.
@@ -1218,6 +1221,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   const store = useStore()
   const [undoing, setUndoing] = useState(false)
   const cancelPending = useContext(CancelPendingSettings)
+  const openTopic = useContext(OpenTopic)
   // As on the desktop: a settings change can be undone, restoring the previous settings for the next message.
   const configure = (settings: import('@ramu/shared/types').AgentSettings, when?: 'now') => {
     tap()
@@ -1336,7 +1340,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   return (
     <View
       // One element for the screen reader, unless it holds buttons, which that would hide from it.
-      accessible={!undo && !item.pending && !item.held}
+      accessible={!undo && !item.pending && !item.held && !(item.topicId && openTopic)}
       accessibilityRole="text"
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
     >
@@ -1360,6 +1364,21 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
           <T size={font.caption} tone="placeholder" style={{ textAlign: 'center' }}>
             {item.detailIsCopy ? say(item.detail) : item.detail}
           </T>
+        ) : null}
+        {item.topicId && openTopic ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              tap()
+              if (!openTopic(item.topicId!)) Alert.alert(say('This topic is closed'))
+            }}
+            hitSlop={8}
+            style={{ marginTop: 2 }}
+          >
+            <T size={font.caption} weight="600" tone="accent">
+              {say('Open topic')}
+            </T>
+          </Pressable>
         ) : null}
         {item.pending ? (
           <Pressable

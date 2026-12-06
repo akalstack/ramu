@@ -3,11 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { NO_PROJECT, type AgentEvent, type AgentSessionInfo, type StartedThread } from '@ramu/shared/types'
+import {
+  DEFAULT_AGENT_SETTINGS,
+  NO_PROJECT,
+  type AgentEvent,
+  type AgentSessionInfo,
+  type AgentSettings,
+  type StartedThread,
+} from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { choreThread } from '../src/workspace/ramuFolder'
-import { RamuChat } from '../src/background/ramuChat'
+import { RamuChat, guardMainChat } from '../src/background/ramuChat'
 import { RamuTopics, topicGuidance } from '../src/background/ramuTopics'
 
 let tmp: string, db: Db, ws: Workspace
@@ -29,17 +36,26 @@ function fakeAgents() {
   const sessions: AgentSessionInfo[] = []
   const cards: { sessionId: string; threads: StartedThread[] }[] = []
   const closed: { sessionId: string; note: Omit<Extract<AgentEvent, { kind: 'topic-closed' }>, 'kind'> }[] = []
+  const moved: { sessionId: string; note: Omit<Extract<AgentEvent, { kind: 'topic-moved' }>, 'kind'> }[] = []
+  const configured: { sessionId: string; settings: AgentSettings }[] = []
   const agents = {
     list: (taskId: string) => sessions.filter((session) => session.taskId === taskId),
-    openIdle: (taskId: string) => {
-      const session = { id: `s-${sessions.length + 1}`, taskId, state: 'idle', createdAt: Date.now() }
+    openIdle: (taskId: string, _scope?: unknown, settings: AgentSettings = DEFAULT_AGENT_SETTINGS) => {
+      const session = { id: `s-${sessions.length + 1}`, taskId, state: 'idle', createdAt: Date.now(), settings }
       sessions.push(session as AgentSessionInfo)
       return session as AgentSessionInfo
     },
     threadsStarted: (sessionId: string, threads: StartedThread[]) => void cards.push({ sessionId, threads }),
     topicClosed: (sessionId: string, note: (typeof closed)[number]['note']) => void closed.push({ sessionId, note }),
+    topicMoved: (sessionId: string, note: (typeof moved)[number]['note']) => void moved.push({ sessionId, note }),
+    configure: async (sessionId: string, settings: AgentSettings) => {
+      configured.push({ sessionId, settings })
+      const session = sessions.find((entry) => entry.id === sessionId)!
+      session.settings = settings
+      return session
+    },
   }
-  return { agents, sessions, cards, closed }
+  return { agents, sessions, cards, closed, moved, configured }
 }
 
 async function setup() {
@@ -63,7 +79,7 @@ describe('topics', () => {
     const raw = new DatabaseSync(path)
     raw.exec('DROP TABLE ramu_topic_channels; DROP TABLE ramu_topic_threads; DROP TABLE ramu_topics;')
     const version = (raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    raw.exec(`PRAGMA user_version = ${version - 2}`)
+    raw.exec(`PRAGMA user_version = ${version - 3}`)
     raw.close()
     const upgraded = openDb(path)
     expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: version })
@@ -174,6 +190,92 @@ describe('topics', () => {
     topics.rebind({ channelId: 'c1', conversationId: 'g1', thread: '' }, null)
     expect(await topics.groupTopic('c1', { id: 'g1', name: 'Team' })).toBeNull()
     expect(() => topics.rebind({ channelId: 'c1', conversationId: 'nope', thread: '' }, null)).toThrow('not bound')
+  })
+})
+
+describe('topics as chats of their own', () => {
+  it('stores and checks its instructions, icon, default project and model, and tells its chat', async () => {
+    const { topics, billing, shop } = await setup()
+    const topic = await topics.create({ title: 'Phone release', projectIds: [billing.id, shop.id] })
+    const edited = topics.update(topic.id, {
+      instructions: '  This is about the phone release.  ',
+      icon: '📱',
+      projectIds: [shop.id, billing.id],
+      model: { provider: 'codex', model: 'gpt-5.5' },
+    })
+    expect(edited).toMatchObject({
+      instructions: 'This is about the phone release.',
+      icon: '📱',
+      model: { provider: 'codex', model: 'gpt-5.5' },
+    })
+    expect(edited.projects[0]).toEqual({ id: shop.id, name: 'Shop' })
+    const guidance = topicGuidance(db, topic.taskId)!
+    expect(guidance).toContain('This is about the phone release.')
+    expect(guidance).toContain('Start threads in Shop by default')
+    // Cleared settings read as unset again.
+    expect(topics.update(topic.id, { icon: null, instructions: '', model: null })).not.toHaveProperty('icon')
+    expect(topics.get(topic.id)).not.toHaveProperty('instructions')
+    expect(topics.get(topic.id)).not.toHaveProperty('model')
+    expect(() => topics.update(topic.id, { instructions: 'x'.repeat(5000) })).toThrow('too long')
+  })
+
+  it('puts its chat on its own model, and back on the main chat’s', async () => {
+    const { topics, configured } = await setup()
+    const topic = await topics.create({ title: 'Phone release' })
+    await topics.applyModel(topics.update(topic.id, { model: { provider: 'codex', model: 'gpt-5.5' } }))
+    expect(configured.at(-1)?.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
+    await topics.applyModel(topics.update(topic.id, { model: null }))
+    expect(configured.at(-1)?.settings).toMatchObject({
+      provider: DEFAULT_AGENT_SETTINGS.provider,
+      model: DEFAULT_AGENT_SETTINGS.model,
+    })
+  })
+
+  it('moves the main chat’s conversation from a message into a new topic, with a line left behind', async () => {
+    const { topics, main, sessions, moved } = await setup()
+    const session = sessions.find((entry) => entry.taskId === main.taskId)!
+    db.prepare(
+      "INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES (?, ?, 'claude-code', '/', 'idle', 1)",
+    ).run(session.id, main.taskId)
+    const events: AgentEvent[] = [
+      { kind: 'user', text: 'What is for lunch?' },
+      { kind: 'text', text: 'Soup.' },
+      { kind: 'user', text: 'Plan the phone release' },
+      { kind: 'text', text: 'Here is a plan.' },
+    ]
+    events.forEach((event, index) =>
+      db
+        .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+        .run(session.id, index + 1, JSON.stringify(event)),
+    )
+    const topic = await topics.fromMessage(session.id, 3, 'Phone release')
+    expect(moved).toEqual([{ sessionId: session.id, note: { topicId: topic.id, title: 'Phone release' } }])
+    const guidance = topicGuidance(db, topic.taskId)!
+    expect(guidance).toContain('Plan the phone release')
+    expect(guidance).toContain('Here is a plan.')
+    expect(guidance).not.toContain('lunch')
+    // Only Everything's own messages move, and only ones it has.
+    await expect(topics.fromMessage('s-other', 1, 'Other')).rejects.toThrow('main chat')
+    await expect(topics.fromMessage(session.id, 99, 'Nothing')).rejects.toThrow('not in this chat')
+  })
+
+  it('never lets Everything, the main chat, be deleted, renamed or archived', async () => {
+    const { topics, main } = await setup()
+    for (const action of ['delete', 'rename', 'archive'] as const)
+      expect(() => guardMainChat(ws, main.taskId, action)).toThrow('Everything')
+    // Its topics and other threads are not guarded: a topic closes, and threads come and go.
+    const topic = await topics.create({ title: 'Phone release' })
+    expect(() => guardMainChat(ws, topic.taskId, 'archive')).not.toThrow()
+  })
+
+  it('gives a topic’s chat the same tools as the main chat', async () => {
+    const { topics, main } = await setup()
+    const topic = await topics.create({ title: 'Phone release' })
+    // Tool registration keys on these: Ramu's chat tools on `choreThread === 'chat'`, chat abilities on the task kind.
+    expect(choreThread(db, topic.taskId)).toBe(choreThread(db, main.taskId))
+    expect(choreThread(db, main.taskId)).toBe('chat')
+    expect(ws.getTask(topic.taskId).kind).toBe(ws.getTask(main.taskId).kind)
+    expect(ws.getTask(main.taskId).kind).toBe('ramu-chat')
   })
 })
 

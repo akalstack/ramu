@@ -1,3 +1,4 @@
+import { openToolSettings } from './connectors/openToolSettings'
 import { openComputer } from './chat/openComputer'
 import { NEW_TAB, openBrowser } from './views/browserPane'
 import { syncRepositories } from './git/syncRepositories'
@@ -10,6 +11,7 @@ import { notifyError } from './chat/Notifications'
 import { errorText } from './workspace/TaskPane'
 import type { RamuBridge } from '@ramu/shared/api'
 import type { WorkspaceUiState } from '@ramu/shared/types'
+import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
@@ -44,12 +46,29 @@ export interface ShellControls {
   toggleSidebar(): void
   showSearch(): void
   showSidebar?(tab: WorkspaceUiState['sidebar']): void
+  /** Moves to a section, putting back what it last showed. */
+  showSection?(section: Section): void
+  /** ⌘N in the section on screen: a new topic, routine or thread. */
+  newInSection?(): void
   createRoutine(): void
   addProject?(): void
   /** Opens a project's delivery settings on the host on screen. */
   openDelivery?(projectId: string, name: string): void
   /** The bound `invoke` of the host on screen (`useHost().invoke`); thread and Git commands run there. */
   invoke?: RamuBridge['invoke']
+}
+
+/** The palette's command for each section. */
+const SECTION_COMMANDS: Record<Section, { id: string; title: string }> = {
+  ramu: { id: 'view.ramu', title: 'Show Ramu' },
+  threads: { id: 'view.threads', title: 'Show threads' },
+  'needs-you': { id: 'view.needsYou', title: 'Show Needs you' },
+  pulls: { id: 'view.pulls', title: 'Show pull requests' },
+  issues: { id: 'view.issues', title: 'Show issues' },
+  routines: { id: 'view.routines', title: 'Show routines' },
+  artifacts: { id: 'view.artifacts', title: 'Show artifacts' },
+  customize: { id: 'view.customize', title: 'Show Customize' },
+  usage: { id: 'view.usage', title: 'Show usage' },
 }
 
 export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[] {
@@ -152,7 +171,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('New thread'),
       category: t('Thread'),
       keys: 'mod+n',
-      run: () => ws.newTask(),
+      run: () => (shell.newInSection ? shell.newInSection() : ws.newTask()),
       when: () => true,
     },
     {
@@ -482,55 +501,32 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => taskId && ws.toggleRightPanel(taskId),
       when: hasTask,
     },
-    {
-      id: 'view.ramu',
-      title: t('Show Ramu'),
+    // ⌘1…⌘8 follow the rail from the top.
+    ...SECTIONS.map((section, index) => ({
+      id: SECTION_COMMANDS[section].id,
+      title: t(SECTION_COMMANDS[section].title),
       category: t('View'),
-      run: () => ws.setSidebar('ramu'),
-    },
-    {
-      id: 'view.needsYou',
-      title: t('Show Needs you'),
-      category: t('View'),
-      keys: 'mod+shift+i',
-      run: () => ws.setSidebar('needs-you'),
-    },
-    {
-      id: 'view.pulls',
-      title: t('Show pull requests'),
-      category: t('View'),
-      run: () => (shell.showSidebar ? shell.showSidebar('pulls') : ws.setSidebar('pulls')),
-    },
-    {
-      id: 'view.usage',
-      title: t('Show usage'),
-      category: t('View'),
-      keys: 'mod+shift+u',
-      run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } })),
-    },
-    {
-      id: 'view.routines',
-      title: t('Show routines'),
-      category: t('View'),
-      run: () => (shell.showSidebar ? shell.showSidebar('routines') : ws.setSidebar('routines')),
-    },
-    {
-      id: 'view.threads',
-      title: t('Show threads'),
-      category: t('View'),
-      run: () => ws.setSidebar('work'),
-    },
+      keys: `mod+${index + 1}`,
+      run: () =>
+        shell.showSection ? shell.showSection(section) : ws.setSidebar(section === 'threads' ? 'work' : section),
+    })),
     {
       id: 'view.connectors',
       title: t('Show connectors'),
       category: t('View'),
-      run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } })),
+      run: () => openToolSettings('connectors'),
     },
     {
       id: 'view.plugins',
       title: t('Show plugins'),
       category: t('View'),
-      run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'plugins' } })),
+      run: () => openToolSettings('plugins'),
+    },
+    {
+      id: 'view.skills',
+      title: t('Show skills'),
+      category: t('View'),
+      run: () => openToolSettings('skills'),
     },
     {
       id: 'view.explorer',

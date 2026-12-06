@@ -89,7 +89,7 @@ Each channel has **Reactions**, and each allowed group can have its own (**As th
 
 **A reaction as an answer.** When Ramu's answer ends with a question, 👍, 👌, ✅ or ❤️ on that answer counts as yes and 👎 or ❌ as no, from whoever asked for the work or the owner, within a day, once. A question about anything irreversible (pushing, deploying, deleting, sending, paying, merging, publishing, grants) is never answered by a reaction: Ramu asks for a reply in words or a decision in the app. This works on Telegram, Discord, Slack and WhatsApp.
 
-**Slack reactions start routines.** A reaction you, the owner, give a message in Slack is passed to routines started by **Slack message reacted to with an emoji** (**Work → Routines**), with the message's text, author and channel. Nothing else is read, and no model runs until a routine starts. A Slack app made from an older manifest needs the `reactions:read` permission and the `reaction_added` event added, then a reinstall.
+**Slack reactions start routines.** A reaction you, the owner, give a message in Slack is passed to routines started by **Slack message reacted to with an emoji** (**Routines**), with the message's text, author and channel. Nothing else is read, and no model runs until a routine starts. A Slack app made from an older manifest needs the `reactions:read` permission and the `reaction_added` event added, then a reinstall.
 
 ## Answers and waiting
 
@@ -101,7 +101,7 @@ The answer is that work's notice: you get no push about it as well. When Ramu's 
 
 **Stop**, sent alone by the owner (in a direct message, or to Ramu in a group), stops what Ramu is doing for that conversation, as **Stop** in the app does, and its answers are not sent.
 
-A **Can ask** sender's threads are listed under the channel's name in **Work → Threads**, on the desktop and the phone. With two or more identities, **Work → Threads** also narrows the list to one identity's projects, across your hosts.
+A **Can ask** sender's threads are listed under the channel's name in the threads overview on the desktop and **Work → Threads** on the phone. With two or more identities, both also narrow the list to one identity's projects, across your hosts.
 
 ## Notices in your direct messages
 

@@ -5,6 +5,7 @@ import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
+import { guardMainChat } from '../background/ramuChat'
 import type { HandlerContext } from './types'
 
 type HostTask = ReturnType<Workspace['listTasks']>[number]
@@ -104,6 +105,7 @@ export function threadOps({
     review?: TaskRemovalReview,
     discardChanges = false,
   ) => {
+    guardMainChat(workspace, taskId, 'delete')
     const covers = workspace.explorerBindings(taskId).map((binding) => binding.cwd)
     return lock.runMany([`delete-task:${taskId}`, ...covers.map((cwd) => `checkout:${cwd}`)], async () => {
       const task = workspace.getTask(taskId)
@@ -206,6 +208,7 @@ export function threadOps({
   }
   /** Archived threads stop watching and give their test device back; opening them again leases anew. */
   const setArchived = (taskId: string, archived: boolean) => {
+    if (archived) guardMainChat(workspace, taskId, 'archive')
     workspace.setArchived(taskId, archived)
     if (archived) {
       watchers.release(taskId)

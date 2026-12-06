@@ -7,6 +7,7 @@ import {
   oneAgentForAll,
   parentThreadId,
   threadStarter,
+  threadsOfTopic,
   type ThreadStateGroup,
 } from '../src/workThreads'
 
@@ -151,5 +152,18 @@ describe('oneAgentForAll', () => {
     expect(oneAgentForAll([{ providers: ['claude-code'] }, { providers: ['claude-code'] }, {}] as Task[])).toBe(true)
     expect(oneAgentForAll([{ providers: ['claude-code'] }, { providers: ['codex'] }] as Task[])).toBe(false)
     expect(oneAgentForAll([{ providers: ['claude-code', 'codex'] }] as Task[])).toBe(false)
+  })
+})
+
+describe('threadsOfTopic', () => {
+  const tasks = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  it('lists every thread for Everything', () => {
+    expect(threadsOfTopic(tasks, null).map((task) => task.id)).toEqual(['a', 'b', 'c'])
+  })
+  it('lists only the threads a topic started or holds, in list order', () => {
+    expect(threadsOfTopic(tasks, { threadIds: ['c', 'a', 'gone'] }).map((task) => task.id)).toEqual(['a', 'c'])
+  })
+  it('lists nothing for a topic with no threads', () => {
+    expect(threadsOfTopic(tasks, { threadIds: [] })).toEqual([])
   })
 })

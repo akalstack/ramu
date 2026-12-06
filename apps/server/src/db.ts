@@ -28,6 +28,15 @@ CREATE TABLE IF NOT EXISTS ramu_topic_channels (channel_id TEXT NOT NULL, conver
 const THREAD_FOLLOWERS = `CREATE TABLE IF NOT EXISTS thread_followers (follower_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, target_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, reported TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (follower_task_id, target_task_id));
 CREATE INDEX IF NOT EXISTS thread_followers_target ON thread_followers(target_task_id);`
 
+/**
+ * A topic's own settings beside its title and projects: what its chat is told, its icon and model, and the conversation
+ * it was moved out of the main chat with (`carried`).
+ */
+const TOPIC_SETTINGS = `ALTER TABLE ramu_topics ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+ALTER TABLE ramu_topics ADD COLUMN icon TEXT;
+ALTER TABLE ramu_topics ADD COLUMN model TEXT;
+ALTER TABLE ramu_topics ADD COLUMN carried TEXT;`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -47,6 +56,15 @@ const MIGRATIONS: Migration[] = [
   (db) => db.exec(TOPIC_TABLES),
   // Threads Ramu's chat follows after messaging them.
   (db) => db.exec(THREAD_FOLLOWERS),
+  // Topics as chats of their own: instructions, icon, model, and what Move to a topic carried over. Only the columns a
+  // profile lacks are added, since a profile whose tables were made by an earlier step of this run already has them.
+  (db) => {
+    const has = new Set(
+      (db.prepare('PRAGMA table_info(ramu_topics)').all() as { name: string }[]).map((column) => column.name),
+    )
+    for (const statement of TOPIC_SETTINGS.split(';').map((entry) => entry.trim()))
+      if (statement && !has.has(statement.split(' ')[5]!)) db.exec(statement)
+  },
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
@@ -152,6 +170,7 @@ CREATE TABLE routine_copies (
 CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL);
 
 ${TOPIC_TABLES}
+${TOPIC_SETTINGS}
 ${THREAD_FOLLOWERS}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);

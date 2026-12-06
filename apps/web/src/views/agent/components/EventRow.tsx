@@ -1,3 +1,4 @@
+import { TopicMovedNote } from '../../../ramu/MoveToTopic'
 import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadMessageCard } from './StartedThreads'
 import { StartedThreadsEvent } from '../../../ramu/WorkCard'
@@ -79,9 +80,12 @@ export function EventRow({
   onRetry,
   readOnly = false,
   repeats,
+  seq,
 }: {
   event: AgentEvent
   sessionId: string
+  /** The event's place in its session, where it is known. */
+  seq?: number
   taskId?: string
   /** The agent's working directory, so paths can be shown relative to it. */
   cwd: string
@@ -161,6 +165,8 @@ export function EventRow({
       return <StartedThreadsEvent threads={e.threads} taskId={taskId} />
     case 'topic-closed':
       return <TopicClosedNote event={e} />
+    case 'topic-moved':
+      return <TopicMovedNote event={e} />
     case 'thread-archived':
     case 'thread-done':
       return <ThreadArchivedCard event={e} />
@@ -254,6 +260,8 @@ export function EventRow({
         <UserMessage
           event={e}
           taskId={taskId}
+          sessionId={sessionId}
+          seq={seq}
           latest={latest}
           askedQuestions={askedQuestions}
           editor={editor}
