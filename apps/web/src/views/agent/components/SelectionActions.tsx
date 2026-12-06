@@ -6,6 +6,7 @@ import { formatKeys } from '../../../commands'
 import { createPortal } from 'react-dom'
 import { SELECTION_ACTION_CLASS } from '../styles'
 import { reportFeature } from '../../../telemetry'
+import { selectionPlace } from '../lib/selectionPlace'
 
 /** Selected chat text gets a split button: Quote into the message box, or Ask aside without touching the chat. */
 export function SelectionActions({
@@ -30,16 +31,17 @@ export function SelectionActions({
         el = scroller.current
       if (!selection || selection.isCollapsed || !selection.rangeCount || !el?.checkVisibility()) return setPick(null)
       const range = selection.getRangeAt(0)
-      if (!el.contains(range.commonAncestorContainer)) return setPick(null)
-      const text = selection.toString().trim()
       const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
-      if (!text || !start?.closest('.msg')) return setPick(null)
-      const rect = range.getBoundingClientRect(),
-        frame = el.getBoundingClientRect()
-      // Above the selection, or below it when there is no room under the header.
-      const top = rect.top - 40 < frame.top ? rect.bottom + 8 : rect.top - 40
-      const left = Math.min(Math.max(rect.left + rect.width / 2, frame.left + 110), frame.right - 110)
-      setPick({ text: text.slice(0, 20_000), from: start.closest('.msg.user') ? 'user' : 'assistant', top, left })
+      const message = start?.closest('.msg')
+      setPick(
+        selectionPlace({
+          text: selection.toString(),
+          inChat: el.contains(range.commonAncestorContainer),
+          message: message ? (message.matches('.user') ? 'user' : 'assistant') : null,
+          rect: range.getBoundingClientRect(),
+          frame: el.getBoundingClientRect(),
+        }),
+      )
     }
     const change = () => {
       if (!pressing) read()
@@ -54,6 +56,8 @@ export function SelectionActions({
         : ''
     }
     const down = (event: MouseEvent) => {
+      // A press on the scroller's own box is its scrollbar: scrolling moves the actions instead of closing them.
+      if (event.target === scroller.current) return
       if (!(event.target as Element).closest?.('.selection-actions')) {
         pressing = true
         before = spot()
@@ -68,22 +72,33 @@ export function SelectionActions({
         })
       }
     }
-    const hide = () => setPick(null)
+    // The selection is still there after a scroll, a resize or a streamed update moves it, so the actions follow it once
+    // a frame rather than closing: closing left them gone while the text stayed selected, since no selection change
+    // followed to bring them back.
+    let frame = 0
+    const follow = () => {
+      if (pressing || frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (!pressing) read()
+      })
+    }
     // Heard from the document: the transcript draws a new scroller for each thread it shows.
     const scrolled = (event: Event) => {
-      if (event.target === scroller.current) hide()
+      if (event.target === scroller.current) follow()
     }
     document.addEventListener('selectionchange', change)
     document.addEventListener('mousedown', down)
     document.addEventListener('mouseup', up)
     document.addEventListener('scroll', scrolled, true)
-    window.addEventListener('resize', hide)
+    window.addEventListener('resize', follow)
     return () => {
       document.removeEventListener('selectionchange', change)
       document.removeEventListener('mousedown', down)
       document.removeEventListener('mouseup', up)
       document.removeEventListener('scroll', scrolled, true)
-      window.removeEventListener('resize', hide)
+      window.removeEventListener('resize', follow)
+      cancelAnimationFrame(frame)
     }
   }, [scroller])
   const quote = () => {
