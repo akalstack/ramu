@@ -96,6 +96,45 @@ export interface WorkCard {
   hold?: ThreadHold | null
 }
 
+/**
+ * What a thread card offers, from the thread's live state: `start` while its start or next turn waits for room (Start
+ * now or Continue now),
+ * `waiting` for its turn on the screen or an app, `answer` while it waits on the person, `running` while it works,
+ * `review` once it finished with a result, and `open` otherwise.
+ */
+export type ThreadCardAction = 'start' | 'waiting' | 'answer' | 'running' | 'review' | 'open'
+
+/** The parts of a thread a card's action follows: the sidebar's list entry and the card read both carry them. */
+export type ThreadCardLive = Pick<Task, 'status' | 'hold' | 'inputSummary' | 'executionState' | 'helperSummary'>
+
+/**
+ * The card's action: input the person owes first, then its turn on the screen or an app, then live work, then room to
+ * start. A running thread never offers Start now, whatever is still in line for it, so once it runs (by itself, from
+ * the thread list or because the person opened it) the card follows.
+ */
+export function threadCardAction(live: ThreadCardLive): ThreadCardAction {
+  if (live.inputSummary?.count || live.status === 'needs-input' || live.executionState === 'needs-input')
+    return 'answer'
+  if (live.hold && live.hold.kind !== 'room') return 'waiting'
+  if (
+    live.status === 'running' ||
+    live.executionState === 'starting' ||
+    live.executionState === 'running' ||
+    live.helperSummary?.active
+  )
+    return 'running'
+  if (live.hold) return 'start'
+  if (live.status === 'ready-for-review') return 'review'
+  return 'open'
+}
+
+/** The card's state words for each action, as English translation keys; `start` and `waiting` say what they wait for. */
+export const THREAD_CARD_LABELS: Record<Exclude<ThreadCardAction, 'start' | 'waiting' | 'open'>, string> = {
+  answer: 'Needs input',
+  running: 'Running',
+  review: 'Ready for review',
+}
+
 /** Each check verdict's words, as English translation keys, the same on the desktop and the phone. */
 export const WORK_CHECK_LABELS: Record<WorkCheckVerdict, string> = {
   passed: 'Passed',

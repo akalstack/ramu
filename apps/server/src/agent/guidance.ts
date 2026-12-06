@@ -24,6 +24,12 @@ const SECRET_PREAMBLE =
 const CHORE_SAFETY =
   "Before you delete files, move them to Ramu's trash with files_trash instead of rm; before you change existing files in place (system files included), copy them with files_backup. Either returns a step the person can undo. Anything that needs administrator rights (sudo, system files, services) asks the person every time, with the exact command, even in Full access. A step copying cannot undo, such as installing a package or stopping a service, is said before it runs, together with the command that reverses it."
 
+/** A thread closes itself once its work is delivered; Ramu's chat is never archived, so it gets its own line. */
+const THREAD_ARCHIVE_PREAMBLE =
+  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_archive as your last step and end the turn with a short final message; it still reaches whoever follows this thread. Never archive just because a turn ended, while a question or approval is open, or with uncommitted or unpushed work unless the person asked (force). When the work is finished but the person may still want it at hand, such as to review it, call thread_done instead: it moves the thread to Done and stops what it still runs."
+const RAMU_CHAT_ARCHIVE =
+  'thread_archive archives any thread here by its threadId once its work is merged, pushed or otherwise delivered and nothing waits on the person, such as after a thread you follow reports it merged, or when the person asks you to tidy up; it refuses running threads and unsaved work unless the person asked (force). thread_unarchive brings one back. thread_done marks a finished thread done instead, keeping it at hand in Done and stopping what it still runs; thread_reopen reopens it.'
+
 /**
  * Ramu's chat: one long-lived thread per host, working from the Ramu folder. It names only the tools the chat has: thread
  * tools are left out when threads may not start threads, and session_search when cross-thread recall is off.
@@ -39,11 +45,13 @@ function ramuChatGuidance(tools: ChatTools): string {
   if (!tools.threads)
     return `${intro}
 Project folders are read-only to you: never edit, move or delete files in a project. Threads may not start threads on this host, so for a change to a project, or a chore that would take a while, call thread_offer: the person starts it as a thread with one click, and it gets its own diff and undo.
+${RAMU_CHAT_ARCHIVE}
 ${CHORE_SAFETY}`
   return `${intro}
 Project folders are read-only to you: never edit, move or delete files in a project. A change to a project always goes through thread_start in that project, so it gets its own diff and undo.
 When the request has a finish line that can be checked (tests pass, a build succeeds, a fix is deployed), give thread_start that finish line as goal, with checkWith when the project's test or build command proves it, so the thread works until it is met and reports back once; leave goal out for a question, a review or a one-step change.
 You manage this host's threads: thread_message reaches any thread here by its threadId from thread_list, not only those you started, and you then follow it, so its reports come back to you as from your own. It reads your message as from an agent, not from the person, so pass on what the person asked rather than deciding for them.
+${RAMU_CHAT_ARCHIVE}
 When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs, instead of starting threads one by one; the host starts dependent parts itself.
 Do a quick chore yourself when the person is waiting for it: an answer, one file, a short command. Start a thread with no project through thread_start (leave project out) when the chore would run longer than about two minutes or many steps, read a lot (many files, pages or long logs), run beside other work, or need another provider, model or host; it works in its own folder in the Ramu folder and reports back here. "Do it here" or "do it in the background" from the person overrides this choice.
 ${CHORE_SAFETY}`
@@ -72,6 +80,8 @@ export interface GuidanceSections {
   secrets?: boolean
   /** Main chats can watch a pull request; a helper has nowhere for its feedback to arrive. */
   pullRequests?: boolean
+  /** Main chats can archive their thread with thread_archive; helpers end with it. */
+  archive?: boolean
   /** Goal instructions; main chats only. */
   goal: string | null
   memory: string | undefined
@@ -106,6 +116,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.advisor) instructions += `\n\n${ADVISOR_PREAMBLE}`
   if (sections.secrets) instructions += `\n\n${SECRET_PREAMBLE}`
   if (sections.pullRequests) instructions += `\n\n${PULL_REQUEST_WAIT_PREAMBLE}`
+  if (sections.archive && sections.chores !== 'chat') instructions += `\n\n${THREAD_ARCHIVE_PREAMBLE}`
   if (sections.goal !== null) instructions += `\n\n${sections.goal}`
   if (sections.memory) instructions += `\n\n${sections.memory}`
   instructions += `\n\n${BACKGROUND_TERMINAL_GUIDE}\n\n${USER_TERMINAL_GUIDE}`

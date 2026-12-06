@@ -122,3 +122,19 @@ it('resolves a wait once there is room, and gives up its place when cancelled', 
   queue.pump()
   await expect(waiting).resolves.toBeUndefined()
 })
+
+it('stops saying a start waits once it is no longer wanted, and Start now on it starts nothing', () => {
+  const { queue } = host({ pressure: low })
+  let wanted = true
+  const woken = vi.fn()
+  queue.enter('thread', woken, () => wanted)
+  expect(queue.waiting('thread')).toBe(true)
+  // The thread got its agent another way (the person sent it a message): its card no longer waits for room.
+  wanted = false
+  expect(queue.waiting('thread')).toBe(false)
+  // Start now pressed on a card read before that, or twice, never wakes a second start.
+  expect(queue.startNow('thread')).toBe(false)
+  expect(queue.startNow('thread')).toBe(false)
+  expect(woken).not.toHaveBeenCalled()
+  expect(queue.queued()).toEqual([])
+})

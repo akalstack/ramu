@@ -161,7 +161,7 @@ const pullRequestReviewPreferences = z.object({
   step: fallbackStep.nullable().default(null),
 })
 export const appPreferences = z.object({
-  defaultCheckoutMode: z.enum(['current', 'worktree']).default('current'),
+  defaultCheckoutMode: z.enum(['current', 'worktree']).default('worktree'),
   worktreeBranchNaming: z.enum(['fixed', 'semantic', 'custom']).default('fixed'),
   worktreeBranchPrefix: z.string().max(120).refine(validBranchPrefix, 'Invalid Git branch prefix').default('ramu/'),
   worktreeBranchInstructions: z.string().max(2000).default(''),

@@ -225,6 +225,8 @@ export interface ThreadHelperSummary {
    * shown as terminals, not agents. Absent from hosts before it was counted.
    */
   commands?: number
+  /** The names of those commands, a few at most, so a thread can say which checks it waits on. */
+  commandNames?: string[]
 }
 export interface ThreadInputSummary {
   count: number
@@ -366,6 +368,8 @@ export type MessageOrigin =
       values?: Record<string, string>
       /** The message as the agent received it, without the parts only meant for the agent. */
       detail?: string
+      /** It carries on the turn before (the commands that turn waited on ended), so that turn's clock keeps running. */
+      continues?: true
     }
 
 export interface QueuedMessage {
@@ -508,6 +512,13 @@ type AgentEventBody =
    */
   | { kind: 'thread-offer'; offerId: string; prompt: string; projectId?: string; projectName?: string }
   | { kind: 'topic-closed'; title: string; threads: { title: string; status: import('./workspace').TaskStatus }[] }
+  /**
+   * An agent archived a thread with `thread_archive`; `afterTurn` when the thread archived itself, which happens once
+   * its turn ends. The card offers Undo.
+   */
+  | { kind: 'thread-archived'; taskId: string; title: string; afterTurn?: boolean }
+  /** An agent marked a thread done with `thread_done`; `afterTurn` as for `thread-archived`. The card offers Undo. */
+  | { kind: 'thread-done'; taskId: string; title: string; afterTurn?: boolean }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */

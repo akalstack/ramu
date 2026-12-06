@@ -162,7 +162,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const finished = turn.ended || !isLast || (!working && !needsInput)
   // Each message steered in starts a part of the turn. Only the last part ends in the answer; earlier parts fold whole
   // once the turn is done, since what the agent said there was overtaken by the steer.
-  const parts = turnParts(turn.items).map((part, index, all) => {
+  const parts = turnParts(turn.items, turn.resumes).map((part, index, all) => {
     const thought = turnThinking(part.items, finished, ctx.outcomes, ctx.results)
     return index === all.length - 1
       ? { ...part, ...thought }
@@ -267,14 +267,14 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         const first = parts.findIndex((p) => p.folded.length) === index
         const partEnd =
           index === parts.length - 1 ? endedAt : part.items.map(blockAt).findLast((at) => at !== undefined)
-        const partStart = part.steer ? blockAt(part.steer) : startedAt
+        const partStart = part.steer ? blockAt(part.steer) : (part.resumedAt ?? startedAt)
         const partDuration =
           partStart !== undefined && partEnd !== undefined ? Math.max(0, partEnd - partStart) : undefined
         const settled = finished && turn.ended && !turn.interrupted && !(isLast && ctx.stopped) && !resumed
         const label = first
           ? duration !== undefined
-            ? // Work the agent picks up by itself (a background command finished, a goal carried on) is its own piece
-              // of work with its own time: "Worked for", as any turn. Only what follows a steer reads "Continued".
+            ? // The turn's whole time, from its message to its end, through every steer and every time the agent carried
+              // it on by itself; each later part says how long it went on from there ("Continued for").
               translate(settled ? 'Worked for {0}' : stopped ? 'Stopped after {0}' : 'Working for {0}', {
                 '0': formatDuration(duration),
               })
@@ -285,7 +285,15 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               })
             : translate('Continued')
         return (
-          <Fragment key={part.steer ? blockIndex(part.steer, blocks) : 'start'}>
+          <Fragment
+            key={
+              part.steer
+                ? blockIndex(part.steer, blocks)
+                : part.resumedAt !== undefined || index > 0
+                  ? `resume-${blockIndex(part.items[0]!, blocks)}`
+                  : 'start'
+            }
+          >
             {partChanges(index)}
             {part.steer && renderBlock(part.steer)}
             {part.folded.length > 0 && (

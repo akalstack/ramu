@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import { holdStatus } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, roomAction } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
   WORK_CHECK_LABELS,
@@ -47,7 +47,7 @@ import { ThreadsStartedCard } from '../views/agent/components/StartedThreads'
 import { useComputers } from '../workspace/computers'
 import { HostContent } from '../workspace/HostContent'
 import { useHost } from '../workspace/HostProvider'
-import { useWorkspace } from '../workspace/workspace'
+import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
 
 const CHECK_TONE: Record<WorkCheckVerdict, string> = {
   passed: 'text-good',
@@ -210,6 +210,13 @@ function HostedCard({ taskId, thread }: { taskId: string; thread: StartedThread 
   return <WorkCardView card={data.card} onChanged={() => void card.refetch()} />
 }
 
+/** A card's thread state, from the host's store once it has the thread, else from the card's own read. */
+function useLiveCard(hostId: string, card: WorkCard): Pick<WorkCard, 'state' | 'hold' | 'working'> {
+  const task = useWorkspaceTask(hostId, card.taskId)
+  if (!task) return card
+  return { state: task.status, hold: task.hold ?? null, working: task.status === 'running' }
+}
+
 /** One thread's card, acting on the host it runs on. */
 export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: () => void }) {
   useLanguage()
@@ -233,9 +240,14 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
       setBusy(false)
     }
   }
-  const state = STATE[card.state]
-  // Waiting its turn on the screen, or for room to start, says more than the thread's stored state.
-  const waiting = card.hold ? holdStatus(card.hold) : null
+  // The sidebar's store hears of every change at once; the card's own read lags by a poll. The thread's state, what it
+  // waits for and whether it works come from the store when it has the thread, so the card never offers to start a
+  // thread that already runs.
+  const live = useLiveCard(host.id, card)
+  const state = STATE[live.state]
+  const action = roomAction({ status: live.state, hold: live.hold })
+  // Waiting its turn on the screen, or for room, says more than the thread's stored state; a running thread does not wait.
+  const waiting = live.hold && (live.hold.kind !== 'room' || action) ? holdStatus(live.hold) : null
   const where = [ownerLabel(card.owner), card.project.name || t('No project'), t('on {0}', { 0: card.host })].join(
     ' · ',
   )
@@ -379,7 +391,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
               {t('Reply')}
             </Button>
           )}
-          {card.working && card.sessionId && (
+          {live.working && card.sessionId && (
             <Button
               variant="ghost"
               size="xs"
@@ -390,16 +402,21 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
               {t('Stop')}
             </Button>
           )}
-          {card.hold?.kind === 'room' && (
+          {action && (
             <Button
               variant="ghost"
               size="xs"
               disabled={busy || !online}
               title={t('Starts it now, even though this host is busy.')}
-              onClick={() => void act(() => host.invoke('threads.startNow', card.taskId), t('Start now'))}
+              onClick={() =>
+                void act(
+                  () => host.invoke('threads.startNow', card.taskId),
+                  action === 'continue' ? t('Continue now') : t('Start now'),
+                )
+              }
             >
               <Play data-icon="inline-start" />
-              {t('Start now')}
+              {action === 'continue' ? t('Continue now') : t('Start now')}
             </Button>
           )}
           <Button variant="ghost" size="xs" className="ml-auto" onClick={() => ws.openTask(card.taskId)}>

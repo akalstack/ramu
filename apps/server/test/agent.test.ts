@@ -2261,6 +2261,27 @@ describe('busy agent messages', () => {
     service.stopAll()
   })
 
+  it('steers a waiting message into the running turn even after its queue was paused', async () => {
+    const { service, session, steer, send, emit } = setup()
+    emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' })
+    await service.submit(session.id, 'change direction', 'steer')
+    await service.submit(session.id, 'later', 'queue')
+    // Paused while the steer waited on the tool (a Stop, or the thread marked done), yet the agent is still at work.
+    service.holdThread(session.taskId)
+    expect(service.events(session.id).findLast((e) => e.kind === 'queue')).toMatchObject({ paused: true })
+    emit({ kind: 'tool-result', toolUseId: 'long', isError: false, summary: 'done' })
+    await until(() => steer.mock.calls.length === 1)
+    expect(steer).toHaveBeenCalledWith('change direction', [])
+    expect(service.events(session.id).findLast((e) => e.kind === 'user')).toMatchObject({
+      text: 'change direction',
+      steered: true,
+    })
+    // The pause still holds what would start a turn of its own.
+    expect(service.queued(session.id).map((m) => m.text)).toEqual(['later'])
+    expect(send).not.toHaveBeenCalled()
+    service.stopAll()
+  })
+
   it('sends a message from a paused queue right away and leaves the rest paused', async () => {
     const { service, session, send, complete } = setup()
     const validateFeedback = vi.fn(async (): Promise<void> => {

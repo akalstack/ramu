@@ -151,7 +151,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'git',
     title: 'Default workspace for new threads',
     path: 'defaultCheckoutMode',
-    help: 'Choose the current checkout or an isolated worktree. Each draft can override this default.',
+    help: 'A new worktree gives each thread its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
     words: 'checkout workspace worktree isolation default branch naming prefix',
   },
   {

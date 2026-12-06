@@ -41,7 +41,7 @@ it('counts independently running helpers, not advisors, shell commands, restored
     recovered: true,
   })
   // It is a command, not an agent, so lists show it with the terminals.
-  expect(readHelperSummaries(db).get(task.id)).toEqual({ active: 3, waiting: 1, commands: 1 })
-  expect(store.helperSummary(parent.id)).toEqual({ active: 3, waiting: 1, commands: 1 })
+  expect(readHelperSummaries(db).get(task.id)).toEqual({ active: 3, waiting: 1, commands: 1, commandNames: ['Tests'] })
+  expect(store.helperSummary(parent.id)).toEqual({ active: 3, waiting: 1, commands: 1, commandNames: ['Tests'] })
   expect(readHelperSummaries(db, 'other').size).toBe(0)
 })

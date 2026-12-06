@@ -60,6 +60,18 @@ export const foregroundCommands = (events: AgentEvent[]): Set<string> =>
     ),
   )
 
+/**
+ * Promises to carry on once background work ends ("I'll pick up when they finish", "waiting for the tests to
+ * complete"). A promise to continue after the person answers is not one: the agent waits on the person, not a command.
+ */
+const ANNOUNCED_WAITS = [
+  /\b(?:i['’]?ll|i will|i['’]m going to|will)\s+(?:pick (?:it |this |them |that |these |those )?(?:back )?up|continue|resume|carry on|report back|check (?:back|the results?|on (?:it|them))|follow up|come back|get back|look at the results?|finish up)\b[^.!?\n]{0,80}?\b(?:when|once|after|as soon as)\b(?![^.!?\n]{0,30}\byou\b)/i,
+  /\b(?:waiting|wait) (?:for|on|until) (?:the |these |those |them\b|it\b|its |their |both |all )[^.!?\n]{0,60}?\b(?:finish|complete|end|done|pass|fail|run|build|test|install|check|suite)/i,
+]
+
+/** Whether a turn's last reply says the agent will continue when its background commands end. */
+export const announcesWait = (text: string): boolean => ANNOUNCED_WAITS.some((pattern) => pattern.test(text))
+
 /** The agent's own background shell commands still running, such as a dev server; they are not helpers in the transcript. */
 export const runningCommands = (events: AgentEvent[]): AgentTask[] =>
   latestTasks(events).filter((task) => task.taskType === 'local_bash' && task.background && helperActive(task))

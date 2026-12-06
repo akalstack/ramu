@@ -1,7 +1,7 @@
 import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { awaitedCommands, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
-import { goalCarriedOn, resultStopped } from '@ramu/shared/chat/turnResult'
+import { automaticMessage, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { blockAt } from './blocks'
 import { type Turn } from '../types'
 
@@ -44,12 +44,33 @@ function takeLateSteer(turn: Turn, carried: Set<AgentEvent>): Block[] {
 /**
  * One user message and everything the agent did in answer to it. Messages steered in while it ran stay inside it, so
  * the turn keeps one start, one timer and one "Worked for". One that arrived too late for the turn heads the work the
- * agent then did for it, so it never reads as ignored by the answer above it.
+ * agent then did for it, so it never reads as ignored by the answer above it. Work the agent picks up by itself after
+ * the result (a goal carrying on, the commands it waited on ending, a helper reporting back, a message from Ramu or
+ * another thread soon after) stays in the turn too, as a "Continued for" part, so its clock never starts over.
  */
 export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
   const turns: Turn[] = []
   const carried = goalCarriedOn(events)
+  const carriedOn = resumedTurns(events)
+  // The result each turn last ended on, which decides whether work after it carries the turn on.
+  const lastResult = new Map<Turn, AgentEvent>()
   blocks.forEach((block, index) => {
+    const current = turns.at(-1)
+    const result = current && lastResult.get(current)
+    if (
+      current?.ended &&
+      result &&
+      carriedOn.has(result) &&
+      (agentOutput(block) || (block.kind === 'event' && automaticMessage(block.event)))
+    ) {
+      current.ended = false
+      delete current.interrupted
+      delete current.endedAt
+      lastResult.delete(current)
+      ;(current.resumes ??= []).push(block)
+      current.items.push(block)
+      return
+    }
     if (block.kind === 'event' && block.event.kind === 'user' && !(block.event.steered && turns.length)) {
       turns.push({ key: index, user: block, items: [], ended: false, startedAt: block.event.at })
       return
@@ -69,6 +90,7 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     }
     turn.items.push(block)
     if (block.kind === 'event' && block.event.kind === 'result') {
+      lastResult.set(turn, block.event)
       turn.ended = true
       turn.interrupted = resultStopped(block.event)
       turn.endedAt = block.event.at
@@ -97,7 +119,8 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
   const awaited = awaitedCommands(events)
   turns.forEach((turn, index) => {
     const key = turn.user?.kind === 'event' ? turn.user.event : null
-    turn.endedAt ??= ends.get(key)
+    // A turn carried on after its first result ends with its last result, not the stop after the first.
+    if (!turn.resumes || turn.ended) turn.endedAt ??= ends.get(key)
     // A message steered into a running turn starts the next turn before the agent reports a result; with no stop or
     // failure in between, the agent carried on rather than stopped.
     if (!turn.ended && index < turns.length - 1 && !ends.has(key)) turn.ended = true
@@ -116,11 +139,27 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
   return turns
 }
 
-/** A turn's items split at each steered message: the work before the first steer, then each steer and what followed. */
-export function turnParts(items: Block[]): { steer: Block | null; items: Block[] }[] {
-  const parts: { steer: Block | null; items: Block[] }[] = [{ steer: null, items: [] }]
+/** One part of a turn: the work before the first steer, or a steer (or a carry-on) and what followed it. */
+export interface TurnPart {
+  /** The message that starts the part: a steer, or a message from Ramu or another thread that carried the turn on. */
+  steer: Block | null
+  /** When the agent carried the turn on by itself with no message heading it, where that work began. */
+  resumedAt?: number
+  items: Block[]
+}
+
+/**
+ * A turn's items split at each steered message and wherever the agent carried the turn on by itself (`resumes`): the
+ * work before the first, then each of them and what followed.
+ */
+export function turnParts(items: Block[], resumes: readonly Block[] = []): TurnPart[] {
+  const parts: TurnPart[] = [{ steer: null, items: [] }]
   for (const block of items)
-    if (steerBlock(block)) parts.push({ steer: block, items: [] })
-    else parts.at(-1)!.items.push(block)
+    if (steerBlock(block) || (resumes.includes(block) && block.kind === 'event' && block.event.kind === 'user'))
+      parts.push({ steer: block, items: [] })
+    else if (resumes.includes(block)) {
+      const at = blockAt(block)
+      parts.push({ steer: null, ...(at !== undefined ? { resumedAt: at } : {}), items: [block] })
+    } else parts.at(-1)!.items.push(block)
   return parts
 }

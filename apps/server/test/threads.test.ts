@@ -53,6 +53,16 @@ let projectsFolder: string
 let createdIn: string[]
 let submitted: { id: string; text: string; mode: string; from?: MessageOrigin }[]
 let recorded: { id: string; threads: unknown[] }[]
+let archiveCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
+let doneCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
+let doneImpact: {
+  commands: number
+  helpers: number
+  computer: boolean
+  browserTabs: number
+  servers: number
+  turn: boolean
+}
 let calls: string[]
 let goals: { id: string; objective: string; verify?: string }[]
 let api: Project, web: Project, apiRoot: string
@@ -62,6 +72,7 @@ let interrupted: string[]
 let hostFails: Error | null
 let startedWith: unknown[] | undefined
 let advisorStep: FallbackStep | null
+let checkoutDefault: 'current' | 'worktree'
 const opus = {
   provider: 'claude-code',
   id: 'opus',
@@ -132,6 +143,9 @@ beforeEach(async () => {
   interrupted = []
   submitted = []
   recorded = []
+  archiveCards = []
+  doneCards = []
+  doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
   goals = []
   advisorStep = null
@@ -149,6 +163,7 @@ beforeEach(async () => {
   api = (await ws.addProjectFromFolder(join(root, 'api'))).project
   web = (await ws.addProjectFromFolder(join(root, 'web'))).project
   let started = 0
+  checkoutDefault = 'current'
   const agents = {
     get: (id: string) => {
       const found = sessions.get(id)
@@ -177,6 +192,10 @@ beforeEach(async () => {
       },
     ),
     threadsStarted: (id: string, threads: unknown[]) => recorded.push({ id, threads }),
+    threadArchived: (id: string, note: { taskId: string; title: string; afterTurn?: boolean }) =>
+      archiveCards.push({ id, ...note }),
+    threadDone: (id: string, note: { taskId: string; title: string; afterTurn?: boolean }) =>
+      doneCards.push({ id, ...note }),
     interrupt: vi.fn(async (id: string) => interrupted.push(id)),
     submit: vi.fn(
       async (
@@ -212,10 +231,13 @@ beforeEach(async () => {
   } as unknown as AgentService
   const invoke = async (method: string, args: unknown[]) => {
     calls.push(method)
-    if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: 'current', worktreeUnavailable: null }
+    if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: checkoutDefault, worktreeUnavailable: null }
     if (method === 'tasks.create') return ws.createTask(args[0] as Parameters<Workspace['createTask']>[0])
     if (method === 'tasks.setup') return ws.setupTask(args[0] as string)
     if (method === 'tasks.rename') return ws.renameTask(args[0] as string, args[1] as string)
+    if (method === 'tasks.archive') return void ws.setArchived(args[0] as string, args[1] as boolean)
+    if (method === 'tasks.done') return ws.setDone(args[0] as string, args[1] as boolean)
+    if (method === 'tasks.doneImpact') return doneImpact
     if (method === 'folders.addProject') return ws.addProjectFromFolder(args[0] as string)
     if (method === 'folders.create') {
       // New projects go beside the test's own repositories, never into the real parent the service chose.
@@ -323,6 +345,29 @@ describe('waiting for room', () => {
     expect(restarted.queued()).toEqual([])
     admission.stop()
     restarted.stop()
+  })
+
+  it('tells the asking agent a waiting thread starts by itself, and starts only one agent however often Start now is pressed', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Wait for room' }] })
+    const id = out.started[0].threadId as string
+    expect(out.started[0].note).toContain('starts by itself')
+    await expect(tools('caller').call('thread_message', { threadId: id, text: 'Any news?' })).rejects.toThrow(
+      /starts by itself/,
+    )
+    expect(admission.startNow(id)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    // Pressed again, from a card read before it started: the thread already has its agent.
+    expect(admission.startNow(id)).toBe(false)
+    expect(admission.waiting(id)).toBe(false)
+    expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
+    admission.stop()
   })
 })
 
@@ -762,7 +807,13 @@ describe('Review before pull requests', () => {
   it('still reviews when agents may not start threads', async () => {
     reviewOn(false)
     const { registered } = await reviewer()
-    expect(Object.keys(registered)).toEqual(['review_before_pull_request'])
+    expect(Object.keys(registered)).toEqual([
+      'review_before_pull_request',
+      'thread_archive',
+      'thread_unarchive',
+      'thread_done',
+      'thread_reopen',
+    ])
   })
 })
 
@@ -842,7 +893,13 @@ describe('Advisor', () => {
     advisorOn()
     ws.setAppState('app-preferences', { threadsStartThreads: false })
     const { call, registered } = await asker()
-    expect(Object.keys(registered)).toEqual(['advisor'])
+    expect(Object.keys(registered)).toEqual([
+      'advisor',
+      'thread_archive',
+      'thread_unarchive',
+      'thread_done',
+      'thread_reopen',
+    ])
     expect((await call('advisor', {})).advising).toEqual(expect.any(String))
     advisorStep = null
     await expect(call('advisor', {})).rejects.toThrow(/turned off/)
@@ -852,10 +909,15 @@ describe('Advisor', () => {
 describe('Let threads start threads', () => {
   const off = () => ws.setAppState('app-preferences', { threadsStartThreads: false })
 
-  it('offers no tools to a thread that launches with it off', async () => {
+  it('offers only archiving to a thread that launches with it off', async () => {
     await callerIn(api)
     off()
-    expect(Object.keys(tools('caller').registered)).toEqual([])
+    expect(Object.keys(tools('caller').registered)).toEqual([
+      'thread_archive',
+      'thread_unarchive',
+      'thread_done',
+      'thread_reopen',
+    ])
   })
 
   it('refuses in a running thread once it is turned off, and refuses a paired host', async () => {
@@ -1081,6 +1143,172 @@ describe('Ramu’s chat and threads it did not start', () => {
   })
 })
 
+describe('thread_archive', () => {
+  const said = (sessionId: string, seq: number, kind: 'text' | 'user', text: string) => {
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
+      sessionId,
+      seq,
+      JSON.stringify({ kind, text }),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+  const ramuChat = async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id)
+    const other = await ws.createTask({ projectId: api.id, title: 'Revamp the sidebar', mode: 'current' })
+    session('other', other.id).state = 'idle'
+    said('other', 1, 'text', 'Sidebar merged.')
+    return { chat, other }
+  }
+
+  it('archives a thread itself once its turn ends, after its last report reaches the starting thread', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = out.started[0].threadId as string
+    expect(await tools('started-1').call('thread_archive', {})).toMatchObject({ archiving: true, threadId: child })
+    expect(archiveCards).toEqual([{ id: 'started-1', taskId: child, title: 'Write the migration', afterTurn: true }])
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(child).status).not.toBe('archived')
+    sessions.get('started-1')!.state = 'idle'
+    said('started-1', 1, 'text', 'Merged and pushed.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]).toMatchObject({ id: 'caller', from: { kind: 'thread-report', taskId: child } })
+    expect(submitted[0]!.text).toContain('Merged and pushed.')
+    expect(ws.getTask(child).status).toBe('archived')
+  })
+
+  it('keeps a thread open when the person writes to it, or it takes the archive back, before its turn ends', async () => {
+    await callerIn(api)
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Write the migration' }, { prompt: 'Write the docs' }],
+    })
+    const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
+    await tools('started-1').call('thread_archive', {})
+    await tools('started-2').call('thread_archive', {})
+    said('started-1', 5, 'user', 'Wait, one more thing.')
+    expect(await tools('started-2').call('thread_unarchive', {})).toMatchObject({ archived: false })
+    for (const id of ['started-1', 'started-2']) sessions.get(id)!.state = 'idle'
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(first!).status).not.toBe('archived')
+    expect(ws.getTask(second!).status).not.toBe('archived')
+  })
+
+  it('lets Ramu’s chat archive and restore a thread it did not start, with a card', async () => {
+    const { chat, other } = await ramuChat()
+    expect(await tools('chat').call('thread_archive', { threadId: other.id })).toMatchObject({ archived: true })
+    expect(ws.getTask(other.id).status).toBe('archived')
+    expect(archiveCards).toEqual([{ id: 'chat', taskId: other.id, title: 'Revamp the sidebar' }])
+    expect(await tools('chat').call('thread_unarchive', { threadId: other.id })).toMatchObject({ archived: false })
+    expect(ws.getTask(other.id).status).not.toBe('archived')
+    await expect(tools('chat').call('thread_archive', {})).rejects.toThrow(/not archived/)
+    expect(ws.getTask(chat.id).status).not.toBe('archived')
+  })
+
+  it('refuses a project thread archiving a thread it did not start', async () => {
+    const { other } = await ramuChat()
+    await callerIn(web)
+    await expect(tools('caller').call('thread_archive', { threadId: other.id })).rejects.toThrow(
+      /only itself and the threads it started/,
+    )
+    expect(ws.getTask(other.id).status).not.toBe('archived')
+  })
+
+  it('refuses a thread that is running or waits for the person, even with force', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'running'
+    await expect(tools('chat').call('thread_archive', { threadId: other.id, force: true })).rejects.toThrow(/running/)
+    sessions.get('other')!.state = 'needs-input'
+    await expect(tools('chat').call('thread_archive', { threadId: other.id, force: true })).rejects.toThrow(
+      /waiting for the person/,
+    )
+    expect(ws.getTask(other.id).status).not.toBe('archived')
+  })
+
+  it('refuses unpushed commits and pinned threads unless forced, naming what is at risk', async () => {
+    const { other } = await ramuChat()
+    const run = (...args: string[]) => execFileSync('git', args, { cwd: apiRoot })
+    const bare = `${apiRoot}-origin.git`
+    execFileSync('git', ['clone', '-q', '--bare', apiRoot, bare])
+    run('remote', 'add', 'origin', bare)
+    run('fetch', '-q', 'origin')
+    run('branch', '-q', '-u', 'origin/main')
+    writeFileSync(join(apiRoot, 'schema.ts'), 'export const fields = ["dueDate"]\n')
+    run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'dueDate')
+    ws.setPinned(other.id, true)
+    const refused = tools('chat').call('thread_archive', { threadId: other.id })
+    await expect(refused).rejects.toThrow(/it is pinned/)
+    await expect(refused).rejects.toThrow(/1 unpushed commit on main/)
+    expect(ws.getTask(other.id).status).not.toBe('archived')
+    await tools('chat').call('thread_archive', { threadId: other.id, force: true })
+    expect(ws.getTask(other.id).status).toBe('archived')
+  })
+
+  it('marks a thread done itself once its turn ends, and the person writing to it keeps it open', async () => {
+    await callerIn(api)
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Write the migration' }, { prompt: 'Write the docs' }],
+    })
+    const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
+    expect(await tools('started-1').call('thread_done', {})).toMatchObject({ marking: true, threadId: first })
+    await tools('started-2').call('thread_done', {})
+    expect(doneCards).toEqual([
+      { id: 'started-1', taskId: first, title: 'Write the migration', afterTurn: true },
+      { id: 'started-2', taskId: second, title: 'Write the docs', afterTurn: true },
+    ])
+    await service.tick()
+    expect(ws.getTask(first!).doneAt).toBeFalsy()
+    said('started-2', 5, 'user', 'Wait, one more thing.')
+    for (const id of ['started-1', 'started-2']) sessions.get(id)!.state = 'idle'
+    said('started-1', 1, 'text', 'Ready for review.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(first!).doneAt).toBeTruthy()
+    expect(ws.getTask(first!).status).not.toBe('archived')
+    expect(ws.getTask(second!).doneAt).toBeFalsy()
+  })
+
+  it('lets Ramu’s chat mark a thread done and reopen it, refusing one that still runs things unless forced', async () => {
+    const { chat, other } = await ramuChat()
+    doneImpact = { ...doneImpact, commands: 1, browserTabs: 2 }
+    await expect(tools('chat').call('thread_done', { threadId: other.id })).rejects.toThrow(
+      /1 background command, 2 browser tabs/,
+    )
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({ done: true })
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+    expect(doneCards).toEqual([{ id: 'chat', taskId: other.id, title: 'Revamp the sidebar' }])
+    expect(await tools('chat').call('thread_done', { threadId: other.id })).toMatchObject({
+      note: 'It was already done.',
+    })
+    expect(await tools('chat').call('thread_reopen', { threadId: other.id })).toMatchObject({ done: false })
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+    await expect(tools('chat').call('thread_done', {})).rejects.toThrow(/not marked done/)
+    expect(ws.getTask(chat.id).doneAt).toBeFalsy()
+  })
+
+  it('refuses marking done a running thread, or one this thread did not start', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'running'
+    await expect(tools('chat').call('thread_done', { threadId: other.id, force: true })).rejects.toThrow(
+      /Mark it once it has finished/,
+    )
+    sessions.get('other')!.state = 'idle'
+    await callerIn(web)
+    await expect(tools('caller').call('thread_done', { threadId: other.id })).rejects.toThrow(
+      /may mark done only itself and the threads it started/,
+    )
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+  })
+})
+
 describe('threads.startInProject', () => {
   it('starts one thread in a project here for a person on another host, with nothing to report back to', async () => {
     const out = await service.startInProject(
@@ -1125,6 +1353,17 @@ describe('threads the host starts for Ramu', () => {
     sessions.set('started-1', { ...sessions.get('started-1')!, state: 'idle' } as AgentSessionInfo)
     await service.tick()
     expect(submitted).toEqual([])
+  })
+
+  it('gives a thread Ramu starts its own worktree when that is the project default', async () => {
+    checkoutDefault = 'worktree'
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    const out = await service.startForRamu(
+      { taskId: chat.id, sessionId: null },
+      down('uptime-w'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    expect(ws.getTask(out.taskId).mode).toBe('worktree')
   })
 
   it('continues the same incident thread on a repeat failure, and finds it again on a retry', async () => {
@@ -1651,7 +1890,14 @@ describe("where Ramu's chat reads projects and threads", () => {
   it('lists project folders even where threads may not start threads', async () => {
     ws.setAppState('app-preferences', { threadsStartThreads: false })
     const { call, registered } = await chatSession()
-    expect(Object.keys(registered).sort()).toEqual(['project_list', 'thread_list'])
+    expect(Object.keys(registered).sort()).toEqual([
+      'project_list',
+      'thread_archive',
+      'thread_done',
+      'thread_list',
+      'thread_reopen',
+      'thread_unarchive',
+    ])
     expect((await call('project_list', {})).projects).toContainEqual(expect.objectContaining({ path: api.root }))
   })
 

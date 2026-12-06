@@ -389,6 +389,19 @@ export class TerminalService {
     })
   }
 
+  /**
+   * Marks a command as waited on after its turn ended, or clears that, so every device says the agent waits for it.
+   * Counted with the waits of a running turn, so either one keeps the mark.
+   */
+  markAwaited(id: string, waiting: boolean): void {
+    const entry = this.terms.get(id)
+    if (!entry) return
+    const left = (this.awaited.get(id) ?? 0) + (waiting ? 1 : -1)
+    if (left > 0) this.awaited.set(id, left)
+    else this.awaited.delete(id)
+    this.onChange(entry.taskId)
+  }
+
   private notify(id: string): void {
     for (const watcher of [...(this.watchers.get(id) ?? [])]) watcher()
   }
