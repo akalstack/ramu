@@ -15,6 +15,8 @@ const cleanups: (() => void)[] = []
 afterEach(() => {
   for (const close of cleanups.splice(0).reverse()) close()
 })
+/** Work a thread action set off once it answered. */
+const afterAnswer = () => new Promise((resolve) => setImmediate(resolve))
 const until = async (check: () => boolean) => {
   const end = Date.now() + 8000
   while (!check()) {
@@ -90,9 +92,16 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
   browser.view.mockClear()
 
   const done = table['tasks.done']!
-  done.run(...done.args.parse([task.id, true]))
+  const answer = done.run(...done.args.parse([task.id, true]))
 
+  // The answer carries the saved state before anything is stopped or given back; only the queue is held first.
+  expect(answer).toMatchObject({ id: task.id, doneAt: expect.any(Number) })
   expect(agents.holdThread).toHaveBeenCalledWith(task.id)
+  expect(agents.stopAndWait).not.toHaveBeenCalled()
+  expect(computer.revoke).not.toHaveBeenCalled()
+  expect(servers.release).not.toHaveBeenCalled()
+  expect(terminals.inspectBackground(task.id, server.id).state).toBe('running')
+  await afterAnswer()
   expect(agents.stopAndWait.mock.calls).toEqual([['helper']])
   expect(computer.revoke).toHaveBeenCalledWith(task.id)
   expect(testDevices.releaseThread).toHaveBeenCalledWith(task.id)
@@ -112,12 +121,57 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
   agents.stopAndWait.mockClear()
   expect(await table['tasks.doneImpact']!.run(task.id)).toMatchObject({ turn: true, helpers: 0 })
   done.run(...done.args.parse([task.id, true]))
+  await afterAnswer()
   expect(agents.stopAndWait).not.toHaveBeenCalled()
   done.run(...done.args.parse([task.id, true, true]))
+  expect(agents.stopAndWait).not.toHaveBeenCalled()
+  await afterAnswer()
   expect(agents.stopAndWait.mock.calls).toEqual([['main']])
 
   // Reopening gives nothing back by itself: the work starts what it needs again.
   agents.stopAndWait.mockClear()
   done.run(...done.args.parse([task.id, false]))
+  await afterAnswer()
   expect(agents.stopAndWait).not.toHaveBeenCalled()
+
+  // Undo right after Mark done: the thread is open again before the release runs, so nothing is stopped.
+  done.run(...done.args.parse([task.id, true, true]))
+  done.run(...done.args.parse([task.id, false]))
+  computer.revoke.mockClear()
+  await afterAnswer()
+  expect(agents.stopAndWait).not.toHaveBeenCalled()
+  expect(computer.revoke).not.toHaveBeenCalled()
+})
+
+it('answers archive with the saved thread and releases its watching after', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ramu-archive-'))
+  const db = openDb(join(directory, 'test.sqlite'))
+  const workspace = new Workspace(db, join(directory, 'worktrees'))
+  cleanups.push(() => {
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+  const task = await workspace.createTask({ projectId: NO_PROJECT, title: 'Old', mode: 'current' })
+  const watchers = { release: vi.fn() }
+  const testDevices = { releaseThread: vi.fn(async () => {}) }
+  const table = registerWorkspaceHandlers({
+    workspace,
+    agents: { list: () => [] },
+    lock: new KeyedLock(),
+    host: {},
+    watchers,
+    testDevices,
+  } as unknown as HandlerContext)
+  const archive = table['tasks.archive']!
+
+  expect(archive.run(...archive.args.parse([task.id, true]))).toMatchObject({ id: task.id, status: 'archived' })
+  expect(watchers.release).not.toHaveBeenCalled()
+  await afterAnswer()
+  expect(watchers.release).toHaveBeenCalledWith(task.id)
+  expect(testDevices.releaseThread).toHaveBeenCalledWith(task.id)
+
+  expect(archive.run(...archive.args.parse([task.id, false]))).toMatchObject({ id: task.id, status: 'idle' })
+  // Unarchiving a thread that is not archived answers with it as it is.
+  workspace.setTaskStatus(task.id, 'needs-input')
+  expect(archive.run(...archive.args.parse([task.id, false]))).toMatchObject({ status: 'needs-input' })
 })

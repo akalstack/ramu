@@ -568,13 +568,9 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'tasks.archive': {
       args: z.tuple([id, z.boolean()]),
       run: (t: string, archived: boolean) => {
-        if (!archived) {
-          // Undo on the card of a thread that archives itself after its turn keeps it open instead.
-          threads?.cancelArchive(t)
-          // A thread that is not archived keeps its own state, which restoring would reset.
-          if (workspace.getTask(t).status !== 'archived') return
-        }
-        setArchived(t, archived)
+        // Undo on the card of a thread that archives itself after its turn keeps it open instead.
+        if (!archived) threads?.cancelArchive(t)
+        return setArchived(t, archived)
       },
     },
     'tasks.delete': {

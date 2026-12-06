@@ -14,11 +14,13 @@ afterEach(() => vi.useRealTimers())
 
 it('tells every client once when threads or projects change, and stays quiet for reads', async () => {
   const sent: string[] = []
+  const payloads: unknown[] = []
   const dispatcher = createDispatcher(
     {
       userData: '/tmp/ramu-workspace-changed',
-      send: (channel) => {
+      send: (channel, payload) => {
         sent.push(channel)
+        if (channel === 'workspace:changed') payloads.push(payload)
       },
       native: async () => null,
     },
@@ -31,6 +33,7 @@ it('tells every client once when threads or projects change, and stays quiet for
         renameTask: () => ({}),
         setPinned: () => ({}),
         setArchived: () => ({}),
+        reorderProjects: () => {},
       },
     } as unknown as Services,
   )
@@ -43,6 +46,14 @@ it('tells every client once when threads or projects change, and stays quiet for
     dispatcher.invoke('tasks.pin', ['task-1', true])
     await vi.advanceTimersByTimeAsync(100)
     expect(sent.filter((channel) => channel === 'workspace:changed')).toHaveLength(1)
+    // Only threads' own fields changed, so clients re-read just the thread list.
+    expect(payloads).toEqual([{ scope: 'threads' }])
+
+    // A burst that also changed projects asks for everything.
+    dispatcher.invoke('tasks.pin', ['task-1', false])
+    dispatcher.invoke('projects.reorder', [[]])
+    await vi.advanceTimersByTimeAsync(100)
+    expect(payloads).toEqual([{ scope: 'threads' }, {}])
   } finally {
     dispatcher.close()
   }

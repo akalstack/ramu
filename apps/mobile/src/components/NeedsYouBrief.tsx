@@ -39,6 +39,8 @@ import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { Nothing } from './NeedsYouParts'
 import { InputRequests } from './InputRequests'
+import { runChatAction } from '../runtime/threadActions'
+import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { useOpenThread } from './paneContext'
 import { Button, Divider, ROW_INSET, T, tap } from './ui'
 
@@ -91,6 +93,12 @@ export function BriefRowView({
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => setBusy(false))
   }
+  // A step that changes the thread (done, an answer) takes the row out of the list at once; the host confirms after,
+  // and a refusal brings it back with Try again.
+  const act = (patch: ThreadPatch, work: () => Promise<unknown>, kind: string) => {
+    if (!chat) return run(work)
+    void runChatAction(() => store, chat.id, patch, work, `${chat.id}:${kind}`)
+  }
   // A pull request whose next step is yours opens in its review, where that step is; everything else opens its thread.
   const go = () => {
     if (!chat) return
@@ -138,12 +146,15 @@ export function BriefRowView({
         title={say('Mark done')}
         disabled={off}
         onPress={() =>
-          run(async () => {
-            const finish = await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }])
-            if (!finish) return
-            await invoke(hostId, 'tasks.done', ...finish(taskId))
-            await store.refresh(hostId)
-          })
+          act(
+            { doneAt: Date.now() },
+            async () => {
+              const finish = await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }])
+              if (!finish) throw new ActionCancelled()
+              await invoke(hostId, 'tasks.done', ...finish(taskId))
+            },
+            'done',
+          )
         }
       />
     </>
@@ -165,8 +176,10 @@ export function BriefRowView({
       title={say('Allow once')}
       disabled={off}
       onPress={() =>
-        run(() =>
-          invoke(hostId, 'agent.replyPermission', request.sessionId, request.requestId, true, undefined, 'once'),
+        act(
+          { answered: request.requestId },
+          () => invoke(hostId, 'agent.replyPermission', request.sessionId, request.requestId, true, undefined, 'once'),
+          `answer:${request.requestId}`,
         )
       }
     />
@@ -178,10 +191,13 @@ export function BriefRowView({
         title={option}
         disabled={off}
         onPress={() =>
-          run(() =>
-            invoke(hostId, 'agent.replyQuestion', request.sessionId, request.requestId, {
-              [request.choices!.key]: option,
-            }),
+          act(
+            { answered: request.requestId },
+            () =>
+              invoke(hostId, 'agent.replyQuestion', request.sessionId, request.requestId, {
+                [request.choices!.key]: option,
+              }),
+            `answer:${request.requestId}`,
           )
         }
       />

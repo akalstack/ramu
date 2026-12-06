@@ -50,6 +50,8 @@ import { TaskEnd } from './TaskStateIcon'
 import { AgentStack } from './AgentStack'
 import { PullRequestIcon } from '../../git/PullRequestIcon'
 import { offerThreadUndo } from './threadUndo'
+import { runThreadAction } from '../../workspace/threadActions'
+import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -233,19 +235,41 @@ export function TaskRow({
       return false
     }
   }
+  /** A quick action: the row changes at once and the host confirms after; a refusal puts it back with a toast. */
+  const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string): Promise<boolean> => {
+    if (!canWrite() || !ws) return Promise.resolve(false)
+    setError(null)
+    return animateThreadListChange(() => runThreadAction(ws, task.id, patch, call, `${task.id}:${kind}`))
+  }
+  const reopen = () => change({ doneAt: null }, () => host.invoke('tasks.done', task.id, false), 'done')
+  const unarchive = () => change({ status: 'idle' }, () => host.invoke('tasks.archive', task.id, false), 'archive')
+  const togglePin = () =>
+    change(
+      { pinnedAt: task.pinnedAt ? null : Date.now() },
+      () => host.invoke('tasks.pin', task.id, !task.pinnedAt),
+      'pin',
+    )
   const markDone = async () => {
-    let finished = false
-    const changed = await run(async () => {
-      finished = await finishThreads(host.invoke, [task.id])
-    })
-    if (changed && finished) offerThreadUndo('done', 1, () => run(() => host.invoke('tasks.done', task.id, false)))
+    // The row moves to Done at once; when that would stop running work, the person is asked while it shows there.
+    const finished = await change(
+      { doneAt: Date.now() },
+      async () => {
+        if (!(await finishThreads(host.invoke, [task.id]))) throw new ActionCancelled()
+      },
+      'done',
+    )
+    if (finished) offerThreadUndo('done', 1, reopen)
   }
   const archive = async () => {
-    const changed = await run(async () => {
-      await host.invoke('tasks.archive', task.id, true)
-      forget()
-    })
-    if (changed) offerThreadUndo('archived', 1, () => run(() => host.invoke('tasks.archive', task.id, false)))
+    const changed = await change(
+      { status: 'archived' },
+      async () => {
+        await host.invoke('tasks.archive', task.id, true)
+        forget()
+      },
+      'archive',
+    )
+    if (changed) offerThreadUndo('archived', 1, unarchive)
   }
 
   const group = selected && picked.size > 1 && bulk ? bulk.pick(picked) : null
@@ -347,7 +371,7 @@ export function TaskRow({
           {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />} {task.pinnedAt ? t('Unpin') : t('Pin')}
         </>
       ),
-      onSelect: () => void run(() => host.invoke('tasks.pin', task.id, !task.pinnedAt)),
+      onSelect: () => void togglePin(),
     },
     {
       key: 'pull-requests',
@@ -411,7 +435,7 @@ export function TaskRow({
                 <Check size={14} /> {done ? t('Reopen') : t('Mark done')}
               </>
             ),
-            onSelect: () => void (done ? run(() => host.invoke('tasks.done', task.id, false)) : markDone()),
+            onSelect: () => void (done ? reopen() : markDone()),
           },
         ]
       : []),
@@ -423,7 +447,7 @@ export function TaskRow({
               <ArchiveRestore size={14} /> {t(' Unarchive')}
             </>
           ),
-          onSelect: () => void run(() => host.invoke('tasks.archive', task.id, false)),
+          onSelect: () => void unarchive(),
         }
       : {
           key: 'archive',
@@ -523,7 +547,8 @@ export function TaskRow({
                   onDone={(v) => {
                     if (v !== null && !canWrite()) return
                     setRenaming(false)
-                    if (v && v !== task.title) void run(() => host.invoke('tasks.rename', task.id, v))
+                    if (v && v !== task.title)
+                      void change({ title: v }, () => host.invoke('tasks.rename', task.id, v), 'rename')
                   }}
                 />
               ) : (
@@ -572,7 +597,7 @@ export function TaskRow({
                       title={task.pinnedAt ? t('Unpin') : t('Pin')}
                       onClick={(e) => {
                         e.stopPropagation()
-                        void run(() => host.invoke('tasks.pin', task.id, !task.pinnedAt))
+                        void togglePin()
                       }}
                     >
                       {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
@@ -587,8 +612,8 @@ export function TaskRow({
                     title={archived ? t('Unarchive') : done ? t('Reopen') : t('Mark done')}
                     onClick={(e) => {
                       e.stopPropagation()
-                      if (archived) void run(() => host.invoke('tasks.archive', task.id, false))
-                      else if (done) void run(() => host.invoke('tasks.done', task.id, false))
+                      if (archived) void unarchive()
+                      else if (done) void reopen()
                       else void markDone()
                     }}
                   >
@@ -695,7 +720,6 @@ export function TaskRow({
           }}
           onDeleted={async () => {
             forget()
-            await refresh()
             setDeleting(false)
           }}
         />

@@ -5,6 +5,14 @@ import { latestOnly } from '@ramu/shared/latestOnly'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { changesThreadSummary } from '@ramu/shared/chat/inputSummary'
+import {
+  applyThreadPatch,
+  changeRow,
+  createPendingChanges,
+  threadRemoved,
+  withPendingChanges,
+  type ThreadPatch,
+} from '@ramu/shared/chat/pendingChanges'
 import { requestBrowserNavigation } from '../views/browserNavigation'
 import { requestBrowserTab } from '../views/browserPane'
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
@@ -88,6 +96,10 @@ import type { HostDestination } from '@ramu/shared/hostOverview'
 
 /** Reads one store runs at once per host; well under the calls one host connection allows in flight. */
 const HOST_READ_CONCURRENCY = 8
+
+/** The thread a quick action's answer carries, when the host answers with the thread as it saved it. */
+const isTaskAnswer = (value: unknown, taskId: string): value is Task =>
+  !!value && typeof value === 'object' && (value as { id?: unknown }).id === taskId
 
 /** A late read from the host never replaces a task with an older snapshot of itself. */
 function keepNewerTasks(current: Task[], incoming: Task[]): Task[] {
@@ -182,12 +194,17 @@ export interface WorkspaceApi {
   setDirty(viewId: string, dirty: boolean): void
   binding(taskId: string, repoId: string): RepositoryBinding | undefined
   task(taskId: string): Task | undefined
+  /**
+   * Shows `patch` on the thread's row at once while `call` runs on the host. The host's answer settles it (a Task it
+   * returns updates the row); a refusal takes it back and rethrows. With `key`, a repeat while one is on its way joins it.
+   */
+  changeThread<T>(taskId: string, patch: ThreadPatch, call: () => Promise<T>, key?: string): Promise<T>
   projectOf(taskId: string): Project | undefined
 }
 
 type WorkspaceActions = Pick<
   WorkspaceApi,
-  'task' | 'refresh' | 'openTask' | 'openView' | 'newTask' | 'consumeSourceNavigation'
+  'task' | 'refresh' | 'openTask' | 'openView' | 'newTask' | 'consumeSourceNavigation' | 'changeThread'
 >
 const Ctx = stableContext<WorkspaceApi | null>('Workspace', null)
 const ActionsCtx = stableContext<WorkspaceActions | null>('WorkspaceActions', null)
@@ -480,19 +497,49 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   snapshot.current = { loaded, ui, taskUi, dirty, composing, composingWorkspace }
   const heldTasks = useRef(tasks)
   heldTasks.current = tasks
+  // Quick actions (done, pin, archive, rename, delete, an answer from the list) show at once over what the host last
+  // said, and stay until a read that started after the host confirmed them is on screen.
+  const [pending] = useState(() => createPendingChanges<ThreadPatch>())
+  const [pendingVersion, setPendingVersion] = useState(0)
+  useEffect(() => pending.subscribe(() => setPendingVersion((version) => version + 1)), [pending])
+  const shownTasks = useMemo(
+    () =>
+      pending.size
+        ? withPendingChanges(tasks, pending, applyThreadPatch).filter(
+            (task) => !threadRemoved(pending.patches(task.id)),
+          )
+        : tasks,
+    // `pendingVersion` stands for the pending changes, which live outside React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tasks, pending, pendingVersion],
+  )
+  const threadReads = useRef(new WeakMap<Task[], number>())
+  /** A thread list read is on screen: the changes the host confirmed before it started are now part of what it shows. */
+  const threadsShown = useCallback(
+    (chats: Task[]) => {
+      const read = threadReads.current.get(chats)
+      // After the render that applies the read, so the row never shows the state before the change for a frame.
+      if (read !== undefined) setTimeout(() => pending.readLanded(read))
+    },
+    [pending],
+  )
   // Open threads, the newest finished ones and every finished one this window holds (an open tab, a page read), so a
   // finished thread never drops out from under a tab or a list that showed it.
   const listThreads = useCallback(
-    (extra: string[] = []) =>
-      invoke(
+    async (extra: string[] = []) => {
+      const read = pending.readStarted()
+      const chats = await invoke(
         'tasks.list',
         threadListOptions([
           ...heldTasks.current.filter(isDoneThread).map((task) => task.id),
           ...snapshot.current.ui.openTaskIds.filter((id) => !isWorkspaceCtx(id)),
           ...extra,
         ]),
-      ),
-    [invoke],
+      )
+      threadReads.current.set(chats, read)
+      return chats
+    },
+    [invoke, pending],
   )
   const [doneRemaining, setDoneRemaining] = useState(0)
   const oldestDone = doneCursor(tasks)
@@ -557,6 +604,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     setProjects(ps)
     setRepos(rs)
     setTasks((current) => keepNewerTasks(current, chats))
+    threadsShown(chats)
     setWorkspaces(isolated)
     saveOfflineCopy(hostId, { projects: ps, tasks: chats, workspaces: isolated, repos: rs })
     const known = new Set([
@@ -583,7 +631,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     })
     return { projects: ps, tasks: chats, workspaces: isolated }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [invoke] by design; the values it reads beyond these are current as of that run
-  }, [invoke, hostId, listThreads])
+  }, [invoke, hostId, listThreads, threadsShown])
 
   const refreshBindings = useCallback(
     async (taskId: string) => {
@@ -802,12 +850,29 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     )
     // Chats and projects created, renamed, pinned or removed from a paired phone (or another window).
     let pending: ReturnType<typeof setTimeout> | undefined
-    const changed = runtime.on('workspace:changed', () =>
+    // Only threads' own fields changed (done, pinned, archived, renamed): the thread list is read again, not every
+    // project and repository. One full change in the burst reads everything.
+    let threadsOnly = true
+    const changed = runtime.on('workspace:changed', (change) => {
+      threadsOnly &&= change?.scope === 'threads'
       runtime.deliver('workspace', () => {
         clearTimeout(pending)
-        pending = setTimeout(() => void refresh().catch(() => {}), 60)
-      }),
-    )
+        pending = setTimeout(() => {
+          const full = !threadsOnly
+          threadsOnly = true
+          if (full) return void refresh().catch(() => {})
+          const current = ++request
+          void listThreads().then(
+            (chats) => {
+              if (disposed || current !== request) return
+              setTasks((now) => keepNewerTasks(now, chats))
+              threadsShown(chats)
+            },
+            () => undefined,
+          )
+        }, 60)
+      })
+    })
     // Threads and projects changed while this host was out of reach announced nothing; read them again once it is back.
     const reconnected = runtime.on('background:connection', ({ connected }) => {
       if (connected) runtime.deliver('refresh', () => void refresh().catch(() => {}))
@@ -820,7 +885,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           const current = ++request
           void listThreads().then(
             (chats) => {
-              if (!disposed && current === request) setTasks((now) => keepNewerTasks(now, chats))
+              if (disposed || current !== request) return
+              setTasks((now) => keepNewerTasks(now, chats))
+              threadsShown(chats)
             },
             () => undefined,
           )
@@ -836,7 +903,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       clearTimeout(timer)
       clearTimeout(pending)
     }
-  }, [refresh, runtime, invoke, listThreads])
+  }, [refresh, runtime, invoke, listThreads, threadsShown])
 
   // Branch switches and worktree changes are picked up when bindings are re-read.
   useEffect(
@@ -901,11 +968,11 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
 
   const api = useMemo<WorkspaceApi>(() => {
     const workspaceOf = (ctx: string) => {
-      const task = tasks.find((t) => t.id === ctx)
+      const task = shownTasks.find((t) => t.id === ctx)
       return task ? workspaceOfTask(task) : ctx
     }
-    const effectiveUi = effectiveTaskUi(tasks, taskUi, workspaceOf)
-    const sharedBindings = effectiveBindings(tasks, bindings)
+    const effectiveUi = effectiveTaskUi(shownTasks, taskUi, workspaceOf)
+    const sharedBindings = effectiveBindings(shownTasks, bindings)
     const viewsOf = (taskId: string) => effectiveUi[taskId]?.views ?? []
     const closeViews = (taskId: string, viewIds: string[]) => {
       const requested = new Set(viewIds)
@@ -968,7 +1035,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     const api: WorkspaceApi = {
       projects,
       repos,
-      tasks,
+      tasks: shownTasks,
       doneRemaining,
       loadOlderDone,
       workspaces,
@@ -988,7 +1055,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       },
       newTask(projectId) {
         const active = ui.activeTaskId
-        const activeChat = tasks.find((t) => t.id === active)
+        const activeChat = shownTasks.find((t) => t.id === active)
         const isolated = active && isWorktreeCtx(active) ? active.slice('worktree:'.length) : activeChat?.workspaceId
         const current = active
           ? isProjectCtx(active)
@@ -1033,7 +1100,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (isWorktreeCtx(ctx))
           return workspaces.find((w) => w.id === ctx.slice('worktree:'.length))?.name ?? t('Isolated worktree')
         if (isProjectCtx(ctx)) return projects.find((p) => p.id === ctx.slice('project:'.length))?.name ?? t('Project')
-        return tasks.find((t) => t.id === ctx)?.title ?? ''
+        return shownTasks.find((t) => t.id === ctx)?.title ?? ''
       },
       refresh,
       refreshBindings,
@@ -1326,14 +1393,27 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         repoId === HOST_FILES_REPO
           ? hostFilesBinding(taskId)
           : sharedBindings[taskId]?.find((b) => b.repoId === repoId),
-      task: (taskId) => tasks.find((t) => t.id === taskId),
+      task: (taskId) => shownTasks.find((t) => t.id === taskId),
+      changeThread: (taskId, patch, call, key) =>
+        changeRow(
+          pending,
+          taskId,
+          patch,
+          async () => {
+            const value = await call()
+            if (isTaskAnswer(value, taskId))
+              setTasks((current) => current.map((task) => (task.id === taskId ? { ...task, ...value } : task)))
+            return value
+          },
+          key,
+        ),
       projectOf(taskId) {
         if (isWorktreeCtx(taskId))
           return projects.find(
             (p) => p.id === workspaces.find((w) => w.id === taskId.slice('worktree:'.length))?.projectId,
           )
         if (isProjectCtx(taskId)) return projects.find((p) => p.id === taskId.slice('project:'.length))
-        const t = tasks.find((x) => x.id === taskId)
+        const t = shownTasks.find((x) => x.id === taskId)
         return t && projects.find((p) => p.id === t.projectId)
       },
     }
@@ -1342,7 +1422,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   }, [
     projects,
     repos,
-    tasks,
+    shownTasks,
     doneRemaining,
     loadOlderDone,
     workspaces,
@@ -1474,6 +1554,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       task: (taskId) => latestActionsApi.current.task(taskId),
       newTask: (projectId) => latestActionsApi.current.newTask(projectId),
       refresh: () => latestActionsApi.current.refresh(),
+      changeThread: (taskId, patch, call, key) => latestActionsApi.current.changeThread(taskId, patch, call, key),
       openTask: (taskId) => latestActionsApi.current.openTask(taskId),
       openView: (taskId, view) => latestActionsApi.current.openView(taskId, view),
       consumeSourceNavigation: (taskId, viewId, requestId) =>

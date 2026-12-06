@@ -336,6 +336,8 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/sync/streamSync.ts', os, {}, globals)
       if (id === '@ramu/shared/transcriptChanges')
         return load('../../../packages/shared/src/transcriptChanges.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/pendingChanges')
+        return load('../../../packages/shared/src/chat/pendingChanges.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/earlierWork')
         return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
@@ -5772,7 +5774,7 @@ for (const os of ['ios', 'android']) {
         calls.push(args)
         return invokeOverride ? invokeOverride(...args) : args[1] === 'term.background.list' ? rows : undefined
       },
-      refresh: async () => {},
+      changeChat: (_id, _patch, call) => call(),
     }
     return { alerts, calls, chat, store, confirmChatDeletion }
   }

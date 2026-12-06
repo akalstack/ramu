@@ -1,5 +1,6 @@
 import { translate } from '@ramu/shared/i18n'
 import { confirmDone } from './confirmDone'
+import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { readRemovalCommands } from '@ramu/shared/chat/taskRemoval'
 import { useRef } from 'react'
 import { Alert } from 'react-native'
@@ -10,19 +11,24 @@ import type { Chat } from '../runtime/types'
 
 type Store = ReturnType<typeof useStore>
 
-/** Runs one host call per thread, then refreshes each host once; the first failure stops the rest and is shown. */
-async function each(store: Store, chats: readonly Chat[], call: (chat: Chat) => Promise<unknown>): Promise<Chat[]> {
-  const changed: Chat[] = []
-  try {
-    for (const chat of chats) {
-      await call(chat)
-      changed.push(chat)
-    }
-  } catch (error) {
-    showError(error instanceof Error ? error.message : String(error))
-  }
-  await Promise.all([...new Set(chats.map((chat) => chat.computerId))].map((host) => store.refresh(host)))
-  return changed
+/**
+ * Changes every thread's row at once and confirms each with its host. A thread a host refuses goes back, and the first
+ * refusal is shown. Resolves with the threads the hosts changed.
+ */
+async function each(
+  store: Store,
+  chats: readonly Chat[],
+  patch: ThreadPatch,
+  kind: string,
+  call: (chat: Chat) => Promise<unknown>,
+): Promise<Chat[]> {
+  const results = await Promise.allSettled(
+    chats.map((chat) => store.changeChat(chat.id, patch, () => call(chat), `${chat.id}:${kind}`)),
+  )
+  const refused = results.find((result) => result.status === 'rejected')
+  if (refused && !(refused.reason instanceof ActionCancelled))
+    showError(refused.reason instanceof Error ? refused.reason.message : String(refused.reason))
+  return chats.filter((_, index) => results[index]!.status === 'fulfilled')
 }
 
 /**
@@ -41,19 +47,36 @@ export function useBulkThreadActions() {
     showToast(message, {
       label: 'undo',
       run: () =>
-        void each(latest.current, chats, (chat) => latest.current.invoke(chat.computerId, method, chat.taskId, false)),
+        void each(
+          latest.current,
+          chats,
+          method === 'tasks.done' ? { doneAt: null } : { status: 'idle' },
+          method === 'tasks.done' ? 'done' : 'archive',
+          (chat) => latest.current.invoke(chat.computerId, method, chat.taskId, false),
+        ),
     })
   return {
     /** Whether the picked threads can be changed from here: every host online and not view-only. */
     writable: (chats: readonly Chat[]) => chats.length > 0 && chats.every(writable),
     async markDone(chats: readonly Chat[]) {
       const { done, targets } = donePlan(chats.filter(writable))
-      const finish = done ? await confirmDone(latest.current.invoke, say, targets) : null
-      if (done && !finish) return
-      threadSelection.clear()
-      const changed = await each(latest.current, targets, (chat) =>
-        latest.current.invoke(chat.computerId, 'tasks.done', ...(finish?.(chat.taskId) ?? [chat.taskId, false])),
+      // The rows move at once; marking done asks first when it would stop running work, and keeping it running puts
+      // them back. The question waits until every row has moved.
+      const finish = done ? Promise.resolve().then(() => confirmDone(latest.current.invoke, say, targets)) : null
+      const changed = await each(
+        latest.current,
+        targets,
+        { doneAt: done ? Date.now() : null },
+        'done',
+        async (chat) => {
+          const args: [string, boolean, boolean?] | undefined = finish
+            ? (await finish)?.(chat.taskId)
+            : [chat.taskId, false]
+          if (!args) throw new ActionCancelled()
+          await latest.current.invoke(chat.computerId, 'tasks.done', ...args)
+        },
       )
+      if (changed.length) threadSelection.clear()
       if (done && changed.length)
         undo(
           changed.length === 1 ? say('Marked done') : say('Marked {0} threads done', { 0: changed.length }),
@@ -64,7 +87,7 @@ export function useBulkThreadActions() {
     async archive(chats: readonly Chat[]) {
       const targets = chats.filter((chat) => writable(chat) && chat.status !== 'archived')
       threadSelection.clear()
-      const changed = await each(latest.current, targets, (chat) =>
+      const changed = await each(latest.current, targets, { status: 'archived' }, 'archive', (chat) =>
         latest.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, true),
       )
       if (changed.length)
@@ -114,7 +137,7 @@ export function useBulkThreadActions() {
           style: 'destructive',
           onPress: () => {
             threadSelection.clear()
-            void each(latest.current, plain, (chat) =>
+            void each(latest.current, plain, { removed: true }, 'delete', (chat) =>
               latest.current.invoke(chat.computerId, 'tasks.delete', chat.taskId, false).catch((error: unknown) => {
                 throw new Error(say(error instanceof Error ? error.message : String(error)))
               }),

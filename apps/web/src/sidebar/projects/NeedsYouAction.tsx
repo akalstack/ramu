@@ -7,6 +7,8 @@ import { t, useLanguage } from '../../i18n'
 import { errorText } from '../../lib/errors'
 import { useHost } from '../../workspace/HostProvider'
 import { useHostSelection } from '../../workspace/HostSelection'
+import { runThreadAction } from '../../workspace/threadActions'
+import { useRowStore } from '../../workspace/workspace'
 
 /** The request a thread's row answers: the most urgent one it waits on, approvals first, or null while it waits on none. */
 export function rowRequest(task: Pick<Task, 'inputSummary' | 'doneAt' | 'status'>): ThreadInputRequest | null {
@@ -72,6 +74,7 @@ export function rowActions(
 export function NeedsYouAction({ task, disabled = false }: { task: Task; disabled?: boolean }) {
   useLanguage()
   const { id: hostId, invoke } = useHost()
+  const store = useRowStore()
   const { select } = useHostSelection()
   const viewOnly = useViewOnly()
   const [busy, setBusy] = useState(false)
@@ -83,6 +86,17 @@ export function NeedsYouAction({ task, disabled = false }: { task: Task; disable
       select(hostId, { kind: 'task', taskId: task.id, sessionId: request.sessionId, requestId: request.requestId }),
   })
   const take = (action: RowAction) => {
+    // An answer leaves the row at once; the host confirms after, and a refusal brings the request back with Retry.
+    if (action.key !== 'answer' && store) {
+      void runThreadAction(
+        store,
+        task.id,
+        { answered: request.requestId },
+        async () => action.run(),
+        `${task.id}:answer:${request.requestId}`,
+      )
+      return
+    }
     const result = action.run()
     if (!result) return
     setBusy(true)
