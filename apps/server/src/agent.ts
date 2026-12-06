@@ -135,6 +135,8 @@ export class AgentService {
   setupOmissions: ((session: AgentSessionInfo, settings: AgentSettings) => SetupOmission[]) | undefined
   /** Guidance on recalling past threads and on review chats. */
   learningInstructions: ((session: AgentSessionInfo) => string) | undefined
+  /** How the thread's project delivers finished work, when Ramu ships it by itself; null when the person ships. */
+  deliveryInstructions: ((session: AgentSessionInfo) => string | null) | undefined
   sessionCheckpoint: ((id: string) => { seq: number; summary: string } | null) | undefined
   /** Plan usage per provider. Without it (tests) nothing switches early. */
   usage: (Pick<UsageService, 'list' | 'update'> & Partial<Pick<UsageService, 'all'>>) | undefined
@@ -253,6 +255,7 @@ export class AgentService {
         return parts.registry.live
       },
       memoryInstructions: () => this.memoryInstructions,
+      deliveryInstructions: () => this.deliveryInstructions,
       rulesInstructions: () => this.rulesInstructions,
       mcpDestination: () => this.mcpDestination,
       setupOmissions: () => this.setupOmissions,
@@ -550,6 +553,11 @@ export class AgentService {
   /** A topic closed: one line in Ramu's main chat, built from the topic's cards. */
   topicClosed(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-closed' }>, 'kind'>): void {
     this.record(sessionId, { kind: 'topic-closed', ...note })
+  }
+
+  /** The main chat's line where Move to a topic moved the conversation on, linking to the new topic. */
+  topicMoved(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-moved' }>, 'kind'>): void {
+    this.record(sessionId, { kind: 'topic-moved', ...note })
   }
 
   /** A thread an agent archived, as a card with Undo where it was asked. */

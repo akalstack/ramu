@@ -79,3 +79,15 @@ describe('resolving conflicts by side', () => {
     await expect(conflictFile(dir, 'c.txt')).rejects.toThrow('no conflict')
   })
 })
+
+describe('a conflict edited by hand', () => {
+  it('shows as resolved once its markers are gone, still waiting to be staged', async () => {
+    const entry = async (path: string) => (await status(dir)).entries.find((item) => item.path === path)
+    expect((await entry('a.txt'))?.resolved).toBeUndefined()
+    write('a.txt', 'one\ntwo main\nthree\nfour\nx1\nx2\nx3\nx4\nfive main\n')
+    const edited = await entry('a.txt')
+    expect(edited).toMatchObject({ staged: 'unmerged', resolved: true })
+    // A deleted side has no text to read, so it stays plainly conflicted.
+    expect((await entry('b.txt'))?.resolved).toBeUndefined()
+  })
+})

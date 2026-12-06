@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppWindow, CircleAlert, Pin } from '@/icons'
+import { AppWindow, CircleAlert, FileUp, Pin } from '@/icons'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
 import { ARTIFACT_KINDS, declaredCapabilities } from '@ramu/shared/artifacts'
 import { appendPage, mergedPages } from '@ramu/shared/paging'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { RowButton } from '../components/row-button'
+import { ListRow, SectionList } from '../navigation/SectionLayout'
 import { SearchInput } from '../SearchInput'
 import { timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -173,7 +173,6 @@ export function PagesPage() {
   const hostName = (id: string) => hosts.find((entry) => entry.id === id)?.name ?? ''
   // A page starts as a request to an agent: New chat outside any project, with the request begun in the box.
   const [open, setOpen] = useState<PageTarget | null>(() => takePendingPage())
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     const choose = (event: Event) => {
       takePendingPage()
@@ -187,23 +186,6 @@ export function PagesPage() {
       <HostPagesFeed filter={filter} onChange={report} />
     </HostContent>
   ))
-  if (open)
-    return (
-      <>
-        {feeds}
-        <HostContent
-          key={`${open.host}\n${open.id}`}
-          host={open.host}
-          fallback={
-            <div className="flex-1 p-6">
-              <ContentSkeleton />
-            </div>
-          }
-        >
-          <PageView artifactId={open.id} onBack={() => setOpen(null)} />
-        </HostContent>
-      </>
-    )
   const loaded = connected.filter((entry) => lists[entry.id]?.pages)
   const loading = loaded.length < connected.length
   const needle = query.trim().toLowerCase()
@@ -223,26 +205,63 @@ export function PagesPage() {
     for (const entry of connected) if (lists[entry.id]?.next) lists[entry.id]!.loadMore()
   }
   return (
-    <div ref={setScroller} className="h-full w-full overflow-auto">
+    <>
       {feeds}
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="m-[0_0_4px] text-heading font-semibold tracking-[-0.01em]">{t('Artifacts')}</h1>
-            <p className="m-0 text-control text-muted-foreground">
-              {t(
-                'Apps, docs and diagrams agents made for you to keep. Open them here or on your phone, and ask in any thread to change one.',
+      <SectionList
+        label={t('Artifacts')}
+        actions={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={t('Import an artifact…')}
+            title={t('Import an artifact…')}
+            disabled={viewOnly || !targetReady}
+            onClick={() => setImporting(true)}
+          >
+            <FileUp size={15} />
+          </Button>
+        }
+        toolbar={
+          (any || kinds.length > 1) && (
+            <div className="flex flex-col gap-1.5">
+              {any && (
+                <SearchInput
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t('Search artifacts')}
+                  aria-label={t('Search artifacts')}
+                />
               )}
-            </p>
-          </div>
-          <div className="flex flex-none gap-2">
-            <Button variant="outline" disabled={viewOnly || !targetReady} onClick={() => setImporting(true)}>
-              {t('Import an artifact…')}
-            </Button>
-          </div>
-        </header>
+              {kinds.length > 1 && (
+                <ChoiceChips
+                  size="sm"
+                  className="flex-wrap gap-1"
+                  aria-label={t('Kind')}
+                  value={[kind]}
+                  onValueChange={(values) => values[0] && setKind(values[0] as ArtifactKind | 'all')}
+                >
+                  <ChoiceChip value="all" className="px-2">
+                    {t('All')}
+                  </ChoiceChip>
+                  {kinds.map((entry) => (
+                    <ChoiceChip key={entry} value={entry} className="gap-1.5 px-2">
+                      <ArtifactKindMark kind={entry} size={13} named={false} />
+                      {artifactKindLabel(entry)}
+                    </ChoiceChip>
+                  ))}
+                </ChoiceChips>
+              )}
+            </div>
+          )
+        }
+      >
         {offline.map((entry) => (
-          <p key={entry.id} role="status" className="m-0 flex items-center gap-1.5 text-caption text-muted-foreground">
+          <p
+            key={entry.id}
+            role="status"
+            className="m-0 flex items-center gap-1.5 px-2 py-1 text-caption text-muted-foreground"
+          >
             {manyHosts && <DeviceIcon name={entry.name} size={12} />}
             {[
               manyHosts ? entry.name : '',
@@ -252,139 +271,114 @@ export function PagesPage() {
               .join(' · ')}
           </p>
         ))}
-        {any && (
-          <SearchInput
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('Search artifacts')}
-            aria-label={t('Search artifacts')}
-          />
-        )}
-        {kinds.length > 1 && (
-          <ChoiceChips
-            size="sm"
-            className="flex-wrap gap-1.5"
-            aria-label={t('Kind')}
-            value={[kind]}
-            onValueChange={(values) => values[0] && setKind(values[0] as ArtifactKind | 'all')}
-          >
-            <ChoiceChip value="all" className="px-2.5">
-              {t('All')}
-            </ChoiceChip>
-            {kinds.map((entry) => (
-              <ChoiceChip key={entry} value={entry} className="gap-1.5 px-2.5">
-                <ArtifactKindMark kind={entry} size={13} named={false} />
-                {artifactKindLabel(entry)}
-              </ChoiceChip>
-            ))}
-          </ChoiceChips>
-        )}
         {loading && !any && <ContentSkeleton />}
-        {!loading && !any && (
-          <Empty className="py-16">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <AppWindow />
-              </EmptyMedia>
-              <EmptyTitle>{t('No artifacts yet')}</EmptyTitle>
-              <EmptyDescription>
-                {t(
-                  'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on any interactive card in a thread.',
-                )}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )}
-        {importing && (
-          <HostProvider hostId={target}>
-            <ImportPageDialog onClose={() => setImporting(false)} />
-          </HostProvider>
-        )}
         {any && !shown.length && (
-          <p role="status" className="m-0 py-8 text-center text-control text-muted-foreground">
+          <p role="status" className="m-0 px-2 py-6 text-center text-control text-muted-foreground">
             {t('No matches')}
           </p>
         )}
-        {/* One card divided by lines, as Needs you's lists are, and the next page is on its way a screen before the
-            end. A plain list rather than a virtual one: a few hundred rows draw at once, and the virtual list fell into
-            an endless layout loop here (React error 185) that left the page blank. */}
-        {shown.length > 0 && (
-          <div role="list" className="overflow-hidden rounded-(--radius-m) bg-card">
-            {shown.map((item, index) => {
-              const { page, host } = item
-              const uses = declaredCapabilities(page.capabilities)
-              return (
-                <div key={shownKey(item)} role="listitem" className={index ? 'border-t border-(--line)' : undefined}>
-                  <RowButton
-                    size="lg"
-                    className="w-full rounded-none px-3 hover:bg-hover"
-                    onClick={() => setOpen({ id: page.id, host })}
-                  >
-                    <span aria-hidden className="w-6 flex-none text-center text-[17px] leading-none">
-                      {page.icon}
+        {/* A plain list rather than a virtual one: a few hundred rows draw at once, and the virtual list fell into an
+            endless layout loop here (React error 185) that left the page blank. The next page is on its way a screen
+            before the end. */}
+        {shown.map((item) => {
+          const { page, host } = item
+          const uses = declaredCapabilities(page.capabilities)
+          return (
+            <ListRow
+              key={shownKey(item)}
+              selected={open?.id === page.id && open.host === host}
+              onClick={() => setOpen({ id: page.id, host })}
+              icon={
+                <span aria-hidden className="text-[14px] leading-none">
+                  {page.icon}
+                </span>
+              }
+              title={page.title}
+              status={
+                <span className="flex min-w-0 items-center gap-1">
+                  <ArtifactKindMark kind={page.kind} size={11} className="flex-none" named={false} />
+                  <span className="truncate">
+                    {[
+                      artifactKindLabel(page.kind),
+                      page.projectId ? lists[host]?.projects.get(page.projectId) : null,
+                      manyHosts ? hostName(host) : null,
+                      uses.includes('records') ? t('Records') : null,
+                      uses.includes('ai') ? t('AI') : null,
+                      timeAgo(page.changedAt),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  {page.lastError && (
+                    <span className="flex flex-none items-center gap-1 text-bad">
+                      · <CircleAlert size={11} aria-hidden="true" />
+                      {t('Has an error')}
                     </span>
-                    <span className="min-w-0 flex-1 text-left">
-                      <span className="block truncate text-body text-foreground">{page.title}</span>
-                      <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
-                        <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
-                        <span className="truncate">
-                          {[
-                            artifactKindLabel(page.kind),
-                            page.projectId ? lists[host]?.projects.get(page.projectId) : null,
-                            `v${page.version}`,
-                            uses.includes('records') ? t('Records') : null,
-                            uses.includes('ai') ? t('AI') : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                        {page.lastError && (
-                          <span className="flex flex-none items-center gap-1 text-bad">
-                            · <CircleAlert size={11} aria-hidden="true" />
-                            {t('Has an error')}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    {manyHosts && (
-                      <span
-                        className="inline-flex max-w-[140px] flex-none items-center gap-1 text-caption text-muted-foreground"
-                        title={t('On {0}', { '0': hostName(host) })}
-                      >
-                        <DeviceIcon name={hostName(host)} size={11} />
-                        <span className="truncate">{hostName(host)}</span>
-                      </span>
-                    )}
-                    {page.pinned && (
-                      <Pin size={12} className="flex-none text-muted-foreground" aria-label={t('Pinned')} />
-                    )}
-                    <span className="flex-none text-caption text-muted-foreground">{timeAgo(page.changedAt)}</span>
-                  </RowButton>
-                </div>
-              )
-            })}
-          </div>
-        )}
-        <EndSentinel root={scroller} onReach={loadMore} />
-      </div>
-    </div>
+                  )}
+                </span>
+              }
+              trailing={
+                page.pinned && <Pin size={12} className="flex-none text-muted-foreground" aria-label={t('Pinned')} />
+              }
+            />
+          )
+        })}
+        <EndSentinel onReach={loadMore} />
+      </SectionList>
+      {importing && (
+        <HostProvider hostId={target}>
+          <ImportPageDialog onClose={() => setImporting(false)} />
+        </HostProvider>
+      )}
+      {open ? (
+        <HostContent
+          key={`${open.host}\n${open.id}`}
+          host={open.host}
+          fallback={
+            <div className="flex-1 p-6">
+              <ContentSkeleton />
+            </div>
+          }
+        >
+          <PageView artifactId={open.id} onBack={() => setOpen(null)} />
+        </HostContent>
+      ) : (
+        <Empty className="flex-1">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <AppWindow />
+            </EmptyMedia>
+            <EmptyTitle>{!loading && !any ? t('No artifacts yet') : t('Choose an artifact')}</EmptyTitle>
+            <EmptyDescription>
+              {!loading && !any
+                ? t(
+                    'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on any interactive card in a thread.',
+                  )
+                : t(
+                    'Apps, docs and diagrams agents made for you to keep. Open them here or on your phone, and ask in any thread to change one.',
+                  )}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+    </>
   )
 }
 
 /** Asks for the next page once the end of the list comes within a screen of the view. */
-function EndSentinel({ root, onReach }: { root: HTMLElement | null; onReach: () => void }) {
+function EndSentinel({ onReach }: { onReach: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const reach = useRef(onReach)
   reach.current = onReach
   useEffect(() => {
     const target = ref.current
-    if (!target || !root) return
+    if (!target) return
+    // The list's scroll area clips the sentinel, so the window's view is enough to see it come near.
     const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && reach.current(), {
-      root,
       rootMargin: '0px 0px 100% 0px',
     })
     observer.observe(target)
     return () => observer.disconnect()
-  }, [root])
+  }, [])
   return <div ref={ref} aria-hidden="true" className="h-px" />
 }

@@ -161,7 +161,7 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
 }
 
 /**
- * Saving waits for a name, a prompt or a message (a message alone is a reminder), every step's text, and a valid future
+ * Saving waits for a task or a message (a message alone is a reminder), every step's text, and a valid future
  * time (the host's preview is the check) unless an event starts the routine.
  */
 export function canSaveRoutine(form: {
@@ -179,7 +179,22 @@ export function canSaveRoutine(form: {
   const stepsWritten = (form.steps ?? []).every((step) => stepText(step).trim())
   const prompt = !!form.prompt.trim()
   const work = prompt || (!!form.message?.trim() && !form.steps?.length)
-  return !form.busy && timed && !!form.name.trim() && work && stepsWritten
+  return !form.busy && timed && work && stepsWritten
+}
+
+/** The name a routine saves under: the one written, else the first line of its task, shortened. */
+export function routineNameFor(input: {
+  name: string
+  prompt: string
+  message?: string
+  steps?: RoutineStep[]
+}): string {
+  const written = input.name.trim()
+  if (written) return written
+  const source =
+    input.prompt.trim() || input.message?.trim() || (input.steps ?? []).map(stepText).find((x) => x.trim()) || ''
+  const line = source.split('\n')[0]!.trim()
+  return line.length > 60 ? `${line.slice(0, 57).trimEnd()}…` : line
 }
 
 /** Soonest next run first; routines with nothing upcoming go last. */

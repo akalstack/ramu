@@ -5,6 +5,7 @@ import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
+import { guardMainChat } from '../background/ramuChat'
 import type { HandlerContext } from './types'
 
 type HostTask = ReturnType<Workspace['listTasks']>[number]
@@ -66,6 +67,7 @@ export function threadOps({
   hostBrowser,
   servers,
   admission,
+  ship,
 }: HandlerContext) {
   /**
    * A thread marked done gives back what its work was holding, so nothing keeps running or stays open for a thread the
@@ -116,6 +118,7 @@ export function threadOps({
     review?: TaskRemovalReview,
     discardChanges = false,
   ) => {
+    guardMainChat(workspace, taskId, 'delete')
     const covers = workspace.explorerBindings(taskId).map((binding) => binding.cwd)
     return lock.runMany([`delete-task:${taskId}`, ...covers.map((cwd) => `checkout:${cwd}`)], async () => {
       const task = workspace.getTask(taskId)
@@ -181,6 +184,7 @@ export function threadOps({
         executionState,
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
+        delivery: ship?.deliveryPlace(task.id) ?? null,
         ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,
@@ -236,6 +240,7 @@ export function threadOps({
    */
   const setArchived = (taskId: string, archived: boolean) => {
     if (!archived && workspace.getTask(taskId).status !== 'archived') return workspace.getTask(taskId)
+    if (archived) guardMainChat(workspace, taskId, 'archive')
     const task = workspace.setArchived(taskId, archived)
     if (archived)
       afterAnswer(() => {

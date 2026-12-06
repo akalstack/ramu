@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { clipText } from '@ramu/shared/text'
-import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type TopicProject } from '@ramu/shared/types'
+import {
+  DEFAULT_AGENT_SETTINGS,
+  TOPIC_ICON_MAX,
+  TOPIC_INSTRUCTIONS_MAX,
+  type AgentSettings,
+  type TopicModel,
+  type TopicProject,
+} from '@ramu/shared/types'
 import type { WorkSplitAction } from '@ramu/shared/workCards'
 import { hostDisplayName } from '../../remote/hostName'
 import { WorkCards } from '../../background/workCards'
@@ -14,6 +21,7 @@ const PART = z.string().min(1).max(40)
 const topicProject = z
   .object({ id: z.string().max(200), name: z.string().min(1).max(200), host: z.string().min(1).max(200) })
   .strict()
+const topicModel = z.object({ provider: agentSettings.shape.provider, model: agentSettings.shape.model }).strict()
 /** Which thread **Start this as a thread** started, so the offer shows it instead of starting another. */
 const offerKey = (offerId: string) => `thread-offer:${offerId}`
 const splitAction = z.discriminatedUnion('kind', [
@@ -162,11 +170,34 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
             title: z.string().min(1).max(80).optional(),
             projectIds: z.array(id).max(TOPIC_PROJECTS_MAX).optional(),
             projects: z.array(topicProject).max(TOPIC_PROJECTS_MAX).optional(),
+            instructions: z.string().max(TOPIC_INSTRUCTIONS_MAX).optional(),
+            icon: z.string().max(TOPIC_ICON_MAX).nullable().optional(),
+            model: topicModel.nullable().optional(),
           })
           .strict(),
       ]),
-      run: (topicId: string, change: { title?: string; projectIds?: string[]; projects?: TopicProject[] }) =>
-        topics().update(topicId, change),
+      run: (
+        topicId: string,
+        change: {
+          title?: string
+          projectIds?: string[]
+          projects?: TopicProject[]
+          instructions?: string
+          icon?: string | null
+          model?: TopicModel | null
+        },
+      ) => {
+        const topic = topics().update(topicId, change)
+        return change.model === undefined
+          ? topic
+          : topics()
+              .applyModel(topic)
+              .then(() => topic)
+      },
+    },
+    'ramuChat.topicFromMessage': {
+      args: z.tuple([id, z.number().int().min(1), z.string().trim().min(1).max(80)]),
+      run: (sessionId: string, seq: number, title: string) => topics().fromMessage(sessionId, seq, title),
     },
     'ramuChat.topicClose': {
       args: z.tuple([id]),

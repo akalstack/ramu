@@ -452,6 +452,41 @@ export class Workspace {
     }
   }
 
+  /**
+   * A delivered thread gives up its own worktrees: each clean one is removed with its branch (when main or the Git
+   * host has every commit on it), and the thread then reads the project's checkout like a thread that never had one.
+   * A worktree with changes, or one other threads share, stays as it is.
+   */
+  async releaseDeliveredWorktrees(
+    taskId: string,
+    remove: (root: string, cwd: string, branch: string | null) => Promise<void>,
+  ): Promise<boolean> {
+    const task = this.getTask(taskId)
+    const workspaceId = task.workspaceId
+    if (!workspaceId) return false
+    const shared = (
+      this.db
+        .prepare('SELECT COUNT(*) AS n FROM tasks WHERE workspace_id = ? AND id != ?')
+        .get(workspaceId, taskId) as { n: number }
+    ).n
+    if (shared) return false
+    const owned = this.listBindings(taskId).filter((binding) => binding.mode === 'worktree' && existsSync(binding.cwd))
+    for (const binding of owned) if ((await gitCli.status(binding.cwd)).entries.length) return false
+    for (const binding of owned) await remove(this.getRepository(binding.repoId).root, binding.cwd, binding.taskBranch)
+    this.db.exec('BEGIN')
+    try {
+      this.db.prepare("UPDATE tasks SET workspace_id = NULL, mode = 'current' WHERE id = ?").run(taskId)
+      this.db.prepare('DELETE FROM bindings WHERE task_id = ?').run(workspaceId)
+      this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(workspaceId)
+      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`ui:worktree:${workspaceId}`)
+      this.db.exec('COMMIT')
+    } catch (err) {
+      this.db.exec('ROLLBACK')
+      throw err
+    }
+    return true
+  }
+
   workspaceIdOf(ctx: string): string | null {
     return isWorktreeCtx(ctx)
       ? this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).id

@@ -84,6 +84,7 @@ import {
   isWorkspaceCtx,
   isWorktreeCtx,
   projectCtx,
+  startsInThreads,
   tabOrder,
   viewKey,
   workspaceOfTask,
@@ -126,7 +127,7 @@ export interface WorkspaceApi {
   composing: string | null
   /** Chats that finished (or need you) while you were looking elsewhere; cleared when you open them. */
   unread: ReadonlySet<string>
-  /** Back to Ramu's chat, with no thread open. */
+  /** To Ramu's chat; the Threads section keeps the thread it had open. */
   showRamu(): void
   newTask(projectId?: string): void
   cancelNewTask(): void
@@ -137,6 +138,11 @@ export interface WorkspaceApi {
   refresh(): Promise<unknown>
   refreshBindings(taskId: string): Promise<RepositoryBinding[]>
   setSidebar(s: WorkspaceUiState['sidebar']): void
+  /**
+   * Moves to a section and puts the thread it last showed back in its center in one step (`null` for none; left as it
+   * is when omitted), so a section never shows another section's thread for a frame.
+   */
+  showSection(s: WorkspaceUiState['sidebar'], activeTaskId?: string | null): void
   /** Whether a sidebar section or project is expanded, and the setter that remembers it across restarts. */
   isExpanded(key: string): boolean
   setExpanded(key: string, expanded: boolean): void
@@ -478,7 +484,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   const [workspaces, setWorkspaces] = useState<WorktreeWorkspace[]>([])
   const [composingWorkspace, setComposingWorkspace] = useState<string | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
-  const [ui, setUi] = useState<WorkspaceUiState>({ openTaskIds: [], activeTaskId: null, sidebar: 'projects' })
+  const [ui, setUi] = useState<WorkspaceUiState>({ openTaskIds: [], activeTaskId: null, sidebar: 'ramu' })
   const [taskUi, setTaskUi] = useState<Record<string, TaskUiState>>({})
   const [bindings, setBindings] = useState<Record<string, RepositoryBinding[]>>({})
   const [dirty, setDirtyMap] = useState<Record<string, boolean>>({})
@@ -705,16 +711,23 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           ...lists.workspaces.map((w) => worktreeCtx(w.id)),
         ])
         const openTaskIds = saved.workspace.openTaskIds.filter((t) => known.has(t))
-        // A reload always comes back where it was; a fresh start does too when the person chose that.
-        const reopen = !!resume || openOn() === 'last'
+        // A reload always comes back where it was; a fresh start goes where the person chose: there too (the default),
+        // Ramu's chat, or Threads with the thread that was open.
+        const start = resume ? 'last' : openOn()
+        const sidebar =
+          start === 'last'
+            ? saved.workspace.sidebar
+            : start === 'ramu'
+              ? 'ramu'
+              : startsInThreads(saved.workspace.sidebar)
         setUi({
           ...saved.workspace,
           openTaskIds,
           activeTaskId:
-            reopen && saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
+            saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
               ? saved.workspace.activeTaskId
               : null,
-          sidebar: reopen ? saved.workspace.sidebar : 'projects',
+          sidebar,
         })
         const contextsToRestore = new Set(openTaskIds.filter(isWorkspaceCtx))
         for (const task of restoredTasks) {
@@ -1036,7 +1049,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       showRamu() {
         setComposing(null)
         setComposingWorkspace(null)
-        setUi((u) => ({ ...u, activeTaskId: null, sidebar: 'projects' }))
+        setUi((u) => ({ ...u, sidebar: 'ramu' }))
       },
       newTask(projectId) {
         const active = ui.activeTaskId
@@ -1090,6 +1103,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       refresh,
       refreshBindings,
       setSidebar: (sidebar) => setUi((u) => ({ ...u, sidebar })),
+      showSection: (sidebar, activeTaskId) => {
+        if (activeTaskId !== undefined) setComposing(null)
+        setUi((u) => ({ ...u, sidebar, ...(activeTaskId !== undefined ? { activeTaskId } : {}) }))
+      },
       isExpanded: (key) => !ui.collapsed?.includes(key),
       setExpanded: (key, expanded) =>
         setUi((u) => {

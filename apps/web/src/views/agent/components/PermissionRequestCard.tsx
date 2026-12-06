@@ -240,7 +240,7 @@ export function PermissionRequestCard({
             key: 'always',
             label: translate('Always allow {0}', { '0': e.approvalAlways }),
             title: translate(
-              'Always allow lets this tool run without asking. Change it back in Settings → Connectors.',
+              'Always allow lets this tool run without asking. Change it back in Customize → Connectors.',
             ),
             onSelect: () => void act(true, 'user'),
           },

@@ -6,6 +6,7 @@ import {
   RULE_KINDS,
   byNextRun,
   canSaveRoutine,
+  routineNameFor,
   defaultRoutineInput,
   threadRoutineInput,
   describeRule,
@@ -78,11 +79,20 @@ describe('weekdays', () => {
   })
 })
 
+describe('naming', () => {
+  it('keeps a written name and otherwise uses the first line of the task, shortened', () => {
+    expect(routineNameFor({ name: ' Mine ', prompt: 'x' })).toBe('Mine')
+    expect(routineNameFor({ name: '', prompt: 'Check the repo\nthen report' })).toBe('Check the repo')
+    expect(routineNameFor({ name: '', prompt: '', message: 'Stand up' })).toBe('Stand up')
+    expect(routineNameFor({ name: '', prompt: 'a'.repeat(100) })).toHaveLength(58)
+  })
+})
+
 describe('saving', () => {
   const ready = { busy: false, previewLoading: false, preview: [1], name: 'Morning check', prompt: 'Review the repo' }
-  it('needs a name, a prompt and a valid upcoming run', () => {
+  it('needs a prompt and a valid upcoming run, not a name', () => {
     expect(canSaveRoutine(ready)).toBe(true)
-    expect(canSaveRoutine({ ...ready, name: '  ' })).toBe(false)
+    expect(canSaveRoutine({ ...ready, name: '  ' })).toBe(true)
     expect(canSaveRoutine({ ...ready, prompt: '' })).toBe(false)
     expect(canSaveRoutine({ ...ready, preview: [] })).toBe(false)
   })

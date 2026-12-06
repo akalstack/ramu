@@ -130,6 +130,8 @@ export interface Task {
   waitingUntil?: number | null
   /** What the thread waits for on its host right now; absent or null when nothing holds it. */
   hold?: ThreadHold | null
+  /** Its place in the project's line to land on main; absent or null when it is not in line. */
+  delivery?: import('../ship').DeliveryPlace | null
   /** Naming failed during this thread's initial workspace creation. */
   branchNamingFallback?: boolean | null
   /**
@@ -223,7 +225,23 @@ export interface RamuTopic {
   threadIds: string[]
   /** Chat-app conversations whose owner messages go to it. */
   channels: TopicChannelBinding[]
+  /** What its chat is told about the subject, beside the title and projects; its first project is its default. */
+  instructions?: string
+  /** A short emoji or symbol shown beside its title. */
+  icon?: string
+  /** The model its chat runs on; absent runs on the main chat's. */
+  model?: TopicModel
 }
+
+/** A topic's own model: a provider and a model of it (empty for the provider's default). */
+export interface TopicModel {
+  provider: import('./agent').AgentProvider
+  model: string
+}
+
+/** Bounds of a topic's settings, checked by the host and the settings sheet alike. */
+export const TOPIC_INSTRUCTIONS_MAX = 4000
+export const TOPIC_ICON_MAX = 8
 
 /** A linked channel by its id on the thread's host and the name it had then, such as "Telegram @ramu_bot". */
 export interface TaskChannel {

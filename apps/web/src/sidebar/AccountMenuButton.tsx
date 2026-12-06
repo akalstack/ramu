@@ -1,4 +1,4 @@
-import { Blocks, ChartColumn, Puzzle, Settings } from '@/icons'
+import { Settings } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu } from '../Menu'
@@ -6,7 +6,7 @@ import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
 import type { SettingsSection } from '../settings/SettingsPage'
 
 /**
- * The foot of the rail: Settings, and the Usage page beside it. Signed in, it is the account's picture
+ * The foot of the rail: Settings (Connectors, Plugins and Skills are Customize, on the rail above). Signed in, it is the account's picture
  * with a small gear on its corner, so who is signed in stays visible and the account lives at the top of Settings;
  * signed out it is the gear, since the account is optional.
  */
@@ -38,13 +38,6 @@ export function AccountMenuButton({ onOpen }: { onOpen: (section: SettingsSectio
           label: item(<Settings size={14} />, t('Settings…'), 'mod+,'),
           onSelect: () => onOpen('appearance'),
         },
-        {
-          key: 'usage',
-          label: item(<ChartColumn size={14} />, t('Usage'), 'mod+shift+u'),
-          onSelect: () => onOpen('usage'),
-        },
-        { key: 'connectors', label: item(<Blocks size={14} />, t('Connectors')), onSelect: () => onOpen('connectors') },
-        { key: 'plugins', label: item(<Puzzle size={14} />, t('Plugins')), onSelect: () => onOpen('plugins') },
       ]}
       icon={
         user ? (

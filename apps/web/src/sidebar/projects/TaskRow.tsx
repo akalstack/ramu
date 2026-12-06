@@ -16,6 +16,7 @@ import {
   Copy,
   GitBranch,
   GitFork,
+  GitMerge,
   GitPullRequest,
   Pencil,
   Pin,
@@ -37,6 +38,7 @@ import { DeleteThreadDialog } from '../../chat/DeleteThreadDialog'
 import { errorText } from '../../workspace/TaskPane'
 import { notifyError } from '../../chat/Notifications'
 import { useRowStore } from '../../workspace/workspace'
+import { deliveryLabel } from '../../live/DeliveryDialogs'
 import { ThreadPullRequestsDialog } from '../../git/ThreadPullRequestsDialog'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
@@ -162,6 +164,18 @@ export function TaskRow({
         >
           <Clock size={12} aria-hidden="true" />
           {waiting.count}
+        </span>
+      )}
+      {/* Waiting in its project's line to land on main: its place, or that it is landing now. */}
+      {task.delivery && (
+        <span
+          className="flex flex-none items-center gap-0.5 text-caption tabular-nums text-muted-foreground"
+          title={deliveryLabel(task.delivery)}
+          role="img"
+          aria-label={deliveryLabel(task.delivery)}
+        >
+          <GitMerge size={12} aria-hidden="true" />
+          {task.delivery.state === 'queued' && task.delivery.position}
         </span>
       )}
       {/* Under the thread that started it, the indent already says where it came from. */}

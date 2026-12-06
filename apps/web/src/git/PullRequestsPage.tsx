@@ -2,23 +2,29 @@ import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { useEffect, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
 import { useQueries } from '@tanstack/react-query'
-import { LegendList, type LegendListRef } from '@legendapp/list/react'
-import { ArrowLeft, CircleCheck, CircleDot, CircleX, GitPullRequest, MessageSquare, RefreshCw } from '@/icons'
+import {
+  CircleCheck,
+  CircleDot,
+  CircleX,
+  Eye,
+  GitMerge,
+  GitPullRequest,
+  MessageSquare,
+  RefreshCw,
+  type LucideIcon,
+} from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
 import { RowButton } from '@/components/row-button'
 import { ContentSkeleton } from '@/components/content-skeleton'
-import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { SplitPane } from '@/components/split-pane'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ForgeService, PullRequestSummary, RepositoryPullRequests } from '@ramu/shared/types'
 import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import {
-  PULL_REQUEST_FILTERS,
-  PULL_REQUEST_FILTER_LABEL,
-  inPullRequestFilter,
+  PULL_REQUEST_GROUPS,
+  PULL_REQUEST_GROUP_LABEL,
+  pullRequestGroupOf,
   matchesPullRequestRow,
   mergedPullRequestRows,
   FORGE_NAMES,
@@ -26,7 +32,7 @@ import {
   pullRequestRepoKey,
   sortPullRequestRows,
   type MergedPullRequestRow,
-  type PullRequestFilter,
+  type PullRequestListGroup,
   type PullRequestRow,
   type PullRequestSort,
   pullRequestWaitingDetail,
@@ -49,15 +55,18 @@ import { queryInvokerFor } from './hostQuery'
 import { errorText } from '../lib/errors'
 import { PullRequestIcon, StageChip } from './PullRequestIcon'
 import { PullRequestView } from './PullRequestView'
+import { ListGroup, SectionEmpty, SectionList } from '../navigation/SectionLayout'
 
 const ALL = ''
 const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
-/** Room for a title, its checks and the repository line; dragging can widen it for long titles or narrow it for the diff. */
-const LIST_WIDTH = { initial: 480, min: 320, max: 720 }
-/** A row's two lines; the list measures each row once it is drawn. */
-const ROW_PX = 48
-const rowKey = (entry: MergedPullRequestRow) => entry.pr.url
+const GROUP_ICONS: Record<PullRequestListGroup, LucideIcon> = {
+  review: Eye,
+  changes: MessageSquare,
+  checks: CircleX,
+  merge: GitMerge,
+  open: GitPullRequest,
+}
 
 /** The order last chosen on this device; storage may be unavailable, which leaves the default. */
 function savedSort(): PullRequestSort {
@@ -156,7 +165,8 @@ const repoLabel = (row: Pick<PullRequestRow, 'projectName' | 'repoName'>) =>
 export function PullRequestsPage() {
   useLanguage()
   const { activeHost } = useHostSelection()
-  const [filter, setFilter] = useState<PullRequestFilter>('needs-you')
+  // The list shows open pull requests by what they need, or the merged and closed ones newest first.
+  const [state, setState] = useState<'open' | 'closed'>('open')
   // `pending` holds a host's repository until that host's list arrives and gives it a key.
   const [repoKey, setRepoKey] = useState<string>(ALL)
   const [pending, setPending] = useState<RepoTarget | null>(() => pendingRepo)
@@ -168,8 +178,8 @@ export function PullRequestsPage() {
   const [sort, setSort] = useState<PullRequestSort>(savedSort)
   const [refreshing, setRefreshing] = useState(false)
   const open = useHostsPullRequests(false)
-  const closed = useHostsPullRequests(true, filter === 'closed')
-  const lists = filter === 'closed' ? closed : open
+  const closed = useHostsPullRequests(true, state === 'closed')
+  const lists = state === 'closed' ? closed : open
   const hosts = lists.map((entry) => entry.host)
   const manyHosts = hosts.length > 1
   const hostName = (id: string) => hosts.find((host) => host.id === id)?.name ?? ''
@@ -223,14 +233,14 @@ export function PullRequestsPage() {
   const wantedRow = wantedKey ? allRows.find((row) => pullRequestLinkKey(row.pr.url) === wantedKey) : undefined
   useEffect(() => {
     if (!wanted) return
-    if (wanted.closed && filter !== 'closed') return setFilter('closed')
+    if (wanted.closed && state !== 'closed') return setState('closed')
     // Lists that arrived without it will not gain it later; holding on would select it at some unrelated moment.
     if (!wantedRow) return listsArrived ? setWanted(null) : undefined
     setRepoKey(ALL)
     setSelected(wantedRow)
     setAsking(wanted.askReviewers ? wantedRow.pr.url : null)
     setWanted(null)
-  }, [wanted, wantedRow, filter, listsArrived])
+  }, [wanted, wantedRow, state, listsArrived])
 
   const pendingKey = pending
     ? repositories.find((repo) => repo.host === pending.host && repo.repoId === pending.repoId)
@@ -248,19 +258,19 @@ export function PullRequestsPage() {
       ? (entry.service ?? 'github') === repoKey.slice(SERVICE.length)
       : pullRequestRepoKey(entry) === repoKey)
   const scoped = allRows.filter((row) => inScope(row) && matchesPullRequestRow(row, search))
-  const rows = sortPullRequestRows(
-    scoped.filter((row) => inPullRequestFilter(row, filter)),
+  const sorted = sortPullRequestRows(
+    scoped.filter((row) => (state === 'closed' ? row.pr.state !== 'open' : row.pr.state === 'open')),
     sort,
   )
-  // Counts come from the open lists, so switching to Merged and closed does not blank them.
-  const openRows = mergedPullRequestRows(
-    open.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })),
-  )
-  const count = (entry: PullRequestFilter) =>
-    entry === 'closed'
-      ? 0
-      : openRows.filter((row) => inScope(row) && matchesPullRequestRow(row, search) && inPullRequestFilter(row, entry))
-          .length
+  const groups =
+    state === 'closed'
+      ? []
+      : PULL_REQUEST_GROUPS.map((group) => ({
+          group,
+          rows: sorted.filter((row) => pullRequestGroupOf(row) === group),
+        })).filter((entry) => entry.rows.length > 0)
+  // The order the list draws them in, which the arrow keys follow.
+  const rows = state === 'closed' ? sorted : groups.flatMap((entry) => entry.rows)
   const attention = repositories.filter((repo) => inScope(repo) && needsAccess(repo))
   const reachable = repositories.filter((repo) => repo.availability === 'ready' && !repo.error)
   const loading = lists.some(({ query }) => query.isLoading)
@@ -374,10 +384,8 @@ export function PullRequestsPage() {
   }
 
   const listRef = useRef<HTMLDivElement>(null)
-  const list = useRef<LegendListRef>(null)
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   /** Up and down move through the list, opening each pull request as a mail list does. */
-  const move = async (event: React.KeyboardEvent) => {
+  const move = (event: React.KeyboardEvent) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     if (!rows.length) return
     event.preventDefault()
@@ -386,10 +394,8 @@ export function PullRequestsPage() {
     const index = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + step))
     const next = rows[index]!
     setSelected(next)
-    const find = () => listRef.current?.querySelector<HTMLElement>(`[data-pr-url="${CSS.escape(next.pr.url)}"]`)
-    // Only rows near the view are drawn; one further off is brought in first. Focus scrolls a drawn row into view.
-    if (!find()) await list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 })
-    find()?.focus()
+    // Focus scrolls the row into view; one in a folded group stays selected without it.
+    listRef.current?.querySelector<HTMLElement>(`[data-pr-url="${CSS.escape(next.pr.url)}"]`)?.focus()
   }
 
   const services = [...new Set(repositories.map((repo) => repo.service ?? 'github'))]
@@ -410,39 +416,68 @@ export function PullRequestsPage() {
     })),
   ]
 
+  const empty = settled && !rows.length && (
+    <Empty className="py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <GitPullRequest />
+        </EmptyMedia>
+        <EmptyTitle>
+          {!reachable.length && !attention.length
+            ? t('No repositories with a hosting service')
+            : search
+              ? t('No pull requests match')
+              : state === 'closed'
+                ? t('No merged or closed pull requests')
+                : t('No open pull requests')}
+        </EmptyTitle>
+        <EmptyDescription>
+          {!reachable.length && !attention.length
+            ? t('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
+            : t('Try another repository or search.')}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  )
+
   return (
-    <SplitPane
-      id="pull-requests"
-      label={t('Resize pull request list')}
-      bounds={LIST_WIDTH}
-      mainMin={360}
-      splitFrom={900}
-      side={
-        <section
-          aria-label={t('Pull requests')}
-          className={cn('flex min-h-0 w-full flex-col', selected && '@max-[899px]:hidden')}
-        >
-          <div className="flex flex-none flex-col gap-2 px-4 pt-4">
+    <>
+      <SectionList
+        label={t('Pull requests')}
+        actions={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('Refresh pull requests')}
+            title={t('Refresh')}
+            disabled={refreshing}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={14} className={cn((refreshing || fetching) && 'animate-spin')} />
+          </Button>
+        }
+        toolbar={
+          <div className="flex flex-col gap-1.5 px-0.5">
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              label={t('Search pull requests')}
+              placeholder={t('Search title, author, branch or repository')}
+            />
             <div className="flex items-center gap-1.5">
-              <SearchField
-                value={search}
-                onChange={setSearch}
-                label={t('Search pull requests')}
-                placeholder={t('Search title, author, branch or repository')}
-                className="flex-1"
+              <Dropdown
+                label={t('Show')}
+                value={state}
+                options={[
+                  { value: 'open', label: t('Open pull requests') },
+                  { value: 'closed', label: t('Merged and closed') },
+                ]}
+                onChange={(value) => {
+                  setState(value === 'closed' ? 'closed' : 'open')
+                  setSelected(null)
+                }}
+                className="min-w-0 flex-1"
               />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t('Refresh pull requests')}
-                title={t('Refresh')}
-                disabled={refreshing}
-                onClick={() => void refresh()}
-              >
-                <RefreshCw size={14} className={cn((refreshing || fetching) && 'animate-spin')} />
-              </Button>
-            </div>
-            <div className="flex items-center gap-1.5">
               <Dropdown
                 label={t('Sort')}
                 value={sort}
@@ -459,158 +494,103 @@ export function PullRequestsPage() {
                     // The choice still applies until the page closes.
                   }
                 }}
-                className="flex-1"
+                className="min-w-0 flex-1"
               />
-              {uniqueRepos.length > 1 && (
-                <Combobox
-                  label={t('Repository')}
-                  searchPlaceholder={t('Search repositories')}
-                  value={repoKey}
-                  options={repoOptions}
-                  onChange={(value) => {
-                    setRepoKey(value)
-                    setSelected(null)
-                  }}
-                  className="flex-1"
-                />
-              )}
             </div>
-            <Tabs value={filter} onValueChange={(value) => setFilter(value as PullRequestFilter)}>
-              <TabsList
-                variant="line"
-                className="h-9! w-full justify-start gap-2.5 overflow-x-auto border-b border-(--line) p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              >
-                {PULL_REQUEST_FILTERS.map((entry) => (
-                  <TabsTrigger key={entry} value={entry} className="flex-none gap-1.5 px-0.5 text-control">
-                    {t(PULL_REQUEST_FILTER_LABEL[entry])}
-                    {count(entry) > 0 && (
-                      <span className="min-w-4 rounded-full bg-fill px-1.5 text-micro leading-4 text-muted-foreground tabular-nums">
-                        {count(entry)}
-                      </span>
-                    )}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            {uniqueRepos.length > 1 && (
+              <Combobox
+                label={t('Repository')}
+                searchPlaceholder={t('Search repositories')}
+                value={repoKey}
+                options={repoOptions}
+                onChange={(value) => {
+                  setRepoKey(value)
+                  setSelected(null)
+                }}
+              />
+            )}
           </div>
-          <OverlayScrollArea className="min-h-0 flex-1" viewportRef={setScroller}>
-            <div ref={listRef} className="flex flex-col gap-px px-2 pt-2 pb-6" onKeyDown={(event) => void move(event)}>
-              <RepositoryAccessNotices
-                repos={attention}
-                hosts={unreachable.map(({ host, query }) => ({
-                  host,
-                  error: host.status === 'connected' ? errorText(query.error) : null,
-                  onRetry: () => void query.refetch(),
-                }))}
-                hostName={hostName}
-                manyHosts={manyHosts}
-                onRetry={() => void refresh()}
-                retrying={refreshing}
-              />
-              {loading && !rows.length && <ContentSkeleton />}
-              <LegendList<MergedPullRequestRow>
-                ref={list}
-                scrollElement={scroller}
-                data={rows}
-                keyExtractor={rowKey}
-                // Rows sit 1px apart; the list places them itself, so the column's gap would not reach them.
-                renderItem={({ item, index }) => <div className={index ? 'pt-px' : undefined}>{row(item)}</div>}
-                extraData={`${selected?.pr.url}\n${manyHosts}`}
-                estimatedItemSize={ROW_PX}
-                // The open pull request keeps its focus while the reader scrolls away from it.
-                alwaysRender={{ keys: selected ? [selected.pr.url] : [] }}
-              />
-              {settled && !rows.length && (
-                <Empty className="py-12">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <GitPullRequest />
-                    </EmptyMedia>
-                    <EmptyTitle>
-                      {!reachable.length && !attention.length
-                        ? t('No repositories with a hosting service')
-                        : search
-                          ? t('No pull requests match')
-                          : filter === 'needs-you'
-                            ? t('No pull requests waiting on you')
-                            : t('No pull requests here')}
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      {!reachable.length && !attention.length
-                        ? t(
-                            'Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.',
-                          )
-                        : filter === 'needs-you'
-                          ? t('Reviews asked of you and your pull requests that are ready or blocked show here.')
-                          : t('Try another tab or repository.')}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              )}
-            </div>
-          </OverlayScrollArea>
-        </section>
-      }
-      main={
-        <section
-          aria-label={t('Pull request')}
-          className={cn('min-h-0 min-w-0 flex-1 flex-col', selected ? 'flex' : 'hidden @min-[900px]:flex')}
-        >
-          {selected ? (
-            <>
-              <div className={cn('flex flex-none items-center gap-1 px-3 pt-2', !manyHosts && '@min-[900px]:hidden')}>
-                <Button variant="ghost" size="sm" className="@min-[900px]:hidden" onClick={() => setSelected(null)}>
-                  <ArrowLeft size={13} />
-                  {t('Pull requests')}
-                </Button>
-                {manyHosts && (
-                  <PullRequestHost
-                    row={selected}
-                    name={hostName}
-                    where={onHost}
-                    connected={connected}
-                    onChange={(source) => setSelected({ ...selected, ...source })}
-                  />
-                )}
-              </div>
-              <HostContent
-                key={`${selected.host}\n${selected.pr.url}`}
-                host={selected.host}
-                fallback={
-                  <div className="flex-1 p-6">
-                    <ContentSkeleton />
-                  </div>
-                }
-              >
-                <PullRequestView
-                  askReviewers={asking === selected.pr.url}
-                  onConnected={(place) => setSelected({ ...selected, ...place, outside: false })}
-                  taskId={projectCtx(selected.projectId)}
-                  view={{
-                    kind: 'pull-request',
-                    id: `pull-request:${selected.pr.url}`,
-                    repoId: selected.repoId,
-                    url: selected.pr.url,
-                    number: selected.pr.number,
-                    title: selected.pr.title,
-                  }}
+        }
+      >
+        <div ref={listRef} className="flex flex-col gap-px" onKeyDown={move}>
+          <RepositoryAccessNotices
+            repos={attention}
+            hosts={unreachable.map(({ host, query }) => ({
+              host,
+              error: host.status === 'connected' ? errorText(query.error) : null,
+              onRetry: () => void query.refetch(),
+            }))}
+            hostName={hostName}
+            manyHosts={manyHosts}
+            onRetry={() => void refresh()}
+            retrying={refreshing}
+          />
+          {loading && !rows.length && <ContentSkeleton />}
+          {state === 'closed'
+            ? rows.map((entry) => <div key={entry.pr.url}>{row(entry)}</div>)
+            : groups.map(({ group, rows: grouped }) => (
+                <ListGroup
+                  key={group}
+                  id={`pulls:${group}`}
+                  title={t(PULL_REQUEST_GROUP_LABEL[group])}
+                  icon={GROUP_ICONS[group]}
+                  count={grouped.length}
+                >
+                  {grouped.map((entry) => (
+                    <div key={entry.pr.url}>{row(entry)}</div>
+                  ))}
+                </ListGroup>
+              ))}
+          {empty}
+        </div>
+      </SectionList>
+      <section aria-label={t('Pull request')} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {selected ? (
+          <>
+            {manyHosts && (
+              <div className="flex flex-none items-center gap-1 px-3 pt-2">
+                <PullRequestHost
+                  row={selected}
+                  name={hostName}
+                  where={onHost}
+                  connected={connected}
+                  onChange={(source) => setSelected({ ...selected, ...source })}
                 />
-              </HostContent>
-            </>
-          ) : (
-            <Empty className="flex-1">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <GitPullRequest />
-                </EmptyMedia>
-                <EmptyTitle>{t('Choose a pull request')}</EmptyTitle>
-                <EmptyDescription>{t('It opens here with its checks, review threads and merge.')}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-        </section>
-      }
-    />
+              </div>
+            )}
+            <HostContent
+              key={`${selected.host}\n${selected.pr.url}`}
+              host={selected.host}
+              fallback={
+                <div className="flex-1 p-6">
+                  <ContentSkeleton />
+                </div>
+              }
+            >
+              <PullRequestView
+                askReviewers={asking === selected.pr.url}
+                onConnected={(place) => setSelected({ ...selected, ...place, outside: false })}
+                taskId={projectCtx(selected.projectId)}
+                view={{
+                  kind: 'pull-request',
+                  id: `pull-request:${selected.pr.url}`,
+                  repoId: selected.repoId,
+                  url: selected.pr.url,
+                  number: selected.pr.number,
+                  title: selected.pr.title,
+                }}
+              />
+            </HostContent>
+          </>
+        ) : (
+          <SectionEmpty
+            icon={<GitPullRequest />}
+            title={t('Choose a pull request')}
+            detail={t('It opens here with its checks, review threads and merge.')}
+          />
+        )}
+      </section>
+    </>
   )
 }
 

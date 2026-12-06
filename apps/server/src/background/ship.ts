@@ -14,8 +14,12 @@ import {
   SHIP_OPTIONS,
   defaultFinishLine,
   earlierFinishLine,
+  recommendDelivery,
   shipOptions,
   shipStep,
+  viaPullRequest,
+  type DeliveryPlace,
+  type DeliveryRecommendation,
   type FinishLine,
   type ShipLimits,
   type ShipOptions,
@@ -24,9 +28,10 @@ import {
 import type { ShipActivity, ShipProjectStatus } from '@ramu/shared/types/ship'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
-import { currentBranch, git, headOid, push } from '../workspace/git'
+import { commitBranchInfo, currentBranch, git, headOid, push } from '../workspace/git'
 import { pullRequestStatus } from '../workspace/forge'
-import { committedShipConfig, type ShipConfig } from '../workspace/projectConfig'
+import { committedShipConfig, committedStackCommand, type ShipConfig } from '../workspace/projectConfig'
+import { hasWork, landOnMain, type CheckRun, type LandResult } from './delivery'
 import { coversPath } from '../agent/covers'
 import type { PullRequestWatchService, ShipRounds } from './pullRequestWatches'
 
@@ -43,6 +48,31 @@ const CHECKS_GRACE = 5 * 60_000
 /** Steps after which a pull request needs nothing more from shipping. */
 const TERMINAL: ShipStep[] = ['reached', 'closed', 'deploy']
 const projectKey = (projectId: string) => `ship:${projectId}`
+const QUEUE = 'ship-delivery-queue'
+const ARCHIVE_AFTER = 'ship-archive-after'
+/** A recommendation reads Git history and may ask the Git host, so it is kept this long per project. */
+const RECOMMENDATION_TTL = 10 * 60_000
+/** Commits on the default branch read to tell whether anyone else works on a repository. */
+const HISTORY_DEPTH = 200
+
+/** A thread waiting in its project's line to land on main. */
+interface QueueEntry {
+  sessionId: string
+  taskId: string
+  projectId: string
+  at: number
+  /** Handed back to the thread to fix a conflict or a check; it joins the line again when that turn ends. */
+  returned?: { at: number; started: boolean }
+  /** Times the thread was handed a fix; past the project's check-fixing rounds the person is asked. */
+  returns: number
+}
+
+/** A thread to archive once the turn that reports its delivery ends. */
+interface ArchiveMark {
+  sessionId: string
+  taskId: string
+  started: boolean
+}
 
 interface ShipRun {
   id: string
@@ -72,6 +102,8 @@ interface ShipRun {
   firstRelease?: boolean
   /** A check-fixing round handed over and not pushed yet: the commit the fix starts from. */
   pendingFix?: { url: string; cwd: string; branch: string; from: string; at: number }
+  /** Ramu started it because the project ships every finished thread, not because the person asked. */
+  automatic?: boolean
 }
 
 /** The activity entry with where its commits live, which the host keeps and clients do not need. */
@@ -87,6 +119,7 @@ const LABEL: Record<FinishLine, string> = {
   'pull-request': 'a pull request with passing checks',
   review: 'an approved pull request',
   merged: 'a merged pull request',
+  main: 'the default branch, merged by Ramu without a pull request',
   preview: 'a checked preview deploy',
   live: 'production, with the live address answering',
 }
@@ -113,6 +146,12 @@ export interface ShipHost {
   publish?(cwd: string, repoId: string, name: string): Promise<void>
   /** Keeps `url` as the project's live address and asks it once: the address now watched, and whether it answered. */
   recordLive?(projectId: string, url: string): Promise<{ address: string; answers: boolean; status: number | null }>
+  /** Whether the Git host protects a repository's default branch; null when it cannot tell. */
+  protectedBranch?(root: string, branch: string): Promise<boolean | null>
+  /** Archives a delivered thread and removes its worktrees and branches, as far as nothing would be lost. */
+  archiveDelivered?(taskId: string): Promise<void>
+  /** Runs one of the project's checks in a checkout. */
+  runCheck?(cwd: string, command: string): Promise<CheckRun>
 }
 
 /** Replies Ship posted on one pull request. */
@@ -128,12 +167,18 @@ interface ProjectChoice {
   options?: Partial<ShipOptions>
   /** The first production deploy was allowed by the person. */
   deployedOnce?: boolean
+  /** The person chose this project's delivery; before that it ships only when asked, as it always did. */
+  decided?: boolean
 }
 
 export class ShipService implements ShipRounds {
   private running: Promise<void> | null = null
   private stopping = false
   private nextPoll = 0
+  /** Projects landing a thread on main now; one at a time each. */
+  private readonly landing = new Set<string>()
+  private readonly landings = new Set<Promise<void>>()
+  private readonly recommendations = new Map<string, { at: number; value: Promise<DeliveryRecommendation> }>()
 
   constructor(
     private readonly workspace: Workspace,
@@ -197,22 +242,114 @@ export class ShipService implements ShipRounds {
       options: shipOptions(saved.options, Object.fromEntries(forbidden.map((key) => [key, true]))),
       forbidden,
       deployedOnce: saved.deployedOnce === true,
+      recommended: await this.recommendation(projectId),
+      decided: saved.decided === true,
     }
   }
 
+  /**
+   * How Ramu recommends the project's threads end, from all its repositories: the most careful one decides, so one
+   * team repository makes the whole project go through pull requests.
+   */
+  private recommendation(projectId: string): Promise<DeliveryRecommendation> {
+    const cached = this.recommendations.get(projectId)
+    if (cached && Date.now() - cached.at < RECOMMENDATION_TTL) return cached.value
+    const value = (async () => {
+      const liveAddress = this.host.liveAddress(projectId) !== null
+      const facts = await Promise.all(
+        this.workspace.listRepositories(projectId).map(async (repository) => {
+          const remotes = (await git(repository.root, ['remote']).catch(() => '')).trim()
+          if (!remotes) return { hasRemote: false, solo: true, protectedBranch: false, liveAddress }
+          const origin = await git(repository.root, ['remote', 'get-url', 'origin']).catch(() => '')
+          const remote = parseForgeRemote(origin.trim())
+          const viewer = this.host.viewer(repository.id)
+          const defaultBranch = (await commitBranchInfo(repository.root).catch(() => null))?.defaultBranch ?? null
+          const authors = defaultBranch
+            ? new Set(
+                (
+                  await git(repository.root, [
+                    'log',
+                    `-n${HISTORY_DEPTH}`,
+                    '--format=%an',
+                    `refs/heads/${defaultBranch}`,
+                  ]).catch(() => '')
+                )
+                  .split('\n')
+                  .map((name) => name.trim().toLowerCase())
+                  .filter((name) => name && !name.endsWith('[bot]')),
+              )
+            : new Set<string>()
+          const owned = remote === null || viewer === null || remote.owner.toLowerCase() === viewer.toLowerCase()
+          const protectedBranch = defaultBranch
+            ? ((await this.host.protectedBranch?.(repository.root, defaultBranch).catch(() => null)) ?? false)
+            : false
+          return { hasRemote: true, solo: owned && authors.size <= 1, protectedBranch, liveAddress }
+        }),
+      )
+      const careful = facts.map(recommendDelivery)
+      const order: FinishLine[] = ['merged', 'live', 'main']
+      return (
+        careful.sort((a, b) => order.indexOf(a.finishLine) - order.indexOf(b.finishLine))[0] ??
+        recommendDelivery({ hasRemote: false, solo: true, protectedBranch: false, liveAddress })
+      )
+    })()
+    this.recommendations.set(projectId, { at: Date.now(), value })
+    value.catch(() => this.recommendations.delete(projectId))
+    return value
+  }
+
   setProjectFinishLine(projectId: string, finishLine: FinishLine | null): void {
-    this.workspace.setAppState(projectKey(projectId), { ...this.choice(projectId), finishLine })
+    this.workspace.setAppState(projectKey(projectId), { ...this.choice(projectId), finishLine, decided: true })
     this.changed()
   }
 
   setProjectOptions(projectId: string, options: Partial<ShipOptions>): void {
     const saved = this.choice(projectId)
-    this.workspace.setAppState(projectKey(projectId), { ...saved, options: { ...saved.options, ...options } })
+    this.workspace.setAppState(projectKey(projectId), {
+      ...saved,
+      options: { ...saved.options, ...options },
+      decided: true,
+    })
     this.changed()
   }
 
+  /** The person confirmed the project's delivery, all at once; null keeps what is set and stops offering to choose. */
+  setDelivery(projectId: string, delivery: { finishLine: FinishLine; options: Partial<ShipOptions> } | null): void {
+    const saved = this.choice(projectId)
+    this.workspace.setAppState(projectKey(projectId), {
+      ...saved,
+      ...(delivery ? { finishLine: delivery.finishLine, options: { ...saved.options, ...delivery.options } } : {}),
+      decided: true,
+    })
+    this.changed()
+  }
+
+  /** What the project's threads are told when Ramu ships them by itself; null when the person ships. */
+  deliveryInstructions(taskId: string): string | null {
+    let projectId: string
+    try {
+      projectId = this.workspace.getTask(taskId).projectId
+    } catch {
+      return null
+    }
+    const saved = this.choice(projectId)
+    if (!saved.decided || !shipOptions(saved.options).autoShip) return null
+    const line = saved.finishLine ?? null
+    return [
+      'Delivery: this project ships every finished thread. When your goal is verified, Ramu delivers the work itself' +
+        (line === 'main'
+          ? ': it commits what is left, updates the branch from main, runs the project’s checks and merges into main.'
+          : ': it tells you the steps to its finish line.'),
+      'So the person does not need to ask you to commit or ship. Still never merge, push to the default branch or open a pull request by hand unless Ramu’s delivery steps say so. If a conflict or a failing check comes back, fix it on your branch, commit and end your turn; Ramu tries again.',
+    ].join(' ')
+  }
+
   /** Starts (or restarts) shipping a thread; an agent may ask for an earlier finish line, never a later one. */
-  async start(sessionId: string, requested?: FinishLine): Promise<{ finishLine: FinishLine; instructions: string }> {
+  async start(
+    sessionId: string,
+    requested?: FinishLine,
+    automatic = false,
+  ): Promise<{ finishLine: FinishLine; instructions: string }> {
     const session = this.agents.get(sessionId)
     if (session.parentId) throw new Error('Ship from the thread itself, not a helper.')
     const { projectId } = this.workspace.getTask(session.taskId)
@@ -251,9 +388,14 @@ export class ShipService implements ShipRounds {
       watched: previous?.watched ?? [],
       told: {},
       ...(firstRelease ? { firstRelease } : {}),
+      ...(automatic ? { automatic } : {}),
     }
     this.save([...this.runs().filter((entry) => entry.sessionId !== sessionId), run])
     if (firstRelease) return { finishLine, instructions: firstReleaseInstructions(optionsOf(run)) }
+    if (!viaPullRequest(finishLine)) {
+      this.enqueue(sessionId)
+      return { finishLine, instructions: MAIN_INSTRUCTIONS }
+    }
     const onGitHost = this.workspace
       .listBindings(session.taskId)
       .some((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
@@ -319,6 +461,7 @@ export class ShipService implements ShipRounds {
         next: `${address} did not answer${status ? ` (status ${status})` : ''}. Read the deploy’s logs, fix the cause, deploy again and call ship with liveAddress once more.`,
       }
     if (run.firstRelease) this.finish(run)
+    if (optionsOf(run).archive) this.archiveAfterTurn(run)
     return {
       address,
       answers,
@@ -338,6 +481,285 @@ export class ShipService implements ShipRounds {
   end(sessionId: string): void {
     const run = this.runOf(sessionId)
     if (run) this.finish(run)
+    this.saveQueue(this.queue().filter((entry) => entry.sessionId !== sessionId))
+  }
+
+  // ---- Delivering on its own, and the line to land on main ----
+
+  private queue(): QueueEntry[] {
+    return this.workspace.getAppState<QueueEntry[]>(QUEUE, [])
+  }
+
+  private saveQueue(entries: QueueEntry[]): void {
+    this.workspace.setAppState(QUEUE, entries)
+    this.changed()
+  }
+
+  /** Puts a thread at the end of its project's line to land on main, once; a thread handed a fix keeps its count. */
+  private enqueue(sessionId: string): void {
+    const session = this.agents.get(sessionId)
+    const { projectId } = this.workspace.getTask(session.taskId)
+    const queue = this.queue()
+    const existing = queue.find((entry) => entry.sessionId === sessionId)
+    if (existing && !existing.returned) return
+    this.saveQueue([
+      ...queue.filter((entry) => entry.sessionId !== sessionId),
+      { sessionId, taskId: session.taskId, projectId, at: Date.now(), returns: existing?.returns ?? 0 },
+    ])
+  }
+
+  /** Where a thread waits to land on main, for its row and header; null when it is not in line. */
+  deliveryPlace(taskId: string): DeliveryPlace | null {
+    const queue = this.queue()
+    const entry = queue.find((candidate) => candidate.taskId === taskId && !candidate.returned)
+    if (!entry) return null
+    const line = queue.filter((candidate) => candidate.projectId === entry.projectId && !candidate.returned)
+    const position = line.indexOf(entry) + 1
+    return { position, state: position === 1 && this.landing.has(entry.projectId) ? 'landing' : 'queued' }
+  }
+
+  /**
+   * A thread's goal was verified. In a project that ships every finished thread, Ramu delivers its work now: to main
+   * through the line, or along the pull request steps. A thread with nothing to deliver, or already shipping, is left.
+   */
+  async goalCompleted(sessionId: string): Promise<void> {
+    let session
+    try {
+      session = this.agents.get(sessionId)
+    } catch {
+      return
+    }
+    if (session.parentId || this.runOf(sessionId) || this.queue().some((entry) => entry.sessionId === sessionId)) return
+    let projectId: string
+    try {
+      projectId = this.workspace.getTask(session.taskId).projectId
+    } catch {
+      return
+    }
+    const saved = this.choice(projectId)
+    if (!saved.decided || !shipOptions(saved.options).autoShip) return
+    const checkouts = this.checkouts(sessionId)
+    const work = await Promise.all(
+      checkouts.map((binding) =>
+        hasWork(binding.cwd, this.workspace.getRepository(binding.repoId).root).catch(() => false),
+      ),
+    )
+    if (!work.some(Boolean)) return
+    const { finishLine, instructions } = await this.start(sessionId, undefined, true)
+    if (!viaPullRequest(finishLine)) return
+    const branch = checkouts[0] ? ((await currentBranch(checkouts[0].cwd)) ?? '') : ''
+    this.agents.enqueueBackground(
+      sessionId,
+      `Your goal is verified, and this project ships every finished thread. Deliver it now:\n${instructions}`,
+      { cwd: checkouts[0]?.cwd ?? session.cwd, branch },
+      ramuMessage('Ramu is delivering this thread'),
+    )
+  }
+
+  /** The thread's Git checkouts its main agent works in. */
+  private checkouts(sessionId: string) {
+    const session = this.agents.get(sessionId)
+    return this.workspace
+      .listBindings(session.taskId)
+      .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+  }
+
+  /**
+   * A thread's turn started or ended. A thread handed a fix joins the line again once the turn that fixes it ends, and
+   * a delivered thread is archived once the turn that reports it ends.
+   */
+  observeState(sessionId: string, state: string): void {
+    const working = state === 'starting' || state === 'running'
+    const queue = this.queue()
+    const entry = queue.find((candidate) => candidate.sessionId === sessionId && candidate.returned)
+    if (entry?.returned) {
+      if (working && !entry.returned.started)
+        this.saveQueue(
+          queue.map((candidate) =>
+            candidate === entry ? { ...candidate, returned: { ...entry.returned!, started: true } } : candidate,
+          ),
+        )
+      else if (state === 'idle' && entry.returned.started)
+        this.saveQueue([
+          ...queue.filter((candidate) => candidate !== entry),
+          { ...entry, returned: undefined, at: Date.now() },
+        ])
+    }
+    const marks = this.workspace.getAppState<ArchiveMark[]>(ARCHIVE_AFTER, [])
+    const mark = marks.find((candidate) => candidate.sessionId === sessionId)
+    if (!mark) return
+    if (working && !mark.started)
+      this.workspace.setAppState(
+        ARCHIVE_AFTER,
+        marks.map((candidate) => (candidate === mark ? { ...mark, started: true } : candidate)),
+      )
+    else if (state === 'idle' && mark.started) {
+      this.workspace.setAppState(
+        ARCHIVE_AFTER,
+        marks.filter((candidate) => candidate !== mark),
+      )
+      void this.host
+        .archiveDelivered?.(mark.taskId)
+        .catch((error) => console.error('Archiving a delivered thread:', error))
+    } else if (state === 'failed' || state === 'stopped')
+      this.workspace.setAppState(
+        ARCHIVE_AFTER,
+        marks.filter((candidate) => candidate !== mark),
+      )
+  }
+
+  /** Archives the thread once the turn that tells the person it was delivered ends. */
+  private archiveAfterTurn(run: Pick<ShipRun, 'sessionId' | 'taskId'>): void {
+    const marks = this.workspace.getAppState<ArchiveMark[]>(ARCHIVE_AFTER, [])
+    if (marks.some((mark) => mark.sessionId === run.sessionId)) return
+    this.workspace.setAppState(ARCHIVE_AFTER, [
+      ...marks,
+      { sessionId: run.sessionId, taskId: run.taskId, started: false },
+    ])
+  }
+
+  /** Starts landing the next thread of each project whose line is free; the thread's own turn must be over first. */
+  private pumpQueue(): void {
+    const queue = this.queue()
+    const projects = new Set(queue.filter((entry) => !entry.returned).map((entry) => entry.projectId))
+    for (const projectId of projects) {
+      if (this.landing.has(projectId)) continue
+      const line = queue.filter((entry) => entry.projectId === projectId && !entry.returned)
+      const next = line.find((entry) => {
+        try {
+          const state = this.agents.get(entry.sessionId).state
+          return state === 'idle' || state === 'restored'
+        } catch {
+          return true
+        }
+      })
+      if (!next) continue
+      this.landing.add(projectId)
+      this.changed()
+      const work = this.land(next)
+        .catch((error) => console.error('Landing on main:', error))
+        .finally(() => {
+          this.landing.delete(projectId)
+          this.landings.delete(work)
+          this.changed()
+        })
+      this.landings.add(work)
+    }
+  }
+
+  /** Lands one thread's work on main in each of its repositories, then tells the thread how it went. */
+  private async land(entry: QueueEntry): Promise<void> {
+    const leave = () => this.saveQueue(this.queue().filter((candidate) => candidate.sessionId !== entry.sessionId))
+    const run = this.runOf(entry.sessionId)
+    if (!run || !this.alive(run)) {
+      leave()
+      if (run) this.finish(run)
+      return
+    }
+    const options = optionsOf(run)
+    const task = this.workspace.getTask(entry.taskId)
+    const results: { repo: string; cwd: string; branch: string; result: LandResult }[] = []
+    for (const binding of this.checkouts(entry.sessionId)) {
+      const root = this.workspace.getRepository(binding.repoId).root
+      const checks = (
+        await Promise.all([committedStackCommand(root, 'test'), committedStackCommand(root, 'build')])
+      ).filter((command): command is string => !!command)
+      const result = await landOnMain({
+        cwd: binding.cwd,
+        root,
+        message: task.title,
+        push: options.push,
+        checks,
+        run: (cwd, command) => this.runCheck(cwd, command),
+      })
+      results.push({
+        repo: binding.repoName,
+        cwd: binding.cwd,
+        branch: (await currentBranch(binding.cwd)) ?? '',
+        result,
+      })
+      if (result.kind !== 'landed' && result.kind !== 'nothing') break
+    }
+    const failed = results.find(
+      (item): item is typeof item & { result: Exclude<LandResult, { kind: 'landed' | 'nothing' }> } =>
+        item.result.kind !== 'landed' && item.result.kind !== 'nothing',
+    )
+    const where = results[0] ?? { cwd: this.agents.get(entry.sessionId).cwd, branch: '' }
+    if (!failed) {
+      leave()
+      this.finish(run)
+      const landed = results.filter(
+        (item): item is typeof item & { result: Extract<LandResult, { kind: 'landed' }> } =>
+          item.result.kind === 'landed',
+      )
+      if (!landed.length) return
+      const summary = landed
+        .map(
+          ({ repo, result }) =>
+            `${repo}: ${result.branch === result.defaultBranch ? 'committed on' : `${result.branch} merged into`} ${result.defaultBranch} at ${result.oid.slice(0, 7)}${result.pushed ? ' and pushed' : ''}`,
+        )
+        .join('; ')
+      this.agents.enqueueBackground(
+        entry.sessionId,
+        `Ramu delivered this thread’s work: ${summary}. The project’s checks passed. Tell the person in one line. Do not change anything else.`,
+        { cwd: where.cwd, branch: where.branch },
+        ramuMessage('Merged into main'),
+      )
+      if (options.archive) this.archiveAfterTurn(run)
+      return
+    }
+    const result = failed.result
+    if (result.kind === 'blocked') {
+      leave()
+      this.finish(run)
+      this.agents.enqueueBackground(
+        entry.sessionId,
+        `Ramu could not land this thread’s work on main in ${failed.repo}: ${result.reason}\nTell the person in one line what is in the way. Do not merge or push main yourself.`,
+        { cwd: failed.cwd, branch: failed.branch },
+        ramuMessage('Could not merge into main'),
+      )
+      return
+    }
+    if (entry.returns >= run.limits.maxCiFixes) {
+      leave()
+      this.finish(run)
+      this.agents.enqueueBackground(
+        entry.sessionId,
+        `Ramu has handed this thread ${entry.returns} fix${entry.returns === 1 ? '' : 'es'} to land it on main and it still does not land in ${failed.repo}. Do not change anything now. Tell the person in one line what keeps failing; they can ship again when it is sorted.`,
+        { cwd: failed.cwd, branch: failed.branch },
+        ramuMessage('Could not merge into main'),
+      )
+      return
+    }
+    this.saveQueue(
+      this.queue().map((candidate) =>
+        candidate.sessionId === entry.sessionId
+          ? { ...candidate, returns: candidate.returns + 1, returned: { at: Date.now(), started: false } }
+          : candidate,
+      ),
+    )
+    this.agents.enqueueBackground(
+      entry.sessionId,
+      result.kind === 'conflict'
+        ? [
+            `Ramu is landing this thread on main, but merging ${result.defaultBranch} into ${result.branch} conflicts in ${failed.repo}: ${result.files.join(', ') || 'see git status'}.`,
+            `Merge ${result.defaultBranch} into ${result.branch} yourself (git merge ${result.defaultBranch}), resolve the conflicts keeping both sides’ intent, run the project’s checks, commit, and end your turn. Ramu tries again then. Do not merge into ${result.defaultBranch} or push it yourself.`,
+          ].join('\n')
+        : [
+            `Ramu is landing this thread on main, but \`${result.command}\` failed in ${failed.repo} after updating from main:`,
+            '```',
+            result.output,
+            '```',
+            'Fix the cause on this branch, commit, and end your turn. Ramu tries again then. Do not merge into main or push it yourself.',
+          ].join('\n'),
+      { cwd: failed.cwd, branch: failed.branch },
+      ramuMessage(result.kind === 'conflict' ? 'Merging main conflicts' : 'Checks failed before merging into main'),
+    )
+  }
+
+  private runCheck(cwd: string, command: string): Promise<CheckRun> {
+    if (this.host.runCheck) return this.host.runCheck(cwd, command)
+    return Promise.resolve({ ok: false, output: 'This host cannot run the project’s checks.' })
   }
 
   shipping(sessionId: string): FinishLine | null {
@@ -395,6 +817,7 @@ export class ShipService implements ShipRounds {
       !!run &&
       action === 'auto-merge' &&
       optionsOf(run).autoMerge &&
+      viaPullRequest(run.finishLine) &&
       FINISH_LINES.indexOf(run.finishLine) >= FINISH_LINES.indexOf('merged')
     )
   }
@@ -554,6 +977,7 @@ export class ShipService implements ShipRounds {
   }
 
   tick(now = Date.now()): Promise<void> {
+    if (!this.stopping) this.pumpQueue()
     if (this.stopping || this.running || now < this.nextPoll) return this.running ?? Promise.resolve()
     this.nextPoll = now + INTERVAL
     this.running = this.poll().finally(() => {
@@ -564,7 +988,7 @@ export class ShipService implements ShipRounds {
 
   async stop(): Promise<void> {
     this.stopping = true
-    await this.running
+    await Promise.all([this.running, ...this.landings])
   }
 
   private alive(run: ShipRun): boolean {
@@ -597,6 +1021,8 @@ export class ShipService implements ShipRounds {
         this.save(this.runs().filter((entry) => entry.id !== run.id))
         continue
       }
+      // Landing on main is the line's work; there is no pull request to follow.
+      if (!viaPullRequest(run.finishLine)) continue
       const session = this.agents.get(run.sessionId)
       for (const binding of this.workspace.listBindings(run.taskId)) {
         if (binding.folderOnly || binding.notGit || !coversPath(session.covers, binding.cwd)) continue
@@ -733,9 +1159,12 @@ export class ShipService implements ShipRounds {
     const latest = this.runs().find((entry) => entry.id === runId)
     if (!latest || !TERMINAL.includes(step)) return
     // Each repository's pull request ends on its own; the run ends once all of them have.
-    if (Object.keys(latest.seen ?? {}).every((url) => TERMINAL.includes(latest.told[url] ?? 'working')))
+    if (Object.keys(latest.seen ?? {}).every((url) => TERMINAL.includes(latest.told[url] ?? 'working'))) {
       this.finish(latest)
-    else this.unwatch(latest, pr.url)
+      // Merged is where Ramu sees the end; live ends when the address answers, and a closed one is not delivered.
+      if (step === 'reached' && latest.finishLine === 'merged' && optionsOf(latest).archive)
+        this.archiveAfterTurn(latest)
+    } else this.unwatch(latest, pr.url)
   }
 }
 
@@ -755,8 +1184,10 @@ function forbiddenBy(committed: (ShipConfig | null)[]): (keyof ShipOptions)[] {
 }
 
 /** A run started before options existed asks for everything, as it did. */
-const optionsOf = (run: ShipRun): ShipOptions =>
-  run.options ?? { ...DEFAULT_SHIP_OPTIONS, sendReplies: false, autoDeploy: false }
+const optionsOf = (run: ShipRun): ShipOptions => ({
+  ...DEFAULT_SHIP_OPTIONS,
+  ...(run.options ?? { sendReplies: false, autoDeploy: false }),
+})
 
 function limitsOf(committed: (ShipConfig | null)[]): ShipLimits {
   const lowest = (key: keyof ShipLimits) =>
@@ -782,6 +1213,7 @@ function instructions(run: ShipRun, onGitHost: boolean, repositoryLimit: FinishL
     review:
       'Keep going until the pull request is approved. Never merge it: the team merges. Ramu tells you when it is approved.',
     merged: `${merge}.`,
+    main: MAIN_INSTRUCTIONS,
     preview: `${merge}. After the merge, deploy a preview or staging build and check it answers.`,
     live: `${merge}. After the merge, ${production} and check the live address answers.`,
   }
@@ -800,6 +1232,10 @@ function instructions(run: ShipRun, onGitHost: boolean, repositoryLimit: FinishL
     'Approving, and anything not named above as running on its own, waits for the person. When you are done or blocked, say so in one line.',
   ].join('\n')
 }
+
+/** What a thread shipping to main is told: Ramu lands it, so the agent's part ends with this turn. */
+const MAIN_INSTRUCTIONS =
+  'Ramu lands this thread on main itself, one thread at a time per project: it commits what is left, merges main into this branch, runs the project’s checks and fast-forwards main (and pushes it when the project says so). Do not merge, push or open a pull request yourself. End your turn now with one line on what changed. A conflict or a failing check comes back to you to fix on this branch.'
 
 function firstReleaseInstructions(options: ShipOptions): string {
   return [
@@ -854,7 +1290,7 @@ export function registerShipTools(server: McpServer, ship: ShipService, sessionI
     'ship',
     {
       description:
-        'Ship this thread’s change when the person asks to ship it, get it to review, merge it or put it live: Ramu watches the pull request, hands back failing checks and review rounds, and says when the finish line is reached. The project sets the finish line; finishLine can only ask for an earlier one. Follow the returned instructions. One exception: when the person asks to put live a project that is on no Git host yet (such as one just created with project_create), pass finishLine "live"; the instructions then publish it privately, deploy it and record its address, using publishAs and liveAddress. liveAddress also records the production address after any deploy while shipping to live. moreRounds: true when the person allows more rounds after a limit; stop: true when they want to stop shipping.',
+        'Ship this thread’s change when the person asks to ship it, get it to review, merge it or put it live: Ramu watches the pull request, hands back failing checks and review rounds, and says when the finish line is reached. The project sets the finish line; finishLine can only ask for an earlier one. Follow the returned instructions. A project whose finish line is "main" (Merged to main, no PR) is landed by Ramu itself: it commits, merges main in, runs the project’s checks and merges into main one thread at a time, handing a conflict or a failing check back to you; never merge or push main yourself. A project set to ship every finished thread is shipped by Ramu when your goal is verified, so you need not call ship then. One exception: when the person asks to put live a project that is on no Git host yet (such as one just created with project_create), pass finishLine "live"; the instructions then publish it privately, deploy it and record its address, using publishAs and liveAddress. liveAddress also records the production address after any deploy while shipping to live. moreRounds: true when the person allows more rounds after a limit; stop: true when they want to stop shipping.',
       inputSchema: {
         finishLine: z.enum(FINISH_LINES).optional(),
         moreRounds: z.boolean().optional(),

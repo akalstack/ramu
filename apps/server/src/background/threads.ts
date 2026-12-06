@@ -1,3 +1,6 @@
+import { translate } from '@ramu/shared/i18n'
+import { deliveryChoices } from '@ramu/shared/ship'
+import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { createHash, randomUUID } from 'node:crypto'
 import { withUsableLogin } from '../providers/providerBinaries'
 import { crossHostWarning } from '@ramu/shared/identities'
@@ -767,7 +770,12 @@ export class ThreadService {
             if (!allowed) return { added: false, message: 'The person chose not to add this project. Do not retry.' }
           }
           const project = await this.addProject(input)
-          return { ...project, note: `Start work there with thread_start and project "${project.name}".` }
+          const delivery = project.added ? await this.chooseDelivery(sessionId, project.projectId, extra.signal) : null
+          return {
+            ...project,
+            ...(delivery ? { delivery } : {}),
+            note: `Start work there with thread_start and project "${project.name}".`,
+          }
         }),
     )
     server.registerTool(
@@ -2126,6 +2134,47 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
     return { projectId: project.id, name: project.name, added: true }
   }
 
+  /**
+   * A project an agent just added asks the person, on a card, how its threads end: Ramu's recommendation first, so one
+   * tap confirms it. The agent never picks; until the person answers, the project ships only when asked.
+   */
+  private async chooseDelivery(sessionId: string, projectId: string, signal?: AbortSignal): Promise<string | null> {
+    const status = (await this.invoke('ship.project', [projectId]).catch(() => null)) as ShipProjectStatus | null
+    if (!status || status.decided) return null
+    const language = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language
+    const t = (text: string, values?: Record<string, string | number>) =>
+      translate(language === 'id' ? 'id' : 'en', text, values)
+    const choices = deliveryChoices(status, t)
+    const name = this.workspace.listProjects().find((project) => project.id === projectId)?.name ?? ''
+    let answer: string | undefined
+    try {
+      const state = await this.agents.askQuestion(
+        sessionId,
+        {
+          questions: [
+            {
+              id: 'delivery',
+              header: t('Delivery'),
+              question: t('How should finished work in {0} be delivered?', { 0: name }),
+              detail: t('You can change this later from the project’s Delivery… menu.'),
+              multiSelect: false,
+              options: choices.map(({ label, description }) => ({ label, description })),
+            },
+          ],
+          blocking: true,
+        },
+        signal,
+      )
+      answer = state.answers.delivery
+    } catch {
+      return null
+    }
+    const chosen = choices.find((choice) => choice.label === answer)
+    if (!chosen) return 'The person did not pick a delivery setup; the project ships only when asked. Do not ask again.'
+    await this.invoke('ship.setDelivery', [projectId, { finishLine: chosen.finishLine, options: chosen.options }])
+    return `The person chose: ${chosen.label}. ${chosen.description}`
+  }
+
   /** A repository placed directly in a project's folder joins that project instead of becoming one of its own. */
   private async joinHoldingProject(path: string) {
     const project = this.workspace.projectHolding(path)
@@ -2213,12 +2262,14 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
     const { project } = (await this.invoke('folders.addProject', [folder.path])) as {
       project: { id: string; name: string }
     }
+    const delivery = await this.chooseDelivery(sessionId, project.id, signal)
     const created = {
       projectId: project.id,
       name: project.name,
       path: folder.path,
       stack: folder.stack ?? folder.stackName,
       ran: folder.ran,
+      ...(delivery ? { delivery } : {}),
     }
     if (input.continue === false)
       return { ...created, next: `Start work there with thread_start and project "${project.name}".` }

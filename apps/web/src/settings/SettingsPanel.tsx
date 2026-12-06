@@ -48,9 +48,8 @@ import { SystemSettings } from './SystemSettings'
 import { ToggleRow } from './ToggleRow'
 import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
-import { ConnectorSettings, PluginSettings, SkillSettings } from '../connectors/ToolSettings'
+import { CUSTOMIZE_PAGES, openToolSettings, type ToolSettingsSection } from '../connectors/openToolSettings'
 import { ChannelsSection } from '../connectors/ChannelsSection'
-import { CostPage } from '../usage/CostPage'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { RoutineSettings } from './RoutineSettings'
 import { IdentitySettings } from './Identities'
@@ -69,11 +68,6 @@ const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
   Rules: 'rules',
 }
-const CONNECTOR_TABS: Record<string, 'services' | 'mcp'> = {
-  Services: 'services',
-  'MCP servers': 'mcp',
-}
-
 export function SettingsPanel({
   onClose,
   initialSection = 'appearance',
@@ -92,8 +86,13 @@ export function SettingsPanel({
   useLanguage()
 
   const app = useAppSettings()
-  const [page, setPage] = useState<SettingsSection>(() => settingsSectionOf(initialSection) ?? 'appearance')
-  useEffect(() => setPage(settingsSectionOf(initialSection) ?? 'appearance'), [initialSection])
+  const [page, showPage] = useState<SettingsSection>(() => settingsSectionOf(initialSection) ?? 'appearance')
+  useEffect(() => showPage(settingsSectionOf(initialSection) ?? 'appearance'), [initialSection])
+  // Connectors, Plugins and Skills are Customize now: a search result or link naming one opens it there instead.
+  const setPage = (section: SettingsSection, title?: string) => {
+    if (!CUSTOMIZE_PAGES.includes(section)) return showPage(section)
+    openToolSettings(section === 'connectors' && title === 'MCP servers' ? 'mcp' : (section as ToolSettingsSection))
+  }
   // The row to scroll to; a new object each time, so the same link pressed twice scrolls twice.
   const [jump, setJump] = useState<{ title: string } | undefined>(undefined)
   useEffect(() => setJump(initialTarget ? { title: initialTarget } : undefined), [initialTarget])
@@ -108,7 +107,8 @@ export function SettingsPanel({
     const show = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: string; target?: string } | undefined>).detail
       const section = detail?.section && settingsSectionOf(detail.section)
-      if (!section) return
+      // The window sends Customize's pages there and closes Settings.
+      if (!section || CUSTOMIZE_PAGES.includes(section)) return
       setPage(section)
       setJump(detail.target ? { title: detail.target } : undefined)
     }
@@ -169,10 +169,6 @@ export function SettingsPanel({
   // Search and Connectors land on a tab of Agent setup by its title; a new object each time, as `jump` is.
   const setupTab = useMemo(() => {
     const view = jump && SETUP_TABS[jump.title]
-    return view ? { view } : undefined
-  }, [jump])
-  const connectorTab = useMemo(() => {
-    const view = jump && CONNECTOR_TABS[jump.title]
     return view ? { view } : undefined
   }, [jump])
   // A switch or choice being applied is not an unsaved change: it needs no Save.
@@ -323,11 +319,7 @@ export function SettingsPanel({
                     environment={<EnvironmentSettings environment={environment} preferences={appDraft} busy={busy} />}
                   />
                 )}
-                {page === 'connectors' && <ConnectorSettings show={connectorTab} />}
                 {page === 'chat-apps' && <ChannelsSection />}
-                {page === 'plugins' && <PluginSettings />}
-                {page === 'skills' && <SkillSettings onOpenPlugins={() => openAt('plugins', 'Plugins')} />}
-                {page === 'usage' && <CostPage embedded />}
                 {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'notifications' && <NotificationSettings {...draftProps} />}
                 {page === 'identities' && <IdentitySettings />}

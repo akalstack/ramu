@@ -99,8 +99,11 @@ export const isWorkTab = (page: string): page is WorkTab => (WORK_TABS as readon
 export const workTabsShown = (issuesAvailable: boolean, current: WorkTab): WorkTab[] =>
   WORK_TABS.filter((tab) => tab !== 'issues' || issuesAvailable || current === 'issues')
 
-/** The places that fill the main area instead of a thread: Ramu's chat, each tab of Work, and Needs you. */
-export const GLOBAL_PAGES = ['ramu', ...WORK_TABS, 'needs-you'] as const
+/**
+ * The sections that show something other than the Threads section's thread: Ramu's chat, the threads overview (`work`),
+ * routines, issues, pull requests, artifacts, Needs you and Usage. The phone's Work tabs are the first few of them.
+ */
+export const GLOBAL_PAGES = ['ramu', ...WORK_TABS, 'needs-you', 'customize', 'usage'] as const
 export type GlobalPage = (typeof GLOBAL_PAGES)[number]
 
 export function isGlobalPage(sidebar: string): sidebar is GlobalPage {

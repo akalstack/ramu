@@ -59,10 +59,10 @@ const SINGLE_ENVIRONMENT_SECTIONS: readonly string[] = [
   'remote',
 ]
 /**
- * Always this window's own host: Hosts and phones describes the current environment, Connectors and Skills act on the
- * window's own host, and Usage and limits reads every host at once.
+ * Always this window's own host: Hosts and phones describes the current environment, and Connectors and Skills act on
+ * the window's own host.
  */
-const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'plugins', 'skills', 'usage']
+const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'plugins', 'skills']
 const isSingleEnvironmentSection = (section: string) => SINGLE_ENVIRONMENT_SECTIONS.includes(section)
 const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
 

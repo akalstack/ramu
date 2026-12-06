@@ -103,8 +103,8 @@ test('offers the card’s switches, Check it daily and Stop, each as one host ca
   )
 })
 
-test('has no Live app entry in the project menu, but keeps every project’s Finish line… there', () => {
+test('has no Live app entry in the project menu, but keeps every project’s Delivery… there', () => {
   const menu = readFileSync(new URL('../src/components/ChatActions.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(menu, /Live app|ProjectDeploy/)
-  assert.match(menu, /key: 'finish-line'[\s\S]*say\('Finish line…'\)[\s\S]*<ProjectFinishLine/)
+  assert.match(menu, /key: 'finish-line'[\s\S]*say\('Delivery…'\)[\s\S]*<ProjectFinishLine/)
 })

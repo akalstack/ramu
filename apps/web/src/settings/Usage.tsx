@@ -23,6 +23,7 @@ import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/typ
 import { accountName, providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
 import { bridge, invokeOn, invokerFor, ramu } from '../ipc'
 import { ownHostId } from '../hosts'
+import { showUsage } from '../usage/showUsage'
 import { deviceStorage } from '../deviceStorage'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
@@ -240,7 +241,7 @@ function Ring({ percent, className }: { percent: number; className: string }) {
   )
 }
 
-function usageStatusText(reading: UsageReading): string {
+export function usageStatusText(reading: UsageReading): string {
   return reading.source === 'notice'
     ? t('Limit reported, usage unavailable')
     : usagePercent(reading) === null
@@ -581,21 +582,25 @@ export function RevealAccounts({ limits }: { limits: ReturnType<typeof usePlanLi
 }
 
 /** Usage for providers that are turned on; a turned-off provider shows no meter. */
-function useVisibleUsage(): UsageReading[] {
+export function useVisibleUsage(): UsageReading[] {
   const { preferences } = useAppSettings()
   return useUsage().filter((reading) => providerEnabled(preferences.providerBinaries, reading.provider))
 }
 
 /**
- * Plan usage opened from the status bar meter: every login's limits, with the way to fallback and to cost and tokens
- * in Settings.
+ * Plan usage opened from the status bar meter: every login's limits, with the way to fallback in Settings and to cost
+ * and tokens in the Usage section.
  */
 function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useLanguage()
   const limits = usePlanLimits(open)
-  const openSettings = (section: 'models' | 'usage') => {
+  const openFallback = () => {
     onOpenChange(false)
-    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
+    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'models' } }))
+  }
+  const openCost = () => {
+    onOpenChange(false)
+    showUsage()
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -620,10 +625,10 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
         </div>
         <footer className="flex flex-none items-center gap-2 border-t border-line px-5 py-2.5 text-caption text-muted-foreground">
           <span className="min-w-0 flex-1">{t('Fallback continues the thread when a usage limit is reached.')}</span>
-          <Button variant="ghost" size="sm" className="flex-none" onClick={() => openSettings('models')}>
+          <Button variant="ghost" size="sm" className="flex-none" onClick={openFallback}>
             {t('Fallback settings')}
           </Button>
-          <Button variant="secondary" size="sm" className="flex-none" onClick={() => openSettings('usage')}>
+          <Button variant="secondary" size="sm" className="flex-none" onClick={openCost}>
             {t('Cost & tokens')}
           </Button>
         </footer>

@@ -11,6 +11,7 @@ import {
 } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { Switch } from '@/components/ui/switch'
+import { Button } from '@/components/desktop-button'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -19,8 +20,10 @@ import { useHost } from '../workspace/HostProvider'
 const SUGGESTED = 'suggested'
 
 /**
- * A project's finish line, on its Live card and its project menu: how far an agent asked to ship carries a change on its own. Ramu suggests one from
- * the repository, and a limit committed in the repository's `ramu.json` keeps later lines out of reach.
+ * A project's delivery, on its Live card and its project menu: where shipping stops, whether Ramu ships each finished
+ * thread by itself, and what it may do on the way. Ramu suggests a finish line from the repository, and a limit
+ * committed in the repository's `ramu.json` keeps later lines out of reach. A project nobody chose for yet offers
+ * Ramu's recommendation once.
  */
 export function ShipSection({ projectId }: { projectId: string }) {
   useLanguage()
@@ -49,6 +52,17 @@ export function ShipSection({ projectId }: { projectId: string }) {
       setBusy(false)
     }
   }
+  const confirm = async (delivery: { finishLine: FinishLine; options: Partial<ShipOptions> } | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      setStatus(await host.invoke('ship.setDelivery', projectId, delivery))
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
   const setOption = async (option: keyof ShipOptions, on: boolean) => {
     setBusy(true)
     setError(null)
@@ -66,6 +80,31 @@ export function ShipSection({ projectId }: { projectId: string }) {
     <section aria-label={t('Ship')} className="flex flex-col gap-2">
       {status && (
         <>
+          {!status.decided && (
+            <div className="flex flex-col gap-1.5 rounded-(--radius-s) bg-fill p-2">
+              <p className="m-0 text-caption">
+                {t('Recommended: {0}, shipped when a thread finishes.', {
+                  0: t(FINISH_LINE_LABEL[status.recommended.finishLine]),
+                })}{' '}
+                <span className="text-muted-foreground">{t(status.recommended.reason)}</span>
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="default"
+                  disabled={busy}
+                  onClick={() =>
+                    void confirm({ finishLine: status.recommended.finishLine, options: status.recommended.options })
+                  }
+                >
+                  {t('Use recommended')}
+                </Button>
+                <Button size="sm" disabled={busy} onClick={() => void confirm(null)}>
+                  {t('Keep as is')}
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <span className="flex-1 text-caption text-muted-foreground">{t('Finish line')}</span>
             <Dropdown

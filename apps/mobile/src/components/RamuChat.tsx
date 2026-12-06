@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import type { ChoreStep, RamuChatInfo, RamuTopic } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { Archive, Server, Undo2 } from '../icons'
+import { MessagesSquare, Plus, Server, Settings2, Undo2 } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -13,7 +13,10 @@ import { ChatView } from '../app/chat/[id]/index'
 import { HostChipButton, HostSheet } from './HostChip'
 import { HomeDecision } from './HomeDecision'
 import { Header, HeaderButton, Screen } from './Screen'
-import { Segmented, T, tap } from './ui'
+import { Chip, T, tap } from './ui'
+import { EVERYTHING, topicChips } from '../runtime/ramuTopics'
+import { OpenTopic } from './Transcript'
+import { NewTopicSheet, TopicSettingsSheet } from './TopicSheets'
 
 /** Undo offers the newest few steps; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
@@ -22,7 +25,6 @@ const STEPS_REFRESH_MS = 5_000
 /** The host announces no new topic to the phone, so the tabs are read again this often while Ramu is on screen. */
 const TOPIC_REFRESH_MS = 15_000
 const CHAT_RETRY_MS = 5_000
-const MAIN_TAB = 'ramu'
 
 /**
  * Ramu's chat on one host, as the desktop's Ramu page: the host makes it on first ask (and again if it was deleted), and
@@ -40,6 +42,8 @@ export function RamuChat({ computerId }: { computerId: string }) {
   const [hostsOpen, setHostsOpen] = useState(false)
   const [topics, setTopics] = useState<RamuTopic[]>([])
   const [topicId, setTopicId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const needsYou = useBackgroundWork().needsYou
   const readTopics = useCallback(
     () =>
@@ -98,6 +102,7 @@ export function RamuChat({ computerId }: { computerId: string }) {
             void store
               .invoke(computerId, 'ramuChat.topicClose', open.id)
               .then(() => {
+                setEditingId(null)
                 setTopicId(null)
                 return readTopics()
               })
@@ -111,16 +116,16 @@ export function RamuChat({ computerId }: { computerId: string }) {
     <>
       {topic && !viewer ? (
         <HeaderButton
-          actionId="ramu-close-topic"
-          icon={Archive}
-          label={say('Close topic')}
-          systemIcon="archivebox"
-          onPress={() => closeTopic(topic)}
+          actionId="ramu-topic-settings"
+          icon={Settings2}
+          label={say('Topic settings')}
+          systemIcon="slider.horizontal.3"
+          onPress={() => setEditingId(topic.id)}
         />
       ) : null}
       {/* A host picker only when there is a choice, as on the desktop. With topic tabs the title already names the host,
           so the picker is a button rather than a second name. */}
-      {reachable <= 1 ? null : topics.length && hostName ? (
+      {reachable <= 1 ? null : hostName ? (
         <HeaderButton
           actionId="ramu-choose-host"
           icon={Server}
@@ -134,27 +139,49 @@ export function RamuChat({ computerId }: { computerId: string }) {
     </>
   )
   const counts = topicNeedsYou(needsYou, computerId)
-  // Ramu · <topic> · <topic>, with what needs you from each; nothing shows while there are no topics.
-  const tabs = topics.length ? (
+  // Everything, then each topic with its icon and what needs you there, then New topic: the row of Ramu's chats.
+  const tabs = (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: space.l }}
+      accessibilityLabel={say('Topics')}
+      contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: space.xs, gap: space.s }}
     >
-      <Segmented<string>
-        small
-        value={topic?.id ?? MAIN_TAB}
-        onChange={(key) => {
-          tap()
-          setTopicId(key === MAIN_TAB ? null : key)
-        }}
-        options={[
-          { key: MAIN_TAB, label: say('Ramu'), count: counts.main },
-          ...topics.map((entry) => ({ key: entry.id, label: entry.title, count: counts.topics[entry.id] ?? 0 })),
-        ]}
-      />
+      {topicChips(topics, counts).map((chip) => (
+        <Chip
+          key={chip.key}
+          small
+          selected={(topic?.id ?? EVERYTHING) === chip.key}
+          label={chip.emoji ? `${chip.emoji} ${chip.label}` : chip.copy ? say(chip.label) : chip.label}
+          maxLabelWidth={180}
+          {...(!chip.emoji && chip.channel ? { icon: MessagesSquare } : {})}
+          badge={chip.badge}
+          onPress={() => setTopicId(chip.key === EVERYTHING ? null : chip.key)}
+          {...(chip.editable && !viewer
+            ? { onLongPress: () => setEditingId(chip.key), accessibilityHint: say('Touch and hold for its settings') }
+            : {})}
+        />
+      ))}
+      {viewer || !online ? null : <Chip small icon={Plus} label={say('New topic')} onPress={() => setCreating(true)} />}
     </ScrollView>
-  ) : null
+  )
+  const createTopic = async (title: string) => {
+    const made = await store.invoke(computerId, 'ramuChat.topicCreate', { title })
+    setTopics((was) => (was.some((entry) => entry.id === made.id) ? was : [...was, made]))
+    setTopicId(made.id)
+    setCreating(false)
+    void readTopics()
+  }
+  // A "Moved to the topic" line opens that topic, once the host still lists it.
+  const openTopic = useCallback(
+    (id: string) => {
+      if (!topics.some((entry) => entry.id === id)) return false
+      setTopicId(id)
+      return true
+    },
+    [topics],
+  )
+  const editing = topics.find((entry) => entry.id === editingId) ?? null
   const shownTask = topic?.taskId ?? info?.taskId
   const id = info && shownTask ? store.resolveChat(computerId, shownTask) : null
   const known = !!id && store.chats.some((chat) => chat.id === id)
@@ -184,22 +211,24 @@ export function RamuChat({ computerId }: { computerId: string }) {
   return (
     <>
       {known && info ? (
-        <ChatView
-          key={id}
-          id={id}
-          ramu={{
-            right,
-            // With topic tabs, their Ramu tab already says where this is; the header names the host instead.
-            ...(tabs && hostName ? { title: hostName } : {}),
-            above: (
-              <>
-                {tabs}
-                {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
-                {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
-              </>
-            ),
-          }}
-        />
+        <OpenTopic.Provider value={openTopic}>
+          <ChatView
+            key={id}
+            id={id}
+            ramu={{
+              right,
+              // The row of chats already says which chat this is; the header names the host instead.
+              ...(hostName ? { title: hostName } : {}),
+              above: (
+                <>
+                  {tabs}
+                  {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
+                  {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
+                </>
+              ),
+            }}
+          />
+        </OpenTopic.Provider>
       ) : (
         <Screen>
           <Header back={false} align="left" title={say('Ramu')} right={right} />
@@ -211,6 +240,14 @@ export function RamuChat({ computerId }: { computerId: string }) {
         </Screen>
       )}
       <HostSheet open={hostsOpen} onClose={() => setHostsOpen(false)} />
+      <NewTopicSheet open={creating} onClose={() => setCreating(false)} onCreate={createTopic} />
+      <TopicSettingsSheet
+        topic={editing}
+        computerId={computerId}
+        onClose={() => setEditingId(null)}
+        onSaved={() => void readTopics()}
+        onCloseTopic={closeTopic}
+      />
     </>
   )
 }

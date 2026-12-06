@@ -1,6 +1,7 @@
 import { WorktreeManager } from './WorktreeManager'
 import { ProjectActions } from './ProjectActions'
-import { isGlobalPage, type Project } from '@ramu/shared/types'
+import { type Project } from '@ramu/shared/types'
+import { showsThread } from '@ramu/shared/sections'
 import { t, useLanguage } from '../i18n'
 import { Check, ChevronDown, Folder, FolderPlus, Settings2 } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
@@ -59,7 +60,7 @@ export function ProjectSwitcher() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [active, project?.id, workspace] by design; the values it reads beyond these are current as of that run
   }, [active, project?.id, workspace])
-  if (isGlobalPage(ws.ui.sidebar) || !project) return null
+  if (!showsThread(ws.ui, !!ws.composing) || !project) return null
   const valid = (context: string | undefined, projectId: string) =>
     context && ws.projectOf(context)?.id === projectId && (!ws.task(context) || ws.task(context)?.status !== 'archived')
   const switchProject = (projectId: string) => {

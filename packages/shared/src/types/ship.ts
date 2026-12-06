@@ -1,4 +1,4 @@
-import type { FinishLine, ShipLimits, ShipOptions } from '../ship'
+import type { DeliveryRecommendation, FinishLine, ShipLimits, ShipOptions } from '../ship'
 
 /** A project's Ship settings as its menu shows them. */
 export interface ShipProjectStatus {
@@ -17,6 +17,10 @@ export interface ShipProjectStatus {
   forbidden: (keyof ShipOptions)[]
   /** The project's first production deploy was allowed, so `autoDeploy` now applies. */
   deployedOnce: boolean
+  /** How Ramu recommends this project's threads end, read from its repositories. */
+  recommended: DeliveryRecommendation
+  /** The person chose this project's delivery settings; until then it works as before and offers to choose once. */
+  decided: boolean
 }
 
 /** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */

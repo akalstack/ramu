@@ -4,6 +4,7 @@ import { brandOf } from '@ramu/shared/brands'
 import { cn } from 'cn'
 import { BrandIcon } from '@/components/brand-icon'
 import { RowButton } from '@/components/row-button'
+import { Dialog } from '../Menu'
 import { SearchInput } from '../SearchInput'
 import { useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
@@ -223,5 +224,57 @@ export function Quiet({ children, alert }: { children: ReactNode; alert?: boolea
     >
       {children}
     </p>
+  )
+}
+
+/**
+ * What a catalog entry (a plugin, service or skill not yet added) is, opened from its row: looking changes nothing,
+ * and only its one action (Install, Sign in) starts adding it.
+ */
+export function CatalogDetail({
+  name,
+  title,
+  description,
+  icon,
+  picture,
+  badges,
+  facts,
+  actionLabel,
+  onAction,
+  onClose,
+}: {
+  name: string
+  title?: string
+  description?: ReactNode
+  icon?: ReactNode
+  picture?: string | null
+  badges?: ReactNode
+  /** Short labelled lines, such as where it comes from and what it adds. */
+  facts: { label: string; value: ReactNode }[]
+  actionLabel: string
+  onAction: () => void
+  onClose: () => void
+}) {
+  useLanguage()
+  return (
+    <Dialog title={title ?? displayName(name)} confirmLabel={actionLabel} onConfirm={onAction} onCancel={onClose}>
+      <div className="flex min-w-0 items-start gap-3">
+        <ExtensionIcon name={name} icon={icon} picture={picture} size={44} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
+          {description && <p className="m-0 text-control text-foreground">{description}</p>}
+        </div>
+      </div>
+      {facts.length > 0 && (
+        <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-caption">
+          {facts.map((fact) => (
+            <div key={fact.label} className="contents">
+              <dt className="text-muted-foreground">{fact.label}</dt>
+              <dd className="m-0 min-w-0 break-words text-foreground">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Dialog>
   )
 }

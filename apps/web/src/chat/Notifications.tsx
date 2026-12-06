@@ -18,8 +18,10 @@ import { routineReminder } from '@ramu/shared/reminders'
 import { finishReminder, snoozeReminder } from '../needs-you/reminderActions'
 import { showRoutine } from '../routines/routineLinks'
 import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
-import { isGlobalPage, type ModelNotice } from '@ramu/shared/types'
+import { type ModelNotice } from '@ramu/shared/types'
+import { showsThread } from '@ramu/shared/sections'
 import { isRamuChat } from '@ramu/shared/workThreads'
+import { showUsage } from '../usage/showUsage'
 
 type Notification = { id: string; message: string; source: string }
 
@@ -199,11 +201,10 @@ export function Notifications() {
   }, [])
   const watching = useRef<(taskId: string, sessionId: string) => boolean>(() => false)
   watching.current = (taskId, sessionId) => {
-    // Ramu's chat is on screen as its own page, so a reply there is already in view.
+    // Ramu's chat is on screen as its own section, so a reply there is already in view.
     const task = ws.task(taskId)
-    if (task && isRamuChat(task))
-      return ws.ui.sidebar === 'ramu' || (ws.ui.sidebar === 'projects' && !ws.ui.activeTaskId && !ws.composing)
-    if (ws.ui.activeTaskId !== taskId || ws.composing || isGlobalPage(ws.ui.sidebar)) return false
+    if (task && isRamuChat(task)) return ws.ui.sidebar === 'ramu'
+    if (ws.ui.activeTaskId !== taskId || ws.composing || !showsThread(ws.ui, false)) return false
     const state = ws.taskUi[taskId]
     const active = state?.views.find((view) => view.id === state.activeViewId)
     if (active?.kind === 'agent') return active.sessionId === sessionId
@@ -212,7 +213,6 @@ export function Notifications() {
       state?.views.filter((view) => view.kind === 'agent').at(-1)
     return focused?.kind === 'agent' && focused.sessionId === sessionId
   }
-  const showUsage = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } }))
   const openChat = (taskId: string, sessionId: string) => {
     ws.openTask(taskId)
     ws.openView(taskId, { kind: 'agent', sessionId })

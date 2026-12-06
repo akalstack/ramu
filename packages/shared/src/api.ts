@@ -843,7 +843,7 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.languages'(): import('./plugins').PluginLanguage[]
   /**
    * Listed plugins across every index, matching the words in `query`. `only: 'built-in'` lists the services built into
-   * Ramu without reading any index, so Settings → Connectors does not wait on the network.
+   * Ramu without reading any index, so Customize → Connectors does not wait on the network.
    */
   'plugins.browse'(query?: string, only?: 'built-in'): import('./plugins').PluginListing[]
   /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
@@ -1828,11 +1828,26 @@ export interface RamuMethods extends ArtifactMethods {
     projectIds?: string[]
     threadIds?: string[]
   }): import('./types/workspace').RamuTopic
-  /** Renames a topic or sets its projects. */
+  /**
+   * Changes a topic's settings: its name, projects (the first is its default), instructions, icon, or model (null runs it
+   * on the main chat's). Ramu's main chat is not a topic, so it is never renamed or closed this way.
+   */
   'ramuChat.topicUpdate'(
     topicId: string,
-    change: { title?: string; projectIds?: string[]; projects?: import('./types/workspace').TopicProject[] },
+    change: {
+      title?: string
+      projectIds?: string[]
+      projects?: import('./types/workspace').TopicProject[]
+      instructions?: string
+      icon?: string | null
+      model?: import('./types/workspace').TopicModel | null
+    },
   ): import('./types/workspace').RamuTopic
+  /**
+   * **Move to a topic** on a message in Ramu's main chat: a new topic whose chat carries the conversation from that
+   * message on, and a line left in the main chat linking to it.
+   */
+  'ramuChat.topicFromMessage'(sessionId: string, seq: number, title: string): import('./types/workspace').RamuTopic
   /** Closes a topic: its chat is archived, its threads keep running, and the main chat gets one line about it. */
   'ramuChat.topicClose'(topicId: string): import('./types/workspace').RamuTopic
   /** Moves threads into a topic, or back to the main chat with null. */
@@ -1881,6 +1896,14 @@ export interface RamuMethods extends ArtifactMethods {
   'ship.setOptions'(
     projectId: string,
     options: Partial<import('./ship').ShipOptions>,
+  ): import('./types/ship').ShipProjectStatus
+  /**
+   * Saves the project's delivery settings at once, as the person confirmed them when adding the project or from its
+   * Delivery menu, and stops offering to choose. Null keeps the current finish line and options.
+   */
+  'ship.setDelivery'(
+    projectId: string,
+    delivery: { finishLine: import('./ship').FinishLine; options: Partial<import('./ship').ShipOptions> } | null,
   ): import('./types/ship').ShipProjectStatus
   /** What Set up CI would add to a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
@@ -2412,7 +2435,7 @@ export type PushEvents = {
   'menu:action': { action: 'settings' | 'check-updates' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
-  /** A `ramu://plugin/install` link from getramu.dev: Settings → Plugins opens its review. */
+  /** A `ramu://plugin/install` link from getramu.dev: Customize → Plugins opens its review. */
   'plugin:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>

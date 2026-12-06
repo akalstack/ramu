@@ -215,7 +215,11 @@ describe('signing in to a service built into Ramu', () => {
       { index: BUILT_IN_CONNECTOR_INDEX, name: 'linear', description: '', installed: false, alternatives: [] },
     ]
     const page = () => render(BuiltInConnectors, {} as Parameters<typeof BuiltInConnectors>[0])
+    // Its row only shows what the service is; Sign in on that card is what adds it.
     ;(find(page(), (element) => typeof element.props.onOpen === 'function')!.props.onOpen as () => void)()
+    await vi.waitFor(() => expect(find(page(), named('CatalogDetail'))).toBeDefined())
+    expect(state.invoke).not.toHaveBeenCalledWith('plugins.addBuiltIn', 'linear')
+    ;(find(page(), named('CatalogDetail'))!.props.onAction as () => void)()
     await vi.waitFor(() => expect(find(page(), named('PluginDetail'))).toBeDefined())
     return page
   }

@@ -10,6 +10,7 @@ import { Dropdown, Menu, timeAgo } from '../Menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/desktop-button'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { SettingsAdvanced } from '@/components/settings-row'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import {
@@ -53,10 +54,14 @@ import { useCursorPages } from '../lib/useCursorPages'
 import { useViewOnly } from '../composer/useViewOnly'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { notifyError } from '../chat/Notifications'
+import { useHostSelection } from '../workspace/HostSelection'
+import { formatKeys } from '../commands'
+import { ListGroup, ListRow, SectionEmpty, SectionList } from '../navigation/SectionLayout'
 import {
   byNextRun,
   describeRule,
   canSaveRoutine,
+  routineNameFor,
   defaultRoutineInput,
   threadRoutineInput,
   onceIso,
@@ -107,6 +112,26 @@ export function useRoutines() {
 }
 /** Where a host's routines fail over to; null when it could not be read. */
 const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('routines.failover').catch(() => null)
+
+/** What the section knows of one host's routines; `known` once they have been read, or last seen while it is offline. */
+interface HostRoutines {
+  routines: Routine[]
+  runs: RoutineRun[]
+  failover: RoutineFailoverStatus | null
+  known: boolean
+  reload: () => Promise<unknown>
+}
+
+/** Which routine is open, and on which host. */
+type RoutinePick = { host: string; id: string }
+/** What the editor holds: a routine to change, a new one, or a new one sending into a thread. */
+type RoutineEditing = { host: string; target: Routine | 'new' | RoutineThread }
+
+/**
+ * Routines: every routine across the listed hosts in the list column, each with its next run and how its last run went,
+ * and the chosen one in the center with its runs and actions, or the editor. Each routine lives on, and is fired by,
+ * its host; the sidebar's host filter applies here as it does to threads.
+ */
 export function RoutinesPage({
   createRequested = false,
   onCreateHandled,
@@ -115,12 +140,8 @@ export function RoutinesPage({
   onCreateHandled?: () => void
 }) {
   useLanguage()
-  const ws = useWorkspace(),
-    { routines, runs, failover, reload, loading } = useRoutines()
-  const viewOnly = useViewOnly()
-  // The sidebar's host filter applies here as it does to threads: All hosts lists every connected host's routines,
-  // one host lists only its own. Each routine still lives on, and is fired by, its host.
   const own = useHost().id
+  const { select } = useHostSelection()
   const computers = useComputers()
   const scope = computers?.scope ?? null
   const showOwn = !scope || scope === own
@@ -128,97 +149,93 @@ export function RoutinesPage({
   const others = (computers?.computers ?? []).filter(
     (computer) => computer.id !== own && computer.status !== 'rejected' && (!scope || computer.id === scope),
   )
-  const ownName = computers?.computers.find((computer) => computer.id === own)?.name
-  // Bumped after the page's editor saves, so another host's list reads its routines again at once.
-  const [version, setVersion] = useState(0)
-  // How many routines each other host listed, once read; the page is empty only when every host is.
-  const [counts, setCounts] = useState<Record<string, number>>({})
-  const counted = useCallback((host: string, count: number) => {
-    setCounts((current) => (current[host] === count ? current : { ...current, [host]: count }))
+  const hosts = [
+    ...(showOwn ? [{ id: own, name: computers?.computers.find((c) => c.id === own)?.name ?? '', offline: false }] : []),
+    ...others.map((computer) => ({ id: computer.id, name: computer.name, offline: computer.status !== 'connected' })),
+  ]
+  // A new routine starts on the host in view; its Runs on still moves it.
+  const newHost = showOwn ? own : scope!
+  const [data, setData] = useState<Record<string, HostRoutines>>({})
+  const report = useCallback((host: string, entry: HostRoutines) => {
+    setData((current) => ({ ...current, [host]: entry }))
   }, [])
-  const othersEmpty = others.every((computer) => counts[computer.id] === 0)
-  const [editing, setEditing] = useState<Routine | 'new' | RoutineThread | null>(null),
-    [selected, setSelected] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState<string | null>(null)
+  const [picked, setPicked] = useState<RoutinePick | null>(null)
+  const [editing, setEditing] = useState<RoutineEditing | null>(null)
   const [filter, setFilter] = useState<'all' | 'reminders'>('all')
   useEffect(() => {
     if (!createRequested) return
-    setSelected(null)
-    setEditing('new')
+    setEditing({ host: newHost, target: 'new' })
     onCreateHandled?.()
-  }, [createRequested, onCreateHandled])
+  }, [createRequested, onCreateHandled, newHost])
+  const ownRoutines = data[own]?.routines
   useEffect(() => {
-    const select = (e: Event) => {
+    const onRoutine = (e: Event) => {
       const detail = (e as CustomEvent<{ id?: string; thread?: RoutineThread } | undefined>).detail
       const id = detail?.id
-      setSelected(id ?? null)
-      setEditing(id ? (routines.find((s) => s.id === id) ?? null) : (detail?.thread ?? 'new'))
+      if (id) {
+        setPicked({ host: own, id })
+        const routine = ownRoutines?.find((entry) => entry.id === id)
+        setEditing(routine ? { host: own, target: routine } : null)
+      } else setEditing({ host: own, target: detail?.thread ?? 'new' })
     }
-    window.addEventListener('ramu:routine', select)
-    return () => window.removeEventListener('ramu:routine', select)
-  }, [routines])
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true)
-    setError(null)
-    try {
-      await fn()
-      await reload()
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const openRun = async (run: RoutineRun) => {
-    if (!run.taskId) return
-    await ws.refresh()
-    ws.openTask(run.taskId)
-    if (run.sessionId) ws.openView(run.taskId, { kind: 'agent', sessionId: run.sessionId })
-  }
+    window.addEventListener('ramu:routine', onRoutine)
+    return () => window.removeEventListener('ramu:routine', onRoutine)
+  }, [own, ownRoutines])
+
+  const viewOnly = useViewOnly()
+  const listed = hosts.map((host) => ({
+    ...host,
+    routines: byNextRun(filterRoutines(data[host.id]?.routines ?? [], filter)),
+    runs: data[host.id]?.runs ?? [],
+  }))
+  const loading = hosts.some((host) => !data[host.id]?.known)
+  const none = !loading && hosts.every((host) => !data[host.id]?.routines.length)
+  const grouped = listed.filter((host) => host.routines.length).length > 1
+  const pickedData = picked ? data[picked.host] : undefined
+  const pickedRoutine = picked ? pickedData?.routines.find((routine) => routine.id === picked.id) : undefined
+  const pickedHost = hosts.find((host) => host.id === picked?.host)
+
+  const rows = (host: (typeof listed)[number]) =>
+    host.routines.map((routine) => (
+      <RoutineRow
+        key={`${host.id}:${routine.id}`}
+        routine={routine}
+        lastRun={host.runs.find((run) => run.routineId === routine.id)}
+        selected={!editing && picked?.host === host.id && picked.id === routine.id}
+        onSelect={() => {
+          setEditing(null)
+          setPicked({ host: host.id, id: routine.id })
+        }}
+      />
+    ))
+
   return (
-    <div className="routines-page h-full w-full overflow-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
-        <header className="routines-heading [&_h1]:text-heading [&_h1]:font-semibold [&_h1]:tracking-[-0.01em] [&_h1]:m-[0_0_4px] [&_p]:m-0 [&_p]:text-control flex items-center justify-between gap-5 mb-6">
-          <div>
-            <h1>{t('Routines')}</h1>
-            <p className="muted text-muted-foreground">
-              {t('Agents run in the background, even when Ramu is closed.')}
-            </p>
-          </div>
+    <>
+      {hosts.map((host) => (
+        <HostProvider key={host.id} hostId={host.id}>
+          {host.id === own ? (
+            <OwnRoutines onData={report} />
+          ) : (
+            <OtherHostRoutines offline={host.offline} onData={report} />
+          )}
+        </HostProvider>
+      ))}
+      <SectionList
+        label={t('Routines')}
+        actions={
           <Button
-            variant="default"
-            className={PRIMARY_ACTION_CLASS}
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={t('New routine')}
+            title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : `${t('New routine')} (${formatKeys('mod+n')})`}
             disabled={viewOnly}
-            title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
-            onClick={() => setEditing('new')}
+            onClick={() => setEditing({ host: newHost, target: 'new' })}
           >
-            <Plus size={14} />
-            {t('New routine')}
+            <Plus size={16} />
           </Button>
-        </header>
-        {error && (
-          <p className="error text-bad" role="alert">
-            {error}
-          </p>
-        )}
-        {editing && (
-          // A new routine starts on the host in view; its Runs on still moves it.
-          <HostProvider hostId={showOwn ? undefined : scope!}>
-            <RoutineEditor
-              key={editing === 'new' ? 'new' : editing.id}
-              routine={editing === 'new' || !('rule' in editing) ? undefined : editing}
-              thread={editing !== 'new' && !('rule' in editing) ? editing : undefined}
-              onClose={() => setEditing(null)}
-              onSaved={() => {
-                setEditing(null)
-                setVersion((value) => value + 1)
-                void reload()
-              }}
-            />
-          </HostProvider>
-        )}
-        {!editing && (
+        }
+        toolbar={
           <SegmentedControl
             size="sm"
             className="self-start"
@@ -231,53 +248,261 @@ export function RoutinesPage({
             <SegmentedItem value="all">{t('All')}</SegmentedItem>
             <SegmentedItem value="reminders">{t('Reminders')}</SegmentedItem>
           </SegmentedControl>
-        )}
-        {!editing && filter === 'reminders' && showOwn && !loading && !filterRoutines(routines, filter).length && (
-          <p className="m-0 text-control text-muted-foreground">
+        }
+      >
+        {loading && none && <ContentSkeleton rows={3} />}
+        {grouped
+          ? listed
+              .filter((host) => host.routines.length)
+              .map((host) => (
+                <ListGroup
+                  key={host.id}
+                  id={`routines:${host.id}`}
+                  title={host.offline ? t('{0} · offline', { 0: host.name }) : host.name}
+                  count={host.routines.length}
+                >
+                  {rows(host)}
+                </ListGroup>
+              ))
+          : listed.flatMap(rows)}
+        {!loading && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
+          <p className="m-0 px-2 py-1 text-caption text-muted-foreground">
             {t('No reminders. Say "remind me…" in a chat, or give a routine a message for you.')}
           </p>
         )}
-        {!editing && showOwn && others.length > 0 && routines.length > 0 && ownName && (
-          <h2 className="m-0 text-control font-medium text-muted-foreground">{t('On {0}', { 0: ownName })}</h2>
-        )}
-        {!editing && showOwn && loading && <ContentSkeleton variant="cards" rows={3} />}
-        {!editing && (!showOwn || (!loading && !routines.length)) && othersEmpty && (
-          <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing('new')} />
-        )}
-        {!editing && showOwn && routines.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            {byNextRun(filterRoutines(routines, filter)).map((s) => (
-              <RoutineCard
-                key={s.id}
-                routine={s}
-                runs={runs.filter((r) => r.routineId === s.id)}
-                failover={failover}
-                selected={selected === s.id}
-                busy={busy || viewOnly}
-                onEdit={() => setEditing(s)}
-                onAct={act}
-                onOpenRun={(run) => void openRun(run)}
-              />
-            ))}
-          </div>
-        )}
-        {!editing && showOwn && failover && failover.copies.length > 0 && <StandbyCopies status={failover} />}
-        {!editing &&
-          others.map((computer) => (
-            <HostProvider key={computer.id} hostId={computer.id}>
-              <HostRoutineList
-                name={computer.name}
-                offline={computer.status !== 'connected'}
-                heading={showOwn || others.length > 1}
-                version={version}
-                filter={filter}
-                onCount={(count) => counted(computer.id, count)}
+      </SectionList>
+      <div className="routines-page flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
+        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
+          {editing ? (
+            <HostProvider hostId={editing.host}>
+              <RoutineEditor
+                key={editing.target === 'new' ? 'new' : editing.target.id}
+                routine={editing.target === 'new' || !('rule' in editing.target) ? undefined : editing.target}
+                thread={editing.target !== 'new' && !('rule' in editing.target) ? editing.target : undefined}
+                onClose={() => setEditing(null)}
+                onSaved={() => {
+                  const host = editing.host
+                  setEditing(null)
+                  void data[host]?.reload().catch(() => {})
+                }}
               />
             </HostProvider>
-          ))}
+          ) : pickedRoutine && picked && pickedData ? (
+            <HostProvider hostId={picked.host}>
+              <RoutineDetail
+                routine={pickedRoutine}
+                runs={pickedData.runs.filter((run) => run.routineId === pickedRoutine.id)}
+                failover={pickedData.failover}
+                offline={!!pickedHost?.offline}
+                hostName={pickedHost?.name ?? ''}
+                reload={pickedData.reload}
+                onEdit={() => setEditing({ host: picked.host, target: pickedRoutine })}
+                onOpenRun={(run) => {
+                  if (run.taskId)
+                    select(picked.host, {
+                      kind: 'task',
+                      taskId: run.taskId,
+                      ...(run.sessionId ? { sessionId: run.sessionId } : {}),
+                    })
+                }}
+              />
+            </HostProvider>
+          ) : none ? (
+            <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
+          ) : (
+            !loading && (
+              <SectionEmpty
+                icon={<CalendarClock />}
+                title={t('Choose a routine')}
+                detail={t('It opens here with its next run, its recent runs and its actions.')}
+              />
+            )
+          )}
+          {!editing && !pickedRoutine && showOwn && data[own]?.failover && data[own].failover.copies.length > 0 && (
+            <StandbyCopies status={data[own].failover} />
+          )}
+        </div>
       </div>
-    </div>
+    </>
   )
+}
+
+/** A routine in the list: its name, then when it runs next and how its last run went. */
+function RoutineRow({
+  routine: s,
+  lastRun,
+  selected,
+  onSelect,
+}: {
+  routine: Routine
+  lastRun: RoutineRun | undefined
+  selected: boolean
+  onSelect: () => void
+}) {
+  useLanguage()
+  const webhook = s.rule.kind === 'webhook'
+  const forge = s.rule.kind === 'forge'
+  const idle = s.state !== 'active'
+  const next = idle
+    ? s.state === 'paused'
+      ? t('Paused')
+      : t('Completed')
+    : webhook
+      ? t('On request')
+      : forge
+        ? t('On GitHub')
+        : formatRoutineTime(s.nextRunAt, s.timezone)
+  const last = lastRun && t('Last run {status} · {when}', { status: t(lastRun.status), when: timeAgo(lastRun.dueAt) })
+  return (
+    <ListRow
+      selected={selected}
+      onClick={onSelect}
+      title={s.name}
+      className={idle ? 'text-muted-foreground' : undefined}
+      icon={
+        lastRun?.status === 'running' ? (
+          <WorkingDot label={t('running')} />
+        ) : lastRun?.status === 'needs-input' ? (
+          <StateDot kind="dot warn" label={t('needs-input')} />
+        ) : webhook ? (
+          <Webhook />
+        ) : forge ? (
+          <BrandIcon brand="github" />
+        ) : (
+          <CalendarClock />
+        )
+      }
+      status={[next, last].filter(Boolean).join(' · ')}
+      // A run that failed waits on the person to look at it.
+      attention={!!lastRun && runTone(lastRun.status) === 'bad'}
+    />
+  )
+}
+
+/** The chosen routine in the center: its card with the runs open, acting on the host it lives on. */
+function RoutineDetail({
+  routine,
+  runs,
+  failover,
+  offline,
+  hostName,
+  reload,
+  onEdit,
+  onOpenRun,
+}: {
+  routine: Routine
+  runs: RoutineRun[]
+  failover: RoutineFailoverStatus | null
+  offline: boolean
+  hostName: string
+  reload: () => Promise<unknown>
+  onEdit: () => void
+  onOpenRun: (run: RoutineRun) => void
+}) {
+  useLanguage()
+  const viewOnly = useViewOnly()
+  const [busy, setBusy] = useState(false)
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true)
+    try {
+      await fn()
+      await reload()
+    } catch (e) {
+      notifyError(errorText(e), t('Routines'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      {offline && (
+        <p role="status" className="m-0 text-caption text-muted-foreground">
+          {t('Offline · last known routines. They run on {0} once it is back.', { 0: hostName })}
+        </p>
+      )}
+      <RoutineCard
+        key={routine.id}
+        routine={routine}
+        runs={runs}
+        failover={failover}
+        selected={false}
+        expanded
+        busy={busy || viewOnly || offline}
+        onEdit={onEdit}
+        onAct={act}
+        onOpenRun={onOpenRun}
+      />
+    </>
+  )
+}
+
+/** Reads the host on screen's routines, again whenever its background work changes. */
+function OwnRoutines({ onData }: { onData: (host: string, data: HostRoutines) => void }) {
+  const { id } = useHost()
+  const { routines, runs, failover, reload, loading } = useRoutines()
+  useEffect(() => {
+    onData(id, { routines, runs, failover, known: !loading, reload })
+  }, [id, routines, runs, failover, loading, reload, onData])
+  return null
+}
+
+/** What this device last read of a host's routines, so they still list while it is offline. */
+const LAST_ROUTINES = 'last-routines'
+function lastRoutines(host: string): { routines: Routine[]; runs: RoutineRun[] } | null {
+  try {
+    const saved = JSON.parse(storeForHost(host)?.getItem(LAST_ROUTINES) ?? 'null')
+    return saved && Array.isArray(saved.routines) && Array.isArray(saved.runs) ? saved : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Another host's routines, read from that host every half minute. While it is offline the list shows what was last
+ * read, and nothing on it can be run or changed until it is back.
+ */
+function OtherHostRoutines({
+  offline,
+  onData,
+}: {
+  offline: boolean
+  onData: (host: string, data: HostRoutines) => void
+}) {
+  const { invoke, id: host } = useHost()
+  const [saved] = useState(() => lastRoutines(host))
+  const [routines, setRoutines] = useState<Routine[]>(saved?.routines ?? [])
+  const [runs, setRuns] = useState<RoutineRun[]>(saved?.runs ?? [])
+  const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const reload = useCallback(
+    () =>
+      Promise.all([invoke('routines.list'), invoke('routines.runs'), readFailover(invoke)]).then(
+        ([list, history, f]) => {
+          setRoutines(list)
+          setRuns(history)
+          setFailover(f)
+          setLoaded(true)
+          try {
+            storeForHost(host)?.setItem(LAST_ROUTINES, JSON.stringify({ routines: list, runs: history.slice(0, 200) }))
+          } catch {
+            // Storage full: the list still shows for this session.
+          }
+        },
+      ),
+    [invoke, host],
+  )
+  useEffect(() => {
+    if (offline) return
+    void reload().catch(() => {})
+    const timer = setInterval(() => void reload().catch(() => {}), 30_000)
+    return () => clearInterval(timer)
+  }, [reload, offline])
+  // An offline host counts what was last read; the section says it is empty only when every host has nothing.
+  const known = loaded || offline
+  useEffect(() => {
+    onData(host, { routines, runs, failover, known, reload })
+  }, [host, routines, runs, failover, known, reload, onData])
+  return null
 }
 
 /** What a routine is for, as examples, on a page with none yet. */
@@ -326,122 +551,6 @@ function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () 
   )
 }
 
-/** What this device last read of a host's routines, so they still list while it is offline. */
-const LAST_ROUTINES = 'last-routines'
-function lastRoutines(host: string): { routines: Routine[]; runs: RoutineRun[] } | null {
-  try {
-    const saved = JSON.parse(storeForHost(host)?.getItem(LAST_ROUTINES) ?? 'null')
-    return saved && Array.isArray(saved.routines) && Array.isArray(saved.runs) ? saved : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Another host's routines, read from that host; `heading` names it when the page lists several hosts. While the host
- * is offline it shows what was last read, and nothing on it can be run or changed until it is back.
- */
-function HostRoutineList({
-  name,
-  offline,
-  heading,
-  version,
-  filter,
-  onCount,
-}: {
-  name: string
-  offline: boolean
-  heading: boolean
-  version: number
-  filter: 'all' | 'reminders'
-  onCount: (count: number) => void
-}) {
-  const { invoke, id: host } = useHost()
-  const [saved] = useState(() => lastRoutines(host))
-  const [routines, setRoutines] = useState<Routine[]>(saved?.routines ?? [])
-  const [runs, setRuns] = useState<RoutineRun[]>(saved?.runs ?? [])
-  const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
-  const [loaded, setLoaded] = useState(false)
-  const reload = useCallback(
-    () =>
-      Promise.all([invoke('routines.list'), invoke('routines.runs'), readFailover(invoke)]).then(
-        ([list, history, f]) => {
-          setRoutines(list)
-          setRuns(history)
-          setFailover(f)
-          setLoaded(true)
-          try {
-            storeForHost(host)?.setItem(LAST_ROUTINES, JSON.stringify({ routines: list, runs: history.slice(0, 200) }))
-          } catch {
-            // Storage full: the list still shows for this session.
-          }
-        },
-      ),
-    [invoke, host],
-  )
-  useEffect(() => {
-    if (offline) return
-    void reload().catch(() => {})
-    const timer = setInterval(() => void reload().catch(() => {}), 30_000)
-    return () => clearInterval(timer)
-  }, [reload, version, offline])
-  const viewOnly = useViewOnly()
-  const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<Routine | null>(null)
-  // An offline host counts what was last read; the page says it is empty only when every host has nothing.
-  const known = loaded || offline
-  useEffect(() => {
-    if (known) onCount(routines.length)
-  }, [known, routines.length, onCount])
-  if (!routines.length) return null
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true)
-    try {
-      await fn()
-      await reload()
-    } catch (e) {
-      notifyError(errorText(e), 'Routines')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="flex flex-col gap-1.5" aria-label={t('Routines on {0}', { 0: name })}>
-      {heading && (
-        <h2 className="m-0 mt-4 text-control font-medium text-muted-foreground">{t('On {0}', { 0: name })}</h2>
-      )}
-      {offline && (
-        <p role="status" className="m-0 text-caption text-muted-foreground">
-          {t('Offline · last known routines. They run on {0} once it is back.', { 0: name })}
-        </p>
-      )}
-      {editing && (
-        <RoutineEditor
-          key={editing.id}
-          routine={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null)
-            void reload()
-          }}
-        />
-      )}
-      {byNextRun(filterRoutines(routines, filter)).map((s) => (
-        <RoutineCard
-          key={s.id}
-          routine={s}
-          runs={runs.filter((r) => r.routineId === s.id)}
-          failover={failover}
-          selected={false}
-          busy={busy || viewOnly || offline}
-          onEdit={() => setEditing(s)}
-          onAct={act}
-          onOpenRun={() => {}}
-        />
-      ))}
-    </section>
-  )
-}
 const RUN_TEXT = { accent: 'text-primary', warn: 'text-warn', bad: 'text-bad', ok: 'text-(--ok)', muted: '' } as const
 const RUN_PILL = {
   accent: 'bg-hover text-primary',
@@ -462,6 +571,7 @@ function RoutineCard({
   runs,
   failover,
   selected,
+  expanded = false,
   busy,
   onEdit,
   onAct,
@@ -471,6 +581,8 @@ function RoutineCard({
   runs: RoutineRun[]
   failover: RoutineFailoverStatus | null
   selected: boolean
+  /** Shown on its own, with its runs open. */
+  expanded?: boolean
   busy: boolean
   onEdit: () => void
   onAct: (work: () => Promise<unknown>) => Promise<void>
@@ -479,7 +591,7 @@ function RoutineCard({
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(expanded)
   // Its whole history from the host while open, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
     key: open ? s.id : null,
@@ -910,13 +1022,17 @@ function RoutineEditor({
     try {
       if (scope === 'next' && routine && preview[0] !== undefined) {
         // Only the next time moves; everything else edited is kept, on the times it had.
-        await invoke('routines.save', { ...input, rule: routine.rule }, routine.id)
+        await invoke('routines.save', { ...input, name: routineNameFor(input), rule: routine.rule }, routine.id)
         await invoke('routines.moveNext', routine.id, preview[0])
         onSaved()
         return
       }
       // A routine moving to another host is created there first; the old one goes only after the person confirms.
-      const saved = await invoke('routines.save', input, runsOn === here.id ? routine?.id : undefined)
+      const saved = await invoke(
+        'routines.save',
+        { ...input, name: routineNameFor(input) },
+        runsOn === here.id ? routine?.id : undefined,
+      )
       if (routine && runsOn !== here.id && saved) setMoved(runsOn)
       else onSaved()
     } catch (e) {
@@ -981,15 +1097,6 @@ function RoutineEditor({
           </div>
         )}
         <label className="routine-wide col-span-full">
-          {t('Name')}
-          <Input
-            value={input.name}
-            maxLength={200}
-            placeholder={t('Morning project check')}
-            onChange={(e) => setInput({ ...input, name: e.target.value })}
-          />
-        </label>
-        <label className="routine-wide col-span-full">
           {t('What should the agent do?')}
           <Textarea
             rows={3}
@@ -1000,16 +1107,14 @@ function RoutineEditor({
           />
         </label>
         <label className="routine-wide col-span-full">
-          {t('Message for you')}
-          <Textarea
-            rows={2}
-            maxLength={4000}
-            value={input.message ?? ''}
-            placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
-            onChange={(e) => setInput({ ...input, message: e.target.value })}
+          {t('Name')}
+          <Input
+            value={input.name}
+            maxLength={200}
+            placeholder={t('Optional: named from the task if empty')}
+            onChange={(e) => setInput({ ...input, name: e.target.value })}
           />
         </label>
-        <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
         {target ? (
           <div className="routine-wide col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-(--field) p-3 text-caption">
             <span className="min-w-0 flex-1">
@@ -1165,56 +1270,6 @@ function RoutineEditor({
           </label>
         )}
         {!untimed && (
-          <label className="routine-wide col-span-full">
-            {t('If the host is asleep or the service is stopped')}
-            <Dropdown
-              label={t('Missed runs')}
-              value={input.missedPolicy}
-              onChange={(missedPolicy) => setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })}
-              options={[
-                { value: 'latest', label: t('Run the latest missed occurrence once') },
-                { value: 'skip', label: t('Skip missed occurrences') },
-              ]}
-            />
-          </label>
-        )}
-        {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
-          <label className="routine-wide col-span-full">
-            {t('Standby host')}
-            <Dropdown
-              label={t('Standby host')}
-              value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
-              onChange={setStandby}
-              options={[
-                { value: 'auto', label: t('Automatic') },
-                { value: 'none', label: t('None') },
-                ...standbyChoices,
-              ]}
-            />
-            <span className="muted text-muted-foreground small text-caption">
-              {t(
-                'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
-              )}
-            </span>
-          </label>
-        )}
-        <RoutineScope
-          input={input}
-          hostId={runsOn}
-          routineId={runsOn === here.id ? routine?.id : undefined}
-          sendsIntoThread={!!target}
-          onChange={setInput}
-        />
-        {!target && (
-          <div className="routine-wide col-span-full">
-            <AgentControls
-              settings={input.settings}
-              onChange={(settings) => setInput({ ...input, settings })}
-              disabled={busy}
-            />
-          </div>
-        )}
-        {!untimed && (
           <div className="routine-preview grid gap-[7px] [background:var(--field)] rounded-(--radius-s) p-3">
             <strong className="small text-caption">{t('Upcoming runs')}</strong>
             {preview.map((at) => (
@@ -1228,6 +1283,75 @@ function RoutineEditor({
             )}
           </div>
         )}
+        <SettingsAdvanced
+          label={t('More options')}
+          defaultOpen={!!(routine?.message || routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}
+          className="routine-wide col-span-full"
+        >
+          <div className="grid min-w-0 gap-4 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_.routine-wide]:col-span-full">
+            <label className="routine-wide col-span-full">
+              {t('Message for you')}
+              <Textarea
+                rows={2}
+                maxLength={4000}
+                value={input.message ?? ''}
+                placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
+                onChange={(e) => setInput({ ...input, message: e.target.value })}
+              />
+            </label>
+            <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
+            {!untimed && (
+              <label className="routine-wide col-span-full">
+                {t('If the host is asleep or the service is stopped')}
+                <Dropdown
+                  label={t('Missed runs')}
+                  value={input.missedPolicy}
+                  onChange={(missedPolicy) => setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })}
+                  options={[
+                    { value: 'latest', label: t('Run the latest missed occurrence once') },
+                    { value: 'skip', label: t('Skip missed occurrences') },
+                  ]}
+                />
+              </label>
+            )}
+            {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
+              <label className="routine-wide col-span-full">
+                {t('Standby host')}
+                <Dropdown
+                  label={t('Standby host')}
+                  value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
+                  onChange={setStandby}
+                  options={[
+                    { value: 'auto', label: t('Automatic') },
+                    { value: 'none', label: t('None') },
+                    ...standbyChoices,
+                  ]}
+                />
+                <span className="muted text-muted-foreground small text-caption">
+                  {t(
+                    'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
+                  )}
+                </span>
+              </label>
+            )}
+            <RoutineScope
+              input={input}
+              hostId={runsOn}
+              routineId={runsOn === here.id ? routine?.id : undefined}
+              sendsIntoThread={!!target}
+              onChange={setInput}
+            />
+            {!target && (
+              <div className="routine-wide col-span-full">
+                <AgentControls
+                  settings={input.settings}
+                  onChange={(settings) => setInput({ ...input, settings })}
+                  disabled={busy}
+                />
+              </div>
+            )}
+          </div>
+        </SettingsAdvanced>
         <p className="muted text-muted-foreground small text-caption">
           {t('New routines use your system timezone. Saved routines keep their original timezone.')}
         </p>

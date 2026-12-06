@@ -161,3 +161,16 @@ export function oneAgentForAll(tasks: readonly Pick<Task, 'providers'>[]): boole
   const agents = new Set(tasks.flatMap((task) => task.providers ?? []))
   return agents.size <= 1
 }
+
+/**
+ * The threads listed beside a Ramu chat: Everything (null) lists every thread, a topic only the threads it started or
+ * that were moved into it.
+ */
+export function threadsOfTopic<T extends Pick<Task, 'id'>>(
+  tasks: readonly T[],
+  topic: { threadIds: readonly string[] } | null,
+): T[] {
+  if (!topic) return [...tasks]
+  const own = new Set(topic.threadIds)
+  return tasks.filter((task) => own.has(task.id))
+}

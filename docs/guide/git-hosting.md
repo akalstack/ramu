@@ -4,7 +4,7 @@
 
 Ramu uses the [GitHub CLI](https://cli.github.com) sign-ins you already have (`gh auth login`), or a token saved in **Settings → Git → Hosting accounts**, where **Create token on GitHub** opens GitHub's fine-grained token form named Ramu, expiring in 90 days, with the permissions Ramu uses already chosen (contents, pull requests, issues, checks, Actions, secrets, workflows and Pages). You pick the repositories. Saved tokens stay in the host's OS credential store and go only to their own server.
 
-- **Start a thread from an issue:** choose **New thread** on an issue in [Work → Issues](needs-you.md#issues), or pick one on the new-thread screen (on the phone, **Start from an issue** above the box, once a project with issues is chosen). Its text becomes the first message, and a pull request from that checkout closes it.
+- **Start a thread from an issue:** choose **New thread** on an issue in [Issues](needs-you.md#issues), or pick one on the new-thread screen (on the phone, **Start from an issue** above the box, once a project with issues is chosen). Its text becomes the first message, and a pull request from that checkout closes it.
 - **Commit on the default branch:** **Commit & Push** or **Commit & Sync** on the repository's default branch asks first, on the desktop and the phone (also the phone's one-tap **Commit & push**): **Create feature branch** names a branch from the changes and moves you onto it, or continue on the default branch. Settings → Git → **Commit from default branch** picks which comes first.
 - **Open a pull request:** **Create pull request** in Source Control, on the desktop or the phone, drafts the title and description from the branch's commits.
 - **Follow it:** Source Control shows the branch's pull request with its checks, draft state and review decision. **Fix failing checks** and **Address review comments** send the details to a thread, which commits fixes but never pushes.
@@ -23,7 +23,7 @@ Settings lists each repository with where its updates come from, or what is miss
 
 ### The Pull requests page
 
-**Pull requests**, a tab of **Work** on the desktop and in the phone's tabs, lists the pull requests of every project's repositories in one place. On the desktop it covers the hosts the sidebar's host filter shows (as **Artifacts** does), and on the phone every paired host. A pull request whose repository several hosts have is listed once and opens where a thread already works on it, otherwise on the host on screen. With several hosts, each row names its host, and the **On …** picker moves the open pull request to another connected host with a checkout. The list and the pull requests you opened reopen on what this device last showed, after a restart too, and refresh from the host at once. A host that is offline says so above the list.
+**Pull requests**, a section on the desktop's rail (⌘4) and a tab of the phone's **Work**, lists the pull requests of every project's repositories in one place. On the desktop it covers the hosts the sidebar's host filter shows (as **Artifacts** does), and on the phone every paired host. A pull request whose repository several hosts have is listed once and opens where a thread already works on it, otherwise on the host on screen. With several hosts, each row names its host, and the **On …** picker moves the open pull request to another connected host with a checkout. The list and the pull requests you opened reopen on what this device last showed, after a restart too, and refresh from the host at once. A host that is offline says so above the list.
 
 Its tabs are **Needs you** (reviews asked of you, and your own pull requests that are ready to merge, have replies drafted, or are blocked on conflicts, failing checks or requested changes), **Yours**, **To review**, **All open** and **Closed** (merged and closed). The **Pull requests** tab shows how many need you, on the desktop and the phone. Each row has its state icon (open, draft, merged, closed), project and repository, lines added and removed, labels (on GitHub), checks, stage, open review threads, author and the thread working on it. Search matches number, title, author, either branch, project, repository, labels and the reviewers asked, a repository picker narrows the list, and **Sort** orders it by **Recently updated** or **Closest to merging**. The up and down arrow keys move through the list.
 
@@ -68,11 +68,12 @@ When a thread addresses review comments, the agent records an outcome for each t
 
 Ask a thread's agent to ship ("ship it", "get this to review", "put it live") and it carries the change to the project's finish line without you pressing each step. It works on a branch, reviews its own diff, pushes and opens the pull request, and Ramu watches it: failing checks come back to the agent, which fixes and pushes them, and review comments come back as rounds, once the reviewer has left no new comment for five minutes, so the agent answers the whole review at once. Ramu tells the agent when the pull request is approved, merged or at the finish line, and the agent says so in one line.
 
-Choose the finish line with **Finish line…** in the project's menu, on the desktop or the phone, or in its [Live card](deploy.md#the-live-card) menu on Work:
+Choose the finish line with **Delivery…** in the project's menu, on the desktop or the phone, or in its [Live card](deploy.md#the-live-card) menu. Settings search and the command menu find it as **Delivery** too:
 
 - **Pull request:** stops once the pull request is open, out of draft, and its checks pass.
 - **Ready for review:** handles fix and reply rounds until the pull request is approved, and never merges.
 - **Merged:** asks you to merge once it is approved and its checks pass.
+- **Merged to main (no PR):** Ramu lands the work itself, with no pull request: it commits what the thread left on its branch, merges the default branch in, runs the project's test and build commands from `ramu.json` (as committed on the default branch), then fast-forwards main. A conflict or a failing check goes back to the thread to fix, and Ramu tries again when that turn ends, up to the check-fixing rounds below. The agent never merges or pushes main itself.
 - **Preview deploy:** after the merge, deploys a preview or staging build and checks it.
 - **Live in production:** after the merge, deploys to production and checks the live address.
 
@@ -80,8 +81,11 @@ Choose the finish line with **Finish line…** in the project's menu, on the des
 
 A project that is on no Git host yet has no pull request to stop at. Asked to put it live, the agent ships its first release instead: it commits on the default branch, publishes the project to a private repository on your account (outside Full access you allow that on a card), picks a deploy platform, deploys to production and gives Ramu the address. Ramu saves it as the project's [live address](deploy.md#live-address-and-uptime), checks that it answers and keeps watching it. This happens only when you ask for live and neither you nor the repository's `ramu.json` set an earlier finish line. Later changes go through pull requests as above, and after each production deploy the agent reports the address the same way, so a deploy that does not answer is known at once.
 
-Under the finish line, the sheet shows what Ship may do without stopping for you, for the steps that finish line reaches:
+Under the finish line, the sheet shows what Ship may do without stopping for you, only for the steps that finish line reaches:
 
+- **Ship when a thread finishes** (off until you choose): when a thread's [goal](goals.md) is verified and its branch has work main lacks, Ramu ships it without you asking, and its instructions say so, so you never have to say "commit". Off, threads report back and wait as before.
+- **Push after merging** (**Merged to main** only): pushes main to the Git host after the work lands. When the host's main moved meanwhile, Ramu merges it in and runs the checks again first.
+- **Archive when delivered** (**Merged**, **Merged to main** and **Live in production**): once the work is delivered and the thread has said so, Ramu archives it and removes its worktree and branch. A pinned thread, a worktree with changes, or a branch with commits nowhere else stays.
 - **Send replies that report a fix** (on): after a review round, Ramu pushes the branch and posts the replies that only say what was fixed, and asks the reviewers again once nothing is left to send. A reply that disagrees with the reviewer or asks a question still waits for you in the **Review replies** card.
 - **Merge when approved** (off): the agent turns on the Git host's own auto-merge, so the pull request merges when its checks pass and branch protection allows. A plain merge still asks you.
 - **Deploy to production without asking again** (on): a project's first production deploy asks. After you allow it, later ones from a thread shipping to **Live in production** run on their own, migrations first, and check the live address.
@@ -91,6 +95,8 @@ While a shipped pull request waits on reviewers, the thread does nothing and spe
 - **Nobody was asked:** the agent finds who should review, from `CODEOWNERS` or the people who last changed those files, and asks up to three of them in one request that waits for you in its card.
 - **An approval no longer stands:** the agent says so and offers to ask that reviewer again, which you confirm.
 - **Still waiting after a working day** (weekends don't count): Ramu drafts a short reminder to the people asked. It waits in the thread's card for you to post or dismiss, in every access mode, and is never sent for you.
+
+When several threads of one project finish together, they land on main one at a time, in the order they finished. Each merges the newly updated main in and runs the checks again before it lands. The thread's row and header show **In line to merge: 2**, then **Landing on main**.
 
 A choice the repository's `ramu.json` keeps with a person is off and says so. Approving always asks you, as it does anywhere else. Ship runs up to 3 rounds of fixing checks and 5 review rounds by default; when one runs out, the agent asks whether to run more rounds or stop, and the question waits in **Needs you**. **Fix failing checks** and **Address review comments** still work by hand and don't count as rounds.
 
