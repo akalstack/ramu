@@ -93,7 +93,9 @@ Each channel has **Reactions**, and each allowed group can have its own (**As th
 
 ## Answers and waiting
 
-An answer is sent when the thread's turn ends. When Ramu's chat stops for your approval or answer, the channel says Ramu is waiting for you in the app, and sends the answer once you've answered there. A thread's approvals are given in the app or on the phone; **Run it** on a Can ask request is the only choice made in the chat app (a reply of `1` on WhatsApp).
+An answer is sent when the thread's turn ends. When Ramu's chat stops for your approval or answer, the channel says Ramu is waiting for you in the app, and sends the answer once you've answered there. A thread's approvals are given in the app or on the phone. Choices made in the chat app are **Run it** on a Can ask request and the buttons of a [card](working-with-agents.md#cards-in-a-thread) the agent showed (a numbered reply on WhatsApp).
+
+A card comes after the answer as its own message: its title and facts as text, and a button for each action it offers, up to five; the rest wait in Ramu. Only the owner's tap counts, and the first tap answers the card: its other buttons are spent until the agent shows it again. A Can ask sender sees a card as text only.
 
 The chat itself shows each channel message as a card naming who wrote it and where ("Budi in Team on Telegram").
 

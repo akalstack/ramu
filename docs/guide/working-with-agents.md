@@ -259,17 +259,21 @@ Deleting an artifact stays your action. See [Artifacts](artifacts.md).
 
 ## Cards in a thread
 
-For a quick choice, a short form, a confirmation or a status summary, the agent shows a **card** in the thread instead of building an artifact. Cards appear at once and use the app's own buttons, fields, checkboxes, choices, tabs and lists on the desktop and the phone, in your theme and language. They run no code and load nothing from the web.
+For a quick choice, a short form, a confirmation or a status summary, the agent shows a **card** in the thread instead of building an artifact. Cards appear at once and use the app's own buttons, fields, checkboxes, choices, tabs and lists on the desktop and the phone, in your theme and language. They run no code.
+
+Cards suit errands from Ramu's chat too. Before the agent sends, books, buys, pays, cancels or deletes something for you, it shows what will happen and waits for your press: a reply draft to correct and **Send**, the rooms or flights to choose from with prices and pictures, a list of emails with their state, then the confirmation with its reference number. These cards use the same rows, state pills, notices and label-and-value facts as the rest of Ramu.
 
 - What you type or pick stays on your device as a draft until you press a button on the card. The button goes to the agent as your message, shown in the thread as what you did (**From a card**).
 - A button stays off until the fields it needs are filled in correctly, and a field that isn't valid says why.
 - When the agent changes a card, it moves to the newest point in the thread, and what you entered stays unless the agent changed that same value.
 - A phone paired as a viewer sees cards but can't press their buttons.
 - A card with a link opens it in your browser. Only web addresses open.
+- Pictures load only from `https` addresses, without telling the site which page asked. The site still sees your network address, as with any picture on the web.
+- When you talk to Ramu from a [chat app](channels.md), its cards reach you there too: the title and facts as text, and up to five buttons (numbered replies on WhatsApp). Only you can tap them. Fields can't be typed in a chat app, so reply in words to change something.
 
 Cards are for things you use once in the conversation. **Keep as artifact** on a card asks the agent to make it a [Page](artifacts.md#kinds) that does the same, kept under **Artifacts** and saving what you enter as records without waking the agent. Ask for an [artifact](artifacts.md) for anything else to keep, share or open later.
 
-Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 messages (`createSurface`, `updateComponents`, `updateDataModel` and `deleteSurface`) against the `getramu.dev:inline/v1` catalog. The catalog is A2UI's basic catalog without images, video, audio, modals and `regex` checks. Ramu checks a call as a whole and changes nothing when part of it is invalid, telling the agent what to fix. A button's action reaches the agent as A2UI's action message, with its context resolved. A thread shows up to 20 cards with up to 200 parts each.
+Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 messages (`createSurface`, `updateComponents`, `updateDataModel` and `deleteSurface`) against the `getramu.dev:inline/v1` catalog. The catalog is A2UI's basic catalog without video, audio, modals and `regex` checks, plus Ramu's own parts for errands: `Badge`, `Notice`, `Detail`, `Item`, title and subtitle text, a `danger` button and travel, mail and receipt icons. A card made against A2UI's basic catalog can't use Ramu's parts, so it stays portable. Ramu checks a call as a whole and changes nothing when part of it is invalid, telling the agent what to fix. A button's action reaches the agent as A2UI's action message, with its context resolved. A thread shows up to 20 cards with up to 200 parts each.
 
 ## Deploys
 

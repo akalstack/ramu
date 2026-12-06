@@ -10087,4 +10087,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rename folder': 'Ganti nama folder',
   'Folder options': 'Opsi folder',
   'Delete folder': 'Hapus folder',
+  '{0} more in Ramu.': '{0} lagi di Ramu.',
+  'That card was already answered.': 'Kartu itu sudah dijawab.',
+  'That card changed since. Open Ramu to see it.': 'Kartu itu sudah berubah. Buka Ramu untuk melihatnya.',
+  'Choose:': 'Pilih:',
 }

@@ -136,18 +136,13 @@ function unresolved<E extends { staged: string | null; unstaged: string | null }
 }
 
 function StatusLetter({ status }: { status: ChangedFile['status'] }) {
-  const { c } = useTheme()
   const map = {
-    modified: ['M', 'warn', c.warnWash],
-    added: ['A', 'ok', c.okWash],
-    deleted: ['D', 'bad', c.badWash],
+    modified: ['M', 'warn'],
+    added: ['A', 'ok'],
+    deleted: ['D', 'bad'],
   } as const
-  const [letter, tone, wash] = map[status]
-  return (
-    <Pill tone={tone} wash={wash}>
-      {letter}
-    </Pill>
-  )
+  const [letter, tone] = map[status]
+  return <Pill tone={tone}>{letter}</Pill>
 }
 
 function FileRow({
@@ -254,9 +249,7 @@ function ConflictRow({
         {resolved ? (
           <Check size={16} color={c.ok} accessibilityLabel={say('No conflicts left')} />
         ) : (
-          <Pill tone="warn" wash={c.warnWash}>
-            !
-          </Pill>
+          <Pill tone="warn">!</Pill>
         )}
       </View>
       <Pressable
@@ -1634,13 +1627,7 @@ export default function SourceControl() {
                   title={r}
                   help={project?.root ? `${project.root}/${r}` : undefined}
                   selected={r === repo}
-                  trailing={
-                    n ? (
-                      <Pill tone="warn" wash={c.warnWash}>
-                        {String(n)}
-                      </Pill>
-                    ) : null
-                  }
+                  trailing={n ? <Pill tone="warn">{String(n)}</Pill> : null}
                   onPress={() => {
                     setRepo(r)
                     setSheet(null)

@@ -1,6 +1,7 @@
 import { NO_PROJECT, type AgentEvent, type AgentSessionInfo, type MessageOrigin } from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { LiveCard } from '@ramu/shared/types/deploy'
+import { latestSurfaces, type InlineSurface, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import type { AgentService } from '../../agent'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
@@ -49,7 +50,16 @@ export interface ChannelHost {
   progress(
     sessionId: string,
     after: number,
-  ): { delivered: boolean; status: ThreadOutcome; reply: string | null; cards?: LiveCard[] }
+  ): {
+    delivered: boolean
+    status: ThreadOutcome
+    reply: string | null
+    cards?: LiveCard[]
+    /** Inline cards the turn showed or changed, at their newest version. */
+    surfaces?: InlineSurface[]
+  }
+  /** A button or row the owner pressed on an inline card in a chat app, sent to the thread as a press in the app is. */
+  pressCard(sessionId: string, action: InlineUiActionEvent): Promise<{ after: number }>
   /** What those threads used since `since`, in US dollars at API prices. */
   spentUsd(sessionIds: string[], since: number): number
   /** Puts an item in Needs you; without a thread it opens Ramu's chat. */
@@ -162,12 +172,31 @@ export class ChatBridge implements ChannelHost {
         )
         .all(sessionId, after) as { card: string }[]
     ).map((entry) => JSON.parse(entry.card) as LiveCard)
+    const surfaces = [
+      ...latestSurfaces(
+        (
+          this.db
+            .prepare(
+              "SELECT event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'inline-ui' ORDER BY seq",
+            )
+            .all(sessionId, after) as { event: string }[]
+        ).map((entry) => JSON.parse(entry.event) as AgentEvent),
+      ).values(),
+    ].filter((surface) => !surface.deleted)
     return {
       delivered,
       status: threadOutcome(this.db, this.agents, sessionId).status,
       reply: row?.text?.trim() || null,
       ...(cards.length ? { cards } : {}),
+      ...(surfaces.length ? { surfaces } : {}),
     }
+  }
+
+  async pressCard(sessionId: string, action: InlineUiActionEvent) {
+    const after = this.revision(sessionId)
+    this.workspace.setDone(this.agents.get(sessionId).taskId, false)
+    await this.agents.inlineUiAction(sessionId, action)
+    return { after }
   }
 
   spentUsd(sessionIds: string[], since: number) {

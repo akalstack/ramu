@@ -13,9 +13,12 @@ import {
   ArrowRight as BaseArrowRight,
   ArrowUp as BaseArrowUp,
   ArrowUpRight as BaseArrowUpRight,
+  BedDouble as BaseBedDouble,
   Bell as BaseBell,
+  BellOff as BaseBellOff,
   BellRing as BaseBellRing,
   BookOpen as BaseBookOpen,
+  Bookmark as BaseBookmark,
   BookmarkCheck as BaseBookmarkCheck,
   Bot as BaseBot,
   Box as BaseBox,
@@ -26,6 +29,7 @@ import {
   CalendarDays as BaseCalendarDays,
   Camera as BaseCamera,
   CameraOff as BaseCameraOff,
+  Car as BaseCar,
   ChartColumn as BaseChartColumn,
   Check as BaseCheck,
   CheckCheck as BaseCheckCheck,
@@ -65,6 +69,7 @@ import {
   ExternalLink as BaseExternalLink,
   Eye as BaseEye,
   EyeOff as BaseEyeOff,
+  FastForward as BaseFastForward,
   File as BaseFile,
   FileArchive as BaseFileArchive,
   FileAudio as BaseFileAudio,
@@ -105,11 +110,13 @@ import {
   Hand as BaseHand,
   HardDrive as BaseHardDrive,
   Heart as BaseHeart,
+  HeartOff as BaseHeartOff,
   History as BaseHistory,
   Hourglass as BaseHourglass,
   House as BaseHouse,
   IdCard as BaseIdCard,
   Image as BaseImage,
+  Inbox as BaseInbox,
   Info as BaseInfo,
   KeyRound as BaseKeyRound,
   Keyboard as BaseKeyboard,
@@ -157,6 +164,7 @@ import {
   Phone as BasePhone,
   Pin as BasePin,
   PinOff as BasePinOff,
+  Plane as BasePlane,
   Play as BasePlay,
   Plug as BasePlug,
   Plus as BasePlus,
@@ -167,9 +175,12 @@ import {
   QrCode as BaseQrCode,
   Quote as BaseQuote,
   Radar as BaseRadar,
+  Receipt as BaseReceipt,
   RefreshCcw as BaseRefreshCcw,
   RefreshCcwDot as BaseRefreshCcwDot,
   RefreshCw as BaseRefreshCw,
+  Reply as BaseReply,
+  Rewind as BaseRewind,
   Rocket as BaseRocket,
   RotateCcw as BaseRotateCcw,
   RotateCw as BaseRotateCw,
@@ -186,6 +197,8 @@ import {
   ShieldCheck as BaseShieldCheck,
   ShoppingCart as BaseShoppingCart,
   Shuffle as BaseShuffle,
+  SkipBack as BaseSkipBack,
+  SkipForward as BaseSkipForward,
   SlidersHorizontal as BaseSlidersHorizontal,
   Smartphone as BaseSmartphone,
   SmilePlus as BaseSmilePlus,
@@ -195,12 +208,16 @@ import {
   SquarePen as BaseSquarePen,
   SquareTerminal as BaseSquareTerminal,
   Star as BaseStar,
+  StarHalf as BaseStarHalf,
+  StarOff as BaseStarOff,
   SunMoon as BaseSunMoon,
   Tablet as BaseTablet,
   Tag as BaseTag,
   Target as BaseTarget,
   TerminalSquare as BaseTerminalSquare,
   TextSelect as BaseTextSelect,
+  Ticket as BaseTicket,
+  TrainFront as BaseTrainFront,
   Trash2 as BaseTrash2,
   TriangleAlert as BaseTriangleAlert,
   Undo2 as BaseUndo2,
@@ -212,6 +229,11 @@ import {
   UserRound as BaseUserRound,
   Users as BaseUsers,
   UsersRound as BaseUsersRound,
+  Utensils as BaseUtensils,
+  Volume as BaseVolume,
+  Volume1 as BaseVolume1,
+  Volume2 as BaseVolume2,
+  VolumeX as BaseVolumeX,
   WandSparkles as BaseWandSparkles,
   WifiOff as BaseWifiOff,
   WrapText as BaseWrapText,
@@ -232,9 +254,12 @@ export const ArrowLeft = themed('ArrowLeft', BaseArrowLeft)
 export const ArrowRight = themed('ArrowRight', BaseArrowRight)
 export const ArrowUp = themed('ArrowUp', BaseArrowUp)
 export const ArrowUpRight = themed('ArrowUpRight', BaseArrowUpRight)
+export const BedDouble = themed('BedDouble', BaseBedDouble)
 export const Bell = themed('Bell', BaseBell)
+export const BellOff = themed('BellOff', BaseBellOff)
 export const BellRing = themed('BellRing', BaseBellRing)
 export const BookOpen = themed('BookOpen', BaseBookOpen)
+export const Bookmark = themed('Bookmark', BaseBookmark)
 export const BookmarkCheck = themed('BookmarkCheck', BaseBookmarkCheck)
 export const Bot = themed('Bot', BaseBot)
 export const Box = themed('Box', BaseBox)
@@ -245,6 +270,7 @@ export const CalendarClock = themed('CalendarClock', BaseCalendarClock)
 export const CalendarDays = themed('CalendarDays', BaseCalendarDays)
 export const Camera = themed('Camera', BaseCamera)
 export const CameraOff = themed('CameraOff', BaseCameraOff)
+export const Car = themed('Car', BaseCar)
 export const ChartColumn = themed('ChartColumn', BaseChartColumn)
 export const Check = themed('Check', BaseCheck)
 export const CheckCheck = themed('CheckCheck', BaseCheckCheck)
@@ -284,6 +310,7 @@ export const Expand = themed('Expand', BaseExpand)
 export const ExternalLink = themed('ExternalLink', BaseExternalLink)
 export const Eye = themed('Eye', BaseEye)
 export const EyeOff = themed('EyeOff', BaseEyeOff)
+export const FastForward = themed('FastForward', BaseFastForward)
 export const File = themed('File', BaseFile)
 export const FileArchive = themed('FileArchive', BaseFileArchive)
 export const FileAudio = themed('FileAudio', BaseFileAudio)
@@ -324,11 +351,13 @@ export const Grid2X2 = themed('Grid2X2', BaseGrid2X2)
 export const Hand = themed('Hand', BaseHand)
 export const HardDrive = themed('HardDrive', BaseHardDrive)
 export const Heart = themed('Heart', BaseHeart)
+export const HeartOff = themed('HeartOff', BaseHeartOff)
 export const History = themed('History', BaseHistory)
 export const Hourglass = themed('Hourglass', BaseHourglass)
 export const House = themed('House', BaseHouse)
 export const IdCard = themed('IdCard', BaseIdCard)
 export const Image = themed('Image', BaseImage)
+export const Inbox = themed('Inbox', BaseInbox)
 export const Info = themed('Info', BaseInfo)
 export const KeyRound = themed('KeyRound', BaseKeyRound)
 export const Keyboard = themed('Keyboard', BaseKeyboard)
@@ -376,6 +405,7 @@ export const PencilLine = themed('PencilLine', BasePencilLine)
 export const Phone = themed('Phone', BasePhone)
 export const Pin = themed('Pin', BasePin)
 export const PinOff = themed('PinOff', BasePinOff)
+export const Plane = themed('Plane', BasePlane)
 export const Play = themed('Play', BasePlay)
 export const Plug = themed('Plug', BasePlug)
 export const Plus = themed('Plus', BasePlus)
@@ -386,9 +416,12 @@ export const Puzzle = themed('Puzzle', BasePuzzle)
 export const QrCode = themed('QrCode', BaseQrCode)
 export const Quote = themed('Quote', BaseQuote)
 export const Radar = themed('Radar', BaseRadar)
+export const Receipt = themed('Receipt', BaseReceipt)
 export const RefreshCcw = themed('RefreshCcw', BaseRefreshCcw)
 export const RefreshCcwDot = themed('RefreshCcwDot', BaseRefreshCcwDot)
 export const RefreshCw = themed('RefreshCw', BaseRefreshCw)
+export const Reply = themed('Reply', BaseReply)
+export const Rewind = themed('Rewind', BaseRewind)
 export const Rocket = themed('Rocket', BaseRocket)
 export const RotateCcw = themed('RotateCcw', BaseRotateCcw)
 export const RotateCw = themed('RotateCw', BaseRotateCw)
@@ -405,6 +438,8 @@ export const ShieldAlert = themed('ShieldAlert', BaseShieldAlert)
 export const ShieldCheck = themed('ShieldCheck', BaseShieldCheck)
 export const ShoppingCart = themed('ShoppingCart', BaseShoppingCart)
 export const Shuffle = themed('Shuffle', BaseShuffle)
+export const SkipBack = themed('SkipBack', BaseSkipBack)
+export const SkipForward = themed('SkipForward', BaseSkipForward)
 export const SlidersHorizontal = themed('SlidersHorizontal', BaseSlidersHorizontal)
 export const Smartphone = themed('Smartphone', BaseSmartphone)
 export const SmilePlus = themed('SmilePlus', BaseSmilePlus)
@@ -414,12 +449,16 @@ export const SquareArrowOutUpRight = themed('SquareArrowOutUpRight', BaseSquareA
 export const SquarePen = themed('SquarePen', BaseSquarePen)
 export const SquareTerminal = themed('SquareTerminal', BaseSquareTerminal)
 export const Star = themed('Star', BaseStar)
+export const StarHalf = themed('StarHalf', BaseStarHalf)
+export const StarOff = themed('StarOff', BaseStarOff)
 export const SunMoon = themed('SunMoon', BaseSunMoon)
 export const Tablet = themed('Tablet', BaseTablet)
 export const Tag = themed('Tag', BaseTag)
 export const Target = themed('Target', BaseTarget)
 export const TerminalSquare = themed('SquareTerminal', BaseTerminalSquare)
 export const TextSelect = themed('TextSelect', BaseTextSelect)
+export const Ticket = themed('Ticket', BaseTicket)
+export const TrainFront = themed('TrainFront', BaseTrainFront)
 export const Trash2 = themed('Trash2', BaseTrash2)
 export const TriangleAlert = themed('TriangleAlert', BaseTriangleAlert)
 export const Undo2 = themed('Undo2', BaseUndo2)
@@ -431,6 +470,11 @@ export const UserPlus = themed('UserPlus', BaseUserPlus)
 export const UserRound = themed('UserRound', BaseUserRound)
 export const Users = themed('Users', BaseUsers)
 export const UsersRound = themed('UsersRound', BaseUsersRound)
+export const Utensils = themed('Utensils', BaseUtensils)
+export const Volume = themed('Volume', BaseVolume)
+export const Volume1 = themed('Volume1', BaseVolume1)
+export const Volume2 = themed('Volume2', BaseVolume2)
+export const VolumeX = themed('VolumeX', BaseVolumeX)
 export const WandSparkles = themed('WandSparkles', BaseWandSparkles)
 export const WifiOff = themed('WifiOff', BaseWifiOff)
 export const WrapText = themed('WrapText', BaseWrapText)

@@ -119,7 +119,7 @@ describe('theme backgrounds', () => {
     const central = bytes.length - 22 - (46 + 'theme.json'.length)
     compressed[central + 10] = 8
     expect(await importThemeBytes(compressed)).toMatchObject({ ok: false })
-    const crowded = writeZip(Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`f${i}`, new Uint8Array(1)])))
+    const crowded = writeZip(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`f${i}`, new Uint8Array(1)])))
     expect(await importThemeBytes(crowded)).toMatchObject({
       ok: false,
       error: 'This theme package has too many files.',

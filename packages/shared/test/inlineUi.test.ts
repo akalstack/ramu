@@ -13,9 +13,14 @@ import {
   childrenOf,
   evaluate,
   formatDate,
+  imageUrl,
   pressButton,
+  textStyle,
+  toneOf,
+  type InlineUiPressable,
   type InlineUiScope,
 } from '../src/chat/inlineUiRuntime'
+import { inlineUiChannelCard } from '../src/chat/inlineUiText'
 
 const form = [
   {
@@ -116,16 +121,16 @@ describe('applyInlineUi', () => {
   })
 
   it('refuses parts Ramu does not draw and catalogs it does not know', () => {
-    const image = applyInlineUi(new Map(), [
+    const video = applyInlineUi(new Map(), [
       {
         version: '1.0',
         createSurface: {
           surfaceId: 'a',
-          components: [{ id: 'root', component: 'Image', url: 'https://x.test/a.png' }],
+          components: [{ id: 'root', component: 'Video', url: 'https://x.test/a.mp4' }],
         },
       },
     ])
-    expect(image.ok).toBe(false)
+    expect(video.ok).toBe(false)
     const catalog = applyInlineUi(new Map(), [
       {
         version: '1.0',
@@ -163,6 +168,102 @@ describe('applyInlineUi', () => {
       { kind: 'inline-ui', surface: result.surfaces[0]! },
     ])
     expect(latest.get('signup')?.deleted).toBe(true)
+  })
+})
+
+const booking = (catalogId: string) => [
+  {
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'hotel',
+      catalogId,
+      components: [
+        { id: 'root', component: 'Column', children: ['title', 'status', 'checkin', 'warn', 'options', 'cancel'] },
+        { id: 'title', component: 'Text', text: 'Book Hotel Mulia', variant: 'title' },
+        { id: 'status', component: 'Badge', text: 'Held 10 min', tone: 'warning' },
+        { id: 'checkin', component: 'Detail', label: 'Check-in', value: 'Fri 12 Dec', icon: 'hotel' },
+        { id: 'warn', component: 'Notice', text: 'Not refundable', tone: 'danger' },
+        { id: 'options', component: 'List', children: { componentId: 'option', path: '/rooms' } },
+        {
+          id: 'option',
+          component: 'Item',
+          title: { '@path': 'name' },
+          image: { '@path': 'photo' },
+          badge: { '@path': 'state' },
+          badgeTone: { '@path': 'tone' },
+          action: { event: { name: 'choose', context: { room: { '@path': 'id' } } } },
+        },
+        { id: 'cancel_label', component: 'Text', text: 'Cancel' },
+        {
+          id: 'cancel',
+          component: 'Button',
+          child: 'cancel_label',
+          variant: 'danger',
+          action: { event: { name: 'x' } },
+        },
+      ],
+      dataModel: {
+        rooms: [{ id: 'r1', name: 'Deluxe', photo: 'https://x.test/r1.jpg', state: 'Best', tone: 'success' }],
+      },
+    },
+  },
+]
+
+describe('errand parts', () => {
+  it('draws badges, notices, details, items and a danger button in Ramu’s catalog only', () => {
+    expect(applyInlineUi(new Map(), booking('getramu.dev:inline/v1')).ok).toBe(true)
+    const basic = applyInlineUi(new Map(), booking('https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'))
+    expect(basic).toMatchObject({ ok: false, error: expect.stringContaining("Ramu's catalog only") })
+  })
+
+  it('accepts every basic icon, svg paths and pictures in A2UI’s basic catalog', () => {
+    const result = applyInlineUi(new Map(), [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 'basic',
+          catalogId: 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
+          components: [
+            { id: 'root', component: 'Row', children: ['a', 'b', 'c'] },
+            { id: 'a', component: 'Icon', name: 'volumeUp' },
+            { id: 'b', component: 'Icon', name: { svgPath: 'M0 0L10 10' } },
+            { id: 'c', component: 'Image', url: 'https://x.test/a.png', variant: 'avatar' },
+          ],
+        },
+      },
+    ])
+    expect(result.ok).toBe(true)
+  })
+
+  it('presses an item row with its own context, and an item without an action does nothing', () => {
+    const result = applyInlineUi(new Map(), booking('getramu.dev:inline/v1'))
+    if (!result.ok) throw new Error(result.error)
+    const surface = result.surfaces[0]!
+    const item = surface.components.find((c) => c.id === 'option') as InlineUiPressable
+    const [row] = childrenOf({ componentId: 'option', path: '/rooms' }, scope(surface.dataModel))
+    const rowScope = scope(surface.dataModel, { base: row!.base, index: row!.index })
+    expect(pressButton(surface, item, rowScope, new Date(0))).toMatchObject({
+      kind: 'event',
+      action: { name: 'choose', sourceComponentId: 'option', context: { room: 'r1' } },
+    })
+    expect(toneOf(item.component === 'Item' ? item.badgeTone : undefined, rowScope)).toBe('success')
+    expect(pressButton(surface, { ...item, action: undefined } as InlineUiPressable, rowScope)).toEqual({
+      kind: 'none',
+    })
+  })
+
+  it('shows pictures from https only and reads old heading variants as title and subtitle', () => {
+    expect(imageUrl('https://x.test/a.png')).toBe('https://x.test/a.png')
+    expect(imageUrl('http://x.test/a.png')).toBeNull()
+    expect(imageUrl('file:///etc/passwd')).toBeNull()
+    expect(imageUrl('data:image/png;base64,AAAA')).toBeNull()
+    expect([textStyle('h2'), textStyle('h5'), textStyle('caption'), textStyle(undefined)]).toEqual([
+      'title',
+      'subtitle',
+      'caption',
+      'body',
+    ])
+    expect(toneOf('loud', scope({}))).toBe('neutral')
   })
 })
 
@@ -281,5 +382,63 @@ describe('totals', () => {
       },
     ]
     expect(applyInlineUi(new Map(), saving).ok).toBe(false)
+  })
+})
+
+describe('channel cards', () => {
+  it('write a card as plain text with one choice per action, resolved against its own values', () => {
+    const result = applyInlineUi(new Map(), booking('getramu.dev:inline/v1'))
+    if (!result.ok) throw new Error(result.error)
+    const card = inlineUiChannelCard(result.surfaces[0]!, 'en-US', (text, values) =>
+      text.replace('{0}', String(values?.[0] ?? '')),
+    )
+    expect(card.text).toBe(
+      ['Book Hotel Mulia', '[Held 10 min]', 'Check-in: Fri 12 Dec', '⛔ Not refundable', '• Deluxe [Best]'].join('\n'),
+    )
+    expect(card.choices.map((choice) => [choice.label, choice.action.name, choice.action.context])).toEqual([
+      ['Deluxe', 'choose', { room: 'r1' }],
+      ['Cancel', 'x', {}],
+    ])
+    expect(card.more).toBe(0)
+  })
+
+  it('offers at most five choices, leaves out failing checks and says how many more are in Ramu', () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({ id: `m${index}`, from: `Sender ${index}` }))
+    const result = applyInlineUi(new Map(), [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 'inbox',
+          components: [
+            { id: 'root', component: 'Column', children: ['list', 'send'] },
+            { id: 'list', component: 'List', children: { componentId: 'row', path: '/mail' } },
+            {
+              id: 'row',
+              component: 'Item',
+              title: { '@path': 'from' },
+              action: { event: { name: 'open', context: { id: { '@path': 'id' } } } },
+            },
+            { id: 'send_label', component: 'Text', text: 'Send' },
+            {
+              id: 'send',
+              component: 'Button',
+              child: 'send_label',
+              action: { event: { name: 'send' } },
+              '@checks': [{ condition: { '@call': 'required', args: { value: { '@path': '/to' } } } }],
+            },
+          ],
+          dataModel: { mail: rows, to: '' },
+        },
+      },
+    ])
+    if (!result.ok) throw new Error(result.error)
+    const card = inlineUiChannelCard(result.surfaces[0]!, 'en-US', (text, values) =>
+      text.replace('{0}', String(values?.[0] ?? '')),
+    )
+    expect(card.choices).toHaveLength(5)
+    expect(card.choices[4]!.action.context).toEqual({ id: 'm4' })
+    expect(card.more).toBe(2)
+    expect(card.text.endsWith('2 more in Ramu.')).toBe(true)
+    expect(card.choices.some((choice) => choice.action.name === 'send')).toBe(false)
   })
 })

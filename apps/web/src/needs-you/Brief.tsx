@@ -17,7 +17,7 @@ import {
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import { Button } from '@/components/desktop-button'
-import { BriefMarkIcon, NeedsYouList, NeedsYouRow, TONE_TEXT } from './NeedsYouParts'
+import { BriefMarkIcon, NeedsYouList, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -191,7 +191,7 @@ function BriefRowView({
       title={content.title}
       meta={
         <>
-          <span className={TONE_TEXT[look.tone]}>{content.detail}</span>
+          <span className={BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
           {/* The thread's other reasons, which its own page shows once this one is handled. */}
           {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
           {where && ` · ${where}`}
