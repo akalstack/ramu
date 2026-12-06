@@ -1,26 +1,37 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Linking, ScrollView, Text, TextInput, View, type ViewStyle } from 'react-native'
+import { Image as Picture, Linking, Pressable, ScrollView, Text, TextInput, View, type ImageStyle, type ViewStyle } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import {
+  Archive,
   ArrowLeft,
   ArrowRight,
+  BedDouble,
   Bell,
+  BellOff,
+  Bookmark,
   Calendar,
   CalendarDays,
   Camera,
+  Car,
   Check,
   CircleAlert,
+  CircleCheck,
   CircleHelp,
   CircleUser,
+  Clock,
   CreditCard,
   Download,
   Ellipsis,
   EllipsisVertical,
   Eye,
   EyeOff,
+  FastForward,
   Folder,
   Heart,
+  HeartOff,
   House,
   Image,
+  Inbox,
   Info,
   Lock,
   LockOpen,
@@ -32,22 +43,37 @@ import {
   Pause,
   Pencil,
   Phone,
+  Plane,
   Play,
   Plus,
   Printer,
+  Receipt,
   RefreshCw,
+  Reply,
+  Rewind,
   Search,
   Send,
   Settings,
   Share2,
   ShoppingCart,
+  SkipBack,
+  SkipForward,
   Smartphone,
   Square,
   Star,
+  StarHalf,
+  StarOff,
+  Ticket,
+  TrainFront,
   Trash2,
   TriangleAlert,
   Upload,
   User,
+  Utensils,
+  Volume,
+  Volume1,
+  Volume2,
+  VolumeX,
   X,
 } from '../icons'
 import { inlineRuns } from '@ramu/shared/inlineMarks'
@@ -56,6 +82,7 @@ import {
   type InlineSurface,
   type InlineUiComponent,
   type InlineUiIcon,
+  type InlineUiTone,
 } from '@ramu/shared/chat/inlineUi'
 import {
   asBoolean,
@@ -67,11 +94,15 @@ import {
   childrenOf,
   editKey,
   evaluate,
+  imageUrl,
   keepEdits,
   pressButton,
+  textStyle,
+  toneOf,
   withEdits,
   type InlineUiEdits,
   type InlineUiOutcome,
+  type InlineUiPressable,
   type InlineUiScope,
 } from '@ramu/shared/chat/inlineUiRuntime'
 import type { Chat } from '../runtime/types'
@@ -79,7 +110,21 @@ import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Option as ChoiceOption } from './ChoiceOption'
-import { Button, Card, Chip, IconButton, Segmented, T, Toggle, type Icon } from './ui'
+import {
+  Button,
+  Card,
+  Chip,
+  DetailRow,
+  IconButton,
+  Notice,
+  Pill,
+  Segmented,
+  T,
+  Toggle,
+  ToneMark,
+  toneColor,
+  type Icon,
+} from './ui'
 
 const ICONS: Record<InlineUiIcon, Icon> = {
   accountCircle: CircleUser,
@@ -97,7 +142,9 @@ const ICONS: Record<InlineUiIcon, Icon> = {
   edit: Pencil,
   event: Calendar,
   error: CircleAlert,
+  fastForward: FastForward,
   favorite: Heart,
+  favoriteOff: HeartOff,
   folder: Folder,
   help: CircleHelp,
   home: House,
@@ -110,6 +157,7 @@ const ICONS: Record<InlineUiIcon, Icon> = {
   moreHoriz: Ellipsis,
   moreVert: EllipsisVertical,
   notifications: Bell,
+  notificationsOff: BellOff,
   pause: Pause,
   payment: CreditCard,
   person: User,
@@ -118,18 +166,115 @@ const ICONS: Record<InlineUiIcon, Icon> = {
   play: Play,
   print: Printer,
   refresh: RefreshCw,
+  rewind: Rewind,
   search: Search,
   send: Send,
   settings: Settings,
   share: Share2,
   shoppingCart: ShoppingCart,
+  skipNext: SkipForward,
+  skipPrevious: SkipBack,
   star: Star,
+  starHalf: StarHalf,
+  starOff: StarOff,
   stop: Square,
   upload: Upload,
   visibility: Eye,
   visibilityOff: EyeOff,
+  volumeDown: Volume1,
+  volumeMute: Volume,
+  volumeOff: VolumeX,
+  volumeUp: Volume2,
   warning: TriangleAlert,
+  archive: Archive,
+  bookmark: Bookmark,
+  car: Car,
+  flight: Plane,
+  hotel: BedDouble,
+  inbox: Inbox,
+  receipt: Receipt,
+  reply: Reply,
+  restaurant: Utensils,
+  schedule: Clock,
+  ticket: Ticket,
+  train: TrainFront,
 }
+/** A2UI card tones in the app's own state colors. */
+const APP_TONE: Record<InlineUiTone, 'muted' | 'accent' | 'ok' | 'warn' | 'bad'> = {
+  neutral: 'muted',
+  info: 'accent',
+  success: 'ok',
+  warning: 'warn',
+  danger: 'bad',
+}
+const NOTICE_ICON: Record<InlineUiTone, Icon> = {
+  neutral: Info,
+  info: Info,
+  success: CircleCheck,
+  warning: TriangleAlert,
+  danger: CircleAlert,
+}
+const IMAGE_SIZE: Record<string, ImageStyle> = {
+  icon: { width: 24, height: 24, borderRadius: radius.xs },
+  avatar: { width: 40, height: 40, borderRadius: radius.full },
+  smallFeature: { width: 112, height: 80, borderRadius: radius.s },
+  mediumFeature: { width: '100%', maxWidth: 320, height: 144, borderRadius: radius.s },
+  largeFeature: { width: '100%', height: 224, borderRadius: radius.s },
+  header: { width: '100%', height: 128, borderRadius: radius.s },
+}
+const IMAGE_FIT: Record<string, ImageStyle['resizeMode']> = {
+  contain: 'contain',
+  cover: 'cover',
+  fill: 'stretch',
+  none: 'center',
+  scaleDown: 'contain',
+}
+
+const isSvgPath = (value: unknown): value is { svgPath: unknown } =>
+  !!value && typeof value === 'object' && 'svgPath' in value
+
+/** An icon by A2UI name, or the agent's own SVG path; an unknown name draws a question mark. */
+function CardIcon({
+  name,
+  scope,
+  color,
+  size = 16,
+  label,
+}: {
+  name: unknown
+  scope: InlineUiScope
+  color: string
+  size?: number
+  label?: string
+}) {
+  if (isSvgPath(name))
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityLabel={label}>
+        <Path d={asText(evaluate(name.svgPath, scope))} fill={color} />
+      </Svg>
+    )
+  const key = asText(evaluate(name, scope))
+  const Glyph = Object.hasOwn(ICONS, key) ? ICONS[key as InlineUiIcon] : CircleHelp
+  return <Glyph size={size} color={color} accessibilityLabel={label} />
+}
+
+/** A picture from an https address; one that fails to load leaves no empty frame behind. */
+function CardImage({ src, alt, variant, fit }: { src: string | null; alt: string; variant?: string; fit?: string }) {
+  const { c } = useTheme()
+  const [failed, setFailed] = useState<string | null>(null)
+  if (!src || failed === src) return null
+  return (
+    <Picture
+      source={{ uri: src }}
+      accessibilityLabel={alt || undefined}
+      accessibilityIgnoresInvertColors
+      onError={() => setFailed(src)}
+      resizeMode={IMAGE_FIT[fit ?? (variant === 'icon' ? 'contain' : 'cover')]}
+      style={[{ backgroundColor: c.fill }, IMAGE_SIZE[variant ?? 'mediumFeature']]}
+    />
+  )
+}
+
 const JUSTIFY: Record<string, ViewStyle['justifyContent']> = {
   start: 'flex-start',
   center: 'center',
@@ -152,14 +297,19 @@ interface Context {
   canAct: boolean
   busy: string | null
   write(tokens: readonly string[], value: unknown): void
-  press(component: Extract<InlineUiComponent, { component: 'Button' }>, scope: InlineUiScope): void
+  press(component: InlineUiPressable, scope: InlineUiScope): void
 }
 
 /** Bold, italic and code from an agent's text; links stay words, so nothing in a card navigates. */
-function RichText({ text, caption }: { text: string; caption?: boolean }) {
+function RichText({ text, look = 'body' }: { text: string; look?: 'title' | 'subtitle' | 'caption' | 'body' }) {
   const { c } = useTheme()
   return (
-    <T size={caption ? font.caption : font.body - 1} tone={caption ? 'muted' : 'text'}>
+    <T
+      size={look === 'caption' ? font.caption : look === 'title' ? font.body + 1 : font.body - 1}
+      weight={look === 'title' ? '600' : look === 'subtitle' ? '500' : undefined}
+      tone={look === 'caption' || look === 'subtitle' ? 'muted' : 'text'}
+      accessibilityRole={look === 'title' ? 'header' : undefined}
+    >
       {text.split('\n').map((line, index) => (
         <Text key={index}>
           {index > 0 ? '\n' : null}
@@ -234,6 +384,11 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
         depth={depth + 1}
       />
     ))
+  /** Every child is one kind of part, so a list of rows or a stack of facts can sit closer than mixed content. */
+  const allOf = (list: string[] | { componentId: string; path: string }, kind: InlineUiComponent['component']) => {
+    const ids = Array.isArray(list) ? list : [list.componentId]
+    return ids.length > 0 && ids.every((child) => context.byId.get(child)?.component === kind)
+  }
   const tokens = 'value' in component ? bindingTokens(component.value, scope) : null
   const write = (value: unknown) => tokens && context.write(tokens, value)
   const check = checkComponent(component, scope)
@@ -249,13 +404,119 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
     case 'Text':
       return (
         <View style={flex} accessibilityLabel={label}>
-          <RichText text={text(component.text)} caption={component.variant === 'caption'} />
+          <RichText text={text(component.text)} look={textStyle(component.variant)} />
         </View>
       )
-    case 'Icon': {
-      const name = text(component.name) as InlineUiIcon
-      const Glyph = Object.hasOwn(ICONS, name) ? ICONS[name] : CircleHelp
-      return <Glyph size={16} color={c.text} accessibilityLabel={label} />
+    case 'Icon':
+      return <CardIcon name={component.name} scope={scope} color={c.muted} label={label} />
+    case 'Image':
+      return (
+        <View style={flex}>
+          <CardImage
+            src={imageUrl(evaluate(component.url, scope))}
+            alt={component.description === undefined ? (label ?? '') : text(component.description)}
+            variant={component.variant}
+            fit={component.fit}
+          />
+        </View>
+      )
+    case 'Badge':
+      return (
+        <View style={[{ flexDirection: 'row' }, flex]} accessibilityLabel={label}>
+          <Pill tone={APP_TONE[toneOf(component.tone, scope)]}>{text(component.text)}</Pill>
+        </View>
+      )
+    case 'Notice': {
+      const tone = toneOf(component.tone, scope)
+      return (
+        <View style={flex}>
+          <Notice
+            tone={APP_TONE[tone]}
+            icon={NOTICE_ICON[tone]}
+            title={component.title === undefined ? undefined : text(component.title).replace(/\*\*|__|`/g, '')}
+          >
+            {text(component.text).replace(/\*\*|__|`/g, '')}
+          </Notice>
+        </View>
+      )
+    }
+    case 'Detail':
+      return (
+        <View style={flex}>
+          <DetailRow
+            label={text(component.label)}
+            icon={
+              component.icon === undefined || isSvgPath(component.icon)
+                ? undefined
+                : (ICONS[text(component.icon) as InlineUiIcon] ?? undefined)
+            }
+          >
+            <RichText text={text(component.value)} />
+          </DetailRow>
+        </View>
+      )
+    case 'Item': {
+      const image = component.image === undefined ? null : imageUrl(evaluate(component.image, scope))
+      const selected = component.selected === undefined ? false : asBoolean(evaluate(component.selected, scope))
+      const badge = component.badge === undefined ? '' : text(component.badge)
+      const meta = component.meta === undefined ? '' : text(component.meta)
+      const subtitle = component.subtitle === undefined ? '' : text(component.subtitle)
+      const tone = APP_TONE[toneOf(component.badgeTone, scope)]
+      const title = text(component.title)
+      const pressable = !!component.action
+      const disabled = !context.canAct || !check.valid || context.busy !== null
+      return (
+        <Pressable
+          accessibilityRole={pressable ? 'button' : undefined}
+          accessibilityLabel={label ?? [title, subtitle, meta, badge].filter(Boolean).join(', ')}
+          accessibilityState={pressable ? { disabled, selected } : undefined}
+          disabled={!pressable || disabled}
+          onPress={() => context.press(component, scope)}
+          style={({ pressed }) => [
+            {
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              gap: space.m,
+              paddingVertical: space.s,
+              paddingHorizontal: space.s,
+              marginHorizontal: -space.s,
+              borderRadius: radius.s,
+              backgroundColor: pressed || selected ? c.pressed : 'transparent',
+              opacity: pressable && disabled && context.busy === null ? 0.5 : 1,
+            },
+            flex,
+          ]}
+        >
+          {image ? (
+            <CardImage src={image} alt="" variant="avatar" fit="cover" />
+          ) : component.icon !== undefined ? (
+            <ToneMark tone={tone}>
+              <CardIcon name={component.icon} scope={scope} color={toneColor(c, tone)} size={15} />
+            </ToneMark>
+          ) : null}
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+              <T size={font.body - 1} weight="500" numberOfLines={1} style={{ flex: 1 }}>
+                {context.busy === component.id ? say('Sending…') : title}
+              </T>
+              {meta ? (
+                <T size={font.caption} tone="muted">
+                  {meta}
+                </T>
+              ) : null}
+            </View>
+            {subtitle || badge ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <T size={font.caption} tone="muted" numberOfLines={2} style={{ flex: 1 }}>
+                  {subtitle}
+                </T>
+                {badge ? <Pill tone={tone}>{badge}</Pill> : null}
+              </View>
+            ) : null}
+          </View>
+          {selected ? <Check size={16} color={c.accent} style={{ alignSelf: 'center' }} /> : null}
+        </Pressable>
+      )
     }
     case 'Row':
     case 'Column': {
@@ -267,7 +528,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
             {
               flexDirection: row ? 'row' : 'column',
               flexWrap: row ? 'wrap' : 'nowrap',
-              gap: space.s,
+              gap: !row && allOf(component.children, 'Detail') ? space.xs + 2 : space.s,
               justifyContent: JUSTIFY[component.justify ?? 'start'],
               alignItems: ALIGN[component.align ?? (row ? 'center' : 'stretch')],
             },
@@ -284,7 +545,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
           {children(component.children)}
         </ScrollView>
       ) : (
-        <View accessibilityLabel={label} style={[{ gap: space.s }, flex]}>
+        <View accessibilityLabel={label} style={[{ gap: allOf(component.children, 'Item') ? 0 : space.s }, flex]}>
           {children(component.children)}
         </View>
       )
@@ -320,7 +581,13 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
           title={context.busy === component.id ? say('Sending…') : title}
           accessibilityLabel={label ?? title}
           kind={
-            component.variant === 'primary' ? 'primary' : component.variant === 'borderless' ? 'ghost' : 'secondary'
+            component.variant === 'primary'
+              ? 'primary'
+              : component.variant === 'danger'
+                ? 'danger'
+                : component.variant === 'borderless'
+                  ? 'ghost'
+                  : 'secondary'
           }
           disabled={!context.canAct || !check.valid || context.busy !== null}
           onPress={() => context.press(component, scope)}

@@ -20,14 +20,17 @@ import {
   type PullRequestTone,
 } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
+import { Pill, TONE_TEXT as APP_TONE_TEXT, type Tone } from '@/components/tone'
 import { t } from '../i18n'
 
+/** Pull request tones are app tones; `muted` is the app's neutral. */
+const APP_TONE: Record<PullRequestTone, Tone> = { ok: 'ok', warn: 'warn', bad: 'bad', muted: 'neutral', accent: 'accent' }
 const TONE_TEXT: Record<PullRequestTone, string> = {
-  ok: 'text-ok',
-  warn: 'text-warn',
-  bad: 'text-bad',
-  muted: 'text-muted-foreground',
-  accent: 'text-brand',
+  ok: APP_TONE_TEXT.ok,
+  warn: APP_TONE_TEXT.warn,
+  bad: APP_TONE_TEXT.bad,
+  muted: APP_TONE_TEXT.neutral,
+  accent: APP_TONE_TEXT.accent,
 }
 
 const TONE_FILL: Record<PullRequestTone, string> = {
@@ -38,13 +41,6 @@ const TONE_FILL: Record<PullRequestTone, string> = {
   accent: 'bg-brand',
 }
 
-const TONE_PILL: Record<PullRequestTone, string> = {
-  ok: 'bg-(--ok-wash) text-ok',
-  warn: 'bg-(--warn-wash) text-warn',
-  bad: 'bg-(--bad-wash) text-bad',
-  muted: 'bg-fill text-muted-foreground',
-  accent: 'bg-(--accent-wash) text-brand',
-}
 
 /** One mark per stage, so the pill reads at a glance even before its words. */
 const STAGE_ICON: Record<PullRequestStage, typeof CircleX> = {
@@ -138,15 +134,12 @@ export function StageChip({
 }) {
   const Icon = STAGE_ICON[stage]
   return (
-    <span
-      className={cn(
-        'inline-flex flex-none items-center gap-1 rounded-full px-1.5 text-micro leading-[18px] font-medium whitespace-nowrap',
-        TONE_PILL[PULL_REQUEST_STAGE_TONE[stage]],
-        className,
-      )}
+    <Pill
+      tone={APP_TONE[PULL_REQUEST_STAGE_TONE[stage]]}
+      icon={<Icon strokeWidth={2.2} />}
+      className={className}
     >
-      <Icon size={11} strokeWidth={2.2} aria-hidden="true" />
       {reviewed ? t('You reviewed') : stageLabel(stage)}
-    </span>
+    </Pill>
   )
 }

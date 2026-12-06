@@ -229,7 +229,7 @@ export default function Revision() {
                           {file.origPath ? `${file.origPath} → ${file.dir}${file.name}` : file.dir || '/'}
                         </T>
                       </View>
-                      <Pill tone={tone} wash={tone === 'ok' ? c.okWash : tone === 'bad' ? c.badWash : c.warnWash}>
+                      <Pill tone={tone}>
                         {letter}
                       </Pill>
                       <ChevronRight size={16} color={c.muted} />

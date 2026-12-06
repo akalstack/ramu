@@ -6,6 +6,7 @@ import {
   type InlineSurface,
   type InlineUiActionEvent,
   type InlineUiComponent,
+  type InlineUiTone,
 } from './inlineUi'
 
 /**
@@ -243,18 +244,45 @@ function openableUrl(value: unknown): string | null {
   }
 }
 
+/** A card draws pictures from https addresses only, so nothing it shows reads local files or plain-http trackers. */
+export function imageUrl(value: unknown): string | null {
+  try {
+    const url = new URL(asText(value))
+    return url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+/** Text title/subtitle, with h1-h5 from earlier A2UI versions read as those two. */
+export function textStyle(variant: string | undefined): 'title' | 'subtitle' | 'caption' | 'body' {
+  if (variant === 'title' || variant === 'h1' || variant === 'h2' || variant === 'h3') return 'title'
+  if (variant === 'subtitle' || variant === 'h4' || variant === 'h5') return 'subtitle'
+  return variant === 'caption' ? 'caption' : 'body'
+}
+
+const TONES = new Set(['neutral', 'info', 'success', 'warning', 'danger'])
+/** A tone that may come from the data model; anything unknown is neutral. */
+export function toneOf(value: unknown, scope: InlineUiScope): InlineUiTone {
+  const tone = asText(evaluate(value, scope))
+  return TONES.has(tone) ? (tone as InlineUiTone) : 'neutral'
+}
+
+/** A component the person can press: a button, or an item row with an action. */
+export type InlineUiPressable = Extract<InlineUiComponent, { component: 'Button' | 'Item' }>
+
 export type InlineUiOutcome =
   { kind: 'event'; action: InlineUiActionEvent } | { kind: 'open'; url: string } | { kind: 'none' }
 
 /** What pressing a button does: an action for the agent with its context resolved, or a link to open. */
 export function pressButton(
   surface: InlineSurface,
-  component: Extract<InlineUiComponent, { component: 'Button' }>,
+  component: InlineUiPressable,
   scope: InlineUiScope,
   now = new Date(),
 ): InlineUiOutcome {
-  if (!checkComponent(component, scope).valid) return { kind: 'none' }
   const { action } = component
+  if (!action || !checkComponent(component, scope).valid) return { kind: 'none' }
   if ('functionCall' in action) {
     if (action.functionCall['@call'] !== 'openUrl') {
       evaluate(action.functionCall, scope)

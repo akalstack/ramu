@@ -2,24 +2,35 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useJsonDraft } from '../composer/useJsonDraft'
 import { sendToThread } from '../composer/sendToThread'
 import {
+  Archive,
+  ArrowLeft,
+  ArrowRight,
+  BedDouble,
   Bell,
+  BellOff,
+  Bookmark,
   Calendar,
   CalendarDays,
   Camera,
+  Car,
   Check,
   CircleAlert,
   CircleHelp,
   CircleUser,
+  Clock,
   CreditCard,
   Download,
   Ellipsis,
   EllipsisVertical,
   Eye,
   EyeOff,
+  FastForward,
   Folder,
   Heart,
+  HeartOff,
   House,
   Image,
+  Inbox,
   Info,
   Lock,
   LockOpen,
@@ -30,25 +41,38 @@ import {
   Pause,
   Pencil,
   Phone,
+  Plane,
   Play,
   Plus,
   Printer,
+  Receipt,
   RefreshCw,
+  Reply,
+  Rewind,
   Search,
   Send,
   Settings,
   Share2,
   ShoppingCart,
+  SkipBack,
+  SkipForward,
   Smartphone,
   Square,
   Star,
+  StarHalf,
+  StarOff,
+  Ticket,
+  TrainFront,
   Trash2,
   TriangleAlert,
   Upload,
   User,
+  Utensils,
+  Volume,
+  Volume1,
+  Volume2,
+  VolumeX,
   X,
-  ArrowLeft,
-  ArrowRight,
   type LucideIcon,
 } from '@/icons'
 import { cn } from 'cn'
@@ -58,6 +82,7 @@ import {
   type InlineSurface,
   type InlineUiComponent,
   type InlineUiIcon,
+  type InlineUiTone,
 } from '@ramu/shared/chat/inlineUi'
 import {
   asBoolean,
@@ -69,14 +94,23 @@ import {
   childrenOf,
   editKey,
   evaluate,
+  imageUrl,
   keepEdits,
   pressButton,
+  textStyle,
+  toneOf,
   withEdits,
   type InlineUiEdits,
   type InlineUiOutcome,
+  type InlineUiPressable,
   type InlineUiScope,
 } from '@ramu/shared/chat/inlineUiRuntime'
 import { Button } from '@/components/desktop-button'
+import { DANGER_ACTION_CLASS, PRIMARY_ACTION_CLASS } from '@/components/button-classes'
+import { DetailRow } from '@/components/detail-row'
+import { Notice } from '@/components/notice'
+import { RowButton } from '@/components/row-button'
+import { Pill, ToneMark, type Tone } from '@/components/tone'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
 import { StepSlider } from '@/components/step-slider'
@@ -105,7 +139,9 @@ const ICONS: Record<InlineUiIcon, LucideIcon> = {
   edit: Pencil,
   event: Calendar,
   error: CircleAlert,
+  fastForward: FastForward,
   favorite: Heart,
+  favoriteOff: HeartOff,
   folder: Folder,
   help: CircleHelp,
   home: House,
@@ -118,6 +154,7 @@ const ICONS: Record<InlineUiIcon, LucideIcon> = {
   moreHoriz: Ellipsis,
   moreVert: EllipsisVertical,
   notifications: Bell,
+  notificationsOff: BellOff,
   pause: Pause,
   payment: CreditCard,
   person: User,
@@ -126,17 +163,46 @@ const ICONS: Record<InlineUiIcon, LucideIcon> = {
   play: Play,
   print: Printer,
   refresh: RefreshCw,
+  rewind: Rewind,
   search: Search,
   send: Send,
   settings: Settings,
   share: Share2,
   shoppingCart: ShoppingCart,
+  skipNext: SkipForward,
+  skipPrevious: SkipBack,
   star: Star,
+  starHalf: StarHalf,
+  starOff: StarOff,
   stop: Square,
   upload: Upload,
   visibility: Eye,
   visibilityOff: EyeOff,
+  volumeDown: Volume1,
+  volumeMute: Volume,
+  volumeOff: VolumeX,
+  volumeUp: Volume2,
   warning: TriangleAlert,
+  archive: Archive,
+  bookmark: Bookmark,
+  car: Car,
+  flight: Plane,
+  hotel: BedDouble,
+  inbox: Inbox,
+  receipt: Receipt,
+  reply: Reply,
+  restaurant: Utensils,
+  schedule: Clock,
+  ticket: Ticket,
+  train: TrainFront,
+}
+/** A2UI card tones in the app's own state colors. */
+const APP_TONE: Record<InlineUiTone, Tone> = {
+  neutral: 'neutral',
+  info: 'accent',
+  success: 'ok',
+  warning: 'warn',
+  danger: 'bad',
 }
 const JUSTIFY: Record<string, CSSProperties['justifyContent']> = {
   start: 'flex-start',
@@ -180,6 +246,82 @@ function RichText({ text }: { text: string }) {
   )
 }
 
+const isSvgPath = (value: unknown): value is { svgPath: unknown } =>
+  !!value && typeof value === 'object' && 'svgPath' in value
+
+/** An icon by A2UI name, or the agent's own SVG path drawn in the text color; an unknown name draws a question mark. */
+function CardIcon({
+  name,
+  scope,
+  label,
+  className,
+  style,
+}: {
+  name: unknown
+  scope: InlineUiScope
+  label?: string
+  className?: string
+  style?: CSSProperties
+}) {
+  const a11y = label ? { 'aria-label': label, role: 'img' } : { 'aria-hidden': true }
+  if (isSvgPath(name))
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className={cn('size-4 shrink-0', className)} style={style} {...a11y}>
+        <path d={asText(evaluate(name.svgPath, scope))} />
+      </svg>
+    )
+  const key = asText(evaluate(name, scope))
+  const Icon = Object.hasOwn(ICONS, key) ? ICONS[key as InlineUiIcon] : CircleHelp
+  return <Icon className={cn('size-4 shrink-0', className)} style={style} {...a11y} />
+}
+
+const IMAGE_SIZE: Record<string, string> = {
+  icon: 'size-6 rounded-(--radius-s)',
+  avatar: 'size-10 rounded-full',
+  smallFeature: 'h-20 w-28 rounded-(--radius-s)',
+  mediumFeature: 'h-36 w-full max-w-[320px] rounded-(--radius-s)',
+  largeFeature: 'h-56 w-full rounded-(--radius-s)',
+  header: 'h-32 w-full rounded-(--radius-s)',
+}
+const IMAGE_FIT: Record<string, CSSProperties['objectFit']> = {
+  contain: 'contain',
+  cover: 'cover',
+  fill: 'fill',
+  none: 'none',
+  scaleDown: 'scale-down',
+}
+
+/** A picture from an https address. It sends no referrer, and one that fails to load leaves no broken frame behind. */
+function CardImage({
+  src,
+  alt,
+  variant,
+  fit,
+  style,
+}: {
+  src: string | null
+  alt: string
+  variant?: string
+  fit?: string
+  style?: CSSProperties
+}) {
+  const [failed, setFailed] = useState<string | null>(null)
+  if (!src || failed === src) return null
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      onError={() => setFailed(src)}
+      style={{ objectFit: IMAGE_FIT[fit ?? (variant === 'icon' ? 'contain' : 'cover')], ...style }}
+      className={cn('block flex-none bg-fill', IMAGE_SIZE[variant ?? 'mediumFeature'])}
+    />
+  )
+}
+
 interface Context {
   surface: InlineSurface
   byId: Map<string, InlineUiComponent>
@@ -188,7 +330,7 @@ interface Context {
   canAct: boolean
   busy: string | null
   write(tokens: readonly string[], value: unknown): void
-  press(component: Extract<InlineUiComponent, { component: 'Button' }>, scope: InlineUiScope): void
+  press(component: InlineUiPressable, scope: InlineUiScope): void
 }
 
 function Field({ label, error, children }: { label?: string; error?: string; children: ReactNode }) {
@@ -221,68 +363,185 @@ function Node({
   const text = (value: unknown) => asText(evaluate(value, scope))
   const label = component['@accessibility']?.label ? text(component['@accessibility'].label) : undefined
   const flex = component.weight ? { flexGrow: component.weight, flexBasis: 0 } : undefined
-  const children = (list: string[] | { componentId: string; path: string }) =>
-    childrenOf(list, scope).map((child) => (
-      <Node
-        key={child.key}
-        id={child.id}
-        scope={{ ...scope, base: child.base, index: child.index }}
-        context={context}
-        depth={depth + 1}
-      />
-    ))
+  const children = (list: string[] | { componentId: string; path: string }, listItems = false) =>
+    childrenOf(list, scope).map((child) => {
+      const node = (
+        <Node
+          key={child.key}
+          id={child.id}
+          scope={{ ...scope, base: child.base, index: child.index }}
+          context={context}
+          depth={depth + 1}
+        />
+      )
+      return listItems ? (
+        <div key={child.key} role="listitem" className="min-w-0">
+          {node}
+        </div>
+      ) : (
+        node
+      )
+    })
+  /** Every child is one kind of part, so a list of rows or a stack of facts can sit closer than mixed content. */
+  const allOf = (list: string[] | { componentId: string; path: string }, kind: InlineUiComponent['component']) => {
+    const ids = Array.isArray(list) ? list : [list.componentId]
+    return ids.length > 0 && ids.every((child) => context.byId.get(child)?.component === kind)
+  }
   const tokens = 'value' in component ? bindingTokens(component.value, scope) : null
   const write = (value: unknown) => tokens && context.write(tokens, value)
   const check = checkComponent(component, scope)
   const editable = context.canAct && !!tokens
   switch (component.component) {
     case 'Text': {
-      const Tag = inline ? 'span' : 'p'
+      const look = inline ? 'body' : textStyle(component.variant)
+      const Tag = inline ? 'span' : look === 'title' ? 'h3' : look === 'subtitle' ? 'h4' : 'p'
       return (
         <Tag
           aria-label={label}
           style={flex}
           className={cn(
             'm-0 min-w-0 whitespace-pre-wrap break-words',
-            component.variant === 'caption' && !inline && 'text-caption text-muted-foreground',
+            look === 'title' && 'text-body font-semibold text-foreground',
+            look === 'subtitle' && 'text-control font-medium text-muted-foreground',
+            look === 'caption' && 'text-caption text-muted-foreground',
           )}
         >
           <RichText text={text(component.text)} />
         </Tag>
       )
     }
-    case 'Icon': {
-      const name = text(component.name) as InlineUiIcon
-      const Icon = Object.hasOwn(ICONS, name) ? ICONS[name] : CircleHelp
-      return <Icon aria-label={label} aria-hidden={label ? undefined : true} className="size-4 shrink-0" style={flex} />
+    case 'Icon':
+      return <CardIcon name={component.name} scope={scope} label={label} style={flex} className="text-muted-foreground" />
+    case 'Image':
+      return (
+        <CardImage
+          src={imageUrl(evaluate(component.url, scope))}
+          alt={component.description === undefined ? (label ?? '') : text(component.description)}
+          variant={component.variant}
+          fit={component.fit}
+          style={flex}
+        />
+      )
+    case 'Badge':
+      return (
+        <span style={flex} className="flex min-w-0">
+          <Pill tone={APP_TONE[toneOf(component.tone, scope)]} aria-label={label}>
+            {text(component.text)}
+          </Pill>
+        </span>
+      )
+    case 'Notice': {
+      const tone = toneOf(component.tone, scope)
+      return (
+        <div style={flex} className="min-w-0">
+          <Notice
+            tone={APP_TONE[tone]}
+            role={tone === 'danger' ? 'alert' : undefined}
+            title={component.title === undefined ? undefined : <RichText text={text(component.title)} />}
+          >
+            <RichText text={text(component.text)} />
+          </Notice>
+        </div>
+      )
+    }
+    case 'Detail':
+      return (
+        <div style={flex} className="min-w-0">
+          <DetailRow
+            label={text(component.label)}
+            icon={component.icon === undefined ? undefined : <CardIcon name={component.icon} scope={scope} />}
+          >
+            <RichText text={text(component.value)} />
+          </DetailRow>
+        </div>
+      )
+    case 'Item': {
+      const image = component.image === undefined ? null : imageUrl(evaluate(component.image, scope))
+      const selected = component.selected === undefined ? false : asBoolean(evaluate(component.selected, scope))
+      const badge = component.badge === undefined ? '' : text(component.badge)
+      const meta = component.meta === undefined ? '' : text(component.meta)
+      const subtitle = component.subtitle === undefined ? '' : text(component.subtitle)
+      const tone = APP_TONE[toneOf(component.badgeTone, scope)]
+      const content = (
+        <>
+          {image ? (
+            <CardImage src={image} alt="" variant="avatar" fit="cover" />
+          ) : component.icon !== undefined ? (
+            <ToneMark tone={tone}>
+              <CardIcon name={component.icon} scope={scope} />
+            </ToneMark>
+          ) : null}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate font-medium text-foreground">{text(component.title)}</span>
+              {meta && <span className="flex-none text-caption text-muted-foreground tabular-nums">{meta}</span>}
+            </span>
+            {(subtitle || badge) && (
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="line-clamp-2 min-w-0 flex-1 text-caption text-muted-foreground">{subtitle}</span>
+                {badge && <Pill tone={tone}>{badge}</Pill>}
+              </span>
+            )}
+          </span>
+          {selected && <Check aria-hidden className="size-4 flex-none self-center text-brand" />}
+        </>
+      )
+      if (!component.action)
+        return (
+          <div style={flex} aria-label={label} className="flex min-w-0 items-start gap-3 py-1.5">
+            {content}
+          </div>
+        )
+      return (
+        <div style={flex} className="-mx-2 min-w-0">
+          <RowButton
+            aria-label={label}
+            aria-pressed={selected}
+            disabled={!context.canAct || !check.valid || context.busy !== null}
+            title={check.valid ? undefined : check.message}
+            onClick={() => context.press(component, scope)}
+            className="items-start"
+          >
+            {context.busy === component.id ? (
+              <span className="text-caption text-muted-foreground">{t('Sending…')}</span>
+            ) : (
+              content
+            )}
+          </RowButton>
+        </div>
+      )
     }
     case 'Row':
     case 'Column':
     case 'List': {
       const horizontal =
         component.component === 'Row' || (component.component === 'List' && component.direction === 'horizontal')
+      const list = component.component === 'List'
+      const rows = !horizontal && allOf(component.children, 'Item')
+      const facts = !horizontal && allOf(component.children, 'Detail')
       return (
         <div
           aria-label={label}
-          role={component.component === 'List' ? 'list' : undefined}
+          role={list ? 'list' : undefined}
           style={{
             ...flex,
             justifyContent: 'justify' in component ? JUSTIFY[component.justify ?? 'start'] : undefined,
             alignItems: ALIGN[component.align ?? (horizontal ? 'center' : 'stretch')],
           }}
           className={cn(
-            'flex min-w-0 gap-2',
+            'flex min-w-0',
+            rows ? 'gap-0 divide-y divide-(--line)' : facts ? 'gap-1.5' : 'gap-2',
             horizontal ? 'flex-row flex-wrap' : 'flex-col',
-            component.component === 'List' && horizontal && 'flex-nowrap overflow-x-auto',
+            list && horizontal && 'flex-nowrap overflow-x-auto',
           )}
         >
-          {children(component.children)}
+          {children(component.children, list)}
         </div>
       )
     }
     case 'Card':
       return (
-        <div style={flex} aria-label={label} className="min-w-0 rounded-(--radius-m) bg-fill p-3">
+        <div style={flex} aria-label={label} className="flex min-w-0 flex-col rounded-(--radius-s) bg-fill p-[10px_12px]">
           <Node id={component.child} scope={scope} context={context} depth={depth + 1} />
         </div>
       )
@@ -312,8 +571,16 @@ function Node({
           style={flex}
           aria-label={label}
           variant={
-            component.variant === 'primary' ? 'default' : component.variant === 'borderless' ? 'ghost' : 'secondary'
+            component.variant === 'primary' || component.variant === 'danger'
+              ? 'default'
+              : component.variant === 'borderless'
+                ? 'ghost'
+                : 'secondary'
           }
+          className={cn(
+            component.variant === 'primary' && PRIMARY_ACTION_CLASS,
+            component.variant === 'danger' && DANGER_ACTION_CLASS,
+          )}
           disabled={!context.canAct || !check.valid || context.busy !== null}
           title={check.valid ? undefined : check.message}
           onClick={() => context.press(component, scope)}

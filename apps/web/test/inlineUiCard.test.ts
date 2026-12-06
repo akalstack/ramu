@@ -135,3 +135,60 @@ it('draws totals and lists over data joined to the model', () => {
   expect(html).toContain('Taxi')
   expect(html).toContain('Lunch')
 })
+
+it('draws an errand card with Ramu’s own parts: title, pill, facts, notice, rows, picture and a danger button', () => {
+  const result = applyInlineUi(new Map(), [
+    {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'hotel',
+        components: [
+          {
+            id: 'root',
+            component: 'Column',
+            children: ['title', 'state', 'facts', 'warn', 'rooms', 'cancel', 'tracker'],
+          },
+          { id: 'title', component: 'Text', text: 'Book Hotel Mulia', variant: 'h2' },
+          { id: 'state', component: 'Badge', text: 'Held', tone: 'warning' },
+          { id: 'facts', component: 'Column', children: ['checkin', 'guests'] },
+          { id: 'checkin', component: 'Detail', label: 'Check-in', value: 'Fri 12 Dec', icon: 'hotel' },
+          { id: 'guests', component: 'Detail', label: 'Guests', value: '2' },
+          { id: 'warn', component: 'Notice', title: 'Not refundable', text: 'Paid now', tone: 'danger' },
+          { id: 'rooms', component: 'List', children: { componentId: 'room', path: '/rooms' } },
+          {
+            id: 'room',
+            component: 'Item',
+            title: { '@path': 'name' },
+            subtitle: 'Breakfast included',
+            meta: { '@path': 'price' },
+            image: { '@path': 'photo' },
+            badge: 'Best',
+            badgeTone: 'success',
+            action: { event: { name: 'choose', context: { room: { '@path': 'id' } } } },
+          },
+          { id: 'cancel_label', component: 'Text', text: 'Cancel booking' },
+          {
+            id: 'cancel',
+            component: 'Button',
+            child: 'cancel_label',
+            variant: 'danger',
+            action: { event: { name: 'cancel' } },
+          },
+          { id: 'tracker', component: 'Image', url: 'http://tracker.test/pixel.gif' },
+        ],
+        dataModel: { rooms: [{ id: 'r1', name: 'Deluxe', price: 'Rp 1.250.000', photo: 'https://x.test/r1.jpg' }] },
+      },
+    },
+  ])
+  if (!result.ok) throw new Error(result.error)
+  const html = render(result.surfaces[0]!)
+  expect(html).toMatch(/<h3[^>]*font-semibold[^>]*><span><span>Book Hotel Mulia/)
+  expect(html).toMatch(/bg-\(--warn-wash\)[^>]*>.*Held/)
+  expect(html).toContain('Check-in')
+  expect(html).toMatch(/role="alert"[^>]*>.*Not refundable/)
+  expect(html).toMatch(/role="list"[^>]*><div role="listitem"/)
+  expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>.*Deluxe.*Rp 1\.250\.000/)
+  expect(html).toMatch(/<img[^>]*src="https:\/\/x\.test\/r1\.jpg"[^>]*referrerPolicy="no-referrer"|<img[^>]*referrerPolicy="no-referrer"[^>]*src="https:\/\/x\.test\/r1\.jpg"/)
+  expect(html).not.toContain('tracker.test')
+  expect(html).toMatch(/<button[^>]*color-mix\(in_srgb,var\(--bad\)[^>]*>.*Cancel booking/)
+})

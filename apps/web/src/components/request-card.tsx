@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { ChevronRight } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { Pill } from '@/components/tone'
 import { t } from '../i18n'
 
 /**
@@ -62,16 +63,10 @@ export function RequestCard({
 /** One fact about the request as a small chip: the project, the checkout, the model. */
 export function FactChip({ icon, children, title }: { icon?: ReactNode; children: ReactNode; title?: string }) {
   return (
-    <li
-      className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-hover px-2 py-px text-caption text-muted-foreground"
-      title={title}
-    >
-      {icon && (
-        <span className="flex flex-none [&_svg]:size-3" aria-hidden>
-          {icon}
-        </span>
-      )}
-      <span className="min-w-0 truncate">{children}</span>
+    <li className="flex max-w-full min-w-0">
+      <Pill size="caption" icon={icon} title={title}>
+        {children}
+      </Pill>
     </li>
   )
 }

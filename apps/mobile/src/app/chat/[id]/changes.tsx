@@ -49,11 +49,11 @@ function FileDiff({
   const dir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/') + 1) : ''
   const name = file.path.slice(dir.length)
   const badge = {
-    modified: ['M', 'warn', c.warnWash],
-    added: ['A', 'ok', c.okWash],
-    deleted: ['D', 'bad', c.badWash],
+    modified: ['M', 'warn'],
+    added: ['A', 'ok'],
+    deleted: ['D', 'bad'],
   } as const
-  const [letter, tone, wash] = badge[file.status]
+  const [letter, tone] = badge[file.status]
   const binary = Boolean(source?.binary)
   const rich = source && review ? reviewRichKind(file.path) : undefined
   // Pictures, prose, tables, notebooks and models open drawn; when the file is also text its source diff is a tap away.
@@ -79,7 +79,7 @@ function FileDiff({
         })}
       >
         {open ? <ChevronDown size={15} color={c.muted} /> : <ChevronRight size={15} color={c.muted} />}
-        <Pill tone={tone} wash={wash}>
+        <Pill tone={tone}>
           {letter}
         </Pill>
         <View style={{ flex: 1 }}>
