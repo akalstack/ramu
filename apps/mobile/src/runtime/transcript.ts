@@ -236,6 +236,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...noteTitle('Routine created: {0}', { 0: e.routine.name }),
         ...(e.routine.state === 'paused' ? { detail: 'Paused', detailIsCopy: true as const } : {}),
       })
+    else if (e.kind === 'topic-moved')
+      items.push({ kind: 'note', id, topicId: e.topicId, ...noteTitle('Moved to the topic “{0}”.', { 0: e.title }) })
     else if (e.kind === 'topic-closed')
       items.push({
         kind: 'note',

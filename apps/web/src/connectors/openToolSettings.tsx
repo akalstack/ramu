@@ -4,7 +4,7 @@ import { BUILT_IN_CONNECTOR_INDEX, type PluginKind } from '@ramu/shared/plugins'
 
 export type ToolSettingsSection = 'plugins' | 'connectors' | 'skills' | 'mcp'
 
-/** Asks the Plugins, Connectors or Skills section of Settings, when it is showing, to open on a target. */
+/** Asks Customize, when it is mounted, to open on a target. */
 const IN_SETTINGS_EVENT = 'ramu:tool-settings-target'
 /**
  * What a link to Plugins, Connectors or Skills asks for: a section, and optionally one plugin, built-in connector, MCP
@@ -25,23 +25,26 @@ export interface ToolSettingsTarget {
   kind?: PluginKind
 }
 
-// The target asked for before its Settings section was showing; that section takes it when it opens.
+// The target asked for before Customize was first shown; it takes it when it mounts.
 let pending: ToolSettingsTarget | null = null
 
+/** The Settings pages these used to be, which links and saved commands still name; each opens its Customize page. */
+export const CUSTOMIZE_PAGES: readonly string[] = ['connectors', 'plugins', 'skills']
+
 /**
- * Opens Settings on the section that holds a target: Skills for skills, Plugins for plugins, Connectors for built-in
- * connectors and MCP servers. The section takes the target when it is already showing, or as it opens.
+ * Opens Customize on the page that holds a target: Connectors, MCP servers, Plugins or Skills. The page takes the
+ * target when Customize is already mounted, or as it first opens.
  */
 function show(target: ToolSettingsTarget) {
   pending = target
-  const section = target.section === 'mcp' ? 'connectors' : target.section
-  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
+  window.dispatchEvent(new Event('ramu:settings-close'))
+  window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'customize' }))
   window.dispatchEvent(new CustomEvent<ToolSettingsTarget>(IN_SETTINGS_EVENT, { detail: target }))
 }
 
 /**
- * The latest target asked for one of `sections` while the calling Settings section shows: the one waiting when it
- * opened, then each one asked for after. A new object each time, so asking for the same one again reopens it.
+ * The latest target asked for one of `sections` while Customize is mounted: the one waiting when it first opened,
+ * then each one asked for after. A new object each time, so asking for the same one again reopens it.
  */
 export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]): ToolSettingsTarget | null {
   const [target, setTarget] = useState<ToolSettingsTarget | null>(() =>

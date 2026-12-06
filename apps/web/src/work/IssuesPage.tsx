@@ -8,7 +8,8 @@ import { CircleDot, ExternalLink, GitPullRequest, MessageCircle, RefreshCw, Squa
 import { Button } from '@/components/desktop-button'
 import { InlineAction } from '@/components/inline-action'
 import { BrandIcon } from '@/components/brand-icon'
-import { NeedsYouEmpty } from '../needs-you/NeedsYouParts'
+import { ContentSkeleton } from '@/components/content-skeleton'
+import { ListGroup, ListRow, SectionEmpty, SectionList } from '../navigation/SectionLayout'
 import { t, useLanguage } from '../i18n'
 import { Dropdown, Menu, timeAgo, type MenuEntry } from '../Menu'
 import { useComputers } from '../workspace/computers'
@@ -51,13 +52,10 @@ function useHostsIssues(computers: Computer[], state: IssueState | 'all') {
   }))
 }
 
-/** Whether any connected host has a tracker, so Work shows its Issues tab. */
-export function useIssuesAvailable(): boolean {
-  const computers = useComputers()?.computers ?? []
-  return useHostsIssues(computers, 'open').some(({ query }) => query.data?.available === true)
-}
-
-/** Work → Issues: issues from every connected tracker on every host in one list, with New thread on each. */
+/**
+ * Issues: every connected tracker's issues on every host, listed beside the one chosen, which shows what it is about,
+ * the threads and pull requests on it, and Start a thread.
+ */
 export function IssuesPage() {
   useLanguage()
   const computers = useComputers()?.computers ?? []
@@ -65,6 +63,7 @@ export function IssuesPage() {
   const [tracker, setTracker] = useState(ALL)
   const [project, setProject] = useState(ALL)
   const [refreshing, setRefreshing] = useState(false)
+  const [selected, setSelected] = useState<string | null>(null)
   const lists = useHostsIssues(computers, state)
   const sources = useHostThreads(computers)
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? ''
@@ -73,6 +72,7 @@ export function IssuesPage() {
   const trackers = [
     ...new Map(answered.flatMap(({ list }) => list.trackers.map((entry) => [entry.id, entry]))).values(),
   ]
+  const trackerName = (id: string) => trackers.find((entry) => entry.id === id)?.name ?? id
   const projects = [...new Set(rows.flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort((a, b) =>
     a.localeCompare(b),
   )
@@ -82,7 +82,7 @@ export function IssuesPage() {
   const errors = answered.flatMap(({ host, list }) =>
     list.errors.map((error) => ({
       key: `${host}:${error.tracker}:${error.message}`,
-      text: `${trackers.find((entry) => entry.id === error.tracker)?.name ?? error.tracker}: ${error.message}`,
+      text: `${trackerName(error.tracker)}: ${error.message}`,
     })),
   )
   const loading = lists.some(({ query }) => query.isLoading)
@@ -95,83 +95,152 @@ export function IssuesPage() {
     }
   }
   const projectsOf = (host: string) => sources.find((source) => source.host === host)?.projects ?? []
+  const many = computers.length > 1
+  const open = rows.find((row) => row.issue.url === selected)
+  const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
+
+  const row = (entry: IssueRow) => (
+    <ListRow
+      key={entry.issue.url}
+      icon={<TrackerMark issue={entry.issue} />}
+      title={entry.issue.title}
+      selected={entry.issue.url === selected}
+      trailing={
+        entry.issue.updatedAt ? (
+          <span className="flex-none text-caption tabular-nums text-muted-foreground">
+            {timeAgo(entry.issue.updatedAt)}
+          </span>
+        ) : undefined
+      }
+      status={[
+        entry.issue.key,
+        entry.issue.status,
+        entry.issue.assignedToMe ? t('Yours') : '',
+        entry.projectName ?? '',
+        many ? hostName(entry.host) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      onClick={() => setSelected(entry.issue.url)}
+    />
+  )
+  // With issues from several trackers, each tracker is a group; one tracker needs no heading.
+  const trackerIds = [...new Set(shown.map((entry) => entry.issue.tracker))]
+  const groups =
+    trackerIds.length > 1
+      ? trackerIds.map((id) => ({ id, rows: shown.filter((entry) => entry.issue.tracker === id) }))
+      : null
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
-        <div className="flex flex-wrap items-center gap-2">
-          <Dropdown
-            label={t('State')}
-            value={state}
-            onChange={(value) => setState(value as IssueState | 'all')}
-            options={[
-              { value: 'open', label: t('Open issues') },
-              { value: 'closed', label: t('Closed issues') },
-              { value: 'all', label: t('All issues') },
-            ]}
-          />
-          {trackers.length > 1 && (
-            <Dropdown
-              label={t('Tracker')}
-              value={tracker}
-              onChange={setTracker}
-              options={[
-                { value: ALL, label: t('All trackers') },
-                ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
-              ]}
-            />
-          )}
-          <Dropdown
-            label={t('Project')}
-            value={project}
-            onChange={setProject}
-            options={[
-              { value: ALL, label: t('All projects') },
-              ...projects.map((name) => ({ value: name, label: name })),
-            ]}
-          />
-          <span className="ml-auto" />
+    <>
+      <SectionList
+        label={t('Issues')}
+        actions={
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={t('Refresh')}
+            aria-label={t('Refresh issues')}
             title={t('Refresh')}
             disabled={refreshing}
             onClick={() => void refresh()}
           >
             <RefreshCw size={14} className={refreshing ? 'animate-spin' : undefined} />
           </Button>
-        </div>
+        }
+        toolbar={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Dropdown
+              label={t('State')}
+              className={FILTER}
+              value={state}
+              onChange={(value) => setState(value as IssueState | 'all')}
+              options={[
+                { value: 'open', label: t('Open issues') },
+                { value: 'closed', label: t('Closed issues') },
+                { value: 'all', label: t('All issues') },
+              ]}
+            />
+            {trackers.length > 1 && (
+              <Dropdown
+                label={t('Tracker')}
+                className={FILTER}
+                value={tracker}
+                onChange={setTracker}
+                options={[
+                  { value: ALL, label: t('All trackers') },
+                  ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
+                ]}
+              />
+            )}
+            {projects.length > 0 && (
+              <Dropdown
+                label={t('Project')}
+                className={FILTER}
+                value={project}
+                onChange={setProject}
+                options={[
+                  { value: ALL, label: t('All projects') },
+                  ...projects.map((name) => ({ value: name, label: name })),
+                ]}
+              />
+            )}
+          </div>
+        }
+      >
         {errors.map((error) => (
-          <p key={error.key} role="status" className="m-0 text-caption text-muted-foreground">
+          <p key={error.key} role="status" className="m-0 px-2 text-caption text-muted-foreground">
             {error.text}
           </p>
         ))}
-        {shown.length ? (
-          <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Issues')}>
-            {shown.map((row) => (
-              <li key={row.issue.url}>
-                <IssueRowView
-                  row={row}
-                  trackerName={trackers.find((entry) => entry.id === row.issue.tracker)?.name ?? ''}
-                  hostName={computers.length > 1 ? hostName(row.host) : ''}
-                  projects={projectsOf(row.host)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : loading ? null : (
-          <NeedsYouEmpty
-            icon={<CircleDot />}
-            title={state === 'open' ? t('No open issues') : state === 'closed' ? t('No closed issues') : t('No issues')}
-            detail={t('Issues assigned to you, mentioning you or in your projects are listed here.')}
-          />
+        {loading && !shown.length && <ContentSkeleton />}
+        {groups
+          ? groups.map((group) => (
+              <ListGroup
+                key={group.id}
+                id={`issues:${group.id}`}
+                title={trackerName(group.id)}
+                count={group.rows.length}
+              >
+                {group.rows.map(row)}
+              </ListGroup>
+            ))
+          : shown.map(row)}
+        {!loading && !shown.length && (
+          <p className="m-0 px-2 py-1 text-caption text-muted-foreground">
+            {state === 'open' ? t('No open issues') : state === 'closed' ? t('No closed issues') : t('No issues')}
+          </p>
         )}
-        {!loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') && <ConnectTrackers />}
+      </SectionList>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
+        {open ? (
+          <IssueView
+            key={open.issue.url}
+            row={open}
+            trackerName={trackerName(open.issue.tracker)}
+            hostName={many ? hostName(open.host) : ''}
+            projects={projectsOf(open.host)}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col">
+            <SectionEmpty
+              icon={<CircleDot />}
+              title={shown.length ? t('Choose an issue') : t('No issues here')}
+              detail={t('Issues assigned to you, mentioning you or in your projects are listed here.')}
+            />
+            {noTracker && (
+              <div className="mx-auto w-full max-w-[560px] px-6 pb-10">
+                <ConnectTrackers />
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+    </>
   )
 }
+
+// Filters wrap in the list column; select triggers otherwise stretch to its width.
+const FILTER = 'w-auto! max-w-[160px]'
 
 /** Jira and Linear are built into Ramu: one sign-in in Connectors and their issues list here. */
 function ConnectTrackers() {
@@ -204,7 +273,26 @@ function TrackerMark({ issue }: { issue: TrackedIssue }) {
 }
 
 /** One issue: what it is and where it stands, the threads and pull requests on it, and New thread. */
-function IssueRowView({
+
+/** Starts a thread from an issue in one of its host's projects, with the issue's brief. */
+function useStartFromIssue(row: IssueRow) {
+  const { select } = useHostSelection()
+  const [error, setError] = useState<string | null>(null)
+  const start = async (projectId: string) => {
+    setError(null)
+    try {
+      const brief = await queryInvokerFor(row.host)('issues.brief', row.issue.id)
+      newThreadFromIssue({ id: row.issue.id, prompt: brief.prompt, host: row.host, projectId })
+      select(row.host, { kind: 'new', projectId })
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+  return { start, error }
+}
+
+/** The chosen issue: what it is and where it stands, the threads and pull requests on it, and Start a thread. */
+function IssueView({
   row,
   trackerName,
   hostName,
@@ -215,102 +303,104 @@ function IssueRowView({
   hostName: string
   projects: { id: string; name: string }[]
 }) {
+  useLanguage()
   const ws = useWorkspace()
   const { select } = useHostSelection()
   const { issue, host } = row
-  const [error, setError] = useState<string | null>(null)
-  const start = async (projectId: string) => {
-    setError(null)
-    try {
-      const brief = await queryInvokerFor(host)('issues.brief', issue.id)
-      newThreadFromIssue({ id: issue.id, prompt: brief.prompt, host, projectId })
-      select(host, { kind: 'new', projectId })
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
+  const { start, error } = useStartFromIssue(row)
   const choices: MenuEntry[] = projects.map((entry) => ({
     key: entry.id,
     label: entry.name,
     onSelect: () => void start(entry.id),
   }))
+  const openInBrowser = t('Open {0} in the browser', { '0': issue.key })
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-(--radius-m) px-2 py-2 hover:bg-hover">
-      <div className="flex min-w-0 items-center gap-2">
-        <TrackerMark issue={issue} />
-        <span className="min-w-0 flex-1 truncate text-control text-foreground" title={issue.title}>
-          {issue.title}
-        </span>
-        <span className="flex-none text-caption text-muted-foreground tabular-nums">
-          {issue.updatedAt ? timeAgo(issue.updatedAt) : ''}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('Open {0} in the browser', { '0': issue.key })}
-          title={t('Open {0} in the browser', { '0': issue.key })}
-          onClick={() => void ramu.invoke('app.openExternal', issue.url).catch(() => {})}
-        >
-          <ExternalLink size={13} />
-        </Button>
+    <article className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-6 pb-10" aria-label={issue.title}>
+      <header className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption text-muted-foreground">
+          <TrackerMark issue={issue} />
+          <span title={trackerName}>{issue.key}</span>
+          {issue.state === 'closed' && (
+            <span className="rounded-full bg-fill px-1.5 text-micro leading-4">{t('Closed')}</span>
+          )}
+          {issue.status && <span>{issue.status}</span>}
+          {issue.assignedToMe && <span className="rounded-full bg-fill px-1.5 text-micro leading-4">{t('Yours')}</span>}
+          {row.projectName && <span>{row.projectName}</span>}
+          {hostName && <span>{hostName}</span>}
+          {issue.updatedAt > 0 && <span className="ml-auto tabular-nums">{timeAgo(issue.updatedAt)}</span>}
+        </div>
+        <h1 className="m-0 text-heading font-semibold text-foreground">{issue.title}</h1>
+      </header>
+      <div className="flex flex-wrap items-center gap-2">
         {row.projectId ? (
-          <Button variant="secondary" size="sm" onClick={() => void start(row.projectId!)}>
-            <SquarePen size={13} aria-hidden />
-            {t('New thread')}
+          <Button variant="default" onClick={() => void start(row.projectId!)}>
+            <SquarePen size={14} aria-hidden />
+            {t('Start a thread')}
           </Button>
         ) : (
           <Menu
             standard
-            label={t('New thread')}
-            align="end"
+            label={t('Start a thread')}
             disabled={!choices.length}
             items={choices}
             menuClassName="max-h-[60vh] overflow-auto"
-            className="flex min-h-[26px] items-center gap-1.5 rounded-(--radius-s) bg-fill px-2 text-control text-foreground hover:bg-fill-hover"
+            className="flex min-h-8 items-center gap-1.5 rounded-(--radius-s) bg-fill px-3 text-control text-foreground hover:bg-fill-hover"
             icon={
               <>
-                <SquarePen size={13} aria-hidden />
-                {t('New thread')}
+                <SquarePen size={14} aria-hidden />
+                {t('Start a thread')}
               </>
             }
           />
         )}
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-5 text-caption text-muted-foreground">
-        <span title={trackerName}>{issue.key}</span>
-        {issue.status && <span>{issue.status}</span>}
-        {issue.assignedToMe && <span className="rounded-full bg-fill px-1.5 text-micro leading-4">{t('Yours')}</span>}
-        {row.projectName && <span>{row.projectName}</span>}
-        {hostName && <span>{hostName}</span>}
-        {issue.threads.map((thread) => (
-          <InlineAction
-            key={thread.taskId}
-            tone="muted"
-            className="inline-flex items-center gap-1"
-            title={t('Open thread')}
-            onClick={() => select(host, { kind: 'task', taskId: thread.taskId })}
-          >
-            <MessageCircle size={11} aria-hidden />
-            {thread.title}
-          </InlineAction>
-        ))}
-        {issue.pullRequests.map((pr) => (
-          <InlineAction
-            key={pr.url}
-            tone="muted"
-            className="inline-flex items-center gap-1"
-            title={pr.title}
-            onClick={() => showPullRequest(ws, pr.url, pr.state !== 'open')}
-          >
-            <GitPullRequest size={11} aria-hidden />#{pr.number}
-          </InlineAction>
-        ))}
+        <Button
+          variant="secondary"
+          aria-label={openInBrowser}
+          title={openInBrowser}
+          onClick={() => void ramu.invoke('app.openExternal', issue.url).catch(() => {})}
+        >
+          <ExternalLink size={13} aria-hidden />
+          {t('Open in browser')}
+        </Button>
       </div>
       {error && (
-        <p role="alert" className="m-0 pl-5 text-caption text-bad">
+        <p role="alert" className="m-0 text-caption text-bad">
           {error}
         </p>
       )}
-    </div>
+      {issue.excerpt ? (
+        <p className="m-0 whitespace-pre-wrap text-body text-soft">{issue.excerpt}</p>
+      ) : (
+        <p className="m-0 text-caption text-muted-foreground">{t('No description.')}</p>
+      )}
+      {(issue.threads.length > 0 || issue.pullRequests.length > 0) && (
+        <section className="flex flex-col items-start gap-1" aria-label={t('Work on this issue')}>
+          <h2 className="m-0 text-control font-medium text-muted-foreground">{t('Work on this issue')}</h2>
+          {issue.threads.map((thread) => (
+            <InlineAction
+              key={thread.taskId}
+              tone="muted"
+              className="inline-flex items-center gap-1.5"
+              title={t('Open thread')}
+              onClick={() => select(host, { kind: 'task', taskId: thread.taskId })}
+            >
+              <MessageCircle size={12} aria-hidden />
+              {thread.title}
+            </InlineAction>
+          ))}
+          {issue.pullRequests.map((pr) => (
+            <InlineAction
+              key={pr.url}
+              tone="muted"
+              className="inline-flex items-center gap-1.5"
+              title={pr.title}
+              onClick={() => showPullRequest(ws, pr.url, pr.state !== 'open')}
+            >
+              <GitPullRequest size={12} aria-hidden />#{pr.number} {pr.title}
+            </InlineAction>
+          ))}
+        </section>
+      )}
+    </article>
   )
 }

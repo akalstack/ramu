@@ -28,6 +28,10 @@ import { Input } from '@/components/ui/input'
 import {
   Briefcase,
   CalendarClock,
+  CircleDot,
+  FileText,
+  ListTree,
+  GitPullRequest,
   Inbox,
   SquarePen,
   Archive,
@@ -44,6 +48,7 @@ import {
   Monitor,
   Search,
   Copy,
+  Blocks,
 } from '@/icons'
 import {
   Fragment,
@@ -90,9 +95,26 @@ import type { SettingsSection } from './settings/SettingsPage'
 import type { RoutineThread } from './routines/RoutinesPage'
 import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
-import { showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
-import { WorkPage } from './work/WorkPage'
-import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
+import { NeedsYouList } from './needs-you/NeedsYouList'
+import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
+import { ThreadsOverview } from './work/ThreadsOverview'
+import { IssuesPage } from './work/IssuesPage'
+import { RoutinesPage } from './routines/RoutinesPage'
+import { PagesPage } from './pages/PagesPage'
+import { UsageRailButton, UsageSection } from './usage/UsageSection'
+import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
+import { RamuList } from './ramu/RamuList'
+import { TopicHeader } from './ramu/TopicSettings'
+import { ListColumnProvider, ListRow, SectionList, SectionMount } from './navigation/SectionLayout'
+import {
+  newActionOf,
+  railBadges,
+  sectionOf,
+  sectionSidebar,
+  showsThread,
+  SECTIONS,
+  type Section,
+} from '@ramu/shared/sections'
 import { useRamuTopics, useSelectedTopic } from './ramu/topics'
 import { StaleTopicNote } from './ramu/TopicTabs'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
@@ -100,14 +122,7 @@ import { deviceStorage } from './deviceStorage'
 import { useNeedsYouModel } from './needs-you/useNeedsYou'
 import { LiveView } from './liveView/LiveView'
 import { openComputer } from './chat/openComputer'
-import {
-  AUTO_PROJECT,
-  DEFAULT_SIDEBAR_WIDTH,
-  NO_PROJECT,
-  SIDEBAR_WIDTH_RANGE,
-  isGlobalPage,
-  isWorkTab,
-} from '@ramu/shared/types'
+import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
 import { openArchivedThreads } from './sidebar/projects/threadLists'
@@ -132,7 +147,8 @@ import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
 import { TaskPane } from './workspace/TaskPane'
-import { openToolSettings } from './connectors/openToolSettings'
+import { CUSTOMIZE_PAGES, openToolSettings, type ToolSettingsSection } from './connectors/openToolSettings'
+import { CustomizeSection } from './connectors/CustomizeSection'
 import {
   isWorkspaceCtx,
   worktreeCtx,
@@ -141,6 +157,21 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
+
+/** Below this window width the list column folds behind the sidebar toggle. */
+const NARROW_WINDOW = 900
+
+function useNarrowWindow() {
+  const [narrow, setNarrow] = useState(() => window.innerWidth < NARROW_WINDOW)
+  useEffect(() => {
+    const query = window.matchMedia(`(max-width: ${NARROW_WINDOW - 1}px)`)
+    const update = () => setNarrow(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return narrow
+}
 
 /** How long a clicked pull request link waits to learn whether Ramu lists it before it opens as a link. */
 const PULL_REQUEST_LOOKUP_MS = 1500
@@ -203,23 +234,56 @@ function Shell() {
   const { activeHost, select } = useHostSelection()
   const { id: shownHost, invoke: hostInvoke, status: shownHostStatus } = useHost()
   const { ui } = ws
+  const { model: needsYouModel } = useNeedsYouModel({ everyHost: true })
+  const openPullRequests = useOpenPullRequestRows()
   const addProject = useAddProject()
   const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
   const [palette, setPalette] = useState<PaletteMode | null>(null)
   const [sidebarHidden, setSidebarHidden] = useState(false)
-  // A page fills the window beside the rail: the thread list is for moving between open threads.
+  const [listColumn, setListColumn] = useState<HTMLElement | null>(null)
+  // Every section is the rail, its list and its content. A thread shows in the center in Threads, and in Needs you for
+  // the request it lists; every other section draws its own center.
+  const section = sectionOf(ui.sidebar)
   const landing = ui.sidebar === 'projects' && !ui.activeTaskId
-  const ramuPage = ui.sidebar === 'ramu' || (landing && !ws.composing)
-  const pageShown = isGlobalPage(ui.sidebar) || ramuPage
-  const sidebarCollapsed = sidebarHidden || pageShown
-  const pageShownRef = useRef(pageShown)
-  pageShownRef.current = pageShown
+  const ramuPage = section === 'ramu'
+  const threadShown = showsThread(ui, !!ws.composing)
+  const pageShown = !threadShown
+  // In a narrow window the list column folds away and the sidebar toggle brings it back over the same space.
+  const narrow = useNarrowWindow()
+  const [narrowOpen, setNarrowOpen] = useState(false)
+  const sidebarCollapsed = narrow ? !narrowOpen : sidebarHidden
+  const narrowRef = useRef(narrow)
+  narrowRef.current = narrow
+  useEffect(() => setNarrowOpen(false), [narrow])
   const toggleSidebar = () =>
     animatePanelChange(
-      () => setSidebarHidden((hidden) => !hidden),
+      () => (narrowRef.current ? setNarrowOpen((open) => !open) : setSidebarHidden((hidden) => !hidden)),
       'sidebar',
       () => !!document.querySelector('.shell.no-sidebar'),
     )
+  /*
+   * Threads and Needs you both show a thread, each its own: leaving one remembers the thread it showed, and coming back
+   * puts it back. Every other section keeps its own selection by staying mounted (SectionMount).
+   */
+  const sectionThreads = useRef(new Map<string, string | null>())
+  const showSectionRef = useRef<(section: Section) => void>(() => {})
+  const showSection = (next: Section) => {
+    const memory = sectionThreads.current
+    if (section === 'threads' || section === 'needs-you')
+      memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
+    if (next === section) {
+      if (next === 'threads' && ui.sidebar !== 'projects' && ui.activeTaskId) ws.setSidebar('projects')
+      return
+    }
+    const known = (id: string | null | undefined) => (id && ws.tasks.some((task) => task.id === id) ? id : null)
+    if (next === 'threads') {
+      const remembered = memory.get(`${shownHost}:threads`)
+      const id = remembered === undefined ? (section === 'needs-you' ? null : ui.activeTaskId) : known(remembered)
+      ws.showSection(sectionSidebar('threads'), id)
+    } else if (next === 'needs-you') ws.showSection('needs-you', known(memory.get(`${shownHost}:needs-you`)))
+    else ws.setSidebar(sectionSidebar(next))
+  }
+  showSectionRef.current = showSection
   const { preferences } = useAppSettings()
   // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
@@ -235,8 +299,8 @@ function Shell() {
     setNavWidth(width)
     const collapsed = sidebarPanel.current?.isCollapsed() ?? width === 0
     if (width > 0 && !collapsed) setExpandedWidth(width)
-    // A page folds the sidebar itself; only a fold the person made is remembered for when a thread opens again.
-    if (!pageShownRef.current) setSidebarHidden((hidden) => (hidden === collapsed ? hidden : collapsed))
+    // A narrow window folds the list itself; only a fold the person made in a wide one is remembered.
+    if (!narrowRef.current) setSidebarHidden((hidden) => (hidden === collapsed ? hidden : collapsed))
   }
   // Dragging remembers sizes: the sidebar width and the tools column are device-wide layout sizes.
   const onShellLayout = (_layout: Layout, meta: { isUserInteraction: boolean }) => {
@@ -273,6 +337,16 @@ function Shell() {
     window.addEventListener('ramu:connect-phone', open)
     return () => window.removeEventListener('ramu:connect-phone', open)
   }, [])
+  // Anything can move to a section by name, such as the status bar's usage meter opening Usage.
+  useEffect(() => {
+    const open = (event: Event) => {
+      const section = (event as CustomEvent<unknown>).detail
+      if (typeof section === 'string' && (SECTIONS as readonly string[]).includes(section))
+        showSectionRef.current(section as Section)
+    }
+    window.addEventListener('ramu:section', open)
+    return () => window.removeEventListener('ramu:section', open)
+  }, [])
   useEffect(() => {
     const open = () => ws.setSidebar('work')
     window.addEventListener('ramu:archived', open)
@@ -281,6 +355,9 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
+      // Connectors, Plugins and Skills left Settings for Customize; links and commands naming them still land there.
+      if (detail?.section && CUSTOMIZE_PAGES.includes(detail.section))
+        return openToolSettings(detail.section as ToolSettingsSection)
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
       setSettingsHost(detail?.host)
@@ -339,6 +416,17 @@ function Shell() {
             setCreateRoutineRequested(true)
             ws.setSidebar('routines')
           },
+          showSection,
+          newInSection: () => {
+            const action = newActionOf(section)
+            if (action === 'topic') window.dispatchEvent(new Event('ramu:new-topic'))
+            else if (action === 'routine') setCreateRoutineRequested(true)
+            else if (computers?.scope) select(computers.scope, { kind: 'new' })
+            else {
+              if (section !== 'threads') ws.showSection('projects')
+              ws.newTask()
+            }
+          },
           showSidebar: (tab) => {
             if (tab === 'projects') setSidebarHidden(false)
             ws.setSidebar(tab)
@@ -382,6 +470,7 @@ function Shell() {
       hostInvoke,
       language,
       actionContext,
+      section,
       projectActions,
       addProject.busy,
       preferences.defaultTerminalDock,
@@ -466,7 +555,6 @@ function Shell() {
     window.addEventListener('ramu:open-page', show)
     return () => window.removeEventListener('ramu:open-page', show)
   }, [ws])
-  const globalPage = isGlobalPage(ui.sidebar)
   const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
   // With nothing open the window shows Ramu's chat; New thread without a project starts its own thread there instead.
   const ramuChat = useRamuChat(ramuPage)
@@ -477,7 +565,10 @@ function Shell() {
   const ramuChatId = ramuPage ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
-  const startProject = globalPage || landing ? null : (composingProject ?? (!ui.activeTaskId ? NO_PROJECT : null))
+  const startProject =
+    section !== 'threads' || !threadShown || landing
+      ? null
+      : (composingProject ?? (!ui.activeTaskId ? NO_PROJECT : null))
   const panes = new Map<string, string>()
   for (const id of ui.openTaskIds) {
     const workspace = ws.workspaceOf(id)
@@ -499,7 +590,7 @@ function Shell() {
     ramuChatId ??
     [...panes].find(
       ([workspace, taskId]) =>
-        !globalPage && !landing && (startProject ? workspace === startContext : ui.activeTaskId === taskId),
+        threadShown && !landing && (startProject ? workspace === startContext : ui.activeTaskId === taskId),
     )?.[0] ??
     null
   const [shownPanes, setShownPanes] = useState({ host: shownHost, workspaces: new Set<string>() })
@@ -512,7 +603,7 @@ function Shell() {
   const activeWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : null
   const activePanelState = ws.taskUi[activeWorkspace ?? '']
   const terminalShown =
-    !globalPage &&
+    threadShown &&
     !landing &&
     !startProject &&
     !!activePanelState?.views.some((view) => view.kind === 'terminal') &&
@@ -520,7 +611,7 @@ function Shell() {
     ((activePanelState.terminalDock ?? preferences.defaultTerminalDock) === 'bottom' ||
       activePanelState.views.some((view) => view.id === activePanelState.activeViewId && view.kind === 'terminal'))
   const browserShown =
-    !globalPage &&
+    threadShown &&
     !landing &&
     !startProject &&
     !!ui.activeTaskId &&
@@ -540,12 +631,12 @@ function Shell() {
     () => activity.setShownTerminal(terminalShown ? activeWorkspace : null),
     [activity, terminalShown, activeWorkspace],
   )
-  // What the Brief holds, so the badge and the list always agree.
-  const needsYouModel = useNeedsYouModel({ everyHost: true }).model
-  const needsYouCount = needsYouModel.needsYou
-  // Work counts the pull requests waiting on the person that no thread on Needs you already holds, so the two badges
-  // never count one thing twice (see packages/shared/src/countBadges.ts).
-  const workWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYouModel))
+  // What the Brief holds, so the badge and the list always agree. Pull requests count those waiting on the person that
+  // no thread on Needs you already holds, so the two badges never count one thing twice.
+  const badges = railBadges({
+    needsYou: needsYouModel.needsYou,
+    pullRequestsWaiting: pullRequestsWaitingElsewhere(openPullRequests, needsYouThreadKeys(needsYouModel)),
+  })
   // The threads the sidebar lists: every project's on this host.
   const attentionChats = ws.tasks.filter(
     (task) => task.status !== 'archived' && (ws.unread.has(task.id) || task.status === 'needs-input'),
@@ -708,15 +799,10 @@ function Shell() {
       </Button>
     </nav>
   )
-  /** One page on the rail beside the sidebar; the active page is marked by a bar on its edge. */
-  const railButton = (
-    page: 'ramu' | 'work' | 'needs-you',
-    Icon: ComponentType<{ size: number }>,
-    label: string,
-    waiting: number,
-    keys?: string,
-  ) => {
-    const active = page === 'ramu' ? ramuPage : page === 'work' ? isWorkTab(ui.sidebar) : ui.sidebar === page
+  /** One section on the rail beside its list; the active one is marked by a bar on its edge. */
+  const railButton = (page: Section, Icon: ComponentType<{ size: number }>, label: string, waiting: number) => {
+    const active = section === page
+    const keys = formatKeys(`mod+${SECTIONS.indexOf(page) + 1}`)
     return (
       <Button
         key={page}
@@ -726,10 +812,8 @@ function Shell() {
         aria-pressed={active}
         aria-label={label}
         aria-description={waiting ? t('{0} need you', { 0: waiting }) : undefined}
-        title={keys ? `${label} (${keys})` : label}
-        onClick={() => {
-          if (!active) ws.setSidebar(page)
-        }}
+        title={`${label} (${keys})`}
+        onClick={() => showSection(page)}
       >
         {active && (
           <span
@@ -749,222 +833,261 @@ function Shell() {
       variant="ghost"
       size="icon-sm"
       className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center sidebar-toggle aria-expanded:bg-transparent aria-expanded:hover:bg-hover aria-expanded:text-muted-foreground aria-expanded:hover:text-foreground [&:hover:not(:disabled)]:text-foreground [-webkit-app-region:no-drag] relative overflow-visible [&_*]:[-webkit-app-region:no-drag] flex-none z-30 [-webkit-app-region:no-drag] text-muted-foreground"
-      aria-expanded={!sidebarHidden}
+      aria-expanded={!sidebarCollapsed}
       aria-controls="workspace-sidebar"
-      aria-label={sidebarHidden ? t('Show sidebar') : t('Hide sidebar')}
-      aria-description={sidebarHidden && attentionChats ? `${attentionChats} ${t('Threads')}` : undefined}
-      title={t('{0} sidebar ({1})', { '0': sidebarHidden ? t('Show') : t('Hide'), '1': formatKeys('mod+b') })}
+      aria-label={sidebarCollapsed ? t('Show sidebar') : t('Hide sidebar')}
+      aria-description={sidebarCollapsed && attentionChats ? `${attentionChats} ${t('Threads')}` : undefined}
+      title={t('{0} sidebar ({1})', { '0': sidebarCollapsed ? t('Show') : t('Hide'), '1': formatKeys('mod+b') })}
       onClick={toggleSidebar}
     >
-      {sidebarHidden ? <PanelLeftOpen size={16} strokeWidth={1.6} /> : <PanelLeftClose size={16} strokeWidth={1.6} />}
-      {sidebarHidden && badge(attentionChats)}
+      {sidebarCollapsed ? (
+        <PanelLeftOpen size={16} strokeWidth={1.6} />
+      ) : (
+        <PanelLeftClose size={16} strokeWidth={1.6} />
+      )}
+      {sidebarCollapsed && section === 'threads' && badge(attentionChats)}
     </Button>
   )
 
   return (
-    <div
-      onPointerDownCapture={(event) => {
-        if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
-      }}
-      className={`shell [&.no-sidebar_.sidebar]:opacity-0 [&.no-sidebar_.sidebar]:invisible [&_.sidebar_>_*]:min-w-[calc(var(--sidebar-w,_312px)_-_14px)] [&.no-sidebar_.main]:ml-[var(--island-gap)] relative h-full bg-window [--titlebar-h:44px] [--rail-width:44px] [--nav-width:var(--sidebar-w,_312px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
-      style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
-    >
-      <div className="app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute inset-[0_0_auto] z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] pr-[var(--island-gap)]">
-        <div
-          className="sidebar-titlebar @container flex flex-none items-center gap-2 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
-          style={{
-            // Folded, the slot still fits the wordmark, and the sidebar toggle beside it outside a page.
-            width: sidebarCollapsed
-              ? `calc(var(--window-controls-inset, 0px) + ${pageShown ? 100 : 132}px)`
-              : 'calc(var(--nav-width) + var(--rail-width))',
-          }}
-        >
-          {/* The wordmark stays on every screen, so Ramu's name does not vanish when a page folds the sidebar. */}
-          <Button
-            variant="secondary"
-            type="button"
-            className="bg-fill hover:bg-fill-hover wordmark-link min-w-0 shrink [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:[border:0] [&:hover_.app-wordmark]:opacity-100 bg-transparent [border:0] p-0 min-h-0 rounded-(--radius-s) cursor-pointer [-webkit-app-region:no-drag]"
-            aria-label="Ramu"
-            title="Ramu"
-            onClick={() => ws.showRamu()}
-          >
-            <Wordmark className="app-wordmark block max-w-full [opacity:0.94]" height={15} />
-          </Button>
-          {!pageShown && <div className="ml-auto flex items-center">{sidebarToggle}</div>}
-        </div>
-        {pageShown ? (
-          <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-soft [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
-        ) : (
-          <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
-        )}
-      </div>
-      <div className="flex h-full min-w-0">
-        {/* The app's pages as a vertical rail along the window's edge, as VS Code's activity bar: it stays while a page
-          fills the window and the thread list folds away. */}
-        <nav
-          className="flex w-(--rail-width) flex-none flex-col items-center gap-1 mt-[var(--titlebar-h)] pt-0.5 pb-2"
-          aria-label={t('Pages')}
-        >
-          {/* What needs the person is counted once: threads and hosts on Needs you, pull requests no thread there holds on
-              Work, and nothing on Ramu. */}
-          {railButton('ramu', RamuGlyph, 'Ramu', 0)}
-          {railButton('work', Briefcase, t('Work'), workWaiting)}
-          {railButton('needs-you', Inbox, t('Needs you'), needsYouCount, formatKeys('mod+shift+i'))}
-          <ConnectPhoneButton />
-          <AccountMenuButton
-            onOpen={(section) => {
-              setSettingsSection(section)
-              setSettingsOpen(true)
+    <ListColumnProvider column={listColumn}>
+      <div
+        onPointerDownCapture={(event) => {
+          if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
+        }}
+        className={`shell [&.no-sidebar_.sidebar]:opacity-0 [&.no-sidebar_.sidebar]:invisible [&_.sidebar_>_*]:min-w-[calc(var(--sidebar-w,_312px)_-_14px)] [&.no-sidebar_.main]:ml-[var(--island-gap)] relative h-full bg-window [--titlebar-h:44px] [--rail-width:44px] [--nav-width:var(--sidebar-w,_312px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
+        style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
+      >
+        <div className="app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute inset-[0_0_auto] z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] pr-[var(--island-gap)]">
+          <div
+            className="sidebar-titlebar @container flex flex-none items-center gap-2 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
+            style={{
+              // Folded, the slot still fits the wordmark, and the sidebar toggle beside it outside a page.
+              width: sidebarCollapsed
+                ? 'calc(var(--window-controls-inset, 0px) + 132px)'
+                : 'calc(var(--nav-width) + var(--rail-width))',
             }}
-          />
-        </nav>
-        <ResizablePanelGroup
-          className="min-w-0 flex-1"
-          orientation="horizontal"
-          id="shell"
-          onLayoutChanged={onShellLayout}
-          resizePreviewMode={terminalShown ? 'separator' : undefined}
-        >
-          <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
-          <ResizablePanel
-            id="sidebar"
-            panelRef={sidebarPanel}
-            groupResizeBehavior="preserve-pixel-size"
-            collapsible
-            collapsedSize={0}
-            minSize={SIDEBAR_WIDTH_RANGE[0]}
-            maxSize={SIDEBAR_WIDTH_RANGE[1]}
-            defaultSize={sidebarWidth}
-            onResize={onSidebarResize}
           >
-            <aside
-              id="workspace-sidebar"
-              className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent opacity-100 visible"
-              aria-hidden={sidebarCollapsed}
-              inert={sidebarCollapsed}
+            {/* The wordmark stays on every screen, so Ramu's name does not vanish when a page folds the sidebar. */}
+            <Button
+              variant="secondary"
+              type="button"
+              className="bg-fill hover:bg-fill-hover wordmark-link min-w-0 shrink [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:[border:0] [&:hover_.app-wordmark]:opacity-100 bg-transparent [border:0] p-0 min-h-0 rounded-(--radius-s) cursor-pointer [-webkit-app-region:no-drag]"
+              aria-label="Ramu"
+              title="Ramu"
+              onClick={() => ws.showRamu()}
             >
-              {/* One child, so the sidebar's width rule applies to its content through its collapse animation. */}
-              <div className="flex min-h-0 flex-1 flex-row">
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                  {/* Inset like the rows below it, so New thread's edge, icon and words line up with the list. */}
-                  <nav
-                    className="sidebar-nav flex flex-col gap-px p-[2px_8px_6px_8px] flex-none"
-                    aria-label={t('Activity')}
-                  >
-                    <ComputerSwitcher />
-                    <div className="sidebar-actions @container flex items-center gap-1">
-                      <Button
-                        variant="secondary"
-                        className="bg-fill hover:bg-fill-hover nav-btn [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.active]:bg-accent [&.active]:text-foreground relative overflow-visible [&_.activity-badge]:[position:static] [&_.activity-badge]:ml-auto [&_.activity-badge]:[box-shadow:none] flex-1 min-w-0 bg-transparent [border:none] rounded-(--radius-row) text-body leading-5 text-soft gap-[9px] min-h-8 p-[5px_8px] justify-start"
-                        onClick={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
-                      >
-                        <SquarePen data-icon="inline-start" />{' '}
-                        <span className="grow flex-1 min-w-0 truncate text-left">{t('New thread')}</span>{' '}
-                        <Kbd className="hidden @min-[230px]:inline-flex">{formatKeys('mod+n')}</Kbd>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center sidebar-search"
-                        aria-label={t('Search threads')}
-                        title={`${t('Search threads')} (${formatKeys('mod+k')})`}
-                        onClick={() => setSearchingChats(true)}
-                      >
-                        <Search size={16} />
-                      </Button>
-                    </div>
-                  </nav>
-                  <div className="sidebar-body flex-1 overflow-auto min-h-0">
-                    <ThreadSidebar />
-                  </div>
-                </div>
-              </div>
-            </aside>
-          </ResizablePanel>
-          {!sidebarCollapsed && (
-            <ResizableHandle
-              aria-label={t('Resize sidebar')}
-              className="bg-transparent"
-              onDoubleClick={() => {
-                sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
-                setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+              <Wordmark className="app-wordmark block max-w-full [opacity:0.94]" height={15} />
+            </Button>
+            <div className="ml-auto flex items-center">{sidebarToggle}</div>
+          </div>
+          {pageShown ? (
+            <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-soft [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
+          ) : (
+            <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
+          )}
+        </div>
+        <div className="flex h-full min-w-0">
+          {/* The app's pages as a vertical rail along the window's edge, as VS Code's activity bar: it stays while a page
+          fills the window and the thread list folds away. */}
+          <nav
+            className="flex w-(--rail-width) flex-none flex-col items-center gap-1 mt-[var(--titlebar-h)] pt-0.5 pb-2"
+            aria-label={t('Pages')}
+          >
+            {/* The work sections on top; account status and controls at the foot. Only what waits on the person is
+              counted, once: threads and hosts on Needs you, pull requests no thread there holds on Pull requests. */}
+            {railButton('ramu', RamuGlyph, 'Ramu', badges.ramu)}
+            {railButton('threads', Briefcase, t('Threads'), badges.threads)}
+            {railButton('needs-you', Inbox, t('Needs you'), badges['needs-you'])}
+            {railButton('pulls', GitPullRequest, t('Pull requests'), badges.pulls)}
+            {railButton('issues', CircleDot, t('Issues'), badges.issues)}
+            {railButton('routines', CalendarClock, t('Routines'), badges.routines)}
+            {railButton('artifacts', FileText, t('Artifacts'), badges.artifacts)}
+            <span className="flex-1" />
+            {railButton('customize', Blocks, t('Customize'), badges.customize)}
+            <UsageRailButton active={section === 'usage'} onClick={() => showSection('usage')} />
+            <ConnectPhoneButton />
+            <AccountMenuButton
+              onOpen={(section) => {
+                setSettingsSection(section)
+                setSettingsOpen(true)
               }}
             />
-          )}
-          <ResizablePanel id="main" minSize={360}>
-            <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-canvas rounded-(--radius-m) [box-shadow:inset_0_1px_0_rgb(var(--ink)_/_0.025),_0_8px_28px_rgba(0,_0,_0,_0.28)]">
-              {ramuPage && (
-                <RamuHeader key={`ramu-header:${shownHost}`} topics={ramuTopics.data ?? []} topic={openTopic ?? null} />
-              )}
-              {openTopic && ramuPage && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
-              <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
-                {ramuPage && !ramuChatId && <RamuChatStatus error={ramuChat.error} />}
-                {landing && ws.composing && (
-                  <NewThread projectId={ws.composing} onProjectChange={(id) => ws.newTask(id)} />
-                )}
-                {isWorkTab(ui.sidebar) && (
-                  <WorkPage
-                    tab={ui.sidebar}
-                    createRoutineRequested={createRoutineRequested}
-                    onCreateRoutineHandled={() => setCreateRoutineRequested(false)}
-                  />
-                )}
-                {ui.sidebar === 'needs-you' && <NeedsYouPage />}
-                {startProject && !panes.has(startContext!) && (
-                  <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
-                )}
+          </nav>
+          <ResizablePanelGroup
+            className="min-w-0 flex-1"
+            orientation="horizontal"
+            id="shell"
+            onLayoutChanged={onShellLayout}
+            resizePreviewMode={terminalShown ? 'separator' : undefined}
+          >
+            <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
+            <ResizablePanel
+              id="sidebar"
+              panelRef={sidebarPanel}
+              groupResizeBehavior="preserve-pixel-size"
+              collapsible
+              collapsedSize={0}
+              minSize={SIDEBAR_WIDTH_RANGE[0]}
+              maxSize={SIDEBAR_WIDTH_RANGE[1]}
+              defaultSize={sidebarWidth}
+              onResize={onSidebarResize}
+            >
+              <aside
+                id="workspace-sidebar"
+                className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent opacity-100 visible"
+                aria-hidden={sidebarCollapsed}
+                inert={sidebarCollapsed}
+              >
+                {/* One child, so the sidebar's width rule applies to its content through its collapse animation. Each
+                  section draws its list into it. */}
+                <div ref={setListColumn} className="flex min-h-0 min-w-0 flex-1 flex-col" />
+              </aside>
+            </ResizablePanel>
+            {!sidebarCollapsed && (
+              <ResizableHandle
+                aria-label={t('Resize sidebar')}
+                className="bg-transparent"
+                onDoubleClick={() => {
+                  sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
+                  setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+                }}
+              />
+            )}
+            <ResizablePanel id="main" minSize={360}>
+              <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-canvas rounded-(--radius-m) [box-shadow:inset_0_1px_0_rgb(var(--ink)_/_0.025),_0_8px_28px_rgba(0,_0,_0,_0.28)]">
+                {openTopic && ramuPage && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
+                {openTopic && ramuPage && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
+                <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
+                  <SectionMount section="ramu" active={ramuPage}>
+                    <RamuList topics={ramuTopics.data ?? []} topic={openTopic ?? null} />
+                    {!ramuChatId && <RamuChatStatus error={ramuChat.error} />}
+                  </SectionMount>
+                  <SectionMount section="threads" active={section === 'threads'}>
+                    <SectionList
+                      label={t('Threads')}
+                      primary={
+                        <div className="sidebar-actions @container flex items-center gap-1">
+                          <Button
+                            variant="secondary"
+                            className="bg-fill hover:bg-fill-hover nav-btn [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground relative overflow-visible flex-1 min-w-0 bg-transparent [border:none] rounded-(--radius-row) text-body leading-5 text-soft gap-[9px] min-h-8 p-[5px_8px] justify-start"
+                            onClick={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
+                          >
+                            <SquarePen data-icon="inline-start" />{' '}
+                            <span className="grow flex-1 min-w-0 truncate text-left">{t('New thread')}</span>{' '}
+                            <Kbd className="hidden @min-[230px]:inline-flex">{formatKeys('mod+n')}</Kbd>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center sidebar-search"
+                            aria-label={t('Search threads')}
+                            title={`${t('Search threads')} (${formatKeys('mod+k')})`}
+                            onClick={() => setSearchingChats(true)}
+                          >
+                            <Search size={16} />
+                          </Button>
+                        </div>
+                      }
+                      toolbar={<ComputerSwitcher />}
+                    >
+                      <ThreadSidebar />
+                      <ListRow
+                        icon={<ListTree />}
+                        title={t('All threads')}
+                        status={t('Filter by project and host, see done and archived')}
+                        selected={ui.sidebar === 'work'}
+                        onClick={() => ws.showSection('work', null)}
+                      />
+                    </SectionList>
+                    {/* With no thread open the center is ready for a new one, so it never repeats the list beside it. All
+                        threads, finished and archived ones too, open from the list's foot. */}
+                    {landing && (
+                      <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
+                    )}
+                    {ui.sidebar === 'work' && <ThreadsOverview />}
+                  </SectionMount>
+                  <SectionMount section="needs-you" active={section === 'needs-you'}>
+                    <NeedsYouList />
+                    {!threadShown && <NeedsYouPage />}
+                  </SectionMount>
+                  <SectionMount section="pulls" active={section === 'pulls'}>
+                    <PullRequestsPage />
+                  </SectionMount>
+                  <SectionMount section="issues" active={section === 'issues'}>
+                    <IssuesPage />
+                  </SectionMount>
+                  <SectionMount section="routines" active={section === 'routines'}>
+                    <RoutinesPage
+                      createRequested={createRoutineRequested}
+                      onCreateHandled={() => setCreateRoutineRequested(false)}
+                    />
+                  </SectionMount>
+                  <SectionMount section="artifacts" active={section === 'artifacts'}>
+                    <PagesPage />
+                  </SectionMount>
+                  <SectionMount section="customize" active={section === 'customize'}>
+                    <CustomizeSection />
+                  </SectionMount>
+                  <SectionMount section="usage" active={section === 'usage'}>
+                    <UsageSection />
+                  </SectionMount>
+                  {startProject && !panes.has(startContext!) && (
+                    <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
+                  )}
 
-                {[...panes]
-                  .filter(([workspace]) => shownPanes.workspaces.has(workspace))
-                  .map(([workspace, taskId]) => (
-                    <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
-                  ))}
-              </div>
-              {ramuChatId && <ChoreSteps key={`chores:${shownHost}:${ramuChatId}`} taskId={ramuChatId} />}
-              <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
-            </main>
-          </ResizablePanel>
-        </ResizablePanelGroup>
+                  {[...panes]
+                    .filter(([workspace]) => shownPanes.workspaces.has(workspace))
+                    .map(([workspace, taskId]) => (
+                      <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
+                    ))}
+                </div>
+                {ramuChatId && <ChoreSteps key={`chores:${shownHost}:${ramuChatId}`} taskId={ramuChatId} />}
+                <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
+              </main>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </div>
+        {settingsOpen && (
+          <SettingsPanel
+            key={`settings:${shownHost}`}
+            initialSection={settingsSection}
+            initialTarget={settingsTarget}
+            initialHost={settingsHost}
+            shortcuts={commands
+              .filter((command) => command.keys)
+              .map((command) => ({ title: command.title, category: command.category, keys: command.keys! }))}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+        {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
+        {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
+        <Notifications />
+        <WindowViewerLayer />
+        <PageNotices />
+        <PendingThreadDelivery />
+        <ToolSyncDelivery />
+        <PersonalMemorySync />
+        <PairingRequestDialog />
+        {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
+        <PermissionRequestDialog />
+        <PairBackDialog />
+        <IdentityMismatchDialog />
+        <TitleTooltips />
+        <Fragment key={`dialogs:${shownHost}`}>
+          <ProviderSetupTerminal />
+          <CommitBranchDialog />
+          <ProtectedSyncDialog />
+          <SwitchBranchDialog />
+          <FinishThreadDialog />
+          <CommitDialog />
+          <CreatePullRequestHost />
+          <PublishRepositoryHost />
+          <CreateEntryDialog />
+          <AddProjectDialog />
+        </Fragment>
       </div>
-      {settingsOpen && (
-        <SettingsPanel
-          key={`settings:${shownHost}`}
-          initialSection={settingsSection}
-          initialTarget={settingsTarget}
-          initialHost={settingsHost}
-          shortcuts={commands
-            .filter((command) => command.keys)
-            .map((command) => ({ title: command.title, category: command.category, keys: command.keys! }))}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-      {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
-      {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
-      <Notifications />
-      <WindowViewerLayer />
-      <PageNotices />
-      <PendingThreadDelivery />
-      <ToolSyncDelivery />
-      <PersonalMemorySync />
-      <PairingRequestDialog />
-      {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
-      <PermissionRequestDialog />
-      <PairBackDialog />
-      <IdentityMismatchDialog />
-      <TitleTooltips />
-      <Fragment key={`dialogs:${shownHost}`}>
-        <ProviderSetupTerminal />
-        <CommitBranchDialog />
-        <ProtectedSyncDialog />
-        <SwitchBranchDialog />
-        <FinishThreadDialog />
-        <CommitDialog />
-        <CreatePullRequestHost />
-        <PublishRepositoryHost />
-        <CreateEntryDialog />
-        <AddProjectDialog />
-      </Fragment>
-    </div>
+    </ListColumnProvider>
   )
 }
 

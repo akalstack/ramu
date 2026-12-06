@@ -86,7 +86,7 @@ function ToggleLine({ label, value, onChange }: { label: string; value: boolean;
   )
 }
 
-/** Ready-made triggers; one whose connector is missing opens Settings → Connectors to set it up. */
+/** Ready-made triggers; one whose connector is missing opens Customize → Connectors to set it up. */
 export function TriggerPresetsField({ states, onUse }: { states: States; onUse: (preset: TriggerPreset) => void }) {
   const say = useSay()
   const router = useRouter()

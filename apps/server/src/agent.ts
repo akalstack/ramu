@@ -540,6 +540,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'topic-closed', ...note })
   }
 
+  /** The main chat's line where Move to a topic moved the conversation on, linking to the new topic. */
+  topicMoved(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-moved' }>, 'kind'>): void {
+    this.record(sessionId, { kind: 'topic-moved', ...note })
+  }
+
   /** A request split across projects appears where it was asked as one card, read from the host by id. */
   workSplitShown(sessionId: string, splitId: string): void {
     this.record(sessionId, { kind: 'work-split', splitId })

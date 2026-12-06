@@ -152,3 +152,16 @@ it("names in Ramu's chat guidance only the thread and search tools the chat has"
   for (const tool of ['thread_start', 'thread_status', 'session_search']) expect(limited).not.toContain(tool)
   expect(limited).toContain('call thread_offer')
 })
+
+it('asks every agent to describe its shell commands, so activity names the step rather than the command', () => {
+  const sections: GuidanceSections = {
+    questions: 'native',
+    background: false,
+    advisor: false,
+    goal: null,
+    memory: undefined,
+    toolSearch: false,
+    learning: undefined,
+  }
+  expect(sessionGuidance(sections)).toContain('Give every shell command a short description')
+})

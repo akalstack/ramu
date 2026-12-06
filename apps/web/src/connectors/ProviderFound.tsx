@@ -294,9 +294,9 @@ function Skills({
 }
 
 /**
- * In Settings → Skills and → MCP servers, beneath Ramu's own: what each agent's own folders and config and each
+ * In Customize → Skills and → MCP servers, beneath Ramu's own: what each agent's own folders and config and each
  * project declare, with the one switch that gives an item to every provider and account, for every project or as an
- * exception for one. Changes apply at once, as the rest of Settings → Connectors does.
+ * exception for one. Changes apply at once, as the rest of Customize → Connectors does.
  */
 export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
   useLanguage()

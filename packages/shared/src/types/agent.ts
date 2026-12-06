@@ -508,6 +508,8 @@ type AgentEventBody =
    */
   | { kind: 'thread-offer'; offerId: string; prompt: string; projectId?: string; projectName?: string }
   | { kind: 'topic-closed'; title: string; threads: { title: string; status: import('./workspace').TaskStatus }[] }
+  /** The conversation from here on moved to a new topic, in Ramu's main chat: the line links to it. */
+  | { kind: 'topic-moved'; topicId: string; title: string }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */

@@ -241,7 +241,7 @@ export class ExternalSessionTools {
     )
     if (!entry)
       throw new Error(
-        'That MCP connector tool is not approved for this thread. Review access in Settings → Connectors.',
+        'That MCP connector tool is not approved for this thread. Review access in Customize → Connectors.',
       )
     const server =
       this.service()
@@ -272,7 +272,7 @@ export class ExternalSessionTools {
     let entry =
       recent && Date.now() - recent.at < RECENT_MS ? recent.entries.find((item) => item.name === name) : undefined
     if (!entry) entry = (await this.list(source, signal)).find((item) => item.name === name)
-    if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Settings → Connectors.')
+    if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Customize → Connectors.')
     return this.gateway(source).invoke(entry.connectionId, entry.catalogRevision, entry.tool.name, args, signal)
   }
 

@@ -1,6 +1,6 @@
 import { Button } from '@/components/desktop-button'
-import { CheckCheck, ChevronDown, Circle, CircleAlert, Eye, LoaderCircle, Pin, type LucideIcon } from '@/icons'
-import { oneAgentForAll, THREAD_STATE_LABELS, type ThreadStateKey } from '@ramu/shared/workThreads'
+import { CheckCheck, ChevronDown, Circle, CircleAlert, Eye, LoaderCircle, Pin, X, type LucideIcon } from '@/icons'
+import { oneAgentForAll, threadsOfTopic, THREAD_STATE_LABELS, type ThreadStateKey } from '@ramu/shared/workThreads'
 import { DropOverlay } from '@/components/drop-overlay'
 import { t, useLanguage } from '../i18n'
 import { useWorkspace } from '../workspace/workspace'
@@ -15,6 +15,7 @@ import { sectionRows } from './projects/ThreadList'
 import { ThreadSelectionScope } from './projects/ThreadSelectionBar'
 import { sidebarSections, sidebarThreads, threadProjectName, type SidebarSection } from './projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
+import { selectTopic, useRamuTopics, useSelectedTopic } from '../ramu/topics'
 
 /** How many threads Ready for review and Idle list before Show more. */
 const SIDEBAR_THREAD_LIMIT = 10
@@ -42,7 +43,12 @@ export function ThreadSidebar() {
   const tree = useSidebarExpansion(host.id)
   const doneSection = useSharedSidebarSection('section:done')
   const folders = useFolderDrop(useAddProject())
-  const { active, done } = sidebarThreads(ws.tasks)
+  // The list follows Ramu's selection: Everything lists every thread, a topic only the threads it started.
+  const topicId = useSelectedTopic(host.id)
+  const topic = useRamuTopics(host.id, !!topicId && host.status !== 'offline').data?.find(
+    (entry) => entry.id === topicId,
+  )
+  const { active, done } = sidebarThreads(threadsOfTopic(ws.tasks, topic ?? null))
   const showAll = (key: ThreadStateKey) => !tree.isExpanded(`preview:state:${key}`)
   const folded = (taskId: string) => !tree.isExpanded(`subthreads:${taskId}`)
   const { sections, earlierRuns } = sidebarSections(active, {
@@ -65,6 +71,20 @@ export function ThreadSidebar() {
       onDrop={folders.onDrop}
     >
       {folders.folderOver && <DropOverlay label={t('Drop to add as a project')} />}
+      {topic && (
+        <div className="mb-1 flex min-h-7 items-center gap-1 rounded-(--radius-s) bg-fill pl-2 text-caption text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">{t('Threads in {0}', { 0: topic.title })}</span>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('Show all threads')}
+            title={t('Show all threads')}
+            onClick={() => selectTopic(host.id, null)}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
       <ThreadSelectionScope>
         {sections.length === 0 && done.length === 0 && (
           <div className="muted text-muted-foreground small text-caption empty-tasks px-2 py-1">

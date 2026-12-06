@@ -29,7 +29,7 @@ Ask the project's agent to deploy. It picks a platform that suits the stack (Ver
 
 ## 5. What the app needs
 
-The project's [Live card](deploy.md#the-live-card) on **Work** covers the rest from its **⋯** menu:
+The project's [Live card](deploy.md#the-live-card) in the threads overview covers the rest from its **⋯** menu:
 
 - **Live address:** where people use the app, which the host watches ([Live address and uptime](deploy.md#live-address-and-uptime)). A deploy made while shipping to **Live in production** saves it for you.
 - **Production database:** the address migrations run against ([Migrations first](deploy.md#migrations-first)).
@@ -51,4 +51,4 @@ The agent works on a branch and opens a pull request. Ask it to ship and it also
 
 ## Coming from an existing project
 
-Every step works on its own: ask any project's agent to deploy, use its Live card on **Work**, or run **Set up CI…** alone.
+Every step works on its own: ask any project's agent to deploy, use its Live card in the threads overview, or run **Set up CI…** alone.

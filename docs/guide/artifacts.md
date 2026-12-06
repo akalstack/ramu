@@ -44,7 +44,7 @@ Artifacts run in an isolated, sandboxed frame with no access to your files or Ra
 
 Ask for something to keep ("make me a page to split our trip costs") and the agent shows it as an artifact, or choose **Keep as artifact** on any card. **Make an artifact from this thread** (in a thread's More actions) asks the agent to turn what the thread found or built into a page.
 
-**Artifacts** is a tab of **Work** on the desktop and in the phone's tabs. It lists every artifact on the hosts the sidebar's host filter shows, naming each one's host when there are several, newest first, pinned ones on top, searchable by title and by kind. However many there are, the next ones load as you scroll to the end. A project's menu lists its artifacts too. An artifact opens from the host that keeps it, full window on the desktop and full screen on the phone.
+**Artifacts** is a section on the desktop's rail (⌘7) and a tab of the phone's **Work**. It lists every artifact on the hosts the sidebar's host filter shows, naming each one's host when there are several, newest first, pinned ones on top, searchable by title and by kind. However many there are, the next ones load as you scroll to the end. A project's menu lists its artifacts too. An artifact opens from the host that keeps it, full window on the desktop and full screen on the phone.
 
 Saved values live on the host, so what you enter on the laptop is there on the phone. When two devices change it at once, the later one sees the other's values instead of overwriting them. The last version opened stays as a **Saved copy** while the host is away, never shown as current.
 
@@ -71,7 +71,7 @@ A page declares what it uses and asks once in plain words the first time it open
 - **Notifications:** a few a day, on the desktop and as a phone push (its text goes through the push service), opening the artifact. **Artifacts** in the phone's alert settings turns them off.
 - **A project folder:** a page in a project can read one folder of it, never write.
 - **Ramu data:** read-only figures you already see in Ramu, each source allowed on its own: token use by day and provider (the last 30 days), thread titles and states, and pull requests on threads. Threads and pull requests are the artifact's project's when it has one. Never transcripts, files, credentials or settings.
-- **Plugin data:** read-only queries to a [plugin's data source](plugins.md#ramus-fields) (such as Grafana, Amplitude or Salesforce) with the credential saved for the plugin in **Settings → Plugins**. The page declares which and why, you allow each service once, and **Artifact settings** takes one back. A share link's viewers can't query them.
+- **Plugin data:** read-only queries to a [plugin's data source](plugins.md#ramus-fields) (such as Grafana, Amplitude or Salesforce) with the credential saved for the plugin in **Customize → Plugins**. The page declares which and why, you allow each service once, and **Artifact settings** takes one back. A share link's viewers can't query them.
 
 On the phone, an artifact run that keeps working shows as a Live Activity on iOS. Records you add offline wait on the phone and go in order when the host answers, and any it refuses are listed, not dropped. A question asked offline waits while the artifact stays open.
 

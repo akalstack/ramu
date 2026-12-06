@@ -1,26 +1,16 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ChoreStep, RamuTopic } from '@ramu/shared/types'
-import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { useNeedsYouModel } from '../needs-you/useNeedsYou'
-import { TopicActions } from './TopicTabs'
-import { TopicTabsList } from './TopicTabsList'
-import { selectTopic } from './topics'
+import type { ChoreStep } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, Search, Undo2 } from '@/icons'
-import { DeviceIcon } from '@/components/device-icon'
-import { PageHeader } from '@/components/page-header'
+import { Undo2 } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { Menu, timeAgo } from '../Menu'
-import { formatKeys } from '../commands'
+import { timeAgo } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { notifyError } from '../chat/Notifications'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
-import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
-import { useHostSelection } from '../workspace/HostSelection'
 
 /** Undo offers the newest few steps of the last half hour; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
@@ -38,81 +28,6 @@ export function useRamuChat(enabled: boolean) {
     enabled: enabled && host.status !== 'offline',
     staleTime: 60_000,
   })
-}
-
-/**
- * The Ramu page's header row: Ramu on this host and a host picker when there is a choice, the topic tabs when there are
- * topics, then a topic's own actions and Find. `/new` in the message box starts a new session.
- */
-export function RamuHeader({ topics, topic }: { topics: RamuTopic[]; topic: RamuTopic | null }) {
-  useLanguage()
-  const host = useHost()
-  const { select } = useHostSelection()
-  const computers = useComputers()?.computers ?? []
-  const reachable = computers.filter((computer) => computer.status === 'connected')
-  const name = computers.find((computer) => computer.id === host.id)?.name
-  const { model } = useNeedsYouModel({ everyHost: true })
-  return (
-    <PageHeader
-      tabs={
-        <TopicTabsList
-          topics={topics}
-          counts={topicNeedsYou(model, host.id)}
-          value={topic?.id ?? null}
-          onValueChange={(topicId) => selectTopic(host.id, topicId)}
-        />
-      }
-      actions={
-        <>
-          {topic && <TopicActions topic={topic} topics={topics} />}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-foreground"
-            aria-label={t('Find in conversation')}
-            title={t('Find in conversation ({0})', { '0': formatKeys('mod+f') })}
-            onClick={() => window.dispatchEvent(new Event('ramu:find-in-chat'))}
-          >
-            <Search />
-          </Button>
-        </>
-      }
-      title={
-        <>
-          {/* With topic tabs, their Ramu tab and the rail already say where this is; the host is all that's left to say. */}
-          {topics.length === 0 && <span className="text-control font-medium text-foreground">Ramu</span>}
-          {reachable.length > 1 ? (
-            <Menu
-              standard
-              label={t('Choose host')}
-              items={reachable.map((computer) => ({
-                key: computer.id,
-                selected: computer.id === host.id,
-                label: (
-                  <span className="inline-flex items-center gap-2">
-                    <DeviceIcon name={computer.name} size={14} />
-                    {computer.name}
-                  </span>
-                ),
-                onSelect: () => select(computer.id, { kind: 'ramu' }),
-              }))}
-              className="flex min-h-7 items-center gap-1.5 rounded-(--radius-s) px-2 text-control text-muted-foreground hover:bg-hover hover:text-foreground"
-              icon={
-                <>
-                  {name}
-                  <ChevronDown size={12} aria-hidden />
-                </>
-              }
-            />
-          ) : (
-            // With only this host reachable, naming it says nothing the person does not know.
-            name &&
-            reachable.length !== 1 && <span className="truncate text-control text-muted-foreground">{name}</span>
-          )}
-        </>
-      }
-    />
-  )
 }
 
 /** While the chat is being found or made, or when this host cannot run it. */

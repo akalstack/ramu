@@ -8,6 +8,20 @@ const BUSY = ['starting', 'running', 'needs-input']
 const TITLE = 'Ramu'
 
 /**
+ * Refuses removing, renaming or archiving Ramu's main chat (Everything): it is the one chat that sees every topic and
+ * thread, so it is always there. Its topics are removed by closing them.
+ */
+export function guardMainChat(
+  workspace: Pick<Workspace, 'getAppState'>,
+  taskId: string,
+  action: 'delete' | 'rename' | 'archive',
+): void {
+  if (workspace.getAppState<string | null>(RAMU_CHAT, null) !== taskId) return
+  const verb = action === 'delete' ? 'deleted' : action === 'rename' ? 'renamed' : 'archived'
+  throw new Error(`Ramu’s main chat (Everything) cannot be ${verb}.`)
+}
+
+/**
  * Ramu's chat: one long-lived thread with no project on each host, working in the Ramu folder itself. Its id is kept in
  * app state, so the same chat opens from every device; a deleted chat is made again the next time it is asked for.
  * Behind the one chat, provider sessions roll over: a session that began on an earlier day, or whose context is as full

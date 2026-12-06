@@ -33,7 +33,15 @@ import { AccountSignIn, Credential, startAccountSignIn } from './Credentials'
 import { takePendingPluginSource } from './pluginLinks'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from '../connectors/parts'
+import {
+  CatalogDetail,
+  ToolSettingsHeader,
+  displayName,
+  ExtensionGrid,
+  ExtensionItem,
+  Quiet,
+  SectionTitle,
+} from '../connectors/parts'
 import { PluginHeading, PluginParts, PluginSource, TrustBadges } from './PluginParts'
 import { PluginPublish } from './PluginPublish'
 import { openToolSettings } from '../connectors/openToolSettings'
@@ -95,13 +103,13 @@ interface SectionProps {
   kind?: PluginKind | null
 }
 
-/** Settings → Plugins: packages from the plugin indexes, what is installed and what needs finishing, Ramu's own first. */
+/** Customize → Plugins: packages from the plugin indexes, what is installed and what needs finishing, Ramu's own first. */
 export function PluginsSection(props: SectionProps) {
   return <Packages {...props} builtIn={false} />
 }
 
 /**
- * Settings → Connectors → Services: the services built into Ramu (Jira, Linear, Google, Microsoft), signed in to here
+ * Customize → Connectors: the services built into Ramu (Jira, Linear, Google, Microsoft), signed in to here
  * with no review. They are kept beside plugins on the host, so they share the card.
  */
 export function BuiltInConnectors(props: SectionProps) {
@@ -128,6 +136,8 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
   // Plugins installed earlier in a pair whose next step (a key, choosing MCP tools) waits until the companion's review closes.
   const [installedPair, setInstalledPair] = useState<InstalledPlugin[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
+  // A listing opened from its row, shown before anything is fetched or added.
+  const [looking, setLooking] = useState<PluginListing | null>(null)
   const [adding, setAdding] = useState<'source' | 'index' | null>(null)
   const { status: sync } = useToolSync()
   const { preferences } = useAppSettings()
@@ -417,7 +427,7 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
           )}
         </>
       }
-      onOpen={() => openListing(listing)}
+      onOpen={() => setLooking(listing)}
       action={
         <Button
           size="sm"
@@ -592,6 +602,41 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
             </Quiet>
           )}
         </>
+      )}
+      {looking && (
+        <CatalogDetail
+          name={looking.name}
+          picture={looking.picture}
+          description={looking.description}
+          badges={
+            !builtIn && (
+              <TrustBadges
+                trust={pluginTrust(looking.byRamu, looking.index, looking.source)}
+                runsCode={looking.runsCode}
+              />
+            )
+          }
+          facts={[
+            ...(builtIn ? [] : [{ label: t('From'), value: looking.indexName }]),
+            ...(looking.kinds?.length
+              ? [
+                  {
+                    label: t('Adds'),
+                    value: PLUGIN_KIND_FILTERS.filter((filter) => looking.kinds!.includes(filter.kind))
+                      .map((filter) => t(filter.label))
+                      .join(', '),
+                  },
+                ]
+              : []),
+            ...(looking.category ? [{ label: t('Category'), value: looking.category }] : []),
+          ]}
+          actionLabel={looking.index === BUILT_IN_CONNECTOR_INDEX ? t('Sign in') : t('Install')}
+          onAction={() => {
+            setLooking(null)
+            openListing(looking)
+          }}
+          onClose={() => setLooking(null)}
+        />
       )}
       {review && (
         <InstallReview

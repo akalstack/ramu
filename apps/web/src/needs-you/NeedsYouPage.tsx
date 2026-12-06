@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/page-header'
 import { Sparkles } from '@/icons'
@@ -16,11 +16,13 @@ import { HeldThreads } from './HeldThreads'
 import { StrandedThreads } from './StrandedThreads'
 import { MorningBriefCards } from '../ramu/MorningBriefCard'
 import { ShipActivityList } from './ShipActivity'
+import { NEEDS_YOU_TAB_EVENT } from './NeedsYouList'
 
 /**
- * The one queue of what waits on the person, across every host: reminders, approvals, questions, failures and pull
- * requests on the first tab, and learning reviews waiting for Apply on the second. Counts and limits are derived after
- * host filtering, and actions always carry the owning host.
+ * Needs you's center with no thread chosen in its list: the Brief of what waits on the person across every host
+ * (reminders, approvals, questions, failures, pull requests, held and stranded threads) on the first tab, and learning
+ * reviews waiting for Apply on the second. Counts and limits are derived after host filtering, and actions always carry
+ * the owning host.
  */
 export function NeedsYouPage() {
   useLanguage()
@@ -36,6 +38,12 @@ export function NeedsYouPage() {
     setTab(value)
     saveNeedsYouTab(value)
   }
+  // The list's Learned row opens that tab here.
+  useEffect(() => {
+    const show = () => setTab(savedNeedsYouTab())
+    window.addEventListener(NEEDS_YOU_TAB_EVENT, show)
+    return () => window.removeEventListener(NEEDS_YOU_TAB_EVENT, show)
+  }, [])
   const pc = (id: string) => computers?.computers.find((c) => c.id === id)
   const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
   const available = (id: string) => pc(id)?.status === 'connected'

@@ -1,4 +1,5 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
+import { CUSTOMIZE_PAGES } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
 import { SettingsScopeContext } from './SettingsScope'
@@ -76,8 +77,16 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   about: Info,
 }
 
-/** The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. */
-export const SETTINGS_SECTIONS = SETTINGS_MENU.map((entry) => ({ ...entry, Icon: SECTION_ICONS[entry.id] }))
+/**
+ * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits,
+ * and Connectors, Plugins and Skills (Customize), are sections on the desktop's rail, so they are not pages here.
+ */
+export const SETTINGS_SECTIONS = SETTINGS_MENU.filter(
+  (entry) => entry.id !== 'usage' && !CUSTOMIZE_PAGES.includes(entry.id),
+).map((entry) => ({
+  ...entry,
+  Icon: SECTION_ICONS[entry.id],
+}))
 export type SettingsSection = SettingsMenuId
 
 function ResultIcon({ result }: { result: SettingsSearchResult }) {
@@ -101,7 +110,7 @@ export function SettingsPage({
   section: SettingsSection
   /** The row to scroll to and highlight; a new object asks again for the same row. */
   target?: { title: string }
-  onSection: (section: SettingsSection) => void
+  onSection: (section: SettingsSection, title?: string) => void
   children: ReactNode
   busy: boolean
   hasChanges: boolean
@@ -161,7 +170,7 @@ export function SettingsPage({
   }, [target])
   const open = (entry: { section: SettingsSection; title: string }) => {
     setQuery('')
-    onSection(entry.section)
+    onSection(entry.section, entry.title)
     reveal(entry.title)
   }
   // What the row under the title says. With one host and nothing to report, "Changes apply to this host" says nothing

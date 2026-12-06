@@ -33,7 +33,7 @@ import { ownHostId } from '../hosts'
 const RANGES = [1, 7, 30, 90] as const
 type Range = (typeof RANGES)[number]
 
-const money = (value: number, small = false, currency = 'USD') =>
+export const money = (value: number, small = false, currency = 'USD') =>
   new Intl.NumberFormat(formatLocale(), {
     style: 'currency',
     currency,
@@ -155,13 +155,10 @@ function readView(): UsageView {
 }
 
 /**
- * Usage across every connected host, in Settings → Usage and limits and on the sidebar, in two tabs: how much of each
- * plan's limits is left now, and what agents' work cost over a period: the plans' work valued at API prices beside what
- * API keys were billed, how much each subscription saved, and where the tokens went. The tab, period, account and host
- * are remembered on this device.
+ * What the Usage section reads and remembers on this device: the tab, period, account and host, every connected host's
+ * cost reports and every login's plan limits. The list and the center share one reading.
  */
-export function CostPage({ embedded = false }: { embedded?: boolean }) {
-  useLanguage()
+export function useCostView() {
   const [view, setView] = useState(readView)
   const change = (patch: Partial<UsageView>) =>
     setView((current) => {
@@ -169,8 +166,7 @@ export function CostPage({ embedded = false }: { embedded?: boolean }) {
       deviceStorage.setItem(VIEW_KEY, JSON.stringify(next))
       return next
     })
-  const { days } = view
-  const read = useCostReports(days)
+  const read = useCostReports(view.days)
   const computers = useComputers()
   const limits = usePlanLimits(true)
   const currency = useCurrency(computers?.computers.find((computer) => computer.status === 'connected')?.id ?? null)
@@ -183,17 +179,33 @@ export function CostPage({ embedded = false }: { embedded?: boolean }) {
   // A filter for a login no longer in the period counts everything rather than showing an empty page.
   const filter =
     view.filter.provider &&
-    accounts.some(
+    (accounts.some(
       (account) =>
         account.provider === view.filter.provider &&
         (view.filter.accountId === null || account.accountId === view.filter.accountId),
-    )
+    ) ||
+      (view.filter.accountId === null && limits.sections.some((section) => section.provider === view.filter.provider)))
       ? view.filter
       : ALL_COSTS
+  /** What the chosen period cost for one choice of logins, at API prices; null until the reports are read. */
+  const costOf = (choice: CostFilter) => (read ? costSummary(filterCostReports(hostReports, choice)) : null)
   const summary = useMemo(
     () => (read ? costSummary(filterCostReports(hostReports, filter)) : null),
     [read, hostReports, filter],
   )
+  return { view, change, read, limits, currency, accounts, filter, summary, costOf }
+}
+export type CostView = ReturnType<typeof useCostView>
+
+/**
+ * The Usage section's center: how much of each plan's limits is left now, and what agents' work cost over a period: the
+ * plans' work valued at API prices beside what API keys were billed, how much each subscription saved, and where the
+ * tokens went. The account is chosen in the section's list; the period and host here.
+ */
+export function CostPage({ usage }: { usage: CostView }) {
+  useLanguage()
+  const { view, change, read, limits, currency, filter, summary } = usage
+  const { days } = view
   const name = (provider: AgentProvider, model: string) => {
     if (!model) return t('Default model')
     const known = read?.catalogs
@@ -202,10 +214,13 @@ export function CostPage({ embedded = false }: { embedded?: boolean }) {
     return known ? modelLabel(known).name : modelTitle(model)
   }
   const hostChoices = read?.reports ?? []
+  // One provider chosen in the list shows only its own plan limits.
+  const shownLimits = filter.provider
+    ? { ...limits, sections: limits.sections.filter((section) => section.provider === filter.provider) }
+    : limits
   return (
-    // In Settings → Usage and limits the page scrolls and pads it, so it draws only its own content there.
-    <div className={cn('flex min-h-0 flex-1 flex-col', !embedded && 'overflow-y-auto scroll-fade-y')}>
-      <div className={cn('mx-auto flex w-full max-w-[980px] flex-col gap-6', !embedded && 'px-8 pt-5 pb-10')}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-fade-y">
+      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-6 px-8 pt-5 pb-10">
         <SegmentedControl
           aria-label={t('Usage')}
           className="self-start"
@@ -227,7 +242,7 @@ export function CostPage({ embedded = false }: { embedded?: boolean }) {
               </h2>
               <RevealAccounts limits={limits} />
             </div>
-            <PlanLimitList limits={limits} />
+            <PlanLimitList limits={shownLimits} />
           </section>
         ) : (
           <section aria-label={t('Cost & tokens')} className="flex flex-col gap-7">
@@ -248,12 +263,6 @@ export function CostPage({ embedded = false }: { embedded?: boolean }) {
                   </SegmentedItem>
                 ))}
               </SegmentedControl>
-              <AccountMenu
-                accounts={accounts}
-                filter={filter}
-                reveal={limits.reveal}
-                onChange={(next) => change({ filter: next })}
-              />
               {hostChoices.length > 1 && (
                 <FilterMenu
                   label={t('Host')}
@@ -346,63 +355,6 @@ function FilterMenu<V extends string | null>({
           onSelect: () => onChange(option.value),
         },
       ])}
-    />
-  )
-}
-
-/**
- * Which logins the figures count: all of them, every login of one provider, or one login, named by its label or
- * email (masked unless accounts are shown) and plan.
- */
-function AccountMenu({
-  accounts,
-  filter,
-  reveal,
-  onChange,
-}: {
-  accounts: ReturnType<typeof costAccounts>
-  filter: CostFilter
-  reveal: boolean
-  onChange: (filter: CostFilter) => void
-}) {
-  const providers = [...new Set(accounts.map((account) => account.provider))]
-  if (!accounts.length) return null
-  const key = (value: CostFilter) => (value.provider ? `${value.provider}|${value.accountId ?? ''}` : 'all')
-  const options: { value: string; label: string; icon?: React.ReactNode; heading?: string }[] = [
-    { value: 'all', label: t('All accounts') },
-  ]
-  for (const provider of providers) {
-    const own = accounts.filter((account) => account.provider === provider)
-    options.push({
-      value: key({ provider, accountId: null }),
-      label: own.length > 1 ? t('All {0} accounts', { 0: providerName(provider) }) : providerName(provider),
-      icon: <ProviderIcon provider={provider} size={13} />,
-      heading: providers.length > 1 || own.length > 1 ? providerName(provider) : undefined,
-    })
-    if (own.length > 1)
-      for (const account of own)
-        options.push({
-          value: key({ provider, accountId: account.accountId }),
-          label:
-            [
-              account.name ? (reveal ? account.name : maskEmail(account.name)) : account.billed ? t('API key') : null,
-              account.plan ? planName(account.plan) : null,
-            ]
-              .filter(Boolean)
-              .join(' · ') || account.accountId,
-          icon: <ProviderIcon provider={provider} size={13} />,
-        })
-  }
-  return (
-    <FilterMenu
-      label={t('Account')}
-      value={key(filter)}
-      options={options}
-      onChange={(value) => {
-        if (value === 'all') return onChange(ALL_COSTS)
-        const [provider, accountId] = value.split('|') as [AgentProvider, string]
-        onChange({ provider, accountId: accountId || null })
-      }}
     />
   )
 }
