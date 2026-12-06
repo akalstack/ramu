@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import {
+  heaviestThreads,
+  nextCpuLoad,
   cpuBreakdown,
   cpuPercent,
   resourceThreadName,
@@ -271,4 +273,34 @@ it('stops every item a thread holds through its own call, and stops at the first
     ),
   ).rejects.toThrow('no')
   expect(calls).toHaveLength(1)
+})
+
+it('calls the processor busy after two saturated readings and free after two calm ones, ignoring single spikes', () => {
+  const run = (loads: number[]) =>
+    loads.reduce<{ busy: boolean; streak: number }[]>(
+      (states, load) => [...states, nextCpuLoad(states.at(-1) ?? { busy: false, streak: 0 }, load)],
+      [],
+    )
+  expect(run([1.2, 0.3, 1.2, 0.3]).map((state) => state.busy)).toEqual([false, false, false, false])
+  expect(run([1.2, 1.2, 0.3, 1.2, 0.8, 0.8, 0.5, 0.5]).map((state) => state.busy)).toEqual([
+    false,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+  ])
+})
+
+it('lists the heaviest threads by CPU or memory, leaving out ones that use none', () => {
+  const threads = [
+    { taskId: 'a', cpu: 20, rssBytes: 900 },
+    { taskId: 'b', cpu: 180, rssBytes: 100 },
+    { taskId: 'c', cpu: 0, rssBytes: 0 },
+    { taskId: 'd', cpu: 60, rssBytes: 400 },
+  ]
+  expect(heaviestThreads(threads, 'cpu', 2).map((thread) => thread.taskId)).toEqual(['b', 'd'])
+  expect(heaviestThreads(threads, 'memory').map((thread) => thread.taskId)).toEqual(['a', 'd', 'b'])
 })

@@ -53,13 +53,42 @@ it('reads pressure from low memory or a saturated processor, each over two check
   expect(checked).toHaveBeenCalledTimes(2)
   load = 0.2
   availableBytes = 0.5 * gb
+  // A saturated processor clears only after two calm checks in a row.
   await service.check()
-  expect(service.pressure()).toBeNull()
+  expect(service.pressure()).toEqual({ memory: false, cpu: true })
   await service.check()
   expect(service.pressure()).toEqual({ memory: true, cpu: false })
   availableBytes = 8 * gb
   await service.check()
   expect(service.host().pressure).toBeUndefined()
+})
+
+it('reports the load average with the cores it is shared by, and keeps a busy processor busy until it calms', async () => {
+  let load = 1.1
+  const service = new ResourceService(
+    sources(),
+    async () => null,
+    async () => [],
+    () => '',
+    () => load,
+    () => 10,
+  )
+  await service.check()
+  await service.check()
+  expect(service.host()).toMatchObject({ pressure: { cpu: true }, load: { average: 11, cores: 10 } })
+  // Just under saturated is not calm: the processor stays busy rather than flickering.
+  load = 0.85
+  await service.check()
+  await service.check()
+  expect(service.pressure()?.cpu).toBe(true)
+  load = 0.5
+  await service.check()
+  expect(service.pressure()?.cpu).toBe(true)
+  await service.check()
+  expect(service.pressure()).toBeNull()
+  load = 0
+  await service.check()
+  expect(service.host().load).toBeUndefined()
 })
 
 it('lets one agent run for every 4 GB on Automatic, within bounds', () => {

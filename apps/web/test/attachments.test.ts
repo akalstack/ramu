@@ -20,7 +20,7 @@ vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ id: 'host', invoke: vi.fn(), isLocal: false }),
 }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))
-import { Attachments } from '../src/composer/Attachments'
+import { ArrivingAttachment, Attachments } from '../src/composer/Attachments'
 import { keepAttachmentImage } from '../src/composer/attachmentImages'
 import { attachWindowViewer, closeWindowViewer, shownWindowViewer } from '../src/chat/windowViewer'
 
@@ -73,4 +73,47 @@ it("opens the preview in the window's viewer, which outlives the files it was op
   expect(shownWindowViewer()).not.toBeNull()
   closeWindowViewer()
   detach()
+})
+it('shows a placeholder, never an empty image, while a picture waits for its preview from the host', () => {
+  const html = renderToStaticMarkup(createElement(Attachments, { files: [{ ...file, id: 'not-kept' }] }))
+  expect(html).toContain('data-slot="skeleton"')
+  expect(html).not.toContain('<img')
+})
+it('draws a picture on its way to the host from its own bytes, with a spinner and its name', () => {
+  const html = renderToStaticMarkup(
+    createElement(ArrivingAttachment, {
+      file: { key: 'a', name: 'image.png', isImage: true, preview: 'data:image/png;base64,iVBORw0KGgo=' },
+    }),
+  )
+  expect(html).toContain('data-arriving="uploading"')
+  expect(html).toContain('aria-busy="true"')
+  expect(html).toContain('src="data:image/png;base64,iVBORw0KGgo="')
+  expect(html).toContain('data-slot="spinner"')
+  expect(html).toContain('aria-label="Adding image.png…"')
+  expect(html).not.toContain('Retry')
+})
+it.each([undefined, '', 'blob:file:///1234'])(
+  'keeps a placeholder rather than an image the window cannot draw (%s)',
+  (preview) => {
+    const html = renderToStaticMarkup(
+      createElement(ArrivingAttachment, { file: { key: 'a', name: 'image.png', isImage: true, preview } }),
+    )
+    expect(html).not.toContain('<img')
+    expect(html).toContain('data-slot="skeleton"')
+  },
+)
+it('says a file did not reach the host and offers Retry and Remove', () => {
+  const html = renderToStaticMarkup(
+    createElement(ArrivingAttachment, {
+      file: { key: 'a', name: 'notes.pdf', isImage: false, error: 'The host is offline' },
+      onRetry() {},
+      onRemove() {},
+    }),
+  )
+  expect(html).toContain('data-arriving="failed"')
+  expect(html).toContain('role="alert"')
+  expect(html).toContain('Not attached')
+  expect(html).toContain('aria-label="Retry adding notes.pdf"')
+  expect(html).toContain('aria-label="Remove attachment notes.pdf"')
+  expect(html).not.toContain('data-slot="spinner"')
 })

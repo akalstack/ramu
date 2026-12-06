@@ -9901,4 +9901,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu made it into the {0} plugin in your Ramu Plugins folder. It has only a theme and runs no code, so its review is light.':
     'Ramu menjadikannya plugin {0} di folder Ramu Plugins kamu. Isinya hanya tema dan tidak menjalankan kode, jadi tinjauannya ringan.',
   'Published as the {0} plugin': 'Dipublikasikan sebagai plugin {0}',
+  'Mac busy': 'Mac sibuk',
+  'Computer busy': 'Komputer sibuk',
+  '{0} free of {1}.': '{0} tersisa dari {1}.',
+  'CPU load {0} on {1} cores, across every app on it.': 'Beban CPU {0} pada {1} core, dari semua aplikasi di dalamnya.',
+  'Its processors have been near full for a few minutes, across every app on it.':
+    'Prosesornya hampir penuh selama beberapa menit, dari semua aplikasi di dalamnya.',
+  'Threads may run slower, and turns nobody started just now wait for room.':
+    'Thread bisa berjalan lebih lambat, dan giliran yang tidak baru saja dimulai seseorang menunggu ruang.',
+  'Using the most': 'Paling banyak memakai',
+  'Adding {0}…': 'Menambahkan {0}…',
+  'Not attached': 'Tidak terlampir',
+  'Retry adding {0}': 'Coba tambahkan {0} lagi',
 }

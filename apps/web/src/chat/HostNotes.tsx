@@ -1,20 +1,31 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Clock, MemoryStick, Play } from '@/icons'
+import { Clock, Play } from '@/icons'
+import {
+  cpuBreakdown,
+  cpuPercent,
+  heaviestThreads,
+  memorySize,
+  resourceThreadName,
+  type HostResources,
+  type ThreadResources,
+} from '@ramu/shared/resources'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
+import { useHostOverviews } from '../workspace/hostOverview'
 import { useHost } from '../workspace/HostProvider'
 import { notifyError } from './Notifications'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const anyHost = invokeOn as unknown as Invoke
 
-const LINE_CLASS = 'mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-1 text-control text-soft'
+const LINE_CLASS = 'mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-soft'
 
 /** **Start now** for a start waiting for room: it goes ahead at once, whatever the host's pressure. */
 export function StartNowButton({ taskId, disabled }: { taskId: string; disabled?: boolean }) {
@@ -39,22 +50,40 @@ export function StartNowButton({ taskId, disabled }: { taskId: string; disabled?
   )
 }
 
+/** A start waiting for room on its host: one line above the message box, with Start now. */
+export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly: boolean }) {
+  useLanguage()
+  if (task?.hold?.kind !== 'room') return null
+  const waiting = holdStatus(task.hold)
+  return (
+    <div className={LINE_CLASS} role="status">
+      <Clock size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">
+        {t(waiting.full)} <span className="text-muted-foreground">{t(waiting.next!)}</span>
+      </span>
+      {!readOnly && <StartNowButton taskId={task.id} />}
+    </div>
+  )
+}
+
 /**
- * One line above the message box about the host this thread runs on: that it waits for room to start, with Start now,
- * or, while the person's own turn runs on a host under pressure, that the host is low on memory or busy, with the
- * Resources action that stops idle agents.
+ * While the person's own turn runs on a host under pressure, a quiet chip in the message box's toolbar: the host is
+ * busy or low on memory. Its card says why (load against cores, or memory left), which of Ramu's threads weigh most,
+ * what that means for the work, and offers to stop idle agents. The host decides pressure over several checks, so a
+ * single spike never shows it and it does not flicker away and back.
  */
-export function HostNotes({
-  task,
+export function HostPressureChip({
+  taskId,
   working,
   readOnly,
 }: {
-  task: Task | undefined
+  taskId: string
   working: boolean
   readOnly: boolean
 }) {
   useLanguage()
   const { id: hostId, invoke, status } = useHost()
+  const [open, setOpen] = useState(false)
   const host = useQuery({
     queryKey: ['resources.host', hostId],
     queryFn: () => invoke('resources.host'),
@@ -62,51 +91,148 @@ export function HostNotes({
     refetchInterval: 60_000,
     retry: false,
   })
-  const [stopping, setStopping] = useState(false)
-  if (!task) return null
-  if (task.hold?.kind === 'room') {
-    const waiting = holdStatus(task.hold)
-    return (
-      <div className={LINE_CLASS} role="status">
-        <Clock size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">
-          {t(waiting.full)} <span className="text-muted-foreground">{t(waiting.next!)}</span>
-        </span>
-        {!readOnly && <StartNowButton taskId={task.id} />}
-      </div>
-    )
-  }
   const pressure = working ? host.data?.pressure : null
   if (!pressure) return null
   const mac = host.data?.platform === 'darwin'
-  const idle = (host.data?.low?.idleThreads ?? []).filter((id) => id !== task.id)
+  const memory = pressure.memory
   return (
-    <div className={LINE_CLASS} role="status">
-      <MemoryStick size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">
-        {pressure.memory
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        openOnHover
+        delay={250}
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            type="button"
+            className="host-pressure-chip h-7 min-h-7 flex-none gap-1.5 rounded-full border-0 bg-transparent px-2 text-caption font-normal text-muted-foreground shadow-none hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground"
+          />
+        }
+      >
+        <span className="size-1.5 flex-none rounded-full bg-warn" aria-hidden="true" />
+        {memory ? t('Low memory') : t(mac ? 'Mac busy' : 'Computer busy')}
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        className="w-[300px] max-w-[calc(100vw-24px)] gap-2 rounded-(--radius-m) border border-edge bg-card p-3 text-control text-foreground shadow-(--shadow-float) ring-0"
+      >
+        {open && (
+          <HostPressureDetails
+            hostId={hostId}
+            taskId={taskId}
+            mac={mac}
+            memory={memory}
+            host={host.data!}
+            readOnly={readOnly}
+            onStopped={() => void host.refetch()}
+          />
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function HostPressureDetails({
+  hostId,
+  taskId,
+  mac,
+  memory,
+  host,
+  readOnly,
+  onStopped,
+}: {
+  hostId: string
+  taskId: string
+  mac: boolean
+  memory: boolean
+  host: HostResources
+  readOnly: boolean
+  onStopped: () => void
+}) {
+  const { invoke } = useHost()
+  const [stopping, setStopping] = useState(false)
+  // Read only while the card is open: it runs `ps` on the host.
+  const snapshot = useQuery({
+    queryKey: ['resources', hostId],
+    queryFn: () => invoke('resources.snapshot'),
+    refetchInterval: 5000,
+    retry: false,
+  })
+  const overview = useHostOverviews([hostId])[0]?.data
+  const idle = (host.low?.idleThreads ?? []).filter((id) => id !== taskId)
+  const threads = snapshot.data ? heaviestThreads(snapshot.data.threads, memory ? 'memory' : 'cpu') : []
+  const cores = snapshot.data?.cores ?? host.load?.cores ?? 1
+  const other = snapshot.data
+    ? memory
+      ? null
+      : cpuBreakdown(
+          snapshot.data.threads.reduce((sum, thread) => sum + thread.cpu, 0),
+          snapshot.data.ramuCpu ?? 0,
+          snapshot.data.hostCpu,
+          cores,
+        ).other
+    : null
+  const title = (thread: ThreadResources) => {
+    const name = resourceThreadName(overview?.tasks.find((task) => task.id === thread.taskId)?.title, thread)
+    return name.copy ? t(name.text) : name.text
+  }
+  return (
+    <>
+      <p className="m-0 font-semibold">
+        {memory
           ? t(mac ? 'This Mac is low on memory' : 'This computer is low on memory')
           : t(mac ? 'This Mac is busy' : 'This computer is busy')}
-      </span>
+      </p>
+      <p className="m-0 text-caption text-soft">
+        {memory
+          ? host.memory
+            ? t('{0} free of {1}.', {
+                0: memorySize(host.memory.availableBytes),
+                1: memorySize(host.memory.totalBytes),
+              })
+            : null
+          : host.load
+            ? t('CPU load {0} on {1} cores, across every app on it.', { 0: host.load.average, 1: host.load.cores })
+            : t('Its processors have been near full for a few minutes, across every app on it.')}{' '}
+        {t('Threads may run slower, and turns nobody started just now wait for room.')}
+      </p>
+      {(threads.length > 0 || (other ?? 0) >= 1) && (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption" aria-label={t('Using the most')}>
+          {threads.map((thread) => (
+            <li key={thread.taskId} className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-soft">{title(thread)}</span>
+              <span className="flex-none tabular-nums text-muted-foreground">
+                {memory ? memorySize(thread.rssBytes) : cpuPercent(thread.cpu, cores)}
+              </span>
+            </li>
+          ))}
+          {other !== null && other >= 1 && (
+            <li className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-soft">{t('Other apps')}</span>
+              <span className="flex-none tabular-nums text-muted-foreground">{cpuPercent(other, cores)}</span>
+            </li>
+          )}
+        </ul>
+      )}
       {!readOnly && idle.length > 0 && (
         <Button
           size="sm"
-          variant="ghost"
+          variant="secondary"
+          className="self-start"
           disabled={stopping}
           title={t('Each starts again with its thread’s next message. Servers and terminals keep running.')}
           onClick={() => {
             setStopping(true)
             void stopIdleThreads(anyHost, hostId, idle)
-              .then(
-                () => host.refetch(),
-                (error: unknown) => notifyError(errorText(error)),
-              )
+              .then(onStopped, (error: unknown) => notifyError(errorText(error)))
               .finally(() => setStopping(false))
           }}
         >
           {stopping ? t('Stopping…') : t('Stop {0} idle agents', { 0: idle.length })}
         </Button>
       )}
-    </div>
+    </>
   )
 }

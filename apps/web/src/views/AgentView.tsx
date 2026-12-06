@@ -139,7 +139,7 @@ import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
-import { HostNotes } from '../chat/HostNotes'
+import { HostNotes, HostPressureChip } from '../chat/HostNotes'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { AsidePanel } from './agent/components/AsidePanel'
@@ -1383,11 +1383,11 @@ export const AgentView = memo(function AgentView({
                       setStopping(null)
                     }}
                   />
-                  {!doneNote && <HostNotes task={thread} working={working} readOnly={viewOnly} />}
+                  {!doneNote && <HostNotes task={thread} readOnly={viewOnly} />}
                   {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                   {doneNote && (
                     // A done thread holds automatic turns; sending a message or Reopen continues it.
-                    <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-1 text-control text-soft">
+                    <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-soft">
                       <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">
                         {translate('This thread is done.')}{' '}
@@ -1628,7 +1628,14 @@ export const AgentView = memo(function AgentView({
                               onChange={changeSettings}
                               disabled={viewOnly}
                               running={working}
-                              trailing={<ContextMeter context={context} />}
+                              trailing={
+                                <>
+                                  <ContextMeter context={context} />
+                                  {thread && (
+                                    <HostPressureChip taskId={thread.id} working={working} readOnly={viewOnly} />
+                                  )}
+                                </>
+                              }
                             />
                           )
                         }

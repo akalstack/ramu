@@ -72,12 +72,42 @@ export const automaticAgentLimit = (totalBytes: number) =>
 
 /** Load average per core above this, twice in a row, counts as a saturated processor. */
 export const CPU_SATURATED = 0.9
+/** Once saturated, the processor counts as free again only below this, twice in a row, so a load near the line does not flicker. */
+export const CPU_CALM = 0.75
+
+/** Whether the processor counts as saturated, and how many checks in a row have pointed the other way. */
+export interface CpuLoadState {
+  busy: boolean
+  streak: number
+}
+
+/** The next state after one reading of load per core: busy after two readings above saturated, free after two below calm. */
+export function nextCpuLoad(state: CpuLoadState, perCore: number): CpuLoadState {
+  const leaving = state.busy ? perCore < CPU_CALM : perCore > CPU_SATURATED
+  if (!leaving) return { busy: state.busy, streak: 0 }
+  return state.streak + 1 >= 2 ? { busy: !state.busy, streak: 0 } : { busy: state.busy, streak: state.streak + 1 }
+}
+
+/** The heaviest of a host's threads by CPU or by memory, for saying what keeps a busy host busy. */
+export function heaviestThreads<T extends Pick<ThreadResources, 'cpu' | 'rssBytes'>>(
+  threads: readonly T[],
+  by: 'cpu' | 'memory',
+  count = 3,
+): T[] {
+  const weight = (thread: T) => (by === 'cpu' ? thread.cpu : thread.rssBytes)
+  return threads
+    .filter((thread) => weight(thread) > 0)
+    .sort((a, b) => weight(b) - weight(a))
+    .slice(0, count)
+}
 
 export interface HostResources {
   memory: HostMemory | null
   low: LowMemory | null
   /** Set while the host is under pressure, so a person starting a turn is told and turns nobody started wait. */
   pressure?: HostPressure | null
+  /** The last minute's load average and the logical cores it is shared by; absent where the platform reports none. */
+  load?: { average: number; cores: number }
   /** `process.platform` and `process.arch`, reported as facts; Ramu detects no other capability. */
   platform?: string
   arch?: string

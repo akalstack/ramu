@@ -3,15 +3,16 @@ import { readFile } from 'node:fs/promises'
 import { availableParallelism, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import {
-  CPU_SATURATED,
   attributeProcesses,
   idleAgents,
   isLowMemory,
+  nextCpuLoad,
   parseMeminfo,
   parseVmStat,
   parseProcessTable,
   type HostMemory,
   type HostPressure,
+  type CpuLoadState,
   type HostResources,
   type LowMemory,
   type ProcessRoot,
@@ -77,7 +78,8 @@ export class ResourceService {
   private cached: { at: number; value: ResourceSnapshot } | null = null
   private reading: Promise<ResourceSnapshot> | null = null
   private lowChecks = 0
-  private busyChecks = 0
+  private cpu: CpuLoadState = { busy: false, streak: 0 }
+  private load: HostResources['load']
   private latest: HostResources = { memory: null, low: null, platform: process.platform, arch: process.arch }
   private stopped: LowMemory['stopped']
   private timer?: NodeJS.Timeout
@@ -92,15 +94,20 @@ export class ResourceService {
      * included, without running `ps`. Windows reports none, so its processor is never read as saturated.
      */
     private readonly readLoad: () => number = () => loadavg()[0]! / Math.max(1, availableParallelism()),
+    private readonly cores: () => number = availableParallelism,
   ) {}
 
   /** Called after each check, so waiting starts and the browser's tabs follow the host's pressure. */
   checked: () => void = () => {}
 
-  /** Low memory or a saturated processor, each over two checks in a row; null while the host has room. */
+  /**
+   * Low memory or a saturated processor, each over two checks in a row; null while the host has room. A saturated
+   * processor clears only after two calmer checks, so a load hovering at the line neither flickers nor lets waiting
+   * turns start and stop.
+   */
   pressure(): HostPressure | null {
     const memory = this.lowChecks >= 2
-    const cpu = this.busyChecks >= 2
+    const cpu = this.cpu.busy
     return memory || cpu ? { memory, cpu } : null
   }
 
@@ -135,6 +142,7 @@ export class ResourceService {
     return {
       ...this.latest,
       ...(pressure ? { pressure } : {}),
+      ...(this.load ? { load: this.load } : {}),
       ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
     }
@@ -144,7 +152,11 @@ export class ResourceService {
   async check(): Promise<void> {
     const memory = await this.readMemory()
     this.lowChecks = memory && isLowMemory(memory) ? this.lowChecks + 1 : 0
-    this.busyChecks = this.readLoad() > CPU_SATURATED ? this.busyChecks + 1 : 0
+    const perCore = this.readLoad()
+    this.cpu = nextCpuLoad(this.cpu, perCore)
+    const cores = this.cores()
+    // Windows reports no load average; a zero there would read as an idle processor.
+    this.load = perCore > 0 ? { average: Math.round(perCore * cores * 10) / 10, cores } : undefined
     let low: LowMemory | null = null
     if (memory && this.lowChecks >= 2) {
       let { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))

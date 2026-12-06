@@ -13,7 +13,20 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment'
-import { Box, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Image as ImageIcon, X } from '@/icons'
+import {
+  Box,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Copy,
+  Download,
+  FolderOpen,
+  Image as ImageIcon,
+  RotateCcw,
+  X,
+} from '@/icons'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/spinner'
 import { FileIcon } from '../editor/FileIcon'
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '@ramu/shared/types'
@@ -33,6 +46,11 @@ import { notifyError } from '../chat/Notifications'
 import { isModelFile, ModelViewer } from '../interactive/ModelViewer'
 
 const isImage = (file: Attachment) => file.mimeType.startsWith('image/')
+/**
+ * Only a picture's own bytes, already read on this device, are drawn: the desktop's content policy allows `data:`
+ * images and refuses `blob:` ones, which showed the browser's broken-image icon with its alt text.
+ */
+const drawable = (source: string | null | undefined): source is string => !!source && source.startsWith('data:image/')
 const kb = (file: Attachment) => `${Math.max(1, Math.ceil(file.size / 1024))} KB`
 
 /** Text longer than this comes from the host cut short, so it is saved rather than copied. */
@@ -277,16 +295,22 @@ function AttachmentItem({
   const host = useHost()
   const [thumb, setThumb] = useState<string | null>(() => (isImage(file) && attachmentImage(host.id, file.id)) || null)
   const [broken, setBroken] = useState(false)
+  // Until the host's preview arrives a picture shows a neutral placeholder; once it is known to have none, its icon.
+  const [loading, setLoading] = useState(() => isImage(file) && !thumb)
   useEffect(() => {
     setBroken(false)
     let active = true
     if (isImage(file))
-      void loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id)).then(
-        (image) => {
-          if (active) setThumb(image)
-        },
-        () => {},
-      )
+      void loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id))
+        .then(
+          (image) => {
+            if (active) setThumb(image)
+          },
+          () => {},
+        )
+        .finally(() => {
+          if (active) setLoading(false)
+        })
     return () => {
       active = false
     }
@@ -316,7 +340,7 @@ function AttachmentItem({
     ...(onRemove ? [{ key: 'remove', label: t('Remove attachment'), onSelect: onRemove }] : []),
   ])
   const image = isImage(file)
-  const showThumb = image && Boolean(thumb) && !broken
+  const showThumb = image && drawable(thumb) && !broken
   const tile = image && size === 'normal'
   return (
     <>
@@ -342,6 +366,8 @@ function AttachmentItem({
                 setBroken(true)
               }}
             />
+          ) : image && loading && !broken ? (
+            <Skeleton className="size-full rounded-none bg-fill" aria-hidden />
           ) : image ? (
             <ImageIcon />
           ) : isModelFile(file) ? (
@@ -472,5 +498,112 @@ function WindowAttachmentPreview({
         opener={opener}
       />
     </HostProvider>
+  )
+}
+
+/** A file still on its way to the host, or one that failed to get there. */
+export interface ArrivingFile {
+  key: string
+  name: string
+  isImage: boolean
+  /** The picture as read on this device, shown while it uploads. */
+  preview?: string
+  /** Why it did not reach the host; it stays here with Retry until removed. */
+  error?: string
+}
+
+/**
+ * A file being added to the message, drawn as it will look once attached: a picture as a tile with a placeholder, then
+ * its own preview read on this device, under a spinner; any other file as its row. A failed one says so, with Retry.
+ */
+export function ArrivingAttachment({
+  file,
+  onRetry,
+  onRemove,
+}: {
+  file: ArrivingFile
+  onRetry?: () => void
+  onRemove?: () => void
+}) {
+  useLanguage()
+  const [broken, setBroken] = useState(false)
+  const failed = !!file.error
+  const tile = file.isImage
+  const thumb = drawable(file.preview) && !broken ? file.preview : null
+  return (
+    <AttachmentCard
+      size="default"
+      orientation={tile ? 'vertical' : 'horizontal'}
+      state={failed ? 'error' : 'uploading'}
+      // An uploading picture is the very tile it becomes, so nothing moves when it lands; a failed one makes room to
+      // say which file did not.
+      className={cn(
+        tile ? 'w-14 gap-0 overflow-hidden has-data-[slot=attachment-content]:w-24' : 'max-w-60 flex-nowrap',
+      )}
+      style={tile ? { padding: 0 } : undefined}
+      role={failed ? 'alert' : 'status'}
+      aria-busy={!failed}
+      aria-label={failed ? `${file.name}: ${file.error}` : t('Adding {0}…', { 0: file.name })}
+      title={failed ? file.error : file.name}
+      data-arriving={failed ? 'failed' : 'uploading'}
+    >
+      <AttachmentMedia
+        variant={thumb ? 'image' : 'icon'}
+        className={cn(tile && 'rounded-[inherit]', tile && failed && 'rounded-b-none', !thumb && !failed && 'bg-fill')}
+      >
+        {thumb ? (
+          <img src={thumb} alt="" onError={() => setBroken(true)} />
+        ) : tile && !failed ? (
+          <Skeleton className="absolute inset-0 size-full rounded-none bg-fill" aria-hidden />
+        ) : !failed ? (
+          <FileIcon path={file.name} size={16} />
+        ) : null}
+        {failed ? (
+          <CircleAlert aria-hidden />
+        ) : (
+          tile && (
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="flex size-7 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--raised)_80%,transparent)]">
+                <Spinner aria-hidden role={undefined} aria-label={undefined} className="size-4! text-soft" />
+              </span>
+            </span>
+          )
+        )}
+      </AttachmentMedia>
+      {(!tile || failed) && (
+        <AttachmentContent className={tile ? 'px-2 py-1.5' : undefined}>
+          <AttachmentTitle className="text-caption">{file.name}</AttachmentTitle>
+          <AttachmentDescription>{failed ? t('Not attached') : t('Adding…')}</AttachmentDescription>
+        </AttachmentContent>
+      )}
+      {failed && (onRetry || onRemove) && (
+        <AttachmentActions style={tile ? { top: 4, right: 4 } : undefined} className="gap-1">
+          {onRetry && (
+            <AttachmentAction
+              variant="secondary"
+              size="icon-xs"
+              aria-label={t('Retry adding {0}', { 0: file.name })}
+              title={t('Retry')}
+              className={cn('rounded-full border border-(--line-strong) p-0', tile && 'size-5 [&_svg]:size-3')}
+              onClick={onRetry}
+            >
+              <RotateCcw />
+            </AttachmentAction>
+          )}
+          {onRemove && (
+            <AttachmentAction
+              variant="secondary"
+              size="icon-xs"
+              aria-label={t('Remove attachment {0}', { '0': file.name })}
+              title={t('Remove')}
+              className={cn('rounded-full border border-(--line-strong) p-0', tile && 'size-5 [&_svg]:size-3')}
+              onClick={onRemove}
+            >
+              <X />
+            </AttachmentAction>
+          )}
+        </AttachmentActions>
+      )}
+    </AttachmentCard>
   )
 }

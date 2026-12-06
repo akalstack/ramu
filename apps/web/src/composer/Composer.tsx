@@ -8,8 +8,6 @@ import { Button } from '@/components/ui/button'
 import {
   ArrowUp,
   CornerDownRight,
-  File as GenericFileIcon,
-  Image as ImageIcon,
   ListEnd,
   LoaderCircle,
   Paperclip,
@@ -28,7 +26,7 @@ import {
   useComposerSuggestions,
   type ComposerHelpers,
 } from './ComposerSuggestions'
-import { Attachments } from './Attachments'
+import { ArrivingAttachment, Attachments, type ArrivingFile } from './Attachments'
 import { keepAttachmentImage } from './attachmentImages'
 import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { useHost } from '../workspace/HostProvider'
@@ -46,9 +44,16 @@ import { dictationBusy } from '@ramu/shared/voice/dictation'
 import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
 import { SecretEntry, SecretGuard } from './SecretPanel'
 
-/** A file on its way to the host: shown in the message box before the host has answered with the attachment. */
-/** A file still on its way to the host; a picture shows from this computer's copy (`preview`, an object URL) meanwhile. */
-type ArrivingFile = { key: string; name: string; preview?: string; isImage: boolean }
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+
+/** A file's bytes as a `data:` address: what the host is sent, and a picture's preview while it goes. */
+const readDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error(t('Could not read {0}', { 0: file.name })))
+    reader.readAsDataURL(file)
+  })
 
 const CHIPS_SHOWN = 4
 // Keep long documents out of the prompt box while leaving ordinary pastes inline.
@@ -161,6 +166,8 @@ export function Composer({
   const submissionOrigin = useRef<{ host: string; scope: string | null } | null>(null)
   const [uploading, setUploading] = useState(false)
   const [arrivingFiles, setArrivingFiles] = useState<ArrivingFile[]>([])
+  /** Each arriving file's own bytes, kept until it is attached or removed so a failed one can be tried again. */
+  const arrivingSources = useRef(new Map<string, File>())
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
   // Notices about files that did not fit go away on their own.
   useEffect(() => {
@@ -300,16 +307,31 @@ export function Composer({
     pendingUploads.current++
     setUploading(true)
     // Reading a file and sending it to the host takes a moment, longer for a host elsewhere. Each file shows at once
-    // as being attached, with its picture when it is one, so a drop or paste is seen to have landed.
-    const arriving: ArrivingFile[] = (files ?? [])
+    // as being attached, a picture with its own bytes read here as soon as they are, so a drop or paste is seen to have
+    // landed. One that fails stays, with Retry.
+    const arriving = (files ?? [])
       .filter((file) => file.size > 0)
-      .map((file) => ({
-        key: crypto.randomUUID(),
-        name: file.name,
-        isImage: file.type.startsWith('image/'),
-        preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
-      }))
-    if (arriving.length) setArrivingFiles((current) => [...current, ...arriving])
+      .map((file) => {
+        const entry: ArrivingFile = {
+          key: crypto.randomUUID(),
+          name: file.name,
+          isImage: file.type.startsWith('image/'),
+        }
+        const read = file.size > MAX_FILE_BYTES ? Promise.reject(new Error(file.name)) : readDataUrl(file)
+        read.catch(() => {})
+        arrivingSources.current.set(entry.key, file)
+        if (entry.isImage)
+          void read.then(
+            (preview) =>
+              setArrivingFiles((current) =>
+                current.map((item) => (item.key === entry.key ? { ...item, preview } : item)),
+              ),
+            () => {},
+          )
+        return { entry, file, read }
+      })
+    if (arriving.length) setArrivingFiles((current) => [...current, ...arriving.map((item) => item.entry)])
+    const failed = new Map<string, string>()
     const operation = uploadQueue.current.then(async () => {
       setAttachmentError(null)
       try {
@@ -331,43 +353,87 @@ export function Composer({
         }
         if (files && files.length + currentFiles.current.length > 10)
           throw new Error(t('Attach up to 10 files per message.'))
-        const selected = files
-          ? await Promise.all(
-              files.map(async (file) => {
-                if (!file.size || file.size > 10 * 1024 * 1024)
-                  throw new Error(t('{0}: files must be nonempty and no larger than 10 MB.', { 0: file.name }))
-                const encoded = await new Promise<string>((resolve, reject) => {
-                  const reader = new FileReader()
-                  reader.onload = () => resolve(String(reader.result).split(',')[1]!)
-                  reader.onerror = () => reject(new Error(t('Could not read {0}', { 0: file.name })))
-                  reader.readAsDataURL(file)
-                })
-                const attachment = await invoke('attachments.add', file.name, encoded)
-                // The host keeps these very bytes, so its preview would be this same address: shown at once wherever
-                // the file appears, without asking for it back.
-                if (attachment.mimeType.startsWith('image/'))
-                  keepAttachmentImage(checkpointHost, attachment.id, `data:${attachment.mimeType};base64,${encoded}`)
-                return attachment
-              }),
-            )
-          : await ownInvoke('attachments.pick')
+        for (const file of files ?? [])
+          if (!file.size || file.size > MAX_FILE_BYTES)
+            throw new Error(t('{0}: files must be nonempty and no larger than 10 MB.', { 0: file.name }))
+        let selected: Attachment[]
+        if (files) {
+          // Each file goes on its own, so one that fails leaves the others attached.
+          const results = await Promise.allSettled(
+            files.map((file) =>
+              uploadFile(file, arriving.find((item) => item.file === file)?.read ?? readDataUrl(file)),
+            ),
+          )
+          selected = []
+          results.forEach((result, index) => {
+            if (result.status === 'fulfilled') return void selected.push(result.value)
+            const entry = arriving.find((item) => item.file === files![index])?.entry
+            if (entry)
+              failed.set(entry.key, result.reason instanceof Error ? result.reason.message : errorText(result.reason))
+          })
+        } else selected = await ownInvoke('attachments.pick')
         if (selected.length + currentFiles.current.length > 10) throw new Error(t('Attach up to 10 files per message.'))
         currentFiles.current = [...currentFiles.current, ...selected]
         onAttachmentsChange(currentFiles.current)
-        return true
+        return failed.size === 0
       } catch (error) {
+        failed.clear()
         setAttachmentError(error instanceof Error ? error.message : errorText(error))
         return false
       } finally {
         if (arriving.length) {
-          setArrivingFiles((current) => current.filter((file) => !arriving.includes(file)))
-          for (const file of arriving) if (file.preview) URL.revokeObjectURL(file.preview)
+          setArrivingFiles((current) =>
+            current.flatMap((item) => {
+              if (!arriving.some((entry) => entry.entry.key === item.key)) return [item]
+              const error = failed.get(item.key)
+              if (error) return [{ ...item, error }]
+              arrivingSources.current.delete(item.key)
+              return []
+            }),
+          )
         }
         if (--pendingUploads.current === 0) setUploading(false)
       }
     })
     uploadQueue.current = operation.then(() => {})
     return operation
+  }
+  /** Sends one file's bytes to the host; a picture is kept here too, so it shows at once wherever it appears. */
+  const uploadFile = async (file: File, read: Promise<string>) => {
+    const encoded = (await read).split(',')[1]!
+    const attachment = await invoke('attachments.add', file.name, encoded)
+    // The host keeps these very bytes, so its preview would be this same address: shown at once wherever the file
+    // appears, without asking for it back.
+    if (attachment.mimeType.startsWith('image/'))
+      keepAttachmentImage(checkpointHost, attachment.id, `data:${attachment.mimeType};base64,${encoded}`)
+    return attachment
+  }
+  const removeArriving = (key: string) => {
+    arrivingSources.current.delete(key)
+    setArrivingFiles((current) => current.filter((item) => item.key !== key))
+  }
+  /** Tries a file that did not reach the host again, from the copy this device still holds. */
+  const retryArriving = (key: string) => {
+    const file = arrivingSources.current.get(key)
+    if (!file || !onAttachmentsChange) return
+    setArrivingFiles((current) => current.map((item) => (item.key === key ? { ...item, error: undefined } : item)))
+    pendingUploads.current++
+    setUploading(true)
+    const operation = uploadQueue.current.then(async () => {
+      try {
+        if (currentFiles.current.length >= 10) throw new Error(t('Attach up to 10 files per message.'))
+        const attachment = await uploadFile(file, readDataUrl(file))
+        currentFiles.current = [...currentFiles.current, attachment]
+        onAttachmentsChange(currentFiles.current)
+        removeArriving(key)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : errorText(error)
+        setArrivingFiles((current) => current.map((item) => (item.key === key ? { ...item, error: message } : item)))
+      } finally {
+        if (--pendingUploads.current === 0) setUploading(false)
+      }
+    })
+    uploadQueue.current = operation
   }
   const ref = useRef<ComposerInputHandle>(null)
 
@@ -717,22 +783,14 @@ export function Composer({
           />
         )}
         {arrivingFiles.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-1" role="status" aria-label={t('Uploading…')}>
+          <div className="flex flex-wrap items-start gap-2 pt-1" aria-label={t('Adding files…')}>
             {arrivingFiles.map((file) => (
-              <span
+              <ArrivingAttachment
                 key={file.key}
-                className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-(--radius-s) bg-fill px-2 text-caption text-muted-foreground"
-              >
-                {file.preview ? (
-                  <img src={file.preview} alt="" className="size-5 flex-none rounded-(--radius-xs) object-cover" />
-                ) : file.isImage ? (
-                  <ImageIcon size={14} className="flex-none text-muted-foreground" aria-hidden />
-                ) : (
-                  <GenericFileIcon size={14} className="flex-none text-muted-foreground" aria-hidden />
-                )}
-                <span className="min-w-0 truncate">{file.name}</span>
-                <LoaderCircle size={13} className="flex-none spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
-              </span>
+                file={file}
+                onRetry={arrivingSources.current.has(file.key) ? () => retryArriving(file.key) : undefined}
+                onRemove={() => removeArriving(file.key)}
+              />
             ))}
           </div>
         )}

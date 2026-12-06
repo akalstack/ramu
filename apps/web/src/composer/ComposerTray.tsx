@@ -3,7 +3,7 @@ import { cn } from 'cn'
 
 /**
  * The panel tucked behind the composer's top edge. New chat and open chats share it so they cannot drift apart.
- * Slightly narrower than the composer: its square bottom corners would otherwise show beside the composer's rounded ones.
+ * As wide as the composer and tucked under it by its corner radius, so the two share their edges.
  */
 export function ComposerTray({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('composer-tray', className)} {...props} />

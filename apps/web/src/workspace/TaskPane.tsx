@@ -701,7 +701,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
     <div className="new-chat [&_.composer]:w-full flex-1 flex overflow-auto p-6">
       <div className="new-chat-inner m-[auto_auto_0] w-full max-w-[var(--chat-column-width)] flex flex-col gap-2.5">
         {/* A thread whose agent waits for room says so; sending a message starts it now instead. */}
-        <HostNotes task={ws.task(taskId)} working={false} readOnly={false} />
+        <HostNotes task={ws.task(taskId)} readOnly={false} />
         <Composer
           attachments={attachments}
           onAttachmentsChange={setAttachments}
