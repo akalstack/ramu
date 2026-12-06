@@ -53,6 +53,7 @@ export function TerminalScreen({
   ctx: initialCtx,
   focus,
   onBack,
+  onClosed,
   onAddToChat,
 }: {
   computerId: string
@@ -60,6 +61,8 @@ export function TerminalScreen({
   /** A shell to show first, such as the one a Run button typed into. */
   focus?: string
   onBack(): void
+  /** Called once every shell here has ended, such as a sign-in shell that closes itself when it succeeds. */
+  onClosed?(): void
   /** Takes the rows on screen into the thread's message box; offered from a thread's own terminal. */
   onAddToChat?(attachment: TerminalAttachment): void
 }) {
@@ -223,6 +226,7 @@ export function TerminalScreen({
         }
       }
       if (!alive || (!list.length && openingRef.current)) return
+      if (!list.length && !auto && onClosed) return onClosed()
       setTabs(list)
       setActive((previous) => {
         const index = list.findIndex((t) => t.id === (focusId.current ?? activeId.current))

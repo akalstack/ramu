@@ -191,8 +191,9 @@ export class ProviderService {
       Object.values(this.preferences().providerBinaries).some((config) => config?.autoUpdate)
     )
   }
-  loginCommand(provider: AgentProvider, config = this.preferences().providerBinaries): string | null {
-    const args = providerAdapter(provider).loginArgs
+  loginCommand(provider: AgentProvider, config = this.preferences().providerBinaries, remote = false): string | null {
+    const adapter = providerAdapter(provider)
+    const args = (remote && adapter.remoteLoginArgs) || adapter.loginArgs
     if (!args) return null
     const id = config[provider]?.accountId || 'default'
     const env = providerEnvironment(provider, config, id)

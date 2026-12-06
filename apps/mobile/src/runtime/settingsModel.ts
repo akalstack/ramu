@@ -483,9 +483,10 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
   ],
+  // Updates sit under Advanced: the providers and their logins are what this page is for.
   providers: [
     {
-      title: 'Usage',
+      title: 'Updates',
       rows: [
         {
           kind: 'toggle',
@@ -493,6 +494,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Provider update notifications',
           help: 'Tell this host to check for newer provider CLIs.',
           words: 'latest version check updates automatic',
+          advanced: true,
         },
       ],
     },
@@ -500,6 +502,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       title: 'Automatic updates',
       // As each provider's card on the desktop: the host installs a newer CLI when one is out and safe to take.
       rows: AGENT_PROVIDERS.map((provider): SettingRow => ({
+        advanced: true,
         kind: 'toggle',
         path: `providerBinaries.${provider}.autoUpdate`,
         title: providerName(provider),

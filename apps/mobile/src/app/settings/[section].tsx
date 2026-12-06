@@ -593,10 +593,10 @@ function Usage({ computer }: { computer: string }) {
 /** What the desktop edits that the phone leaves to it, so a missing row is explained rather than puzzling. */
 const desktopOnly: Partial<Record<SettingsSection, string>> = {
   browser: 'Creating, importing and clearing browser profiles, and downloads, are managed in Ramu on the host.',
-  providers: 'Provider executable paths and sign-in are managed in Ramu on the host.',
+  providers: 'Executable paths and API keys are set in Ramu on the host.',
   models: 'Model sets, the fallback order and the provider for each ability are edited in Ramu on the host.',
   memory: 'Installing and editing skills, and their model choices, are managed in Ramu on the host.',
-  git: 'Hosting accounts and their tokens are added in Ramu on the host.',
+  git: 'Access tokens are added in Ramu on the host.',
 }
 
 /** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, plugins, connectors…). */

@@ -1522,9 +1522,11 @@ export interface RamuMethods extends ArtifactMethods {
   'mcpConnectors.share'(key: string, shared: boolean | null, projectId?: string): void
   /** Copy a skill from the person's own provider folder to every provider and account. Applies to new threads. */
   'skills.share'(name: string, shared: boolean | null, projectId?: string): void
+  /** The terminal command that signs a login in; `remote` for a person on another device, whose browser cannot reach this host. */
   'providers.loginCommand'(
     provider: ProviderStatus['provider'],
     configuration?: ProviderConfiguration,
+    remote?: boolean,
   ): Promise<string | null>
   /**
    * In-app sign-in for runtimes without a login command. Resolves once signed in, or, for a browser sign-in that ends

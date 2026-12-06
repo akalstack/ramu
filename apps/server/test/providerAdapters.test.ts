@@ -164,6 +164,13 @@ describe('login command shapes', () => {
     expect(service('/b/tool').loginCommand('codex')).toBe(`${quoted} login`)
   })
 
+  it('signs in with a device code for a person on another device, where the provider has one', () => {
+    const quoted = process.platform === 'win32' ? "& '/b/tool'" : "'/b/tool'"
+    expect(service('/b/tool').loginCommand('codex', undefined, true)).toBe(`${quoted} login --device-auth`)
+    // Claude Code's login already ends with a code to paste.
+    expect(service('/b/tool').loginCommand('claude-code', undefined, true)).toMatch(/' auth login$/)
+  })
+
   it('has no terminal login for Antigravity or Cursor', () => {
     expect(service('/b/tool').loginCommand('antigravity')).toBeNull()
     expect(service('/b/tool').loginCommand('cursor')).toBeNull()

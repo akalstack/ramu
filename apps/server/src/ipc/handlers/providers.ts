@@ -166,9 +166,9 @@ export const registerProviderHandlers: RegisterHandlers = ({
       },
     },
     'providers.loginCommand': {
-      args: z.tuple([agentSettings.shape.provider, providerBinaries.optional()]),
-      run: (provider: ProviderStatus['provider'], config?: ProviderConfiguration) =>
-        providers.loginCommand(provider, config),
+      args: z.tuple([agentSettings.shape.provider, providerBinaries.optional(), z.boolean().optional()]),
+      run: (provider: ProviderStatus['provider'], config?: ProviderConfiguration, remote?: boolean) =>
+        providers.loginCommand(provider, config, remote),
     },
     'providers.update': {
       args: z.tuple([agentSettings.shape.provider, z.boolean().optional()]),

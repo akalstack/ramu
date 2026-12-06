@@ -5994,10 +5994,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Signed in on {0} ({1})': 'Masuk di {0} ({1})',
   'Install glab': 'Pasang glab',
   'Sign in to GitLab': 'Masuk ke GitLab',
+  'Sign in to GitHub': 'Masuk ke GitHub',
   About: 'Tentang',
   '{0} are set in Ramu on the host.': '{0} diatur di Ramu pada host.',
-  'Provider executable paths and sign-in are managed in Ramu on the host.':
-    'Path executable provider dan login dikelola di Ramu pada host.',
+  'Executable paths and API keys are set in Ramu on the host.':
+    'Path executable dan kunci API diatur di Ramu pada host.',
   'Model sets, the fallback order and the provider for each ability are edited in Ramu on the host.':
     'Set model, urutan fallback, dan provider untuk setiap kemampuan diubah di Ramu pada host.',
   'Installing and editing skills, and their model choices, are managed in Ramu on the host.':
@@ -7069,8 +7070,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Needs sign-in': 'Butuh masuk',
   'Has a question': 'Ada pertanyaan',
   'Choose a model': 'Pilih model',
-  'Hosting accounts and their tokens are added in Ramu on the host.':
-    'Akun hosting dan token-nya ditambahkan di Ramu pada host.',
+  'Access tokens are added in Ramu on the host.': 'Token akses ditambahkan di Ramu pada host.',
   'Branch actions': 'Aksi branch',
   'Merge a branch…': 'Gabungkan branch…',
   'Bring another branch’s commits into {branch}.': 'Bawa commit dari branch lain ke {branch}.',

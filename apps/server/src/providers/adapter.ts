@@ -173,6 +173,11 @@ export interface ProviderAdapter {
   signInState(binary: string, env: NodeJS.ProcessEnv): Promise<ProviderSignIn>
   /** Arguments for the interactive terminal login, or null when sign-in does not run in a terminal. */
   readonly loginArgs: string[] | null
+  /**
+   * The login for a person on another device, whose browser cannot reach a sign-in callback on this host: a device code
+   * or a code to paste. Absent when `loginArgs` already works that way.
+   */
+  readonly remoteLoginArgs?: string[]
   /** Sign-in that runs inside Ramu instead of a terminal command. */
   signIn?(ctx: {
     installed: boolean

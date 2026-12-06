@@ -58,6 +58,7 @@ export const codexAdapter = defineAdapter({
       : { signedIn: false }
   },
   loginArgs: ['login'],
+  remoteLoginArgs: ['login', '--device-auth'],
   // The app-server reads the key from Codex's own login file, so it is saved there; the key travels on stdin only.
   storeApiKey: ({ binary, env, key }) =>
     new Promise((resolve, reject) => {

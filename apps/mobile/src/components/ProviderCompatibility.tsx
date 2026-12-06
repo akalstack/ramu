@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 import { translate } from '@ramu/shared/i18n'
 import { compatibilityPlan, incompatibleText } from '@ramu/shared/providers/compatibilityPlan'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
@@ -87,6 +88,16 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
     }
   }, [hostId, online, load])
 
+  // A sign-in runs in the host's terminal; coming back from it reads every login again.
+  const signing = useRef(false)
+  useFocusEffect(
+    useCallback(() => {
+      if (!signing.current) return
+      signing.current = false
+      void load(true)
+    }, [load]),
+  )
+
   const update = async (provider: ProviderStatus['provider']) => {
     setBusy(provider)
     try {
@@ -149,7 +160,8 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                   ? t('Not installed')
                   : problem
                     ? t('Cannot be used with this Ramu release')
-                    : (status?.version ?? '')
+                    : // A working version says nothing; the logins under it are what the person acts on.
+                      ''
             return (
               <View key={provider}>
                 {index ? <Divider inset={space.m + 22 + space.m} /> : null}
@@ -163,11 +175,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                         {providerName(provider)}
                       </T>
                       {line ? (
-                        <T
-                          size={font.caption}
-                          tone={problem ? 'bad' : 'muted'}
-                          mono={!!status?.version && line === status.version}
-                        >
+                        <T size={font.caption} tone={problem ? 'bad' : 'muted'}>
                           {line}
                         </T>
                       ) : null}
@@ -184,7 +192,12 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                   {status && installed && enabled ? (
                     // Each login with how it signs in now (plan or API key), and a switch to stop using it.
                     <View style={{ paddingLeft: 22 + space.m }}>
-                      <ProviderLogins status={status} settings={settings} disabled={!online || !writable} />
+                      <ProviderLogins
+                        status={status}
+                        settings={settings}
+                        disabled={!online || !writable}
+                        onSignIn={() => (signing.current = true)}
+                      />
                     </View>
                   ) : null}
                   {guidance ? (
