@@ -140,7 +140,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           help={t('Kinds you asked not to be told about. They still show in Ramu.')}
         />
         {NOTICE_KINDS.map((kind) => (
-          <label key={kind} className="flex items-center justify-between gap-4">
+          <label key={kind} className="flex w-full flex-row! items-center justify-between gap-4">
             <span>{t(KIND_LABELS[kind])}</span>
             <Switch
               aria-label={t(KIND_LABELS[kind])}

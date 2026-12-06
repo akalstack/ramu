@@ -2885,7 +2885,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   Task: 'Tugas',
   Name: 'Nama',
   'What should the agent do?': 'Apa yang perlu dikerjakan agent?',
-  'Morning project check': 'Cek proyek pagi hari',
+  'Optional: named from the task if empty': 'Opsional: diberi nama dari tugas jika kosong',
+  'More options': 'Opsi lainnya',
+  'Show fewer triggers': 'Tampilkan lebih sedikit pemicu',
+  '{0} more triggers need a connector': '{0} pemicu lain memerlukan konektor',
   'Review unfinished work and identify the next useful action.':
     'Tinjau pekerjaan yang belum selesai dan tentukan langkah berikutnya.',
   Frequency: 'Frekuensi',

@@ -82,12 +82,17 @@ export function TriggerPresets({
   disabled: boolean
   onUse: (preset: TriggerPreset) => void
 }) {
+  const [all, setAll] = useState(false)
+  const standing = TRIGGER_PRESETS.map((preset) => ({ preset, state: presetState(preset, states) }))
+  // Triggers that are ready come first; the ones needing a connector stay folded so the choice is short.
+  const ready = standing.filter((entry) => entry.state === 'ready')
+  const shown = all ? [...ready, ...standing.filter((entry) => entry.state !== 'ready')] : ready
+  const hidden = standing.length - ready.length
   return (
     <div className="routine-wide col-span-full grid gap-1.5" role="group" aria-label={t('Start from a trigger')}>
       <span className="text-caption">{t('Start from a trigger')}</span>
       <ul className="m-0 grid list-none gap-1 p-0 min-[640px]:grid-cols-2">
-        {TRIGGER_PRESETS.map((preset) => {
-          const state = presetState(preset, states)
+        {shown.map(({ preset, state }) => {
           return (
             <li
               key={preset.id}
@@ -123,6 +128,11 @@ export function TriggerPresets({
           )
         })}
       </ul>
+      {hidden > 0 && (
+        <Button size="xs" variant="ghost" type="button" className="justify-self-start" onClick={() => setAll(!all)}>
+          {all ? t('Show fewer triggers') : t('{0} more triggers need a connector', { 0: hidden })}
+        </Button>
+      )}
     </div>
   )
 }
