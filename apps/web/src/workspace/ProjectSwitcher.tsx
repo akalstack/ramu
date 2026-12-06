@@ -3,10 +3,11 @@ import { ProjectActions } from './ProjectActions'
 import { type Project } from '@ramu/shared/types'
 import { showsThread } from '@ramu/shared/sections'
 import { t, useLanguage } from '../i18n'
-import { Check, ChevronDown, Folder, FolderPlus, Settings2 } from '@/icons'
+import { Check, ChevronDown, Folder, FolderPlus, GitBranch, Settings2 } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { Menu, type MenuEntry } from '../Menu'
 import { projectCtx, worktreeCtx, useWorkspace } from './workspace'
+import { worktreeMatches } from './workspaceModel'
 import { useAddProject } from './addProject'
 import { SearchInput } from '../SearchInput'
 import { hostStorageFor, type HostStorage } from '../hostStorage'
@@ -192,18 +193,28 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
     const task = previous ? ws.task(previous) : undefined
     ws.openTask(task && task.status !== 'archived' && ws.projectOf(previous!)?.id === project.id ? previous! : context)
   }
-  const choice = (context: string, name: string): MenuEntry => ({
+  const choice = (context: string, name: string, branch?: string): MenuEntry => ({
     key: context,
     selected: context === workspace,
-    // The menu marks the selected entry itself.
-    label: <span className="min-w-0 flex-1 truncate text-left">{name}</span>,
+    // The menu marks the selected entry itself. A worktree is named after its thread, so its branch goes beneath.
+    label: (
+      <span className="flex min-w-0 flex-1 flex-col text-left">
+        <span className="truncate">{name}</span>
+        {branch && (
+          <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
+            <GitBranch size={12} aria-hidden className="flex-none" />
+            <span className="truncate">{branch}</span>
+          </span>
+        )}
+      </span>
+    ),
     onSelect: () => {
       setQuery('')
       open(context)
     },
   })
-  const wanted = query.trim().toLowerCase()
-  const matching = worktrees.filter((entry) => entry.name.toLowerCase().includes(wanted))
+  const wanted = query.trim()
+  const matching = worktrees.filter((entry) => worktreeMatches(entry, wanted))
   const items: MenuEntry[] = [
     // A search is for a worktree; the project's own checkout is always the first row otherwise.
     ...(wanted
@@ -213,7 +224,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
           { key: 'separator', separator: true },
           { key: 'heading', heading: t('Worktrees · {0}', { 0: worktrees.length }) },
         ] satisfies MenuEntry[])),
-    ...matching.map((entry) => choice(worktreeCtx(entry.id), entry.name)),
+    ...matching.map((entry) => choice(worktreeCtx(entry.id), entry.name, entry.branch)),
     ...(matching.length
       ? []
       : ([{ key: 'empty', label: t('No matching worktrees'), disabled: true }] satisfies MenuEntry[])),

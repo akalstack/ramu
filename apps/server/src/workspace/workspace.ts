@@ -49,6 +49,15 @@ interface BindingRow {
   setup_error: string | null
 }
 
+/**
+ * Whether a starting or following thread still takes its threads' reports, as the host's report loop decides: not once
+ * stopped or failed, and after a restart only Ramu's chat and its topics, which exist to keep track of their threads.
+ */
+const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stopped', 'failed')
+  AND (${state} != 'restored'
+    OR EXISTS (SELECT 1 FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = ${taskId})
+    OR EXISTS (SELECT 1 FROM ramu_topics rt WHERE rt.task_id = ${taskId})))`
+
 const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
   COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
     FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
@@ -69,18 +78,32 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       'host', l.source_host)
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id) AS startedFrom,
   (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
-    FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy`
+    FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
+  COALESCE(
+    (SELECT l.source_task_id FROM thread_links l JOIN agent_sessions ls ON ls.id = l.source_session_id
+      WHERE l.target_task_id = t.id AND l.target_session_id IS NOT NULL
+        AND ${takesReports('ls.state', 'l.source_task_id')}),
+    (SELECT f.follower_task_id FROM thread_followers f WHERE f.target_task_id = t.id
+      AND ${takesReports(
+        `(SELECT fs.state FROM agent_sessions fs WHERE fs.task_id = f.follower_task_id AND fs.parent_session_id IS NULL
+        ORDER BY fs.created_at DESC, fs.rowid DESC LIMIT 1)`,
+        'f.follower_task_id',
+      )}
+      ORDER BY f.created_at LIMIT 1)) AS reportsTo`
 
 /**
  * SQLite returns the origin, the channel and the topic as JSON text; a thread nobody else started has no origin, a local
  * origin names no host, only a channel's Can ask threads name a channel, and only a topic and its threads name a topic.
  */
-function taskOf(row: Task & { startedFrom?: unknown; channel?: unknown; topic?: unknown; followedBy?: unknown }): Task {
-  const { startedFrom, channel, topic, followedBy, ...rest } = row
+function taskOf(
+  row: Task & { startedFrom?: unknown; channel?: unknown; topic?: unknown; followedBy?: unknown; reportsTo?: unknown },
+): Task {
+  const { startedFrom, channel, topic, followedBy, reportsTo, ...rest } = row
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const task: Task = {
     ...rest,
     ...(followers?.length ? { followedBy: followers } : {}),
+    ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
     ...(typeof channel === 'string' ? { channel: JSON.parse(channel) as TaskChannel } : {}),
     ...(typeof topic === 'string' ? { topic: JSON.parse(topic) as TaskTopic } : {}),
   }
@@ -398,11 +421,15 @@ export class Workspace {
   }
 
   listWorkspaces(projectId?: string): WorktreeWorkspace[] {
-    return this.db
+    // A worktree's repositories share its branch name, so the first one set says it.
+    const rows = this.db
       .prepare(
-        `SELECT id, project_id AS projectId, name, created_at AS createdAt FROM workspaces ${projectId ? 'WHERE project_id = ?' : ''} ORDER BY created_at DESC`,
+        `SELECT w.id, w.project_id AS projectId, w.name, w.created_at AS createdAt,
+          (SELECT b.task_branch FROM bindings b WHERE b.task_id = w.id AND b.task_branch IS NOT NULL ORDER BY b.repo_id LIMIT 1) AS branch
+        FROM workspaces w ${projectId ? 'WHERE w.project_id = ?' : ''} ORDER BY w.created_at DESC`,
       )
-      .all(...(projectId ? [projectId] : [])) as unknown as WorktreeWorkspace[]
+      .all(...(projectId ? [projectId] : [])) as unknown as (WorktreeWorkspace & { branch: string | null })[]
+    return rows.map(({ branch, ...row }) => (branch ? { ...row, branch } : row))
   }
 
   getWorktreeWorkspace(id: string): WorktreeWorkspace {

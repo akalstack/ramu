@@ -599,7 +599,7 @@ export default function Explorer() {
                     <View style={{ flex: 1 }}>
                       <T>{workspace.name}</T>
                       <T tone="muted" size={font.caption}>
-                        {t.existingWorkspace}
+                        {workspace.branch ?? t.existingWorkspace}
                       </T>
                     </View>
                   </Row>
