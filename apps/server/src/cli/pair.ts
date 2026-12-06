@@ -1,0 +1,138 @@
+// `ramu pair`: a one-time code and link for another device, and answers to nearby devices' requests.
+import { confirm, isCancel } from '@clack/prompts'
+import { runtimeInvoke } from '@ramu/client-runtime'
+import { encodePairLink, parseRemoteUrl } from '@ramu/contracts'
+import type { NetworkStatus } from '@ramu/shared/types/remote'
+import { DeviceStore, PAIRING_TTL_MS } from '../remote/devices'
+import { candidateUrls } from '../remote/network'
+import { config, fail, interactive, invoke, leaf, sleep, tryInvoke } from './shared'
+
+const role = {
+  type: 'enum',
+  options: ['owner', 'viewer'] as ['owner', 'viewer'],
+  default: 'owner' as const,
+  description: 'owner has full control; viewer only watches',
+}
+
+export const pairCommand = leaf('pair', {
+  meta: {
+    name: 'pair',
+    description: 'Create a one-time code and link to pair another device (valid 10 minutes, works once)',
+  },
+  args: {
+    url: { type: 'string', valueHint: 'address', description: 'The address the other device should use' },
+    role: { ...role, type: 'enum' },
+    json: { type: 'boolean', description: 'Print { offerId, code, expiresAt, urls, links, listening }' },
+    approve: { type: 'string', valueHint: 'request', description: "Allow a nearby device's request" },
+    deny: { type: 'string', valueHint: 'request', description: "Decline a nearby device's request" },
+  },
+  run: async ({ args }) => {
+    if (args.approve && args.deny) fail('Use --approve or --deny, not both.')
+    if (args.approve) {
+      await invoke('network.approveRequest', [args.approve, args.role])
+      console.log(args.role === 'viewer' ? 'Paired, view only.' : 'Paired, with full access.')
+      return
+    }
+    if (args.deny) {
+      await invoke('network.denyRequest', [args.deny])
+      console.log('Declined.')
+      return
+    }
+    const urls = args.url ? [{ url: parseUrl(args.url), note: '' }] : await reachableUrls()
+    // A running server opens the offer itself, so it also advertises nearby and accepts requests while the offer lasts.
+    const running = await tryInvoke('network.pair', [args.role])
+    const { code, offerId } =
+      running ?? new DeviceStore(config().devicesPath, config().deviceLifetimeMs).createCode(Date.now(), args.role)
+    const expiresAt = running?.expiresAt ?? Date.now() + PAIRING_TTL_MS
+    const links = urls.map(({ url }) => encodePairLink({ url, code, expiresAt }))
+    if (args.json) {
+      const status = await tryInvoke('background.status')
+      console.log(
+        JSON.stringify({
+          offerId,
+          code,
+          expiresAt,
+          urls: urls.map(({ url }) => url),
+          links,
+          listening: status?.listening ?? null,
+        }),
+      )
+      return
+    }
+    console.log(`Pairing code  ${code}   (works once, expires in ${Math.round(PAIRING_TTL_MS / 60000)} minutes)\n`)
+    console.log(`The other device must reach this host at${urls.length > 1 ? ' one of' : ''}:`)
+    for (const { url, note } of urls) console.log(`  ${url}${note}`)
+    console.log(`\nOr open this link on a device that has Ramu:\n  ${links[0]}`)
+    console.log(
+      `\nOn that device, send the code to <address>/pair, which returns its own token:\n  curl -s -X POST <address>/pair -H 'Content-Type: application/json' -d '{"code":"${code}","name":"My laptop"}'`,
+    )
+    if (running && interactive()) await answerNearby(offerId, args.role)
+  },
+})
+
+function parseUrl(given: string): string {
+  try {
+    return parseRemoteUrl(given)
+  } catch (error) {
+    fail((error as Error).message)
+  }
+}
+
+/** The addresses another device can use for this host: its tunnel first, then each network interface it listens on. */
+async function reachableUrls(): Promise<{ url: string; note: string }[]> {
+  const status = await tryInvoke('background.status')
+  if (!status) fail('Ramu is not running. Start it with ramu up, or pass --url <address> if it is on another host.')
+  const network = (await tryInvoke('network.status')) as NetworkStatus | null
+  if (!status.listening && !network?.reachable)
+    fail('Nothing can reach this host from another device yet. Run ramu up, or pass --url <address>.')
+  let urls: { url: string; note: string }[] = []
+  if (status.listening) {
+    const split = status.listening.lastIndexOf(':')
+    urls = candidateUrls(
+      status.listening.slice(0, split),
+      Number(status.listening.slice(split + 1)),
+      Boolean(status.tls),
+    ).map((candidate) => ({ url: candidate.url, note: `  (${candidate.interface})` }))
+  }
+  const tunnel = network?.publicAddress?.url
+  if (tunnel) urls = [{ url: tunnel, note: '  (tunnel)' }, ...urls]
+  if (!urls.length) fail('No network address found for this host. Pass --url <address>.')
+  return urls
+}
+
+/**
+ * Nearby devices that chose this host ask here; each shows a six-digit number, and only a matching one is allowed.
+ * Ends when the offer is used or expires. Ctrl-C leaves the code valid until it expires.
+ */
+async function answerNearby(offerId: string, as: 'owner' | 'viewer') {
+  console.log('\nOr choose this host under Nearby hosts on the other device. Waiting for it… (Ctrl-C to stop)')
+  const answered = new Set<string>()
+  for (;;) {
+    const offer = await invoke('network.offer', [offerId])
+    if (offer.state === 'redeemed') {
+      console.log(`Paired ${offer.device?.name ?? 'the device'}.`)
+      return
+    }
+    if (offer.state !== 'pending') {
+      console.log('The pairing code expired. Run ramu pair again.')
+      return
+    }
+    const status = (await invoke('network.status')) as NetworkStatus
+    const request = status.requests?.find((entry) => !answered.has(entry.id))
+    if (!request) {
+      await sleep(1000)
+      continue
+    }
+    answered.add(request.id)
+    const allow = await confirm({
+      message: `${request.name || 'A device'} (${request.address}) wants to pair and shows ${request.code}. Allow?`,
+      initialValue: false,
+    })
+    if (isCancel(allow)) process.exit(130)
+    if (allow)
+      await runtimeInvoke(config().socketPath, 'network.approveRequest', [request.id, as]).catch((error) =>
+        console.log(error instanceof Error ? error.message : String(error)),
+      )
+    else await runtimeInvoke(config().socketPath, 'network.denyRequest', [request.id]).catch(() => {})
+  }
+}
