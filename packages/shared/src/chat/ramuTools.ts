@@ -164,11 +164,13 @@ const KNOWN = new Set([
   'test_device_stop',
   'test_device_tap',
   'test_device_type',
+  'thread_archive',
   'thread_continue_in_worktree',
   'thread_list',
   'thread_message',
   'thread_start',
   'thread_status',
+  'thread_unarchive',
 ])
 
 /** Calls whose result Ramu already draws somewhere else in the chat: a card, the question dock, the goal tray. */
@@ -320,6 +322,15 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Opened pull request', 'Opening pull request', 'review', quote(text(args.title)))
     case 'thread_list':
       return reply('Listed threads', 'Listing threads', 'message', text(args.project))
+    case 'thread_archive':
+      return reply(
+        data.archiving ? 'Archives this thread after this turn' : 'Archived a thread',
+        'Archiving a thread',
+        'message',
+        quote(text(data.title)),
+      )
+    case 'thread_unarchive':
+      return reply('Restored a thread', 'Restoring a thread', 'message', quote(text(data.title)))
     case 'pull_request_view':
       return reply('Read pull request', 'Reading pull request', 'review', text(args.pullRequest))
     case 'pull_request_link':

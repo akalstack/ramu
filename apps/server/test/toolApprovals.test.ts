@@ -46,4 +46,11 @@ describe('selfGatedRamuTool', () => {
     expect(selfGatedRamuTool('tool_invoke', { name: 'routine_create', arguments: {} })).toBe(false)
     expect(selfGatedRamuTool('tool_invoke', {})).toBe(false)
   })
+
+  it('asks before archiving a thread with force', () => {
+    expect(selfGatedRamuTool('thread_archive', {})).toBe(true)
+    expect(selfGatedRamuTool('thread_archive', { force: true })).toBe(false)
+    expect(selfGatedRamuTool('tool_invoke', { name: 'thread_archive', arguments: { force: true } })).toBe(false)
+    expect(selfGatedRamuTool('thread_unarchive', { threadId: 'x' })).toBe(true)
+  })
 })

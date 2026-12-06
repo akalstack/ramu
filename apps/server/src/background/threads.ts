@@ -53,7 +53,7 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import type { AdmissionQueue } from './admission'
 import { routeProject } from '../workspace/projectRouter'
-import { continuationFacts, git } from '../workspace/git'
+import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { threadOutcome, type ThreadOutcome } from './threadOutcome'
@@ -323,6 +323,18 @@ const ROOM_START = 'room-start:'
 /** What an agent hears about a thread whose start waits for room, so it neither retries nor tells the person to open it. */
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which is busy: its agent starts by itself when there is room, or when the person chooses Start now on its card. It cannot take messages until then; do not start it again.'
+
+/** A thread that archived itself, kept until its turn ends so it is still archived after a restart. */
+const ARCHIVE_AFTER_TURN = 'thread-archive-after-turn:'
+
+/** The turn that asked to archive its own thread: a later message from the person keeps the thread open. */
+interface ArchiveAfterTurn {
+  sessionId: string
+  /** The newest message the person had sent when the agent asked. */
+  userSeq: number
+}
+
+const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it leaves the thread list and its card shows here with Undo. Use it when the thread's work is merged, pushed or otherwise delivered and nothing waits on the person, normally as this thread's last step (leave threadId out); never just because a turn ended. This thread is archived once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Ramu's chat may archive any thread here, and a thread may archive the threads it started. Another thread that is running or waits for the person is refused. A pinned thread, one the person chose to keep, and one whose checkout has uncommitted or unpushed changes are refused unless force is true; pass force only when the person asked to archive it anyway.`
 
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
@@ -639,6 +651,36 @@ export class ThreadService {
             }
           }, chat),
       )
+    // Archiving its own thread is how a thread finishes, so it stays where threads may not start threads.
+    server.registerTool(
+      'thread_archive',
+      {
+        description: ARCHIVE_DESCRIPTION,
+        inputSchema: {
+          threadId: z
+            .string()
+            .max(100)
+            .optional()
+            .describe('The thread to archive, from thread_list or thread_status; leave out for this thread.'),
+          force: z
+            .boolean()
+            .optional()
+            .describe(
+              'Archive a pinned or kept thread, or one with uncommitted or unpushed changes. Only when the person asked.',
+            ),
+        },
+      },
+      ({ threadId, force }) => this.result(() => this.archiveThread(sessionId, threadId, force === true), true),
+    )
+    server.registerTool(
+      'thread_unarchive',
+      {
+        description:
+          'Bring back a thread archived with thread_archive (or by the person), or keep this thread open after asking to archive it. The same threads as thread_archive.',
+        inputSchema: { threadId: z.string().max(100).optional() },
+      },
+      ({ threadId }) => this.result(() => this.unarchiveThread(sessionId, threadId), true),
+    )
     if (!this.enabled()) return
     server.registerTool(
       'project_add',
@@ -944,6 +986,184 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
           }
         }),
     )
+  }
+
+  /**
+   * The thread an archive tool names, when the caller may change it: its own thread, any thread here for Ramu's chat,
+   * and otherwise only the threads it started.
+   */
+  private archivable(sessionId: string, threadId: string | undefined) {
+    const caller = this.agents.get(sessionId)
+    const taskId = threadId ?? caller.taskId
+    const own = taskId === caller.taskId
+    if (!own && this.remote?.ownedBy(caller.taskId, taskId))
+      throw new Error('That thread runs on another host; the person archives it there.')
+    const callerTask = this.workspace.getTask(caller.taskId)
+    if (
+      !own &&
+      !isRamuChat(callerTask) &&
+      !this.related(caller.taskId).some((entry) => entry.taskId === taskId && entry.relation === 'started')
+    )
+      throw new Error(
+        'This thread may archive only itself and the threads it started. Ask the person, or Ramu’s chat, to archive that one.',
+      )
+    let task: Task
+    try {
+      task = this.workspace.getTask(taskId)
+    } catch {
+      throw new Error('That thread was deleted or never existed on this host.')
+    }
+    if (isRamuChat(task)) throw new Error('Ramu’s chat and its topics are not archived; the person closes a topic.')
+    const target = this.latestSession(taskId)
+    if (!own && target && ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
+      throw new Error('That thread has more access than this one, so only the person can archive it.')
+    return { caller, task, own }
+  }
+
+  private async archiveThread(sessionId: string, threadId: string | undefined, force: boolean) {
+    const { caller, task, own } = this.archivable(sessionId, threadId)
+    if (task.status === 'archived') return { archived: true, threadId: task.id, note: 'It was already archived.' }
+    const pending = this.workspace.getAppState<ArchiveAfterTurn | null>(`${ARCHIVE_AFTER_TURN}${task.id}`, null)
+    if (own && pending) return { archiving: true, threadId: task.id, note: 'It is archived when this turn ends.' }
+    if (!own) {
+      const target = this.latestSession(task.id)
+      const outcome = target ? threadOutcome(this.db, this.agents, target.id).status : null
+      if (outcome === 'running')
+        throw new Error('That thread is running. Archive it once it has finished, or ask the person to stop it first.')
+      if (outcome === 'needs-input')
+        throw new Error('That thread is waiting for the person. Leave it for them; tell them instead.')
+    }
+    if (!force) {
+      const holds = [
+        ...(task.pinnedAt ? ['it is pinned'] : []),
+        ...(this.keptByPerson(task.id) ? ['the person chose to keep it'] : []),
+        ...(await this.unsavedWork(task.id)),
+      ]
+      if (holds.length)
+        throw new Error(
+          `Not archived: ${holds.join('; ')}. Cleanup later deletes archived threads with their worktrees, so that work could be lost. Commit and push it first, or pass force: true if the person asked to archive it anyway.`,
+        )
+    }
+    if (own) {
+      const row = this.db
+        .prepare(
+          "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'",
+        )
+        .get(caller.id) as { seq: number | null } | undefined
+      this.workspace.setAppState(`${ARCHIVE_AFTER_TURN}${task.id}`, {
+        sessionId: caller.id,
+        userSeq: row?.seq ?? 0,
+      } satisfies ArchiveAfterTurn)
+      this.agents.threadArchived(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
+      return {
+        archiving: true,
+        threadId: task.id,
+        note: 'This thread is archived when this turn ends, after its final message reaches whoever follows it. End your turn now with a short final message. A later message from the person keeps it open.',
+      }
+    }
+    await this.invoke('tasks.archive', [task.id, true])
+    this.changed()
+    this.agents.threadArchived(sessionId, { taskId: task.id, title: task.title })
+    return { archived: true, threadId: task.id, title: task.title, note: 'The person sees a card here with Undo.' }
+  }
+
+  private async unarchiveThread(sessionId: string, threadId: string | undefined) {
+    const { task } = this.archivable(sessionId, threadId)
+    const waited = this.cancelArchive(task.id)
+    if (task.status === 'archived') await this.invoke('tasks.archive', [task.id, false])
+    else if (!waited) return { archived: false, threadId: task.id, note: 'It was not archived.' }
+    this.changed()
+    return { archived: false, threadId: task.id, title: task.title }
+  }
+
+  /** Drops a thread's wish to archive itself after its turn, for Undo; true when there was one. */
+  cancelArchive(taskId: string): boolean {
+    return !!this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ARCHIVE_AFTER_TURN}${taskId}`).changes
+  }
+
+  /** Threads the person chose to keep from cleanup, or brought back with its Undo; read from cleanup's own state. */
+  private keptByPerson(taskId: string): boolean {
+    const kept = this.workspace.getAppState<{ kept?: unknown }>('thread-cleanup', {}).kept
+    return Array.isArray(kept) && kept.includes(taskId)
+  }
+
+  /** What archiving would put at risk in each checkout the thread works in: uncommitted files and unpushed commits. */
+  private async unsavedWork(taskId: string): Promise<string[]> {
+    const out: string[] = []
+    for (const binding of this.workspace.listBindings(taskId)) {
+      if (binding.folderOnly || binding.notGit || binding.setupState !== 'ready' || !existsSync(binding.cwd)) continue
+      const where = `${binding.repoName} (${binding.cwd})`
+      try {
+        const state = await gitStatus(binding.cwd)
+        if (state.entries.length)
+          out.push(`${where} has ${state.entries.length} uncommitted ${state.entries.length === 1 ? 'file' : 'files'}`)
+        const unpushed = state.upstream
+          ? state.ahead
+          : state.remote === false || !state.branch
+            ? 0
+            : Number((await git(binding.cwd, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])).trim()) || 0
+        if (unpushed)
+          out.push(
+            `${where} has ${unpushed} unpushed ${unpushed === 1 ? 'commit' : 'commits'} on ${state.branch ?? 'HEAD'}`,
+          )
+      } catch {
+        out.push(`${where} could not be checked with Git`)
+      }
+    }
+    return out
+  }
+
+  /**
+   * Threads that archived themselves are archived once their turn has ended, after `report` has passed their final
+   * message on. One the person wrote to since, or whose turn failed or was stopped, stays open.
+   */
+  private readonly endedTurns = new Map<string, string>()
+  private async archiveAfterTurns(): Promise<void> {
+    const rows = this.db
+      .prepare('SELECT key FROM app_state WHERE key LIKE ? ORDER BY rowid')
+      .all(`${ARCHIVE_AFTER_TURN}%`) as { key: string }[]
+    for (const { key } of rows) {
+      if (this.stopping) return
+      const taskId = key.slice(ARCHIVE_AFTER_TURN.length)
+      const wish = this.workspace.getAppState<ArchiveAfterTurn | null>(key, null)
+      const drop = () => this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+      let status: ThreadOutcome
+      try {
+        if (!wish || this.workspace.getTask(taskId).status === 'archived') {
+          drop()
+          continue
+        }
+        const latest = this.db
+          .prepare(
+            "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'",
+          )
+          .get(wish.sessionId) as { seq: number | null } | undefined
+        if ((latest?.seq ?? 0) > wish.userSeq || this.latestSession(taskId)?.id !== wish.sessionId) {
+          drop()
+          continue
+        }
+        status = threadOutcome(this.db, this.agents, wish.sessionId).status
+      } catch {
+        drop()
+        continue
+      }
+      if (status === 'running' || status === 'needs-input' || this.helpersRunning(wish.sessionId)) continue
+      // The turn may have ended while this pass ran, after `report` looked: archive on the next pass, once it has.
+      const seen = `${status}:${this.revision(wish.sessionId)}`
+      if (this.endedTurns.get(taskId) !== seen) {
+        this.endedTurns.set(taskId, seen)
+        continue
+      }
+      this.endedTurns.delete(taskId)
+      drop()
+      if (status !== 'completed') continue
+      try {
+        await this.invoke('tasks.archive', [taskId, true])
+        this.changed()
+      } catch (error) {
+        console.error(`A thread that archived itself stayed open: ${messageOf(error)}`)
+      }
+    }
   }
 
   /** Starts threads on another paired host, always after the person approves; that host enforces its own limits too. */
@@ -2730,6 +2950,7 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
     if (this.stopping || this.running) return this.running ?? Promise.resolve()
     this.running = this.moveThreads()
       .then(() => this.report())
+      .then(() => this.archiveAfterTurns())
       .finally(() => {
         this.running = null
       })
