@@ -49,9 +49,9 @@ import { AgentStack } from './AgentStack'
 import { PullRequestIcon } from '../../git/PullRequestIcon'
 import { offerThreadUndo } from './threadUndo'
 import { ThreadHoverCard } from './ThreadHoverCard'
+import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
-import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -130,8 +130,9 @@ export function TaskRow({
   // The list names every thread's branch; an open thread's bindings cover a host whose list does not yet.
   const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
   const branch = task.branch ?? binding?.taskBranch ?? binding?.checkedOut ?? null
-  const reason = inputReason(task)
-  const context = !!place || !!branch || !!reason
+  // A thread waiting on the person says what for on its second line, in place of where its work lands.
+  const request = rowRequest(task)
+  const context = !!place || !!branch || !!request
   const [deleting, setDeleting] = useState(false)
   const sharedWorktree =
     !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId)
@@ -592,11 +593,14 @@ export function TaskRow({
             {context && (
               <span className="task-context flex h-4 min-w-0 items-center gap-1 text-caption text-muted-foreground">
                 <span className="flex min-w-0 flex-1 items-center gap-1">
-                  {reason && <span className="task-reason flex-none text-warn">{reason}</span>}
-                  {reason && (place || branch) && <span aria-hidden>·</span>}
-                  {place && <span className="task-project max-w-[60%] flex-none truncate">{place}</span>}
-                  {place && branch && <span aria-hidden>·</span>}
-                  {branch && (
+                  {request && (
+                    <span className="task-request min-w-0 flex-1 truncate text-warn" title={rowRequestText(request)}>
+                      {rowRequestText(request)}
+                    </span>
+                  )}
+                  {!request && place && <span className="task-project max-w-[60%] flex-none truncate">{place}</span>}
+                  {!request && place && branch && <span aria-hidden>·</span>}
+                  {!request && branch && (
                     <span
                       className="task-branch flex min-w-0 items-center gap-0.5"
                       title={task.mode === 'worktree' ? `${branch} · ${t('Isolated worktree')}` : branch}
@@ -617,6 +621,7 @@ export function TaskRow({
               </span>
             )}
           </span>
+          <NeedsYouAction task={task} disabled={unavailable} />
         </HoverCardTrigger>
         <ThreadHoverCard
           task={task}
@@ -688,15 +693,6 @@ export function TaskRow({
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14
 const MAX_INDENT = 3
-
-/** What a thread that needs the person is waiting for, in a word or two; null while it waits for nothing. */
-function inputReason(task: Task): string | null {
-  if (!task.inputSummary?.count) return null
-  const counts = describeInputCounts(task.inputSummary)
-  if (counts.approvals) return t('Approval')
-  if (counts.connectors && !counts.questions) return t('Connector request')
-  return t('Question')
-}
 
 /** Shows or hides the threads a thread started, listed under it, with how many there are. */
 function SubthreadsToggle({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {

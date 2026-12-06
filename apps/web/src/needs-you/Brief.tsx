@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import { ChevronRight, CircleCheck, LoaderCircle } from '@/icons'
+import { ChevronRight, CircleCheck } from '@/icons'
 import {
   blockerTally,
   blockerTallyLine,
@@ -29,7 +29,6 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
-import { timeAgo } from '../Menu'
 import { useNeedsYouModel } from './useNeedsYou'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -208,10 +207,7 @@ function BriefRowView({
   )
 }
 
-/**
- * The rows that answer "what needs me?", most urgent first, with what each row says and where it lives, shared by Needs
- * you and the strip on Ramu's home.
- */
+/** The rows that answer "what needs me?", most urgent first, with what each row says and where it lives. */
 function useBriefRows() {
   const { model, hosts, computers, visit } = useNeedsYouModel()
   const rows = useMemo(() => briefRows(model), [model])
@@ -274,7 +270,7 @@ function useBriefRows() {
       </HostProvider>
     )
   }
-  return { model, rows, finished, task, view }
+  return { model, rows, finished, view }
 }
 
 /** Needs you's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
@@ -327,78 +323,5 @@ export function Brief() {
         </Empty>
       )}
     </div>
-  )
-}
-
-/** Ramu's home shows the most urgent few; the rest are one click away on Needs you. */
-const HOME_ROWS = 3
-const HOME_RUNNING = 3
-
-/**
- * Ramu's home, above the chat: what other threads wait on the person, each answerable in place, then what is running
- * and what finished since the last visit. Absent when nothing is going on, so a quiet day leaves the chat alone.
- */
-export function HomeLive({
-  className,
-  chat,
-}: {
-  className?: string
-  /** The chat shown below: its own requests are answered on their card in it, so they are not listed again here. */
-  chat?: { hostId: string; taskId: string }
-}) {
-  useLanguage()
-  const ws = useWorkspace()
-  const { select } = useHostSelection()
-  const { model, rows: every, finished, task, view } = useBriefRows()
-  const rows = chat
-    ? every.filter(
-        (row) => row.kind === 'low-memory' || briefRowHost(row) !== chat.hostId || row.chat.taskId !== chat.taskId,
-      )
-    : every
-  const running = model.running
-  if (!rows.length && !running.length && !finished) return null
-  const more = rows.length - HOME_ROWS
-  return (
-    <section aria-label={t('What is going on')} className={`flex flex-col gap-1.5 ${className ?? ''}`}>
-      {rows.length > 0 && <NeedsYouList label={t('Needs you')}>{rows.slice(0, HOME_ROWS).map(view)}</NeedsYouList>}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-caption text-muted-foreground">
-        {more > 0 && (
-          <Button variant="ghost" size="xs" onClick={() => ws.setSidebar('needs-you')}>
-            {t(more === 1 ? '1 more needs you' : '{0} more need you', { 0: more })}
-            <ChevronRight data-icon="inline-end" />
-          </Button>
-        )}
-        {running.slice(0, HOME_RUNNING).map((chat) => {
-          const title = task(chat.computerId, chat.taskId)?.title || t('Untitled thread')
-          return (
-            <Button
-              key={chat.id}
-              variant="ghost"
-              size="xs"
-              className="max-w-[260px]"
-              title={t('Running: {0}', { 0: title })}
-              onClick={() => select(chat.computerId, { kind: 'task', taskId: chat.taskId })}
-            >
-              <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
-              <span className="min-w-0 truncate">{title}</span>
-              <span className="tabular-nums opacity-70">{timeAgo(chat.lastActiveAt)}</span>
-            </Button>
-          )
-        })}
-        {running.length > HOME_RUNNING && (
-          <Button variant="ghost" size="xs" onClick={() => ws.setSidebar('work')}>
-            {t('+{0} running', { 0: running.length - HOME_RUNNING })}
-          </Button>
-        )}
-        {finished > 0 && (
-          <Button variant="ghost" size="xs" onClick={() => ws.setSidebar('work')}>
-            <CircleCheck data-icon="inline-start" className="text-good" aria-hidden />
-            {t(finished === 1 ? '1 finished since your last visit' : '{0} finished since your last visit', {
-              0: finished,
-            })}
-          </Button>
-        )}
-      </div>
-    </section>
   )
 }

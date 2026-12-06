@@ -11,7 +11,6 @@ import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ChatView } from '../app/chat/[id]/index'
 import { HostChipButton, HostSheet } from './HostChip'
-import { HomeLive } from './HomeLive'
 import { HomeDecision } from './HomeDecision'
 import { Header, HeaderButton, Screen } from './Screen'
 import { Segmented, T, tap } from './ui'
@@ -196,7 +195,6 @@ export function RamuChat({ computerId }: { computerId: string }) {
               <>
                 {tabs}
                 {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
-                {topic ? null : <HomeLive />}
                 {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
               </>
             ),
