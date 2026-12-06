@@ -24,6 +24,9 @@ export const shipConfigSchema = z.object({
   sendReplies: z.boolean().optional(),
   autoMerge: z.boolean().optional(),
   autoDeploy: z.boolean().optional(),
+  autoShip: z.boolean().optional(),
+  push: z.boolean().optional(),
+  archive: z.boolean().optional(),
 })
 export type ShipConfig = z.infer<typeof shipConfigSchema>
 
@@ -125,6 +128,9 @@ const UNREADABLE_SHIP: ShipConfig = {
   sendReplies: false,
   autoMerge: false,
   autoDeploy: false,
+  autoShip: false,
+  push: false,
+  archive: false,
 }
 
 /**

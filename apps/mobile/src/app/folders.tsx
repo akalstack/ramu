@@ -43,6 +43,7 @@ import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { PageLoader } from '../components/PageLoader'
+import { DeliveryChoice } from '../components/DeliveryChoice'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: FolderGit2 } as const
@@ -168,11 +169,13 @@ export default function HostFolders() {
     loadPlaces()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [computerId] by design; the values it reads beyond these are current as of that run
   }, [computerId])
+  // A project just added asks once how its finished work is delivered, then the page closes.
+  const [added, setAdded] = useState<{ id: string; name: string } | null>(null)
   const addProject = (path: string) =>
     run(async () => {
-      await store.invoke(computerId, 'folders.addProject', path)
+      const { project } = await store.invoke(computerId, 'folders.addProject', path)
       await store.refresh(computerId)
-      goBackOrHome(router)
+      setAdded({ id: project.id, name: project.name })
     })
   const createFolder = () => {
     if (!listing || !naming?.trim()) return
@@ -188,9 +191,9 @@ export default function HostFolders() {
     void run(async () => {
       const url = await (cloneUrl.current ?? repositoryCloneUrl(wanted, [], params.forge))
       const path = await cloneRun.run(parent, cloneName, url)
-      await store.invoke(computerId, 'folders.addProject', path)
+      const { project } = await store.invoke(computerId, 'folders.addProject', path)
       await store.refresh(computerId)
-      goBackOrHome(router)
+      setAdded({ id: project.id, name: project.name })
     })
   }
   const crumbs = listing ? folderCrumbs(listing.path, places?.map((place) => place.path) ?? []) : []
@@ -252,6 +255,18 @@ export default function HostFolders() {
       </View>
     )
 
+  const deliverySheet = (
+    <DeliveryChoice
+      hostId={computerId}
+      projectId={added?.id ?? null}
+      projectName={added?.name ?? ''}
+      onDone={() => {
+        setAdded(null)
+        goBackOrHome(router)
+      }}
+    />
+  )
+
   if (searching && listing)
     return (
       <Screen bg="canvas">
@@ -262,6 +277,7 @@ export default function HostFolders() {
           onBack={() => setSearching(false)}
           onCloned={(path) => void addProject(path)}
         />
+        {deliverySheet}
       </Screen>
     )
 
@@ -559,6 +575,7 @@ export default function HostFolders() {
           </ReadableColumn>
         </View>
       ) : null}
+      {deliverySheet}
     </Screen>
   )
 }

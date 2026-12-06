@@ -37,7 +37,15 @@ The project's [Live card](deploy.md#the-live-card) on **Work** covers the rest f
 
 ## 6. Every later change
 
-The agent works on a branch and opens a pull request. Ask it to ship and it also fixes checks and handles review rounds until the project's finish line ([Shipping a change](git-hosting.md#shipping-a-change)). Its card in Source Control and on the phone shows the checks, including the preview a platform connected to the repository reports ([The Pull requests page](git-hosting.md#the-pull-requests-page)). With the platform connected to the repository, merging deploys it.
+When you add a project (on the desktop, the phone, or by asking an agent with `project_create` or `project_add`), Ramu asks once how its threads should end, with its recommendation picked ([Shipping a change](git-hosting.md#shipping-a-change)):
+
+- **No Git remote, or only you work on it and main isn't protected:** **Merged to main (no PR)**, shipped when a thread finishes, pushed, and the thread archived.
+- **Other people work on it, or main is protected:** **Merged** through a pull request, shipped when a thread finishes, and the thread archived.
+- **It has a live address:** **Live in production**.
+
+You confirm or change it. An agent's card works the same way; the agent never picks for you. A project you had before keeps working as it did until you choose: its **Delivery…** menu shows a dot, and its settings offer **Use recommended** or **Keep as is**. Change it any time from **Delivery…**.
+
+The agent works on a branch and opens a pull request, or, with **Merged to main (no PR)**, Ramu merges it into main for you. Ask it to ship and it also fixes checks and handles review rounds until the project's finish line ([Shipping a change](git-hosting.md#shipping-a-change)). Its card in Source Control and on the phone shows the checks, including the preview a platform connected to the repository reports ([The Pull requests page](git-hosting.md#the-pull-requests-page)). With the platform connected to the repository, merging deploys it.
 
 - **After a push or merge from a thread**, Ramu follows the checks on that commit and wakes the thread once, with the failing logs or a deploy's links ([After a push](deploy.md#after-a-push)).
 - **The Live card** shows the checks on the default branch's newest commit ([The latest deploy](deploy.md#the-latest-deploy)).

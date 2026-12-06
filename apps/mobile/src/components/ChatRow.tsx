@@ -11,6 +11,7 @@ import {
   Folder,
   GitBranch,
   GitFork,
+  GitMerge,
   ListChecks,
   Pin,
   RotateCcw,
@@ -172,6 +173,12 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   const branch = chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
+  // Its place in the project's line to land on main, while Ramu delivers it.
+  const delivery = chat.delivery
+    ? chat.delivery.state === 'landing'
+      ? say('Landing on main')
+      : say('In line to merge: {0}', { 0: chat.delivery.position })
+    : null
   // Without a state to report, the reply says what the thread came to, which is what a person scans the list for; a
   // thread at work with nothing said yet shows its step.
   const reply = state ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
@@ -242,6 +249,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
             reply || null,
             !online ? strings.threadOffline : null,
             prLabel,
+            delivery,
             where,
             allAgents.map((provider) => providerNames[provider]).join(', '),
           ]
@@ -354,6 +362,11 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                     {`#${pr.number}`}
                   </T>
                 </View>
+              ) : null}
+              {delivery ? (
+                <Fact tone="accent" icon={<GitMerge size={11} color={c.accent} />} label={delivery}>
+                  {chat.delivery?.state === 'landing' ? say('Landing') : `#${chat.delivery?.position}`}
+                </Fact>
               ) : null}
               {helpers ? (
                 <Fact

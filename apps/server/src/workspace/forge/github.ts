@@ -1149,6 +1149,18 @@ export function protectionPlan(
   return names.includes(check) ? 'already' : 'add'
 }
 
+/** Whether GitHub protects `branch`, as any account that can read the repository sees it; null when it cannot tell. */
+export async function branchProtected(cwd: string, branch: string): Promise<boolean | null> {
+  const remote = await forgeRemoteOf(cwd)
+  if (!remote) return null
+  const info = await githubRest<{ protected?: boolean }>(
+    cwd,
+    'GET',
+    `/repos/${remote.owner}/${remote.repo}/branches/${encodeURIComponent(branch)}`,
+  ).catch(() => null)
+  return typeof info?.protected === 'boolean' ? info.protected : null
+}
+
 /**
  * Makes `check` required before merging into `branch`. Existing rules are kept: a branch with required checks gets
  * this one added, and one protected without required checks is left for the person to change on GitHub.

@@ -135,6 +135,8 @@ export class AgentService {
   setupOmissions: ((session: AgentSessionInfo, settings: AgentSettings) => SetupOmission[]) | undefined
   /** Guidance on recalling past threads and on review chats. */
   learningInstructions: ((session: AgentSessionInfo) => string) | undefined
+  /** How the thread's project delivers finished work, when Ramu ships it by itself; null when the person ships. */
+  deliveryInstructions: ((session: AgentSessionInfo) => string | null) | undefined
   sessionCheckpoint: ((id: string) => { seq: number; summary: string } | null) | undefined
   /** Plan usage per provider. Without it (tests) nothing switches early. */
   usage: (Pick<UsageService, 'list' | 'update'> & Partial<Pick<UsageService, 'all'>>) | undefined
@@ -253,6 +255,7 @@ export class AgentService {
         return parts.registry.live
       },
       memoryInstructions: () => this.memoryInstructions,
+      deliveryInstructions: () => this.deliveryInstructions,
       rulesInstructions: () => this.rulesInstructions,
       mcpDestination: () => this.mcpDestination,
       setupOmissions: () => this.setupOmissions,

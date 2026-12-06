@@ -46,6 +46,8 @@ export interface ShellControls {
   showSidebar?(tab: WorkspaceUiState['sidebar']): void
   createRoutine(): void
   addProject?(): void
+  /** Opens a project's delivery settings on the host on screen. */
+  openDelivery?(projectId: string, name: string): void
   /** The bound `invoke` of the host on screen (`useHost().invoke`); thread and Git commands run there. */
   invoke?: RamuBridge['invoke']
 }
@@ -134,6 +136,17 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     ...(shell.addProject
       ? [{ id: 'project.add', title: t('Add project…'), category: t('Project'), run: shell.addProject }]
       : []),
+    {
+      // Named with the words people look for: where shipping stops, and whether it ships, merges or pushes by itself.
+      id: 'project.delivery',
+      title: t('Delivery: finish line, auto ship, merge and push…'),
+      category: t('Project'),
+      run: () => {
+        const project = taskId ? ws.projectOf(taskId) : undefined
+        if (project) shell.openDelivery?.(project.id, project.name)
+      },
+      when: () => !!shell.openDelivery && !!taskId && !!ws.projectOf(taskId),
+    },
     {
       id: 'task.new',
       title: t('New thread'),

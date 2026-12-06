@@ -119,6 +119,7 @@ import { useGitChangeCount } from './git/useGitChangeCount'
 import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
+import { DeliveryChip, DeliveryDialogHost, openDelivery } from './live/DeliveryDialogs'
 import { NewThread } from './NewThread'
 import { BootScreen, RamuGlyph, Wordmark } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
@@ -336,6 +337,7 @@ function Shell() {
           openPalette: setPalette,
           toggleSidebar,
           addProject: () => void addProject.add(),
+          openDelivery: (projectId, name) => openDelivery(shownHost, projectId, name),
           createRoutine: () => {
             setCreateRoutineRequested(true)
             ws.setSidebar('routines')
@@ -964,6 +966,7 @@ function Shell() {
         <PublishRepositoryHost />
         <CreateEntryDialog />
         <AddProjectDialog />
+        <DeliveryDialogHost />
       </Fragment>
     </div>
   )
@@ -1138,6 +1141,9 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
             bindings={ws.bindings[task.id] ?? []}
             className="no-drag [-webkit-app-region:no-drag]"
           />
+        )}
+        {task?.delivery && !renaming && (
+          <DeliveryChip place={task.delivery} className="no-drag [-webkit-app-region:no-drag]" />
         )}
         {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
         {computers && computers.computers.length > 1 && host && (

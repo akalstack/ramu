@@ -130,6 +130,8 @@ export interface Task {
   waitingUntil?: number | null
   /** What the thread waits for on its host right now; absent or null when nothing holds it. */
   hold?: ThreadHold | null
+  /** Its place in the project's line to land on main; absent or null when it is not in line. */
+  delivery?: import('../ship').DeliveryPlace | null
   /** Naming failed during this thread's initial workspace creation. */
   branchNamingFallback?: boolean | null
   /**

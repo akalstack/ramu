@@ -106,6 +106,7 @@ export interface SessionProcessHost
     Pick<AgentTasks, 'settleTasks' | 'stopAwaiting' | 'updateTask'> {
   learningInstructions(): AgentService['learningInstructions']
   memoryInstructions(): AgentService['memoryInstructions']
+  deliveryInstructions(): AgentService['deliveryInstructions']
   rulesInstructions(): AgentService['rulesInstructions']
   preferences(): AppPreferences | undefined
   preferencesSource(): (() => AppPreferences) | undefined
@@ -474,6 +475,7 @@ export class SessionProcess {
           search: pins.crossThreadRecall,
         },
         topic: s.parentId ? null : topicGuidance(this.db, s.taskId),
+        delivery: s.parentId ? null : (this.host.deliveryInstructions()?.(s) ?? null),
       }
       connection.instructions = sessionGuidance(sections)
       if (s.provider !== 'codex' && s.provider !== 'claude-code')

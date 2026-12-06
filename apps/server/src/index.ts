@@ -7,6 +7,7 @@ import { ShellPushes } from './agent/shellPushes'
 import { ToolTokens } from './agent/toolTokens'
 import { followPush } from './workspace/followPush'
 import {
+  branchProtected,
   createRepoHook,
   deleteRepoHook,
   forgeRemoteOf,
@@ -238,6 +239,7 @@ import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
+import { removeDelivered } from './background/delivery'
 import { RamuChat } from './background/ramuChat'
 import { RamuTopics } from './background/ramuTopics'
 import { registerTopicTools } from './background/topicTools'
@@ -814,6 +816,10 @@ const agents = new AgentService(
     suggestions.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
+    // Delivery follows each thread's turns, and ships a thread whose goal was just verified when its project says so.
+    if (event.kind === 'state') ship?.observeState(sessionId, event.state)
+    if (event.kind === 'goal' && event.goal?.status === 'completed')
+      void ship?.goalCompleted(sessionId).catch((error: unknown) => console.error('Delivering a thread:', error))
     queueMicrotask(() => {
       try {
         const session = agents.get(sessionId)
@@ -1410,9 +1416,28 @@ const ship = new ShipService(
       noteCreatedRepository(workspace, repoId)
     },
     recordLive: (projectId, url) => uptime.deployed(projectId, url),
+    protectedBranch: (root, branch) => branchProtected(root, branch),
+    runCheck: async (cwd, command) => {
+      const result = await agents.goalProbes.verify(cwd, command, new AbortController().signal)
+      return { ok: result.ok, output: result.output }
+    },
+    archiveDelivered: async (taskId) => {
+      // A thread the person pinned stays where they put it.
+      if (workspace.getTask(taskId).pinnedAt) return
+      await origin.run({ network: false }, () => dispatcher.invoke('tasks.archive', [taskId, true]))
+      if (!(await workspace.releaseDeliveredWorktrees(taskId, removeDelivered))) return
+      // Its worktree is gone, so its agent reads the project's checkout from now on.
+      for (const session of agents.list(taskId))
+        if (!session.parentId)
+          await agents
+            .relocate(session.id, workspace.agentScope(taskId), 'Delivered, so its worktree was removed')
+            .catch((error: unknown) => console.error('Moving a delivered thread:', error))
+      send('workspace:changed', {})
+    },
   },
   () => send('workspace:changed', {}),
 )
+agents.deliveryInstructions = (session) => ship.deliveryInstructions(session.taskId)
 pullRequestWatches.ship = ship
 pullRequestWrites.mayDecide = (sessionId, action) => ship.mayDecide(sessionId, action)
 agents.shipDeploys = {

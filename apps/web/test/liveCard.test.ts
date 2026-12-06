@@ -177,10 +177,12 @@ it('offers Stop for an app running on this computer, and no menu to a viewer', a
   expect(state.menu).toEqual([])
 })
 
-it('leaves nothing about the live app in the project menu, but keeps every project’s Finish line… there', () => {
+it('leaves nothing about the live app in the project menu, but keeps every project’s Delivery… there', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const file = read('../src/workspace/ProjectActions.tsx')
   expect(file).not.toMatch(/Live app|LiveApp|deploy\./)
-  expect(file).toMatch(/key: 'finish-line'[\s\S]*Finish line…[\s\S]*<ShipSection projectId=\{project\.id\} \/>/)
+  expect(file).toMatch(/key: 'delivery'[\s\S]*Delivery…[\s\S]*openDelivery\(host\.id, project\.id, project\.name\)/)
+  // The dialog it opens is the full delivery settings.
+  expect(read('../src/live/DeliveryDialogs.tsx')).toMatch(/<ShipSection projectId=\{projectId\} \/>/)
   expect(existsSync(new URL('../src/sidebar/projects/LiveAppDialog.tsx', import.meta.url))).toBe(false)
 })

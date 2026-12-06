@@ -53,6 +53,7 @@ export function threadOps({
   hostBrowser,
   servers,
   admission,
+  ship,
 }: HandlerContext) {
   /**
    * A thread marked done gives back what its work was holding, so nothing keeps running or stays open for a thread the
@@ -168,6 +169,7 @@ export function threadOps({
         executionState,
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
+        delivery: ship?.deliveryPlace(task.id) ?? null,
         ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,

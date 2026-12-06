@@ -14,11 +14,12 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
-import { Chip, Sheet, T, Toggle } from './ui'
+import { Button, Chip, Sheet, T, Toggle } from './ui'
 
 /**
- * A project's finish line on the phone, from its project menu: how far an agent asked to ship carries a change on its
- * own. Every project has one, live app or not.
+ * A project's delivery settings on the phone, from its project menu: how far shipping carries a thread's change, whether
+ * Ramu ships each finished thread by itself, and what it may do on the way. Only the options the chosen finish line
+ * reaches are shown. Every project has one, live app or not.
  */
 export function ProjectFinishLine({
   hostId,
@@ -70,19 +71,51 @@ export function ProjectFinishLine({
     change(() => runtime.current.invoke(hostId, 'ship.setFinishLine', projectId, line))
   const setOption = (option: keyof ShipOptions, on: boolean) =>
     change(() => runtime.current.invoke(hostId, 'ship.setOptions', projectId, { [option]: on }))
+  const chooseRecommended = (keep: boolean) =>
+    change(() =>
+      runtime.current.invoke(
+        hostId,
+        'ship.setDelivery',
+        projectId,
+        keep || !ship ? null : { finishLine: ship.recommended.finishLine, options: ship.recommended.options },
+      ),
+    )
+  const writable = online && !busy && !viewOnly
 
   return (
-    <Sheet open={open} onClose={onClose} title={say('Finish line · {0}', { 0: projectName })}>
+    <Sheet open={open} onClose={onClose} title={say('Delivery · {0}', { 0: projectName })}>
       <View style={{ padding: space.m, gap: space.s }}>
         {!online ? <T tone="muted">{say('Reconnect to see this project’s deployments.')}</T> : null}
         {error ? <T tone="bad">{error}</T> : null}
         {online && !ship && !error ? <ActivityIndicator color={c.accent} /> : null}
+        {ship && !ship.decided ? (
+          <View style={{ gap: space.xs }}>
+            <T size={font.control}>
+              {say('Recommended: {0}', { 0: say(FINISH_LINE_LABEL[ship.recommended.finishLine]) })}
+            </T>
+            <T size={font.caption} tone="muted">
+              {say(ship.recommended.reason)}
+            </T>
+            <View style={{ flexDirection: 'row', gap: space.s }}>
+              <Button title={say('Use recommended')} disabled={!writable} onPress={() => chooseRecommended(false)} />
+              <Button
+                kind="secondary"
+                title={say('Keep as is')}
+                disabled={!writable}
+                onPress={() => chooseRecommended(true)}
+              />
+            </View>
+          </View>
+        ) : null}
         {ship ? (
           <>
+            <T size={font.caption} tone="muted">
+              {say('Finish line')}
+            </T>
             <View
               style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}
               accessibilityLabel={say('Finish line')}
-              pointerEvents={online && !busy && !viewOnly ? 'auto' : 'none'}
+              pointerEvents={writable ? 'auto' : 'none'}
             >
               <Chip
                 small

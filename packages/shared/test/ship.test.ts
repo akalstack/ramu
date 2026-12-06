@@ -7,6 +7,8 @@ import {
   shipOptionRow,
   shipOptions,
   shipOptionsFor,
+  recommendDelivery,
+  deliveryChoices,
   shipUndoText,
   defaultFinishLine,
   earlierFinishLine,
@@ -86,11 +88,15 @@ describe('what a project shows', () => {
     options: DEFAULT_SHIP_OPTIONS,
     forbidden: [],
     deployedOnce: false,
+    recommended: recommendDelivery({ hasRemote: true, solo: false, protectedBranch: false, liveAddress: false }),
+    decided: false,
   }
 
   it('offers only the finish lines the repository allows', () => {
     expect(reachableFinishLines(status)).toEqual(['pull-request', 'review'])
-    expect(reachableFinishLines({ repositoryLimit: null })).toHaveLength(5)
+    expect(reachableFinishLines({ repositoryLimit: null })).toHaveLength(6)
+    // A repository that stops at merged keeps work on pull requests, so landing on main is out of reach.
+    expect(reachableFinishLines({ repositoryLimit: 'merged' })).not.toContain('main')
   })
 
   it('explains shipping in the person’s language, with the repository’s limit', () => {
@@ -119,12 +125,19 @@ it('says what Ship did unasked, and that it was undone', () => {
 
 describe('what Ship may do without asking', () => {
   it('sends fix replies and keeps deploying by default, and merges only when asked to', () => {
-    expect(shipOptions(undefined)).toEqual({ sendReplies: true, autoMerge: false, autoDeploy: true })
+    expect(shipOptions(undefined)).toEqual({
+      autoShip: false,
+      sendReplies: true,
+      autoMerge: false,
+      autoDeploy: true,
+      push: false,
+      archive: false,
+    })
     expect(shipOptions({ autoMerge: true }).autoMerge).toBe(true)
   })
 
   it('lets a repository keep a step with a person, never give one away', () => {
-    expect(shipOptions({ autoMerge: true, sendReplies: true }, { autoMerge: true, sendReplies: true })).toEqual({
+    expect(shipOptions({ autoMerge: true, sendReplies: true }, { autoMerge: true, sendReplies: true })).toMatchObject({
       sendReplies: false,
       autoMerge: false,
       autoDeploy: true,
@@ -134,10 +147,55 @@ describe('what Ship may do without asking', () => {
   })
 
   it('offers only the choices the finish line reaches', () => {
-    expect(shipOptionsFor('pull-request')).toEqual([])
-    expect(shipOptionsFor('review')).toEqual(['sendReplies'])
-    expect(shipOptionsFor('merged')).toEqual(['sendReplies', 'autoMerge'])
-    expect(shipOptionsFor('live')).toEqual(['sendReplies', 'autoMerge', 'autoDeploy'])
+    expect(shipOptionsFor('pull-request')).toEqual(['autoShip'])
+    expect(shipOptionsFor('review')).toEqual(['autoShip', 'sendReplies'])
+    expect(shipOptionsFor('merged')).toEqual(['autoShip', 'sendReplies', 'autoMerge', 'archive'])
+    expect(shipOptionsFor('main')).toEqual(['autoShip', 'push', 'archive'])
+    expect(shipOptionsFor('live')).toEqual(['autoShip', 'sendReplies', 'autoMerge', 'autoDeploy', 'archive'])
+  })
+})
+
+describe('how Ramu recommends a project’s threads end', () => {
+  const facts = { hasRemote: true, solo: true, protectedBranch: false, liveAddress: false }
+
+  it('lands a solo or unpublished repository on main, pushing it, and ships and archives by itself', () => {
+    for (const recommended of [recommendDelivery(facts), recommendDelivery({ ...facts, hasRemote: false })])
+      expect(recommended).toMatchObject({
+        finishLine: 'main',
+        options: { autoShip: true, push: true, archive: true, autoMerge: false },
+      })
+  })
+
+  it('sends a team’s or a protected repository through a merged pull request', () => {
+    expect(recommendDelivery({ ...facts, solo: false })).toMatchObject({
+      finishLine: 'merged',
+      options: { autoShip: true, archive: true, push: false },
+    })
+    expect(recommendDelivery({ ...facts, protectedBranch: true }).finishLine).toBe('merged')
+  })
+
+  it('goes live for a project with a live address', () => {
+    expect(recommendDelivery({ ...facts, liveAddress: true }).finishLine).toBe('live')
+  })
+
+  it('offers the recommendation first, the same without shipping by itself, then each allowed finish line', () => {
+    const t = (key: string, values?: Record<string, string | number>) => translate('en', key, values)
+    const choices = deliveryChoices(
+      { recommended: recommendDelivery(facts), repositoryLimit: null, forbidden: ['push'] },
+      t,
+    )
+    expect(choices.map((choice) => choice.label)).toEqual([
+      'Merged to main (no PR) (Recommended)',
+      'Merged to main (no PR), only when I ask',
+      'Pull request',
+      'Ready for review',
+      'Merged',
+      'Preview deploy',
+      'Live in production',
+    ])
+    expect(choices[0]!.options).toMatchObject({ autoShip: true, push: false, archive: true })
+    expect(choices[1]!.options.autoShip).toBe(false)
+    expect(choices[0]!.description).toContain('Only you work on it')
   })
 
   it('shows a choice the repository keeps with a person as off and says why', () => {
