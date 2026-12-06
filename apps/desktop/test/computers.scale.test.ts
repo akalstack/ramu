@@ -15,7 +15,7 @@ afterEach(() => {
   dirs.length = 0
 })
 
-it('keeps 100 remote connections independent and measures full-list broadcast overhead', () => {
+it('keeps 100 remote connections independent and measures full-list broadcast overhead', async () => {
   vi.useFakeTimers()
   const count = 100,
     viewCount = 21
@@ -35,7 +35,7 @@ it('keeps 100 remote connections independent and measures full-list broadcast ov
       })),
     }),
   )
-  const servers = new RemoteServers(path, { available: false, seal: (s) => s, open: (s) => s })
+  const servers = new RemoteServers(path, { available: async () => false, seal: async (s) => s, open: async (s) => s })
   const read = vi.spyOn(servers as any, 'read')
   const streams = new Map<string, (...args: PushArgs) => void>()
   let snapshots = 0

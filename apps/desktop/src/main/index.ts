@@ -112,7 +112,7 @@ import { HOST_PUSH_CHANNELS, STREAMING_KINDS, pushMessage, type PushArgs } from 
 import type { PushEvents } from '@ramu/shared/api'
 import { SshComputers } from './sshComputers'
 import { NearbyBrowser } from './discovery'
-import { RemoteServers } from './remoteServers'
+import { RemoteServers, type Sealer } from './remoteServers'
 import type { DeviceOs } from '@ramu/shared/types'
 import { ComputerBroadcaster } from './computerBroadcast'
 import { ComputerRegistry, LOCAL } from './computers'
@@ -361,21 +361,16 @@ async function main() {
       void runtimeInvoke(runtime, 'diagnostics.nativeEvent', ['desktop-crash']).catch(() => {})
     })
   }
-  const servers = new RemoteServers(join(userData, 'remote-servers.json'), {
-    get available() {
-      return safeStorage.isEncryptionAvailable()
-    },
-    seal: (text) => safeStorage.encryptString(text).toString('base64'),
-    open: (text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
-  })
+  // The credential store's async API: the sync one is deprecated, and data sealed by either opens with it.
+  const sealer: Sealer = {
+    available: () => safeStorage.isAsyncEncryptionAvailable(),
+    seal: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
+    open: async (text) => (await safeStorage.decryptStringAsync(Buffer.from(text, 'base64'))).result,
+  }
+  const servers = new RemoteServers(join(userData, 'remote-servers.json'), sealer)
+  await servers.unlock()
   // Tokens for other hosts are bound to this computer's key at their next renewal, and proved with it from then on.
-  const ownKey = loadDeviceKey(join(userData, 'device-key.json'), {
-    get available() {
-      return safeStorage.isEncryptionAvailable()
-    },
-    seal: (text) => safeStorage.encryptString(text).toString('base64'),
-    open: (text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
-  })
+  const ownKey = await loadDeviceKey(join(userData, 'device-key.json'), sealer)
   if (ownKey) setDeviceProver(deviceProverFor(ownKey))
   const canStartAtLogin = loginSupported()
   const setLoginService = async (enabled: boolean) => {

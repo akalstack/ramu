@@ -12,7 +12,7 @@ const random = (bytes: number) => new Uint8Array(randomBytes(bytes))
  * store where there is one, as the hosts' tokens are. Hosts bind this computer's tokens to the public half, so a token
  * copied from here is useless without the secret. Null when a saved key cannot be read right now.
  */
-export function loadDeviceKey(path: string, sealer: Sealer): DeviceKey | null {
+export async function loadDeviceKey(path: string, sealer: Sealer): Promise<DeviceKey | null> {
   let saved: { publicKey?: unknown; secret?: unknown; sealed?: unknown } | null = null
   try {
     saved = JSON.parse(readFileSync(path, 'utf8'))
@@ -21,7 +21,7 @@ export function loadDeviceKey(path: string, sealer: Sealer): DeviceKey | null {
   }
   if (saved && isDevicePublicKey(saved.publicKey) && typeof saved.secret === 'string') {
     try {
-      const secret = saved.sealed ? sealer.open(saved.secret) : saved.secret
+      const secret = saved.sealed ? await sealer.open(saved.secret) : saved.secret
       if (/^[0-9a-f]{64}$/.test(secret)) return { publicKey: saved.publicKey, secret }
     } catch {
       // The credential store would not open it just now (a locked keychain).
@@ -31,14 +31,11 @@ export function loadDeviceKey(path: string, sealer: Sealer): DeviceKey | null {
     return null
   }
   const key = deviceKey(random)
-  const sealed = sealer.available
+  const sealed = await sealer.available()
+  const secret = sealed ? await sealer.seal(key.secret) : key.secret
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(
-    temp,
-    JSON.stringify({ publicKey: key.publicKey, secret: sealed ? sealer.seal(key.secret) : key.secret, sealed }),
-    { mode: 0o600 },
-  )
+  writeFileSync(temp, JSON.stringify({ publicKey: key.publicKey, secret, sealed }), { mode: 0o600 })
   chmodSync(temp, 0o600)
   renameSync(temp, path)
   return key
