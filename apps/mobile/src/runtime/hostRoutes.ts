@@ -1,5 +1,5 @@
 import { verifyHost, learnedRoutes, type HostVerification } from '@ramu/shared/hostProof'
-import { routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
+import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
 
 /** The routes Automatic may use: all of them, but the unencrypted local network only once it is allowed. */
 export function automaticRoutes(routes: string[], allowPlain: boolean): string[] {
@@ -12,6 +12,16 @@ export function automaticRoutes(routes: string[], allowPlain: boolean): string[]
  */
 export function plainAllowed(host: { address: string; plainLan?: boolean }): boolean {
   return !!host.plainLan || !routeEncrypted(host.address)
+}
+
+/**
+ * The unencrypted local routes to offer for a host on an encrypted route (Ramu Link) whose local network the person has
+ * not decided on yet, fastest first. Without that answer Automatic leaves them out, so the phone stays on Ramu Link at
+ * home; probing them asks only for the host's identity, which sends no credential, so the question comes when it helps.
+ */
+export function plainRoutesToOffer(host: { address: string; routes?: string[]; plainLan?: boolean }): string[] {
+  if (host.plainLan !== undefined || !routeEncrypted(host.address)) return []
+  return upgradeRoutes(host.address, host.routes ?? [], true).filter((route) => !routeEncrypted(route))
 }
 
 /** Keep the previous working route as well: a VPN may disappear while the phone returns to Wi-Fi. */

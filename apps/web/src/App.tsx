@@ -90,7 +90,7 @@ import type { SettingsSection } from './settings/SettingsPage'
 import type { RoutineThread } from './routines/RoutinesPage'
 import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
-import { showPullRequest } from './git/PullRequestsPage'
+import { showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
 import { WorkPage } from './work/WorkPage'
 import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
 import { useRamuTopics, useSelectedTopic } from './ramu/topics'
@@ -111,7 +111,8 @@ import {
 } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
-import { openArchivedThreads, sidebarProjectId } from './sidebar/projects/threadLists'
+import { openArchivedThreads } from './sidebar/projects/threadLists'
+import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { CheckoutSwitcher, ProjectSwitcher } from './workspace/ProjectSwitcher'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
 import { SearchChats } from './chat/SearchChats'
@@ -124,7 +125,7 @@ import { BootScreen, RamuGlyph, Wordmark } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
 import { ComputerSwitcher, useComputers } from './workspace/computers'
 import { useAddProject } from './workspace/addProject'
-import { ProjectSidebar } from './sidebar/ProjectSidebar'
+import { ThreadSidebar } from './sidebar/ThreadSidebar'
 import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
@@ -541,22 +542,23 @@ function Shell() {
     [activity, terminalShown, activeWorkspace],
   )
   // What the Brief holds, so the badge and the list always agree.
-  const needsYouCount = useNeedsYouModel({ everyHost: true }).model.needsYou
-  // Only the threads the sidebar lists: the open project's.
-  const sidebarProject = sidebarProjectId(ws)
+  const needsYouModel = useNeedsYouModel({ everyHost: true }).model
+  const needsYouCount = needsYouModel.needsYou
+  // Work counts the pull requests waiting on the person that no thread on Needs you already holds, so the two badges
+  // never count one thing twice (see packages/shared/src/countBadges.ts).
+  const workWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYouModel))
+  // The threads the sidebar lists: every project's on this host.
   const attentionChats = ws.tasks.filter(
-    (task) =>
-      task.projectId === sidebarProject &&
-      task.status !== 'archived' &&
-      (ws.unread.has(task.id) || task.status === 'needs-input'),
+    (task) => task.status !== 'archived' && (ws.unread.has(task.id) || task.status === 'needs-input'),
   ).length
-  const badge = (count: number, compact = false) =>
+  // `waiting` marks a count of things that wait on the person, in the theme's red.
+  const badge = (count: number, compact = false, waiting = false) =>
     count > 0 && (
       <span
-        className={`activity-badge absolute grid place-items-center rounded-(--radius-row) [background:var(--primary)] [color:var(--primary-ink)] font-semibold leading-[1] tabular-nums pointer-events-none ${compact ? 'right-[-4px] bottom-[-3px] min-w-3 h-3 px-0.5 [box-shadow:0_0_0_1px_var(--window)] text-[length:8px]' : 'right-[-3px] bottom-[-2px] min-w-4 h-4 p-[0_4px] [box-shadow:0_0_0_2px_var(--window)] text-[length:10px]'}`}
+        className={`activity-badge absolute grid place-items-center rounded-(--radius-row) ${waiting ? '[background:var(--bad)] [color:var(--bad-ink)]' : '[background:var(--primary)] [color:var(--primary-ink)]'} font-semibold leading-[1] tabular-nums pointer-events-none ${compact ? 'right-[-4px] bottom-[-3px] min-w-3 h-3 px-0.5 [box-shadow:0_0_0_1px_var(--window)] text-[length:8px]' : 'right-[-3px] bottom-[-2px] min-w-4 h-4 p-[0_4px] [box-shadow:0_0_0_2px_var(--window)] text-[length:10px]'}`}
         aria-hidden="true"
       >
-        {count > 99 ? '99+' : count}
+        {badgeText(count)}
       </span>
     )
 
@@ -724,7 +726,7 @@ function Shell() {
         className={`relative overflow-visible size-9 flex-none justify-center border-transparent bg-transparent p-0 hover:bg-hover hover:text-foreground ${active ? 'text-foreground' : 'text-muted-foreground'}`}
         aria-pressed={active}
         aria-label={label}
-        aria-description={waiting ? t('{0} waiting', { 0: waiting }) : undefined}
+        aria-description={waiting ? t('{0} need you', { 0: waiting }) : undefined}
         title={keys ? `${label} (${keys})` : label}
         onClick={() => {
           if (!active) ws.setSidebar(page)
@@ -737,7 +739,7 @@ function Shell() {
           />
         )}
         <Icon size={18} />
-        {badge(waiting, true)}
+        {badge(waiting, true, true)}
       </Button>
     )
   }
@@ -804,9 +806,10 @@ function Shell() {
           className="flex w-(--rail-width) flex-none flex-col items-center gap-1 mt-[var(--titlebar-h)] pt-0.5 pb-2"
           aria-label={t('Pages')}
         >
-          {/* What needs the person is counted once, on Needs you, not again on Ramu beside it. */}
+          {/* What needs the person is counted once: threads and hosts on Needs you, pull requests no thread there holds on
+              Work, and nothing on Ramu. */}
           {railButton('ramu', RamuGlyph, 'Ramu', 0)}
-          {railButton('work', Briefcase, t('Work'), 0)}
+          {railButton('work', Briefcase, t('Work'), workWaiting)}
           {railButton('needs-you', Inbox, t('Needs you'), needsYouCount, formatKeys('mod+shift+i'))}
           <ConnectPhoneButton />
           <AccountMenuButton
@@ -873,7 +876,7 @@ function Shell() {
                     </div>
                   </nav>
                   <div className="sidebar-body flex-1 overflow-auto min-h-0">
-                    <ProjectSidebar />
+                    <ThreadSidebar />
                   </div>
                 </div>
               </div>
@@ -899,6 +902,7 @@ function Shell() {
               {ramuChatId && !openTopic && (
                 <HomeLive
                   key={`live:${shownHost}`}
+                  chat={{ hostId: shownHost, taskId: ramuChatId }}
                   className="flex-none max-h-[40%] w-full max-w-[calc(var(--chat-column-width)_+_2rem)] mx-auto overflow-auto px-4 pt-3"
                 />
               )}

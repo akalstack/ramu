@@ -10,26 +10,44 @@ import {
   Target,
 } from '@/icons'
 import type { BriefMark, BriefTone } from '@ramu/shared/needsYou'
+import { badgeText } from '@ramu/shared/countBadges'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { t } from '../i18n'
+import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
 import { StatusDot, statusText } from '../workspace/computers'
 
 /** A page's tabs, one look on Needs you and Work: a line under the active tab and a quiet count pill. */
-export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number }[] }) {
+/**
+ * A row of page tabs. `badge` counts what waits on the person, in red; `count` is a plain number for the rest, such as
+ * open pull requests nobody is waiting on.
+ */
+export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number; badge?: number }[] }) {
+  useLanguage()
   return (
     <TabsList variant="line" className="h-full! justify-start gap-5 p-0">
       {tabs.map((entry) => (
         <TabsTrigger key={entry.id} value={entry.id} className="flex-none gap-1.5 px-0.5 text-control">
           {entry.label}
+          {!!entry.badge && (
+            <>
+              <span
+                className="min-w-4 rounded-full [background:var(--bad)] px-1.5 text-micro leading-4 font-semibold [color:var(--bad-ink)] tabular-nums"
+                aria-hidden="true"
+              >
+                {badgeText(entry.badge)}
+              </span>
+              <span className="sr-only">{t('{0} need you', { 0: entry.badge })}</span>
+            </>
+          )}
           {entry.count > 0 && (
             <span className="min-w-4 rounded-full bg-fill px-1.5 text-micro leading-4 text-muted-foreground tabular-nums">
-              {entry.count}
+              {entry.badge ? <span className="sr-only">{t('{0} more', { 0: entry.count })}</span> : null}
+              <span aria-hidden={entry.badge ? true : undefined}>{badgeText(entry.count)}</span>
             </span>
           )}
         </TabsTrigger>

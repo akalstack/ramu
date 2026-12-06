@@ -1322,6 +1322,29 @@ test('Android surfaces have no blanket shadow; iOS uses native Liquid Glass', ()
   assert.equal(ios.type, 'NativeGlass')
 })
 
+test("Ramu's home message box keeps a gap above the iPhone's tab bar and shares its edges; the keys take the gap over", () => {
+  const keyboard = (os, liquidGlass = true) =>
+    load('components/Keyboard.tsx', os, {
+      './Glass': { liquidGlass },
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 83 }) },
+      'react-native-keyboard-controller': { KeyboardProvider: 'KeyboardProvider' },
+      'react-native-reanimated': { default: { View: 'AnimatedView' } },
+    })
+  const ios = keyboard('ios')
+  const home = ios.ComposerDock({ overTabBar: true, children: null }).props.style
+  const thread = ios.ComposerDock({ children: null }).props.style
+  assert.equal(thread.paddingBottom, 83)
+  assert.equal(thread.paddingHorizontal, 0)
+  assert.equal(home.paddingBottom, 83 + 10)
+  // The composer's own 10-point margin plus this lines it up with the floating bar's 21-point edges.
+  assert.equal(home.paddingHorizontal, 11)
+  assert.deepEqual({ ...keyboard('ios', false).tabBarDock(true) }, { gap: 10, inset: 0 })
+  assert.deepEqual({ ...keyboard('android').tabBarDock(true) }, { gap: 0, inset: 0 })
+  // The lift subtracts the gap with the home-indicator slack, so the open box sits as snug over the keys as a thread's.
+  const lift = (gap) => ios.KeyboardLift({ keyboard: { height: 336 }, gap, children: null }).props.lift
+  assert.equal(lift(0) - lift(10), 10)
+})
+
 test('appearance overrides reach native controls and System releases the override', () => {
   let preference = 'dark'
   const nativeSchemes = []
@@ -6592,6 +6615,61 @@ test('mobile composer tools remain reachable in a horizontal row without a gener
   hooks.dispose()
 })
 
+test("Approval needed points at the thread's own request card, and opens the sheet only when there is none", () => {
+  for (const found of [true, false]) {
+    const hooks = hookHarness()
+    const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
+      react: hooks.react,
+      '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => true }) },
+      '@ramu/shared/chat/threadActivity': { goalActivityLabel: () => 'Goal' },
+      '../runtime/threadActivity': {
+        mobileThreadActivity: () => ({
+          model: { primary: 'input', secondary: [], counts: { active: 0 } },
+          requests: [{ id: 'r1', kind: 'permission' }],
+          groups: [],
+          helpers: [],
+        }),
+      },
+    })
+    let asked = 0
+    const draw = () =>
+      hooks.render(() =>
+        ThreadActivity({
+          chat: { computerId: 'a', queue: [] },
+          onShowRequest: () => {
+            asked++
+            return found
+          },
+        }),
+      )
+    const pill = nodes(draw()).find((node) => node.props?.label === 'Approval needed')
+    pill.props.onPress()
+    assert.equal(asked, 1)
+    assert.equal(find(draw(), 'Sheet').props.open, !found)
+    hooks.dispose()
+  }
+})
+
+test("above Ramu's message box, Needs you is one line about other threads; the chat's own request stays on its card", () => {
+  const own = { kind: 'blocker', chat: { computerId: 'mac', taskId: 'ramu' } }
+  const other = { kind: 'blocker', chat: { computerId: 'mac', taskId: 'fix' } }
+  const failed = { kind: 'failure', chat: { computerId: 'mac', taskId: 'build' } }
+  let rows = [own, other, failed]
+  const { HomeDecision } = load('components/HomeDecision.tsx', 'ios', {
+    '@ramu/shared/needsYou': { briefRows: () => rows, briefRowHost: (row) => row.chat.computerId },
+    '../runtime/backgroundWork': { useBackgroundWork: () => ({ needsYou: {} }) },
+    '../runtime/threadPlace': { useThreadPlace: () => () => '' },
+    '../i18n': { useSay: () => english },
+    './NeedsYouBrief': { BriefRowView: 'BriefRowView' },
+  })
+  const row = find(HomeDecision({ computerId: 'mac', taskId: 'ramu' }), 'BriefRowView')
+  assert.equal(row.props.row, other)
+  assert.equal(row.props.compact, true)
+  assert.equal(row.props.others, 1)
+  rows = [own]
+  assert.equal(HomeDecision({ computerId: 'mac', taskId: 'ramu' }), null)
+})
+
 test('a row of pills wider than the phone shows an arrow at each end that has more', () => {
   const hooks = hookHarness()
   const { OverflowRow } = load('components/OverflowRow.tsx', 'ios', { react: hooks.react })
@@ -7525,6 +7603,7 @@ for (const os of ['ios', 'android']) {
         useKeyboardHeight: () => ({ height: 0 }),
         KeyboardLift: 'KeyboardLift',
         ComposerDock: 'ComposerDock',
+        tabBarDock: () => ({ gap: 0, inset: 0 }),
       },
       '../../../components/Screen': {
         Screen: 'Screen',
@@ -11281,6 +11360,7 @@ test('side questions use the thread dock and keep their end above it and the key
     useKeyboardHeight: () => ({ height: keyboardHeight }),
     KeyboardLift: 'KeyboardLift',
     ComposerDock: 'ComposerDock',
+    tabBarDock: () => ({ gap: 0, inset: 0 }),
   }
   const { default: AsideScreen } = load('app/chat/[id]/aside.tsx', 'ios', {
     react: hooks.react,
@@ -11353,6 +11433,7 @@ test('a side question shows as asked before its host answers, and a failed one c
       useKeyboardHeight: () => ({ height: 0 }),
       KeyboardLift: 'KeyboardLift',
       ComposerDock: 'ComposerDock',
+      tabBarDock: () => ({ gap: 0, inset: 0 }),
     },
     '../../../components/ui': { T: 'T', tap() {} },
     '../../../components/Composer': { Composer: 'Composer' },
@@ -11431,6 +11512,7 @@ test('a message to a helper shows at once, and goes back to its box when the hos
       useKeyboardHeight: () => ({ height: 0 }),
       KeyboardLift: 'KeyboardLift',
       ComposerDock: 'ComposerDock',
+      tabBarDock: () => ({ gap: 0, inset: 0 }),
     },
     '../../../components/Glass': { BottomFade: 'BottomFade' },
     '../../../components/Transcript': { TranscriptItemView: 'TranscriptItemView' },
@@ -11533,6 +11615,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
       useKeyboardHeight: () => ({ height: 0 }),
       KeyboardLift: 'KeyboardLift',
       ComposerDock: 'ComposerDock',
+      tabBarDock: () => ({ gap: 0, inset: 0 }),
     },
     '../../../components/Glass': { BottomFade: 'BottomFade' },
     '../../../components/Transcript': { TranscriptItemView: 'TranscriptItemView' },
@@ -11620,6 +11703,7 @@ test('a helper that takes no messages says why in the message box’s place, wit
       useKeyboardHeight: () => ({ height: 0 }),
       KeyboardLift: 'KeyboardLift',
       ComposerDock: 'ComposerDock',
+      tabBarDock: () => ({ gap: 0, inset: 0 }),
     },
     '../../../components/Glass': { BottomFade: 'BottomFade', Glass: 'Glass' },
     '../../../components/Transcript': { TranscriptItemView: 'TranscriptItemView' },
@@ -11691,6 +11775,7 @@ test('a side question is answered on the model and login picked in the thread’
       useKeyboardHeight: () => ({ height: 0 }),
       KeyboardLift: 'KeyboardLift',
       ComposerDock: 'ComposerDock',
+      tabBarDock: () => ({ gap: 0, inset: 0 }),
     },
     '../../../components/ui': { T: 'T', tap() {} },
     '../../../components/Composer': { Composer: 'Composer' },

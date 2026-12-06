@@ -195,7 +195,7 @@ export function RamuChat({ computerId }: { computerId: string }) {
             above: (
               <>
                 {tabs}
-                {topic || !started ? null : <HomeDecision />}
+                {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
                 {topic ? null : <HomeLive />}
                 {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
               </>

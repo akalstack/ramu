@@ -2392,6 +2392,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} new': '{0} baru',
   'This file cannot be shown here.': 'Berkas ini tidak bisa ditampilkan di sini.',
   'Opens the file': 'Membuka berkas',
+  'Opens the thread': 'Membuka thread',
   'Drop to add to the message': 'Lepas untuk menambahkan ke pesan',
   'Drop to add as a project': 'Lepas untuk menambahkan sebagai proyek',
   '{0} build daemons': '{0} daemon build',
@@ -9106,6 +9107,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not encrypted · anyone on this network could read it':
     'Tidak terenkripsi · siapa pun di jaringan ini bisa membacanya',
   'Use the local network for {0}?': 'Pakai jaringan lokal untuk {0}?',
+  'This phone is on the same network as {0}.': 'Ponsel ini ada di jaringan yang sama dengan {0}.',
   'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.':
     'Ini rute tercepat, tetapi Ramu tidak mengenkripsinya: orang lain di Wi-Fi ini bisa membaca yang dikirim. Setelah itu Ramu akan memakainya sendiri setiap kali tersedia.',
   'Encrypted routes only': 'Hanya rute terenkripsi',
@@ -9894,4 +9896,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu made it into the {0} plugin in your Ramu Plugins folder. It has only a theme and runs no code, so its review is light.':
     'Ramu menjadikannya plugin {0} di folder Ramu Plugins kamu. Isinya hanya tema dan tidak menjalankan kode, jadi tinjauannya ringan.',
   'Published as the {0} plugin': 'Dipublikasikan sebagai plugin {0}',
+  'Connector request': 'Permintaan konektor',
+  'Show {0} threads it started': 'Tampilkan {0} thread yang dimulainya',
+  'Hide {0} threads it started': 'Sembunyikan {0} thread yang dimulainya',
 }

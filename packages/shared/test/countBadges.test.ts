@@ -1,0 +1,52 @@
+import { expect, it } from 'vitest'
+import { badgeText, needsYouThreadKeys, pullRequestCounts, pullRequestsWaitingElsewhere } from '../src/countBadges'
+import type { MergedPullRequestRow } from '../src/pullRequests'
+import type { NeedsYouChat } from '../src/needsYou'
+
+const row = (
+  number: number,
+  fields: { group?: string; stage?: string; state?: string; host?: string; taskId?: string } = {},
+) => {
+  const source = {
+    host: fields.host ?? 'mac',
+    threads: fields.taskId ? [{ taskId: fields.taskId, title: 't' }] : [],
+  }
+  return {
+    ...source,
+    pr: { number, state: fields.state ?? 'open', group: fields.group ?? 'mine' },
+    stage: fields.stage ?? 'checks-pending',
+    sources: [source],
+  } as unknown as MergedPullRequestRow
+}
+
+it('caps a badge at 99+', () => {
+  expect(badgeText(7)).toBe('7')
+  expect(badgeText(99)).toBe('99')
+  expect(badgeText(100)).toBe('99+')
+})
+
+it('splits open pull requests into those waiting on the person and the rest, leaving closed ones out', () => {
+  const rows = [
+    row(1, { stage: 'checks-failing' }),
+    row(2, { stage: 'changes-requested' }),
+    row(3, { group: 'review', stage: 'review-required' }),
+    row(4, { stage: 'ready' }),
+    row(5, { stage: 'checks-pending' }),
+    row(6, { group: 'other', stage: 'ready' }),
+    row(7, { state: 'merged', stage: 'ready' }),
+  ]
+  expect(pullRequestCounts(rows)).toEqual({ waiting: 4, other: 2 })
+})
+
+it('leaves out of Work’s count a pull request whose thread Needs you already counts', () => {
+  const chat = (computerId: string, taskId: string) => ({ computerId, taskId }) as NeedsYouChat
+  const counted = needsYouThreadKeys({ waiting: [chat('mac', 'a')], failed: [], pullRequests: [chat('mini', 'b')] })
+  const rows = [
+    row(1, { stage: 'ready', taskId: 'a' }),
+    row(2, { stage: 'ready', host: 'mini', taskId: 'b' }),
+    row(3, { stage: 'ready', host: 'mini', taskId: 'a' }),
+    row(4, { stage: 'ready' }),
+    row(5, { stage: 'checks-pending', taskId: 'z' }),
+  ]
+  expect(pullRequestsWaitingElsewhere(rows, counted)).toBe(2)
+})

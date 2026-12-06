@@ -6,6 +6,7 @@ import {
   decodeSocketFrame,
   encodeSocketFrame,
   MAX_REQUEST_BYTES,
+  MAX_SOCKET_CALLS,
   PROTOCOL_VERSION,
   RESUME_HEADER,
   SOCKET_EVENT_KEYS,
@@ -104,7 +105,7 @@ interface Seat {
  */
 export function serveSockets(server: Server, host: SocketHost, options: SocketOptions = {}) {
   const heartbeatMs = options.heartbeatMs ?? 30_000
-  const maxInFlight = options.maxInFlight ?? 32
+  const maxInFlight = options.maxInFlight ?? MAX_SOCKET_CALLS
   const maxBuffered = options.maxBuffered ?? 8 * 1024 * 1024
   const log = options.log ?? (() => {})
   const track = options.track ?? (() => () => {})
