@@ -9111,6 +9111,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not encrypted · anyone on this network could read it':
     'Tidak terenkripsi · siapa pun di jaringan ini bisa membacanya',
   'Use the local network for {0}?': 'Pakai jaringan lokal untuk {0}?',
+  'This phone is on the same network as {0}.': 'Ponsel ini ada di jaringan yang sama dengan {0}.',
   'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.':
     'Ini rute tercepat, tetapi Ramu tidak mengenkripsinya: orang lain di Wi-Fi ini bisa membaca yang dikirim. Setelah itu Ramu akan memakainya sendiri setiap kali tersedia.',
   'Encrypted routes only': 'Hanya rute terenkripsi',
