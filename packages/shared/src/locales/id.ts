@@ -9863,6 +9863,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for the screen · number {0} in line': 'Menunggu layar · urutan ke-{0}',
   'Starts it now, even though this host is busy.': 'Mulai sekarang, meski host ini sedang sibuk.',
   'Start now': 'Mulai sekarang',
+  'Continue now': 'Lanjutkan sekarang',
+  'Next turn waits': 'Giliran berikutnya menunggu',
+  'Next turn waits for room on this Mac': 'Giliran berikutnya menunggu tempat di Mac ini',
+  'Next turn waits for room on this computer': 'Giliran berikutnya menunggu tempat di komputer ini',
+  'It continues by itself when there is room, or choose Continue now.':
+    'Ini lanjut sendiri saat ada tempat, atau pilih Lanjutkan sekarang.',
   'This Mac is low on memory': 'Memori Mac ini hampir habis',
   'This computer is low on memory': 'Memori komputer ini hampir habis',
   'This Mac is busy': 'Mac ini sedang sibuk',

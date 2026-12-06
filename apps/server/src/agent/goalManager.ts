@@ -432,8 +432,19 @@ export class GoalManager {
     if (this.goalDispatching.has(id) || this.host.shutdown()) return
     // A continuation is a turn nobody started just now: while the host is under pressure it waits for room in line.
     const wanted = () => {
-      const latest = this.getGoal(id)
-      return !!latest && goalContinues(latest) && !this.host.threadDone(id) && !this.host.queuePaused(id)
+      try {
+        const latest = this.getGoal(id)
+        // A turn running meanwhile (the person's own, or an answer it waits for) re-arms the goal when it ends.
+        return (
+          !!latest &&
+          goalContinues(latest) &&
+          !this.host.threadDone(id) &&
+          !this.host.queuePaused(id) &&
+          !WRITING_STATES.includes(this.host.get(id).state)
+        )
+      } catch {
+        return false
+      }
     }
     if (!this.host.admitStart(session.taskId, () => this.scheduleGoal(id, 0), wanted)) return
     this.goalDispatching.add(id)

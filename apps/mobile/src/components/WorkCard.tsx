@@ -276,7 +276,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         {card.hold?.kind === 'room' && writable ? (
           <Button
             kind="secondary"
-            title={say('Start now')}
+            title={say(card.hold.next ? 'Continue now' : 'Start now')}
             disabled={busy}
             onPress={() => run(() => store.invoke(computerId, 'threads.startNow', card.taskId))}
           />

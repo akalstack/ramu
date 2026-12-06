@@ -99,6 +99,9 @@ export class AdmissionQueue {
 
   /** **Start now**: the person lets this start through ahead of the line and past the host's pressure. */
   startNow(taskId: string): boolean {
+    // A start no longer wanted (its thread already running, finished or gone) leaves instead: pressing it again, or on
+    // a card read before the thread started, never starts a second agent.
+    this.prune()
     const index = this.line.findIndex((entry) => entry.taskId === taskId)
     if (index < 0) return false
     const [entry] = this.line.splice(index, 1)
@@ -116,9 +119,9 @@ export class AdmissionQueue {
     if (this.line.length !== before) this.changed()
   }
 
-  /** Whether this thread's start waits for room. */
+  /** Whether this thread's start waits for room; one no longer wanted is not, even before the line is next pruned. */
   waiting(taskId: string): boolean {
-    return this.line.some((entry) => entry.taskId === taskId)
+    return this.line.some((entry) => entry.taskId === taskId && entry.valid())
   }
 
   /** Threads waiting for room, first in line first. */

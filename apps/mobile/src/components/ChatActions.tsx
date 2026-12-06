@@ -335,12 +335,12 @@ export function ChatActionsSheet({
           }
         : undefined,
     })),
-    // A start waiting for room on its host goes ahead at once, whatever the host's pressure.
+    // A start, or a next turn, waiting for room on its host goes ahead at once, whatever the host's pressure.
     ...(chat.hold?.kind === 'room'
       ? [
           {
             icon: Play,
-            label: say('Start now'),
+            label: say(chat.hold.next ? 'Continue now' : 'Start now'),
             onPress: () => void run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId)),
           },
         ]

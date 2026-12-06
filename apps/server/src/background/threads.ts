@@ -320,6 +320,10 @@ export interface StartOptions {
 /** A start waiting for room, kept per thread so it still starts after a restart. */
 const ROOM_START = 'room-start:'
 
+/** What an agent hears about a thread whose start waits for room, so it neither retries nor tells the person to open it. */
+const WAITING_FOR_ROOM =
+  'Its start waits for room on this host, which is busy: its agent starts by itself when there is room, or when the person chooses Start now on its card. It cannot take messages until then; do not start it again.'
+
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
   args: unknown[]
@@ -441,7 +445,7 @@ export class ThreadService {
   }
 
   /** Where starts nobody made in that moment wait while the host is under pressure. */
-  admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave'>
+  admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting'>
 
   /** The agent of a thread whose start waited for room, once there is room (or the person chose Start now). */
   private launchWaiting(taskId: string): void {
@@ -903,7 +907,12 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
           if (targetTask.status === 'archived')
             throw new Error('That thread is archived. Only the person can restore it; tell them instead.')
           const target = this.latestSession(threadId)
-          if (!target) throw new Error('That thread has no agent yet. Open it to start one.')
+          if (!target)
+            throw new Error(
+              this.admission?.waiting(threadId)
+                ? WAITING_FOR_ROOM
+                : 'That thread has no agent yet. Open it to start one.',
+            )
           if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('That thread has more access than this one, so only the person can message it.')
           this.countMessage(sessionId)
@@ -2426,7 +2435,7 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
         ) {
           // Its card says it waits for room, with Start now; the agent starts by itself when there is room.
           this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
-          started.push({ taskId: task.id, title, projectName: entry.projectName })
+          started.push({ taskId: task.id, title, projectName: entry.projectName, note: WAITING_FOR_ROOM })
           continue
         }
         await this.launch(task.id, start)

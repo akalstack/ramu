@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   marksGoal,
   newerTaskSnapshot,
+  roomAction,
   statusTone,
   threadStatus,
   titleSourceNote,
   type ThreadStatus,
 } from '../src/chat/threadStatus'
+import type { Task } from '../src/types/workspace'
 
 const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
   status: 'idle' as never,
@@ -180,4 +182,25 @@ it('gives every status of an unfinished goal its shape, and a finished run the d
   expect(marksGoal(status('finished'), goal)).toBe(false)
   expect(marksGoal(status('working'), { status: 'completed' })).toBe(false)
   expect(marksGoal(status('working'), null)).toBe(false)
+})
+
+describe('roomAction', () => {
+  const at = (status: Task['status'], hold?: Task['hold']) => ({ status, hold })
+  it('offers Start now for a first turn waiting for room and Continue now for a later one', () => {
+    expect(roomAction(at('idle', { kind: 'room', host: 'mac' }))).toBe('start')
+    expect(roomAction(at('ready-for-review', { kind: 'room', host: 'mac', next: true }))).toBe('continue')
+  })
+  it('offers nothing once the thread runs, waits on the person, finished or waits for something else', () => {
+    expect(roomAction(at('running', { kind: 'room', host: 'mac' }))).toBeNull()
+    expect(roomAction(at('needs-input', { kind: 'room', host: 'mac', next: true }))).toBeNull()
+    expect(roomAction(at('ready-for-review'))).toBeNull()
+    expect(roomAction(at('idle', { kind: 'screen', position: 2 }))).toBeNull()
+    expect(roomAction(undefined)).toBeNull()
+  })
+  it('says a goal thread waits for its next turn, not to start, and a running thread works', () => {
+    const next = threadStatus(task({ hold: { kind: 'room', host: 'mac', next: true } }), false)
+    expect(next).toMatchObject({ full: 'Next turn waits for room on this Mac' })
+    expect(next?.next).toContain('Continue now')
+    expect(threadStatus(task({ status: 'running', hold: { kind: 'room', host: 'mac' } }), false)?.kind).toBe('working')
+  })
 })

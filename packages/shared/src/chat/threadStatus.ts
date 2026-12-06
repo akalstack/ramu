@@ -29,12 +29,20 @@ export interface ThreadStatus {
 /** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
 export function holdStatus(hold: ThreadHold): ThreadStatus {
   if (hold.kind === 'room')
-    return {
-      kind: 'waiting',
-      short: 'Waiting for room',
-      full: hold.host === 'mac' ? 'Waiting for room on this Mac' : 'Waiting for room on this computer',
-      next: 'It starts by itself when there is room, or choose Start now.',
-    }
+    return hold.next
+      ? {
+          kind: 'waiting',
+          short: 'Next turn waits',
+          full:
+            hold.host === 'mac' ? 'Next turn waits for room on this Mac' : 'Next turn waits for room on this computer',
+          next: 'It continues by itself when there is room, or choose Continue now.',
+        }
+      : {
+          kind: 'waiting',
+          short: 'Waiting for room',
+          full: hold.host === 'mac' ? 'Waiting for room on this Mac' : 'Waiting for room on this computer',
+          next: 'It starts by itself when there is room, or choose Start now.',
+        }
   if (hold.kind === 'app')
     return {
       kind: 'waiting',
@@ -48,6 +56,16 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
     full: 'Waiting for the screen · number {0} in line',
     values: { 0: hold.position },
   }
+}
+
+/**
+ * What a thread's start control offers, from the same task its sidebar row reads: **Start now** while its first turn
+ * waits for room, **Continue now** while a later turn does, and nothing once its agent is at work or waits on the
+ * person, so a card or notice read before the thread started never offers to start it again.
+ */
+export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): 'start' | 'continue' | null {
+  if (task?.hold?.kind !== 'room' || task.status === 'running' || task.status === 'needs-input') return null
+  return task.hold.next ? 'continue' : 'start'
 }
 
 /** The part of a goal that decides a status; a `ChatGoal` and a list summary both fit. */
@@ -83,7 +101,7 @@ export function threadStatus(
           next: 'Answer to let the agent continue.',
         }
   // Waiting its turn says more than "Working", and a start held for room is not finished or stopped.
-  if (task.hold) return holdStatus(task.hold)
+  if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running')) return holdStatus(task.hold)
   // Independent helper work keeps the thread working after its parent goes idle, even before the stored status catches up.
   if (task.status === 'running' || (task.helperSummary?.active && task.status !== 'needs-input')) {
     // A hold on the goal does not stop a turn the person started; with only helpers at work, the thread itself waits.
