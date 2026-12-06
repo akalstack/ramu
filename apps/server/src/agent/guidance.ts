@@ -100,6 +100,8 @@ export interface GuidanceSections {
   chatTools?: ChatTools
   /** A topic of Ramu's chat: its topic, its projects and that it keeps to its own threads. */
   topic?: string | null
+  /** How the project delivers finished work when Ramu ships it by itself; main chats only. */
+  delivery?: string | null
 }
 
 /** The guidance appended to a chat's system prompt (or sent ahead of its first prompt) through the Ramu tool connection. */
@@ -130,6 +132,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.chores)
     instructions += `\n\n${sections.chores === 'chat' ? ramuChatGuidance(sections.chatTools ?? { threads: true, search: true }) : CHORE_THREAD_GUIDANCE}`
   if (sections.topic) instructions += `\n\n${sections.topic}`
+  if (sections.delivery) instructions += `\n\n${sections.delivery}`
   if (sections.rules) instructions += `\n\n${sections.rules}`
   return instructions
 }

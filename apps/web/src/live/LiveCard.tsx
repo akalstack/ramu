@@ -105,7 +105,7 @@ export function LiveCardView({ card }: { card: LiveCard }) {
       label: <Toggle label={t('Deploy to production without asking again')} on={card.autoDeploy} />,
       onSelect: () => act(() => host.invoke('ship.setOptions', card.projectId, { autoDeploy: !card.autoDeploy })),
     },
-    { key: 'ship', label: t('Finish line…'), onSelect: () => setSetting('ship') },
+    { key: 'ship', label: t('Delivery…'), onSelect: () => setSetting('ship') },
     { key: 'separator-1', separator: true },
     card.dailyCheck
       ? {

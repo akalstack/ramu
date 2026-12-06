@@ -1897,6 +1897,14 @@ export interface RamuMethods extends ArtifactMethods {
     projectId: string,
     options: Partial<import('./ship').ShipOptions>,
   ): import('./types/ship').ShipProjectStatus
+  /**
+   * Saves the project's delivery settings at once, as the person confirmed them when adding the project or from its
+   * Delivery menu, and stops offering to choose. Null keeps the current finish line and options.
+   */
+  'ship.setDelivery'(
+    projectId: string,
+    delivery: { finishLine: import('./ship').FinishLine; options: Partial<import('./ship').ShipOptions> } | null,
+  ): import('./types/ship').ShipProjectStatus
   /** What Set up CI would add to a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
   /**

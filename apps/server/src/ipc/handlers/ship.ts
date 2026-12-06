@@ -3,6 +3,18 @@ import { FINISH_LINES, type FinishLine, type ShipOptions } from '@ramu/shared/sh
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
+const shipOptionsInput = z
+  .object({
+    autoShip: z.boolean(),
+    sendReplies: z.boolean(),
+    autoMerge: z.boolean(),
+    push: z.boolean(),
+    autoDeploy: z.boolean(),
+    archive: z.boolean(),
+  })
+  .partial()
+  .strict()
+
 /** A project's finish line for Ship, kept on the host; the repository's committed `ramu.json` can only lower it. */
 export const registerShipHandlers: RegisterHandlers = (ctx) => {
   const ship = () => {
@@ -35,12 +47,22 @@ export const registerShipHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'ship.setOptions': {
-      args: z.tuple([
-        id,
-        z.object({ sendReplies: z.boolean(), autoMerge: z.boolean(), autoDeploy: z.boolean() }).partial().strict(),
-      ]),
+      args: z.tuple([id, shipOptionsInput]),
       run: (projectId: string, options: Partial<ShipOptions>) => {
         ship().setProjectOptions(project(projectId), options)
+        return ship().projectStatus(projectId)
+      },
+    },
+    'ship.setDelivery': {
+      args: z.tuple([
+        id,
+        z
+          .object({ finishLine: z.enum(FINISH_LINES), options: shipOptionsInput })
+          .strict()
+          .nullable(),
+      ]),
+      run: (projectId: string, delivery: { finishLine: FinishLine; options: Partial<ShipOptions> } | null) => {
+        ship().setDelivery(project(projectId), delivery)
         return ship().projectStatus(projectId)
       },
     },

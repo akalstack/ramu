@@ -168,6 +168,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Describe the complete branch name, including any ticket or team prefix.',
     words: 'ticket team custom branch',
   },
+  {
+    section: 'git',
+    title: 'Project delivery',
+    words: 'delivery finish line ship auto ship automatically merge main push archive worktree queue project',
+    help: 'Each project sets how its threads end: where shipping stops, whether a finished thread ships by itself, pushing and archiving. Set it from the project’s Delivery… menu.',
+  },
   { section: 'git', title: 'Branch prefix', path: 'worktreeBranchPrefix', words: 'worktree branch namespace naming' },
   { section: 'git', title: 'Hosting accounts', words: 'github accounts tokens sign in gh connection credentials' },
   { section: 'git', title: 'GitHub', words: 'github gh account pull requests issues hosting' },

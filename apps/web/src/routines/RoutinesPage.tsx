@@ -10,6 +10,7 @@ import { Dropdown, Menu, timeAgo } from '../Menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/desktop-button'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { SettingsAdvanced } from '@/components/settings-row'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import {
@@ -60,6 +61,7 @@ import {
   byNextRun,
   describeRule,
   canSaveRoutine,
+  routineNameFor,
   defaultRoutineInput,
   threadRoutineInput,
   onceIso,
@@ -1020,13 +1022,17 @@ function RoutineEditor({
     try {
       if (scope === 'next' && routine && preview[0] !== undefined) {
         // Only the next time moves; everything else edited is kept, on the times it had.
-        await invoke('routines.save', { ...input, rule: routine.rule }, routine.id)
+        await invoke('routines.save', { ...input, name: routineNameFor(input), rule: routine.rule }, routine.id)
         await invoke('routines.moveNext', routine.id, preview[0])
         onSaved()
         return
       }
       // A routine moving to another host is created there first; the old one goes only after the person confirms.
-      const saved = await invoke('routines.save', input, runsOn === here.id ? routine?.id : undefined)
+      const saved = await invoke(
+        'routines.save',
+        { ...input, name: routineNameFor(input) },
+        runsOn === here.id ? routine?.id : undefined,
+      )
       if (routine && runsOn !== here.id && saved) setMoved(runsOn)
       else onSaved()
     } catch (e) {
@@ -1091,15 +1097,6 @@ function RoutineEditor({
           </div>
         )}
         <label className="routine-wide col-span-full">
-          {t('Name')}
-          <Input
-            value={input.name}
-            maxLength={200}
-            placeholder={t('Morning project check')}
-            onChange={(e) => setInput({ ...input, name: e.target.value })}
-          />
-        </label>
-        <label className="routine-wide col-span-full">
           {t('What should the agent do?')}
           <Textarea
             rows={3}
@@ -1110,16 +1107,14 @@ function RoutineEditor({
           />
         </label>
         <label className="routine-wide col-span-full">
-          {t('Message for you')}
-          <Textarea
-            rows={2}
-            maxLength={4000}
-            value={input.message ?? ''}
-            placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
-            onChange={(e) => setInput({ ...input, message: e.target.value })}
+          {t('Name')}
+          <Input
+            value={input.name}
+            maxLength={200}
+            placeholder={t('Optional: named from the task if empty')}
+            onChange={(e) => setInput({ ...input, name: e.target.value })}
           />
         </label>
-        <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
         {target ? (
           <div className="routine-wide col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-(--field) p-3 text-caption">
             <span className="min-w-0 flex-1">
@@ -1275,56 +1270,6 @@ function RoutineEditor({
           </label>
         )}
         {!untimed && (
-          <label className="routine-wide col-span-full">
-            {t('If the host is asleep or the service is stopped')}
-            <Dropdown
-              label={t('Missed runs')}
-              value={input.missedPolicy}
-              onChange={(missedPolicy) => setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })}
-              options={[
-                { value: 'latest', label: t('Run the latest missed occurrence once') },
-                { value: 'skip', label: t('Skip missed occurrences') },
-              ]}
-            />
-          </label>
-        )}
-        {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
-          <label className="routine-wide col-span-full">
-            {t('Standby host')}
-            <Dropdown
-              label={t('Standby host')}
-              value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
-              onChange={setStandby}
-              options={[
-                { value: 'auto', label: t('Automatic') },
-                { value: 'none', label: t('None') },
-                ...standbyChoices,
-              ]}
-            />
-            <span className="muted text-muted-foreground small text-caption">
-              {t(
-                'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
-              )}
-            </span>
-          </label>
-        )}
-        <RoutineScope
-          input={input}
-          hostId={runsOn}
-          routineId={runsOn === here.id ? routine?.id : undefined}
-          sendsIntoThread={!!target}
-          onChange={setInput}
-        />
-        {!target && (
-          <div className="routine-wide col-span-full">
-            <AgentControls
-              settings={input.settings}
-              onChange={(settings) => setInput({ ...input, settings })}
-              disabled={busy}
-            />
-          </div>
-        )}
-        {!untimed && (
           <div className="routine-preview grid gap-[7px] [background:var(--field)] rounded-(--radius-s) p-3">
             <strong className="small text-caption">{t('Upcoming runs')}</strong>
             {preview.map((at) => (
@@ -1338,6 +1283,75 @@ function RoutineEditor({
             )}
           </div>
         )}
+        <SettingsAdvanced
+          label={t('More options')}
+          defaultOpen={!!(routine?.message || routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}
+          className="routine-wide col-span-full"
+        >
+          <div className="grid min-w-0 gap-4 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_.routine-wide]:col-span-full">
+            <label className="routine-wide col-span-full">
+              {t('Message for you')}
+              <Textarea
+                rows={2}
+                maxLength={4000}
+                value={input.message ?? ''}
+                placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
+                onChange={(e) => setInput({ ...input, message: e.target.value })}
+              />
+            </label>
+            <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
+            {!untimed && (
+              <label className="routine-wide col-span-full">
+                {t('If the host is asleep or the service is stopped')}
+                <Dropdown
+                  label={t('Missed runs')}
+                  value={input.missedPolicy}
+                  onChange={(missedPolicy) => setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })}
+                  options={[
+                    { value: 'latest', label: t('Run the latest missed occurrence once') },
+                    { value: 'skip', label: t('Skip missed occurrences') },
+                  ]}
+                />
+              </label>
+            )}
+            {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
+              <label className="routine-wide col-span-full">
+                {t('Standby host')}
+                <Dropdown
+                  label={t('Standby host')}
+                  value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
+                  onChange={setStandby}
+                  options={[
+                    { value: 'auto', label: t('Automatic') },
+                    { value: 'none', label: t('None') },
+                    ...standbyChoices,
+                  ]}
+                />
+                <span className="muted text-muted-foreground small text-caption">
+                  {t(
+                    'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
+                  )}
+                </span>
+              </label>
+            )}
+            <RoutineScope
+              input={input}
+              hostId={runsOn}
+              routineId={runsOn === here.id ? routine?.id : undefined}
+              sendsIntoThread={!!target}
+              onChange={setInput}
+            />
+            {!target && (
+              <div className="routine-wide col-span-full">
+                <AgentControls
+                  settings={input.settings}
+                  onChange={(settings) => setInput({ ...input, settings })}
+                  disabled={busy}
+                />
+              </div>
+            )}
+          </div>
+        </SettingsAdvanced>
         <p className="muted text-muted-foreground small text-caption">
           {t('New routines use your system timezone. Saved routines keep their original timezone.')}
         </p>

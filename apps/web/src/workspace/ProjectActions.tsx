@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   AppWindow,
   Archive,
@@ -11,6 +12,7 @@ import {
   Pencil,
   Route,
   SquarePen,
+  GitMerge,
   Target,
   UsersRound,
   X,
@@ -33,7 +35,9 @@ import { useWorkspace } from './workspace'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { CiSetupDialog } from '../sidebar/projects/CiSetup'
 import { useTopicForProject } from '../ramu/TopicTabs'
-import { ShipSection } from '../live/ShipSection'
+import { openDelivery } from '../live/DeliveryDialogs'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
 import { useHost } from './HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
 import { Input } from '../components/desktop-input'
@@ -59,7 +63,15 @@ export function ProjectActions({ project }: { project: Project }) {
   const [renaming, setRenaming] = useState(false)
   const [routing, setRouting] = useState(false)
   const [settingUpCi, setSettingUpCi] = useState(false)
-  const [choosingFinishLine, setChoosingFinishLine] = useState(false)
+  // A project nobody chose a delivery for shows a dot on Delivery…, once a few minutes at most.
+  const delivery = useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'ship.project', project.id),
+    queryFn: () => queryInvokerFor(host.id)('ship.project', project.id),
+    staleTime: 5 * 60_000,
+    retry: false,
+    enabled: !viewOnly,
+  })
+  const undecided = delivery.data?.decided === false
   const [removing, setRemoving] = useState(false)
   const [removeBusy, setRemoveBusy] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
@@ -189,14 +201,21 @@ export function ProjectActions({ project }: { project: Project }) {
         ]
       : []),
     {
-      // Every project has a finish line, live app or not, so it stays here as well as on the Live card.
-      key: 'finish-line',
+      // Every project delivers its threads' work somehow, live app or not, so it stays here as well as on the Live card.
+      key: 'delivery',
       label: (
         <>
-          <Target size={14} /> {t(' Finish line…')}
+          <GitMerge size={14} /> {t(' Delivery…')}
+          {undecided && (
+            <span
+              className="ml-auto size-1.5 flex-none rounded-full bg-brand"
+              role="img"
+              aria-label={t('Not chosen yet')}
+            />
+          )}
         </>
       ),
-      onSelect: later(() => setChoosingFinishLine(true)),
+      onSelect: later(() => openDelivery(host.id, project.id, project.name)),
     },
     {
       key: 'ci',
@@ -332,17 +351,6 @@ export function ProjectActions({ project }: { project: Project }) {
         />
       )}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
-      {choosingFinishLine && (
-        <Dialog
-          title={t('Finish line · {0}', { 0: project.name })}
-          confirmLabel={t('Done')}
-          cancellable={false}
-          onConfirm={() => setChoosingFinishLine(false)}
-          onCancel={() => setChoosingFinishLine(false)}
-        >
-          <ShipSection projectId={project.id} />
-        </Dialog>
-      )}
       {removing && (
         <Dialog
           title={t('Remove “{0}”?', { 0: project.name })}

@@ -676,7 +676,7 @@ export function ProjectActionsSheet({
       key: 'finish-line',
       group: 'setup',
       icon: Target,
-      label: say('Finish line…'),
+      label: say('Delivery…'),
       onPress: () => {
         if (writable()) setFinishLine(true)
       },

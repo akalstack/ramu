@@ -347,6 +347,9 @@ it('reads Ship’s limit from the default branch, not from a branch an agent cha
     sendReplies: false,
     autoMerge: false,
     autoDeploy: false,
+    autoShip: false,
+    push: false,
+    archive: false,
   })
   expect(loadProjectConfig(root).error).toBeDefined()
 })

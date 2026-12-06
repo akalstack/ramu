@@ -90,6 +90,14 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
           />
         </SettingsRow>
       )}
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Project delivery')}
+          help={t(
+            'Each project sets how its threads end: where shipping stops, whether a finished thread ships by itself, pushing and archiving. Set it from the project’s Delivery… menu.',
+          )}
+        />
+      </SettingsRow>
       <SettingsGroupTitle>{t('Sync')}</SettingsGroupTitle>
       <ToggleRow
         {...toggleProps}

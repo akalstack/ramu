@@ -5,13 +5,21 @@ import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { registerShipTools, ShipService, workingDayAfter } from '../src/background/ship'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { currentBranch, git, headOid } from '../src/workspace/git'
+import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/git'
 import { pullRequestStatus } from '../src/workspace/forge'
-import { committedShipConfig } from '../src/workspace/projectConfig'
+import { committedShipConfig, committedStackCommand } from '../src/workspace/projectConfig'
+import { hasWork, landOnMain } from '../src/background/delivery'
 
-vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn(), git: vi.fn(), headOid: vi.fn(), push: vi.fn() }))
+vi.mock('../src/workspace/git', () => ({
+  commitBranchInfo: vi.fn(),
+  currentBranch: vi.fn(),
+  git: vi.fn(),
+  headOid: vi.fn(),
+  push: vi.fn(),
+}))
 vi.mock('../src/workspace/forge', () => ({ pullRequestStatus: vi.fn() }))
-vi.mock('../src/workspace/projectConfig', () => ({ committedShipConfig: vi.fn() }))
+vi.mock('../src/workspace/projectConfig', () => ({ committedShipConfig: vi.fn(), committedStackCommand: vi.fn() }))
+vi.mock('../src/background/delivery', () => ({ hasWork: vi.fn(), landOnMain: vi.fn() }))
 
 let db: Db, ws: Workspace, ship: ShipService
 let session: AgentSessionInfo
@@ -22,6 +30,7 @@ let watch: ReturnType<
   typeof vi.fn<(cwd: string, repoId: string, url: string, sessionId: string | null) => Promise<void>>
 >
 let viewer: string | null, live: string | null
+let archived: string[]
 
 const texts = () => enqueue.mock.calls.map((call) => call[1] as string)
 const checkout = { sessionId: 'session', cwd: '/repo', branch: 'fix', url: 'https://github.com/ana/shop/pull/7' }
@@ -35,7 +44,7 @@ beforeEach(() => {
     Workspace['getTask']
   >)
   vi.spyOn(ws, 'listRepositories').mockReturnValue([{ id: 'repo', projectId: 'project', name: 'shop', root: '/repo' }])
-  vi.spyOn(ws, 'listBindings').mockReturnValue([{ cwd: '/repo', repoId: 'repo' }] as ReturnType<
+  vi.spyOn(ws, 'listBindings').mockReturnValue([{ cwd: '/repo', repoId: 'repo', repoName: 'shop' }] as ReturnType<
     Workspace['listBindings']
   >)
   enqueue = vi.fn()
@@ -46,11 +55,28 @@ beforeEach(() => {
   })
   viewer = 'ana'
   live = null
+  archived = []
+  vi.spyOn(ws, 'getRepository').mockReturnValue({
+    id: 'repo',
+    projectId: 'project',
+    name: 'shop',
+    root: '/repo',
+  } as ReturnType<Workspace['getRepository']>)
+  vi.mocked(committedStackCommand).mockResolvedValue(null)
+  vi.mocked(commitBranchInfo).mockResolvedValue({ branch: 'fix', defaultBranch: 'main' })
+  vi.mocked(hasWork).mockResolvedValue(true)
   ship = new ShipService(
     ws,
     agents,
     { watch, status: (_cwd, url) => ({ sessionId: watched.get(url) ?? null, threads: [] }) },
-    { liveAddress: () => live, viewer: () => viewer },
+    {
+      liveAddress: () => live,
+      viewer: () => viewer,
+      archiveDelivered: async (taskId) => {
+        archived.push(taskId)
+      },
+      runCheck: async () => ({ ok: true, output: '' }),
+    },
     () => {},
   )
   pr = {
@@ -108,7 +134,7 @@ describe('project finish line', () => {
 
 describe('what Ship may do without asking', () => {
   it('follows the person’s choices, held to what the repository keeps with a person', async () => {
-    expect((await ship.projectStatus('project')).options).toEqual({
+    expect((await ship.projectStatus('project')).options).toMatchObject({
       sendReplies: true,
       autoMerge: false,
       autoDeploy: true,
@@ -469,4 +495,121 @@ it('refuses a ship call that mixes actions instead of running only the first', a
   expect(answer.isError).toBe(true)
   expect(answer.content[0]!.text).toContain('stop, moreRounds')
   expect(service.end).not.toHaveBeenCalled()
+})
+
+describe('delivering every finished thread', () => {
+  /** Lets the line start its landing and the landing finish. */
+  const settle = async () => {
+    await ship.tick()
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  it('keeps a project nobody chose for as it was, and offers the recommendation', async () => {
+    const status = await ship.projectStatus('project')
+    expect(status.decided).toBe(false)
+    expect(status.options.autoShip).toBe(false)
+    expect(status.recommended.finishLine).toBeDefined()
+    await ship.goalCompleted('session')
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(ship.deliveryInstructions('task')).toBeNull()
+  })
+
+  it('lands a verified thread on main, tells it, and archives it after that turn', async () => {
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true, push: true, archive: true } })
+    expect(ship.deliveryInstructions('task')).toContain('Ramu delivers the work itself')
+    vi.mocked(landOnMain).mockResolvedValue({
+      kind: 'landed',
+      branch: 'fix',
+      defaultBranch: 'main',
+      oid: 'abcdef1234',
+      pushed: true,
+    })
+    await ship.goalCompleted('session')
+    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued' })
+    await settle()
+    expect(vi.mocked(landOnMain).mock.calls[0]![0]).toMatchObject({ cwd: '/repo', root: '/repo', push: true })
+    expect(texts().at(-1)).toContain('fix merged into main at abcdef1 and pushed')
+    expect(ship.deliveryPlace('task')).toBeNull()
+    // Archived once the turn that tells the person ends, not before.
+    ship.observeState('session', 'idle')
+    expect(archived).toEqual([])
+    ship.observeState('session', 'running')
+    ship.observeState('session', 'idle')
+    await settle()
+    expect(archived).toEqual(['task'])
+  })
+
+  it('hands a conflict back to the thread and lands it after the turn that fixes it', async () => {
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+    vi.mocked(landOnMain).mockResolvedValueOnce({
+      kind: 'conflict',
+      branch: 'fix',
+      defaultBranch: 'main',
+      files: ['src/app.ts'],
+    })
+    await ship.goalCompleted('session')
+    await settle()
+    expect(texts().at(-1)).toContain('conflicts in shop: src/app.ts')
+    expect(ship.deliveryPlace('task')).toBeNull()
+    vi.mocked(landOnMain).mockResolvedValueOnce({
+      kind: 'landed',
+      branch: 'fix',
+      defaultBranch: 'main',
+      oid: 'b',
+      pushed: false,
+    })
+    ship.observeState('session', 'running')
+    ship.observeState('session', 'idle')
+    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued' })
+    await settle()
+    expect(landOnMain).toHaveBeenCalledTimes(2)
+    expect(texts().at(-1)).toContain('Ramu delivered')
+  })
+
+  it('lands one thread of a project at a time, in the order they finished', async () => {
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+    const second = { ...session, id: 'second', taskId: 'task2' }
+    const agents = (ship as unknown as { agents: { get: (id: string) => AgentSessionInfo } }).agents
+    agents.get = (id: string) => (id === 'second' ? second : session)
+    let release!: () => void
+    vi.mocked(landOnMain).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ kind: 'landed', branch: 'fix', defaultBranch: 'main', oid: 'a', pushed: false })
+        }),
+    )
+    await ship.goalCompleted('session')
+    await ship.goalCompleted('second')
+    await settle()
+    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'landing' })
+    expect(ship.deliveryPlace('task2')).toEqual({ position: 2, state: 'queued' })
+    expect(landOnMain).toHaveBeenCalledTimes(1)
+    vi.mocked(landOnMain).mockResolvedValueOnce({
+      kind: 'landed',
+      branch: 'fix',
+      defaultBranch: 'main',
+      oid: 'b',
+      pushed: false,
+    })
+    release()
+    await settle()
+    await settle()
+    expect(landOnMain).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells a pull-request project’s thread the steps instead of landing it', async () => {
+    ship.setDelivery('project', { finishLine: 'merged', options: { autoShip: true } })
+    await ship.goalCompleted('session')
+    expect(texts().at(-1)).toContain('this project ships every finished thread')
+    expect(ship.shipping('session')).toBe('merged')
+    expect(landOnMain).not.toHaveBeenCalled()
+  })
+
+  it('leaves a thread with nothing to deliver', async () => {
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+    vi.mocked(hasWork).mockResolvedValue(false)
+    await ship.goalCompleted('session')
+    expect(ship.deliveryPlace('task')).toBeNull()
+    expect(enqueue).not.toHaveBeenCalled()
+  })
 })
