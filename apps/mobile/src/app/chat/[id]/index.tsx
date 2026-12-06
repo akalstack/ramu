@@ -5,6 +5,7 @@ import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
+import { HomeToday } from '../../../components/HomeToday'
 import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
@@ -185,8 +186,6 @@ export interface RamuChrome {
   above: ReactNode
   /** The header's title in place of "Ramu", such as the host's name once topic tabs say where this is. */
   title?: string
-  /** The topic tab on screen, where a project named through `@` on the topic's host starts its thread. */
-  topic?: { host: string; topicId: string }
 }
 
 export function ChatView({ id, started, ramu }: { id: string; started?: ThreadArrival; ramu?: RamuChrome }) {
@@ -1613,6 +1612,8 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                 freeze={sendScroll.freeze}
                 // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
                 applyWorkaroundForContentInsetHitTestBug
+                // An empty home chat opens on the day's brief instead of a blank page above the message box.
+                ListEmptyComponent={ramu && !chat.sessionId ? <HomeToday /> : null}
                 ListHeaderComponent={
                   <View style={{ gap: space.s, paddingBottom: space.m }}>
                     {chat.branchNamingFallback ? (
@@ -1902,7 +1903,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                     onMcp={() => setMcpOpen(true)}
                     onFindQuote={(quote) => findQuote(quote)}
                     computerId={chat.computerId}
-                    ramuMentions={ramu ? { topic: ramu.topic } : undefined}
+                    ramuMentions={!!ramu}
                     draftKey={queuedEdit.draftKey}
                     nextMessages={nextMessages}
                     onStop={() => store.stop(chat.id)}
@@ -1997,7 +1998,9 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                                   })
                                 : '',
                             )
-                          : undefined
+                          : ramu
+                            ? tr('Ask Ramu')
+                            : undefined
                     }
                   />
                 )}

@@ -55,7 +55,15 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
-function BriefRowView({ row, divider, where }: { row: BriefRow; divider: boolean; where: (chat: Chat) => string }) {
+export function BriefRowView({
+  row,
+  divider,
+  where,
+}: {
+  row: BriefRow
+  divider: boolean
+  where: (chat: Chat) => string
+}) {
   const say = useSay()
   const { c } = useTheme()
   const openThread = useOpenThread()

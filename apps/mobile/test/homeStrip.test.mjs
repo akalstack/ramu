@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HOME_RUNNING, homeStrip } from '../src/runtime/homeStrip.ts'
+import { HOME_RUNNING, homeStrip, homeTodayCounts } from '../src/runtime/homeStrip.ts'
 import { OPEN_ON_KEY, openOnOf, placeToKeep, placeToOpen } from '../src/runtime/openOn.ts'
 
 const chat = (id, lastActiveAt = 1000) => ({ id, taskId: id, computerId: 'mac', status: 'running', lastActiveAt })
@@ -56,4 +56,21 @@ test('Where you left off reopens the saved place, unless a link opened something
   assert.equal(placeToOpen({ ...start, saved: null }), null)
   assert.equal(placeToOpen({ ...start, saved: '/' }), null)
   assert.equal(placeToOpen({ ...start, saved: '/welcome' }), null)
+})
+
+test("An empty home chat counts what needs you, what runs besides Ramu's own chats and what finished since the last visit", () => {
+  const model = {
+    needsYou: 2,
+    running: [chat('ramu'), chat('task')],
+    completed: [chat('done', 2000), chat('earlier', 100)],
+  }
+  assert.deepEqual(
+    homeTodayCounts(model, 1500, (row) => row.id === 'ramu'),
+    { needsYou: 2, running: 1, finished: 1 },
+  )
+  assert.deepEqual(homeTodayCounts({ needsYou: 0, running: [], completed: [] }, 0, none), {
+    needsYou: 0,
+    running: 0,
+    finished: 0,
+  })
 })

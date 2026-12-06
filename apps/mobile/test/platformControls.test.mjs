@@ -3250,7 +3250,7 @@ test('Send clears the message box even when the saved draft no longer matches it
   hooks.dispose()
 })
 
-test('in Ramu’s chat, a project or thread picked from @ takes the message on its own host, and an offline one keeps it', async () => {
+test('in Ramu’s chat, a thread picked from @ takes the message on its own host, a project named in words goes to Ramu, and an offline host keeps it', async () => {
   const hooks = hookHarness()
   const calls = []
   const alerts = []
@@ -3276,9 +3276,8 @@ test('in Ramu’s chat, a project or thread picked from @ takes the message on i
       return args[1] === 'agent.list' ? [{ id: 'session-1', parentId: null }] : undefined
     },
   }
-  const project = { host: 'b', hostName: 'Mac mini', projectId: 'p2', name: 'web', online: true }
   const thread = { host: 'b', hostName: 'Mac mini', taskId: 't1', title: 'Fix CI', projectName: 'web', online: true }
-  let chosen = project
+  let chosen = null
   const { Composer } = load('components/Composer.tsx', 'ios', {
     react: hooks.react,
     'expo-router': { useFocusEffect() {} },
@@ -3291,7 +3290,7 @@ test('in Ramu’s chat, a project or thread picked from @ takes the message on i
     '../i18n': { useT: () => ({}) },
     '../runtime/goalVerify': { canEditVerify: () => false },
     '@ramu/shared/ramuMentions': ramuMentions,
-    // The picker hands back what it would insert, with the project or thread it names.
+    // The picker hands back what it would insert, with the thread it names; nothing picked inserts plain words.
     './ComposerSuggest': {
       SuggestionList: 'SuggestionList',
       useComposerSuggest: () => ({
@@ -3299,13 +3298,8 @@ test('in Ramu’s chat, a project or thread picked from @ takes the message on i
         choices: [],
         loading: false,
         choose: () => {
-          const insertion = `@"${chosen.name ?? chosen.title}" `
-          return {
-            text: insertion,
-            caret: insertion.length,
-            insertion,
-            ...(chosen === project ? { project } : { thread }),
-          }
+          const insertion = chosen ? `@"${chosen.title}" ` : 'in web '
+          return { text: insertion, caret: insertion.length, insertion, ...(chosen ? { thread } : {}) }
         },
       }),
     },
@@ -3319,7 +3313,7 @@ test('in Ramu’s chat, a project or thread picked from @ takes the message on i
     model: { provider: 'claude-code', model: 'opus' },
     onModel() {},
     onSend: async (text) => void sent.push(text),
-    ramuMentions: { topic: { host: 'b', topicId: 'billing' } },
+    ramuMentions: true,
   }
   const render = () => hooks.render(() => Composer(props))
   const write = async (words) => {
@@ -3333,26 +3327,28 @@ test('in Ramu’s chat, a project or thread picked from @ takes the message on i
     render()
     await settle()
   }
+  // Work in a project is Ramu's to start: the message goes to Ramu's chat, never straight to the project.
   await write('add a dark mode toggle')
-  assert.deepEqual(calls, [['b', 'ramuChat.startThread', 'p2', 'add a dark mode toggle', 'billing']])
+  assert.deepEqual(calls, [])
+  assert.deepEqual(sent, ['in web add a dark mode toggle'])
   chosen = thread
   await write('use the release scheme')
-  assert.deepEqual(calls.slice(1), [
+  assert.deepEqual(calls, [
     ['b', 'agent.list', 't1'],
     ['b', 'agent.submit', 'session-1', 'use the release scheme', 'queue'],
   ])
-  assert.deepEqual(sent, [])
+  assert.deepEqual(sent, ['in web add a dark mode toggle'])
   assert.deepEqual(alerts, [])
   // A host that is offline says so, and the message stays in the box to send later.
   thread.online = false
   await write('ship it')
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 2)
   assert.equal(alerts.length, 1)
   assert.equal(alerts[0][0], 'Could not send')
   // The composer runs in its own realm here, so the shared module's Error reaches the alert as text.
   assert.match(alerts[0][1], /Mac mini is offline, so the message was not sent\.$/)
   assert.equal(store.drafts['a:chat:chat'], '@"Fix CI" ship it')
-  assert.deepEqual(sent, [])
+  assert.deepEqual(sent, ['in web add a dark mode toggle'])
   hooks.dispose()
 })
 

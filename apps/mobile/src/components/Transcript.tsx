@@ -2771,11 +2771,11 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
   const language = useAppLanguage()
   const [expanded, setExpanded] = useState(false)
   const say = (text: string, values?: Record<string, string | number>) => translate(language, text, values)
-  const open = (fileId?: string) => {
+  const open = (file?: { id: string; reviewId: string }) => {
     tap()
     router.push({
       pathname: '/chat/[id]/changes',
-      params: { id: chatId, review: item.reviewId, ...(fileId ? { file: fileId } : {}) },
+      params: { id: chatId, review: file?.reviewId ?? item.reviewId, ...(file ? { file: file.id } : {}) },
     })
   }
   const single = item.files.length === 1
@@ -2844,10 +2844,10 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
         ? null
         : visible.map((file) => (
             <Pressable
-              key={file.id}
+              key={`${file.reviewId}:${file.id}`}
               accessibilityRole="button"
               accessibilityLabel={file.path}
-              onPress={() => open(file.id)}
+              onPress={() => open(file)}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',

@@ -230,10 +230,13 @@ export type TranscriptItem = (
   | {
       kind: 'changes'
       id: string
-      /** The change review this card opens, as on the desktop's end-of-turn Changes card. */
+      /** The turn's newest change review, which View opens, as on the desktop's end-of-turn Changes card. */
       reviewId: string
-      /** `binary`: no line counts, as on the desktop, which says Binary instead. */
-      files: { id: string; path: string; additions: number; deletions: number; binary: boolean }[]
+      /**
+       * Each file once, opening in the newest review that changed it. `binary`: no line counts, as on the desktop, which
+       * says Binary instead.
+       */
+      files: { id: string; reviewId: string; path: string; additions: number; deletions: number; binary: boolean }[]
       additions: number
       deletions: number
       undone: boolean

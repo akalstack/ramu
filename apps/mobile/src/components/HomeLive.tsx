@@ -32,7 +32,7 @@ export function HomeLive() {
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityLabel={say('What is going on')}
-      contentContainerStyle={{ gap: space.s, paddingHorizontal: space.l, paddingBottom: space.xs }}
+      contentContainerStyle={{ gap: space.s, paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xs }}
     >
       {strip.running.map((chat) => {
         const title = chatOf(chat.id)?.title || say('Untitled thread')

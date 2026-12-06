@@ -35,7 +35,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import { useRamuMentions } from '../ramu/useRamuMentions'
-import { refuseFilesWithMention, sendToRunningThread, startInProject } from '@ramu/shared/ramuMentions'
+import { refuseFilesWithMention, sendToRunningThread } from '@ramu/shared/ramuMentions'
 import { Button as DesktopButton } from '@/components/desktop-button'
 import { FileIcon } from '../editor/FileIcon'
 import { VIEW_ONLY_NOTICE } from './viewerAccess'
@@ -85,7 +85,6 @@ export function Composer({
   helpers,
   onShowQuote,
   threadMentions = false,
-  mentionTopic,
 }: {
   value: string
   scopeId?: string
@@ -128,8 +127,6 @@ export function Composer({
   onShowQuote?: (quote: string) => void
   /** Ramu's message box: `@` also lists running threads, and a message naming one goes straight into it. */
   threadMentions?: boolean
-  /** The topic this message box belongs to, so a project named with `@` starts its thread in that topic. */
-  mentionTopic?: { host: string; topicId: string }
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -434,16 +431,6 @@ export function Composer({
   }
   const submit = () => {
     const direct = threadMentions ? suggestions.threadTarget() : null
-    const project = threadMentions && !direct ? suggestions.projectTarget() : null
-    if (project) {
-      // A thread in the named project starts on the host that has it, with no turn of Ramu's chat.
-      void send(async () => {
-        refuseFilesWithMention(attachments.length, t)
-        await startInProject(project.project, project.text, invokeOn, t, mentionTopic)
-        onChange('')
-      })
-      return
-    }
     if (!direct) {
       void send(onSubmit)
       return

@@ -12,30 +12,22 @@ import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/compos
 import { notifyError } from '../chat/Notifications'
 import { useAppSettings } from '../settings/AppSettings'
 import { openReview } from '../git/reviews'
-import {
-  projectInsertion,
-  projectMessage,
-  threadInsertion,
-  threadMessage,
-  type MentionProject,
-  type MentionThread,
-} from '@ramu/shared/ramuMentions'
+import { threadInsertion, threadMessage, type MentionThread } from '@ramu/shared/ramuMentions'
 
 /** Drag payload for a file dragged from the Explorer into a composer: JSON `{ repoId, path }`. */
 export const FILE_DRAG_TYPE = 'application/x-ramu-file'
 /** Most files that can ride along as dropped context on one message. */
 export const MAX_PINNED_FILES = 20
-const NO_TARGETS = { threads: [], projects: [] }
+const NO_TARGETS = { threads: [] }
 
 interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Thread' | 'Project'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Thread'
   insertion?: string
   file?: { repoId: string; path: string }
   thread?: MentionThread
-  project?: MentionProject
   action?: () => void
 }
 /** What the thread's provider supports beyond the common commands. */
@@ -55,12 +47,11 @@ export function useComposerSuggestions(
   /** Opens the masked secret entry for `/secret`; absent where the person cannot send. */
   onSecret?: () => void,
   /**
-   * Running threads and projects `@` lists before files, in Ramu's message box: a message naming a thread goes straight
-   * to it, and one naming a project starts a thread there.
+   * Running threads `@` lists before files, in Ramu's message box: a message naming one goes straight to it.
    */
-  targets: { threads: readonly MentionThread[]; projects: readonly MentionProject[] } = NO_TARGETS,
+  targets: { threads: readonly MentionThread[] } = NO_TARGETS,
 ) {
-  const { threads, projects } = targets
+  const { threads } = targets
   const language = useLanguage()
 
   const listId = useId()
@@ -76,7 +67,6 @@ export function useComposerSuggestions(
     [dismissed, setDismissed] = useState<string | null>(null)
   const [mentions, setMentions] = useState<{ file: { repoId: string; path: string }; insertion: string }[]>([])
   const [threadMentions, setThreadMentions] = useState<MentionThread[]>([])
-  const [projectMentions, setProjectMentions] = useState<MentionProject[]>([])
   // Files dropped on the chat ride along as chips above the text, not as text in the box.
   const [pinned, setPinned] = useState<{ repoId: string; path: string }[]>([])
   const trigger = composerTrigger(value, caret)
@@ -93,7 +83,6 @@ export function useComposerSuggestions(
     setSkills([])
     setMentions([])
     setThreadMentions([])
-    setProjectMentions([])
     setPinned([])
   }, [scope])
   useEffect(() => {
@@ -312,14 +301,6 @@ export function useComposerSuggestions(
               insertion: threadInsertion(thread),
               thread,
             })),
-            ...projects.map((project): Choice => ({
-              id: `project:${project.host}:${project.projectId}`,
-              label: project.name,
-              description: t('Start a thread here · {0}', { 0: project.hostName }),
-              kind: 'Project',
-              insertion: projectInsertion(project),
-              project,
-            })),
             ...files.map((file): Choice => ({
               id: `${file.repoId}:${file.path}`,
               label: `${repoName(file.repoId)}/${file.path}`,
@@ -409,8 +390,6 @@ export function useComposerSuggestions(
     clearPinned: () => setPinned([]),
     /** The running thread this message names through `@`, and its text without the mention. */
     threadTarget: () => threadMessage(value, threadMentions),
-    /** The project this message names through `@`, to start a thread in, and its text without the mention. */
-    projectTarget: () => projectMessage(value, projectMentions),
     selected: Math.min(selected, Math.max(0, choices.length - 1)),
     loading,
     loadError,
@@ -422,7 +401,6 @@ export function useComposerSuggestions(
       const insertion = choice.insertion ?? ''
       if (choice.file) setMentions((m) => [...m, { file: choice.file!, insertion }])
       if (choice.thread) setThreadMentions((m) => [choice.thread!, ...m])
-      if (choice.project) setProjectMentions((m) => [choice.project!, ...m])
       choice.action?.()
       setDismissed(signature)
       return trigger ? acceptComposerTrigger(value, caret, trigger, insertion) : { value, caret }

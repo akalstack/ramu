@@ -1798,6 +1798,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Let agents on that computer start threads here, up to the most access you allow.':
     'Izinkan agent di komputer itu memulai thread di sini, sampai batas akses yang kamu izinkan.',
   'Needs you': 'Perlu tindakanmu',
+  Previous: 'Sebelumnya',
   '{0} earlier runs': '{0} eksekusi sebelumnya',
   '{0} helpers': '{0} helper',
   'Waiting to send': 'Menunggu dikirim',
@@ -2186,12 +2187,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Folder “{0}” bukan repositori Git. Inisialisasi repositori untuk melacak perubahan di Source Control.',
   'Message the agent': 'Kirim pesan ke agent',
   'Ask Ramu': 'Tanya Ramu',
-  'Start in a project': 'Mulai di proyek',
   'Open Ramu on': 'Buka Ramu di',
   'Choose what Ramu shows when it starts. Saved on this device only.': 'Pilih yang ditampilkan Ramu saat dibuka. Disimpan di perangkat ini saja.',
   'Where you left off': 'Tempat terakhirmu',
   'Ramu’s chat': 'Chat Ramu',
-  'Type @ and a project to start this as a thread there': 'Ketik @ dan nama proyek untuk memulai ini sebagai thread di sana',
   'Send through the main agent': 'Kirim lewat agent utama',
   "This provider can't steer a running turn": 'Provider ini tidak bisa mengarahkan giliran yang sedang berjalan',
   'Waits for sub-agents and commands': 'Menunggu sub-agen dan perintah',
@@ -9583,8 +9582,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reported {0} passed; Ramu did not see it pass': 'Dilaporkan {0} lolos; Ramu tidak melihatnya lolos',
   'Reply to the thread': 'Balas thread',
   '{0} is offline, so the message was not sent.': '{0} sedang offline, jadi pesan tidak dikirim.',
-  '{0} is offline, so the thread was not started.': '{0} sedang offline, jadi thread tidak dimulai.',
-  'Start a thread here · {0}': 'Mulai thread di sini · {0}',
   'Starts the work again there and stops it here.': 'Memulai pekerjaan lagi di sana dan menghentikannya di sini.',
   'That thread has no agent yet. Open it to start one.': 'Thread itu belum punya agent. Buka untuk memulainya.',
   'Stuck on an offline host': 'Tertahan di host yang offline',
@@ -9824,6 +9821,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   // Topics of Ramu's chat
   'Archive this topic; its threads keep running and the main chat gets a summary.': 'Arsipkan topik ini; thread-nya tetap berjalan dan chat utama mendapat ringkasannya.',
   'Close topic': 'Tutup topik',
+  'Ask Ramu to start work in a project, check on your threads or change a setting.':
+    'Minta Ramu mulai kerja di proyek, cek thread-mu, atau ubah pengaturan.',
   'Close {title}?': 'Tutup {title}?',
   'Closed the topic “{0}”.': 'Topik “{0}” ditutup.',
   'Closed the topic “{0}”: {1}.': 'Topik “{0}” ditutup: {1}.',

@@ -139,17 +139,6 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
         </Text>
       </HStack>
     ) : null
-  const rowsView = (island: boolean) =>
-    rows.length ? (
-      <VStack alignment="leading" spacing={5}>
-        {row(rows[0], island)}
-        {row(rows[1], island)}
-        {row(rows[2], island)}
-      </VStack>
-    ) : island || (!stale && tone !== 'working') ? (
-      // The Lock Screen already says it is out of date under the headline, and that agents work beside its timer.
-      <Text modifiers={[font({ size: 13 }), secondary]}>{hint}</Text>
-    ) : null
   // A running timer's text takes all the width it is offered and centres in it, so it sat in the middle of the row.
   // A fixed width as wide as "1:23:45", right-aligned, keeps it at the trailing edge without the row moving as it counts.
   const timer = (size: number) => (
@@ -163,41 +152,51 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
       ]}
     />
   )
-  const trailingWord =
-    tone === 'attention'
-      ? statusWord(need)
-      : tone === 'failed'
-        ? statusWord('failed')
-        : tone === 'done'
-          ? statusWord('done')
-          : null
+  // As Duet's decision card: the one thread that matters most leads, with what it needs, and the rest is a quiet line
+  // of counts under it. Without rows (an older host) the counts lead instead.
+  const focus = rows[0]
+  const focusTone = focus ? statusTone(focus.status) : tone
+  const focusColor = (island: boolean) => toneColor(focusTone, island)
+  const ofWaiting =
+    focus && focusTone === 'attention' && props.waiting > 1
+      ? (id ? ' · 1 dari ' : ' · 1 of ') + Math.min(99, props.waiting)
+      : ''
+  const label = focus ? statusWord(focus.status) + ofWaiting : 'Ramu'
+  const title = focus ? focus.title : headline
+  const rest = (island: boolean) =>
+    rows.length > 1 ? (
+      <VStack alignment="leading" spacing={4}>
+        {row(rows[1], island)}
+        {row(rows[2], island)}
+      </VStack>
+    ) : null
   return {
     banner: (
-      <VStack alignment="leading" spacing={10} modifiers={[padding({ all: 16 })]}>
-        <HStack spacing={10}>
-          {mark(20)}
-          <VStack alignment="leading" spacing={2}>
-            <Text modifiers={[font({ size: 16, weight: 'semibold' }), lineLimit(1)]}>{headline}</Text>
-            <Text
-              modifiers={[
-                font({ size: 12 }),
-                foregroundStyle(stale ? accent : { type: 'hierarchical', style: 'secondary' }),
-              ]}
-            >
-              {stale ? hint : 'Ramu'}
-            </Text>
-          </VStack>
+      <VStack alignment="leading" spacing={8} modifiers={[padding({ all: 16 })]}>
+        <HStack spacing={8}>
+          {mark(16)}
+          <Text
+            modifiers={[
+              font({ size: 13, weight: 'semibold' }),
+              foregroundStyle(stale ? accent : focusColor(false)),
+              lineLimit(1),
+            ]}
+          >
+            {stale ? hint : label}
+          </Text>
           <Spacer />
           {!stale && tone === 'working' ? (
-            timer(15)
+            timer(14)
           ) : (
-            <Image systemName={symbol} color={accent} modifiers={[font({ size: 17 })]} />
+            <Image systemName={symbol} color={accent} modifiers={[font({ size: 16 })]} />
           )}
         </HStack>
-        {/* Under the headline, not the mark, so the card reads as one column. */}
-        <VStack alignment="leading" modifiers={[padding({ leading: 30 })]}>
-          {rowsView(false)}
-        </VStack>
+        <Text modifiers={[font({ size: 17, weight: 'semibold' }), lineLimit(2)]}>{title}</Text>
+        {focus ? <Text modifiers={[font({ size: 13 }), secondary, lineLimit(1)]}>{headline}</Text> : null}
+        {rest(false)}
+        {!focus && !stale && tone !== 'working' ? (
+          <Text modifiers={[font({ size: 13 }), secondary]}>{hint}</Text>
+        ) : null}
       </VStack>
     ),
     bannerSmall: (
@@ -250,24 +249,35 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
     expandedLeading: (
       <HStack spacing={6}>
         {mark(14)}
-        <Text modifiers={[font({ size: 14, weight: 'semibold' })]}>Ramu</Text>
+        <Text
+          modifiers={[
+            font({ size: 13, weight: 'semibold' }),
+            foregroundStyle(stale ? islandAccent : focusColor(true)),
+            lineLimit(1),
+          ]}
+        >
+          {focus ? label : 'Ramu'}
+        </Text>
       </HStack>
     ),
     expandedTrailing: stale ? (
       <Text modifiers={[font({ size: 12 }), foregroundStyle(islandAccent)]}>
         {id ? 'Tidak terkini' : 'Out of date'}
       </Text>
-    ) : trailingWord ? (
-      <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle(islandAccent)]}>{trailingWord}</Text>
-    ) : (
+    ) : tone === 'working' ? (
       timer(14)
+    ) : (
+      <Image systemName={symbol} color={islandAccent} modifiers={[font({ size: 15 })]} />
     ),
     expandedBottom: (
-      <VStack alignment="leading" spacing={6} modifiers={[padding({ top: 6, bottom: 4 })]}>
-        <Text modifiers={[font({ size: 15, weight: 'semibold' }), foregroundStyle(islandAccent), lineLimit(1)]}>
-          {headline}
-        </Text>
-        {rowsView(true)}
+      <VStack alignment="leading" spacing={4} modifiers={[padding({ top: 6, bottom: 4 })]}>
+        <Text modifiers={[font({ size: 15, weight: 'semibold' }), lineLimit(1)]}>{title}</Text>
+        {focus ? (
+          <Text modifiers={[font({ size: 12 }), secondary, lineLimit(1)]}>{headline}</Text>
+        ) : (
+          <Text modifiers={[font({ size: 12 }), secondary]}>{hint}</Text>
+        )}
+        {rest(true)}
       </VStack>
     ),
   }

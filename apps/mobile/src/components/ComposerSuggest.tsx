@@ -2,10 +2,10 @@ import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Command, FileText, Folder, MessageSquare, Sparkles } from '../icons'
+import { Command, FileText, MessageSquare, Sparkles } from '../icons'
 import type { SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
-import { projectInsertion, threadInsertion, type MentionProject, type MentionThread } from '@ramu/shared/ramuMentions'
+import { threadInsertion, type MentionThread } from '@ramu/shared/ramuMentions'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { ramuMentionTargets } from '../runtime/ramuMentions'
@@ -16,14 +16,13 @@ export interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Thread' | 'Project'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Thread'
   insertion?: string
   file?: { repoId: string; path: string }
   thread?: MentionThread
-  project?: MentionProject
   run?: () => void
 }
-const NO_TARGETS = { threads: [], projects: [] }
+const NO_TARGETS = { threads: [] }
 
 interface Loaded {
   computerId: string
@@ -59,8 +58,7 @@ export function useComposerSuggest({
   /** Opens the masked secret sheet for `/secret`; absent where the phone cannot send. */
   onSecret?: () => void
   /**
-   * Ramu's message box: `@` lists every host's running threads and projects before files. A message naming a thread
-   * goes straight to it, and one naming a project starts a thread there.
+   * Ramu's message box: `@` lists every host's running threads before files. A message naming one goes straight to it.
    */
   ramuMentions?: boolean
 }) {
@@ -81,10 +79,7 @@ export function useComposerSuggest({
   // Read only while `@` is open, and kept as text so another thread's streaming leaves the list as it is.
   const listed =
     ramuMentions && mode === '@' ? JSON.stringify(ramuMentionTargets(store.computers, store.projects, store.chats)) : ''
-  const targets = useMemo(
-    () => (listed ? (JSON.parse(listed) as { threads: MentionThread[]; projects: MentionProject[] }) : NO_TARGETS),
-    [listed],
-  )
+  const targets = useMemo(() => (listed ? (JSON.parse(listed) as { threads: MentionThread[] }) : NO_TARGETS), [listed])
   useEffect(() => {
     setDismissed(null)
   }, [mode, query])
@@ -290,14 +285,6 @@ export function useComposerSuggest({
               insertion: threadInsertion(thread),
               thread,
             })),
-            ...targets.projects.map((project): Choice => ({
-              id: `project:${project.host}:${project.projectId}`,
-              label: project.name,
-              description: say('Start a thread here · {0}', { 0: project.hostName }),
-              kind: 'Project',
-              insertion: projectInsertion(project),
-              project,
-            })),
             ...(data?.files ?? []).map((file) => ({
               id: `${file.repoId}:${file.path}`,
               label: `${names[file.repoId] ?? ''}${names[file.repoId] ? '/' : ''}${file.path}`,
@@ -320,7 +307,7 @@ export function useComposerSuggest({
     return options
       .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
       .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered, the threads and projects offered] by design; the values it reads beyond these are current as of that run
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered, the threads offered] by design; the values it reads beyond these are current as of that run
   }, [mode, query, data, chatId, compact, computerId, store.language, offersSecret, targets])
 
   return {
@@ -341,7 +328,6 @@ export function useComposerSuggest({
         caret: next.caret,
         file: choice.file,
         thread: choice.thread,
-        project: choice.project,
         insertion,
       }
     },
@@ -386,8 +372,6 @@ export function SuggestionList({
               <FileText size={15} color={c.soft} />
             ) : choice.kind === 'Thread' ? (
               <MessageSquare size={15} color={c.soft} />
-            ) : choice.kind === 'Project' ? (
-              <Folder size={15} color={c.soft} />
             ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />
             ) : (

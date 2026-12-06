@@ -22,7 +22,7 @@ import { Fragment, memo, useLayoutEffect, useRef } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnLearning } from '../../../learning/TurnLearning'
 
-type TurnReview = React.ComponentProps<typeof TurnChanges>['review']
+type TurnReview = React.ComponentProps<typeof TurnChanges>['reviews'][number]
 
 /** One block of the transcript, wrapped in the element that carries its `data-block-index`. */
 function TranscriptBlock({
@@ -240,6 +240,11 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     })
     return at < 0 ? parts.length : at
   }
+  // Every review that ends in one part shares one card, so a long part never stacks a card per review.
+  const partChanges = (index: number) => {
+    const shown = reviews?.filter((review) => reviewPart(review) === index) ?? []
+    return shown.length ? <TurnChanges key={shown.map((review) => review.id).join(',')} reviews={shown} /> : null
+  }
   return (
     <div className="turn [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end flex flex-col gap-3.5 min-w-0">
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
@@ -281,11 +286,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             : translate('Continued')
         return (
           <Fragment key={part.steer ? blockIndex(part.steer, blocks) : 'start'}>
-            {reviews
-              ?.filter((review) => reviewPart(review) === index)
-              .map((review) => (
-                <TurnChanges key={review.id} review={review} />
-              ))}
+            {partChanges(index)}
             {part.steer && renderBlock(part.steer)}
             {part.folded.length > 0 && (
               <TurnSummary
@@ -304,11 +305,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           </Fragment>
         )
       })}
-      {reviews
-        ?.filter((review) => reviewPart(review) === parts.length)
-        .map((review) => (
-          <TurnChanges key={review.id} review={review} />
-        ))}
+      {partChanges(parts.length)}
       {turn.ended && (
         <TurnLearning
           sessionId={ctx.sessionId}

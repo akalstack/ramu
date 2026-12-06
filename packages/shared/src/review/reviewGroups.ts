@@ -1,4 +1,5 @@
 import type { ChangeReview } from '../types'
+import { lineChanges } from '@ramu/shared/chat/fileTools'
 
 const worked = (review: ChangeReview) => review.comments.length > 0 || !!review.undoFileIds?.length
 
@@ -52,4 +53,71 @@ export function reviewsByTurn(
     if (target) assigned.set(target.key, [...(assigned.get(target.key) ?? []), review])
   }
   return assigned
+}
+
+/** A file a turn changed, once however many of the turn's reviews touched it, opening in the newest one that did. */
+export interface TurnChangeFile {
+  key: string
+  path: string
+  repoId: string
+  repoName: string
+  binary: boolean
+  /** Line totals summed over the reviews that changed the file. */
+  added: number
+  removed: number
+  reviewId: string
+  fileId: string
+  /** Every review's copy of this file, so counts such as open discussions can add up across them. */
+  copies: { reviewId: string; fileId: string }[]
+}
+
+/**
+ * The reviews one turn recorded as one set of changes, so a turn shown as one card never stacks a card per review: each
+ * file once, in the order first changed, with summed line totals. `latest` is what View opens; `undoNext` is the newest
+ * review not yet wholly undone, so Undo walks back from the newest edits.
+ */
+export function turnChanges(reviews: readonly ChangeReview[]) {
+  const ordered = [...reviews].sort((a, b) => (a.endSeq ?? 0) - (b.endSeq ?? 0) || a.createdAt - b.createdAt)
+  const files = new Map<string, TurnChangeFile>()
+  for (const review of ordered)
+    for (const file of review.files) {
+      const key = `${file.repoId}\0${file.path}`
+      const counted =
+        file.addedLines !== undefined && file.removedLines !== undefined
+          ? { added: file.addedLines, removed: file.removedLines }
+          : file.binary
+            ? { added: 0, removed: 0 }
+            : lineChanges(file.oldContent, file.newContent)
+      const copy = { reviewId: review.id, fileId: file.id }
+      const known = files.get(key)
+      files.set(
+        key,
+        known
+          ? {
+              ...known,
+              binary: known.binary || file.binary,
+              added: known.added + counted.added,
+              removed: known.removed + counted.removed,
+              ...copy,
+              copies: [...known.copies, copy],
+            }
+          : {
+              key,
+              path: file.path,
+              repoId: file.repoId,
+              repoName: file.repoName,
+              binary: file.binary,
+              ...counted,
+              ...copy,
+              copies: [copy],
+            },
+      )
+    }
+  const undone = (review: ChangeReview) => review.files.every((file) => review.undoFileIds?.includes(file.id))
+  return {
+    files: [...files.values()],
+    latest: ordered.at(-1),
+    undoNext: ordered.findLast((review) => !undone(review)),
+    undone: ordered.every(undone),
+  }
 }

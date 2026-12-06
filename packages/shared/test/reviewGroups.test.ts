@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { reviewGroups, reviewsByTurn } from '../src/review/reviewGroups'
+import { reviewGroups, reviewsByTurn, turnChanges } from '../src/review/reviewGroups'
 import type { ChangeReview } from '../src/types'
 
 const revision = (id: string, taskId: string, createdAt: number, changed = true): ChangeReview => ({
@@ -70,4 +70,37 @@ it('shows one card for a turn recorded twice, keeping the copy a person worked o
   const other = { ...copy, files: [{ ...copy.files[0]!, path: 'other.txt' }] }
   expect(reviewsByTurn([first, other], 'session', turns).get(1)).toEqual([first, other])
   expect(reviewsByTurn([first, { ...copy, endSeq: 8 }], 'session', turns).get(1)).toHaveLength(2)
+})
+
+it('shows a turn of several reviews as one set: each file once, newest copy opened, Undo from the newest edits back', () => {
+  const file = (id: string, path: string, added: number, removed: number) => ({
+    ...revision('x', 't', 0).files[0]!,
+    id,
+    path,
+    addedLines: added,
+    removedLines: removed,
+  })
+  const first = {
+    ...revision('first', 't', 1),
+    endSeq: 10,
+    files: [file('a', 'a.ts', 1, 0), file('b1', 'b.ts', 2, 11)],
+  }
+  const second = { ...revision('second', 't', 2), endSeq: 20, files: [file('b2', 'b.ts', 8, 8)] }
+  const turn = turnChanges([second, first])
+  expect(turn.files.map((entry) => [entry.path, entry.reviewId, entry.fileId, entry.added, entry.removed])).toEqual([
+    ['a.ts', 'first', 'a', 1, 0],
+    ['b.ts', 'second', 'b2', 10, 19],
+  ])
+  expect(turn.files[1]!.copies).toEqual([
+    { reviewId: 'first', fileId: 'b1' },
+    { reviewId: 'second', fileId: 'b2' },
+  ])
+  expect(turn.latest?.id).toBe('second')
+  expect(turn.undoNext?.id).toBe('second')
+  const undoneSecond = { ...second, undoFileIds: ['b2'] }
+  expect(turnChanges([first, undoneSecond]).undoNext?.id).toBe('first')
+  expect(turnChanges([{ ...first, undoFileIds: ['a', 'b1'] }, undoneSecond])).toMatchObject({
+    undoNext: undefined,
+    undone: true,
+  })
 })

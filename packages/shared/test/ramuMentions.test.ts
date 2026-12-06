@@ -2,12 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RamuBridge } from '@ramu/shared/api'
 import type { Task } from '@ramu/shared/types'
 import {
-  mentionProjects,
-  projectInsertion,
-  projectMessage,
   runningThreads,
   sendToRunningThread,
-  startInProject,
   threadInsertion,
   threadMessage,
   refuseFilesWithMention,
@@ -130,43 +126,21 @@ describe('@ in Ramu’s message box', () => {
     expect(calls.map((call) => call.method)).toEqual(['agent.list'])
   })
 
-  it('lists every host’s projects and starts a thread in the named one on its own host, with no Ramu turn', async () => {
-    const projects = mentionProjects(
-      [
-        { host: 'mini', projects: [{ id: 'p2', name: 'web' }] },
-        { host: 'local', projects: [{ id: 'p1', name: 'api' }] },
-      ],
-      computers,
-    )
-    expect(projects.map((entry) => `${entry.name}@${entry.hostName}`)).toEqual(['api@MacBook', 'web@Mac mini'])
-    const web = projects[1]!
-    const named = projectMessage('@"web" add a dark mode toggle', [web])
-    expect(named).toEqual({ project: web, text: 'add a dark mode toggle' })
-    expect(projectMessage('@"web" ', [web])).toBeNull()
-    const { calls, invokeOn } = recorder()
-    await startInProject(web, named!.text, invokeOn, say)
-    expect(calls).toEqual([{ host: 'mini', method: 'ramuChat.startThread', args: ['p2', 'add a dark mode toggle'] }])
-    await expect(startInProject({ ...web, online: false }, 'go', invokeOn, say)).rejects.toThrow(
-      'Mac mini is offline, so the thread was not started.',
-    )
-    // From a topic's tab, a project on the topic's host starts in the topic; one elsewhere starts from its main chat.
-    calls.length = 0
-    await startInProject(web, 'refunds', invokeOn, say, { host: 'mini', topicId: 'billing' })
-    await startInProject(web, 'refunds', invokeOn, say, { host: 'local', topicId: 'billing' })
-    expect(calls.map((call) => call.args)).toEqual([
-      ['p2', 'refunds', 'billing'],
-      ['p2', 'refunds'],
-    ])
-  })
-
   it('refuses a message with files before anything is sent, since they cannot reach another host', () => {
     expect(() => refuseFilesWithMention(1, say)).toThrow(/Files can’t go/)
     expect(() => refuseFilesWithMention(0, say)).not.toThrow()
   })
 
-  it('names a project or thread whose name has quotes with single quotes, so the mention stays one unit', () => {
-    const project = { host: 'mini', hostName: 'Mac mini', projectId: 'p3', name: 'say "hi"', online: true }
-    expect(projectInsertion(project)).toBe(`@"say 'hi'" `)
-    expect(projectMessage(`${projectInsertion(project)}ship it`, [project])).toEqual({ project, text: 'ship it' })
+  it('names a thread whose title has quotes with single quotes, so the mention stays one unit', () => {
+    const thread = {
+      host: 'mini',
+      hostName: 'Mac mini',
+      taskId: 't3',
+      title: 'say "hi"',
+      projectName: '',
+      online: true,
+    }
+    expect(threadInsertion(thread)).toBe(`@"say 'hi'" `)
+    expect(threadMessage(`${threadInsertion(thread)}ship it`, [thread])).toEqual({ thread, text: 'ship it' })
   })
 })

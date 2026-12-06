@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import type { ChangeFile } from '@ramu/shared/types'
-export function LineStats({ files }: { files: ChangeFile[] }) {
+export function LineStats({ files }: { files: Pick<ChangeFile, 'binary' | 'addedLines' | 'removedLines'>[] }) {
   useLanguage()
   const text = files.filter((file) => !file.binary)
   if (!text.length || text.some((file) => file.addedLines === undefined || file.removedLines === undefined)) return null

@@ -12,6 +12,7 @@ import { font, space, useTheme } from '../theme'
 import { ChatView } from '../app/chat/[id]/index'
 import { HostChipButton, HostSheet } from './HostChip'
 import { HomeLive } from './HomeLive'
+import { HomeDecision } from './HomeDecision'
 import { Header, HeaderButton, Screen } from './Screen'
 import { Segmented, T, tap } from './ui'
 
@@ -21,6 +22,7 @@ const RECENT_STEPS = 3
 const STEPS_REFRESH_MS = 5_000
 /** The host announces no new topic to the phone, so the tabs are read again this often while Ramu is on screen. */
 const TOPIC_REFRESH_MS = 15_000
+const CHAT_RETRY_MS = 5_000
 const MAIN_TAB = 'ramu'
 
 /**
@@ -157,6 +159,29 @@ export function RamuChat({ computerId }: { computerId: string }) {
   const shownTask = topic?.taskId ?? info?.taskId
   const id = info && shownTask ? store.resolveChat(computerId, shownTask) : null
   const known = !!id && store.chats.some((chat) => chat.id === id)
+  // An empty chat lists what needs you in full; once it has a conversation, one card above the message box does.
+  const started = !!id && !!store.chats.find((chat) => chat.id === id)?.sessionId
+  // A read that failed or was dropped by a reconnect would leave the home on Loading… for good: read again until it lands.
+  useEffect(() => {
+    if (!online || !shownTask || known) return
+    let alive = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const retry = () => {
+      timer = setTimeout(() => {
+        void runtime.current
+          .refresh(computerId, new Set([shownTask]))
+          .catch(() => {})
+          .then(() => {
+            if (alive) retry()
+          })
+      }, CHAT_RETRY_MS)
+    }
+    retry()
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [computerId, online, shownTask, known])
   return (
     <>
       {known && info ? (
@@ -167,10 +192,10 @@ export function RamuChat({ computerId }: { computerId: string }) {
             right,
             // With topic tabs, their Ramu tab already says where this is; the header names the host instead.
             ...(tabs && hostName ? { title: hostName } : {}),
-            ...(topic ? { topic: { host: computerId, topicId: topic.id } } : {}),
             above: (
               <>
                 {tabs}
+                {topic || !started ? null : <HomeDecision />}
                 {topic ? null : <HomeLive />}
                 {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
               </>

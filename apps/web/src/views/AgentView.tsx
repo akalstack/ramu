@@ -27,7 +27,7 @@ import { revealFound, revealQuote } from '../lib/revealFound'
 import { quoteRange } from '../lib/quoteRange'
 import { ShowQuote } from '../chat/ChatReferences'
 import { ThreadAgents } from './agent/lib/threadAgents'
-import { Archive, CheckCircle2, FolderGit2, RotateCcw } from '@/icons'
+import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
 import { t as translate, useLanguage } from '../i18n'
 import { contextTokensShort, isCompacting } from '@ramu/shared/chat/compaction'
@@ -1576,26 +1576,6 @@ export const AgentView = memo(function AgentView({
                             {queuedEdit.edit && (
                               <QueuedEditChip kind={queuedEdit.edit.kind} onCancel={queuedEdit.cancel} />
                             )}
-                            {ramuChat && !viewOnly && !queuedEdit.edit && (
-                              // @project starts a thread there with no turn of Ramu's; this says so where it is used.
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                className="h-6 text-caption text-muted-foreground hover:text-foreground"
-                                title={translate('Type @ and a project to start this as a thread there')}
-                                onClick={() => {
-                                  // Typed as if by hand, so the box opens its project list as it does for a typed @.
-                                  const text = draft.get()
-                                  if (text.startsWith('@')) return focusComposer(root.current, 1)
-                                  focusComposer(root.current, 0)
-                                  document.execCommand('insertText', false, text.trim() ? '@ ' : '@')
-                                  if (text.trim()) focusComposer(root.current, 1)
-                                }}
-                              >
-                                <FolderGit2 data-icon="inline-start" aria-hidden />
-                                {translate('Start in a project')}
-                              </Button>
-                            )}
                             {session && (
                               <ProviderRouteChip
                                 sessionId={view.sessionId}
@@ -1656,9 +1636,6 @@ export const AgentView = memo(function AgentView({
                         onArrowUpEmpty={editing || viewOnly ? undefined : editLast}
                         chat
                         threadMentions={ramuChat}
-                        mentionTopic={
-                          ramuChat && thread?.topic ? { host: host.id, topicId: thread.topic.id } : undefined
-                        }
                         helpers={composerHelpers}
                         onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
                         onAlternateSubmit={

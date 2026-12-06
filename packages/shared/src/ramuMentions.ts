@@ -3,10 +3,10 @@ import type { TranslationValues } from '@ramu/shared/i18n'
 import type { Project, Task } from '@ramu/shared/types'
 import { isRamuChat } from '@ramu/shared/workThreads'
 
-// `@` in Ramu's message box, on the desktop and the phone: running threads and projects on every host. A message naming
-// a thread goes straight into its session, and one naming a project starts a thread there, each with no Ramu turn.
+// `@` in Ramu's message box, on the desktop and the phone: running threads on every host. A message naming one goes
+// straight into its session, with no Ramu turn. Everything else, starting work in a project included, goes to Ramu.
 
-/** A host whose threads and projects `@` lists. */
+/** A host whose running threads `@` lists. */
 export interface MentionHost {
   id: string
   name: string
@@ -51,46 +51,8 @@ export function runningThreads(
     .map((entry) => entry.thread)
 }
 
-/** A project `@` in Ramu's message box offers: naming it starts a thread there with no Ramu turn. */
-export interface MentionProject {
-  host: string
-  hostName: string
-  projectId: string
-  name: string
-  online: boolean
-}
-
-/** Every reachable host's projects by name, for `@` in Ramu's message box. */
-export function mentionProjects(
-  sources: { host: string; projects: Pick<Project, 'id' | 'name'>[] }[],
-  hosts: readonly MentionHost[],
-): MentionProject[] {
-  return sources
-    .flatMap((source) => {
-      const host = hosts.find((entry) => entry.id === source.host)
-      return source.projects.map((project) => ({
-        host: source.host,
-        hostName: host?.name ?? source.host,
-        projectId: project.id,
-        name: project.name,
-        online: host?.online ?? false,
-      }))
-    })
-    .sort((a, b) => a.name.localeCompare(b.name) || a.hostName.localeCompare(b.hostName))
-}
-
-/** What `@` puts in the message box for a thread or a project. */
+/** What `@` puts in the message box for a thread. */
 export const threadInsertion = (thread: Pick<MentionThread, 'title'>) => `@"${thread.title.replace(/"/g, "'")}" `
-export const projectInsertion = (project: Pick<MentionProject, 'name'>) => threadInsertion({ title: project.name })
-
-/**
- * Start in a project: the box as if `@` had been typed at its start, so it opens its project list, with the caret after
- * the `@`. Words already typed stay, after a space; a box that already starts with `@` only gets the caret there.
- */
-export function startProjectMention(text: string): { text: string; caret: number } {
-  if (text.startsWith('@')) return { text, caret: 1 }
-  return { text: text.trim() ? `@ ${text}` : '@', caret: 1 }
-}
 
 /**
  * The thread a message is for, when it names one picked from `@`, and the message without the mention. The first
@@ -107,18 +69,6 @@ export function threadMessage(
   return null
 }
 
-/** The project a message names through `@`, and the message without the mention; the newest pick wins. */
-export function projectMessage(
-  value: string,
-  mentions: readonly MentionProject[],
-): { project: MentionProject; text: string } | null {
-  for (const project of mentions) {
-    const text = withoutMention(value, projectInsertion(project))
-    if (text !== null) return text ? { project, text } : null
-  }
-  return null
-}
-
 function withoutMention(value: string, insertion: string): string | null {
   const mention = insertion.trim()
   if (!value.includes(mention)) return null
@@ -129,7 +79,7 @@ function withoutMention(value: string, insertion: string): string | null {
 type Say = (text: string, values?: TranslationValues) => string
 
 /**
- * Files attached in Ramu's message box are kept on this host, and a thread or project picked from `@` may be on another,
+ * Files attached in Ramu's message box are kept on this host, and a thread picked from `@` may be on another,
  * so a message carrying files is refused before anything is sent rather than arriving without them.
  */
 export function refuseFilesWithMention(files: number, say: Say): void {
@@ -153,22 +103,4 @@ export async function sendToRunningThread(
   const session = (await invokeOn(thread.host, 'agent.list', thread.taskId)).filter((entry) => !entry.parentId).at(-1)
   if (!session) throw new Error(say('That thread has no agent yet. Open it to start one.'))
   await invokeOn(thread.host, 'agent.submit', session.id, text, 'queue')
-}
-
-/**
- * Starts a thread in a project on its own host from Ramu's message box, with no Ramu turn; it shows as a card there.
- * From a topic's tab, a project on the topic's own host starts the thread in that topic; a topic lives on one host, so a
- * project elsewhere starts from that host's main chat.
- */
-export async function startInProject(
-  project: MentionProject,
-  text: string,
-  invokeOn: RamuBridge['invokeOn'],
-  say: Say,
-  topic?: { host: string; topicId: string },
-): Promise<void> {
-  if (!project.online) throw new Error(say('{0} is offline, so the thread was not started.', { 0: project.hostName }))
-  if (topic?.host === project.host)
-    await invokeOn(project.host, 'ramuChat.startThread', project.projectId, text, topic.topicId)
-  else await invokeOn(project.host, 'ramuChat.startThread', project.projectId, text)
 }
