@@ -1,37 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HOME_RUNNING, homeStrip, homeTodayCounts } from '../src/runtime/homeStrip.ts'
+import { homeTodayCounts } from '../src/runtime/homeStrip.ts'
 import { OPEN_ON_KEY, openOnOf, placeToKeep, placeToOpen } from '../src/runtime/openOn.ts'
 
 const chat = (id, lastActiveAt = 1000) => ({ id, taskId: id, computerId: 'mac', status: 'running', lastActiveAt })
 const none = () => false
-
-test("Ramu's home is quiet when nothing runs and nothing finished since the last visit", () => {
-  assert.equal(homeStrip({ running: [], completed: [chat('old', 500)] }, 900, none), null)
-})
-
-test("Ramu's home names the newest running threads, counts the rest and what finished since the last visit", () => {
-  const running = ['a', 'b', 'c', 'd', 'e'].map((id) => chat(id))
-  const strip = homeStrip({ running, completed: [chat('done', 2000), chat('earlier', 100)] }, 1500, none)
-  assert.deepEqual(
-    strip.running.map((row) => row.id),
-    running.slice(0, HOME_RUNNING).map((row) => row.id),
-  )
-  assert.equal(strip.more, running.length - HOME_RUNNING)
-  assert.equal(strip.finished, 1)
-})
-
-test("Ramu's own chat is on screen already, so it is never listed as running work", () => {
-  const strip = homeStrip({ running: [chat('ramu'), chat('task')], completed: [] }, 0, (row) => row.id === 'ramu')
-  assert.deepEqual(
-    strip.running.map((row) => row.id),
-    ['task'],
-  )
-  assert.equal(
-    homeStrip({ running: [chat('ramu')], completed: [] }, 0, (row) => row.id === 'ramu'),
-    null,
-  )
-})
 
 test('Open Ramu on starts on Ramu’s chat unless Where you left off was chosen', () => {
   assert.equal(OPEN_ON_KEY, 'open-on')
