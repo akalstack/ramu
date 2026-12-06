@@ -43,6 +43,7 @@ import { font, radius, space, TEXT_SCALE, useTheme } from '../theme'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
 import { useSay } from '../i18n'
+import { badgeText } from '@ramu/shared/countBadges'
 
 export type Icon = ComponentType<LucideProps>
 
@@ -277,8 +278,11 @@ export function Chip({
   accessibilityHint,
   status,
   tone: mark,
+  badge,
 }: {
   label: string
+  /** How many of the chip's items wait on the person, as a red badge before `count`. */
+  badge?: number
   /** Colors the icon and words of a chip that warns. */
   tone?: 'warn' | 'bad'
   /** A host's connection, drawn as the app's status dot before the label instead of a word. */
@@ -339,9 +343,26 @@ export function Chip({
       >
         {label}
       </T>
+      {badge ? (
+        <View
+          style={{
+            minWidth: 18,
+            height: 18,
+            paddingHorizontal: 5,
+            borderRadius: radius.full,
+            backgroundColor: c.bad,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <T size={font.caption} weight="600" style={{ color: '#ffffff' }}>
+            {badgeText(badge)}
+          </T>
+        </View>
+      ) : null}
       {count ? (
         <T size={font.caption} tone={tone} style={{ opacity: 0.7 }}>
-          {count}
+          {badgeText(count)}
         </T>
       ) : null}
       {chevron ? <ChevronDown size={13} color={c.muted} /> : null}

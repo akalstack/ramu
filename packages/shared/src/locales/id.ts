@@ -9913,4 +9913,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Adding {0}…': 'Menambahkan {0}…',
   'Not attached': 'Tidak terlampir',
   'Retry adding {0}': 'Coba tambahkan {0} lagi',
+  'Connector request': 'Permintaan konektor',
+  'Show {0} threads it started': 'Tampilkan {0} thread yang dimulainya',
+  'Hide {0} threads it started': 'Sembunyikan {0} thread yang dimulainya',
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ComponentProps } from 'react'
 import type { Computer, Task } from '@ramu/shared/types'
 import { rememberHostRows, useHostOverviews } from '../workspace/hostOverview'
 import { HostScope, useWorkspacesOf } from '../workspace/workspace'
@@ -38,10 +38,14 @@ export function useHostThreads(computers: Computer[]) {
 export type HostThreads = ReturnType<typeof useHostThreads>[number]
 
 /** A thread from any host, acting through that host. */
-export function MergedRow({ task, source }: { task: Task; source: HostThreads }) {
+export function MergedRow({
+  task,
+  source,
+  ...row
+}: { task: Task; source: HostThreads } & Pick<ComponentProps<typeof TaskRow>, 'depth' | 'hideAgents' | 'subthreads'>) {
   return (
     <HostScope host={source.host} store={source.store}>
-      <TaskRow task={task} projectName={threadProjectName(source.projects, task.projectId)} />
+      <TaskRow task={task} projectName={threadProjectName(source.projects, task.projectId)} {...row} />
     </HostScope>
   )
 }
