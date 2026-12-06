@@ -88,3 +88,24 @@ export function withPickedModel(settings: AgentSettings, choice: ModelChoice): A
     serviceTier: choice.settings?.serviceTier ?? 'standard',
   }
 }
+
+/**
+ * A thread's model, effort and options as the picker's choice, naming the login it runs on. A started thread's settings
+ * name no login only when it runs on the default one, while the picker reads no login as the provider's selected login
+ * a new thread starts on; without this the picker marked another login and picking the real one looked ignored.
+ */
+export function threadChoice(chat: {
+  provider: ModelChoice['provider']
+  model: string
+  effort: string
+  sessionId: string | null
+  settings?: ModelChoice['settings']
+}): ModelChoice {
+  const { provider, model, effort, settings } = chat
+  return {
+    provider,
+    model,
+    effort,
+    settings: settings && chat.sessionId && !settings.accountId ? { ...settings, accountId: 'default' } : settings,
+  }
+}

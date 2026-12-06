@@ -3058,6 +3058,7 @@ test('the account row keeps its place for a model with one login, and then has n
     '@ramu/shared/providers/providers': {
       AGENT_PROVIDERS: ['claude-code', 'codex'],
       providerAccountOrder: (_config, provider) => configured[provider],
+      startingAccountId: (_config, provider, id) => id ?? configured[provider][0],
       accountName: (_config, _provider, id) => id,
     },
   })

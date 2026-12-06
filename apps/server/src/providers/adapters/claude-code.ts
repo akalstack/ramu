@@ -36,7 +36,11 @@ export function claudeSessionCopy(sessionId: string, from: NodeJS.ProcessEnv, to
   }
 }
 
-/** The signed-in person's account UUID and email, as Claude Code keeps them beside its config for this login. */
+/**
+ * The login's account and organization UUIDs, and its email, as Claude Code keeps them beside its config. One person
+ * signed in to two organizations (a personal plan and a team) has one account UUID but a quota per organization, so the
+ * key names both and Plan usage lists each login instead of merging them into one.
+ */
 export function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; email?: string; tier?: string } {
   try {
     const file = env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(homedir(), '.claude.json')
@@ -44,7 +48,14 @@ export function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; em
     // `auth status` says only `max`; the account's rate limit tier (`default_claude_max_20x`) tells Max from Ultra.
     const tier = /max_(5x|20x)/.exec(String(account?.organizationRateLimitTier ?? ''))?.[0]
     return {
-      ...(typeof account?.accountUuid === 'string' && account.accountUuid ? { accountKey: account.accountUuid } : {}),
+      ...(typeof account?.accountUuid === 'string' && account.accountUuid
+        ? {
+            accountKey:
+              typeof account.organizationUuid === 'string' && account.organizationUuid
+                ? `${account.accountUuid}:${account.organizationUuid}`
+                : account.accountUuid,
+          }
+        : {}),
       ...(typeof account?.emailAddress === 'string' && account.emailAddress ? { email: account.emailAddress } : {}),
       ...(tier ? { tier } : {}),
     }

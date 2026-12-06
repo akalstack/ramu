@@ -7,6 +7,7 @@ import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
+import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native'
@@ -858,7 +859,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   // Held at a usage limit: the tray, queue label and play button follow limitTrayModel, never a failed turn.
   const limitWait = limitWaitOf(chat.items, chat.doneAt)
   const limit = limitWait ? limitTrayModel(limitWait, chat.settings, shown.preferences?.fallback) : null
-  const currentModel = { provider: chat.provider, model: chat.model, effort: chat.effort, settings: chat.settings }
+  const currentModel = threadChoice(chat)
   // Commands, edits and a model change waiting to apply do not continue this conversation as it is.
   const compactOffer =
     compactTokens !== null && !editing && staged?.chatId !== chat.id && !shown.command ? compactTokens : null

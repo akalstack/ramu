@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { choiceOf, pickModel, sameChoice, withOptions, withPickedModel } from '../src/runtime/modelPick.ts'
+import {
+  choiceOf,
+  pickModel,
+  sameChoice,
+  threadChoice,
+  withOptions,
+  withPickedModel,
+} from '../src/runtime/modelPick.ts'
 
 const value = {
   provider: 'claude-code',
@@ -81,4 +88,18 @@ test('a model picked for another host keeps the access that host proposed and se
     serviceTier: 'fast',
   })
   assert.equal(withPickedModel(proposed, { provider: 'codex', model: 'gpt-5.4', effort: '' }).effort, null)
+})
+
+test("a started thread's choice names the default login it runs on, so the picker marks that one", () => {
+  const settings = { access: 'auto', autoFallback: true }
+  const thread = { provider: 'claude-code', model: 'opus', effort: 'medium', settings }
+  assert.equal(threadChoice({ ...thread, sessionId: 's1' }).settings.accountId, 'default')
+  // A login the thread recorded stays as it is.
+  const second = { ...settings, accountId: 'second' }
+  assert.equal(threadChoice({ ...thread, sessionId: 's1', settings: second }).settings.accountId, 'second')
+  // A thread not started yet starts on the provider's selected login, which the picker works out itself.
+  assert.equal(threadChoice({ ...thread, sessionId: null }).settings.accountId, undefined)
+  // Picking the default login there is then no change.
+  const started = threadChoice({ ...thread, sessionId: 's1' })
+  assert.ok(sameChoice(withOptions(started, { accountId: 'default' }), started))
 })

@@ -1,5 +1,11 @@
 import { ChevronRight, UserRound } from '../icons'
-import { AGENT_PROVIDERS, accountName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
+import {
+  AGENT_PROVIDERS,
+  accountName,
+  providerAccountOrder,
+  providerName,
+  startingAccountId,
+} from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -37,7 +43,8 @@ export function AccountRows({
   const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
   const readings = useAccountUsage(computerId, several)
   if (!several) return null
-  const selected = accountId && order.includes(accountId) ? accountId : order[0]
+  const running = startingAccountId(config, provider, accountId)
+  const selected = order.includes(running) ? running : order[0]
   const name = (id: string) => accountName(config, provider, id, logins[id], say)
   return (
     <SheetGroup
@@ -84,7 +91,8 @@ export function AccountRow({
   const shown = AGENT_PROVIDERS.some((id) => providerAccountOrder(config, id).length > 1)
   const logins = useAccountLogins([computerId], shown)[computerId]?.[provider] ?? {}
   if (!shown) return null
-  const selected = accountId && order.includes(accountId) ? accountId : order[0]!
+  const running = startingAccountId(config, provider, accountId)
+  const selected = order.includes(running) ? running : order[0]!
   const name = accountName(config, provider, selected, logins[selected], say)
   return (
     <Row accessibilityLabel={`${say('Account')}: ${name}`} onPress={several ? onPress : undefined}>

@@ -128,6 +128,19 @@ export function usableAccountId(
   return providerAccountOrder(config, provider).find(on) ?? null
 }
 
+/**
+ * The login a new thread starts on: the one its settings name while it is on, else the provider's selected login,
+ * which need not be the first in the order. A started thread records any login but the default one, so its settings
+ * name none only when it runs on the default login.
+ */
+export function startingAccountId(
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  accountId: string | undefined,
+): string {
+  return usableAccountId(config, provider, accountId ?? config?.[provider]?.accountId) ?? 'default'
+}
+
 export const defaultAccountEnabled = (config: ProviderConfiguration | undefined, provider: AgentProvider): boolean =>
   config?.[provider]?.defaultAccountEnabled !== false
 

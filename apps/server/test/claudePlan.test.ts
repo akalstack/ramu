@@ -22,3 +22,22 @@ it('names a Max 20x login Ultra and a Max 5x login Max, from the account file', 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('keys a login by its account and organization, so one person on two plans is two logins', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-claude-plan-'))
+  try {
+    const login = (oauthAccount: object) => {
+      writeFileSync(join(dir, '.claude.json'), JSON.stringify({ oauthAccount }))
+      return claudeAccount({ CLAUDE_CONFIG_DIR: dir }).accountKey
+    }
+    const personal = login({ accountUuid: 'u1', organizationUuid: 'personal', emailAddress: 'a@example.com' })
+    const team = login({ accountUuid: 'u1', organizationUuid: 'team', emailAddress: 'a@example.com' })
+    expect(personal).toBe('u1:personal')
+    expect(team).not.toBe(personal)
+    expect(login({ accountUuid: 'u1', organizationUuid: 'personal' })).toBe(personal)
+    // A file without the organization still keys by the account.
+    expect(login({ accountUuid: 'u1' })).toBe('u1')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -15,16 +15,17 @@ export interface UsageReaderHost {
   providerBinaries(): Parameters<typeof providerEnvironment>[1]
 }
 
-/** Reads Claude's plan usage, throttled to one read every five minutes. */
+/** Reads Claude's plan usage, throttled to one read every five minutes for each login. */
 export class ClaudeUsageReader {
-  private lastRead = 0
+  private readonly lastRead = new Map<string, number>()
 
   constructor(private readonly host: UsageReaderHost) {}
 
   /** Claude's plan usage without a turn, so the gauges are right before anything has run. Throttled; best effort. */
   refresh(query: Query, account = 'default'): void {
-    if (Date.now() - this.lastRead < 5 * 60_000 || !this.host.usage()) return
-    this.lastRead = Date.now()
+    // Each login has its own quota: a read for one never holds back another's.
+    if (Date.now() - (this.lastRead.get(account) ?? 0) < 5 * 60_000 || !this.host.usage()) return
+    this.lastRead.set(account, Date.now())
     void query
       .usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?.({ skipBehaviors: true })
       .then((response) => {

@@ -4,6 +4,7 @@ import {
   accountDisplayName,
   providerAccountOrder,
   providerAccountRows,
+  startingAccountId,
   usableAccountId,
   type ProviderConfiguration,
 } from '../src/providers/providers'
@@ -473,6 +474,26 @@ describe('the login a thread runs on', () => {
     const none = { 'claude-code': { binary: '', defaultAccountEnabled: false } } as ProviderConfiguration
     expect(usableAccountId(none, 'claude-code', 'default')).toBeNull()
     expect(usableAccountId(undefined, 'codex', undefined)).toBe('default')
+  })
+
+  it('starts a thread that names no login on the selected login, even when another comes first in the order', () => {
+    const config = {
+      'claude-code': {
+        binary: '',
+        accountId: 'work',
+        accountOrder: ['default', 'work'],
+        accounts: [{ id: 'work', name: 'Work' }],
+      },
+    } as ProviderConfiguration
+    expect(providerAccountOrder(config, 'claude-code')[0]).toBe('default')
+    expect(startingAccountId(config, 'claude-code', undefined)).toBe('work')
+    expect(startingAccountId(config, 'claude-code', 'default')).toBe('default')
+    // A selected login turned off gives way to the next one that is on.
+    const paused = {
+      'claude-code': { ...config['claude-code']!, accounts: [{ id: 'work', name: 'Work', enabled: false }] },
+    } as ProviderConfiguration
+    expect(startingAccountId(paused, 'claude-code', undefined)).toBe('default')
+    expect(startingAccountId(undefined, 'codex', undefined)).toBe('default')
   })
 })
 
