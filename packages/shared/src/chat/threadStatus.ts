@@ -18,6 +18,7 @@ export interface ThreadStatus {
     | 'turn-limit'
     | 'finished'
     | 'waiting'
+    | 'checks'
   short: string
   full: string
   /** Values for `{0}`-style places in `short` and `full`. */
@@ -68,6 +69,24 @@ export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): 'st
   return task.hold.next ? 'continue' : 'start'
 }
 
+/**
+ * A turn that ended while the commands it said it waits on (tests, a build) still run is not finished: the thread
+ * reads as running its checks, by name, and continues by itself when they end. Sub-agents still at work read as
+ * working instead.
+ */
+function checksStatus(task: Pick<Task, 'status' | 'helperSummary'>): ThreadStatus | null {
+  const helpers = task.helperSummary
+  if (task.status === 'running' || !helpers?.commands || helpers.commands !== helpers.active) return null
+  const names = helpers.commandNames?.join(', ')
+  return {
+    kind: 'checks',
+    short: 'Checks running · {0}',
+    full: names ? 'Checks running: {1}' : 'Checks running',
+    values: { 0: helpers.commands, ...(names ? { 1: names } : {}) },
+    next: 'It continues by itself when they finish.',
+  }
+}
+
 /** The part of a goal that decides a status; a `ChatGoal` and a list summary both fit. */
 type GoalLike = Pick<ChatGoal, 'status' | 'pausedBy'> & { verifying?: boolean }
 
@@ -106,6 +125,8 @@ export function threadStatus(
   if (task.status === 'running' || (task.helperSummary?.active && task.status !== 'needs-input')) {
     // A hold on the goal does not stop a turn the person started; with only helpers at work, the thread itself waits.
     if (goalHold(unfinished) === 'provider-limit' && task.status !== 'running') return limit
+    const checks = checksStatus(task)
+    if (checks) return checks
     if (unfinished?.status === 'active' && unfinished.verifying)
       return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
     return unfinished?.status === 'active'

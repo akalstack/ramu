@@ -135,7 +135,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
-    : status.kind === 'waiting'
+    : status.kind === 'waiting' || status.kind === 'checks'
       ? [say(status.short, status.values), say(status.full, status.values)]
       : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
   const working = status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
@@ -151,8 +151,8 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
     ? { text: say('Waiting to send'), tone: 'muted' }
     : !status || status.kind === 'finished' || working
       ? null
-      : status.kind === 'waiting'
-        ? { text: fullText!, tone: 'muted' }
+      : status.kind === 'waiting' || status.kind === 'checks'
+        ? { text: fullText!, tone: status.kind === 'checks' ? 'accent' : 'muted' }
         : WAITING.has(status.kind)
           ? {
               text:
@@ -456,7 +456,7 @@ function StateMark({
   const mark = (color: string) => (goal ? <Target size={13} color={color} strokeWidth={2.2} /> : <Dot color={color} />)
   return (
     <View accessible accessibilityLabel={label} style={{ width: 14, alignItems: 'center' }}>
-      {kind === 'working' || kind === 'goal' || kind === 'verifying' ? (
+      {kind === 'working' || kind === 'goal' || kind === 'verifying' || kind === 'checks' ? (
         <Breathe active>{mark(c.accent)}</Breathe>
       ) : kind === 'limit' && retrying ? (
         <Clock size={13} color={c.warn} />

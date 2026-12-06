@@ -1,6 +1,7 @@
 import { isAcpProvider } from '@ramu/shared/providers/providers'
 import type { AgentTask } from '@ramu/shared/types'
 import { isStaleProgress, taskMessagePrompt, taskStopPrompt } from '@ramu/shared/chat/agentTasks'
+import { announcesWait } from '@ramu/shared/chat/helperPresentation'
 import { WRITING_STATES } from './constants'
 import { isUsageLimit } from './usageLimit'
 import type { MessageDispatcher } from './messageDispatcher'
@@ -101,6 +102,47 @@ export class AgentTasks {
         if ((task.awaited === true) !== waiting) this.updateTask(id, task.agentId, { awaited: waiting })
     }
     return { matched, unmatched }
+  }
+
+  /**
+   * At the end of a turn whose last reply says the agent will continue when its background commands end, marks the
+   * commands started in that turn as waited on, as background_wait would. Agents often say so without calling the
+   * tool, and the thread would otherwise read as finished while its checks still run. Commands from earlier turns, such
+   * as a dev server, are left alone. Returns the ids it marked.
+   */
+  holdAnnouncedWaits(id: string): string[] {
+    const turnStart = this.turnStart(id)
+    if (!this.announcedWait(id)) return []
+    const started = this.db
+      .prepare(
+        "SELECT json_extract(event, '$.agentId') AS agentId FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.taskType') = 'local_bash'",
+      )
+      .all(id, turnStart) as { agentId: string }[]
+    const thisTurn = new Set(started.map((row) => row.agentId))
+    const held = this.runningCommands(id).filter((task) => thisTurn.has(task.agentId) && task.awaited !== true)
+    for (const task of held) this.updateTask(id, task.agentId, { awaited: true })
+    return held.map((task) => task.agentId)
+  }
+
+  /** Where the session's latest turn began in its transcript: after its latest message that started a turn. */
+  private turnStart(id: string): number {
+    return (
+      this.db
+        .prepare(
+          "SELECT COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.steered') IS NULL",
+        )
+        .get(id) as { seq: number }
+    ).seq
+  }
+
+  /** Whether the latest turn's last reply says the agent continues once its background commands end. */
+  announcedWait(id: string): boolean {
+    const reply = this.db
+      .prepare(
+        "SELECT json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'text' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1",
+      )
+      .get(id, this.turnStart(id)) as { text: string | null } | undefined
+    return !!reply?.text && announcesWait(reply.text)
   }
 
   /** The person interrupted the turn, so the agent no longer continues when its commands end: none holds the thread. */

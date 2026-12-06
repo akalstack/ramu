@@ -201,6 +201,8 @@ export interface ThreadHelperSummary {
    * shown as terminals, not agents. Absent from hosts before it was counted.
    */
   commands?: number
+  /** The names of those commands, a few at most, so a thread can say which checks it waits on. */
+  commandNames?: string[]
 }
 export interface ThreadInputSummary {
   count: number
@@ -342,6 +344,8 @@ export type MessageOrigin =
       values?: Record<string, string>
       /** The message as the agent received it, without the parts only meant for the agent. */
       detail?: string
+      /** It carries on the turn before (the commands that turn waited on ended), so that turn's clock keeps running. */
+      continues?: true
     }
 
 export interface QueuedMessage {

@@ -90,6 +90,8 @@ import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
 import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
 import { registerBackgroundTerminalTools } from './agent/backgroundTerminalTools'
+import { CommandWakes } from './agent/commandWakes'
+import { adoptWorktreeDefault } from './workspace/checkoutDefault'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
 import { UptimeWatches } from './workspace/deploy/uptime'
@@ -649,6 +651,7 @@ setFolderEnvironment((cwd) => {
 })
 configureMcpSharing(() => workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {}))
 workspace.settingsStore = new SettingsStore(userData)
+adoptWorktreeDefault(workspace)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
 const mobilePush = new MobilePush(
@@ -756,6 +759,15 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
   look()
 }
 let admissionReady = false
+// Its host is read lazily: the agent service and the terminals are made below.
+const commandWakes = new CommandWakes({
+  commands: (taskId) => terminals.listBackground(taskId),
+  mark: (id, waiting) => terminals.markAwaited(id, waiting),
+  wake: (sessionId, text, from) =>
+    void agents
+      .submit(sessionId, text, 'queue', [], undefined, false, from, true)
+      .catch((error) => console.error('Command wake:', error)),
+})
 const agents = new AgentService(
   db,
   (sessionId, event, seq, revision) => {
@@ -773,6 +785,9 @@ const agents = new AgentService(
     // A stopped or failed chat (deletion stops it first) keeps no external MCP session or local server running.
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state))
       void externalTools.closeSession(sessionId)
+    // Commands the turn said it waits on are held at its end (see CommandWakes); a stopped turn holds none.
+    if (event.kind === 'state' && ['starting', 'running'].includes(event.state)) commandWakes.turnStarted(sessionId)
+    if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandWakes.release(sessionId)
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)
       try {
@@ -914,11 +929,15 @@ if (fake) agents.helperHistory = async () => []
 agents.markRestoredOnBoot()
 const terminals = new TerminalService(
   (id, data, cursor) => send('term:data', { id, data, cursor }),
-  (id, code) => send('term:exit', { id, code }),
+  (id, code) => {
+    send('term:exit', { id, code })
+    commandWakes.exited(id, code)
+  },
   (taskId) => send('term:changed', { taskId }),
   new SqliteBackgroundTerminalHistory(db),
 )
 setAcpTerminalService(terminals)
+agents.commandWakes = commandWakes
 const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-devices:enabled', false) === true, {
   projectName: (id) => workspace.listProjects().find((project) => project.id === id)?.name ?? null,
   projectOf: (taskId) => {

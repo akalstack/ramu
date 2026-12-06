@@ -54,7 +54,7 @@ export function WorkingDot({ label, goal = false }: { label?: string; goal?: boo
 }
 
 const isWorking = (status: ThreadStatus | null) =>
-  status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
+  status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying' || status?.kind === 'checks'
 
 /** A status's colour, the same on its mark and on the time beside it. */
 const toneOf = (status: ThreadStatus): Tone =>
@@ -110,9 +110,11 @@ export function TaskEnd({
       {children}
       <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
         {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
-        {status?.kind === 'waiting' ? (
-          // What it waits for says more than its age; the place in line is on the mark and the hover card.
-          <span className="task-time text-caption whitespace-nowrap text-muted-foreground">
+        {status?.kind === 'waiting' || status?.kind === 'checks' ? (
+          // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
+          <span
+            className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.accent : 'text-muted-foreground'}`}
+          >
             {t(status.short, status.values)}
           </span>
         ) : (held || isWorking(status)) && task.turnStartedAt ? (

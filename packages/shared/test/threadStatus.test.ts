@@ -17,6 +17,34 @@ const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
 })
 
 describe('threadStatus', () => {
+  it('reads a turn that ended while the checks it waits on still run as running its checks, by name', () => {
+    const checks = threadStatus(
+      task({
+        status: 'ready-for-review',
+        helperSummary: { active: 2, waiting: 0, commands: 2, commandNames: ['pnpm test', 'pnpm lint'] },
+      }),
+      true,
+    )
+    expect(checks).toMatchObject({
+      kind: 'checks',
+      short: 'Checks running · {0}',
+      full: 'Checks running: {1}',
+      values: { 0: 2, 1: 'pnpm test, pnpm lint' },
+    })
+    expect(checks?.next).toContain('continues by itself')
+    // A sub-agent still at work, or the agent's own turn, reads as working.
+    expect(
+      threadStatus(task({ status: 'idle', helperSummary: { active: 2, waiting: 0, commands: 1 } }), false)?.kind,
+    ).toBe('working')
+    expect(
+      threadStatus(task({ status: 'running', helperSummary: { active: 1, waiting: 0, commands: 1 } }), false)?.kind,
+    ).toBe('working')
+    // A host that does not send names still says how many.
+    expect(
+      threadStatus(task({ status: 'idle', helperSummary: { active: 1, waiting: 0, commands: 1 } }), false),
+    ).toMatchObject({ kind: 'checks', full: 'Checks running', values: { 0: 1 } })
+  })
+
   it('says what a thread waits for on its host, with its place in line, ahead of working', () => {
     expect(threadStatus(task({ status: 'running', hold: { kind: 'screen', position: 2 } }), false)).toMatchObject({
       kind: 'waiting',

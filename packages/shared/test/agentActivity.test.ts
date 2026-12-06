@@ -57,17 +57,37 @@ describe('the running turn clock', () => {
     ).toBe(1000)
   })
 
-  it('starts work the agent picked up by itself where it resumed, not at the last message', () => {
-    const resumed: AgentEvent[] = [
-      asked,
-      said,
-      done,
-      { kind: 'thinking', text: 'The checks finished', at: 90_000 },
-      { kind: 'text', text: 'They passed.', at: 95_000 },
+  it('keeps the clock of the turn the agent carried on by itself soon after, and starts over after a long pause', () => {
+    const later = (at: number): AgentEvent[] => [
+      { kind: 'thinking', text: 'The checks finished', at },
+      { kind: 'text', text: 'They passed.', at: at + 5000 },
     ]
-    expect(turnStartedAt(resumed)).toBe(90_000)
+    // A background command finishing a minute later carries the same turn on: its clock does not reset.
+    expect(turnStartedAt([asked, said, done, ...later(90_000)])).toBe(1000)
+    // Long after the turn and its helpers stopped, the work is a new piece with its own clock.
+    const resumed = [asked, said, done, ...later(5000 + 11 * 60_000)]
+    expect(turnStartedAt(resumed)).toBe(5000 + 11 * 60_000)
     // Its own result does not move the clock back to the first turn while sub-agents finish under it.
-    expect(turnStartedAt([...resumed, { ...done, at: 99_000 }])).toBe(90_000)
+    expect(turnStartedAt([...resumed, { ...done, at: 5000 + 12 * 60_000 }])).toBe(5000 + 11 * 60_000)
+    // A helper that ended just before counts as the turn's last work, however long it ran.
+    const helper: AgentEvent = {
+      kind: 'agent',
+      agentId: 'tests',
+      name: 'pnpm test',
+      taskType: 'local_bash',
+      status: 'completed',
+      endedAt: 5000 + 20 * 60_000,
+    }
+    expect(turnStartedAt([asked, said, helper, done, ...later(5000 + 21 * 60_000)])).toBe(1000)
+    // A message Ramu sent by itself (the commands the turn waited on ended) carries it on too; a person's does not.
+    const wake: AgentEvent = {
+      kind: 'user',
+      text: 'The background commands ended.',
+      from: { kind: 'ramu', title: 'Background commands ended', continues: true },
+      at: 5000 + 60 * 60_000,
+    }
+    expect(turnStartedAt([asked, said, done, wake, ...later(5000 + 61 * 60_000)])).toBe(1000)
+    expect(turnStartedAt([asked, said, done, { kind: 'user', text: 'next', at: 9000 }, ...later(10_000)])).toBe(9000)
   })
 
   it('keeps one clock across a goal’s turns, back to the message that started it or to where it was held', () => {
@@ -99,13 +119,13 @@ describe('the running turn clock', () => {
         done,
         goal('paused', 1, 9000),
         work(50_000),
-        done,
+        { ...done },
         goal('active', 2, 59_000),
         work(60_000),
       ]),
     ).toBe(50_000)
-    // Progress saved in the middle of a turn is not a continuation of the one before.
-    expect(turnStartedAt([asked, said, done, work(90_000), goal('active', 2, 91_000)])).toBe(90_000)
+    // Progress saved in the middle of work picked up long after is not a continuation of the turn before.
+    expect(turnStartedAt([asked, said, done, work(900_000), goal('active', 2, 901_000)])).toBe(900_000)
   })
 
   it('counts a goal from when it began, not from the work before it was set', () => {
@@ -136,13 +156,13 @@ describe('the running turn clock', () => {
     expect(turnStartedAt([asked, late, said, done, fixing])).toBe(3000)
     // A call ran after the steer, so the answer saw it and the later work is the agent's own.
     const call: AgentEvent = { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'ls', at: 3500 }
-    expect(turnStartedAt([asked, late, call, said, done, fixing])).toBe(8000)
+    expect(turnStartedAt([asked, late, call, said, done, { ...fixing, at: 900_000 }])).toBe(900_000)
   })
 
   it('does not take an update sent with a message for one steered in too late', () => {
     const update: AgentEvent = { kind: 'user', text: 'Report', steered: true, joined: true, at: 1100 }
-    const fixing: AgentEvent = { kind: 'text', text: 'Fixing the header.', at: 8000 }
-    expect(turnStartedAt([asked, update, said, done, fixing])).toBe(8000)
+    const fixing: AgentEvent = { kind: 'text', text: 'Fixing the header.', at: 900_000 }
+    expect(turnStartedAt([asked, update, said, done, fixing])).toBe(900_000)
   })
 
   it('ends a turn with the last sub-agent it waited on, within the turn after it', () => {

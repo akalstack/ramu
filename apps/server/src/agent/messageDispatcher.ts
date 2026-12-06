@@ -361,13 +361,16 @@ export class MessageDispatcher {
     if (mode === 'steer') await this.dispatchSteering(id)
   }
 
-  /** Steers waiting messages into the running turn; `now` does not wait for the running tools to finish first. */
+  /**
+   * Steers waiting messages into the running turn; `now` does not wait for the running tools to finish first. A paused
+   * queue does not hold them: the pause keeps a stopped thread from starting a turn by itself, while a steer is for the
+   * turn running now. Held after a Stop, one never reached the work the agent then carried on with.
+   */
   async dispatchSteering(id: string, now = false): Promise<void> {
     if (
       this.host.shutdown() ||
       (!now && this.host.activeTools.get(id)?.size) ||
       this.steering.has(id) ||
-      this.host.queuePaused(id) ||
       this.host.transitioning.has(id)
     )
       return
@@ -380,7 +383,6 @@ export class MessageDispatcher {
       while (
         !this.host.shutdown() &&
         this.host.get(id).state === 'running' &&
-        !this.host.queuePaused(id) &&
         (now || !this.host.activeTools.get(id)?.size)
       ) {
         const waiting = this.host.queued(id).filter((message) => message.mode === 'steer' && !message.held)

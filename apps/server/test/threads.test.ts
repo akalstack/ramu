@@ -72,6 +72,7 @@ let interrupted: string[]
 let hostFails: Error | null
 let startedWith: unknown[] | undefined
 let advisorStep: FallbackStep | null
+let checkoutDefault: 'current' | 'worktree'
 const opus = {
   provider: 'claude-code',
   id: 'opus',
@@ -162,6 +163,7 @@ beforeEach(async () => {
   api = (await ws.addProjectFromFolder(join(root, 'api'))).project
   web = (await ws.addProjectFromFolder(join(root, 'web'))).project
   let started = 0
+  checkoutDefault = 'current'
   const agents = {
     get: (id: string) => {
       const found = sessions.get(id)
@@ -229,7 +231,7 @@ beforeEach(async () => {
   } as unknown as AgentService
   const invoke = async (method: string, args: unknown[]) => {
     calls.push(method)
-    if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: 'current', worktreeUnavailable: null }
+    if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: checkoutDefault, worktreeUnavailable: null }
     if (method === 'tasks.create') return ws.createTask(args[0] as Parameters<Workspace['createTask']>[0])
     if (method === 'tasks.setup') return ws.setupTask(args[0] as string)
     if (method === 'tasks.rename') return ws.renameTask(args[0] as string, args[1] as string)
@@ -1351,6 +1353,17 @@ describe('threads the host starts for Ramu', () => {
     sessions.set('started-1', { ...sessions.get('started-1')!, state: 'idle' } as AgentSessionInfo)
     await service.tick()
     expect(submitted).toEqual([])
+  })
+
+  it('gives a thread Ramu starts its own worktree when that is the project default', async () => {
+    checkoutDefault = 'worktree'
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    const out = await service.startForRamu(
+      { taskId: chat.id, sessionId: null },
+      down('uptime-w'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    expect(ws.getTask(out.taskId).mode).toBe('worktree')
   })
 
   it('continues the same incident thread on a repeat failure, and finds it again on a retry', async () => {

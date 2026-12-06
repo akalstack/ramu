@@ -1,0 +1,183 @@
+# Thread lifecycle
+
+How a thread runs from start to end: what the code does today, and the plan to make the whole run (start, work, report, delivery, cleanup) need less of the person. Items still to build are also listed in [the roadmap](../roadmap.md); remove an item here once it ships and move its lasting behavior into the guides.
+
+## Why
+
+On a busy day (2026-12-06) with many parallel threads:
+
+- **Start:** "A running thread already does this" paired unrelated threads 6+ times on word overlap, and some started threads had no agent until opened.
+- **Running:** 5+ threads shared the main checkout, so their uncommitted changes mixed; merging needed temporary worktrees and hunk-by-hunk splitting. The Mac ran at load ~11 on 10 cores.
+- **Reporting:** about 6 threads were reported "finished" while their checks or installs still ran ("I'll pick up when they finish"). Reports carried up to 15 warning rows ("Exit status hidden" for piped commands, "Reported X changed; Ramu did not see it change" for files a script edited).
+- **Delivery:** every thread was merged or pushed by hand, with repeated conflicts in `packages/shared/src/rpcResults.generated.ts` and `packages/shared/src/locales/id.ts`.
+- **End:** finished and throwaway check threads piled up.
+
+The person should be able to start several threads, leave, and come back to a short list of delivered results and the few things that need them.
+
+## Today
+
+### Start
+
+- `thread_start` (`apps/server/src/background/threads.ts`, `ThreadService`) takes 1–8 threads per call (`prompt`, `title`, `project`, `checkout`, `branch`, `bringChanges`, `readOnly`, `subject`, `goal`, `checkWith`, `needs`/`shares` for split parts), capped at 8 threads an hour and depth 2. A started thread never gets more access than its caller.
+- `plan()` picks the project (exact name, then name routing, then a model), and the checkout: `checkout`, `branch` or `bringChanges` force a worktree, otherwise the project's `ramu.json` `workspace.defaultCheckoutMode`, else the app preference `defaultCheckoutMode`. A read-only thread in the same project reads its caller's checkout.
+- **Subject reuse:** with a `subject`, `continueSubject()` asks the shared `chooseThread` rule (`packages/shared/src/threadReuse.ts`) whether an earlier thread on the same subject should take the work instead.
+- **"A running thread already does this":** in Ramu's chat only, `WorkSplits.hold()` (`background/workSplits.ts`) compares the new prompt with each busy thread's first message and title using `briefsMatch` (`packages/shared/src/workCards.ts`): words of 3+ letters minus stop words, a match when 60% of the smaller set appear in the larger. A match is held on a split card with Reply / Start anyway; the tool returns `matched`.
+- **Room:** `AdmissionQueue` (`background/admission.ts`) admits work nobody just started (thread_start, routines, goal continuations) while the host has no memory or CPU pressure and fewer agents run than **Agents running at once** (automatic: one per 4 GB, 2–12). A parked start lives in app_state `room-start:<taskId>` and shows **Waiting for room** with **Start now**.
+- `start()` creates the task (idempotent on `requestId`), the `thread_links` row, the worktree (`tasks.setup`), then launches the agent and applies the goal.
+
+### Running
+
+- Session state (`agent_sessions.state`): `starting | running | needs-input | idle | failed | stopped | restored`. Task status (`tasks.status`): `idle | running | needs-input | ready-for-review | failed | archived`, derived by `SessionRecorder.syncTaskStatus`; **done** is a separate `tasks.done_at`.
+- A turn ends in `SessionRecorder.setState('idle')`: change capture, queued messages, and the goal's next continuation (`GoalManager`, up to `maxTurns`, with stall detection and an optional `verify` command).
+- Background commands: Ramu's own `background_terminal_*` tools (dev servers, watchers; waited on inside a turn) and the provider's own background shell commands (`local_bash` tasks). `background_wait` marks provider commands as **awaited**; awaited commands and sub-agents count as active helpers (`agent/helperSummaries.ts`), which keeps the thread running. **Since this change**, a turn whose last reply says it will carry on when they finish marks the commands it started in that turn as awaited (`AgentTasks.holdAnnouncedWaits`, `announcesWait` in `packages/shared/src/chat/helperPresentation.ts`).
+- Checkouts: **since this change**, new threads get their own worktree by default (see item 2 below).
+
+### Reporting
+
+- `threadOutcome()` (`background/threadOutcome.ts`) turns a session into `running | needs-input | completed | failed | interrupted | cancelled`. It stays `running` while recovery is pending, a usage-limit wait will resume, a goal continues, messages are queued, and **since this change** while sub-agents or awaited commands run.
+- `ThreadService.report()` runs every 5 s over `thread_links` (the starting thread) and `thread_followers` (Ramu's chat following a thread it messaged), deduplicated by a signature of outcome and last reply, and queues a `thread-report` message into the follower.
+- Work cards (`background/workCards.ts`, `packages/shared/src/workCards.ts`) show observed checks and claims; **Exit status hidden** comes from `masksStatus`, **Reported X changed; Ramu did not see it change** from `unobservedClaims`.
+
+### Delivery
+
+- `ship` (`background/ship.ts`) follows a finish line (`pull-request | review | merged | preview | live`), polls checks and reviews every 60 s, and may auto-merge only when allowed. `pull_request_open` pushes and links a PR; `pull_request_merge` waits for the person. There is no merge queue and no regeneration of generated files.
+
+### End
+
+- **Done** (`tasks.done_at`, `thread_done`, **Mark done**) moves a thread out of the open list and stops what it runs. **Archive** (`thread_archive`, `tasks.archive`) hides it and keeps its files.
+- `ThreadCleanup` (hourly; rules in `packages/shared/src/threadCleanup.ts`) marks threads done by themselves (all PRs merged or closed, a project-less or routine run quiet for a day, a parent done), archives threads done for 7 days and not opened, deletes archived ones after **Delete archived threads after**, and holds unpushed work for Keep / Push / Discard. Cleanup has a weekly **Undo**.
+
+### Capacity
+
+- `ResourceService` (`background/resources.ts`) checks memory and CPU every 60 s; admission uses it. Commands themselves are never queued: five threads can each start `pnpm install` and a full test run at once.
+
+## Target
+
+Ordered by value: each item removes the most rework per day for the least change.
+
+### 1. Turn end is not finished — built
+
+A thread whose turn ended while the background commands it waits on still run stays running, is not reported as finished, and continues by itself when they end.
+
+- **Data:** no schema change. The `awaited` flag on `local_bash` task events, already set by `background_wait`, is also set at turn end when the last reply announces a wait (`announcesWait`), only for commands started in that turn, so a dev server from an earlier turn never holds the thread.
+- **Server:** `SessionRecorder.setState('idle')` → `AgentTasks.holdAnnouncedWaits`; `threadOutcome` returns `running` while `readSessionHelperSummary(...).active > 0`. Reports, archive-after-turn and channel bridges all read `threadOutcome`, so none of them call the thread finished early. Claude Code resumes the agent when its command ends (task notification), as it does for sub-agents.
+- **UI:** `threadStatus` gives `checks` (**Checks running · N**, full text with the command names, next "It continues by itself when they finish") for a thread whose only active helpers are awaited commands. The helper summary carries up to 3 `commandNames`. Desktop rows show it in place of the age; the phone's row shows it on its detail line.
+- **Tests:** `apps/server/test/backgroundWaitTools.test.ts` (announced wait holds only this turn's commands, outcome running then completed, phrase detection, Ramu's commands woken), `apps/server/test/commandWakes.test.ts`, `threadStatus` tests.
+- **Ramu's own commands:** providers other than Claude Code run long commands through `background_terminal_launch`, and nothing would wake them when one ends. `CommandWakes` (`apps/server/src/agent/commandWakes.ts`) holds, in memory, the commands a turn launched when its last reply announces a wait; they count as the thread's checks (`AgentService.helperSummaries`, `sessionHelperSummary`, `threadOutcome`) and show **Agent is waiting**. When the last one ends, the thread gets one message from Ramu with each command's exit code, which starts its next turn. Stopping the turn or the session releases them. A host restart forgets the holds, as it loses the commands' processes.
+
+### 2. Own worktree by default — built
+
+New threads, including the ones agents and Ramu's chat start, get their own worktree and branch, so no two threads mix uncommitted changes.
+
+- **Data:** `defaultCheckoutMode` defaults to `worktree` (app preference and `DEFAULT_WORKSPACE_PREFERENCES`); a project overrides it with `ramu.json` `workspace.defaultCheckoutMode`. Settings are saved whole, so a one-time migration (`adoptWorktreeDefault`, app_state `checkout-default:worktree`) moves hosts saved with `current` to `worktree` once; choosing **Current checkout** afterwards sticks.
+- **Server:** `startForRamu` and `startOffered` no longer force the current checkout; they follow the project default. Projects that can't have a worktree (no Git, no commits) still fall back to the checkout, and read-only threads still read their caller's checkout.
+- **UI:** **Settings → Git → Default workspace for new threads** explains why worktrees are the default; the thread header shows a branch chip (own worktree) or **Shared checkout**, on the desktop beside the title and on the phone in the header's subtitle.
+- **Tests:** `apps/server/test/checkoutDefault.test.ts`, the `startForRamu` worktree case in `threads.test.ts`.
+- **Cost to watch:** each worktree needs its own dependency install. Item 9 queues those installs; until then, the first turn of a worktree thread is slower.
+
+### 3. One lifecycle state
+
+Every card, list, report and the phone read one state instead of deriving their own from session state, goal, helpers and done/archived flags.
+
+- **States:** `queued → running → waiting(on) → verified → delivered → archived`, where `waiting.on` is `person | thread | checks | room` with a reference (request id, thread id, command ids, queue position). `failed` and `stopped` stay as outcomes of `running`.
+- **Data:** a pure `threadLifecycle(task, goal, helpers, pullRequest, delivery)` in `packages/shared/src/chat/threadLifecycle.ts`, computed on the host and sent on `Task` as `lifecycle`; no stored column, so nothing drifts. `verified` needs Ramu to have seen the project's checks pass after the last change (goal `verify`, `checkWith`, or the observed checks on the work card), not the agent's claim. `delivered` needs a merged/pushed commit or an open PR, with its link.
+- **Tools:** `thread_status` and `thread_list` return `lifecycle`.
+- **UI:** see the state chip below. `threadStatus` becomes a view of `lifecycle` plus unread.
+- **Migration:** none; older phones keep reading `status`.
+- **Tests:** the state table in shared tests, one per transition, and that every surface (row, header, card, phone) renders the same label for each.
+
+### 4. Deliver step and queue
+
+One action takes a verified thread to merged, pushed or a PR, one thread at a time per repository.
+
+- **Setting:** `ramu.json` `deliver: { mode: 'pr' | 'merge' | 'push', checks: string[] }`, default `pr`; nothing is committed or pushed unless the person chose **Deliver** or the project setting says so for that thread.
+- **Server:** a `DeliveryQueue` per repository (app_state `delivery-queue:<repoId>`): rebase the thread's branch on the base, regenerate generated files on conflict (a list in `ramu.json` `deliver.generated`, such as `pnpm --filter @ramu/shared gen:rpc` for `rpcResults.generated.ts`; `locales/id.ts` merges by key), rerun the checks, then merge, push or `pull_request_open`. Other conflicts go back to the owning thread as a message with the files.
+- **Tools:** `thread_deliver` (enqueue), `thread_board` shows queue position.
+- **UI:** **Deliver** in the header; a small queue popover when several deliver; a conflict notice naming files and the owning thread.
+- **Tests:** a two-thread repository fixture where both change the generated file and one changes the same source line.
+
+### 5. Short reports
+
+- **Report:** one result line, the link (PR, commit or thread), at most 3 points. Warnings fold into one line ("3 notes") that opens the list. `masksStatus` and `unobservedClaims` stay, but a check that later passed unmasked, or a file Ramu saw a command change, no longer warns.
+- **Combining:** reports that reach Ramu's chat within 2 minutes of each other become one update listing each thread's line.
+- **Server:** `report()` builds the summary from `lifecycle` and the work card instead of the raw last reply; the agent still sees the full text.
+- **Tests:** report text snapshots; two reports within the window give one message.
+
+### 6. Declared scope instead of title matching
+
+- `thread_start` takes `scope: string[]` (paths or globs, up to 50). Stored in app_state `thread-scope:<taskId>`, plus the files the thread actually changed.
+- The overlap warning compares scopes and changed files of running threads in the same project and names the overlapping files and thread, with Open / Start anyway / Wait for it. `briefsMatch` title matching is removed from `WorkSplits.hold`.
+- **Tests:** overlap by glob, no overlap across projects, no warning from similar titles alone.
+
+### 7. Board and dependencies
+
+- `thread_board(project?)`: threads by lifecycle state with scope, branch, queue position and what each waits on.
+- `thread_start` and `thread_message` take `after: threadId`: the thread waits (`waiting.on = thread`) until that one is delivered, then rebases on it and resumes.
+- Threads of one project may message each other with `thread_message`; the message is labelled with the sender thread, as reports are.
+- **UI:** an optional board grouping in the Threads section (see UI/UX).
+
+### 8. Auto-done, then auto-archive
+
+Delivered work leaves the open list at once but stays findable; archive follows later, both reusing what exists.
+
+- **Delivered → done right away** (`tasks.done_at`, the existing **Done** list, with Undo), recorded as a new `DoneReason` `delivered`.
+- **Done → archived after 7 days unopened** (existing `dueForArchive`, `DONE_ARCHIVE_DAYS`). Throwaway threads (`readOnly` reviews, `checkWith` runs, advisor consultations) are done and archived when their report reaches the starting thread.
+- **UI:** an Undo toast when a delivered thread moves to Done; **Archived** filter already exists.
+
+### 9. Capacity for heavy commands
+
+- A per-host `CommandQueue` for heavy commands: installs (`pnpm|npm|yarn install`, `pip install`, `pod install`), full test suites and builds, recognised from the command line (shared `heavyCommand()`), and project `ramu.json` actions marked `heavy`.
+- At most N run at once (default: cores / 4, at least 1); the rest wait, and the agent's tool call says its place in line. Installs in new worktrees of the same repository share the package store.
+- **UI:** **Waiting for room · 2nd in line** on the command row and the thread state.
+- **Tests:** queue order, a stopped thread leaves the queue, light commands never wait.
+
+## UI/UX
+
+The same words, marks and next action on the desktop and the phone, from one lifecycle state.
+
+### State chip
+
+One chip, shared by list rows, the thread header, cards in Ramu's chat and the phone: **Queued**, **Running**, **Waiting on …**, **Verified**, **Delivered**, **Archived**. Colours follow today's marks: violet running, amber waiting on the person, grey queued or waiting on something else, green verified and delivered. **Waiting on** names what it waits for and links to it:
+
+- **Waiting on you**: the question or approval, answered in place.
+- **Waiting on "Other thread"**: opens that thread.
+- **Checks running · 2**: the commands' names, live count; opens **Background commands**.
+- **Waiting for room · 3rd in line**: with **Start now**.
+
+### Thread header
+
+Title, then a compact progress line (**Running → Verified → Delivered**, the current step bold) and one button for the next action: **Answer**, **Review changes**, **Deliver**, **Open PR** or **Archive**. Beside the title, the checkout chip: the branch for its own worktree, **Shared checkout** otherwise (built, desktop and phone). On the phone, the progress line sits under the title in the thread's info sheet and the next action is its first button.
+
+### Background work
+
+A turn that ended while its commands run reads **Checks running · N** with the commands' names, never **Finished** (built for rows on desktop and phone). In the thread, the end of the turn says "Waiting for: pnpm test, pnpm lint" until they end, and the agent's next turn follows.
+
+### Deliver
+
+**Deliver** in the header starts item 4. When several threads deliver, a small queue view (popover on desktop, sheet on the phone) lists them in order with each step (rebasing, checks, merging). A conflict shows the files and the thread that owns the other side, with **Open thread** and **Send back**.
+
+### Overlap warning
+
+At start: "Changes the same files as "Other thread": `src/a.ts`, `src/b.ts`" with **Open**, **Start anyway** and **Wait for it** (which sets `after`).
+
+### Board
+
+In the Threads section, an optional **Board** grouping per project by lifecycle state (Queued, Running, Waiting, Verified, Delivered). It reuses the list rows and layout of the section's navigation (rail + list + center); it is a grouping of the same list, not a new layout.
+
+### Reports
+
+In Ramu's chat: one result line, the link, up to 3 points, **Show more** for the rest. Warnings fold into one line. Reports close together arrive as one combined update with a line per thread.
+
+### Archive
+
+A delivered thread moves to Done with an **Undo** toast; archived threads are found with the **Archived** filter (desktop **Work → Threads**, phone Threads list), as today.
+
+## Product decisions
+
+- **Moving existing hosts to worktrees:** the migration also moves a host whose person once chose **Current checkout** on purpose, since saved settings can't tell that from the old default. They choose it again once and it sticks.
+- **Delivery default:** `pr` (nothing merged or pushed without the person) until a project sets `merge` or `push`.
+- **Heavy command limit:** cores / 4 trades speed for a responsive Mac; projects can raise it.
+
+## Checks
+
+A representative day: start five threads across two projects from Ramu's chat, each changing generated files. Accept when none mixes another's changes, none is reported finished while its checks run, all five deliver through the queue without a manual merge, the Mac stays responsive, and the person reads five one-line results and archives nothing by hand.

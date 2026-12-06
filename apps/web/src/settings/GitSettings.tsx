@@ -22,7 +22,9 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
       <SettingsRow setting="defaultCheckoutMode">
         <SettingsLabel
           title={t('Default workspace for new threads')}
-          help={t('Choose the current checkout or an isolated worktree. Each draft can override this default.')}
+          help={t(
+            'A new worktree gives each thread its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
+          )}
         />
         <Dropdown
           label={t('Default workspace for new threads')}

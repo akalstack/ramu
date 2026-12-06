@@ -35,6 +35,7 @@ import type {
   SetupOmission,
   Routine,
   StartedThread,
+  ThreadHelperSummary,
 } from '@ramu/shared/types'
 import type { UsageService } from './providers/usage'
 import { loadHelperHistory, type HelperHistoryLoader } from './agent/helperHistory'
@@ -59,6 +60,7 @@ import { SessionProcess } from './agent/sessionProcess'
 import { ClaudeStreamPump } from './agent/claudeStreamPump'
 import { SessionStarter } from './agent/sessionStarter'
 import { RestartRecovery } from './agent/restartRecovery'
+import { CommandWakes, withHeld } from './agent/commandWakes'
 import { ContextUsageTracker } from './agent/contextUsage'
 import type { AgentHost, Collaborators } from './agent/hosts'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
@@ -163,6 +165,8 @@ export class AgentService {
   onProviderTitle?: (sessionId: string, title: string) => void
   /** Where turns nobody started just now (goal continuations) wait while the host is under pressure. */
   admission?: Pick<import('./background/admission').AdmissionQueue, 'enter'>
+  /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
+  commandWakes?: CommandWakes
 
   private providerQuery: QueryFn = (args) =>
     this.queryFn({ ...args, options: { ...args.options, pathToClaudeCodeExecutable: claudeExecutable() } })
@@ -238,7 +242,7 @@ export class AgentService {
       hasRunningTasks: (...a) => parts.store.hasRunningTasks(...a),
       hasRunningEditors: (...a) => parts.store.hasRunningEditors(...a),
       hasNativeWork: (...a) => parts.store.hasNativeWork(...a),
-      helperSummary: (...a) => parts.store.helperSummary(...a),
+      helperSummary: (id) => this.sessionHelperSummary(id),
       helperHistory: () => this.helperHistory,
       goalProbes: () => this.goalProbes,
       isRecoveryPending: (...a) => parts.store.isRecoveryPending(...a),
@@ -324,7 +328,15 @@ export class AgentService {
       get steering() {
         return parts.dispatcher.steering
       },
-      stopAwaiting: (...a) => parts.tasks.stopAwaiting(...a),
+      stopAwaiting: (id) => {
+        parts.tasks.stopAwaiting(id)
+        this.commandWakes?.release(id)
+      },
+      holdAnnouncedWaits: (id) => {
+        const held = parts.tasks.holdAnnouncedWaits(id)
+        this.commandWakes?.turnEnded(id, parts.store.get(id).taskId, parts.tasks.announcedWait(id))
+        return held
+      },
       submit: (...a) => parts.dispatcher.submit(...a),
       switchBeforeSend: (...a) => parts.router.switchBeforeSend(...a),
       syncTaskStatus: (...a) => parts.recorder.syncTaskStatus(...a),
@@ -609,7 +621,19 @@ export class AgentService {
 
   /** Independently running helpers per thread for list views, from one query. */
   helperSummaries(taskId?: string) {
-    return readHelperSummaries(this.db, taskId)
+    const summaries = readHelperSummaries(this.db, taskId)
+    for (const held of this.commandWakes?.tasks() ?? []) {
+      if (taskId !== undefined && held !== taskId) continue
+      const merged = withHeld(summaries.get(held) ?? null, this.commandWakes!.summary({ taskId: held }))
+      if (merged) summaries.set(held, merged)
+    }
+    return summaries
+  }
+
+  /** One session's running helpers, with the commands it waits on. */
+  sessionHelperSummary(id: string): ThreadHelperSummary {
+    const base = this.parts.store.helperSummary(id)
+    return withHeld(base, this.commandWakes?.summary({ sessionId: id }) ?? null) ?? base
   }
 
   /** The latest goal of a session for list views; cheap to call for every thread. */

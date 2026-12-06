@@ -11,6 +11,7 @@ import type { SessionRegistry } from './sessionRegistry'
 import { PRODUCTION_DEPLOY_NOTE, type UserRequests } from './userRequests'
 import type { SessionStore } from './sessionStore'
 import type { FallbackRouter } from './fallbackRouter'
+import type { AgentTasks } from './agentTasks'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 
@@ -40,7 +41,8 @@ export interface SessionRecorderHost
       SessionStore,
       'emit' | 'events' | 'get' | 'hasRunningTasks' | 'latestEvent' | 'helperSummary' | 'list' | 'requestEvents'
     >,
-    Pick<FallbackRouter, 'applyWaiting'> {
+    Pick<FallbackRouter, 'applyWaiting'>,
+    Pick<AgentTasks, 'holdAnnouncedWaits'> {
   preferences(): AppPreferences | undefined
   reviewHooks(): AgentService['reviewHooks']
 }
@@ -469,6 +471,8 @@ export class SessionRecorder {
       this.disarmAutoBackground(id)
     }
     this.db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(state, id)
+    // A turn that ends saying it will continue when its checks finish is not finished: those commands hold the thread.
+    if (state === 'idle') this.host.holdAnnouncedWaits(id)
     // Keep the checkout owned until the final snapshot is durable. Another chat
     // must not start writing between the provider result and review capture.
     // Sub-agents may still be changing files after the turn ends; the capture waits for the last one. A background

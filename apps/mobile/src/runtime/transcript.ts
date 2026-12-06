@@ -20,7 +20,7 @@ import {
 } from '@ramu/shared/chat/questions'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
-import { failedResult, failureEchoes, goalCarriedOn, resultStopped } from '@ramu/shared/chat/turnResult'
+import { failedResult, failureEchoes, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
@@ -128,6 +128,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const helperEvents = new Map<string, AgentEvent[]>()
   const goals = goalChanges(events)
   const carried = goalCarriedOn(events)
+  const carriedOn = resumedTurns(events)
   const foreground = foregroundCommands(events)
   const revisions = interactiveRevisions(events)
   const updates = interactiveUpdates(events)
@@ -529,6 +530,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ended: true,
         interrupted: resultStopped(e),
         ...(carried.has(e) ? { carried: true as const } : {}),
+        ...(carriedOn.has(e) ? { continues: true as const } : {}),
       })
     } else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state))
       items.push({ kind: 'end', id, ended: false, interrupted: false })

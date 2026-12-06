@@ -1265,7 +1265,7 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
         drop()
         continue
       }
-      if (status === 'running' || status === 'needs-input' || this.helpersRunning(wish.sessionId)) continue
+      if (status === 'running' || status === 'needs-input') continue
       // The turn may have ended while this pass ran, after `report` looked: archive on the next pass, once it has.
       const seen = `${status}:${this.revision(wish.sessionId)}`
       if (this.endedTurns.get(taskId) !== seen) {
@@ -1816,7 +1816,7 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
           prompt: request.prompt,
           title: request.title,
           project: request.projectId,
-          checkout: request.branch ? 'worktree' : 'current',
+          ...(request.branch ? { checkout: 'worktree' as const } : {}),
         },
       ],
       null,
@@ -1857,7 +1857,7 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
       null,
     )
     const planned = await this.plan(
-      [{ prompt: request.prompt, ...(request.projectId ? { project: request.projectId } : {}), checkout: 'current' }],
+      [{ prompt: request.prompt, ...(request.projectId ? { project: request.projectId } : {}) }],
       { projectId: NO_PROJECT },
       settings,
     )
@@ -3042,15 +3042,6 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
     return row?.text ? clipText(row.text, REPORT_LIMIT) : ''
   }
 
-  /** Whether a sub-agent of the thread still runs; background commands are left out, as a dev server may run for hours. */
-  private helpersRunning(sessionId: string): boolean {
-    return !!this.db
-      .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' AND COALESCE(json_extract(event, '$.taskType'), '') != 'local_bash' LIMIT 1",
-      )
-      .get(sessionId)
-  }
-
   /** Changes whenever the thread records anything, without reading its events. */
   private revision(sessionId: string): number {
     const row = this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(sessionId) as
@@ -3136,8 +3127,6 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
         continue
       }
       if (outcome.status === 'running') continue
-      // A turn that ended while the thread's own helpers still work is a pause, not the end: their results wake it again.
-      if (outcome.status === 'completed' && this.helpersRunning(target.id)) continue
       const latest = this.lastReply(target.id)
       const signature = this.reportSignature(target.id, outcome, latest)
       if (row.reported === signature) continue

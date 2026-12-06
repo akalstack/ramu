@@ -132,6 +132,7 @@ import { HostSelectionProvider, useHostSelection } from './workspace/HostSelecti
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
+import { CheckoutChip } from './workspace/CheckoutChip'
 import { TaskPane } from './workspace/TaskPane'
 import { openToolSettings } from './connectors/openToolSettings'
 import {
@@ -1140,6 +1141,13 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
               {task.title}
             </span>
           ))}
+        {task && !renaming && (
+          <CheckoutChip
+            task={task}
+            bindings={ws.bindings[task.id] ?? []}
+            className="no-drag [-webkit-app-region:no-drag]"
+          />
+        )}
         {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
         {computers && computers.computers.length > 1 && host && (
           <span className="max-w-40 truncate text-caption text-muted-foreground" title={host.name}>

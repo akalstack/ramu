@@ -660,6 +660,28 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
         yield* ramuToolsTurn()
         continue
       }
+      if (text.includes('[background checks]')) {
+        // A turn that leaves its tests running in the background and says it will continue when they end.
+        yield msg({
+          type: 'system',
+          subtype: 'task_started',
+          task_id: `checks-${Date.now()}`,
+          description: 'pnpm test',
+          task_type: 'local_bash',
+          is_backgrounded: true,
+        })
+        yield msg({
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: {
+            content: [
+              { type: 'text', text: 'The tests are running in the background. I’ll pick up when they finish.' },
+            ],
+          },
+        })
+        yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+        continue
+      }
       if (text.includes('[agents]')) {
         yield* agentsTurn(stopped, Number(process.env.RAMU_FAKE_AGENT_DELAY ?? 2500))
         continue

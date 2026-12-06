@@ -139,10 +139,13 @@ describe('a marker in its turn', () => {
     const asked = { kind: 'user', text: 'Go', at: 1000 } as AgentEvent
     const late = { kind: 'user', text: 'Also', steered: true, at: 2000 } as AgentEvent
     const result = { kind: 'result', isError: false, text: '', costUsd: null, at: 4000 } as AgentEvent
-    const more = { kind: 'text', text: 'More', at: 5000 } as AgentEvent
-    // Calls after the steer saw it, so what follows is the agent's own; thoughts alone did not act on it.
-    expect(turnStartedAt([asked, late, marker(2), result, more])).toBe(5000)
+    const later = 4000 + 11 * 60_000
+    const more = { kind: 'text', text: 'More', at: later } as AgentEvent
+    // Calls after the steer saw it, so what follows long after is the agent's own; thoughts alone did not act on it.
+    expect(turnStartedAt([asked, late, marker(2), result, more])).toBe(later)
     expect(turnStartedAt([asked, late, marker(0), result, more])).toBe(2000)
-    expect(turnStartedAt([asked, result, marker(2, 6000), { ...more, at: 7000 } as AgentEvent])).toBe(6000)
+    expect(turnStartedAt([asked, result, marker(2, later), { ...more, at: later + 1000 } as AgentEvent])).toBe(later)
+    // Picked up soon after, it carries the same turn on.
+    expect(turnStartedAt([asked, result, marker(2, 6000), { ...more, at: 7000 } as AgentEvent])).toBe(1000)
   })
 })
