@@ -290,41 +290,53 @@ export function RepositoryControl({
             <OperationBanner
               operation={status.operation}
               conflictCount={conflicts.length}
+              resolvedCount={conflicts.filter((entry) => entry.resolved).length}
               busy={busy}
               resolving={resolving}
               onResolveWithAi={() => void resolveWithAi()}
+              onStageResolved={() =>
+                stagePaths(
+                  conflicts.filter((entry) => entry.resolved).map((entry) => entry.path),
+                  true,
+                )
+              }
               onContinue={() => void actions.run(() => invoke('git.continueOperation', taskId, binding.repoId))}
               onAbort={() => void actions.run(() => invoke('git.abortOperation', taskId, binding.repoId))}
             />
           )}
-          <CommitBox
-            canCreatePr={canCreatePr}
-            repoName={binding.repoName}
-            status={status}
-            stagedCount={staged.length}
-            unstagedCount={unstaged.length}
-            conflictCount={conflicts.length}
-            loading={loading}
-            busy={busy}
-            generating={flow.generating}
-            message={flow.message}
-            draft={flow.draft}
-            onMessage={flow.setMessage}
-            onDraft={flow.setDraft}
-            onGenerate={flow.generate}
-            commit={flow.commit}
-            onSync={sync}
-            onPublishRepository={() => void openPublishRepository(taskId, binding.repoId, binding.repoName)}
-            reportError={reportError}
-          />
-          <PullRequestSection
-            taskId={taskId}
-            binding={binding}
-            status={status}
-            busy={busy}
-            settings={settings}
-            reportError={reportError}
-          />
+          {/* A merge or rebase finishes from its banner; a separate Commit or pull request beside it would compete. */}
+          {!status?.operation && (
+            <>
+              <CommitBox
+                canCreatePr={canCreatePr}
+                repoName={binding.repoName}
+                status={status}
+                stagedCount={staged.length}
+                unstagedCount={unstaged.length}
+                conflictCount={conflicts.length}
+                loading={loading}
+                busy={busy}
+                generating={flow.generating}
+                message={flow.message}
+                draft={flow.draft}
+                onMessage={flow.setMessage}
+                onDraft={flow.setDraft}
+                onGenerate={flow.generate}
+                commit={flow.commit}
+                onSync={sync}
+                onPublishRepository={() => void openPublishRepository(taskId, binding.repoId, binding.repoName)}
+                reportError={reportError}
+              />
+              <PullRequestSection
+                taskId={taskId}
+                binding={binding}
+                status={status}
+                busy={busy}
+                settings={settings}
+                reportError={reportError}
+              />
+            </>
+          )}
           {loading && <ContentSkeleton />}
           {!!conflicts.length && (
             <ConflictList
@@ -343,7 +355,7 @@ export function RepositoryControl({
                     })
                   : setAcceptAll(choice)
               }
-              onMarkResolved={(path) => stagePaths([path], true)}
+              onMarkResolved={(paths) => stagePaths(paths, true)}
             />
           )}
           {!!staged.length && (

@@ -10,6 +10,8 @@ export interface GitStatusEntry {
   staged: GitFileState | null
   /** Change between index and working tree, or null. */
   unstaged: GitFileState | null
+  /** For a conflicted file: its conflict markers are all gone, so it only needs staging to count as resolved. */
+  resolved?: boolean
 }
 
 export interface GitStatus {
