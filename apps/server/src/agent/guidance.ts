@@ -26,9 +26,9 @@ const CHORE_SAFETY =
 
 /** A thread closes itself once its work is delivered; Ramu's chat is never archived, so it gets its own line. */
 const THREAD_ARCHIVE_PREAMBLE =
-  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_archive as your last step and end the turn with a short final message; it still reaches whoever follows this thread. Never archive just because a turn ended, while a question or approval is open, or with uncommitted or unpushed work unless the person asked (force)."
+  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_archive as your last step and end the turn with a short final message; it still reaches whoever follows this thread. Never archive just because a turn ended, while a question or approval is open, or with uncommitted or unpushed work unless the person asked (force). When the work is finished but the person may still want it at hand, such as to review it, call thread_done instead: it moves the thread to Done and stops what it still runs."
 const RAMU_CHAT_ARCHIVE =
-  'thread_archive archives any thread here by its threadId once its work is merged, pushed or otherwise delivered and nothing waits on the person, such as after a thread you follow reports it merged, or when the person asks you to tidy up; it refuses running threads and unsaved work unless the person asked (force). thread_unarchive brings one back.'
+  'thread_archive archives any thread here by its threadId once its work is merged, pushed or otherwise delivered and nothing waits on the person, such as after a thread you follow reports it merged, or when the person asks you to tidy up; it refuses running threads and unsaved work unless the person asked (force). thread_unarchive brings one back. thread_done marks a finished thread done instead, keeping it at hand in Done and stopping what it still runs; thread_reopen reopens it.'
 
 /**
  * Ramu's chat: one long-lived thread per host, working from the Ramu folder. It names only the tools the chat has: thread

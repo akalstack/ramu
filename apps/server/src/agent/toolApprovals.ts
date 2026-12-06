@@ -47,10 +47,10 @@ const SELF_GATED = new Set([
 const OWN_APPROVAL =
   /^((browser|computer)_|test_device_(observe|tap|type|key|scroll|drag|record_start)$|recording_(stop|pictures)$)/
 /**
- * Archiving a thread shows a card with Undo and refuses a pinned or kept thread, or one with unsaved work; force, which
- * archives those anyway, still asks.
+ * Archiving a thread or marking it done shows a card with Undo and refuses what could be lost (a pinned or kept thread,
+ * unsaved work, or what marking done stops); force, which goes ahead anyway, still asks.
  */
-const UNLESS_FORCED = new Set(['thread_archive', 'thread_unarchive'])
+const UNLESS_FORCED = new Set(['thread_archive', 'thread_unarchive', 'thread_done', 'thread_reopen'])
 const gated = (name: string, input?: unknown) =>
   SELF_GATED.has(name) ||
   OWN_APPROVAL.test(name) ||

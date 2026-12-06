@@ -162,6 +162,7 @@ export function EventRow({
     case 'topic-closed':
       return <TopicClosedNote event={e} />
     case 'thread-archived':
+    case 'thread-done':
       return <ThreadArchivedCard event={e} />
     case 'thread-offer':
       return <ThreadOffer event={e} sessionId={sessionId} />

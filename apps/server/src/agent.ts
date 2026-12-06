@@ -545,6 +545,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'thread-archived', ...note })
   }
 
+  /** A thread an agent marked done, as a card with Undo where it was asked. */
+  threadDone(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'thread-done' }>, 'kind'>): void {
+    this.record(sessionId, { kind: 'thread-done', ...note })
+  }
+
   /** A request split across projects appears where it was asked as one card, read from the host by id. */
   workSplitShown(sessionId: string, splitId: string): void {
     this.record(sessionId, { kind: 'work-split', splitId })

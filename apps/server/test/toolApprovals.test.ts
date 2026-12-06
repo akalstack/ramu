@@ -52,5 +52,8 @@ describe('selfGatedRamuTool', () => {
     expect(selfGatedRamuTool('thread_archive', { force: true })).toBe(false)
     expect(selfGatedRamuTool('tool_invoke', { name: 'thread_archive', arguments: { force: true } })).toBe(false)
     expect(selfGatedRamuTool('thread_unarchive', { threadId: 'x' })).toBe(true)
+    expect(selfGatedRamuTool('thread_done', {})).toBe(true)
+    expect(selfGatedRamuTool('thread_done', { force: true })).toBe(false)
+    expect(selfGatedRamuTool('thread_reopen', { threadId: 'x' })).toBe(true)
   })
 })

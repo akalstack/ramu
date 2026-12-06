@@ -166,8 +166,10 @@ const KNOWN = new Set([
   'test_device_type',
   'thread_archive',
   'thread_continue_in_worktree',
+  'thread_done',
   'thread_list',
   'thread_message',
+  'thread_reopen',
   'thread_start',
   'thread_status',
   'thread_unarchive',
@@ -331,6 +333,15 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       )
     case 'thread_unarchive':
       return reply('Restored a thread', 'Restoring a thread', 'message', quote(text(data.title)))
+    case 'thread_done':
+      return reply(
+        data.marking ? 'Marks this thread done after this turn' : 'Marked a thread done',
+        'Marking a thread done',
+        'message',
+        quote(text(data.title)),
+      )
+    case 'thread_reopen':
+      return reply('Reopened a thread', 'Reopening a thread', 'message', quote(text(data.title)))
     case 'pull_request_view':
       return reply('Read pull request', 'Reading pull request', 'review', text(args.pullRequest))
     case 'pull_request_link':

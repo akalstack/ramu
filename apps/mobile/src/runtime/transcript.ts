@@ -243,6 +243,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           ? noteTitle('Archives “{0}” when this turn ends.', { 0: e.title })
           : noteTitle('Archived “{0}”.', { 0: e.title })),
       })
+    else if (e.kind === 'thread-done')
+      items.push({
+        kind: 'note',
+        id,
+        ...(e.afterTurn
+          ? noteTitle('Marks “{0}” done when this turn ends.', { 0: e.title })
+          : noteTitle('Marked “{0}” done.', { 0: e.title })),
+      })
     else if (e.kind === 'topic-closed')
       items.push({
         kind: 'note',

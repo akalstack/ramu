@@ -489,6 +489,8 @@ type AgentEventBody =
    * its turn ends. The card offers Undo.
    */
   | { kind: 'thread-archived'; taskId: string; title: string; afterTurn?: boolean }
+  /** An agent marked a thread done with `thread_done`; `afterTurn` as for `thread-archived`. The card offers Undo. */
+  | { kind: 'thread-done'; taskId: string; title: string; afterTurn?: boolean }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */
