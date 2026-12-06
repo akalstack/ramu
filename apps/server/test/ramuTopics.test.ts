@@ -61,8 +61,8 @@ function fakeAgents() {
 async function setup() {
   const fake = fakeAgents()
   const chat = new RamuChat(ws, fake.agents as unknown as ConstructorParameters<typeof RamuChat>[1])
+  // The main chat opens its own idle session, as the app finds it.
   const main = await chat.ensure()
-  fake.agents.openIdle(main.taskId)
   const topics = new RamuTopics(db, ws, fake.agents, chat, () => {})
   db.exec(`INSERT INTO projects (id, name, created_at) VALUES ('billing', 'Billing', 0), ('shop', 'Shop', 0);
     INSERT INTO repositories VALUES ('rb', 'billing', 'billing', '${tmp}'), ('rs', 'shop', 'shop', '${tmp}');`)
@@ -79,7 +79,7 @@ describe('topics', () => {
     const raw = new DatabaseSync(path)
     raw.exec('DROP TABLE ramu_topic_channels; DROP TABLE ramu_topic_threads; DROP TABLE ramu_topics;')
     const version = (raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    raw.exec(`PRAGMA user_version = ${version - 3}`)
+    raw.exec(`PRAGMA user_version = ${version - 4}`)
     raw.close()
     const upgraded = openDb(path)
     expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: version })
@@ -91,6 +91,28 @@ describe('topics', () => {
       projects: '[]',
       closed_at: null,
     })
+    upgraded.close()
+  })
+
+  it('adds folders to a profile from before them, keeping its topics in the order they were made', () => {
+    const path = join(tmp, 'ramu.db')
+    openDb(path).close()
+    const raw = new DatabaseSync(path)
+    raw.exec(
+      'ALTER TABLE ramu_topics DROP COLUMN folder_id; ALTER TABLE ramu_topics DROP COLUMN position; DROP TABLE ramu_topic_folders;',
+    )
+    raw.exec(
+      "INSERT INTO ramu_topics (id, task_id, title, created_at) VALUES ('b', 'tb', 'Second', 2), ('a', 'ta', 'First', 1)",
+    )
+    const version = (raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
+    raw.exec(`PRAGMA user_version = ${version - 1}`)
+    raw.close()
+    const upgraded = openDb(path)
+    expect(upgraded.prepare('SELECT id, position, folder_id FROM ramu_topics ORDER BY created_at').all()).toEqual([
+      { id: 'a', position: null, folder_id: null },
+      { id: 'b', position: null, folder_id: null },
+    ])
+    expect(upgraded.prepare('SELECT COUNT(*) AS n FROM ramu_topic_folders').get()).toEqual({ n: 0 })
     upgraded.close()
   })
 
@@ -193,6 +215,68 @@ describe('topics', () => {
   })
 })
 
+describe('topic folders', () => {
+  it('lists topics in the order the person dragged them, with new ones after, and folders in their order', async () => {
+    const { topics } = await setup()
+    const first = await topics.create({ title: 'First' })
+    const second = await topics.create({ title: 'Second' })
+    const work = topics.createFolder('  Work  ')
+    const later = topics.createFolder('Later')
+    expect(topics.folders()).toEqual([work, later])
+    expect(work.title).toBe('Work')
+
+    topics.arrange({
+      folderIds: [later.id, work.id],
+      topics: [
+        { id: second.id, folderId: work.id },
+        { id: first.id, folderId: null },
+      ],
+    })
+    const third = await topics.create({ title: 'Third' })
+    expect(topics.list().map((topic) => [topic.title, topic.folderId])).toEqual([
+      ['Second', work.id],
+      ['First', undefined],
+      ['Third', undefined],
+    ])
+    expect(topics.folders().map((folder) => folder.title)).toEqual(['Later', 'Work'])
+    expect(third.folderId).toBeUndefined()
+  })
+
+  it('makes a folder holding the topics named, and renames it', async () => {
+    const { topics } = await setup()
+    const billing = await topics.create({ title: 'Billing' })
+    const folder = topics.createFolder('Clients', [billing.id])
+    expect(topics.get(billing.id).folderId).toBe(folder.id)
+    expect(topics.renameFolder(folder.id, 'Customers')).toEqual({ id: folder.id, title: 'Customers' })
+    expect(topics.folders()).toEqual([{ id: folder.id, title: 'Customers' }])
+  })
+
+  it('moves a deleted folder’s topics back to the top level, still open', async () => {
+    const { topics } = await setup()
+    const billing = await topics.create({ title: 'Billing' })
+    const folder = topics.createFolder('Clients', [billing.id])
+    topics.deleteFolder(folder.id)
+    expect(topics.folders()).toEqual([])
+    expect(topics.open(billing.id)?.folderId).toBeUndefined()
+  })
+
+  it('changes nothing when a dragged layout names a folder or topic that is gone', async () => {
+    const { topics } = await setup()
+    const first = await topics.create({ title: 'First' })
+    const second = await topics.create({ title: 'Second' })
+    expect(() =>
+      topics.arrange({
+        folderIds: [],
+        topics: [
+          { id: second.id, folderId: null },
+          { id: first.id, folderId: 'gone' },
+        ],
+      }),
+    ).toThrow('That folder is not on this host.')
+    expect(topics.list().map((topic) => topic.title)).toEqual(['First', 'Second'])
+  })
+})
+
 describe('topics as chats of their own', () => {
   it('stores and checks its instructions, icon, default project and model, and tells its chat', async () => {
     const { topics, billing, shop } = await setup()
@@ -262,7 +346,7 @@ describe('topics as chats of their own', () => {
   it('never lets Everything, the main chat, be deleted, renamed or archived', async () => {
     const { topics, main } = await setup()
     for (const action of ['delete', 'rename', 'archive'] as const)
-      expect(() => guardMainChat(ws, main.taskId, action)).toThrow('Everything')
+      expect(() => guardMainChat(ws, main.taskId, action)).toThrow('main chat')
     // Its topics and other threads are not guarded: a topic closes, and threads come and go.
     const topic = await topics.create({ title: 'Phone release' })
     expect(() => guardMainChat(ws, topic.taskId, 'archive')).not.toThrow()

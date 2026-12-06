@@ -2,6 +2,7 @@ import { warmModelSets } from '../models/modelSetsCache'
 import { openOn } from '../openOn'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
 import { latestOnly } from '@ramu/shared/latestOnly'
+import { showsThread } from '@ramu/shared/sections'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { changesThreadSummary } from '@ramu/shared/chat/inputSummary'
@@ -70,6 +71,7 @@ import {
 } from './hostRuntime'
 import { markFailureSeen } from '../needs-you/failureSeen'
 import { commitUnread, needsYouUnread, loadUnread, statusUnread } from './unread'
+import { shownRamuChat, subscribeShownRamuChat } from '../ramu/shownChat'
 import { createUiPersistence } from './uiPersistence'
 import { keepsOfflineCopy, readOfflineCopy, saveOfflineCopy } from './offlineCopy'
 import {
@@ -80,6 +82,7 @@ import {
   effectiveBindings,
   focus,
   isPreviewable,
+  activeAfterRefresh,
   isProjectCtx,
   isWorkspaceCtx,
   isWorktreeCtx,
@@ -617,7 +620,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       return {
         ...u,
         openTaskIds,
-        activeTaskId: u.activeTaskId && known.has(u.activeTaskId) ? u.activeTaskId : (openTaskIds.at(-1) ?? null),
+        // Only a thread that is gone hands over to another tab; none open stays none, so Ramu keeps its chat in the
+        // center rather than a tab the list happened to reload.
+        activeTaskId: activeAfterRefresh(u.activeTaskId, openTaskIds, known),
       }
     })
     // Current-checkout contexts follow their project's repositories, so re-read open bindings.
@@ -797,6 +802,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   // only the store on screen counts as watching, so a hidden host never clears the chat it last had open.
   const [unread, setUnread] = useState<Set<string>>(() => loadUnread(storage))
   const previousStatus = useRef(new Map<string, TaskStatus>())
+  // Ramu's chat shows on its own page, not as the active thread.
+  const ramuChatShown = useSyncExternalStore(subscribeShownRamuChat, () => shownRamuChat(hostId))
   useEffect(() => {
     const evaluate = () =>
       setUnread((current) =>
@@ -807,14 +814,17 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             current,
             tasks,
             previousStatus.current,
-            (taskId) => activeRef.current && ui.activeTaskId === taskId && !composing && document.hasFocus(),
+            (taskId) =>
+              activeRef.current &&
+              document.hasFocus() &&
+              (taskId === ramuChatShown || (ui.activeTaskId === taskId && !composing && showsThread(ui, false))),
           ),
         ),
       )
     evaluate()
     window.addEventListener('focus', evaluate)
     return () => window.removeEventListener('focus', evaluate)
-  }, [tasks, ui.activeTaskId, composing, active, storage])
+  }, [tasks, ui, composing, active, storage, ramuChatShown])
 
   // A failure on screen has been seen, so it stops asking for the person in the Brief and the badge.
   useEffect(() => {

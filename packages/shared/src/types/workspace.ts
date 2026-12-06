@@ -77,6 +77,8 @@ export interface WorktreeWorkspace {
   projectId: string
   name: string
   createdAt: number
+  /** The branch its checkout is on; absent before setup made one, and from hosts that don't say. */
+  branch?: string
 }
 
 /** A project-level chat. */
@@ -175,6 +177,12 @@ export interface Task {
    * them too. Absent when none follows it.
    */
   followedBy?: { taskId: string; title: string }[]
+  /**
+   * The thread this one reports its outcome to (the chat or thread that started or follows it), while that one is still
+   * live to take the report. Its finish and failure reach the person through that chat, not on their own. Absent
+   * otherwise.
+   */
+  reportsTo?: string
   /** The pull request for the thread's branch, from the host's last look; absent when there is none or it is unknown. */
   pullRequest?: import('./forge').TaskPullRequest | null
   /**
@@ -231,6 +239,23 @@ export interface RamuTopic {
   icon?: string
   /** The model its chat runs on; absent runs on the main chat's. */
   model?: TopicModel
+  /** The folder the person put it in, in Ramu's list; absent leaves it at the top level. */
+  folderId?: string
+}
+
+/** A folder in Ramu's list that holds topics the person dragged or put there; it has no chat of its own. */
+export interface TopicFolder {
+  id: string
+  title: string
+}
+
+/**
+ * How the person arranged Ramu's list: folders in order, and topics in order with the folder each is in. Topics left
+ * out keep their place; their order and folder are unchanged.
+ */
+export interface TopicLayout {
+  folderIds: string[]
+  topics: { id: string; folderId: string | null }[]
 }
 
 /** A topic's own model: a provider and a model of it (empty for the provider's default). */

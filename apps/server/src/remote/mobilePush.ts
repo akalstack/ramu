@@ -74,6 +74,8 @@ export class MobilePush {
   dealtWith: (matches: (key: string, taskId: string) => boolean) => void = () => {}
   /** The channel conversation a thread's turn was asked from, whose answer there is the notice. */
   originOf: (sessionId: string) => NoticeOrigin | undefined = () => undefined
+  /** Whether a thread reports its outcome to a chat that tells the person, so its own finish or failure is not pushed. */
+  reported: (taskId: string) => boolean = () => false
   constructor(
     private path: string,
     private devices: () => { id: string }[],
@@ -198,6 +200,8 @@ export class MobilePush {
     // A usage limit reset while auto-resume is off: nothing continues the thread, so the user is told once to resume it.
     else if (event.kind === 'provider-wait' && event.retryAt !== null && event.resetNotifiedAt !== undefined)
       kind = 'input'
+    // The chat it reports to tells the person how it went; a thread stopped on the person still pushes.
+    if (kind && kind !== 'input' && this.reported(session.taskId)) return
     if (kind)
       void this.deliver(session, kind, about, {
         at: event.at,

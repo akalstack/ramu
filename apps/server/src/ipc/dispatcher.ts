@@ -8,7 +8,7 @@ import type { RuntimeHost, Services } from './types'
 
 /** Methods that change which projects, chats or sessions exist, or how the sidebar shows them. */
 const WORKSPACE_MUTATIONS =
-  /^(projects\.(create|addFolder|rename|setRouting|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control)|ramuChat\.(get|topicCreate|topicUpdate|topicClose|topicMove|startOffered))$/
+  /^(projects\.(create|addFolder|rename|setRouting|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control)|ramuChat\.(get|topicCreate|topicUpdate|topicClose|topicMove|topicArrange|folderCreate|folderRename|folderDelete|startOffered))$/
 
 /** Methods that change only a thread's own row: clients re-read the thread list, not every project and repository. */
 const THREAD_ROW_MUTATIONS = /^tasks\.(rename|pin|done|archive)$/

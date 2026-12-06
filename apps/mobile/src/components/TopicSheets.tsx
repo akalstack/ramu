@@ -47,7 +47,7 @@ export function NewTopicSheet({
   return (
     <Sheet open={open} onClose={onClose} title={say('New topic')}>
       <View style={{ paddingHorizontal: space.l, gap: space.m, paddingTop: space.s }}>
-        <T tone="muted">{say('A topic is its own chat with Ramu, with its own threads, beside Everything.')}</T>
+        <T tone="muted">{say('A topic is its own chat with Ramu, with its own threads, beside the main chat.')}</T>
         <TextInput
           value={title}
           onChangeText={setTitle}
@@ -121,7 +121,7 @@ export function TopicSettingsSheet({
       .map((model) => ({ provider: catalog.provider, model: model.id })),
   )
   const modelLabel = (model: TopicModel | null) =>
-    model ? modelStepLabel({ ...model, effort: null }, catalogs) : say('Same as Everything')
+    model ? modelStepLabel({ ...model, effort: null }, catalogs) : say('Same as the main chat')
   const projectName = (id: string) =>
     projects.find((project) => project.id === id)?.name ??
     topic?.projects.find((project) => project.id === id)?.name ??
@@ -172,7 +172,7 @@ export function TopicSettingsSheet({
           )}
         </SheetGroup>
       ) : panel === 'model' ? (
-        <SheetGroup footer={say('The default model is the one Everything runs on.')}>
+        <SheetGroup footer={say('The default model is the one the main chat runs on.')}>
           {[null, ...models].map((model) => (
             <SheetOption
               key={model ? `${model.provider}\n${model.model}` : 'everything'}

@@ -14,7 +14,7 @@ import { TopicNameDialog } from './TopicTabs'
 import { topicTitleFrom } from './topicTitle'
 
 /**
- * **Move to a topic** under a message in Ramu's main chat (Everything): the conversation from that message on moves to a
+ * **Move to a topic** under a message in Ramu's main chat: the conversation from that message on moves to a
  * new topic, which opens, and the main chat keeps a line that links to it.
  */
 export function MoveToTopicButton({

@@ -5,7 +5,7 @@ import { NewModelsDialog, showNewModels } from '../models/NewModelsDialog'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { AppToaster, notify, type AppToastData } from '@/components/app-toaster'
 import { BellRing, MessageCircleQuestion, Sunrise } from '@/icons'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useAppSettings } from '../settings/AppSettings'
 import { errorText } from '../lib/errors'
 import { ramu, invokerFor } from '../ipc'
@@ -21,6 +21,8 @@ import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind }
 import { type ModelNotice } from '@ramu/shared/types'
 import { showsThread } from '@ramu/shared/sections'
 import { isRamuChat } from '@ramu/shared/workThreads'
+import { shownRamuChat, subscribeShownRamuChat } from '../ramu/shownChat'
+import { selectTopic } from '../ramu/topics'
 import { showUsage } from '../usage/showUsage'
 
 type Notification = { id: string; message: string; source: string }
@@ -201,9 +203,9 @@ export function Notifications() {
   }, [])
   const watching = useRef<(taskId: string, sessionId: string) => boolean>(() => false)
   watching.current = (taskId, sessionId) => {
-    // Ramu's chat is on screen as its own section, so a reply there is already in view.
+    // Ramu's chat and each topic show on the Ramu page; a reply is in view only in the one on screen.
     const task = ws.task(taskId)
-    if (task && isRamuChat(task)) return ws.ui.sidebar === 'ramu'
+    if (task && isRamuChat(task)) return shownRamuChat(hostId) === taskId
     if (ws.ui.activeTaskId !== taskId || ws.composing || !showsThread(ws.ui, false)) return false
     const state = ws.taskUi[taskId]
     const active = state?.views.find((view) => view.id === state.activeViewId)
@@ -214,6 +216,13 @@ export function Notifications() {
     return focused?.kind === 'agent' && focused.sessionId === sessionId
   }
   const openChat = (taskId: string, sessionId: string) => {
+    // Ramu's chat is no thread tab: it opens on the Ramu page, in its topic when it is one.
+    const task = ws.task(taskId)
+    if (task && isRamuChat(task)) {
+      selectTopic(hostId, task.topic?.id ?? null)
+      ws.setSidebar('ramu')
+      return
+    }
     ws.openTask(taskId)
     ws.openView(taskId, { kind: 'agent', sessionId })
   }
@@ -393,14 +402,15 @@ export function Notifications() {
   // A notice about a chat that is on screen is stale. A usage notice is about the app, not the chat, and an incident
   // lasts until the live app answers again, so both stay.
   const noticeList = notices.list()
+  const ramuChatShown = useSyncExternalStore(subscribeShownRamuChat, () => shownRamuChat(hostId))
   useEffect(() => {
     for (const entry of shownNotices.current)
       if (entry.kind !== 'usage' && entry.kind !== 'incident' && watching.current(entry.taskId, entry.sessionId)) {
         notify.close(entry.id)
         dismissHost(entry.id)
       }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList] by design; the values it reads beyond these are current as of that run
-  }, [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList, ramuChatShown] by design; the values it reads beyond these are current as of that run
+  }, [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList, ramuChatShown])
   useEffect(() => {
     const offToast = ramu.on('notify:inapp', (notice) => {
       // No toast for the chat you are already looking at.

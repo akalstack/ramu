@@ -143,6 +143,34 @@ it('a finished turn pushes "done" unless its goal continues, which includes a go
   expect(await finish({ status: 'paused', pausedBy: 'provider-limit' })).toBe(0)
   expect(await finish({ status: 'active' })).toBe(0)
 })
+it('pushes nothing when a thread that reports to a chat finishes or fails, but still when it needs the person', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'ramu-phone-reported-push-'))
+  const sent: unknown[] = []
+  const request = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
+    sent.push(JSON.parse(String(options?.body)))
+    return new Response(JSON.stringify({ data: { status: 'ok', id: 'ticket' } }))
+  }) as unknown as typeof fetch
+  const push = new MobilePush(
+    join(dir, 'push.json'),
+    () => [{ id: 'a' }],
+    request,
+    () => false,
+  )
+  push.reported = (taskId) => taskId === 't'
+  push.register('a', 'ExpoPushToken[abcdefghijk11111]', 'host')
+  const session = { id: 's', taskId: 't', parentId: null } as never
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  push.observe(session, { kind: 'state', state: 'running' })
+  push.observe(session, { kind: 'state', state: 'idle' })
+  push.observe(session, { kind: 'state', state: 'running' })
+  push.observe(session, { kind: 'state', state: 'failed' })
+  await settle()
+  expect(sent).toHaveLength(0)
+  push.observe(session, { kind: 'state', state: 'running' })
+  push.observe(session, { kind: 'state', state: 'needs-input' })
+  await settle()
+  expect(sent).toHaveLength(1)
+})
 it('tells each device whether the person is using Ramu on another one, so only that device notifies', () => {
   dir = mkdtempSync(join(tmpdir(), 'ramu-phone-presence-'))
   const push = new MobilePush(join(dir, 'push.json'), () => [{ id: 'phone' }])

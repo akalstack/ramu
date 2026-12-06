@@ -148,3 +148,22 @@ export function effectiveTaskUi(
   }
   return effective
 }
+
+/**
+ * The thread in the center after the lists are read again: it stays while it still exists; one that is gone hands over
+ * to the last open tab; none stays none, so Ramu keeps its chat and a section its own page.
+ */
+export function activeAfterRefresh(
+  active: string | null,
+  openTaskIds: string[],
+  known: ReadonlySet<string>,
+): string | null {
+  if (!active) return null
+  return known.has(active) ? active : (openTaskIds.at(-1) ?? null)
+}
+
+/** Whether a worktree matches a search: by its name, or by its branch, which is what a person often remembers. */
+export function worktreeMatches(worktree: { name: string; branch?: string }, query: string): boolean {
+  const wanted = query.trim().toLowerCase()
+  return worktree.name.toLowerCase().includes(wanted) || !!worktree.branch?.toLowerCase().includes(wanted)
+}
