@@ -2,6 +2,7 @@ import {
   AUTH_SCHEME,
   decodeSocketFrame,
   encodeSocketFrame,
+  MAX_SOCKET_CALLS,
   OLDER_HOST_METHODS,
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
@@ -73,6 +74,8 @@ export interface RuntimeSocketOptions {
   connectTimeoutMs?: number
   heartbeatMs?: number
   random?: () => number
+  /** Calls sent and not yet answered before further ones wait here; the host's own limit by default. */
+  maxInFlight?: number
 }
 
 export interface SocketSubscription {
@@ -110,6 +113,14 @@ export class RuntimeSocket {
   private epoch: string | null = null
   private nextId = 1
   private readonly pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
+  /**
+   * Calls the host is still running on this connection. A call the caller stopped waiting for (aborted or timed out)
+   * keeps its place until the host answers, since the host's slot is only freed then.
+   */
+  private readonly running = new Set<number>()
+  /** Calls held until the host has a free slot, oldest first, and calls waiting out the host's refusal of a burst. */
+  private readonly held: (() => void)[] = []
+  private readonly backingOff = new Set<() => void>()
   private timers = new Set<ReturnType<typeof setTimeout>>()
   private subscription: SocketSubscription | null = null
   private beat: ReturnType<typeof setInterval> | undefined
@@ -219,11 +230,15 @@ export class RuntimeSocket {
           this.options.onEvent(frame.channel, frame.payload)
           if (this.options.flowControl && frame.channel === 'term:data') this.acknowledge(socket, frame.payload)
         } else if (frame.t === 'resync') this.options.onCatchUp?.()
-        else if (frame.t === 'result') this.settle(frame.id, (call) => call.resolve(frame.value))
-        else if (frame.t === 'error')
+        else if (frame.t === 'result') {
+          this.settle(frame.id, (call) => call.resolve(frame.value))
+          this.release(frame.id)
+        } else if (frame.t === 'error') {
           this.settle(frame.id, (call) =>
             call.reject(Object.assign(new Error(frame.error), frame.status ? { status: frame.status } : {})),
           )
+          this.release(frame.id)
+        }
       },
       onclose: ({ status, code }) => {
         this.lastCode = code
@@ -239,6 +254,7 @@ export class RuntimeSocket {
           this.pending.delete(id)
           call.reject(lost('Connection lost before the host answered'))
         }
+        this.releaseAll()
         if (this.closed) return
         // A proof is refused when this device's clock is far from the host's. The host's clock is read once and the
         // connection tried again before the refusal is taken as final; where the refusal cannot be seen (a phone's
@@ -302,63 +318,112 @@ export class RuntimeSocket {
     finish(call)
   }
 
-  /** Rejects at once when the socket is not ready, so the caller can use HTTP instead of waiting on a connection. */
+  /** A slot on the host was freed: the oldest held call goes out. */
+  private release(id: number) {
+    if (!this.running.delete(id)) return
+    const limit = this.options.maxInFlight ?? MAX_SOCKET_CALLS
+    while (this.held.length && this.running.size < limit) this.held.shift()!()
+  }
+
+  /** The connection is gone: every slot with it, and each held call fails as never sent, which callers may retry. */
+  private releaseAll() {
+    this.running.clear()
+    const waiting = [...this.held.splice(0), ...this.backingOff]
+    this.backingOff.clear()
+    for (const send of waiting) send()
+  }
+
+  /**
+   * Rejects at once when the socket is not ready, so the caller can use HTTP instead of waiting on a connection. Past
+   * the host's limit of running calls a call waits here for a free slot, and a call the host still refused for a burst
+   * is sent again shortly: the host refuses it before running it, so sending it again cannot repeat its work.
+   */
   invoke(method: string, args: unknown[] = [], options: SocketInvokeOptions = {}): Promise<unknown> {
-    const socket = this.socket
-    if (!socket || !this.ready) return Promise.reject(lost('The socket is not connected', true))
+    if (!this.socket || !this.ready) return Promise.reject(lost('The socket is not connected', true))
     if (this.olderHost && !OLDER_HOST_METHODS.has(method)) return Promise.reject(refused(UPDATE_HOST_MESSAGE))
     if (options.signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
-    const id = this.nextId++
+    const limit = this.options.maxInFlight ?? MAX_SOCKET_CALLS
     return new Promise((resolve, reject) => {
-      const wait: { timer?: ReturnType<typeof setTimeout> } = {}
-      const cleanup = () => {
-        if (wait.timer) {
-          clearTimeout(wait.timer)
-          this.timers.delete(wait.timer)
-        }
+      let id = 0
+      let sent = false
+      let settled = false
+      let refusals = 0
+      const finish = (error: Error | null, value?: unknown) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        this.timers.delete(timer)
         options.signal?.removeEventListener('abort', onAbort)
+        const index = this.held.indexOf(send)
+        if (index >= 0) this.held.splice(index, 1)
+        this.backingOff.delete(send)
+        if (id) this.pending.delete(id)
+        if (error) reject(error)
+        else resolve(value)
       }
       // Aborting the wait does not stop the work on the host; the call's outcome stays unknown.
-      const onAbort = () => {
-        this.pending.delete(id)
-        cleanup()
-        reject(new DOMException('Aborted', 'AbortError'))
+      const onAbort = () => finish(new DOMException('Aborted', 'AbortError'))
+      const send = () => {
+        if (settled) return
+        const socket = this.socket
+        // The connection dropped while this call waited: it never reached the host.
+        if (!socket || !this.ready) return finish(lost('The socket is not connected', !sent))
+        id = this.nextId++
+        const mine = id
+        this.pending.set(mine, {
+          resolve: (value) => {
+            // The answer must have the shape the method declares; a host on another version may not.
+            try {
+              checkRpcResult(RPC_RESULTS, method, value)
+            } catch (error) {
+              finish(error as Error)
+              return
+            }
+            finish(null, value)
+          },
+          reject: (error) => {
+            // A host whose calls were all busy refused this one before running it; send it again once a slot frees.
+            if ((error as { status?: number }).status === 429 && !settled) {
+              id = 0
+              sent = false
+              this.backingOff.add(send)
+              const wait = Math.min(2000, 250 * 2 ** refusals++)
+              this.after(wait, () => {
+                if (!this.backingOff.delete(send)) return
+                queue()
+              })
+              return
+            }
+            finish(error)
+          },
+        })
+        this.running.add(mine)
+        try {
+          socket.send(
+            encodeSocketFrame({
+              t: 'invoke',
+              id: mine,
+              method,
+              args,
+              ...(options.operationKey ? { operationKey: options.operationKey } : {}),
+            }),
+          )
+          sent = true
+        } catch (error) {
+          this.running.delete(mine)
+          finish(lost(error instanceof Error ? error.message : 'The socket could not send', !sent))
+        }
       }
-      this.pending.set(id, {
-        resolve: (value) => {
-          cleanup()
-          // The answer must have the shape the method declares; a host on another version may not.
-          try {
-            checkRpcResult(RPC_RESULTS, method, value)
-          } catch (error) {
-            reject(error)
-            return
-          }
-          resolve(value)
-        },
-        reject: (error) => (cleanup(), reject(error)),
-      })
+      const queue = () => {
+        if (this.held.length || this.running.size >= limit) this.held.push(send)
+        else send()
+      }
       options.signal?.addEventListener('abort', onAbort, { once: true })
-      wait.timer = this.after(options.timeoutMs ?? 180_000, () => {
-        this.pending.delete(id)
-        cleanup()
-        reject(lost('Background service request timed out'))
-      })
-      try {
-        socket.send(
-          encodeSocketFrame({
-            t: 'invoke',
-            id,
-            method,
-            args,
-            ...(options.operationKey ? { operationKey: options.operationKey } : {}),
-          }),
-        )
-      } catch (error) {
-        this.pending.delete(id)
-        cleanup()
-        reject(lost(error instanceof Error ? error.message : 'The socket could not send'))
-      }
+      const timer = this.after(options.timeoutMs ?? 180_000, () =>
+        // A call that waited the whole time for a slot never reached the host, so trying it again is safe.
+        finish(lost('Background service request timed out', !sent)),
+      )
+      queue()
     })
   }
 
@@ -487,6 +552,7 @@ export class RuntimeSocket {
       this.pending.delete(id)
       call.reject(lost('Connection lost before the host answered'))
     }
+    this.releaseAll()
     this.set('closed')
   }
 
@@ -503,6 +569,7 @@ export class RuntimeSocket {
       this.pending.delete(id)
       call.reject(lost('The connection was closed'))
     }
+    this.releaseAll()
     this.set('closed')
   }
 }

@@ -126,12 +126,13 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
   }))
 }
 
-/** How many open pull requests wait on the person on the listed hosts, for the count on Work's Pull requests tab. */
-export function usePullRequestsWaiting(): number {
+/**
+ * The open pull requests on the listed hosts, one row each, from the same reads the Pull requests page makes: the
+ * counts on Work's rail button and its Pull requests tab add no reads of their own.
+ */
+export function useOpenPullRequestRows(): MergedPullRequestRow[] {
   const lists = useHostsPullRequests(false)
-  return mergedPullRequestRows(
-    lists.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })),
-  ).filter((row) => inPullRequestFilter(row, 'needs-you')).length
+  return mergedPullRequestRows(lists.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })))
 }
 
 function ChecksMark({ checks }: { checks: PullRequestSummary['checks'] }) {

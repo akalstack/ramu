@@ -11,6 +11,7 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   GitBranch,
@@ -50,6 +51,7 @@ import { offerThreadUndo } from './threadUndo'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
+import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -64,7 +66,9 @@ export function TaskRow({
   projectName,
   hidePin,
   earlierRuns,
-  nested = false,
+  depth = 0,
+  hideAgents = false,
+  subthreads,
   onOpen,
 }: {
   task: Task
@@ -72,8 +76,12 @@ export function TaskRow({
   hidePin?: boolean
   /** Older quiet runs of the same routine folded into this row. */
   earlierRuns?: number
-  /** Listed under its project, so its title starts where the project's name does. */
-  nested?: boolean
+  /** How many threads up the thread that started it is listed, so the row indents under it. */
+  depth?: number
+  /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
+  hideAgents?: boolean
+  /** The threads this one started, listed under it, and whether they are showing. */
+  subthreads?: { count: number; open: boolean; onToggle: () => void }
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
 }) {
@@ -122,7 +130,8 @@ export function TaskRow({
   // The list names every thread's branch; an open thread's bindings cover a host whose list does not yet.
   const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
   const branch = task.branch ?? binding?.taskBranch ?? binding?.checkedOut ?? null
-  const context = !!place || !!branch
+  const reason = inputReason(task)
+  const context = !!place || !!branch || !!reason
   const [deleting, setDeleting] = useState(false)
   const sharedWorktree =
     !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId)
@@ -132,7 +141,7 @@ export function TaskRow({
   const done = !!task.doneAt
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
-  const agents = <AgentStack task={task} />
+  const agents = hideAgents ? null : <AgentStack task={task} />
   // Small marks (origin, review, pin, pull request or worktree) sit just before the agents in one icon group at the row's
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
   const waiting = useWaitingMessages(task.id, host.id)
@@ -152,7 +161,8 @@ export function TaskRow({
           {waiting.count}
         </span>
       )}
-      {task.startedFrom && (
+      {/* Under the thread that started it, the indent already says where it came from. */}
+      {task.startedFrom && depth === 0 && (
         <GitFork
           size={12}
           className="flex-none text-muted-foreground"
@@ -464,7 +474,8 @@ export function TaskRow({
                   contextMenu.onContextMenu(e)
                 }
           }
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-accent [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-soft cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'} rounded-(--radius-s) py-0 pr-2 ${nested ? 'pl-[31px]' : 'pl-2'} relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-accent [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-soft cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
+          style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}
@@ -581,6 +592,8 @@ export function TaskRow({
             {context && (
               <span className="task-context flex h-4 min-w-0 items-center gap-1 text-caption text-muted-foreground">
                 <span className="flex min-w-0 flex-1 items-center gap-1">
+                  {reason && <span className="task-reason flex-none text-warn">{reason}</span>}
+                  {reason && (place || branch) && <span aria-hidden>·</span>}
                   {place && <span className="task-project max-w-[60%] flex-none truncate">{place}</span>}
                   {place && branch && <span aria-hidden>·</span>}
                   {branch && (
@@ -598,6 +611,7 @@ export function TaskRow({
                     </span>
                   )}
                 </span>
+                {subthreads && <SubthreadsToggle {...subthreads} />}
                 {markers}
                 {agents}
               </span>
@@ -668,5 +682,42 @@ export function TaskRow({
         />
       )}
     </>
+  )
+}
+
+/** Each level a thread sits under the one that started it indents its row, up to a few levels. */
+const INDENT_PX = 14
+const MAX_INDENT = 3
+
+/** What a thread that needs the person is waiting for, in a word or two; null while it waits for nothing. */
+function inputReason(task: Task): string | null {
+  if (!task.inputSummary?.count) return null
+  const counts = describeInputCounts(task.inputSummary)
+  if (counts.approvals) return t('Approval')
+  if (counts.connectors && !counts.questions) return t('Connector request')
+  return t('Question')
+}
+
+/** Shows or hides the threads a thread started, listed under it, with how many there are. */
+function SubthreadsToggle({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+  useLanguage()
+  const label = open ? t('Hide {0} threads it started', { 0: count }) : t('Show {0} threads it started', { 0: count })
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="h-4 min-h-4 flex-none gap-0.5 rounded-(--radius-s) px-1 text-caption tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground"
+      aria-expanded={open}
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <ChevronDown size={11} aria-hidden className={`transition-transform${open ? '' : ' -rotate-90'}`} />
+      {count}
+    </Button>
   )
 }

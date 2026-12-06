@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/types'
-import { groupByState, isRamuChat, threadStarter, type ThreadStateGroup } from '../src/workThreads'
+import {
+  groupByState,
+  isRamuChat,
+  nestUnderParents,
+  oneAgentForAll,
+  parentThreadId,
+  threadStarter,
+  type ThreadStateGroup,
+} from '../src/workThreads'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
   ({ id, projectId: 'p', title: id, status: 'idle', lastActiveAt: 0, createdAt: 0, ...extra }) as Task
@@ -91,5 +99,57 @@ describe('a channel’s Can ask threads', () => {
 
   it('belong to the channel', () => {
     expect(threadStarter(asked, lookupAll)).toEqual({ kind: 'channel', channelId: 'c1', name: 'Telegram @ramu_bot' })
+  })
+})
+
+describe('nestUnderParents', () => {
+  type Row = { id: string; parent?: string }
+  const nest = (rows: Row[], folded: string[] = []) =>
+    nestUnderParents(
+      rows,
+      (row) => row.id,
+      (row) => row.parent,
+      (id) => folded.includes(id),
+    ).map((entry) => `${'-'.repeat(entry.depth)}${entry.thread.id}:${entry.descendants}`)
+
+  it('places a thread under the listed thread that started it, keeping the given order otherwise', () => {
+    const rows = [{ id: 'a' }, { id: 'review', parent: 'b' }, { id: 'b' }, { id: 'helper', parent: 'review' }]
+    expect(nest(rows)).toEqual(['a:0', 'b:2', '-review:1', '--helper:0'])
+  })
+
+  it('keeps a thread whose starter is not listed in its own place', () => {
+    expect(nest([{ id: 'x', parent: 'gone' }, { id: 'y' }])).toEqual(['x:0', 'y:0'])
+  })
+
+  it('leaves out a folded thread’s descendants but still counts them', () => {
+    const rows = [{ id: 'b' }, { id: 'c', parent: 'b' }, { id: 'd', parent: 'c' }]
+    expect(nest(rows, ['b'])).toEqual(['b:2'])
+    expect(nest(rows, ['c'])).toEqual(['b:2', '-c:1'])
+  })
+
+  it('lists threads that only start each other once each', () => {
+    expect(
+      nest([
+        { id: 'p', parent: 'q' },
+        { id: 'q', parent: 'p' },
+      ]),
+    ).toHaveLength(2)
+  })
+})
+
+describe('parentThreadId', () => {
+  it('names a starter on the same host only', () => {
+    const origin = { groupId: 'g', taskId: 'parent' }
+    expect(parentThreadId({ startedFrom: origin } as Task)).toBe('parent')
+    expect(parentThreadId({ startedFrom: { ...origin, host: 'mini' } } as Task)).toBeUndefined()
+    expect(parentThreadId({} as Task)).toBeUndefined()
+  })
+})
+
+describe('oneAgentForAll', () => {
+  it('is true only while a single agent worked every thread', () => {
+    expect(oneAgentForAll([{ providers: ['claude-code'] }, { providers: ['claude-code'] }, {}] as Task[])).toBe(true)
+    expect(oneAgentForAll([{ providers: ['claude-code'] }, { providers: ['codex'] }] as Task[])).toBe(false)
+    expect(oneAgentForAll([{ providers: ['claude-code', 'codex'] }] as Task[])).toBe(false)
   })
 })

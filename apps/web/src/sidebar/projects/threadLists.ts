@@ -1,8 +1,15 @@
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import { isRamuChat } from '@ramu/shared/workThreads'
-import { AUTO_PROJECT, NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
-import type { WorkspaceApi } from '../../workspace/workspace'
+import {
+  groupByState,
+  isRamuChat,
+  nestUnderParents,
+  parentThreadId,
+  type NestedThread,
+  type ThreadStateKey,
+} from '@ramu/shared/workThreads'
+import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { t } from '../../i18n'
+import { pinnedFirst } from './constants'
 
 /** Done threads gather across projects, including pinned and projectless threads. */
 export function sidebarThreads(tasks: Task[]) {
@@ -11,17 +18,6 @@ export function sidebarThreads(tasks: Task[]) {
     active: visible.filter((task) => !task.doneAt),
     done: visible.filter((task) => task.doneAt).sort((a, b) => b.doneAt! - a.doneAt!),
   }
-}
-
-/**
- * The project the open thread, project or new thread is in: the sidebar beside it lists only that project's threads.
- * A thread outside any project, or nothing open, is the host's threads without a project.
- */
-export function sidebarProjectId(ws: Pick<WorkspaceApi, 'ui' | 'composing' | 'projectOf' | 'task'>) {
-  if (ws.composing && ws.composing !== AUTO_PROJECT) return ws.composing
-  const ctx = ws.ui.activeTaskId
-  if (!ctx) return NO_PROJECT
-  return ws.projectOf(ctx)?.id ?? ws.task(ctx)?.projectId ?? NO_PROJECT
 }
 
 /** Archived threads, most recently active first, for Work's Archived filter. */
@@ -59,29 +55,64 @@ export const sidebarTreeKey = (host: string, own: string, key: string) => (host 
 export const sharedSectionKeys = (collapsed: readonly string[], key: string) =>
   collapsed.filter((entry) => entry === key || (entry.startsWith('host:') && entry.endsWith(`:${key}`)))
 
-/** Use the same bounded project preview for local and remote hosts. Keep the active thread visible. */
-export function projectThreadPreview(
-  tasks: Task[],
-  projectId: string,
-  limit: number,
-  expanded: boolean,
-  activeId?: string | null,
-  unread?: ReadonlySet<string>,
-) {
-  const sorted = tasks
-    .filter(
-      (task) =>
-        task.projectId === projectId &&
-        task.status !== 'archived' &&
-        !task.doneAt &&
-        !task.pinnedAt &&
-        !isRamuChat(task),
+/** One section of the sidebar's open threads: Pinned, or a state the threads are in. */
+export interface SidebarSection {
+  key: 'pinned' | ThreadStateKey
+  rows: NestedThread<Task>[]
+  /** Threads in the section, nested ones included. */
+  total: number
+  /** Rows beyond the section's first `limit`, shown once it is expanded. */
+  hidden: number
+}
+
+/**
+ * A host's open threads as the sidebar lists them, across every project: pinned threads first, then the rest by what
+ * they need (Needs you, Working, Ready for review, Idle), newest first in each. A thread sits under the thread that
+ * started it when both are in one section. Quiet routine runs fold into their newest run. Ready for review and Idle show
+ * their first `limit` rows until `expanded` names them, always keeping the open thread in view.
+ */
+export function sidebarSections(
+  active: Task[],
+  options: {
+    limit: number
+    expanded: (key: ThreadStateKey) => boolean
+    folded: (taskId: string) => boolean
+    activeId?: string | null
+    unread?: ReadonlySet<string>
+  },
+): { sections: SidebarSection[]; earlierRuns: Record<string, number> } {
+  const pinned = active.filter((task) => task.pinnedAt).sort(pinnedFirst)
+  const rest = active.filter((task) => !task.pinnedAt).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  const { visible, earlierRuns } = collapseRoutineRuns(
+    rest,
+    (task) => task.id === options.activeId || !!options.unread?.has(task.id),
+  )
+  const nest = (tasks: Task[]) =>
+    nestUnderParents(
+      tasks,
+      (task) => task.id,
+      (task) => parentThreadId(task),
+      options.folded,
     )
-    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-  const { visible, earlierRuns } = collapseRoutineRuns(sorted, (task) => task.id === activeId || !!unread?.has(task.id))
+  const section = (key: SidebarSection['key'], tasks: Task[]): SidebarSection => {
+    const rows = nest(tasks)
+    const capped = (key === 'review' || key === 'idle') && !options.expanded(key)
+    // A cap counts top-level rows, so a thread never shows without the threads under it.
+    let roots = 0
+    const shown = capped
+      ? rows.filter((row) => (row.depth === 0 ? ++roots <= options.limit : roots <= options.limit))
+      : rows
+    if (capped && options.activeId && !shown.some((row) => row.thread.id === options.activeId)) {
+      const open = rows.find((row) => row.thread.id === options.activeId)
+      if (open) shown.push({ ...open, depth: 0 })
+    }
+    return { key, rows: shown, total: tasks.length, hidden: Math.max(0, rows.length - shown.length) }
+  }
   return {
-    tasks: expanded ? sorted : visible.filter((task, index) => index < limit || task.id === activeId),
-    hasMore: sorted.length > Math.min(limit, visible.length),
-    earlierRuns: expanded ? {} : earlierRuns,
+    sections: [
+      ...(pinned.length ? [section('pinned', pinned)] : []),
+      ...groupByState(visible).map((group) => section(group.key, group.threads)),
+    ],
+    earlierRuns,
   }
 }

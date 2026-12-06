@@ -10,6 +10,8 @@ import { Button } from '@/components/desktop-button'
 import type { RepositoryBinding, Task } from '@ramu/shared/types'
 import type { ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
+import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
+import { providerName } from '@ramu/shared/providers/providers'
 import { t, useLanguage } from '../../i18n'
 import { formatDuration } from '../../views/agent/lib/format'
 import { useHost } from '../../workspace/HostProvider'
@@ -190,6 +192,15 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
       )}
       {task.goalState && <GoalLine goal={task.goalState} working={working} taskId={task.id} />}
       {hostName && <div className="text-caption text-muted-foreground">{hostName}</div>}
+      {/* What the row leaves out to stay short: who started the thread, and which agents worked in it. */}
+      {task.startedFrom && (
+        <div className="text-caption text-muted-foreground">{threadOriginLabel(task.startedFrom, t)}</div>
+      )}
+      {!!task.providers?.length && (
+        <div className="text-caption text-muted-foreground">
+          {task.providers.map((provider) => providerName(provider)).join(', ')}
+        </div>
+      )}
       {offline && <div className="text-caption text-warn">{t('Offline · last-known activity')}</div>}
       <div className="h-px [background:var(--line)]" />
       {task.pullRequest && (
