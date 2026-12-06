@@ -211,6 +211,8 @@ export interface ThreadInputRequest {
   connector?: string
   /** One-tap answers, for a single single-choice question: its answer key and option labels. */
   choices?: { key: string; options: string[] }
+  /** Where a `request_action` question asks the person to go, so Needs you can open it beside the answers. */
+  open?: ActionPlace
 }
 /**
  * Independently running helpers of a thread's main sessions. Advisors, restored activity and shell commands are excluded,
@@ -313,7 +315,21 @@ export interface AgentQuestion {
   header: string
   multiSelect: boolean
   options: { label: string; description: string }[]
+  /** Where the person acts before answering, such as the thread's browser tab to sign in: the card opens it. */
+  open?: ActionPlace
 }
+
+/**
+ * A place a thread asks the person to go and do something: a web page in their own browser, the thread's browser tab
+ * (a sign-in), its computer or test device viewer, or a page of Settings. `label` names the button.
+ */
+export type ActionPlace = { label: string } & (
+  | { kind: 'url'; url: string }
+  | { kind: 'browser'; tabId?: string }
+  | { kind: 'computer' }
+  | { kind: 'device' }
+  | { kind: 'settings'; section?: string }
+)
 
 export interface Attachment {
   id: string

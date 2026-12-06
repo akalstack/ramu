@@ -81,10 +81,10 @@ import {
 } from '../../../runtime/conflicts'
 import {
   Button,
-  Card,
   Divider,
   IconButton,
   Pill,
+  Notice,
   Row,
   Segmented,
   Sheet,
@@ -136,18 +136,13 @@ function unresolved<E extends { staged: string | null; unstaged: string | null }
 }
 
 function StatusLetter({ status }: { status: ChangedFile['status'] }) {
-  const { c } = useTheme()
   const map = {
-    modified: ['M', 'warn', c.warnWash],
-    added: ['A', 'ok', c.okWash],
-    deleted: ['D', 'bad', c.badWash],
+    modified: ['M', 'warn'],
+    added: ['A', 'ok'],
+    deleted: ['D', 'bad'],
   } as const
-  const [letter, tone, wash] = map[status]
-  return (
-    <Pill tone={tone} wash={wash}>
-      {letter}
-    </Pill>
-  )
+  const [letter, tone] = map[status]
+  return <Pill tone={tone}>{letter}</Pill>
 }
 
 function FileRow({
@@ -254,9 +249,7 @@ function ConflictRow({
         {resolved ? (
           <Check size={16} color={c.ok} accessibilityLabel={say('No conflicts left')} />
         ) : (
-          <Pill tone="warn" wash={c.warnWash}>
-            !
-          </Pill>
+          <Pill tone="warn">!</Pill>
         )}
       </View>
       <Pressable
@@ -1214,76 +1207,71 @@ export default function SourceControl() {
               </View>
 
               {gates.operation ? (
-                <Card style={{ padding: space.l, gap: space.m, backgroundColor: c.warnWash }}>
-                  <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'flex-start' }}>
-                    <CircleAlert size={17} color={c.warn} style={{ marginTop: 2 }} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <T weight="600">
-                        {tr(gates.operation === 'rebase' ? 'Rebase in progress' : 'Merge in progress')}
-                      </T>
-                      <T size={font.control} tone="soft">
-                        {!gates.conflicts
-                          ? tr(
-                              gates.operation === 'rebase'
-                                ? 'Rebasing. Every conflict is resolved, so the rebase can go on.'
-                                : 'Merging. Every conflict is resolved, so the merge can be finished.',
-                            )
-                          : conflictsLeft === 0
-                            ? tr('Merging. Every conflict is resolved; stage the files to finish.')
-                            : conflictsLeft === 1
-                              ? tr('1 file still has conflicts. Open it to choose a side, or let AI resolve it.')
-                              : tr(
-                                  '{0} files still have conflicts. Open each to choose a side, or let AI resolve them.',
-                                  { 0: conflictsLeft },
-                                )}
-                      </T>
+                <Notice
+                  tone="warn"
+                  icon={CircleAlert}
+                  title={tr(gates.operation === 'rebase' ? 'Rebase in progress' : 'Merge in progress')}
+                  actions={
+                    <View style={{ flexDirection: 'row', gap: space.s }}>
+                      {conflictsLeft > 0 ? (
+                        <Button
+                          title={tr('Resolve with AI')}
+                          disabled={busy || !canWrite}
+                          style={{ flex: 1 }}
+                          onPress={() => void resolveWithAi()}
+                        />
+                      ) : gates.conflicts > 0 ? (
+                        <Button
+                          title={tr('Stage resolved ({0})', { 0: resolvedConflicts.length })}
+                          disabled={busy || !canWrite}
+                          style={{ flex: 1 }}
+                          onPress={() => setStaged(resolvedConflicts, true)}
+                        />
+                      ) : (
+                        <Button
+                          title={tr(gates.operation === 'rebase' ? 'Continue rebase' : 'Finish merge')}
+                          disabled={busy || !canWrite}
+                          style={{ flex: 1 }}
+                          onPress={() => void run(() => continueOperation('git.continueOperation'), 'Continued')}
+                        />
+                      )}
+                      <Button
+                        kind="secondary"
+                        title={tr(gates.operation === 'rebase' ? 'Abort rebase' : 'Abort merge')}
+                        disabled={busy}
+                        style={{ flex: 1 }}
+                        onPress={() =>
+                          Alert.alert(
+                            tr(gates.operation === 'rebase' ? 'Abort the rebase?' : 'Abort the merge?'),
+                            tr('Your branch returns to how it was before it started.'),
+                            [
+                              { text: tr('Cancel'), style: 'cancel' },
+                              {
+                                text: tr('Abort'),
+                                style: 'destructive',
+                                onPress: () => void run(() => continueOperation('git.abortOperation'), 'Aborted'),
+                              },
+                            ],
+                          )
+                        }
+                      />
                     </View>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: space.s }}>
-                    {conflictsLeft > 0 ? (
-                      <Button
-                        title={tr('Resolve with AI')}
-                        disabled={busy || !canWrite}
-                        style={{ flex: 1 }}
-                        onPress={() => void resolveWithAi()}
-                      />
-                    ) : gates.conflicts > 0 ? (
-                      <Button
-                        title={tr('Stage resolved ({0})', { 0: resolvedConflicts.length })}
-                        disabled={busy || !canWrite}
-                        style={{ flex: 1 }}
-                        onPress={() => setStaged(resolvedConflicts, true)}
-                      />
-                    ) : (
-                      <Button
-                        title={tr(gates.operation === 'rebase' ? 'Continue rebase' : 'Finish merge')}
-                        disabled={busy || !canWrite}
-                        style={{ flex: 1 }}
-                        onPress={() => void run(() => continueOperation('git.continueOperation'), 'Continued')}
-                      />
-                    )}
-                    <Button
-                      kind="secondary"
-                      title={tr(gates.operation === 'rebase' ? 'Abort rebase' : 'Abort merge')}
-                      disabled={busy}
-                      style={{ flex: 1 }}
-                      onPress={() =>
-                        Alert.alert(
-                          tr(gates.operation === 'rebase' ? 'Abort the rebase?' : 'Abort the merge?'),
-                          tr('Your branch returns to how it was before it started.'),
-                          [
-                            { text: tr('Cancel'), style: 'cancel' },
-                            {
-                              text: tr('Abort'),
-                              style: 'destructive',
-                              onPress: () => void run(() => continueOperation('git.abortOperation'), 'Aborted'),
-                            },
-                          ],
-                        )
-                      }
-                    />
-                  </View>
-                </Card>
+                  }
+                >
+                  {!gates.conflicts
+                    ? tr(
+                        gates.operation === 'rebase'
+                          ? 'Rebasing. Every conflict is resolved, so the rebase can go on.'
+                          : 'Merging. Every conflict is resolved, so the merge can be finished.',
+                      )
+                    : conflictsLeft === 0
+                      ? tr('Merging. Every conflict is resolved; stage the files to finish.')
+                      : conflictsLeft === 1
+                        ? tr('1 file still has conflicts. Open it to choose a side, or let AI resolve it.')
+                        : tr('{0} files still have conflicts. Open each to choose a side, or let AI resolve them.', {
+                            0: conflictsLeft,
+                          })}
+                </Notice>
               ) : null}
               {chat && binding && gitStatus && !hasRemote && gitStatus.branch && !gates.operation ? (
                 <PublishRepository
@@ -1634,13 +1622,7 @@ export default function SourceControl() {
                   title={r}
                   help={project?.root ? `${project.root}/${r}` : undefined}
                   selected={r === repo}
-                  trailing={
-                    n ? (
-                      <Pill tone="warn" wash={c.warnWash}>
-                        {String(n)}
-                      </Pill>
-                    ) : null
-                  }
+                  trailing={n ? <Pill tone="warn">{String(n)}</Pill> : null}
                   onPress={() => {
                     setRepo(r)
                     setSheet(null)

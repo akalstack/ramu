@@ -21,6 +21,7 @@ export function useTopicCalls() {
   const host = useHost()
   const queries = useQueryClient()
   const { canWrite } = useHostWriteAccess()
+  const ws = useWorkspace()
   const refresh = () => queries.invalidateQueries({ queryKey: ipcQueryKeyOn(host.id, 'ramuChat.topics') })
   const refreshFolders = () =>
     Promise.all([refresh(), queries.invalidateQueries({ queryKey: ipcQueryKeyOn(host.id, 'ramuChat.topicFolders') })])
@@ -42,6 +43,8 @@ export function useTopicCalls() {
       const topic = await host.invoke('ramuChat.topicCreate', { title, ...(projectIds ? { projectIds } : {}) })
       await refresh()
       selectTopic(host.id, topic.id)
+      // A thread opened from Ramu's list would otherwise stay in front of the new topic's empty chat.
+      ws.showRamu()
       return topic
     },
     update: async (topicId: string, change: { title?: string; projectIds?: string[] }) => {

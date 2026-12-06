@@ -60,7 +60,8 @@ export function mergeInputSummaries(summaries: (ThreadInputSummary | null | unde
 
 const withChoices = (questions: AgentQuestion[], responseMode?: string) => {
   const choices = questionChoices(questions, responseMode)
-  return choices ? { choices } : {}
+  const open = questions.length === 1 ? questions[0]?.open : undefined
+  return { ...(choices ? { choices } : {}), ...(open ? { open } : {}) }
 }
 
 /** Fold the authoritative ordered event snapshot; a reused native ID starts a new request after its old resolution. */

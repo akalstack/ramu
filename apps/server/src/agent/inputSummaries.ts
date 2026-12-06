@@ -61,9 +61,9 @@ export function readInputSummaries(db: Db, taskId?: string): Map<string, ThreadI
       connectors: row.connectors,
       requests: [],
     }
-    const choices = row.questionsJson
-      ? questionChoices(JSON.parse(row.questionsJson) as AgentQuestion[], row.responseMode ?? undefined)
-      : undefined
+    const questions = row.questionsJson ? (JSON.parse(row.questionsJson) as AgentQuestion[]) : undefined
+    const choices = questions ? questionChoices(questions, row.responseMode ?? undefined) : undefined
+    const open = questions?.length === 1 ? questions[0]!.open : undefined
     summary.requests.push({
       sessionId: row.sessionId,
       requestId: row.requestId,
@@ -71,6 +71,7 @@ export function readInputSummaries(db: Db, taskId?: string): Map<string, ThreadI
       title: row.title ?? '',
       ...(row.connectorName ? { connector: row.connectorName } : {}),
       ...(choices ? { choices } : {}),
+      ...(open ? { open } : {}),
       ...(row.sourceSession && row.sourceAgent
         ? {
             source: {

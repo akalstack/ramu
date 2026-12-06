@@ -24,6 +24,19 @@ test('a file named in backticks becomes a link, but not inside a code block', ()
   assert.equal(nativeMarkdownSource(fenced), fenced)
 })
 
+test('a Markdown link to a file or folder becomes a chip with its own words, as on the desktop; a web link stays a link', () => {
+  assert.equal(
+    nativeMarkdownSource('One file per command in [apps/server/src/cli/](apps/server/src/cli/)'),
+    'One file per command in [apps/server/src/cli/](ramu-file:apps%2Fserver%2Fsrc%2Fcli%2F)',
+  )
+  assert.equal(nativeMarkdownSource('Uses [prompts](https://x.dev/prompts)'), 'Uses [prompts](https://x.dev/prompts)')
+  // A path the host says opens nothing keeps only its words.
+  assert.equal(
+    nativeMarkdownSource('See [the guide](docs/gone.md)', () => false),
+    'See the guide',
+  )
+})
+
 test('closed code fences come out of the text view, so a long line scrolls instead of wrapping', () => {
   assert.deepEqual(splitCodeFences('Run this:\n\n```ts\nconst a = 1\n```\n\nThen done.'), [
     { kind: 'text', source: 'Run this:\n' },

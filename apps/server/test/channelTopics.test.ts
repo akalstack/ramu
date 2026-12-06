@@ -104,6 +104,9 @@ class FakeHost implements ChannelHost {
   progress(sessionId: string) {
     return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, reply: null }
   }
+  async pressCard() {
+    return { after: 70 }
+  }
   spentUsd() {
     return 0
   }

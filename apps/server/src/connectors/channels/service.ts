@@ -2,6 +2,9 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import { clipText } from '@ramu/shared/text'
 import { liveCardText } from '@ramu/shared/liveCard'
+import type { InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
+import { inlineUiChannelCard } from '@ramu/shared/chat/inlineUiText'
+import { ACTION_CANT, ACTION_DONE } from '@ramu/shared/chat/questions'
 import { mergedNoticeText, type NoticeKind, type NoticeOrigin } from '@ramu/shared/chat/noticeRouting'
 import {
   CHANNEL_APP_NAMES,
@@ -16,7 +19,7 @@ import {
 } from '@ramu/shared/types'
 import { HostCredentialStore } from '../../credentials/store'
 import { SavedCredential } from '../../workspace/forge/savedCredential'
-import type { ChannelHost } from './chatBridge'
+import type { ChannelActionRequest, ChannelHost } from './chatBridge'
 import { DISCORD_PERMISSIONS } from './discord'
 import {
   ANSWER_REACTIONS,
@@ -25,6 +28,7 @@ import {
   type IncomingEvent,
   type IncomingMessage,
   type IncomingReaction,
+  type OutgoingOptions,
 } from './transport'
 
 const CHANNELS = 'channels'
@@ -32,6 +36,11 @@ const PENDING = 'channel-pending'
 const REQUESTS = 'channel-owner-requests'
 const NOTICES = 'channel-notices'
 const QUESTIONS = 'channel-questions'
+/** What each button under an inline card sent to a chat app does, by the short id its button carries. */
+const CARD_CHOICES = 'channel-card-choices'
+const CARD_CHOICES_KEPT = 100
+/** What each Done or I can't button under a thread's request to act does, by the short id its button carries. */
+const ACTION_CHOICES = 'channel-action-choices'
 /** Ramu's answers that came from a topic, so a quote-reply to one continues that topic. */
 const TOPIC_REPLIES = 'channel-topic-replies'
 const TOPIC_REPLIES_KEPT = 300
@@ -116,6 +125,28 @@ interface Pending {
   prefix?: string
   /** A topic this request made, with where to open its thread or topic, said under the answer. */
   opened?: { title: string; link: string }
+  at: number
+}
+
+/** One answer button under a thread's request to act: the question it answers and with what. */
+interface ActionChoice {
+  id: string
+  channelId: string
+  sessionId: string
+  requestId: string
+  key: string
+  answer: string
+}
+
+/** One button under an inline card in a chat app: the A2UI action it sends to the thread when the owner taps it. */
+interface CardChoice {
+  id: string
+  channelId: string
+  conversationId: string
+  sessionId: string
+  action: InlineUiActionEvent
+  topicId?: string
+  chatThread?: string
   at: number
 }
 
@@ -1054,7 +1085,9 @@ export class ChannelService {
     }
     if (progress.status === 'needs-input' && !entry.askedBy) {
       if (!entry.waiting) {
-        await live.send(entry.conversationId, this.say('Ramu is waiting for you in the app to go on.'), quote)
+        const action = this.host.actionRequest?.(entry.sessionId)
+        if (action) await this.askAction(entry, action, quote)
+        else await live.send(entry.conversationId, this.say('Ramu is waiting for you in the app to go on.'), quote)
         this.setState(
           PENDING,
           this.pending().map((item) => (item.id === entry.id ? { ...item, waiting: true } : item)),
@@ -1072,7 +1105,10 @@ export class ChannelService {
       await live.mark(entry.conversationId, entry.messageId, reaction)
       return true
     }
-    let reply = progress.reply ?? (failed ? this.say('That did not work this time.') : this.say('Done.'))
+    const surfaces = progress.surfaces ?? []
+    // A card says what the turn did, so a turn that only showed cards needs no "Done." before them.
+    let reply =
+      progress.reply ?? (failed ? this.say('That did not work this time.') : surfaces.length ? '' : this.say('Done.'))
     if (entry.thread)
       reply = [
         failed
@@ -1099,8 +1135,8 @@ export class ChannelService {
     if (cards.length) reply = [reply, ...cards].join('\n\n')
     if (entry.opened)
       reply = `${reply}\n\n${this.say('Topic “{0}”: {1}', { 0: entry.opened.title, 1: entry.opened.link })}`
-    if (entry.prefix) reply = `${entry.prefix} · ${reply}`
-    const sentId = await live.send(entry.conversationId, reply, quote)
+    if (entry.prefix && reply) reply = `${entry.prefix} · ${reply}`
+    const sentId = reply ? await live.send(entry.conversationId, reply, quote) : undefined
     if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
     if (sentId) {
       this.note({
@@ -1116,8 +1152,143 @@ export class ChannelService {
       if (question && entry.senderId) this.asked(entry, sentId, question, now)
       if (entry.topicId) this.topicReplied(entry, entry.topicId, sentId)
     }
+    for (const surface of surfaces) await this.sendCard(live, entry, surface, now)
     if (!entry.askedBy && !entry.thread) this.followThreads(entry, now)
     return true
+  }
+
+  /**
+   * An inline card the thread showed, written out for the chat app with one button per action it offers. Only the
+   * owner's own threads get buttons: a Can ask sender's thread is read-only, so its cards travel as text.
+   */
+  private async sendCard(
+    live: ChannelTransport,
+    entry: Pending,
+    surface: NonNullable<ReturnType<ChannelHost['progress']>['surfaces']>[number],
+    now: number,
+  ) {
+    const card = inlineUiChannelCard(surface, this.language() === 'id' ? 'id-ID' : 'en-US', (text, values) =>
+      this.say(text, values && Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]))),
+    )
+    const buttons = entry.askedBy ? [] : card.choices
+    if (!card.text && !buttons.length) return
+    const choices: CardChoice[] = buttons.map((choice) => ({
+      // Short, so the button's data fits every app (Telegram allows 64 bytes).
+      id: randomUUID().slice(0, 8),
+      channelId: entry.channelId,
+      conversationId: entry.conversationId,
+      sessionId: entry.sessionId,
+      action: choice.action,
+      ...(entry.topicId ? { topicId: entry.topicId } : {}),
+      ...(entry.chatThread ? { chatThread: entry.chatThread } : {}),
+      at: now,
+    }))
+    if (choices.length)
+      this.setState(
+        CARD_CHOICES,
+        [...this.getState<CardChoice[]>(CARD_CHOICES, []), ...choices].slice(-CARD_CHOICES_KEPT),
+      )
+    await live.send(entry.conversationId, card.text || this.say('Choose:'), {
+      ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+      ...(choices.length
+        ? { choices: choices.map((choice, index) => ({ label: buttons[index]!.label, data: `ui:${choice.id}` })) }
+        : {}),
+    })
+  }
+
+  /**
+   * A thread asking the owner to do something outside the chat (sign in, approve a login): the task, where to do it, and
+   * Done or I can't as buttons, or numbered replies where the app has none. The same question waits in Ramu's thread.
+   */
+  private async askAction(entry: Pending, action: ChannelActionRequest, quote: OutgoingOptions) {
+    const live = this.transport(entry.channelId)
+    const where =
+      action.open.kind === 'url'
+        ? `${action.open.label}: ${action.open.url}`
+        : this.say('{0} in Ramu: open the thread in the app.', { 0: action.open.label })
+    const label = (option: string) =>
+      option === ACTION_DONE ? this.say('Done') : option === ACTION_CANT ? this.say("I can't") : option
+    const choices: ActionChoice[] = action.options.map((answer) => ({
+      id: randomUUID().slice(0, 8),
+      channelId: entry.channelId,
+      sessionId: entry.sessionId,
+      requestId: action.requestId,
+      key: action.key,
+      answer,
+    }))
+    this.setState(
+      ACTION_CHOICES,
+      [...this.getState<ActionChoice[]>(ACTION_CHOICES, []), ...choices].slice(-CARD_CHOICES_KEPT),
+    )
+    await live.send(
+      entry.conversationId,
+      `${action.task}
+
+${where}`,
+      {
+        ...quote,
+        choices: choices.map((choice) => ({ label: label(choice.answer), data: `act:${choice.id}` })),
+      },
+    )
+  }
+
+  /** The owner's Done or I can't: the thread's question is answered as it would be in the app. */
+  private async answerAction(channelId: string, choice: IncomingChoice, id: string) {
+    const all = this.getState<ActionChoice[]>(ACTION_CHOICES, [])
+    const picked = all.find((entry) => entry.id === id && entry.channelId === channelId)
+    const transport = this.transport(channelId)
+    this.setState(
+      ACTION_CHOICES,
+      all.filter((entry) => entry.requestId !== picked?.requestId),
+    )
+    try {
+      if (!picked || !this.host.answerAction) throw new Error('gone')
+      this.host.answerAction(picked.sessionId, picked.requestId, { [picked.key]: picked.answer })
+    } catch {
+      await transport.send(choice.conversationId, this.say('That was already answered.'))
+    }
+  }
+
+  /** The owner tapped a button under an inline card: it reaches the thread as the same press in the app would. */
+  private async answerCard(channelId: string, choice: IncomingChoice, id: string) {
+    const all = this.getState<CardChoice[]>(CARD_CHOICES, [])
+    const card = all.find((entry) => entry.id === id && entry.channelId === channelId)
+    const transport = this.transport(channelId)
+    if (!card) {
+      await transport.send(choice.conversationId, this.say('That card was already answered.'))
+      return
+    }
+    // One answer per card as it was sent: its other buttons are spent too, and the agent sends the card again if needed.
+    const sameCard = (entry: CardChoice) =>
+      entry.sessionId === card.sessionId && entry.action.surfaceId === card.action.surfaceId && entry.at === card.at
+    this.setState(
+      CARD_CHOICES,
+      all.filter((entry) => !sameCard(entry)),
+    )
+    let sent: { after: number }
+    try {
+      sent = await this.host.pressCard(card.sessionId, { ...card.action, timestamp: new Date().toISOString() })
+    } catch {
+      // The agent changed or removed the card since; Ramu shows what it offers now.
+      await transport.send(
+        card.conversationId,
+        this.say('That card changed since. Open Ramu to see it.'),
+        card.chatThread ? { thread: card.chatThread } : undefined,
+      )
+      return
+    }
+    this.track(
+      {
+        channelId,
+        conversationId: card.conversationId,
+        messageId: '',
+        sessionId: card.sessionId,
+        after: sent.after,
+        ...(card.topicId ? { topicId: card.topicId } : {}),
+        ...(card.chatThread ? { chatThread: card.chatThread } : {}),
+      },
+      Date.now(),
+    )
   }
 
   /** Remembers an answer that came from a topic, so a quote-reply to it continues that topic. */
@@ -1301,6 +1472,8 @@ export class ChannelService {
     const channel = this.channel(channelId)
     if (channel.owner?.id !== choice.sender.id) return
     if (choice.data.startsWith('fix:')) return this.fixNotice(channel, choice, choice.data.slice(4))
+    if (choice.data.startsWith('ui:')) return this.answerCard(channelId, choice, choice.data.slice(3))
+    if (choice.data.startsWith('act:')) return this.answerAction(channelId, choice, choice.data.slice(4))
     const [action, requestId] = choice.data.split(':')
     const requests = this.getState<OwnerRequest[]>(REQUESTS, [])
     const request = requests.find((entry) => entry.id === requestId && entry.channelId === channelId)

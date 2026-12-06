@@ -139,5 +139,8 @@ test('the native view shows a file chip by its name, a folder with its own icon,
       },
       'ramu-skill:review': { label: 'review' },
     },
-  )
+  ) // A link keeps its own words, as on the desktop.
+  assert.deepEqual(plain(referencePills('See [the setup guide](ramu-file:docs%2Fsetup.md)', 'accent')), {
+    'ramu-file:docs%2Fsetup.md': { label: 'the setup guide' },
+  })
 })

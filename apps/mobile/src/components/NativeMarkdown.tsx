@@ -34,15 +34,15 @@ export const nativeMarkdown = (() => {
 const CHIP_ICONS = { file: fileIcon, folder: folderIcon, skill: skillIcon, quote: quoteIcon }
 const chipIcon = (kind: keyof typeof CHIP_ICONS) => Image.resolveAssetSource(CHIP_ICONS[kind])?.uri ?? ''
 
-const REFERENCE_LINK = new RegExp(`\\]\\(((?:${FILE_SCHEME}|${SKILL_SCHEME})[^)\\s]+)\\)`, 'g')
+const REFERENCE_LINK = new RegExp(`\\[([^\\]\\n]*)\\]\\(((?:${FILE_SCHEME}|${SKILL_SCHEME})[^)\\s]+)\\)`, 'g')
 
 /**
- * What each reference chip in `source` shows: a file's name, with a folder's icon for a folder, and a skill's name. The
+ * What each reference chip in `source` shows: a link's words or a file's name, with a folder's icon for a folder, and a skill's name. The
  * link keeps the reference as written, which is what copying a selection gives back.
  */
 export function referencePills(source: string, folderTint: string): Record<string, LinkPillContent> {
   const pills: Record<string, LinkPillContent> = {}
-  for (const [, url] of source.matchAll(REFERENCE_LINK)) {
+  for (const [, words, url] of source.matchAll(REFERENCE_LINK)) {
     let target: string
     try {
       target = decodeURIComponent(url!.slice(url!.indexOf(':') + 1))
@@ -54,9 +54,10 @@ export function referencePills(source: string, folderTint: string): Record<strin
       continue
     }
     const chip = fileChip(target)
+    // A link's own words name it, as on the desktop; a path in backticks or an `@file` shows the file's name.
     if (chip)
       pills[url!] = {
-        label: chip.label,
+        label: words && words !== target && !words.startsWith('@') ? words : chip.label,
         ...(chip.kind === 'folder' ? { iconUri: chipIcon('folder'), iconTintColor: folderTint } : {}),
       }
   }

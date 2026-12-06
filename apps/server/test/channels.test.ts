@@ -1,8 +1,9 @@
+import { applyInlineUi, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
 import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
-import type { ChannelHost } from '../src/connectors/channels/chatBridge'
+import type { ChannelActionRequest, ChannelHost } from '../src/connectors/channels/chatBridge'
 import type {
   ChannelMark,
   ChannelTransport,
@@ -73,6 +74,20 @@ class FakeHost implements ChannelHost {
   }
   progress(sessionId: string) {
     return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, reply: null }
+  }
+  action: ChannelActionRequest | null = null
+  actionAnswers: { sessionId: string; requestId: string; answers: Record<string, string> }[] = []
+  actionRequest() {
+    return this.action
+  }
+  answerAction(sessionId: string, requestId: string, answers: Record<string, string>) {
+    this.actionAnswers.push({ sessionId, requestId, answers })
+    this.action = null
+  }
+  pressed: { sessionId: string; action: InlineUiActionEvent }[] = []
+  async pressCard(sessionId: string, action: InlineUiActionEvent) {
+    this.pressed.push({ sessionId, action })
+    return { after: 70 }
   }
   spentUsd(sessionIds: string[]) {
     return sessionIds.length ? this.spent : 0
@@ -180,6 +195,116 @@ describe('channels', () => {
     expect(transport.marks.at(-1)).toEqual({ messageId: '2', mark: 'done' })
     await service.tick(NOW)
     expect(transport.sent).toHaveLength(2)
+  })
+
+  it('sends an inline card as text with buttons, and the owner’s tap reaches the thread as a press', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'reply to Ayu' }) }, NOW)
+    const shown = applyInlineUi(new Map(), [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 'draft',
+          components: [
+            { id: 'root', component: 'Column', children: ['title', 'to', 'send', 'skip'] },
+            { id: 'title', component: 'Text', text: 'Send this reply?', variant: 'title' },
+            { id: 'to', component: 'Detail', label: 'To', value: 'ayu@example.com' },
+            { id: 'send_label', component: 'Text', text: 'Send' },
+            {
+              id: 'send',
+              component: 'Button',
+              child: 'send_label',
+              variant: 'primary',
+              action: { event: { name: 'send', context: { to: 'ayu@example.com' } } },
+            },
+            { id: 'skip_label', component: 'Text', text: 'Not now' },
+            { id: 'skip', component: 'Button', child: 'skip_label', action: { event: { name: 'skip' } } },
+          ],
+        },
+      },
+    ])
+    if (!shown.ok) throw new Error(shown.error)
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: null, surfaces: shown.surfaces }
+    await service.tick(NOW)
+    // The card alone says what the turn did: no "Done." before it.
+    const card = transport.sent.at(-1)!
+    expect(transport.sent.filter((entry) => entry.text === 'Done.')).toEqual([])
+    expect(card.text).toBe('Send this reply?\nTo: ayu@example.com')
+    expect(card.options!.choices!.map((choice) => choice.label)).toEqual(['Send', 'Not now'])
+    const [send, skip] = card.options!.choices!.map((choice) => choice.data)
+    expect(send!.length).toBeLessThanOrEqual(64)
+
+    // Someone else's tap does nothing; the owner's reaches the thread and its answer is followed.
+    await service.receive(
+      channel.id,
+      { kind: 'choice', choice: { conversationId: '500', sender: { id: '600', name: 'Budi' }, data: send! } },
+      NOW,
+    )
+    expect(host.pressed).toEqual([])
+    await service.receive(
+      channel.id,
+      { kind: 'choice', choice: { conversationId: '500', sender: { id: '500', name: 'Ana' }, data: send! } },
+      NOW,
+    )
+    expect(host.pressed).toHaveLength(1)
+    expect(host.pressed[0]!.action).toMatchObject({
+      name: 'send',
+      surfaceId: 'draft',
+      context: { to: 'ayu@example.com' },
+    })
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Sent to Ayu.' }
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)!.text).toBe('Sent to Ayu.')
+
+    // The card's other button was spent with the first answer.
+    await service.receive(
+      channel.id,
+      { kind: 'choice', choice: { conversationId: '500', sender: { id: '500', name: 'Ana' }, data: skip! } },
+      NOW,
+    )
+    expect(host.pressed).toHaveLength(1)
+    expect(transport.sent.at(-1)!.text).toBe('That card was already answered.')
+  })
+
+  it('sends a request to act as its task, link and Done or I can’t, and the owner’s tap answers it', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'pay the bill' }) }, NOW)
+    host.action = {
+      requestId: 'q1',
+      task: 'Approve the payment',
+      key: 'Approve the payment',
+      open: { kind: 'url', url: 'https://bank.example/approve', label: 'Open bank' },
+      options: ['Done', "I can't"],
+    }
+    host.outcome['chat-session'] = { delivered: true, status: 'needs-input', reply: null }
+    await service.tick(NOW)
+    const asked = transport.sent.at(-1)!
+    expect(asked.text).toBe('Approve the payment\n\nOpen bank: https://bank.example/approve')
+    expect(asked.options?.choices?.map((choice) => choice.label)).toEqual(['Done', "I can't"])
+    // Asked once while it waits.
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)).toBe(asked)
+    const done = asked.options!.choices![0]!.data
+    await service.receive(
+      channel.id,
+      { kind: 'choice', choice: { conversationId: '500', sender: { id: '500', name: 'Ana' }, data: done } },
+      NOW,
+    )
+    expect(host.actionAnswers).toEqual([
+      { sessionId: 'chat-session', requestId: 'q1', answers: { 'Approve the payment': 'Done' } },
+    ])
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Paid.' }
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)!.text).toBe('Paid.')
+    await service.receive(
+      channel.id,
+      { kind: 'choice', choice: { conversationId: '500', sender: { id: '500', name: 'Ana' }, data: done } },
+      NOW,
+    )
+    expect(host.actionAnswers).toHaveLength(1)
+    expect(transport.sent.at(-1)!.text).toBe('That was already answered.')
   })
 
   it('writes a Live card the chat showed under its answer, from the same host data', async () => {

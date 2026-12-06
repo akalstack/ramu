@@ -259,17 +259,21 @@ Deleting an artifact stays your action. See [Artifacts](artifacts.md).
 
 ## Cards in a thread
 
-For a quick choice, a short form, a confirmation or a status summary, the agent shows a **card** in the thread instead of building an artifact. Cards appear at once and use the app's own buttons, fields, checkboxes, choices, tabs and lists on the desktop and the phone, in your theme and language. They run no code and load nothing from the web.
+For a quick choice, a short form, a confirmation or a status summary, the agent shows a **card** in the thread instead of building an artifact. Cards appear at once and use the app's own buttons, fields, checkboxes, choices, tabs and lists on the desktop and the phone, in your theme and language. They run no code.
+
+Cards suit errands from Ramu's chat too. Before the agent sends, books, buys, pays, cancels or deletes something for you, it shows what will happen and waits for your press: a reply draft to correct and **Send**, the rooms or flights to choose from with prices and pictures, a list of emails with their state, then the confirmation with its reference number. These cards use the same rows, state pills, notices and label-and-value facts as the rest of Ramu.
 
 - What you type or pick stays on your device as a draft until you press a button on the card. The button goes to the agent as your message, shown in the thread as what you did (**From a card**).
 - A button stays off until the fields it needs are filled in correctly, and a field that isn't valid says why.
 - When the agent changes a card, it moves to the newest point in the thread, and what you entered stays unless the agent changed that same value.
 - A phone paired as a viewer sees cards but can't press their buttons.
 - A card with a link opens it in your browser. Only web addresses open.
+- Pictures load only from `https` addresses, without telling the site which page asked. The site still sees your network address, as with any picture on the web.
+- When you talk to Ramu from a [chat app](channels.md), its cards reach you there too: the title and facts as text, and up to five buttons (numbered replies on WhatsApp). Only you can tap them. Fields can't be typed in a chat app, so reply in words to change something.
 
-Cards are for things you use once in the conversation. **Keep as artifact** on a card asks the agent to make it a [Page](artifacts.md#kinds) that does the same, kept under **Artifacts** and saving what you enter as records without waking the agent. Ask for an [artifact](artifacts.md) for anything else to keep, share or open later.
+A card isn't an [artifact](artifacts.md): it belongs to its thread, isn't listed under **Artifacts** and doesn't save what you enter anywhere else. Ask for an artifact for anything to keep, share or open later.
 
-Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 messages (`createSurface`, `updateComponents`, `updateDataModel` and `deleteSurface`) against the `getramu.dev:inline/v1` catalog. The catalog is A2UI's basic catalog without images, video, audio, modals and `regex` checks. Ramu checks a call as a whole and changes nothing when part of it is invalid, telling the agent what to fix. A button's action reaches the agent as A2UI's action message, with its context resolved. A thread shows up to 20 cards with up to 200 parts each.
+Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 messages (`createSurface`, `updateComponents`, `updateDataModel` and `deleteSurface`) against the `getramu.dev:inline/v1` catalog. The catalog is A2UI's basic catalog without video, audio, modals and `regex` checks, plus Ramu's own parts for errands: `Badge`, `Notice`, `Detail`, `Item`, title and subtitle text, a `danger` button and travel, mail and receipt icons. A card made against A2UI's basic catalog can't use Ramu's parts, so it stays portable. Ramu checks a call as a whole and changes nothing when part of it is invalid, telling the agent what to fix. A button's action reaches the agent as A2UI's action message, with its context resolved. A thread shows up to 20 cards with up to 200 parts each.
 
 ## Deploys
 
@@ -292,6 +296,10 @@ Threads deploy with the platform's own plugin: its MCP tools, the platform's CLI
 - **/mcp** in a thread shows each MCP server's status. Repository `.mcp.json` files and Claude's local entries are shared with every provider.
   - A server that needs a sign-in has **Sign in** while a Claude Code or Codex thread runs, on the desktop and the phone. It opens the server's sign-in page, and the server turns ready once you allow access. The page returns to the provider on the host itself, so from the phone or another computer you paste the address the browser ended on and press **Finish**.
 - **Many MCP calls in one step:** when a task needs many calls to your MCP servers, such as paging through issues and opening each one, the agent writes a short script with `run_script` instead of spending a turn on every call. The script can only call the thread's MCP tools: it has no files, network or shell, and each call asks for approval exactly as a direct call does. Its row reads **Ran a script** with the tools it called, how many calls it made and why it failed if it did; Stop ends it. It stops after 5 minutes or 500 calls. OpenCode threads use OpenCode's own `execute` tool for this instead.
+
+## When an agent needs you to do something
+
+Some steps only you can take: signing in on the thread's browser tab, approving a login on a web page, or using the computer or test device. The agent asks with a question that needs you, like any other, with what to do and why, a button that opens the place (labeled by the agent, such as **Sign in**), and **Done** and **I can't**. The button opens the thread's browser tab, its computer or device viewer, a web page in your own browser, or a section of Settings. The thread waits as **Needs you** and the phone gets a push; the same button and answers show in [Needs you](needs-you.md#needs-you), on the phone and in a linked [chat app](channels.md). After **Done** the agent checks the result before going on; after **I can't** it goes on without it. Cards an agent shows still open links with their own buttons.
 
 ## Secrets agents ask for
 

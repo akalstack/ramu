@@ -6,7 +6,7 @@ import { PermissionRequestCard } from '../views/agent/components/PermissionReque
 import { ElicitationCard } from '../chat/ElicitationCard'
 
 /** A thread's open approvals, questions and forms, answered in place from Needs you. */
-export function PendingInput({ sessionId }: { sessionId: string }) {
+export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?: string }) {
   const { events } = useAgentStream(sessionId)
   const outcomes = useMemo(() => outcomesOf(events), [events])
   const states = useMemo(() => questionStatesOf(events), [events])
@@ -33,6 +33,7 @@ export function PendingInput({ sessionId }: { sessionId: string }) {
         ))}
       <QuestionDock
         sessionId={sessionId}
+        taskId={taskId}
         requests={questions}
         states={states}
         open={open}

@@ -16,6 +16,8 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   'close_question',
   // Always loaded: an agent that never finds it asks for the secret in chat.
   'request_secret',
+  // Always loaded: an agent that never finds it asks for a sign-in in chat, and the thread never says it needs you.
+  'request_action',
   'set_goal',
   'get_goal',
   'update_goal',

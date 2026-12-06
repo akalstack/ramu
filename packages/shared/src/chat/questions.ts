@@ -108,6 +108,10 @@ export function answerChoices(
   }
 }
 
+/** The answers a request to act offers, kept in English for the agent; the card shows them translated. */
+export const ACTION_DONE = 'Done'
+export const ACTION_CANT = "I can't"
+
 export const QUESTION_INPUT_GUIDANCE =
   'For an open-ended question that needs the user’s own words, omit options or pass options=[]; the user must type and submit an explicit non-empty answer. Do not invent choices or a default answer for these questions.'
 

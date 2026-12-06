@@ -17,11 +17,13 @@ import {
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import { Button } from '@/components/desktop-button'
-import { BriefMarkIcon, NeedsYouList, NeedsYouRow, TONE_TEXT } from './NeedsYouParts'
+import { BriefMarkIcon, NeedsYouList, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { PendingInput } from './PendingInput'
+import { ActionPlaceButton } from '../chat/ActionPlaceButton'
+import { actionAnswerLabel } from '../chat/QuestionCard'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { HostProvider, useHost } from '../workspace/HostProvider'
@@ -163,21 +165,32 @@ function BriefRowView({
       {t('Allow once')}
     </Button>
   ) : request?.choices ? (
-    request.choices.options.map((option) => (
-      <Button
-        key={option}
-        variant="secondary"
-        size="xs"
-        disabled={disabled}
-        onClick={() =>
-          run(() =>
-            invoke('agent.replyQuestion', request.sessionId, request.requestId, { [request.choices!.key]: option }),
-          )
-        }
-      >
-        {option}
-      </Button>
-    ))
+    <>
+      {request.open && content.taskId && (
+        <ActionPlaceButton
+          size="xs"
+          place={request.open}
+          taskId={content.taskId}
+          ws={hostId === activeHost ? ws : null}
+          showThread={open}
+        />
+      )}
+      {request.choices.options.map((option) => (
+        <Button
+          key={option}
+          variant="secondary"
+          size="xs"
+          disabled={disabled}
+          onClick={() =>
+            run(() =>
+              invoke('agent.replyQuestion', request.sessionId, request.requestId, { [request.choices!.key]: option }),
+            )
+          }
+        >
+          {request.open ? actionAnswerLabel(option) : option}
+        </Button>
+      ))}
+    </>
   ) : request ? (
     <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
       {expanded ? t('Hide') : t('Answer')}
@@ -191,7 +204,7 @@ function BriefRowView({
       title={content.title}
       meta={
         <>
-          <span className={TONE_TEXT[look.tone]}>{content.detail}</span>
+          <span className={BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
           {/* The thread's other reasons, which its own page shows once this one is handled. */}
           {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
           {where && ` · ${where}`}
@@ -202,7 +215,7 @@ function BriefRowView({
       onOpen={open}
       actions={actions || null}
     >
-      {expanded && request && <PendingInput sessionId={request.sessionId} />}
+      {expanded && request && <PendingInput sessionId={request.sessionId} taskId={content.taskId} />}
     </NeedsYouRow>
   )
 }

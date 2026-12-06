@@ -39,6 +39,7 @@ import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { Nothing } from './NeedsYouParts'
 import { InputRequests } from './InputRequests'
+import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { useOpenThread } from './paneContext'
@@ -184,24 +185,27 @@ export function BriefRowView({
       }
     />
   ) : request?.choices ? (
-    request.choices.options.map((option) => (
-      <Button
-        key={option}
-        kind="secondary"
-        title={option}
-        disabled={off}
-        onPress={() =>
-          act(
-            { answered: request.requestId },
-            () =>
-              invoke(hostId, 'agent.replyQuestion', request.sessionId, request.requestId, {
-                [request.choices!.key]: option,
-              }),
-            `answer:${request.requestId}`,
-          )
-        }
-      />
-    ))
+    <>
+      {request.open ? <ActionPlaceButton place={request.open} /> : null}
+      {request.choices.options.map((option) => (
+        <Button
+          key={option}
+          kind="secondary"
+          title={request.open ? actionAnswerLabel(option, say) : option}
+          disabled={off}
+          onPress={() =>
+            act(
+              { answered: request.requestId },
+              () =>
+                invoke(hostId, 'agent.replyQuestion', request.sessionId, request.requestId, {
+                  [request.choices!.key]: option,
+                }),
+              `answer:${request.requestId}`,
+            )
+          }
+        />
+      ))}
+    </>
   ) : request ? (
     <Button
       kind="secondary"

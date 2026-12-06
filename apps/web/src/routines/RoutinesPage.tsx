@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dropdown, Menu, timeAgo } from '../Menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/desktop-button'
+import { Pill, type Tone } from '@/components/tone'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { SettingsAdvanced } from '@/components/settings-row'
 import { Textarea } from '@/components/ui/textarea'
@@ -552,13 +553,11 @@ function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () 
 }
 
 const RUN_TEXT = { accent: 'text-primary', warn: 'text-warn', bad: 'text-bad', ok: 'text-(--ok)', muted: '' } as const
-const RUN_PILL = {
-  accent: 'bg-hover text-primary',
-  warn: 'bg-(--warn-wash) text-warn',
-  bad: 'bg-(--bad-wash) text-bad',
-  ok: 'bg-(--ok-wash) text-(--ok)',
-  muted: 'bg-hover text-soft',
-} as const
+/** A run's tone in the app's own state colors. */
+const RUN_PILL = { accent: 'accent', warn: 'warn', bad: 'bad', ok: 'ok', muted: 'neutral' } as const satisfies Record<
+  keyof typeof RUN_TEXT,
+  Tone
+>
 const ICON_BTN =
   'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)'
 
@@ -820,11 +819,9 @@ function RoutineCard({
         <div className="routine-history mt-1 flex flex-col border-t border-(--line) pt-1">
           {shownRuns.map((r) => (
             <div key={r.id} className="routine-run flex min-h-8 items-center gap-2 text-caption">
-              <span
-                className={`flex-none rounded-full px-2 text-caption whitespace-nowrap ${RUN_PILL[runTone(r.status)]}`}
-              >
+              <Pill size="caption" tone={RUN_PILL[runTone(r.status)]}>
                 {t(r.status)}
-              </span>
+              </Pill>
               <span className="min-w-0 flex-1 truncate text-soft">
                 {formatRoutineTime(r.dueAt, s.timezone)}
                 {r.step && r.status !== 'completed' && <span> · {runStepText(r.step, t)}</span>}

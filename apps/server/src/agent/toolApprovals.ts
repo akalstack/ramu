@@ -10,6 +10,7 @@ import type { AgentSettings } from '@ramu/shared/types'
 const SELF_GATED = new Set([
   // Questions and secrets only show the person a card; what the agent then runs still asks as usual.
   'ask_user',
+  'request_action',
   'request_secret',
   'question_status',
   'close_question',

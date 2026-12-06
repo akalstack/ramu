@@ -14,6 +14,7 @@ import { badgeText } from '@ramu/shared/countBadges'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
+import { Pill, TONE_TEXT, ToneMark, type Tone } from '@/components/tone'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -45,10 +46,10 @@ export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; 
             </>
           )}
           {entry.count > 0 && (
-            <span className="min-w-4 rounded-full bg-fill px-1.5 text-micro leading-4 text-muted-foreground tabular-nums">
+            <Pill className="min-w-4 justify-center leading-4 font-normal tabular-nums">
               {entry.badge ? <span className="sr-only">{t('{0} more', { 0: entry.count })}</span> : null}
               <span aria-hidden={entry.badge ? true : undefined}>{badgeText(entry.count)}</span>
-            </span>
+            </Pill>
           )}
         </TabsTrigger>
       ))}
@@ -113,27 +114,17 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   goal: Target,
   memory: MemoryStick,
 }
-const TONE: Record<BriefTone, string> = {
-  bad: 'bg-(--bad-wash) text-bad',
-  warn: 'bg-(--warn-wash) text-warn',
-  neutral: 'bg-fill text-muted-foreground',
-}
-export const TONE_TEXT: Record<BriefTone, string> = {
-  bad: 'text-bad',
-  warn: 'text-warn',
-  neutral: 'text-muted-foreground',
+/** Brief tones are app tones under their own names. */
+const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'warn', neutral: 'neutral', ok: 'ok' }
+export const BRIEF_TONE_TEXT: Record<BriefTone, string> = {
+  bad: TONE_TEXT.bad,
+  warn: TONE_TEXT.warn,
+  neutral: TONE_TEXT.neutral,
 }
 
 /** The round mark that starts an Needs you row that is not a thread: what it is, tinted by how much it asks of you. */
 export function NeedsYouMark({ tone = 'neutral', children }: { tone?: BriefTone | 'ok'; children: ReactNode }) {
-  return (
-    <span
-      aria-hidden
-      className={`grid size-8 flex-none place-items-center rounded-full [&_svg]:size-[15px] ${tone === 'ok' ? 'bg-(--ok-wash) text-(--ok)' : TONE[tone]}`}
-    >
-      {children}
-    </span>
-  )
+  return <ToneMark tone={BRIEF_TONE[tone]}>{children}</ToneMark>
 }
 
 /** What kind of thing a Brief row asks for, at a glance. */

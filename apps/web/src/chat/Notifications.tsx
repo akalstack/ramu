@@ -220,7 +220,7 @@ export function Notifications() {
     const task = ws.task(taskId)
     if (task && isRamuChat(task)) {
       selectTopic(hostId, task.topic?.id ?? null)
-      ws.setSidebar('ramu')
+      ws.showRamu()
       return
     }
     ws.openTask(taskId)

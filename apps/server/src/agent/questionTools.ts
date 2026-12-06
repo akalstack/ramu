@@ -1,7 +1,13 @@
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentService } from '../agent'
-import { QUESTION_INPUT_GUIDANCE, type QuestionRequest, type QuestionState } from '@ramu/shared/chat/questions'
+import {
+  ACTION_CANT,
+  ACTION_DONE,
+  QUESTION_INPUT_GUIDANCE,
+  type QuestionRequest,
+  type QuestionState,
+} from '@ramu/shared/chat/questions'
 
 export const questionInputSchema = z.object({
   questions: z
@@ -27,6 +33,43 @@ export const questionInputSchema = z.object({
   blocking: z.boolean().default(false),
 })
 
+const placeSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('url'),
+    url: z
+      .string()
+      .trim()
+      .max(2000)
+      .url()
+      .refine((value) => value.startsWith('https://'), 'Use an https:// page'),
+  }),
+  z.object({ kind: z.literal('browser'), tabId: z.string().trim().min(1).max(200).optional() }),
+  z.object({ kind: z.literal('computer') }),
+  z.object({ kind: z.literal('device') }),
+  z.object({ kind: z.literal('settings'), section: z.string().trim().min(1).max(60).optional() }),
+])
+
+export const actionRequestSchema = z.object({
+  task: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .describe('What the person does there, one line, such as "Sign in to Gmail in the browser tab".'),
+  why: z.string().trim().max(2000).optional().describe('Why it is needed and what you do once they are done.'),
+  open: placeSchema.describe(
+    "Where the card's button takes them: url (an https page in their own browser), browser (this thread's browser tab, the one you presented or tabId), computer or device (this thread's computer or test device viewer), or settings (a Settings section).",
+  ),
+  label: z.string().trim().min(1).max(60).optional().describe('The button, such as "Open sign-in". Defaults to Open.'),
+})
+
+/** What `request_action` tells the agent about each answer. */
+const ACTION_NOTES = {
+  done: 'The person says it is done. Check the result (take a browser snapshot, read the page) before going on.',
+  cant: 'The person cannot do it now. Do not ask again in this turn; say what is blocked and go on without it.',
+  other: 'The person answered in their own words; read the answer and act on it.',
+} as const
+
 export function registerQuestionTools(server: McpServer, agents: AgentService, sessionId: string): void {
   // Unsent drafts are UI state, not answers available to the agent.
   const report = ({ drafts: _drafts, ...state }: QuestionState & { request: QuestionRequest }) => state
@@ -40,6 +83,49 @@ export function registerQuestionTools(server: McpServer, agents: AgentService, s
       }
     }
   }
+  server.registerTool(
+    'request_action',
+    {
+      description:
+        "Ask the person to do something only they can do in a place Ramu opens for them, such as signing in on this thread's browser tab (after browser_present), approving a login on a web page, or using the computer or test device. It shows as a question that needs them, with a button that opens the place and Done or I can't, and waits for their answer. Use it instead of asking in chat or only presenting the tab. Never use it for a secret they could type (request_secret) or a choice (ask_user).",
+      inputSchema: actionRequestSchema.shape,
+    },
+    ({ task, why, open, label }, extra) =>
+      result(async () => {
+        const state = await agents.askQuestion(
+          sessionId,
+          {
+            questions: [
+              {
+                question: task,
+                ...(why ? { detail: why } : {}),
+                header: 'Needs you',
+                multiSelect: false,
+                options: [
+                  { label: ACTION_DONE, description: '' },
+                  { label: ACTION_CANT, description: '' },
+                ],
+                open: { ...open, label: label ?? 'Open' },
+              },
+            ],
+            grouping: 'together',
+            blocking: true,
+          },
+          extra.signal,
+        )
+        const answer = Object.values(state.answers)[0]
+        return {
+          ...report(state),
+          note: !answer
+            ? undefined
+            : answer === ACTION_DONE
+              ? ACTION_NOTES.done
+              : answer === ACTION_CANT
+                ? ACTION_NOTES.cant
+                : ACTION_NOTES.other,
+        }
+      }),
+  )
   // With async questions off, ask_user waits for answers, so the status and close tools have nothing to serve.
   const async = agents.launchSettings(sessionId).asyncQuestions
   server.registerTool(

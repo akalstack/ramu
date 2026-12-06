@@ -46,7 +46,7 @@ export const needsRefresh = (destination: HostDestination, store: Pick<Workspace
 
 export type DestinationTarget = Pick<
   WorkspaceApi,
-  'tasks' | 'openTask' | 'openView' | 'setSidebar' | 'openProject' | 'newTask'
+  'tasks' | 'openTask' | 'openView' | 'setSidebar' | 'openProject' | 'newTask' | 'showRamu'
 >
 
 /** Applies a destination to the store that owns it. Returns false when the thread is not on that host. */
@@ -79,7 +79,7 @@ export function applyDestination(ws: DestinationTarget, destination: HostDestina
       ws.setSidebar('needs-you')
       return true
     case 'ramu':
-      ws.setSidebar('ramu')
+      ws.showRamu()
       return true
   }
 }

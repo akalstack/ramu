@@ -15,6 +15,7 @@ vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/ChatCodeBlock', () => ({ chatCodeComponents: {} }))
 vi.mock('../src/ipc', () => ({ copyText: vi.fn() }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
+vi.mock('../src/chat/ActionPlaceButton', () => ({ ActionPlaceButton: () => null }))
 
 const state = vi.hoisted(() => ({ expanded: false }))
 vi.mock('@/components/ui/collapsible', async (importOriginal) => {

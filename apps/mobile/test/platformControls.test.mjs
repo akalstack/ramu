@@ -1288,6 +1288,56 @@ test('a linked development build can use WebRTC and initialization failure falls
   hooks.dispose()
 })
 
+test('computer video waits for its first frame, then keeps the video while a still device sends none', () => {
+  const hooks = hookHarness()
+  const peers = []
+  const track = {
+    muted: true,
+    listeners: {},
+    addEventListener(type, listener) {
+      ;(this.listeners[type] ??= []).push(listener)
+    },
+    emit(type) {
+      for (const listener of this.listeners[type] ?? []) listener()
+    },
+  }
+  const native = {
+    RTCPeerConnection: class {
+      constructor() {
+        peers.push(this)
+        this.listeners = {}
+        this.connectionState = 'new'
+        this.iceGatheringState = 'complete'
+      }
+      addTransceiver() {}
+      addEventListener(type, listener) {
+        this.listeners[type] = listener
+      }
+      createOffer() {
+        return new Promise(() => {})
+      }
+      close() {}
+    },
+    MediaStream: class {},
+  }
+  const video = load('components/useComputerVideo.ts', 'ios', {
+    react: hooks.react,
+    'react-native': { NativeModules: { WebRTCModule: {} } },
+    'react-native-webrtc': native,
+    '../runtime/store': { useStore: () => ({ invoke: () => new Promise(() => {}) }) },
+  })
+  const render = () => hooks.render(() => video.useComputerVideo('host', 'thread', true, true))
+  render()
+  peers[0].listeners.track({ streams: [{ toURL: () => 'stream-1' }], track })
+  assert.equal(render().status, 'connecting')
+  track.emit('unmute')
+  assert.deepEqual([render().status, render().streamURL], ['live', 'stream-1'])
+  // The device's picture stops changing: the last video frame stays rather than switching to screenshots.
+  track.emit('mute')
+  assert.equal(render().status, 'live')
+  hooks.dispose()
+})
+
 test('Android complex panels use a full-screen keyboard-aware layout', () => {
   for (const os of ['android']) {
     const hooks = hookHarness()

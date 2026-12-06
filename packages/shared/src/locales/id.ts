@@ -6521,8 +6521,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Import an artifact…': 'Impor artefak…',
   'Paste a share link from another host this desktop is connected to. The artifact’s code comes over; its records and values stay there.':
     'Tempel tautan berbagi dari host lain yang terhubung ke desktop ini. Kode artefak ikut disalin; catatan dan nilainya tetap di sana.',
-  'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on any interactive card in a thread.':
-    'Minta agent membuat sesuatu untuk disimpan, misalnya “pelacak untuk …”, atau pilih Simpan sebagai artefak di kartu interaktif mana pun dalam thread.',
+  'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on a page shown in a thread.':
+    'Minta agent membuat sesuatu untuk disimpan, misalnya “pelacak untuk …”, atau pilih Simpan sebagai artefak di halaman yang ditampilkan dalam thread.',
   'Notifications from artifacts you allowed to notify, in their own words.':
     'Notifikasi dari artefak yang kamu izinkan memberi notifikasi, dengan kata-katanya sendiri.',
   'This artifact was deleted or is on a host that is not connected.':
@@ -10087,4 +10087,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rename folder': 'Ganti nama folder',
   'Folder options': 'Opsi folder',
   'Delete folder': 'Hapus folder',
+  '{0} more in Ramu.': '{0} lagi di Ramu.',
+  'That card was already answered.': 'Kartu itu sudah dijawab.',
+  'That card changed since. Open Ramu to see it.': 'Kartu itu sudah berubah. Buka Ramu untuk melihatnya.',
+  'Choose:': 'Pilih:',
+  "I can't": 'Tidak bisa',
+  '{0} in Ramu: open the thread in the app.': '{0} di Ramu: buka thread-nya di aplikasi.',
+  'That was already answered.': 'Itu sudah dijawab.',
+  'Asked you to do something': 'Memintamu melakukan sesuatu',
+  'Asking you to do something': 'Sedang memintamu melakukan sesuatu',
 }

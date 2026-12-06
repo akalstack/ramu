@@ -20,6 +20,7 @@ import { queryInvokerFor } from '../../git/hostQuery'
 import { repositoryQueryKey } from '../../git/repositoryQueryKey'
 import { workspaceOfTask } from '../../workspace/workspaceModel'
 import { useWorkspaceActions } from '../../workspace/workspace'
+import { Pill } from '@/components/tone'
 
 interface Place {
   binding: RepositoryBinding
@@ -146,12 +147,9 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
           {task.title}
         </strong>
         {status && (
-          <span
-            className={`flex-none rounded-full bg-fill px-2 text-caption ${STATUS_TEXT[statusTone(status)]}`}
-            title={t(status.full, status.values)}
-          >
+          <Pill size="caption" tone={statusTone(status)} title={t(status.full, status.values)}>
             {t(status.short, status.values)}
-          </span>
+          </Pill>
         )}
       </div>
       {(since !== null || facts.length > 0) && (
@@ -274,8 +272,6 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
     <>{t(goal ? 'Working on the goal for {0}' : 'Working for {0}', { 0: formatDuration(Math.max(0, now - since)) })}</>
   )
 }
-
-const STATUS_TEXT = { warn: 'text-warn', bad: 'text-bad', neutral: 'text-foreground' }
 
 /** A repository's branch, and where the thread works at the end of the first one. */
 function PlaceLine({ place, children }: { place: string; children: ReactNode }) {

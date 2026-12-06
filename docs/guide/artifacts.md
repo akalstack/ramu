@@ -42,7 +42,7 @@ Artifacts run in an isolated, sandboxed frame with no access to your files or Ra
 
 ## Finding and opening artifacts
 
-Ask for something to keep ("make me a page to split our trip costs") and the agent shows it as an artifact, or choose **Keep as artifact** on any card. **Make an artifact from this thread** (in a thread's More actions) asks the agent to turn what the thread found or built into a page.
+Ask for something to keep ("make me a page to split our trip costs") and the agent shows it as an artifact, or choose **Keep as artifact** on a page the agent showed only in its thread. **Make an artifact from this thread** (in a thread's More actions) asks the agent to turn what the thread found or built into a page.
 
 **Artifacts** is a section on the desktop's rail (⌘7) and a tab of the phone's **Work**. It lists every artifact on the hosts the sidebar's host filter shows, naming each one's host when there are several, newest first, pinned ones on top, searchable by title and by kind. However many there are, the next ones load as you scroll to the end. A project's menu lists its artifacts too. An artifact opens from the host that keeps it, full window on the desktop and full screen on the phone.
 

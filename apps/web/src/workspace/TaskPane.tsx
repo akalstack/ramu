@@ -67,6 +67,7 @@ import { WorkspaceRail, workspaceToolOf } from './WorkspaceTools'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { SlidePane } from './paneMotion'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
+import { PaneBanner } from '../components/pane-banner'
 
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
@@ -256,7 +257,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         </p>
       )}
       {unfinished.length > 0 && (
-        <div className="banner [&.warn]:[background:var(--warn-wash)] [&.warn]:text-warn [&_button]:text-control [&_button]:p-[2px_8px] p-[7px_12px] flex gap-2 items-center text-control warn text-warn">
+        <PaneBanner tone="warn">
           <CircleAlert size={14} />
           <span className="grow flex-1 min-w-0 text-left">
             {t("Worktree setup didn't finish for ")}
@@ -268,7 +269,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
           <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={retrySetup} disabled={retrying}>
             {retrying ? t('Retrying…') : t('Retry setup')}
           </Button>
-        </div>
+        </PaneBanner>
       )}
       <div className="task-body flex-1 min-h-0 min-w-0 flex" ref={body}>
         <div className="task-main relative flex-1 min-h-0 min-w-0">

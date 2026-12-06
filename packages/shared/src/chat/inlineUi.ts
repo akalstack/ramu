@@ -22,7 +22,8 @@ export const INLINE_UI_LIMITS = {
   text: 10_000,
 } as const
 
-const INLINE_UI_ICONS = [
+/** A2UI's basic catalog icons. */
+const BASIC_ICONS = [
   'accountCircle',
   'add',
   'arrowBack',
@@ -38,7 +39,9 @@ const INLINE_UI_ICONS = [
   'edit',
   'event',
   'error',
+  'fastForward',
   'favorite',
+  'favoriteOff',
   'folder',
   'help',
   'home',
@@ -51,6 +54,7 @@ const INLINE_UI_ICONS = [
   'moreHoriz',
   'moreVert',
   'notifications',
+  'notificationsOff',
   'pause',
   'payment',
   'person',
@@ -59,18 +63,44 @@ const INLINE_UI_ICONS = [
   'play',
   'print',
   'refresh',
+  'rewind',
   'search',
   'send',
   'settings',
   'share',
   'shoppingCart',
+  'skipNext',
+  'skipPrevious',
   'star',
+  'starHalf',
+  'starOff',
   'stop',
   'upload',
   'visibility',
   'visibilityOff',
+  'volumeDown',
+  'volumeMute',
+  'volumeOff',
+  'volumeUp',
   'warning',
 ] as const
+/** Ramu's catalog adds icons for everyday errands: mail, travel, bookings and receipts. */
+const RAMU_ICONS = [
+  'archive',
+  'bookmark',
+  'car',
+  'flight',
+  'hotel',
+  'inbox',
+  'receipt',
+  'reply',
+  'restaurant',
+  'schedule',
+  'ticket',
+  'train',
+] as const
+const INLINE_UI_ICONS = [...BASIC_ICONS, ...RAMU_ICONS] as const
+const RAMU_ICON_NAMES: ReadonlySet<string> = new Set(RAMU_ICONS)
 export type InlineUiIcon = (typeof INLINE_UI_ICONS)[number]
 
 const INLINE_UI_FUNCTIONS = [
@@ -144,6 +174,10 @@ const common = {
   weight: z.number().min(0).max(100).optional(),
 }
 const align = z.enum(['start', 'center', 'end', 'stretch'])
+const iconName = z.union([z.enum(INLINE_UI_ICONS), binding])
+const INLINE_UI_TONES = ['neutral', 'info', 'success', 'warning', 'danger'] as const
+export type InlineUiTone = (typeof INLINE_UI_TONES)[number]
+const tone = z.union([z.enum(INLINE_UI_TONES), binding])
 const justify = z.enum(['start', 'center', 'end', 'spaceBetween', 'spaceAround', 'spaceEvenly', 'stretch'])
 
 const component = z.discriminatedUnion('component', [
@@ -152,10 +186,62 @@ const component = z.discriminatedUnion('component', [
       ...common,
       component: z.literal('Text'),
       text: dynString,
-      variant: z.enum(['caption', 'body']).optional(),
+      // Ramu's catalog adds title and subtitle; h1-h5 from earlier A2UI versions are read as those two.
+      variant: z.enum(['caption', 'body', 'title', 'subtitle', 'h1', 'h2', 'h3', 'h4', 'h5']).optional(),
     })
     .strict(),
-  z.object({ ...common, component: z.literal('Icon'), name: z.union([z.enum(INLINE_UI_ICONS), binding]) }).strict(),
+  z
+    .object({
+      ...common,
+      component: z.literal('Icon'),
+      name: z.union([iconName, z.object({ svgPath: dynString }).strict()]),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      component: z.literal('Image'),
+      url: dynString,
+      description: dynString.optional(),
+      fit: z.enum(['contain', 'cover', 'fill', 'none', 'scaleDown']).optional(),
+      variant: z.enum(['icon', 'avatar', 'smallFeature', 'mediumFeature', 'largeFeature', 'header']).optional(),
+    })
+    .strict(),
+  z.object({ ...common, component: z.literal('Badge'), text: dynString, tone: tone.optional() }).strict(),
+  z
+    .object({
+      ...common,
+      component: z.literal('Notice'),
+      text: dynString,
+      title: dynString.optional(),
+      tone: tone.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      component: z.literal('Detail'),
+      label: dynString,
+      value: dynString,
+      icon: iconName.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      component: z.literal('Item'),
+      title: dynString,
+      subtitle: dynString.optional(),
+      meta: dynString.optional(),
+      icon: iconName.optional(),
+      image: dynString.optional(),
+      badge: dynString.optional(),
+      badgeTone: tone.optional(),
+      selected: dynBoolean.optional(),
+      action: action.optional(),
+      '@checks': checks,
+    })
+    .strict(),
   z
     .object({
       ...common,
@@ -202,7 +288,8 @@ const component = z.discriminatedUnion('component', [
       ...common,
       component: z.literal('Button'),
       child: id,
-      variant: z.enum(['default', 'primary', 'borderless']).optional(),
+      // `danger` is Ramu's: deleting, cancelling or paying.
+      variant: z.enum(['default', 'primary', 'borderless', 'danger']).optional(),
       action,
       '@checks': checks,
     })
@@ -385,6 +472,17 @@ const childIds = (c: InlineUiComponent): string[] => {
   return []
 }
 
+const RAMU_COMPONENTS: ReadonlySet<string> = new Set(['Badge', 'Notice', 'Detail', 'Item'])
+/** What a component uses from Ramu's catalog beyond A2UI's basic one, so a basic-catalog card stays portable. */
+function ramuOnly(c: InlineUiComponent): string | null {
+  if (RAMU_COMPONENTS.has(c.component)) return c.component
+  if (c.component === 'Text' && c.variant && !['caption', 'body'].includes(c.variant))
+    return `Text variant ${c.variant}`
+  if (c.component === 'Button' && c.variant === 'danger') return 'Button variant danger'
+  if (c.component === 'Icon' && typeof c.name === 'string' && RAMU_ICON_NAMES.has(c.name)) return `icon ${c.name}`
+  return null
+}
+
 function problem(surface: InlineSurface): string | null {
   if (!CATALOGS.has(surface.catalogId))
     return `Surface ${surface.surfaceId}: catalogId must be "${INLINE_UI_CATALOG}" (or A2UI's basic catalog).`
@@ -394,6 +492,9 @@ function problem(surface: InlineSurface): string | null {
     return `Surface ${surface.surfaceId}: at most ${INLINE_UI_LIMITS.components} components.`
   for (const c of surface.components) {
     if (c['@catalogId'] && !CATALOGS.has(c['@catalogId'])) return `Component ${c.id}: unsupported @catalogId.`
+    const extra = surface.catalogId === A2UI_BASIC_CATALOG ? ramuOnly(c) : null
+    if (extra)
+      return `Component ${c.id} uses ${extra}, which is in Ramu's catalog only: set catalogId "${INLINE_UI_CATALOG}".`
     for (const child of childIds(c))
       if (!byId.has(child))
         return `Component ${c.id} refers to "${child}", which is not in surface ${surface.surfaceId}.`
@@ -483,10 +584,6 @@ export function applyInlineUi(current: ReadonlyMap<string, InlineSurface>, input
   return { ok: true, surfaces: [...changed].map((key) => next.get(key)!) }
 }
 
-/** **Keep as artifact** on a thread card: the agent decides which entries become records and remakes it as a Page. */
-export const keepCardPrompt = (surfaceId: string) =>
-  `Keep the card ${surfaceId} as an artifact: make a Page that does what it does, with a short title and one emoji icon, check it with artifact_preview and show it with artifact_show. Save what it collects as records (declare them in its capabilities and use ramuContent.records), and show the saved records in it.`
-
 /** The A2UI action a card sends back, carried to the agent as a message in the thread. */
 export interface InlineUiActionEvent {
   name: string
@@ -510,10 +607,22 @@ export function parseInlineUiActionMessage(text: string): { surfaceId: string; s
   return match ? { surfaceId: match[1]!, summary: match[2]! } : null
 }
 
-export const INLINE_UI_GUIDANCE = `Show a small interactive card in the thread with show_ui when a form, choice, confirmation, status or summary is clearer than prose: picking options, filling a few fields, reviewing values before acting. It is drawn natively on the desktop and the phone with no code, so it appears instantly. Use artifacts instead for anything the person keeps, shares or opens later, for charts, documents, decks and full apps.
+export const INLINE_UI_GUIDANCE = `Show a small interactive card in the thread with show_ui when a form, choice, confirmation, status or summary is clearer than prose: picking options, filling a few fields, reviewing a draft or a purchase before acting, or showing what was done. It is drawn natively on the desktop and the phone with Ramu's own controls, so it appears instantly. Use artifacts instead for anything the person keeps, shares or opens later, for charts, documents, decks and full apps.
 
-Send A2UI v1.0 messages (https://a2ui.org): {"version":"1.0","createSurface":{"surfaceId":"…","catalogId":"${INLINE_UI_CATALOG}","components":[…],"dataModel":{…}}}, then updateComponents, updateDataModel ({"surfaceId","path","value"}) or deleteSurface to change it. Components are a flat list; the one with id "root" is drawn, and others are referred to by id ("child" or "children"). A template child list {"componentId","path"} repeats a component for each item of a data model array, with relative paths inside it.
+Send A2UI v1.0 messages (https://a2ui.org): {"version":"1.0","createSurface":{"surfaceId":"…","catalogId":"${INLINE_UI_CATALOG}","components":[…],"dataModel":{…}}}, then updateComponents, updateDataModel ({"surfaceId","path","value"}) or deleteSurface to change it. Components are a flat list; the one with id "root" is drawn, and others are referred to by id ("child" or "children"). A template child list {"componentId","path"} repeats a component for each item of a data model array, with relative paths inside it ({"@path":"subject"}).
 
-Components: Text {text (**bold**, *italic* and \`code\` allowed), variant: caption|body}; Icon {name}; Row/Column {children, justify, align}; List {children, direction}; Card {child}; Tabs {tabs:[{title, child}]}; Divider; Button {child: a Text id, variant: default|primary|borderless, action}; TextField {label, value, placeholder, variant: shortText|longText|number|obscured}; CheckBox {label, value}; ChoicePicker {label, options:[{label, value}], value: string list, variant: mutuallyExclusive|multipleSelection, displayStyle: checkbox|chips}; Slider {label, min, max, value, steps}; DateTimeInput {label, value, enableDate, enableTime, min, max}. Bind inputs to the data model with {"@path":"/form/email"}; the person's input stays on their device until they press a button.
+Components: Text {text (**bold**, *italic* and \`code\` allowed), variant: title|subtitle|body|caption}; Icon {name}; Image {url (https only), description, fit, variant: icon|avatar|smallFeature|mediumFeature|largeFeature|header}; Row/Column {children, justify, align}; List {children, direction}; Card {child}; Tabs {tabs:[{title, child}]}; Divider; Button {child: a Text id, variant: primary|default|borderless|danger, action}; TextField {label, value, placeholder, variant: shortText|longText|number|obscured}; CheckBox {label, value}; ChoicePicker {label, options:[{label, value}], value: string list, variant: mutuallyExclusive|multipleSelection, displayStyle: checkbox|chips}; Slider {label, min, max, value, steps}; DateTimeInput {label, value, enableDate, enableTime, min, max}.
+Ramu's catalog adds parts made for errands: Badge {text, tone} for a status such as "Confirmed" or "Needs reply"; Notice {title, text, tone} for what the person must know before acting; Detail {label, value, icon} for one fact of a booking, order or message (Check-in · Fri 12 Dec); Item {title, subtitle, meta, icon or image, badge, badgeTone, selected, action} for one row of a list: an email, a flight, a hotel, a task (the whole row is pressed when it has an action). Tones: neutral|info|success|warning|danger. Icons: ${INLINE_UI_ICONS.join(', ')}.
 
-A button action {"event":{"name","userMessage","context":{"email":{"@path":"/form/email"}}}} reaches you as a user message starting "Action from inline card <surfaceId>" with the A2UI action JSON, the context resolved. Add "@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/form/email"}}},"message":"…"}] to disable a button or flag a field until it is valid. Functions: required, length, numeric, email, and, or, not, formatString ("\${/path}"), formatNumber, formatCurrency, formatDate, pluralize, openUrl (https, in an action), @index. After an action, update the same card (for example to show it was done) instead of creating a new one.`
+Bind inputs to the data model with {"@path":"/form/email"}; the person's input stays on their device until they press a button. A button or item action {"event":{"name","userMessage","context":{"id":{"@path":"id"},"email":{"@path":"/form/email"}}}} reaches you as a user message starting "Action from inline card <surfaceId>" with the A2UI action JSON, the context resolved. Add "@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/form/email"}}},"message":"…"}] to disable a button or flag a field until it is valid. Functions: required, length, numeric, email, and, or, not, formatString ("\${/path}"), formatNumber, formatCurrency ({"value","currency":"IDR"}), formatDate ({"value","format":"EEE d MMM, HH:mm"}), pluralize, openUrl (https, in an action), @index, sum, count.
+
+Pick the card by the job, one card per job:
+- Approve an action: before you send, reply, book, buy, pay, cancel, delete or share anything for the person, show what will happen and wait for their press; never do it on your own. A title naming the action, Details of exactly what goes out (to, amount, date), a Notice when it cannot be undone or costs money, then a primary button that does it ("Send", "Book for Rp 1.250.000"), a default "Edit" and a borderless "Not now"; use danger for deleting or cancelling.
+- Review a draft (an email, message or post): TextFields for To, Subject and a longText body prefilled with your draft, so the person can correct it, and a primary Send whose context carries the fields.
+- Go through a list (an inbox, orders, bills, tasks): a List templated over an array of Items with sender or name as title, the subject or summary as subtitle, the time as meta and a Badge for its state; give each row an action, or a Row of small buttons, with its id in the context. Show the few that need the person, not everything.
+- Choose between options (flights, hotels, restaurants, products, times): Items or Cards with an Image or Icon, the price with formatCurrency and the key facts as Details, and one choose action per option; mark the best fit with a Badge and say why in its subtitle.
+- Confirmation or receipt after something is done: update the same card instead of making a new one: a success Badge or Notice, the reference number and Details, and the useful next step (add to calendar, open the booking with openUrl, cancel).
+- When the person has to do something before you can go on (sign in, pay, approve a login, pass a check), do not put it on a card: call request_action, which says the thread needs them, opens the place and waits for Done. A card's openUrl is for links they may follow.
+- Ask for missing details: only the fields you cannot find yourself, prefilled with your best guess.
+Keep cards short: a title, the few facts that matter, and one primary button.
+When the person talks to you from a chat app (Telegram, Slack, Discord, WhatsApp), the card also reaches them there as plain text with up to five buttons, one per button or item action; fields cannot be typed there, so prefill them and let the person reply in words to change something.`

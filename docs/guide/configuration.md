@@ -27,9 +27,9 @@ Each group opens on what needs you there, each with the button that fixes it: a 
 
 **Settings → Work and tools → What Ramu can do**, on the desktop and the phone, lists every grant on the host with its state: **Computer use**, **Browser control**, **Let threads use test devices**, **Let threads start threads**, **Default access**, **Keep working while I'm away**, **Notifications**, the **Morning brief**, each connector and each channel. A grant that is set up has a switch; one that isn't has **Set up**, which opens its setting. **Open** (or **Change**, for **Default access**) opens the setting itself. Turning a grant off takes effect at the thread's next step: with **Browser control** off, every browser tool refuses and tells the agent where you turn it back on.
 
-### Changes apply at once
+### Saving changes
 
-A switch or a choice in Settings applies as soon as you change it, on the host Settings edits, and a toast offers **Undo** for a few seconds, which puts it back as it was. Typed values (instructions, names, numbers) and editors with several fields still wait for **Save changes**. On the phone every change applies at once, with the same **Undo**.
+On the desktop, changes in Settings wait for **Save changes** at the bottom of Settings; **Cancel** closes Settings without saving them. A grant that is a connector or a channel switches at once, with **Undo** for a few seconds. On the phone every change applies at once, with **Undo** for a few seconds.
 
 ### Which host Settings changes
 

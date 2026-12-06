@@ -16,6 +16,7 @@ export type RamuToolRow = {
 
 const KNOWN = new Set([
   'ask_user',
+  'request_action',
   'request_secret',
   'question_status',
   'close_question',
@@ -456,6 +457,8 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Looked up Ramu tools', 'Looking up Ramu tools', 'search', quote(query))
     case 'ask_user':
       return reply('Asked a question', 'Asking a question', 'message')
+    case 'request_action':
+      return reply('Asked you to do something', 'Asking you to do something', 'message', text(args.task))
     case 'request_secret':
       return reply('Asked for a secret', 'Asking for a secret', 'message', text(args.label))
     case 'question_status':

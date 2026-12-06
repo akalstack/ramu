@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ellipsis, Keyboard, Monitor, PictureInPicture2, Smartphone } from '@/icons'
 import { floatLiveView } from '../liveView/liveViewStore'
 import { OPEN_COMPUTER_EVENT } from './openComputer'
+import { takeWaitingScreen } from './openActionPlace'
 import { useAppSettings } from '../settings/AppSettings'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
 import { COMPUTER_FRAME_STALE_MS, MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
@@ -712,10 +713,14 @@ function ScreenActivity({
     await runWork(work)
   }
   // The header button and shortcut ask for this thread's computer, never its test device; they open its viewer.
+  // A thread asking the person to act on its test device opens that viewer instead.
   useEffect(() => {
-    if (device) return
+    if (takeWaitingScreen(taskId, device ? 'device' : 'computer')) setViewing(true)
     const open = (event: Event) => {
-      if ((event as CustomEvent<{ taskId: string }>).detail.taskId === taskId) setViewing(true)
+      const detail = (event as CustomEvent<{ taskId: string; device?: boolean }>).detail
+      if (detail.taskId !== taskId || !!detail.device !== device) return
+      takeWaitingScreen(taskId, device ? 'device' : 'computer')
+      setViewing(true)
     }
     window.addEventListener(OPEN_COMPUTER_EVENT, open)
     return () => window.removeEventListener(OPEN_COMPUTER_EVENT, open)
@@ -863,7 +868,8 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
   const { run, error, needed } = useComputerRun(reload)
   useEffect(() => {
     const show = (event: Event) => {
-      if ((event as CustomEvent<{ taskId: string }>).detail.taskId !== taskId || session || viewOnly) return
+      const detail = (event as CustomEvent<{ taskId: string; device?: boolean }>).detail
+      if (detail.taskId !== taskId || detail.device || session || viewOnly) return
       setLoaded(false)
       setOpen(true)
     }

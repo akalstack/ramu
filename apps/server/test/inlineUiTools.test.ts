@@ -146,3 +146,45 @@ it('sends a pressed button to the agent only when the card still offers it', asy
   })
   await expect(agents.inlineUiAction(sessionId, action)).rejects.toThrow('no longer shown')
 })
+
+it('sends a pressed item row to the agent, and refuses a row the agent gave no action', async () => {
+  await client.callTool({
+    name: 'show_ui',
+    arguments: {
+      messages: [
+        {
+          version: '1.0',
+          createSurface: {
+            surfaceId: 'inbox',
+            components: [
+              { id: 'root', component: 'List', children: ['mail', 'note'] },
+              {
+                id: 'mail',
+                component: 'Item',
+                title: 'Ayu',
+                subtitle: 'Invoice for December',
+                badge: 'Needs reply',
+                badgeTone: 'warning',
+                action: { event: { name: 'open_mail', context: { id: 'm1' } } },
+              },
+              { id: 'note', component: 'Item', title: 'Newsletter' },
+            ],
+          },
+        },
+      ],
+    },
+  })
+  const action = {
+    name: 'open_mail',
+    surfaceId: 'inbox',
+    sourceComponentId: 'mail',
+    timestamp: new Date(0).toISOString(),
+    context: { id: 'm1' },
+  }
+  await expect(agents.inlineUiAction(sessionId, { ...action, sourceComponentId: 'note' })).rejects.toThrow(
+    'no longer offers',
+  )
+  await agents.inlineUiAction(sessionId, action)
+  const delivered = [...steered, ...agents.queued(sessionId).map((message) => message.text)]
+  expect(delivered.at(-1)).toContain('"context":{"id":"m1"}')
+})

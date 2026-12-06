@@ -170,6 +170,7 @@ import { LearningTurnLine } from './LearningReviews'
 import { LiveChatCard } from './LiveCard'
 import { WorkCards } from './WorkCard'
 import { SplitCard } from './SplitCard'
+import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
@@ -2548,10 +2549,11 @@ function QuestionForm({ item, state, headers }: { item: QuestionItem; state: Que
                 <Markdown text={q.detail} density="compact" />
               </ScrollView>
             ) : null}
+            {q.open ? <ActionPlaceButton place={q.open} /> : null}
             {q.options.map((o) => (
               <Option
                 key={o.label}
-                label={o.label}
+                label={q.open ? actionAnswerLabel(o.label, say) : o.label}
                 description={o.description}
                 multi={q.multiSelect}
                 selected={state.picked[key]?.includes(o.label) ?? false}

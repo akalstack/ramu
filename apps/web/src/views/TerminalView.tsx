@@ -35,6 +35,7 @@ import { draftKey, draftStore, loadDraft, saveDraft } from '../composer/drafts'
 import { sendTerminalToChat, terminalAttachmentMarkdown } from '../chat/terminalToChat'
 import { terminalBlockAt, trackTerminalBlocks, type TerminalBlocks } from '@ramu/shared/workspace/terminalBlocks'
 import { terminalClipboardKey, terminalPlatform } from '../workspace/terminalClipboard'
+import { PaneBanner } from '../components/pane-banner'
 
 const shellQuote = (path: string) => (/^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`)
 
@@ -587,11 +588,7 @@ export function TerminalView({
           {t(VIEW_ONLY_TERMINAL_NOTICE)}
         </p>
       )}
-      {error && !viewOnly && (
-        <div className="error text-bad banner [&.warn]:[background:var(--warn-wash)] [&.warn]:text-warn [&_button]:text-control [&_button]:p-[2px_8px] p-[7px_12px] flex gap-2 items-center text-control">
-          {error}
-        </div>
-      )}
+      {error && !viewOnly && <PaneBanner tone="bad">{error}</PaneBanner>}
       <div
         hidden={viewOnly}
         inert={viewOnly}

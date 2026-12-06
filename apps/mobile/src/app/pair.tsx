@@ -24,7 +24,7 @@ import { useStore } from '../runtime/store'
 import { GlassButton, Header, Screen, useSheetKeyboardOffset, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { AccountHostList, useAccountHosts } from '../components/AccountHostList'
-import { Card, T, Toggle, succeeded, tap } from '../components/ui'
+import { Card, Notice, T, Toggle, succeeded, tap } from '../components/ui'
 import { showToast } from '../runtime/toast'
 import { animateLayout } from '../components/Motion'
 import { fill, useSay, useT } from '../i18n'
@@ -248,17 +248,11 @@ export default function Pair() {
           keyboardShouldPersistTaps="handled"
         >
           {problem ? (
-            <Card style={{ width: '100%', padding: space.m, gap: space.xs, backgroundColor: c.badWash }}>
-              <View accessibilityRole="alert" style={{ flexDirection: 'row', gap: space.s, alignItems: 'flex-start' }}>
-                <CircleAlert size={16} color={c.bad} style={{ marginTop: 2 }} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T weight="600">{problemText[problem.kind][0]}</T>
-                  <T size={font.control} tone="soft" style={{ lineHeight: 19 }}>
-                    {problem.kind === 'other' && problem.detail ? problem.detail : problemText[problem.kind][1]}
-                  </T>
-                </View>
-              </View>
-            </Card>
+            <View style={{ width: '100%' }}>
+              <Notice tone="bad" icon={CircleAlert} title={problemText[problem.kind][0]}>
+                {problem.kind === 'other' && problem.detail ? problem.detail : problemText[problem.kind][1]}
+              </Notice>
+            </View>
           ) : null}
           {methods.length > 1 ? (
             <View
@@ -761,27 +755,29 @@ export default function Pair() {
           {showFields ? (
             <>
               {insecure ? (
-                <Card style={{ width: '100%', padding: space.m, gap: space.m, backgroundColor: c.warnWash }}>
-                  <View style={{ flexDirection: 'row', gap: space.s }}>
-                    <ShieldAlert size={16} color={c.warn} />
-                    <T size={font.control} tone="soft" style={{ flex: 1, lineHeight: 19 }}>
-                      {t.pairHttpNotice}
-                    </T>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <T size={font.control} weight="500" style={{ flex: 1 }}>
-                      {t.pairHttpAllow}
-                    </T>
-                    <Toggle
-                      accessibilityLabel={t.pairHttpAllow}
-                      disabled={busy}
-                      value={http}
-                      onValueChange={(value) => {
-                        if (!pairing.current) setHttp(value)
-                      }}
-                    />
-                  </View>
-                </Card>
+                <View style={{ width: '100%' }}>
+                  <Notice
+                    tone="warn"
+                    icon={ShieldAlert}
+                    actions={
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <T size={font.control} weight="500" style={{ flex: 1 }}>
+                          {t.pairHttpAllow}
+                        </T>
+                        <Toggle
+                          accessibilityLabel={t.pairHttpAllow}
+                          disabled={busy}
+                          value={http}
+                          onValueChange={(value) => {
+                            if (!pairing.current) setHttp(value)
+                          }}
+                        />
+                      </View>
+                    }
+                  >
+                    {t.pairHttpNotice}
+                  </Notice>
+                </View>
               ) : null}
             </>
           ) : null}

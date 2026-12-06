@@ -21,6 +21,7 @@ import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
 import { t, useLanguage } from '../i18n'
 import { presetOf, splitList } from './routineForm'
+import { Pill, type Tone } from '@/components/tone'
 
 const OPS: { value: WebhookFilterOp; label: string }[] = [
   { value: 'equals', label: 'is' },
@@ -210,16 +211,16 @@ export function WebhookFields({
 
 type Invoke = ReturnType<typeof import('../ipc').invokerFor>
 
-const OUTCOME_TONE: Record<WebhookDelivery['outcome'], string> = {
-  started: 'text-soft',
-  coalesced: 'text-soft',
-  test: 'text-soft',
-  replayed: 'text-soft',
-  filtered: 'text-muted-foreground',
-  duplicate: 'text-muted-foreground',
-  paused: 'text-muted-foreground',
-  'bad-signature': 'text-bad',
-  invalid: 'text-bad',
+const OUTCOME_TONE: Record<WebhookDelivery['outcome'], Tone> = {
+  started: 'ok',
+  coalesced: 'neutral',
+  test: 'neutral',
+  replayed: 'neutral',
+  filtered: 'neutral',
+  duplicate: 'neutral',
+  paused: 'neutral',
+  'bad-signature': 'bad',
+  invalid: 'bad',
 }
 const OUTCOME_LABEL: Record<WebhookDelivery['outcome'], string> = {
   started: 'Started',
@@ -438,11 +439,9 @@ export function WebhookPanel({
         const run = delivery.runId ? runs.find((entry) => entry.id === delivery.runId) : undefined
         return (
           <div key={delivery.id} className="flex min-h-8 items-center gap-2">
-            <span
-              className={`flex-none rounded-full bg-hover px-2 whitespace-nowrap ${OUTCOME_TONE[delivery.outcome]}`}
-            >
+            <Pill tone={OUTCOME_TONE[delivery.outcome]} size="caption">
               {t(OUTCOME_LABEL[delivery.outcome])}
-            </span>
+            </Pill>
             <span className="min-w-0 flex-1 truncate text-soft" title={delivery.detail ?? delivery.summary}>
               {new Date(delivery.receivedAt).toLocaleString()} · {delivery.summary}
               {delivery.detail && <span className="text-muted-foreground"> · {delivery.detail}</span>}

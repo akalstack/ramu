@@ -37,6 +37,7 @@ import { useHost } from '../workspace/HostProvider'
 import { ServerRow, useOpenServer } from './ThreadServers'
 import { cn } from 'cn'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
+import { Pill, type Tone } from '@/components/tone'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const anyHost = invokeOn as unknown as Invoke
@@ -146,7 +147,9 @@ function Meter({
       <div className="flex items-baseline gap-2">
         <span className="text-caption font-medium text-muted-foreground">{title}</span>
         {warning && (
-          <span className="rounded-full bg-warn/15 px-1.5 text-caption font-medium text-warn">{warning}</span>
+          <Pill tone="warn" size="caption" className="font-medium">
+            {warning}
+          </Pill>
         )}
         <span className="ml-auto flex items-baseline gap-1.5 tabular-nums" role="status">
           <span className="text-control font-semibold text-foreground">{headline}</span>
@@ -321,11 +324,11 @@ function ItemRow({
   )
 }
 
-const ACTIVITY = {
-  working: { text: 'Working', className: 'bg-brand/15 text-brand' },
-  idle: { text: 'Idle', className: 'bg-foreground/8 text-muted-foreground' },
-  'left-running': { text: 'Left running', className: 'bg-warn/15 text-warn' },
-} as const
+const ACTIVITY: Record<'working' | 'idle' | 'left-running', { text: string; tone: Tone }> = {
+  working: { text: 'Working', tone: 'accent' },
+  idle: { text: 'Idle', tone: 'neutral' },
+  'left-running': { text: 'Left running', tone: 'warn' },
+}
 
 function ThreadRow({
   hostId,
@@ -384,9 +387,9 @@ function ThreadRow({
               {title}
             </span>
             <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-              <span className={cn('flex-none rounded-full px-1.5 font-medium', ACTIVITY[activity].className)}>
+              <Pill tone={ACTIVITY[activity].tone} size="caption" className="px-1.5 py-0 font-medium">
                 {t(ACTIVITY[activity].text)}
-              </span>
+              </Pill>
               {busy && <span className="flex-none text-warn">{t('Busy')}</span>}
               {servers.length > 0 && (
                 <span className="truncate">

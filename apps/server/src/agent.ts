@@ -472,14 +472,16 @@ export class AgentService {
   }
 
   /**
-   * A button the person pressed on an inline card. The action must name a live card and one of its buttons, so a device
-   * can only send what the agent offered; it reaches the agent as the person's message, like any other turn.
+   * A button or item row the person pressed on an inline card. The action must name a live card and one of its pressable
+   * parts, so a device can only send what the agent offered; it reaches the agent as the person's message, like any
+   * other turn.
    */
   async inlineUiAction(sessionId: string, action: InlineUiActionEvent): Promise<void> {
     const surface = latestSurfaces(this.parts.store.eventsOfKind(sessionId, 'inline-ui')).get(action.surfaceId)
     if (!surface || surface.deleted) throw new Error('This card is no longer shown.')
-    const button = surface.components.find((c) => c.id === action.sourceComponentId)
-    if (button?.component !== 'Button' || !('event' in button.action) || button.action.event.name !== action.name)
+    const pressed = surface.components.find((c) => c.id === action.sourceComponentId)
+    const offered = pressed?.component === 'Button' || pressed?.component === 'Item' ? pressed.action : undefined
+    if (!offered || !('event' in offered) || offered.event.name !== action.name)
       throw new Error('This card no longer offers that action.')
     if (action.dataModel && !surface.sendDataModel) throw new Error('This card does not send its values.')
     await this.submit(sessionId, inlineUiActionMessage(action), 'steer', [], undefined, true)

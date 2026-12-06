@@ -167,7 +167,8 @@ export function ThreadActivity({
       <OverflowRow
         contentContainerStyle={{ alignItems: 'center', paddingHorizontal: space.s }}
         accessibilityLabel={say('Thread activity')}
-        style={{ flexGrow: 0, marginTop: space.xs }}
+        // The thread screen always passes its notices, so the reserved height above must hold here too, empty or not.
+        style={{ flexGrow: 0, marginTop: space.xs, ...(inlineStatus ? { minHeight: 32 } : {}) }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           {inlineStatus ? null : <WorkingLine chat={chat} onPress={() => setOpened('working')} />}

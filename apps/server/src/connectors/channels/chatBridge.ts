@@ -1,12 +1,20 @@
-import { NO_PROJECT, type AgentEvent, type AgentSessionInfo, type MessageOrigin } from '@ramu/shared/types'
+import {
+  NO_PROJECT,
+  type ActionPlace,
+  type AgentEvent,
+  type AgentSessionInfo,
+  type MessageOrigin,
+} from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { LiveCard } from '@ramu/shared/types/deploy'
+import { latestSurfaces, type InlineSurface, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import type { AgentService } from '../../agent'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import type { RamuChat } from '../../background/ramuChat'
 import type { RamuTopics } from '../../background/ramuTopics'
 import { markReadOnly } from '../../agent/readOnlyThreads'
+import { readInputSummaries } from '../../agent/inputSummaries'
 import { markChannelThread } from '../../workspace/channelThreads'
 import { threadOutcome, type ThreadOutcome } from '../../background/threadOutcome'
 
@@ -49,7 +57,20 @@ export interface ChannelHost {
   progress(
     sessionId: string,
     after: number,
-  ): { delivered: boolean; status: ThreadOutcome; reply: string | null; cards?: LiveCard[] }
+  ): {
+    delivered: boolean
+    status: ThreadOutcome
+    reply: string | null
+    cards?: LiveCard[]
+    /** Inline cards the turn showed or changed, at their newest version. */
+    surfaces?: InlineSurface[]
+  }
+  /** The thread's waiting `request_action` question, which a chat app can answer with Done or I can't. */
+  actionRequest?(sessionId: string): ChannelActionRequest | null
+  /** Answers that question as the app's Done or I can't does. */
+  answerAction?(sessionId: string, requestId: string, answers: Record<string, string>): void
+  /** A button or row the owner pressed on an inline card in a chat app, sent to the thread as a press in the app is. */
+  pressCard(sessionId: string, action: InlineUiActionEvent): Promise<{ after: number }>
   /** What those threads used since `since`, in US dollars at API prices. */
   spentUsd(sessionIds: string[], since: number): number
   /** Puts an item in Needs you; without a thread it opens Ramu's chat. */
@@ -60,6 +81,15 @@ export interface ChannelHost {
   /** **Fix it** on a notice: whether the notice under this id has a fix, and starting it. */
   canFix?(noticeId: string): boolean
   fix?(noticeId: string): Promise<void>
+}
+
+/** What a thread asks the person to do outside the chat app, with the one-tap answers it takes. */
+export interface ChannelActionRequest {
+  requestId: string
+  task: string
+  key: string
+  open: ActionPlace
+  options: string[]
 }
 
 /** The host side of channels, through the same services a person's messages and threads use. */
@@ -162,12 +192,48 @@ export class ChatBridge implements ChannelHost {
         )
         .all(sessionId, after) as { card: string }[]
     ).map((entry) => JSON.parse(entry.card) as LiveCard)
+    const surfaces = [
+      ...latestSurfaces(
+        (
+          this.db
+            .prepare(
+              "SELECT event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'inline-ui' ORDER BY seq",
+            )
+            .all(sessionId, after) as { event: string }[]
+        ).map((entry) => JSON.parse(entry.event) as AgentEvent),
+      ).values(),
+    ].filter((surface) => !surface.deleted)
     return {
       delivered,
       status: threadOutcome(this.db, this.agents, sessionId).status,
       reply: row?.text?.trim() || null,
       ...(cards.length ? { cards } : {}),
+      ...(surfaces.length ? { surfaces } : {}),
     }
+  }
+
+  actionRequest(sessionId: string): ChannelActionRequest | null {
+    const summary = readInputSummaries(this.db, this.agents.get(sessionId).taskId).get(sessionId)
+    const request = summary?.requests.find((entry) => entry.open && entry.choices)
+    if (!request?.open || !request.choices) return null
+    return {
+      requestId: request.requestId,
+      task: request.title,
+      key: request.choices.key,
+      open: request.open,
+      options: request.choices.options,
+    }
+  }
+
+  answerAction(sessionId: string, requestId: string, answers: Record<string, string>) {
+    this.agents.replyQuestion(sessionId, requestId, answers)
+  }
+
+  async pressCard(sessionId: string, action: InlineUiActionEvent) {
+    const after = this.revision(sessionId)
+    this.workspace.setDone(this.agents.get(sessionId).taskId, false)
+    await this.agents.inlineUiAction(sessionId, action)
+    return { after }
   }
 
   spentUsd(sessionIds: string[], since: number) {

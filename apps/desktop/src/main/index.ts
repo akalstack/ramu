@@ -199,7 +199,8 @@ const CSP = [
   // or a paired host's own address. Media plays and runs no code.
   "media-src 'self' data: http: https:",
   'frame-src data: ramu-content: ramu-theme:',
-  "img-src 'self' data:",
+  // Pictures in agent cards and replies load from https addresses; an image runs no code, and cards send no referrer.
+  "img-src 'self' data: https:",
   "worker-src 'self' blob:",
   "connect-src 'self'",
 ].join('; ')

@@ -114,6 +114,8 @@ On a computer with the desktop app, you don't need a checkout for these commands
 | `ramu tools sign-in <server>` | Sign this host in to an MCP server that uses OAuth, with the sign-in page opened on any device, such as your phone |
 | `ramu browser status\|setup\|stop` | Manage the host's browser |
 
+`ramu <command> --help` lists a command's options, such as `ramu devices revoke --help`. Options work as `--name value` or `--name=value`, and global ones like `--data-dir` work before or after the command. A mistyped option is an error rather than being ignored.
+
 A bare port (`--listen 7788`) listens on this computer only. Any other address needs HTTPS (`--tls-cert`, `--tls-key`) or `--private-network` for a VPN or LAN you trust. By default the server shares its data folder with the desktop app, so both see the same threads.
 
 ### Any network

@@ -5,6 +5,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { AgentService } from '../src/agent'
 import { openDb, type Db } from '../src/db'
 import { registerQuestionTools } from '../src/agent/questionTools'
+import { readInputSummaries } from '../src/agent/inputSummaries'
+import { questionKey } from '@ramu/shared/chat/questions'
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 
 let db: Db, agents: AgentService, server: McpServer, client: Client, sessionId: string
@@ -54,7 +56,12 @@ const dataOf = (result: Awaited<ReturnType<Client['callTool']>>) =>
 
 it('exposes grouped questions through MCP without leaking unsent drafts or partial related answers', async () => {
   const tools = await client.listTools()
-  expect(tools.tools.map((tool) => tool.name)).toEqual(['ask_user', 'question_status', 'close_question'])
+  expect(tools.tools.map((tool) => tool.name)).toEqual([
+    'request_action',
+    'ask_user',
+    'question_status',
+    'close_question',
+  ])
   const asked = dataOf(
     await client.callTool({
       name: 'ask_user',
@@ -171,10 +178,10 @@ const startPinned = async (asyncQuestions: boolean, cwd: string) => {
 it('keeps the question tools a chat launched with when the async setting changes later', async () => {
   const asyncChat = await startPinned(true, '/workspace-a')
   agents.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, asyncQuestions: false })
-  expect(await toolNames(asyncChat)).toEqual(['ask_user', 'question_status', 'close_question'])
+  expect(await toolNames(asyncChat)).toEqual(['request_action', 'ask_user', 'question_status', 'close_question'])
   const blockingChat = await startPinned(false, '/workspace-b')
   agents.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, asyncQuestions: true })
-  expect(await toolNames(blockingChat)).toEqual(['ask_user'])
+  expect(await toolNames(blockingChat)).toEqual(['request_action', 'ask_user'])
   await agents.stopAndWait(asyncChat)
   await agents.stopAndWait(blockingChat)
 })
@@ -208,4 +215,41 @@ it.each([undefined, []])('waits for an explicit typed answer when options are %j
   const result = dataOf(await waiting)
   expect(result).toMatchObject({ outcome: 'answered', answers: { details: 'The app closed instead of saving.' } })
   expect(result).not.toHaveProperty('drafts')
+})
+
+it('asks the person to act in a place Ramu opens, waits as needs-input and tells the agent to check after Done', async () => {
+  const call = client.callTool({
+    name: 'request_action',
+    arguments: {
+      task: 'Sign in to the bank on the browser tab',
+      why: 'The statement page needs your login.',
+      open: { kind: 'browser', tabId: 'tab-1' },
+      label: 'Sign in',
+    },
+  })
+  await expect.poll(() => agents.events(sessionId).some((event) => event.kind === 'question')).toBe(true)
+  const request = agents.events(sessionId).findLast((event) => event.kind === 'question')!
+  expect(request.questions[0]).toMatchObject({
+    question: 'Sign in to the bank on the browser tab',
+    detail: 'The statement page needs your login.',
+    options: [{ label: 'Done' }, { label: "I can't" }],
+    open: { kind: 'browser', tabId: 'tab-1', label: 'Sign in' },
+  })
+  expect(agents.get(sessionId).state).toBe('needs-input')
+  expect(readInputSummaries(db, 't').get(sessionId)?.requests[0]).toMatchObject({
+    choices: { options: ['Done', "I can't"] },
+    open: { kind: 'browser', label: 'Sign in' },
+  })
+  agents.replyQuestion(sessionId, request.requestId, { [questionKey(request.questions[0]!)]: 'Done' })
+  const result = dataOf(await call)
+  expect(result.note).toContain('Check the result')
+})
+
+it('refuses a link that is not https', async () => {
+  const result = await client.callTool({
+    name: 'request_action',
+    arguments: { task: 'Approve the login', open: { kind: 'url', url: 'http://example.com/approve' } },
+  })
+  expect(result.isError).toBe(true)
+  expect(agents.events(sessionId).some((event) => event.kind === 'question')).toBe(false)
 })

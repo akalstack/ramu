@@ -1054,6 +1054,22 @@ export const AgentView = memo(function AgentView({
 
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
   const transcriptRows: TranscriptRow[] = [
+    // The first message, until the host's copy is read: the agent's rows that arrive live before that read came after it.
+    ...(openingShown
+      ? [
+          {
+            key: 'opening:',
+            render: () => (
+              <OpeningTurn
+                text={openingShown.text}
+                attachments={openingShown.attachments}
+                sentAt={openingShown.sentAt}
+                now={dateNow}
+              />
+            ),
+          },
+        ]
+      : []),
     ...pageTurns.map((turn, ti) => ({
       key: sentRows.get(turnRowKey(turn, eventSequences)) ?? turnRowKey(turn, eventSequences),
       render: () => (
@@ -1111,21 +1127,6 @@ export const AgentView = memo(function AgentView({
           key: `queued-opening:${message.id}`,
           render: () => <QueuedOpening message={message} />,
         }))
-      : []),
-    ...(openingShown
-      ? [
-          {
-            key: 'opening:',
-            render: () => (
-              <OpeningTurn
-                text={openingShown.text}
-                attachments={openingShown.attachments}
-                sentAt={openingShown.sentAt}
-                now={dateNow}
-              />
-            ),
-          },
-        ]
       : []),
     ...heldSteers.steers.map((message) => ({
       key: `steering:${message.id}`,
@@ -1444,6 +1445,7 @@ export const AgentView = memo(function AgentView({
                       {dockQuestions.length > 0 && (
                         <QuestionDock
                           sessionId={view.sessionId}
+                          taskId={session?.taskId}
                           requests={dockQuestions}
                           states={questionStates}
                           open={questionDockOpen}

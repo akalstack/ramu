@@ -7,6 +7,7 @@ import { PULL_REQUEST_REACTIONS, supportsPullRequest } from '@ramu/shared/pullRe
 import { REACTION_EMOJI } from '@ramu/shared/pullRequestWriteText'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
+import { Pill } from '@/components/tone'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Menu } from '../Menu'
 import { t } from '../i18n'
@@ -99,9 +100,7 @@ export function PullRequestConversation({
         <article key={comment.id} className="flex flex-col gap-1 rounded-(--radius-m) bg-fill p-3">
           <div className="flex items-center gap-1.5 text-control">
             <span className="font-medium">{comment.author ?? t('Someone')}</span>
-            {comment.bot && (
-              <span className="rounded-full bg-fill px-1.5 text-caption text-muted-foreground">{t('bot')}</span>
-            )}
+            {comment.bot && <Pill size="caption">{t('bot')}</Pill>}
             <span className="ml-auto flex items-center gap-0.5">
               {supportsPullRequest(service, 'reactions') && (
                 <ReactionMenu

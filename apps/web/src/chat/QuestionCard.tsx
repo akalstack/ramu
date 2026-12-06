@@ -6,7 +6,15 @@ import { ChevronLeft, ChevronRight, ShieldQuestion } from '@/icons'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
-import { questionKey, questionAnswer, type QuestionRequest, type QuestionState } from '@ramu/shared/chat/questions'
+import {
+  ACTION_CANT,
+  ACTION_DONE,
+  questionKey,
+  questionAnswer,
+  type QuestionRequest,
+  type QuestionState,
+} from '@ramu/shared/chat/questions'
+import { ActionPlaceButton } from './ActionPlaceButton'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
 import { MarkdownText } from './MarkdownText'
@@ -19,6 +27,7 @@ const EMPTY: QuestionState = { answers: {}, drafts: {}, waiting: false }
  */
 export function QuestionDock({
   sessionId,
+  taskId,
   requests,
   states,
   open,
@@ -26,6 +35,8 @@ export function QuestionDock({
   focus,
 }: {
   sessionId: string
+  /** The thread, so a question asking the person to act can open its browser, computer or device. */
+  taskId?: string
   requests: QuestionRequest[]
   states: Map<string, QuestionState>
   open: boolean
@@ -96,6 +107,7 @@ export function QuestionDock({
       <QuestionForm
         key={request.requestId}
         sessionId={sessionId}
+        taskId={taskId}
         request={request}
         status={status}
         focusAt={open && focus?.requestId === request.requestId ? focus.at : null}
@@ -106,11 +118,13 @@ export function QuestionDock({
 
 function QuestionForm({
   sessionId,
+  taskId,
   request,
   status,
   focusAt,
 }: {
   sessionId: string
+  taskId?: string
   request: QuestionRequest
   status: QuestionState
   focusAt: number | null
@@ -260,6 +274,11 @@ function QuestionForm({
               {q.detail}
             </MarkdownText>
           )}
+          {q.open && taskId && (
+            <div className="question-open pb-2">
+              <ActionPlaceButton place={q.open} taskId={taskId} />
+            </div>
+          )}
           {q.options.length > 0 && (
             <div className="question-options grid gap-2">
               {q.options.map((option, index) => (
@@ -282,7 +301,7 @@ function QuestionForm({
                     </Kbd>
                   )}
                   <span>
-                    {option.label}
+                    {q.open ? actionAnswerLabel(option.label) : option.label}
                     {option.description && (
                       <span className="muted text-muted-foreground block small text-caption">{option.description}</span>
                     )}
@@ -383,3 +402,7 @@ function QuestionForm({
 
 /** Where the agent asked, in the transcript. While it waits, a click opens the question above the message box. */
 export { QuestionRow } from './QuestionRow'
+
+/** A `request_action` question's answers reach the agent in English, and read in the person's language. */
+export const actionAnswerLabel = (label: string) =>
+  label === ACTION_DONE ? t('Done') : label === ACTION_CANT ? t("I can't") : label

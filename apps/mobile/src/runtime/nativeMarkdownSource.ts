@@ -102,16 +102,14 @@ export function markdownFileHrefs(text: string): string[] {
 }
 
 /**
- * A file named in backticks opens like a linked one, once `linked` says it opens; a Markdown link to a path that does
- * not keeps only its words. Fenced code is left exactly as written.
+ * A file named in backticks or linked to opens as a chip, as on the desktop, once `linked` says it opens; a Markdown
+ * link to a path that does not keeps only its words. Fenced code is left exactly as written.
  */
 function linkInlineFiles(text: string, linked: (href: string) => boolean): string {
   return eachPath(text, ({ kind, href, words }) =>
-    kind === 'code'
-      ? linked(href)
-        ? `[${href}](${FILE_SCHEME}${encodeURIComponent(href)})`
-        : null
-      : linked(href)
+    linked(href)
+      ? `[${kind === 'code' ? href : words}](${FILE_SCHEME}${encodeURIComponent(href)})`
+      : kind === 'code'
         ? null
         : words,
   )
