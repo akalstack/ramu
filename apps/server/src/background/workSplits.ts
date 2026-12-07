@@ -265,7 +265,7 @@ export class WorkSplits {
       )
       if (!planned || planned.projectId === NO_PROJECT)
         throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
-      parts.push({ ...base, projectId: planned.projectId, match: this.matching(planned.projectId, part.prompt) })
+      parts.push({ ...base, projectId: planned.projectId, match: this.matching(planned.projectId, part.prompt, job) })
     }
     return this.save(chat, input.request, parts, settings)
   }
@@ -283,10 +283,10 @@ export class WorkSplits {
     const parts: StoredPart[] = []
     entries.forEach((entry, index) => {
       if (entry.projectId === NO_PROJECT) return
-      const match = this.matching(entry.projectId, entry.prompt)
+      const job = entry.title?.trim() || titleOf(entry.prompt)
+      const match = this.matching(entry.projectId, entry.prompt, job)
       if (!match) return
       held.push(index)
-      const job = entry.title?.trim() || titleOf(entry.prompt)
       parts.push({
         id: `part-${index + 1}`,
         job,
@@ -327,8 +327,13 @@ export class WorkSplits {
     return this.card(split)
   }
 
-  /** A running thread in the project whose brief asks for the same work, or null. */
-  private matching(projectId: string, prompt: string): string | null {
+  /**
+   * A running thread in the project asking for the same work, or null: its title like the new title, or its brief like
+   * the new prompt. A long prompt is never held against a short title, whose few words any brief about that area
+   * contains. The project's name is in most briefs there, so it says nothing about the work.
+   */
+  private matching(projectId: string, prompt: string, title: string): string | null {
+    const project = this.host.workspace.listProjects().find((entry) => entry.id === projectId)?.name ?? ''
     for (const task of this.host.workspace.listTasks(projectId).reverse()) {
       if (task.status === 'archived') continue
       const mains = this.host.agents.list(task.id).filter((session) => !session.parentId)
@@ -336,7 +341,7 @@ export class WorkSplits {
       if (!latest || !BUSY.has(latest.state)) continue
       const first = this.host.agents.events(mains[0]!.id).find((event) => event.kind === 'user' && !event.agentId)
       const brief = first?.kind === 'user' ? first.text : ''
-      if (briefsMatch(prompt, brief) || briefsMatch(prompt, task.title)) return task.id
+      if (briefsMatch(title, task.title, project) || briefsMatch(prompt, brief, project)) return task.id
     }
     return null
   }
@@ -486,7 +491,7 @@ export class WorkSplits {
         const prompt = action.prompt?.trim() || target.prompt
         const job = action.job?.trim() ? clipText(action.job.trim(), 200) : target.job
         const local = moved || !target.host
-        const match = local ? this.matching(projectId, prompt) : null
+        const match = local ? this.matching(projectId, prompt, job) : null
         this.update(id, (stored) => {
           const entry = unstarted(part(stored))
           Object.assign(entry, { projectId, prompt, job, match })

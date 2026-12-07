@@ -16,6 +16,7 @@ import {
   toolCommand,
   unobservedClaims,
 } from '../src/workCards'
+import { groupedSidebar, hostPicker, hostPickerAgain, splitCardLayout, stopFalseMatches } from './threadBriefs'
 
 let ids = 0
 const run = (command: string, result: { isError?: boolean; output?: string; running?: boolean } = {}) => {
@@ -243,6 +244,35 @@ describe('split cards', () => {
     expect(briefsMatch('Upgrade the logging library', brief)).toBe(false)
     // One shared word is not the same work.
     expect(briefsMatch('orders', brief)).toBe(false)
+  })
+
+  it('does not match a short running title inside a long prompt about the same area', () => {
+    // The title's words (host, picker, sidebar, clipped) all appear in a brief that only mentions that picker.
+    expect(briefsMatch(groupedSidebar.brief, hostPicker.title, 'ramu')).toBe(false)
+    expect(briefsMatch(splitCardLayout.brief, hostPicker.title, 'ramu')).toBe(false)
+  })
+
+  it('does not match the start card layout with the running host-picker fix: another file and feature', () => {
+    expect(briefsMatch(splitCardLayout.title, hostPicker.title, 'ramu')).toBe(false)
+    expect(briefsMatch(splitCardLayout.brief, hostPicker.brief, 'ramu')).toBe(false)
+  })
+
+  it('does not match grouping every host’s chats with the host-picker fix: it replaces that picker, a different change to the same file', () => {
+    expect(briefsMatch(groupedSidebar.title, hostPicker.title, 'ramu')).toBe(false)
+    expect(briefsMatch(groupedSidebar.brief, hostPicker.brief, 'ramu')).toBe(false)
+  })
+
+  it('does not match the false-match fix with the running start card layout fix that its brief quotes', () => {
+    expect(briefsMatch(stopFalseMatches.title, splitCardLayout.title, 'ramu')).toBe(false)
+    expect(briefsMatch(stopFalseMatches.brief, splitCardLayout.brief, 'ramu')).toBe(false)
+    expect(briefsMatch(stopFalseMatches.title, hostPicker.title, 'ramu')).toBe(false)
+    expect(briefsMatch(stopFalseMatches.brief, hostPicker.brief, 'ramu')).toBe(false)
+  })
+
+  it('matches the host-picker fix asked for again in other words, by title and by brief', () => {
+    expect(briefsMatch(hostPickerAgain.title, hostPicker.title, 'ramu')).toBe(true)
+    expect(briefsMatch(hostPickerAgain.brief, hostPicker.brief, 'ramu')).toBe(true)
+    expect(briefsMatch(hostPicker.brief, hostPicker.brief, 'ramu')).toBe(true)
   })
 
   it('briefs dependent parts with the shared files: the ones named, otherwise the contract files', () => {

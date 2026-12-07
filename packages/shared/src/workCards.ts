@@ -644,29 +644,63 @@ const STOP_WORDS = new Set([
   'request',
   'requests',
   'prs',
+  // How briefs ask for their work to be checked and delivered, whatever the work is.
+  'latest',
+  'origin',
+  'main',
+  'behind',
+  'first',
+  'commit',
+  'commits',
+  'branch',
+  'push',
+  'run',
+  'check',
+  'checks',
+  'typecheck',
+  'lint',
+  'test',
+  'tests',
+  'visually',
+  'light',
+  'dark',
+  'theme',
+  'themes',
+  'unless',
+  'asked',
 ])
 
-function wordsOf(text: string): Set<string> {
+/** Ramu's own context block names the checkout, whose folder repeats the thread's title. */
+const CONTEXT_BLOCK = /<ramu-context>[\s\S]*?<\/ramu-context>/g
+
+function wordsOf(text: string, ignore: ReadonlySet<string> = new Set()): Set<string> {
   return new Set(
     text
+      .replace(CONTEXT_BLOCK, ' ')
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
-      .filter((word) => word.length >= 3 && !STOP_WORDS.has(word)),
+      .filter((word) => word.length >= 3 && !STOP_WORDS.has(word) && !ignore.has(word)),
   )
 }
 
 /**
- * Whether a new request asks for the same work as a running thread's brief: most of the shorter one's words are in the
- * other. Checked before starting, so asking again for work already running offers Reply instead.
+ * Whether a new request asks for the same work as a running thread, compared like with like: title with title, brief
+ * with brief. Checked before starting, so asking again for work already running offers Reply instead.
+ *
+ * Most of the shorter text's words must be in the other, and at least 3 of them. When one is far shorter (a title
+ * against a brief), containment alone says only that both are about the same area, so most of both texts' words must
+ * be shared. `ignore` is text every brief in the project mentions, such as the project's name.
  */
-export function briefsMatch(request: string, brief: string): boolean {
-  const a = wordsOf(request)
-  const b = wordsOf(brief)
+export function briefsMatch(request: string, brief: string, ignore = ''): boolean {
+  const skip = wordsOf(ignore)
+  const a = wordsOf(request, skip)
+  const b = wordsOf(brief, skip)
   const [small, large] = a.size <= b.size ? [a, b] : [b, a]
   if (small.size < 2) return false
   let shared = 0
   for (const word of small) if (large.has(word)) shared++
-  return shared / small.size >= 0.6
+  if (shared < Math.min(3, small.size) || shared / small.size < 0.6) return false
+  return small.size * 4 >= large.size || shared / (small.size + large.size - shared) >= 0.5
 }
 
 const SHARED_FILE =

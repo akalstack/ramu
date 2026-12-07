@@ -619,6 +619,49 @@ describe('requests across projects', () => {
     expect(shown).toEqual([])
   })
 
+  it('holds only the same request asked again, not other work in the same area as a running thread', async () => {
+    await ramuChat()
+    const running = await ws.createTask({
+      projectId: web.id,
+      title: 'Fix clipped host picker in web sidebar',
+      mode: 'current',
+    })
+    session('busy', running.id)
+    events.set('busy', [
+      {
+        kind: 'user',
+        text: 'Bug: the host picker above "Main chat" in the web sidebar list (src/ramu/RamuList.tsx, the Menu passed as title to SectionList) is clipped on the left with square corners, its text touches the box edge, and it shows a filled background at rest. SectionList wraps the title in an h2 with truncate, which clips the trigger. Fix it so the picker is not clipped, has rounded hover corners, lines up with the rows below and has no background at rest. Pull the latest origin/main first, check it visually in light and dark themes, run typecheck, lint and tests, and commit on a branch.',
+      } as AgentEvent,
+    ])
+    const out = await tools('chat')('thread_start', {
+      threads: [
+        {
+          title: 'Tidy the thread start card (SplitCard) layout',
+          prompt:
+            'Fix the layout of the card the web chat shows when it proposes threads to start (src/ramu/SplitCard.tsx). With one part the title shows twice, Start all makes no sense for one thread, Reply and Start anyway look like links, and Edit sits alone on its own row. Pull the latest origin/main first, check it visually in light and dark themes at a narrow width, run typecheck, lint and tests, and commit on a branch.',
+          project: 'web',
+        },
+        {
+          title: "Web sidebar: list every host's chats grouped by host",
+          prompt:
+            "Replace the host-picker dropdown at the top of the web sidebar list (src/ramu/RamuList.tsx) with a list grouped by host: each host's Main chat and topics under a heading, collapsible, with needs-you dots per host. A separate thread is fixing the clipped picker styling; this change removes that picker. Pull the latest origin/main first, check it visually in light and dark themes, run typecheck, lint and tests, and commit on a branch.",
+          project: 'web',
+        },
+        {
+          title: 'Web sidebar host picker is clipped',
+          prompt:
+            'The host picker at the top of the web sidebar list is clipped on the left: square corners, text against the edge, filled at rest. Fix it.',
+          project: 'web',
+        },
+      ],
+    })
+    expect(out.started).toHaveLength(2)
+    expect(out.matched).toMatchObject([{ runningThread: 'Fix clipped host picker in web sidebar' }])
+    expect(splits.read(shown.at(-1)!.splitId).parts).toMatchObject([
+      { job: 'Web sidebar host picker is clipped', match: { taskId: running.id } },
+    ])
+  })
+
   it('runs mobile on the phone host: it starts there with the api diff, reports back, and the pull requests link each other', async () => {
     await ramuChat()
     const out = await tools('chat')('thread_start', {
