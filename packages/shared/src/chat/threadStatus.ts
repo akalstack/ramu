@@ -221,6 +221,19 @@ export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
 }
 
 /**
+ * Where a thread goes in a list of the threads a chat looks after: 0 when it needs the person (input, approval, a limit,
+ * a failure), 1 while it works or waits its turn, 2 once it only finished or stopped and waits to be marked done.
+ */
+export function attentionRank(
+  task: Pick<Task, 'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold'>,
+): 0 | 1 | 2 {
+  const status = threadStatus(task, false)
+  if (!status) return 2
+  if (statusTone(status) !== 'neutral') return 0
+  return status.kind === 'stopped' || status.kind === 'finished' ? 2 : 1
+}
+
+/**
  * The newer of two reads of the same task from one host. A read without a `snapshotAt` always replaces,
  * since nothing can order it; a late, older read never brings back work that has since stopped or finished.
  */

@@ -27,8 +27,7 @@ import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { ListGroup, ListRow, SectionList } from '../navigation/SectionLayout'
 import { TaskRow } from '../sidebar/projects/TaskRow'
-import { sidebarThreads, threadProjectName } from '../sidebar/projects/threadLists'
-import { pinnedFirst } from '../sidebar/projects/constants'
+import { byAttention, sidebarThreads, threadProjectName } from '../sidebar/projects/threadLists'
 import { threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
@@ -266,7 +265,8 @@ function ChatThreads({ topic, topics }: { topic: RamuTopic | null; topics: RamuT
   const ws = useWorkspace()
   const inTopics = new Set(topics.flatMap((entry) => entry.threadIds))
   const own = topic ? threadsOfTopic(ws.tasks, topic) : ws.tasks.filter((task) => !inTopics.has(task.id))
-  const threads = sidebarThreads(own).active.sort((a, b) => pinnedFirst(a, b) || b.lastActiveAt - a.lastActiveAt)
+  // What needs the person leads; threads that only finished come last, behind All in Threads once there are many.
+  const threads = byAttention(sidebarThreads(own).active)
   if (!threads.length) return null
   const shown = threads.slice(0, CHAT_THREAD_LIMIT)
   return (

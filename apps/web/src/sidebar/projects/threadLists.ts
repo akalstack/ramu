@@ -8,6 +8,7 @@ import {
   type ThreadStateKey,
 } from '@ramu/shared/workThreads'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
+import { attentionRank } from '@ramu/shared/chat/threadStatus'
 import { t } from '../../i18n'
 import { pinnedFirst } from './constants'
 
@@ -18,6 +19,17 @@ export function sidebarThreads(tasks: Task[]) {
     active: visible.filter((task) => !task.doneAt),
     done: visible.filter((task) => task.doneAt).sort((a, b) => b.doneAt! - a.doneAt!),
   }
+}
+
+/**
+ * A chat's threads in the order its shortcut list shows them: those that need the person (input, approval, a limit, a
+ * failure) first, then those at work or waiting their turn, then the rest, which have finished and only wait to be
+ * marked done. Pinned threads lead each group, then the most recently active.
+ */
+export function byAttention(tasks: Task[]): Task[] {
+  return [...tasks].sort(
+    (a, b) => attentionRank(a) - attentionRank(b) || pinnedFirst(a, b) || b.lastActiveAt - a.lastActiveAt,
+  )
 }
 
 /** Archived threads, most recently active first, for Work's Archived filter. */

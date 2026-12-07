@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'expo-router'
 import type { RamuTopic } from '@ramu/shared/types'
 import { isRamuChat } from '@ramu/shared/workThreads'
+import { attentionRank } from '@ramu/shared/chat/threadStatus'
 import { Layers } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -39,7 +40,8 @@ export function RamuThreads({
     const mine = topic
       ? own.filter((chat) => topic.threadIds.includes(chat.taskId))
       : own.filter((chat) => !held.has(chat.taskId))
-    return mine.sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+    // As on the desktop: what needs the person first, then work under way, then threads that only finished.
+    return mine.sort((a, b) => attentionRank(a) - attentionRank(b) || b.lastActiveAt - a.lastActiveAt)
   }, [store.chats, computerId, topic, topics])
   // The sheet closes before the thread opens, so the thread is not drawn under a sheet on its way out.
   const picker = useMemo(
