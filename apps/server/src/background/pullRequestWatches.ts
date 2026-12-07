@@ -36,6 +36,11 @@ const RATE_LIMIT_PAUSE = 10 * 60_000
  * agent answers the whole review once instead of fixing the first comment while the next is being written.
  */
 export const REVIEW_QUIET_MS = 5 * 60_000
+/**
+ * An author often pushes several commits in a row while working through a review. A reviewer looks again once the
+ * pushes stop for this long, as a person would, so one follow-up covers them all instead of one per commit.
+ */
+export const REVIEW_PUSH_QUIET_MS = 15 * 60_000
 /** Comment ids remembered per watch; the oldest are forgotten first. */
 const SEEN_LIMIT = 2_000
 interface Watch {
@@ -62,6 +67,9 @@ interface Watch {
   role?: PullRequestRole
   /** The head commit a reviewer's watch last looked at, so a later push starts a follow-up round once. */
   head?: string
+  /** The newest head a reviewer's watch has seen but not followed up yet, and since when, to wait for pushes to stop. */
+  pushedHead?: string
+  pushedAt?: number
 }
 
 const PUSHES = 'branch-pushes'
@@ -581,6 +589,11 @@ export class PullRequestWatchService {
       if (reviewer && head && current.head !== head) this.setHead(watch.id, head)
       return
     }
+    if (pushed && head) {
+      // Each new commit restarts the wait; a draft pull request is still being worked on, so it waits until ready.
+      if (current.pushedHead !== head) return this.setPushed(watch.id, head, Date.now())
+      if (pr.draft || Date.now() - (current.pushedAt ?? 0) < REVIEW_PUSH_QUIET_MS) return
+    }
     // Still being written: look again at the next poll. Asking by hand (Address review comments) does not wait.
     if (fresh.size) {
       const newest = Math.max(
@@ -604,7 +617,16 @@ export class PullRequestWatchService {
   private setHead(watchId: string, head: string): void {
     this.workspace.setAppState(
       KEY,
-      this.list().map((entry) => (entry.id === watchId ? { ...entry, head } : entry)),
+      this.list().map((entry) =>
+        entry.id === watchId ? { ...entry, head, pushedHead: undefined, pushedAt: undefined } : entry,
+      ),
+    )
+  }
+
+  private setPushed(watchId: string, pushedHead: string, pushedAt: number): void {
+    this.workspace.setAppState(
+      KEY,
+      this.list().map((entry) => (entry.id === watchId ? { ...entry, pushedHead, pushedAt } : entry)),
     )
   }
 

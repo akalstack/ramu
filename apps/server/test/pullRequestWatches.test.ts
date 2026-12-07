@@ -3,7 +3,7 @@ import type { AgentSessionInfo, PullRequestInfo, PullRequestThread } from '@ramu
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { PullRequestWatchService, REVIEW_QUIET_MS } from '../src/background/pullRequestWatches'
+import { PullRequestWatchService, REVIEW_PUSH_QUIET_MS, REVIEW_QUIET_MS } from '../src/background/pullRequestWatches'
 import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/git'
 import {
   commitChecks,
@@ -485,6 +485,11 @@ describe('shipping threads', () => {
 })
 
 describe('the reviewer’s side', () => {
+  let clock = 0
+  /** Moves the clock past the time an author's pushes must stay quiet. */
+  const afterPushesStop = (ms = REVIEW_PUSH_QUIET_MS + 1_000) => {
+    clock += ms
+  }
   // The person (me) reviewed ana's pull request; the index knows who reads it.
   const index = (group: 'mine' | 'review' = 'review') =>
     ({
@@ -498,6 +503,11 @@ describe('the reviewer’s side', () => {
     begin.mockReset()
     service.index = index()
     service.drafts = { begin, get: () => null, reviewersOf: () => ['should-not-be-asked'] } as never
+    clock = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+  })
+  afterEach(() => {
+    vi.mocked(Date.now).mockRestore()
   })
 
   it('hears the author answer threads the person started, and nothing in other people’s threads', async () => {
@@ -529,6 +539,9 @@ describe('the reviewer’s side', () => {
     expect(enqueue).not.toHaveBeenCalled()
     pr.headCommit = 'sha2'
     await service.pollNow()
+    expect(enqueue).not.toHaveBeenCalled()
+    afterPushesStop()
+    await service.pollNow()
     expect(enqueue).toHaveBeenCalledTimes(1)
     const text = enqueue.mock.calls[0]![1] as string
     expect(text).toContain('The author pushed new commits to pull request #7')
@@ -541,6 +554,29 @@ describe('the reviewer’s side', () => {
     pr.headCommit = 'sha3'
     await service.pollNow()
     expect(enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for a run of pushes to stop, and for a draft to be ready, before one follow-up', async () => {
+    threads = [thread('mine', [comment('m1', 'me')])]
+    await watch()
+    await service.tick(0)
+    pr.headCommit = 'sha2'
+    await service.pollNow()
+    afterPushesStop(REVIEW_PUSH_QUIET_MS / 2)
+    // Another commit before the quiet time is up starts the wait again.
+    pr.headCommit = 'sha3'
+    await service.pollNow()
+    afterPushesStop(REVIEW_PUSH_QUIET_MS / 2 + 1_000)
+    await service.pollNow()
+    expect(enqueue).not.toHaveBeenCalled()
+    pr.draft = true
+    afterPushesStop(REVIEW_PUSH_QUIET_MS * 2)
+    await service.pollNow()
+    expect(enqueue).not.toHaveBeenCalled()
+    pr.draft = false
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(enqueue.mock.calls[0]![1]).toContain('now at sha3')
   })
 
   it('stays on the author’s side for the person’s own pull request', async () => {
