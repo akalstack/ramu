@@ -101,7 +101,7 @@ import {
   writeOutbox,
   writeSendJournal,
 } from '../storage'
-import { remainingJournal, restoreOutbox } from './sendJournal'
+import { DELIVERY_DEADLINE_MS, remainingJournal, restoreOutbox, UNANSWERED_SEND, withDeadline } from './sendJournal'
 import { profileSaveDelay, rowsToSave, savedOutbox, savedParts } from './profileSave'
 import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
@@ -445,6 +445,8 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
   }
   return kept.length === items.length ? items : kept.reverse()
 }
+/** How often messages waiting for an online host are offered to it again when nothing else wakes the queue. */
+const OUTBOX_RETRY_MS = 20_000
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 export const scoped = (computer: string, id: string) => `${computer}:${id}`
 const raw = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -1486,7 +1488,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             change((s) => ({ ...s, outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, state: 'waiting' } : o)) }))
             break
           }
-          await deliver(item)
+          await withDeadline(deliver(item), DELIVERY_DEADLINE_MS, () => new HostError(UNANSWERED_SEND, 0, true))
         } catch (error) {
           // Only a confirmed pre-allocation rejection can approve new bases. An unknown outcome
           // keeps its original request and plan until delivery is reconciled.
@@ -1518,6 +1520,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       flushing.current.delete(id)
     }
   }
+  // A message waiting for a host that is online goes out on the next event from it; a quiet host sent none, so the
+  // phone also looks again on its own while any wait.
+  const flushRef = useRef(flush)
+  flushRef.current = flush
+  useEffect(() => {
+    const timer = setInterval(() => {
+      for (const computer of ref.current.computers)
+        if (
+          computer.status === 'online' &&
+          ref.current.outbox.some((o) => o.computerId === computer.id && (o.state ?? 'waiting') === 'waiting')
+        )
+          void flushRef.current(computer.id)
+    }, OUTBOX_RETRY_MS)
+    return () => clearInterval(timer)
+  }, [])
   const routeTimes = useRef(new Map<string, number>())
   const due = (key: string, every: number) => {
     const now = Date.now()

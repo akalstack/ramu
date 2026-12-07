@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { remainingJournal, restoreOutbox } from '../src/runtime/sendJournal.ts'
+import { remainingJournal, restoreOutbox, withDeadline } from '../src/runtime/sendJournal.ts'
 
 const item = (id, state) => ({ id, state, text: id })
 
@@ -26,4 +26,13 @@ test('the journal keeps only messages the saved profile still shows as waiting',
     [item('a', 'waiting'), item('b', 'sending'), item('c', 'accepted')],
   )
   assert.deepEqual(left, ['a'])
+})
+
+test('a delivery that never settles is called in doubt after its deadline, and a quick one is untouched', async () => {
+  const stalled = new Promise(() => {})
+  await assert.rejects(
+    withDeadline(stalled, 5, () => new Error('late')),
+    /late/,
+  )
+  assert.equal(await withDeadline(Promise.resolve('sent'), 1_000, () => new Error('late')), 'sent')
 })
