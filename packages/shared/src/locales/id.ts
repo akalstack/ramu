@@ -2404,6 +2404,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} threads left uncommitted changes in this checkout.':
     '{0} thread meninggalkan perubahan yang belum di-commit di checkout ini.',
   'Limit reached': 'Batas tercapai',
+  'Usage, {0} plan limit reached': 'Penggunaan, batas paket {0} tercapai',
+  'Usage, {0}% of {1} plan': 'Penggunaan, {0}% dari paket {1}',
   'Different in 1 project': 'Berbeda di 1 proyek',
   'Different in {count} projects': 'Berbeda di {count} proyek',
   'Use the all-projects setting': 'Pakai pengaturan semua proyek',

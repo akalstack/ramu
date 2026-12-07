@@ -132,17 +132,28 @@ function UsageRing({ percent, tone, size }: { percent: number; tone: keyof typeo
   )
 }
 
+const RAIL_DOT = { warn: '[background:var(--warn)]', bad: '[background:var(--bad)]' } as const
+
+/** The rail's spoken name: the fullest plan and how full it is, so a screen reader hears what the dot shows. */
+function railLabel(provider: AgentProvider | undefined, reading: UsageReading | null): string {
+  if (!provider || !reading) return t('Usage')
+  if (reading.status === 'limited') return t('Usage, {0} plan limit reached', { 0: providerName(provider) })
+  const percent = usagePercent(reading)
+  return percent === null ? t('Usage') : t('Usage, {0}% of {1} plan', { 0: percent, 1: providerName(provider) })
+}
+
 /**
- * Usage on the rail, at its foot above the account controls: a ring filled to the fullest plan limit of the providers
- * in use, with each provider's numbers in its tooltip. With no readings it is a plain gauge.
+ * Usage on the rail, at its foot above the account controls: a plain gauge like its neighbours, with a small dot only
+ * when the fullest plan limit is close (amber) or reached (red). The numbers are in its tooltip and the Usage section.
  */
 export function UsageRailButton({ active, onClick }: { active: boolean; onClick: () => void }) {
   useLanguage()
   const peaks = providerPeaks(useVisibleUsage())
-  const top = peaks.reduce<UsageReading | null>(
-    (most, { peak }) => (!most || fullness(peak) > fullness(most) ? peak : most),
+  const top = peaks.reduce<(typeof peaks)[number] | null>(
+    (most, entry) => (!most || fullness(entry.peak) > fullness(most.peak) ? entry : most),
     null,
   )
+  const tone = top ? usageTone(top.peak) : 'ok'
   const numbers = peaks
     .map(({ provider, peak }) =>
       [providerName(provider), windowLabel(peak), usageStatusText(peak), resetText(peak.resetsAt)]
@@ -150,7 +161,6 @@ export function UsageRailButton({ active, onClick }: { active: boolean; onClick:
         .join(' · '),
     )
     .join('\n')
-  const label = t('Usage')
   return (
     <Button
       variant="ghost"
@@ -160,9 +170,9 @@ export function UsageRailButton({ active, onClick }: { active: boolean; onClick:
         active ? 'text-foreground' : 'text-muted-foreground',
       )}
       aria-pressed={active}
-      aria-label={label}
+      aria-label={railLabel(top?.provider, top?.peak ?? null)}
       aria-description={numbers || undefined}
-      title={numbers ? `${label}\n${numbers}` : label}
+      title={numbers ? `${t('Usage')}\n${numbers}` : t('Usage')}
       onClick={onClick}
     >
       {active && (
@@ -171,7 +181,17 @@ export function UsageRailButton({ active, onClick }: { active: boolean; onClick:
           aria-hidden="true"
         />
       )}
-      {top ? <UsageRing percent={fullness(top)} tone={usageTone(top)} size={18} /> : <Gauge size={18} />}
+      <Gauge size={18} />
+      {tone !== 'ok' && (
+        <span
+          data-tone={tone}
+          className={cn(
+            'absolute right-[3px] bottom-[3px] size-1.5 rounded-full pointer-events-none [box-shadow:0_0_0_1.5px_var(--window)]',
+            RAIL_DOT[tone],
+          )}
+          aria-hidden="true"
+        />
+      )}
     </Button>
   )
 }
