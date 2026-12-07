@@ -810,10 +810,10 @@ export default function Explorer() {
                   android_ripple={{ color: c.pressed }}
                   style={({ pressed }) => ({
                     flexDirection: 'row',
-                    backgroundColor: pressed
-                      ? c.pressed
-                      : selected?.repoId === row.repoId && selected.path === row.entry.path
-                        ? c.accentWash
+                    // The open file has the same quiet fill as on the desktop's tree, not a tint of the accent colour.
+                    backgroundColor:
+                      pressed || (selected?.repoId === row.repoId && selected.path === row.entry.path)
+                        ? c.pressed
                         : undefined,
                     alignItems: 'center',
                     gap: space.s,
