@@ -9715,6 +9715,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Merge in this order': 'Gabungkan dengan urutan ini',
   'Choose Reply or Start anyway first.': 'Pilih Balasan atau Tetap mulai dulu.',
   'Start all': 'Mulai semua',
+  Withdrawn: 'Ditarik',
+  'Withdrawn: {0}': 'Ditarik: {0}',
   'Stop all': 'Hentikan semua',
   Job: 'Tugas',
   Brief: 'Brief',

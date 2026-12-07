@@ -352,6 +352,73 @@ describe('requests across projects', () => {
     expect(starts).toBe(0)
   })
 
+  it('lets the chat change its pending card in place with card_update: request, a part’s brief and goal, added and removed parts', async () => {
+    await ramuChat()
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
+    const cards = shown.length
+    const out = await tools('chat')('card_update', {
+      cardId: splitId,
+      request: 'Show the delivery ETA on the web order page',
+      parts: [
+        { id: 'web', prompt: 'Show deliveryEta under the order total.', goal: 'The ETA shows on the order page' },
+        {
+          id: 'docs',
+          title: 'Document the ETA',
+          prompt: 'Document deliveryEta in the API guide.',
+          project: 'api',
+          needs: ['api'],
+        },
+      ],
+      remove: ['mobile'],
+    })
+    expect(out.parts.map((part: { id: string }) => part.id)).toEqual(['api', 'web', 'docs'])
+    expect(shown).toHaveLength(cards)
+    const card = splits.read(splitId)
+    expect(card).toMatchObject({
+      request: 'Show the delivery ETA on the web order page',
+      state: 'proposed',
+      withdrawn: null,
+    })
+    expect(card.parts).toMatchObject([
+      { id: 'api' },
+      { id: 'web', prompt: 'Show deliveryEta under the order total.', needs: ['api'] },
+      { id: 'docs', job: 'Document the ETA', project: { id: api.id }, needs: ['api'] },
+    ])
+    await expect(tools('chat')('card_update', { cardId: splitId, remove: ['api', 'web', 'docs'] })).rejects.toThrow(
+      /card_cancel/,
+    )
+    // Only the chat that put the card up may change it.
+    await expect(splits.revise('another-thread', splitId, { request: 'x' })).rejects.toThrow(/Only the chat/)
+
+    // Once the person starts it, the card stays as it is.
+    await splits.act(splitId, { kind: 'start' })
+    await expect(tools('chat')('card_update', { cardId: splitId, request: 'Too late' })).rejects.toThrow(
+      /already acted/,
+    )
+  })
+
+  it('withdraws a pending card with card_cancel: it says why, and nothing on it starts', async () => {
+    await ramuChat()
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
+    await tools('chat')('card_cancel', { cardId: splitId, reason: 'The person wants the API change alone first.' })
+    expect(splits.read(splitId)).toMatchObject({
+      state: 'stopped',
+      withdrawn: 'The person wants the API change alone first.',
+      parts: [{ state: 'stopped' }, { state: 'stopped' }, { state: 'stopped' }],
+    })
+    await expect(splits.act(splitId, { kind: 'start' })).rejects.toThrow()
+    expect(starts).toBe(0)
+    await expect(tools('chat')('card_cancel', { cardId: splitId, reason: 'again' })).rejects.toThrow(/already acted/)
+  })
+
+  it('refuses card tools in a thread that is not Ramu’s chat', async () => {
+    await ramuChat()
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
+    const other = await ws.createTask({ projectId: api.id, title: 'Other', mode: 'current' })
+    session('other', other.id)
+    await expect(tools('other')('card_cancel', { cardId: splitId, reason: 'no' })).rejects.toThrow(/Ramu's chat/)
+  })
+
   it('refuses parts that need each other in a circle or an unknown part', async () => {
     await ramuChat()
     const call = tools('chat')

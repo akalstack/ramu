@@ -74,6 +74,8 @@ interface StoredPart {
   replied?: true
   stopped?: true
   error?: string
+  /** The finish line its thread keeps working toward once started. */
+  goal?: string
 }
 
 /** Where a part's thread stands, as the host it runs on reads it. */
@@ -150,6 +152,8 @@ interface StoredSplit {
   announced?: string[]
   /** The pull requests were sent their links to each other. */
   linked?: true
+  /** Why the agent that put the card up withdrew it before the person acted. */
+  withdrawn?: string
 }
 
 /** What splits are read from and act on, on this host. */
@@ -173,6 +177,24 @@ export interface WorkSplitHost {
 
 /** Enough of a running thread's brief for an agent to tell whether new work is the same. */
 const MATCH_BRIEF_CHARS = 2000
+
+/** A change to one part of a pending card; a part not on the card is added. */
+export interface CardPartChange {
+  id: string
+  title?: string
+  prompt?: string
+  /** An empty goal clears it. */
+  goal?: string
+  project?: string
+  needs?: string[]
+}
+
+/** A change to a pending card by the chat that put it up. */
+export interface CardChange {
+  request?: string
+  parts?: CardPartChange[]
+  remove?: string[]
+}
 
 /** A running thread that may already do a thread about to start: what the asking agent compares the new work with. */
 export interface RunningMatch {
@@ -311,7 +333,14 @@ export class WorkSplits {
    */
   hold(
     chat: { taskId: string; sessionId: string | null },
-    entries: readonly { index: number; projectId: string; prompt: string; title?: string; match: string }[],
+    entries: readonly {
+      index: number
+      projectId: string
+      prompt: string
+      title?: string
+      goal?: string
+      match: string
+    }[],
     settings: AgentSettings,
   ): WorkSplit {
     const parts: StoredPart[] = entries.map((entry) => ({
@@ -323,8 +352,101 @@ export class WorkSplits {
       shares: [],
       taskId: null,
       match: entry.match,
+      ...(entry.goal ? { goal: entry.goal } : {}),
     }))
     return this.save(chat, parts[0]!.job, parts, settings)
+  }
+
+  /**
+   * Changes a card its chat put up while the person has not acted on it: the request line, parts' titles, briefs, goals,
+   * projects and needs, parts added (local ones) or removed. A changed part is compared with running threads again.
+   */
+  async revise(chatTaskId: string, id: string, change: CardChange): Promise<WorkSplit> {
+    const split = this.pending(chatTaskId, id)
+    const removed = new Set(change.remove ?? [])
+    const next: StoredPart[] = []
+    for (const part of split.parts) {
+      if (removed.has(part.id)) continue
+      const asked = change.parts?.find((entry) => entry.id === part.id)
+      next.push(asked ? await this.revisePart(split, part, asked) : part)
+    }
+    for (const asked of change.parts ?? []) {
+      if (split.parts.some((part) => part.id === asked.id)) continue
+      if (!asked.prompt?.trim() || !asked.project)
+        throw new Error(`"${asked.id}" is not on the card; give it a prompt and a project to add it.`)
+      const blank: StoredPart = {
+        id: asked.id,
+        job: '',
+        prompt: '',
+        projectId: '',
+        needs: [],
+        shares: [],
+        taskId: null,
+        match: null,
+      }
+      next.push(await this.revisePart(split, blank, asked))
+    }
+    if (!next.length) throw new Error('That leaves the card empty; withdraw it with card_cancel instead.')
+    const kept = new Set(next.map((part) => part.id))
+    for (const part of next) part.needs = part.needs.filter((need) => kept.has(need))
+    const problem = splitProblem(next)
+    if (problem) throw new Error(problem)
+    const request = change.request?.trim()
+    return this.card(
+      this.update(id, (stored) => {
+        stored.parts = next
+        if (request) stored.request = clipText(request.replace(/\s+/g, ' '), 300)
+      }),
+    )
+  }
+
+  /** Withdraws a card its chat put up before the person acted on it; the card stays in the chat, saying why. */
+  cancel(chatTaskId: string, id: string, reason: string): WorkSplit {
+    this.pending(chatTaskId, id)
+    return this.card(
+      this.update(id, (stored) => {
+        stored.state = 'stopped'
+        stored.withdrawn = clipText(reason.replace(/\s+/g, ' ').trim(), 300)
+      }),
+    )
+  }
+
+  /** A card only the chat that put it up may change, and only before anything on it started. */
+  private pending(chatTaskId: string, id: string): StoredSplit {
+    const split = this.all()[id]
+    if (!split) throw new Error('That card is no longer on this host.')
+    if (split.chatTaskId !== chatTaskId) throw new Error('Only the chat or thread that put this card up can change it.')
+    if (split.state !== 'proposed' || split.parts.some((part) => part.taskId || part.replied))
+      throw new Error('The person already acted on this card, so it stays as it is.')
+    return split
+  }
+
+  private async revisePart(split: StoredSplit, part: StoredPart, asked: CardPartChange): Promise<StoredPart> {
+    const next: StoredPart = { ...part }
+    if (asked.prompt?.trim()) next.prompt = asked.prompt.trim()
+    if (asked.title?.trim()) next.job = clipText(asked.title.trim(), 200)
+    if (!next.job) next.job = titleOf(next.prompt)
+    if (asked.goal !== undefined) {
+      if (asked.goal?.trim()) next.goal = asked.goal.trim()
+      else delete next.goal
+    }
+    if (asked.needs) next.needs = [...new Set(asked.needs)]
+    if (asked.project) {
+      const [planned] = await this.host.threads.plan(
+        [{ prompt: next.prompt, project: asked.project }],
+        null,
+        split.settings,
+      )
+      if (!planned || planned.projectId === NO_PROJECT) throw new Error(`Choose a project for "${asked.id}".`)
+      if (planned.projectId !== next.projectId) {
+        next.projectId = planned.projectId
+        delete next.host
+        delete next.projectName
+      }
+    }
+    if (!next.host && (next.prompt !== part.prompt || next.job !== part.job || next.projectId !== part.projectId))
+      next.match = this.matching(next.projectId, next.prompt, next.job)?.taskId ?? null
+    return next
   }
 
   private save(
@@ -475,6 +597,7 @@ export class WorkSplits {
       mergeOrder: allPulls
         ? mergeOrder(remaining.map((part) => ({ id: part.id, needs: part.needs.filter((need) => ids.has(need)) })))
         : null,
+      withdrawn: split.withdrawn ?? null,
     }
   }
 
@@ -700,7 +823,12 @@ export class WorkSplits {
       if (!started) throw new Error('The thread did not start.')
       return started
     }
-    const request = { prompt: part.prompt, title: part.job, project: part.projectId }
+    const request = {
+      prompt: part.prompt,
+      title: part.job,
+      project: part.projectId,
+      ...(part.goal ? { goal: part.goal } : {}),
+    }
     // Each part gets its own branch, so parallel parts in one project never share a checkout.
     const planned = await this.host.threads
       .plan([{ ...request, checkout: 'worktree' }], null, split.settings)

@@ -89,9 +89,14 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           {split.request}
         </T>
         <T size={font.caption} tone="muted">
-          {say(SPLIT_STATE[split.state])}
+          {say(split.withdrawn ? 'Withdrawn' : SPLIT_STATE[split.state])}
         </T>
       </View>
+      {split.withdrawn ? (
+        <T size={font.caption} tone="muted">
+          {say('Withdrawn: {0}', { 0: split.withdrawn })}
+        </T>
+      ) : null}
       {split.parts.map((part) => (
         <View
           key={part.id}

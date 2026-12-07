@@ -571,6 +571,8 @@ export interface WorkSplit {
   clean: string[]
   /** Part ids in the order their pull requests merge, from the parts' needs, once every part has one; null before. */
   mergeOrder: string[] | null
+  /** Why the agent that put the card up withdrew it before the person acted; null otherwise. */
+  withdrawn: string | null
 }
 
 /** A split card's actions, each applied on the host that holds the split. */

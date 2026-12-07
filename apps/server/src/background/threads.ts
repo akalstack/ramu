@@ -494,7 +494,7 @@ export class ThreadService {
   private stopping = false
   private readonly messages = new Map<string, number[]>()
   /** Requests across projects, for Ramu's chat; absent where splits are not followed. */
-  private splits?: Pick<WorkSplits, 'propose' | 'hold' | 'runningMatches'>
+  private splits?: Pick<WorkSplits, 'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel'>
   private topics?: Pick<RamuTopics, 'threadStarted' | 'byChat'>
 
   constructor(
@@ -588,7 +588,7 @@ export class ThreadService {
   }
 
   /** Ramu's chat splits requests across projects and holds work a running thread already does on this host. */
-  useSplits(splits: Pick<WorkSplits, 'propose' | 'hold' | 'runningMatches'>): void {
+  useSplits(splits: Pick<WorkSplits, 'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel'>): void {
     this.splits = splits
   }
 
@@ -933,7 +933,11 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
             : null
           const matched = held && {
             cardId: held.id,
-            threads: held.parts.map((part) => ({ title: part.job, runningThread: part.match?.job ?? '' })),
+            threads: held.parts.map((part) => ({
+              partId: part.id,
+              title: part.job,
+              runningThread: part.match?.job ?? '',
+            })),
           }
           const toStart = fresh.flatMap((entry, index) =>
             matches[index] && entry.askPerson ? [] : [{ entry, match: matches[index] ?? null }],
@@ -1010,6 +1014,65 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
               : 'Each thread reports back here when it finishes or needs input.',
             next: 'End your turn and do not poll; use thread_status only if the person asks.',
           }
+        }),
+    )
+    server.registerTool(
+      'card_update',
+      {
+        description:
+          "Change a card of threads to start that you put up in this chat (its cardId came from thread_start as splitId or matched.cardId) while the person has not acted on it, instead of putting up another: the request line, a part's title, prompt (its brief), goal, project or needs, a part to add (a new id with prompt and project) or parts to remove. The card in the chat changes in place. Once the person started, replied or chose Start anyway, it stays as it is.",
+        inputSchema: {
+          cardId: z.string().min(1).max(100),
+          request: z.string().min(1).max(300).optional(),
+          parts: z
+            .array(
+              z.object({
+                id: PART_ID,
+                title: z.string().min(1).max(200).optional(),
+                prompt: z.string().min(1).max(100_000).optional(),
+                goal: z.string().max(8000).optional().describe('An empty goal clears it.'),
+                project: z.string().min(1).max(200).optional(),
+                needs: z
+                  .array(PART_ID)
+                  .max(MAX_THREADS_PER_CALL - 1)
+                  .optional(),
+              }),
+            )
+            .max(MAX_THREADS_PER_CALL)
+            .optional(),
+          remove: z.array(PART_ID).max(MAX_THREADS_PER_CALL).optional(),
+        },
+      },
+      ({ cardId, ...change }) =>
+        this.result(async () => {
+          const card = await this.cardSplits(sessionId).revise(this.agents.get(sessionId).taskId, cardId, change)
+          return {
+            cardId: card.id,
+            request: card.request,
+            parts: card.parts.map((part) => ({
+              id: part.id,
+              title: part.job,
+              project: part.project.name,
+              needs: part.needs,
+            })),
+            note: 'The card shows the change in place.',
+          }
+        }),
+    )
+    server.registerTool(
+      'card_cancel',
+      {
+        description:
+          'Withdraw a card of threads to start that you put up in this chat, while the person has not acted on it, such as when they changed their mind or you put up the wrong one. The card stays in the chat marked withdrawn with your reason, and nothing on it starts.',
+        inputSchema: {
+          cardId: z.string().min(1).max(100),
+          reason: z.string().min(1).max(300).describe('One line the person reads on the card.'),
+        },
+      },
+      ({ cardId, reason }) =>
+        this.result(() => {
+          this.cardSplits(sessionId).cancel(this.agents.get(sessionId).taskId, cardId, reason)
+          return { cardId, withdrawn: true }
         }),
     )
     server.registerTool(
@@ -1596,6 +1659,13 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
    * shown, so Start all never waits on a name that does not exist there.
    */
   /** Parts of one request, by id: one card in Ramu's chat, nothing started before Start all. */
+  /** The cards of threads to start are Ramu's chat's: other threads have none to change. */
+  private cardSplits(sessionId: string): Pick<WorkSplits, 'revise' | 'cancel'> {
+    if (!this.splits || !isRamuChat(this.workspace.getTask(this.agents.get(sessionId).taskId)))
+      throw new Error("Cards of threads to start belong to Ramu's chat; this thread has none.")
+    return this.splits
+  }
+
   private async proposeParts(
     sessionId: string,
     threads: z.infer<typeof thread>[],

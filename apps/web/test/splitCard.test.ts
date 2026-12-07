@@ -51,6 +51,7 @@ const split = (extra: Partial<WorkSplit> = {}): WorkSplit => ({
   conflicts: [],
   clean: [],
   mergeOrder: null,
+  withdrawn: null,
   ...extra,
 })
 
@@ -176,6 +177,20 @@ it('ends with the pull requests in their merge order', () => {
   expect(order.indexOf('web #2')).toBeLessThan(order.indexOf('mobile #3'))
   expect(html).toContain('Parallel parts in web merge without conflicts')
   expect(html).not.toContain('Stop all')
+})
+
+it('shows a card its agent withdrew with the reason and no actions', () => {
+  const html = render(
+    split({
+      state: 'stopped',
+      withdrawn: 'The person asked for one thread instead',
+      parts: [part({ id: 'api', job: 'API', state: 'stopped' })],
+    }),
+  )
+  expect(html).toContain('>Withdrawn<')
+  expect(html).toContain('Withdrawn: The person asked for one thread instead')
+  expect(html).not.toContain('>Edit<')
+  expect(html).not.toContain('>Start<')
 })
 
 it('shows a viewer the card without its actions', () => {

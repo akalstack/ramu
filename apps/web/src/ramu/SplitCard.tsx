@@ -157,12 +157,19 @@ export function SplitCardView({
         <strong className={`min-w-0 flex-1 font-medium ${single ? 'line-clamp-2 break-words' : 'truncate'}`}>
           {single ? single.job : split.request}
         </strong>
-        {single ? (
+        {split.withdrawn ? (
+          <span className="flex-none text-caption text-muted-foreground">{t('Withdrawn')}</span>
+        ) : single ? (
           <PartState part={single} />
         ) : (
           <span className="flex-none text-caption text-muted-foreground">{t(SPLIT_STATE[split.state])}</span>
         )}
       </div>
+      {split.withdrawn && (
+        <div className="text-caption break-words text-muted-foreground">
+          {t('Withdrawn: {0}', { 0: split.withdrawn })}
+        </div>
+      )}
 
       {single ? (
         details(single)
