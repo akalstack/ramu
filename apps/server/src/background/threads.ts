@@ -390,9 +390,9 @@ const DONE_ACTION: ThreadAction = {
   ramuChat: 'Ramu’s chat and its topics are not marked done; the person closes a topic.',
 }
 
-const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue and goal pause, and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, and the person sees a card here with Undo. Use it when the thread's work is finished but should stay at hand, such as delivered work the person may still review; use thread_archive instead once nothing more is wanted from it. Never just because a turn ended. For this thread (leave threadId out) it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running or waits for the person is refused, and so is one that still runs background commands, servers, helpers, browser tabs or computer use, unless force is true; pass force only when the person asked.`
+const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue and goal pause, and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running or waits for the person is refused, and so is one that still runs background commands, servers, helpers, browser tabs or computer use, unless force is true; pass force only when the person asked.`
 
-const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it leaves the thread list and its card shows here with Undo. Use it when the thread's work is merged, pushed or otherwise delivered and nothing waits on the person, normally as this thread's last step (leave threadId out); never just because a turn ended. This thread is archived once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Ramu's chat may archive any thread here, and a thread may archive the threads it started. Another thread that is running or waits for the person is refused. A pinned thread, one the person chose to keep, and one whose checkout has uncommitted or unpushed changes are refused unless force is true; pass force only when the person asked to archive it anyway.`
+const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it leaves the thread list and its card shows here with Undo. Only when the person asks, such as "tidy up" or "archive these"; a thread whose work is finished is marked done with thread_done instead, and Ramu's cleanup archives done threads later. Never just because a turn ended. Another thread that is running or waits for the person is refused. A pinned thread, one the person chose to keep, and one whose checkout has uncommitted or unpushed changes are refused unless force is true; pass force only when the person asked to archive it anyway.`
 
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
@@ -433,7 +433,7 @@ const PART_ID = z
 
 /** What an agent does with a started thread that a running thread may already cover. */
 const POSSIBLE_MATCH_NOTE =
-  'possibleMatch names a running thread that may already do that work. If it is the same work, archive the new thread with thread_archive and send what is new to the running one with thread_message. Next time, pass notDuplicateOf with a thread you compared and found different, or askPerson true when only the person can tell.'
+  'possibleMatch names a running thread that may already do that work. If it is the same work, mark the new thread done with thread_done and send what is new to the running one with thread_message. Next time, pass notDuplicateOf with a thread you compared and found different, or askPerson true when only the person can tell.'
 
 const FOLLOW_UP_NOTE = z
   .string()
@@ -855,32 +855,34 @@ export class ThreadService {
             }
           }, chat),
       )
-    // Archiving its own thread is how a thread finishes, so it stays where threads may not start threads.
-    server.registerTool(
-      'thread_archive',
-      {
-        description: ARCHIVE_DESCRIPTION,
-        inputSchema: {
-          threadId: z
-            .string()
-            .max(100)
-            .optional()
-            .describe('The thread to archive, from thread_list or thread_status; leave out for this thread.'),
-          force: z
-            .boolean()
-            .optional()
-            .describe(
-              'Archive a pinned or kept thread, or one with uncommitted or unpushed changes. Only when the person asked.',
-            ),
+    // Archiving is the person's: Ramu's chat archives when they ask, and threads end with thread_done instead. It stays
+    // where threads may not start threads, as tidying up does not start anything.
+    if (chat)
+      server.registerTool(
+        'thread_archive',
+        {
+          description: ARCHIVE_DESCRIPTION,
+          inputSchema: {
+            threadId: z
+              .string()
+              .max(100)
+              .optional()
+              .describe('The thread to archive, from thread_list or thread_status.'),
+            force: z
+              .boolean()
+              .optional()
+              .describe(
+                'Archive a pinned or kept thread, or one with uncommitted or unpushed changes. Only when the person asked.',
+              ),
+          },
         },
-      },
-      ({ threadId, force }) => this.result(() => this.archiveThread(sessionId, threadId, force === true), true),
-    )
+        ({ threadId, force }) => this.result(() => this.archiveThread(sessionId, threadId, force === true), true),
+      )
     server.registerTool(
       'thread_unarchive',
       {
         description:
-          'Bring back a thread archived with thread_archive (or by the person), or keep this thread open after asking to archive it. The same threads as thread_archive.',
+          'Bring back an archived thread (archived by the person, by Ramu’s chat or by cleanup), or keep this thread open if it is waiting to be archived when its turn ends. Ramu’s chat may bring back any thread here, and a thread itself and the threads it started.',
         inputSchema: { threadId: z.string().max(100).optional() },
       },
       ({ threadId }) => this.result(() => this.unarchiveThread(sessionId, threadId), true),

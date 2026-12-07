@@ -51,7 +51,7 @@ The person should be able to start several threads, leave, and come back to a sh
 
 ### End
 
-- **Done** (`tasks.done_at`, `thread_done`, **Mark done**) moves a thread out of the open list and stops what it runs. **Archive** (`thread_archive`, `tasks.archive`) hides it and keeps its files.
+- **Done** (`tasks.done_at`, `thread_done`, **Mark done**) moves a thread out of the open list and stops what it runs; it is how agents end delivered work (`THREAD_DONE_PREAMBLE` in `agent/guidance.ts`). **Archive** (`thread_archive`, `tasks.archive`) hides it and keeps its files. Only Ramu's chat gets `thread_archive`, to use when the person asks; otherwise archiving is the person's and `ThreadCleanup`'s, which archives done threads nobody opened for a week. A `thread-archive-after-turn:` wish without `done`, saved by a thread that archived itself before this rule, is still carried out by `archiveAfterTurns()`.
 - `ThreadCleanup` (hourly; rules in `packages/shared/src/threadCleanup.ts`) marks threads done by themselves (all PRs merged or closed, a project-less or routine run quiet for a day, a parent done), archives threads done for 7 days and not opened, deletes archived ones after **Delete archived threads after**, and holds unpushed work for Keep / Push / Discard. Cleanup has a weekly **Undo**.
 
 ### Capacity

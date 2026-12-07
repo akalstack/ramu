@@ -24,11 +24,14 @@ const SECRET_PREAMBLE =
 const CHORE_SAFETY =
   "Before you delete files, move them to Ramu's trash with files_trash instead of rm; before you change existing files in place (system files included), copy them with files_backup. Either returns a step the person can undo. Anything that needs administrator rights (sudo, system files, services) asks the person every time, with the exact command, even in Full access. A step copying cannot undo, such as installing a package or stopping a service, is said before it runs, together with the command that reverses it."
 
-/** A thread closes itself once its work is delivered; Ramu's chat is never archived, so it gets its own line. */
-const THREAD_ARCHIVE_PREAMBLE =
-  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_archive as your last step and end the turn with a short final message; it still reaches whoever follows this thread. Never archive just because a turn ended, while a question or approval is open, or with uncommitted or unpushed work unless the person asked (force). When the work is finished but the person may still want it at hand, such as to review it, call thread_done instead: it moves the thread to Done and stops what it still runs."
+/**
+ * A thread marks itself done once its work is delivered, so finished work stays in Done for the person; archiving is
+ * theirs and cleanup's. Ramu's chat is never marked done, so it gets its own line.
+ */
+const THREAD_DONE_PREAMBLE =
+  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
 const RAMU_CHAT_ARCHIVE =
-  'thread_archive archives any thread here by its threadId once its work is merged, pushed or otherwise delivered and nothing waits on the person, such as after a thread you follow reports it merged, or when the person asks you to tidy up; it refuses running threads and unsaved work unless the person asked (force). thread_unarchive brings one back. thread_done marks a finished thread done instead, keeping it at hand in Done and stopping what it still runs; thread_reopen reopens it.'
+  'thread_done marks a finished thread done by its threadId, such as after a thread you follow reports its work merged or pushed: it moves to Done, where the person can still review it, and stops what it still runs; thread_reopen reopens it. Archiving is the person\'s: use thread_archive only when they ask, such as "tidy up" or "archive these"; it refuses running threads and unsaved work unless they asked (force), and thread_unarchive brings one back. Done threads are archived by Ramu\'s cleanup later.'
 
 /**
  * Ramu's chat: one long-lived thread per host, working from the Ramu folder. It names only the tools the chat has: thread
@@ -82,8 +85,8 @@ export interface GuidanceSections {
   secrets?: boolean
   /** Main chats can watch a pull request; a helper has nowhere for its feedback to arrive. */
   pullRequests?: boolean
-  /** Main chats can archive their thread with thread_archive; helpers end with it. */
-  archive?: boolean
+  /** Main threads end delivered work with thread_done; helpers have no thread of their own to mark. */
+  done?: boolean
   /** Goal instructions; main chats only. */
   goal: string | null
   memory: string | undefined
@@ -120,7 +123,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.advisor) instructions += `\n\n${ADVISOR_PREAMBLE}`
   if (sections.secrets) instructions += `\n\n${SECRET_PREAMBLE}`
   if (sections.pullRequests) instructions += `\n\n${PULL_REQUEST_WAIT_PREAMBLE}`
-  if (sections.archive && sections.chores !== 'chat') instructions += `\n\n${THREAD_ARCHIVE_PREAMBLE}`
+  if (sections.done && sections.chores !== 'chat') instructions += `\n\n${THREAD_DONE_PREAMBLE}`
   if (sections.goal !== null) instructions += `\n\n${sections.goal}`
   if (sections.memory) instructions += `\n\n${sections.memory}`
   instructions += `\n\n${BACKGROUND_TERMINAL_GUIDE}\n\n${USER_TERMINAL_GUIDE}`

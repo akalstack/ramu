@@ -165,3 +165,25 @@ it('asks every agent to describe its shell commands, so activity names the step 
   }
   expect(sessionGuidance(sections)).toContain('Give every shell command a short description')
 })
+
+it('has threads end delivered work with thread_done, and Ramu’s chat archive only when the person asks', () => {
+  const base: GuidanceSections = {
+    questions: 'native',
+    background: false,
+    advisor: false,
+    goal: null,
+    memory: undefined,
+    toolSearch: false,
+    learning: undefined,
+    done: true,
+  }
+  const thread = sessionGuidance(base)
+  expect(thread).toContain('call thread_done as your last step')
+  expect(thread).not.toContain('thread_archive')
+  expect(sessionGuidance({ ...base, done: false })).not.toContain('thread_done')
+  const chat = sessionGuidance({ ...base, chores: 'chat' })
+  expect(chat).not.toContain('call thread_done as your last step')
+  expect(chat).toContain('use thread_archive only when they ask')
+  expect(chat).toContain('You do not set goals')
+  expect(chat).toContain('follow_up')
+})

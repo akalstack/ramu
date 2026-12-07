@@ -904,7 +904,6 @@ describe('Review before pull requests', () => {
     const { registered } = await reviewer()
     expect(Object.keys(registered)).toEqual([
       'review_before_pull_request',
-      'thread_archive',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -988,13 +987,7 @@ describe('Advisor', () => {
     advisorOn()
     ws.setAppState('app-preferences', { threadsStartThreads: false })
     const { call, registered } = await asker()
-    expect(Object.keys(registered)).toEqual([
-      'advisor',
-      'thread_archive',
-      'thread_unarchive',
-      'thread_done',
-      'thread_reopen',
-    ])
+    expect(Object.keys(registered)).toEqual(['advisor', 'thread_unarchive', 'thread_done', 'thread_reopen'])
     expect((await call('advisor', {})).advising).toEqual(expect.any(String))
     advisorStep = null
     await expect(call('advisor', {})).rejects.toThrow(/turned off/)
@@ -1004,15 +997,10 @@ describe('Advisor', () => {
 describe('Let threads start threads', () => {
   const off = () => ws.setAppState('app-preferences', { threadsStartThreads: false })
 
-  it('offers only archiving to a thread that launches with it off', async () => {
+  it('offers only marking done and restoring to a thread that launches with it off', async () => {
     await callerIn(api)
     off()
-    expect(Object.keys(tools('caller').registered)).toEqual([
-      'thread_archive',
-      'thread_unarchive',
-      'thread_done',
-      'thread_reopen',
-    ])
+    expect(Object.keys(tools('caller').registered)).toEqual(['thread_unarchive', 'thread_done', 'thread_reopen'])
   })
 
   it('refuses in a running thread once it is turned off, and refuses a paired host', async () => {
@@ -1321,12 +1309,20 @@ describe('thread_archive', () => {
     return { chat, other }
   }
 
-  it('archives a thread itself once its turn ends, after its last report reaches the starting thread', async () => {
+  // Threads no longer archive themselves; a wish to, saved before that, is still carried out when its turn ends.
+  const wishedArchive = (sessionId: string, taskId: string) =>
+    ws.setAppState(`thread-archive-after-turn:${taskId}`, { sessionId, userSeq: 0 })
+
+  it('archives a thread that asked to before threads marked themselves done, after its last report goes out', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = out.started[0].threadId as string
-    expect(await tools('started-1').call('thread_archive', {})).toMatchObject({ archiving: true, threadId: child })
-    expect(archiveCards).toEqual([{ id: 'started-1', taskId: child, title: 'Write the migration', afterTurn: true }])
+    wishedArchive('started-1', child)
+    // It reads as waiting to be archived, and marking done does not overrule it.
+    expect(await tools('started-1').call('thread_done', {})).toMatchObject({
+      marking: true,
+      note: 'It is archived when this turn ends.',
+    })
     await service.tick()
     await service.tick()
     expect(ws.getTask(child).status).not.toBe('archived')
@@ -1340,15 +1336,15 @@ describe('thread_archive', () => {
     expect(ws.getTask(child).status).toBe('archived')
   })
 
-  it('keeps a thread open when the person writes to it, or it takes the archive back, before its turn ends', async () => {
+  it('keeps a thread that asked to be archived open when the person writes to it, or it takes that back', async () => {
     await callerIn(api)
     approvals.push(true)
     const out = await tools('caller').call('thread_start', {
       threads: [{ prompt: 'Write the migration' }, { prompt: 'Write the docs' }],
     })
     const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
-    await tools('started-1').call('thread_archive', {})
-    await tools('started-2').call('thread_archive', {})
+    wishedArchive('started-1', first!)
+    wishedArchive('started-2', second!)
     said('started-1', 5, 'user', 'Wait, one more thing.')
     expect(await tools('started-2').call('thread_unarchive', {})).toMatchObject({ archived: false })
     for (const id of ['started-1', 'started-2']) sessions.get(id)!.state = 'idle'
@@ -1369,13 +1365,14 @@ describe('thread_archive', () => {
     expect(ws.getTask(chat.id).status).not.toBe('archived')
   })
 
-  it('refuses a project thread archiving a thread it did not start', async () => {
-    const { other } = await ramuChat()
+  it('offers thread_archive only to Ramu’s chat; a thread ends its work with thread_done', async () => {
+    await ramuChat()
     await callerIn(web)
-    await expect(tools('caller').call('thread_archive', { threadId: other.id })).rejects.toThrow(
-      /only itself and the threads it started/,
-    )
-    expect(ws.getTask(other.id).status).not.toBe('archived')
+    const thread = tools('caller').registered
+    expect(thread.thread_archive).toBeUndefined()
+    expect(thread.thread_done).toBeDefined()
+    expect(thread.thread_unarchive).toBeDefined()
+    expect(tools('chat').registered.thread_archive).toBeDefined()
   })
 
   it('refuses a thread that is running or waits for the person, even with force', async () => {

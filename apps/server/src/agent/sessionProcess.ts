@@ -469,7 +469,7 @@ export class SessionProcess {
         advisor: pins.advisor,
         secrets: !s.parentId,
         pullRequests: !s.parentId,
-        archive: !s.parentId,
+        done: !s.parentId,
         goal: goalPolicy,
         memory: this.host.memoryInstructions()?.(s),
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),

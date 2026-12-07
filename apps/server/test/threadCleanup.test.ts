@@ -137,7 +137,7 @@ describe('cleanup without asking', () => {
     expect((await cleanup.held(NOW)).map((held) => held.taskId)).toEqual(['archived', 'reopened', 'redone', 'gone'])
     const changes = fake.changes.length
 
-    // The thread archived itself after its turn, as thread_archive does; the person reopened one and marked one done.
+    // One was archived (by the person or Ramu's chat); the person reopened one and marked one done.
     fake.update('archived', { status: 'archived' })
     fake.update('reopened', { doneAt: null })
     fake.update('redone', { doneAt: NOW })
