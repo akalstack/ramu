@@ -1,12 +1,14 @@
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
 import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
 import { ALL_COSTS, type CostFilter } from '@ramu/shared/usageCost'
-import { usagePercent, usageTone } from '@ramu/shared/usage/presentation'
+import { headlineWindows, usagePercent, usageTone } from '@ramu/shared/usage/presentation'
 import { ChartColumn } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { ListRow, SectionList } from '../navigation/SectionLayout'
 import { ProviderIcon } from '../models/ProviderIcon'
-import { peakUsage, usageStatusText, useVisibleUsage, windowLabel } from '../settings/Usage'
+import { peakUsage, resetText, usageStatusText, useVisibleUsage, windowLabel } from '../settings/Usage'
+import { MeterTrack, USAGE_FILL } from '@/components/meter'
+import { cn } from 'cn'
 import { CostPage, money, useCostView } from './CostPage'
 
 /** The providers in the order every usage view uses, the subscription providers first. */
@@ -70,6 +72,9 @@ export function UsageSection() {
                 selected={sameFilter(filter, whole)}
                 onClick={() => choose(whole)}
               />
+              <WindowMeters
+                readings={limits.sections.find((section) => section.provider === provider)?.rows[0]?.readings ?? []}
+              />
               {own.length > 1 &&
                 own.map((account) => {
                   const choice: CostFilter = { provider, accountId: account.accountId }
@@ -103,6 +108,44 @@ export function UsageSection() {
       </SectionList>
       <CostPage usage={usage} />
     </>
+  )
+}
+
+const WINDOW_TEXT = { ok: 'text-foreground', warn: 'text-need', bad: 'text-bad' } as const
+
+/**
+ * The login in use's plan windows under its provider in the list: each a 4px meter with how much is used and when it
+ * resets, so the limits read from either view.
+ */
+function WindowMeters({ readings }: { readings: readonly UsageReading[] }) {
+  const shown = headlineWindows(readings)
+  if (!shown.length) return null
+  return (
+    <div className="grid grid-cols-2 gap-x-3.5 pt-0.5 pr-2 pb-2 pl-8">
+      {shown.map((reading) => {
+        const percent = usagePercent(reading)
+        const tone = usageTone(reading)
+        const reset = resetText(reading.resetsAt)
+        return (
+          <div key={reading.window} className="flex min-w-0 flex-col gap-1">
+            <div className="flex items-baseline gap-1.5 text-caption text-(--text-3)">
+              <span className="min-w-0 truncate">{windowLabel(reading)}</span>
+              <span className={cn('ml-auto flex-none font-medium tabular-nums', WINDOW_TEXT[tone])}>
+                {percent === null ? usageStatusText(reading) : `${percent}%`}
+              </span>
+            </div>
+            {percent !== null && (
+              <MeterTrack
+                total={100}
+                label={`${windowLabel(reading)} ${usageStatusText(reading)}`}
+                parts={[{ key: 'used', value: percent, className: USAGE_FILL[tone] }]}
+              />
+            )}
+            {reset && <span className="truncate text-caption text-(--text-3)">{reset}</span>}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
