@@ -1,5 +1,6 @@
 import { syncRepositories } from './syncRepositories'
-import { applyCommitScope, chooseCommit } from './CommitDialog'
+import { applyCommitScope, chooseCommit, type CommitPlan } from './CommitDialog'
+import { commitActionLabel } from '../sidebar/scm/helpers'
 import { withGitBusy } from './gitBusy'
 import { openCreatePullRequest } from './CreatePullRequestHost'
 import { t } from '../i18n'
@@ -10,6 +11,7 @@ import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
 import type { WorkspaceApi } from '../workspace/workspace'
 import type { RamuBridge } from '@ramu/shared/api'
+import type { GitStatus, RepositoryBinding } from '@ramu/shared/types'
 
 /** A Source Control repository section that can run its own Commit & Push (with whatever message is typed there). */
 export interface CommitTarget {
@@ -105,9 +107,26 @@ export async function commitAndPush(
     pullRequest,
   })
   if (!plan) return
+  return runCommitPlan(ws, ctx, binding, status, plan, hostInvoke)
+}
+
+/**
+ * Commits what a plan chose (drafting the message with AI when it is empty), then pushes or syncs, and opens the pull
+ * request dialog when asked. Progress and failures go to the git job toast.
+ */
+export async function runCommitPlan(
+  ws: WorkspaceApi,
+  ctx: string,
+  binding: Pick<RepositoryBinding, 'repoId' | 'repoName'>,
+  status: GitStatus,
+  plan: CommitPlan,
+  hostInvoke: RamuBridge['invoke'] = invoke,
+) {
   const branchOptions = plan.branch
-  if ((branchOptions.newBranch || branchOptions.autoBranch) && Object.values(ws.dirty).some(Boolean))
-    return showScm(t('Save or close unsaved files before changing files or branches.'))
+  if ((branchOptions.newBranch || branchOptions.autoBranch) && Object.values(ws.dirty).some(Boolean)) {
+    ws.setSidebar('scm')
+    return notifyError(t('Save or close unsaved files before changing files or branches.'), t('Commit & Push'))
+  }
   let pushedTo = status.branch!
   const run = async () => {
     await applyCommitScope(ctx, binding.repoId, status, plan.paths, hostInvoke)
@@ -134,8 +153,13 @@ export async function commitAndPush(
   const work = withGitBusy(ctx, binding.repoId, run).finally(() => window.dispatchEvent(new Event('ramu:git-updated')))
   void reportGitJob(work, {
     id: `git-job:${ctx}:${binding.repoId}`,
-    success: (subject) => t('Pushed “{0}” to {1}', { '0': subject, '1': pushedTo }),
-    failure: { message: errorText, description: t('Commit & Push') },
+    success: (subject) =>
+      plan.action === 'push'
+        ? t('Pushed “{0}” to {1}', { '0': subject, '1': pushedTo })
+        : plan.action === 'sync'
+          ? t('Committed “{0}” and {1} {2}', { '0': subject, '1': t('synced'), '2': '' })
+          : t('Committed “{0}”', { '0': subject }),
+    failure: { message: errorText, description: commitActionLabel(plan.action) },
     toastSuccess: true,
   })
   if (
