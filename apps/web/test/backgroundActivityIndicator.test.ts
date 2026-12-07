@@ -69,6 +69,11 @@ it('collapses multiple jobs to a count without putting them in the bell', () => 
   expect(trigger(html, 'Background activity')).toContain('2 running')
   expect(trigger(html, 'Notifications')).not.toContain('<span')
 })
+it('leaves a downloading app update to its own status-bar button and keeps it in the panel', () => {
+  const html = render([{ id: 'app-update', label: 'Downloading app update', cancellable: true }])
+  expect(trigger(html, 'Background activity')).toBeUndefined()
+  expect(html).toContain('Downloading app update')
+})
 it('hides the task trigger while idle and keeps a useful empty state', () => {
   const html = render([])
   expect(trigger(html, 'Background activity')).toBeUndefined()

@@ -93,6 +93,9 @@ export function BackgroundActivity() {
   return <BackgroundActivityIndicator items={activities} connected={connected} onStop={stop} />
 }
 
+/** The id the host gives an app update being checked or downloaded. */
+const APP_UPDATE_ACTIVITY = 'app-update'
+
 function pressedToast({ reason, event }: { reason: string; event: Event }) {
   // Pressing a toast also moves focus into it, which closes the popover under its own reason.
   const target = reason === 'focus-out' ? (event as FocusEvent).relatedTarget : event.target
@@ -140,12 +143,16 @@ export function BackgroundActivityIndicator({
   const rejected = computers?.computers.find((computer) => computer.id === host.id)?.status === 'rejected'
   const disconnected = rejected ? t('Pair again') : t('Reconnecting…')
   const active = connected ? items : []
+  // The app update shows its own progress beside this in the status bar, so the inline label leaves it to that button;
+  // it stays listed in the panel, where it can be stopped.
+  const inline = active.filter((item) => item.id !== APP_UPDATE_ACTIVITY)
   const summary = !connected
     ? disconnected
     : active.length
       ? t('{0} running', { 0: active.length })
       : t('No background activity')
-  const activityLabel = !connected ? disconnected : active.length === 1 ? t(active[0]!.label) : summary
+  const inlineSummary = t('{0} running', { 0: inline.length })
+  const activityLabel = !connected ? disconnected : inline.length === 1 ? t(inline[0]!.label) : inlineSummary
   const notificationSummary = missed.length === 1 ? t('1 notification') : t('{0} notifications', { 0: missed.length })
   return (
     <Popover
@@ -157,7 +164,7 @@ export function BackgroundActivityIndicator({
       }}
     >
       <div className="ml-auto flex min-w-0 max-w-[240px] items-center gap-1">
-        {(!connected || active.length > 0) && (
+        {(!connected || inline.length > 0) && (
           <>
             {/* Not a second trigger: the panel stays anchored to the bell, which is always there. Anchored here, it
                 lost its place and jumped to the window's corner when the running task ended while it was open. */}
