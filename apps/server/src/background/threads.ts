@@ -72,7 +72,7 @@ import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
-import { threadOutcome, type ThreadOutcome } from './threadOutcome'
+import { NOT_STARTED, threadOutcome, type ThreadOutcome } from './threadOutcome'
 import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
@@ -4797,6 +4797,8 @@ ${ORCHESTRATOR_DECISIONS}`,
           .prepare('UPDATE thread_followers SET reported = ? WHERE follower_task_id = ? AND target_task_id = ?')
           .run(signature, row.follower_task_id, row.target_task_id),
     }))
+    // A chat that both started a thread and follows it gets its report once, through whichever row comes first.
+    const reporting = new Set<string>()
     for (const row of [...links, ...follows]) {
       if (this.stopping) return
       let outcome: { status: ThreadOutcome; error: string | null }
@@ -4816,6 +4818,8 @@ ${ORCHESTRATOR_DECISIONS}`,
       }
       if (outcome.status === 'running') continue
       const latest = this.lastReply(target.id)
+      // A thread that ended without a word has not told anyone it finished.
+      if (outcome.status === 'completed' && !latest) outcome = { status: 'interrupted', error: NO_MESSAGE }
       const signature = this.reportSignature(target.id, outcome, latest)
       if (row.reported && sameReport(row.reported, signature)) continue
       let source: AgentSessionInfo
@@ -4835,10 +4839,16 @@ ${ORCHESTRATOR_DECISIONS}`,
       }
       const awaited = () =>
         this.followUps.list(source.taskId).some((followUp) => followUp.threadIds.includes(row.targetTaskId))
-      if (['stopped', 'failed'].includes(source.state) || (source.state === 'restored' && !chat && !awaited())) {
+      const pair = `${source.taskId}:${row.targetTaskId}:${signature}`
+      if (
+        reporting.has(pair) ||
+        ['stopped', 'failed'].includes(source.state) ||
+        (source.state === 'restored' && !chat && !awaited())
+      ) {
         row.save(signature)
         continue
       }
+      reporting.add(pair)
       const title = this.workspace.getTask(row.targetTaskId).title
       const delivery = await this.delivery(row.targetTaskId)
       const summary = await this.reportSummary(row.targetTaskId)
@@ -4847,8 +4857,12 @@ ${ORCHESTRATOR_DECISIONS}`,
         ? this.followUps.reported(source.taskId, row.targetTaskId, (id) => this.gone(id))
         : []
       const text = [
-        `Report from the thread "${title}" (threadId ${row.targetTaskId}): ${REPORTS[outcome.status as ThreadReportOutcome]}.`,
-        outcome.error ? `Error: ${outcome.error}` : '',
+        `Report from the thread "${title}" (threadId ${row.targetTaskId}): ${
+          outcome.error === NOT_STARTED
+            ? 'it was interrupted before it started and did nothing. Start it again: send it its brief with thread_message'
+            : REPORTS[outcome.status as ThreadReportOutcome]
+        }.`,
+        outcome.error && outcome.error !== NOT_STARTED ? `Error: ${outcome.error}` : '',
         deliveryLine(delivery),
         completion,
         latest ? `Its latest message:\n${latest}` : '',
@@ -4897,8 +4911,19 @@ ${ORCHESTRATOR_DECISIONS}`,
   private reportToChat(sessionId: string, report: HeldReport): void {
     const entry = this.chatReports.get(sessionId) ?? { sentAt: 0, held: [] }
     this.chatReports.set(sessionId, entry)
-    // A newer report of the same thread replaces the one still held.
-    entry.held = [...entry.held.filter((held) => held.key !== report.key), report]
+    // A newer report of the same thread replaces the one still held, which then counts as sent with it.
+    const replaced = entry.held.filter((held) => held.key === report.key || held.from.taskId === report.from.taskId)
+    const save = report.save
+    entry.held = [
+      ...entry.held.filter((held) => !replaced.includes(held)),
+      {
+        ...report,
+        save: () => {
+          for (const held of replaced) held.save()
+          save()
+        },
+      },
+    ]
   }
 
   /** Sends what each chat holds once its window since the last report has passed. */
@@ -5196,6 +5221,9 @@ ${ORCHESTRATOR_DECISIONS}`,
     await Promise.all([this.running, this.remoteRunning])
   }
 }
+
+/** What a report says of a thread whose turn ended with no message of its own. */
+const NO_MESSAGE = 'It ended without a final message. Open it, or message it, to see where it stands.'
 
 /** Outcomes that end a turn for good: a thread that finished and is then marked done or archived ends again as interrupted. */
 const FINAL = new Set(['completed', 'interrupted', 'failed', 'cancelled'])

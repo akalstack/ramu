@@ -38,6 +38,7 @@ import {
 } from './permissions'
 import { choreThread, projectRoots } from '../workspace/ramuFolder'
 import { topicGuidance } from '../background/ramuTopics'
+import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
@@ -777,7 +778,12 @@ export class SessionProcess {
   async interrupt(id: string): Promise<void> {
     this.host.requestStop(id)
     this.host.clearProviderWait(id)
-    if (this.host.getGoal(id) && this.host.getGoal(id)?.status !== 'completed') this.host.controlGoal(id, 'pause')
+    const goal = this.host.getGoal(id)
+    // A stop before the agent said or did anything is not the person pausing the work: the goal waits as blocked, so
+    // the next message starts the brief again rather than meeting a goal only Resume reopens.
+    if (goal?.status === 'active' && !startedWork(this.db, id))
+      this.host.saveGoal(id, { ...goal, status: 'blocked', reason: NOT_STARTED, updatedAt: Date.now() })
+    else if (goal && goal.status !== 'completed') this.host.controlGoal(id, 'pause')
     this.host.pauseQueue(id)
     this.host.stopAwaiting(id)
     if (this.host.runners.has(id)) await this.host.runners.get(id)!.interrupt()

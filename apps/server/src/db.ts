@@ -49,6 +49,12 @@ ALTER TABLE ramu_topics ADD COLUMN folder_id TEXT REFERENCES ramu_topic_folders(
 const CHAT_FOLLOW_UPS = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);`
 
+/**
+ * Turns that were running when the service stopped and have not been resumed since. A session reads as restored after
+ * a restart whether or not its turn had ended, so only these were interrupted; the rest finished before the restart.
+ */
+const INTERRUPTED_TURNS = `CREATE TABLE IF NOT EXISTS agent_interrupted_turns (session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, at INTEGER NOT NULL);`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -88,6 +94,8 @@ const MIGRATIONS: Migration[] = [
   },
   // Follow-ups in Ramu's chat and its topics.
   (db) => db.exec(CHAT_FOLLOW_UPS),
+  // Turns a restart interrupted, so a thread that had finished before it is not reported as interrupted.
+  (db) => db.exec(INTERRUPTED_TURNS),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
@@ -197,6 +205,7 @@ ${TOPIC_SETTINGS}
 ${TOPIC_FOLDERS}
 ${THREAD_FOLLOWERS}
 ${CHAT_FOLLOW_UPS}
+${INTERRUPTED_TURNS}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

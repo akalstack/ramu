@@ -5,6 +5,7 @@ import { AgentService, type QueryFn } from '../src/agent'
 import { AdmissionQueue } from '../src/background/admission'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
+import { NOT_STARTED, threadOutcome } from '../src/background/threadOutcome'
 import { turnActivity } from '../src/agent/goalEvidence'
 import { goalInstructions, goalPreferencesSchema, goalState, registerGoalTools } from '../src/agent/goals'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -534,6 +535,54 @@ describe('Ramu goals', () => {
     await tick(120_000)
     // Stop is the user's pause: it replaces the limit hold and never resumes by itself.
     expect(restarted.getGoal(id)).toMatchObject({ status: 'paused', pausedBy: 'user' })
+    restarted.stopAll()
+  })
+
+  it('keeps the goal of a first run stopped before any output for the next message, and never calls it finished', async () => {
+    service.setGoal(id, 'Login')
+    await service.interrupt(id)
+    done()
+    // Not the person pausing the work: the goal waits as blocked, which the next message reopens.
+    expect(service.getGoal(id)).toMatchObject({ status: 'blocked', reason: NOT_STARTED })
+    expect(threadOutcome(db, service, id)).toEqual({ status: 'interrupted', error: NOT_STARTED })
+    await service.send(id, 'Start again')
+    expect(service.getGoal(id)?.status).toBe('active')
+  })
+
+  it('pauses the goal of a run stopped after it began working, as the person asked', async () => {
+    service.setGoal(id, 'Login')
+    work()
+    await service.interrupt(id)
+    done()
+    expect(service.getGoal(id)).toMatchObject({ status: 'paused', pausedBy: 'user' })
+    expect(threadOutcome(db, service, id)).toEqual({ status: 'interrupted', error: null })
+  })
+
+  it('after a restart marks only the turn that was running as interrupted, not one that had finished', async () => {
+    work()
+    emit({ kind: 'text', text: 'Login works.' })
+    done()
+    await tick(0)
+    const second = service.start('t', { cwd: '/tmp', covers: [], additionalDirs: [] }, 'Add logout', {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'codex',
+      autoFallback: false,
+    }).id
+    await tick(0)
+    work()
+    expect(service.get(second).state).toBe('running')
+    // As the host shuts down for a restart: what still runs is captured first.
+    service.prepareForRestart()
+    service.stopAll(true)
+    const restarted = new AgentService(db, () => {}, (() => {
+      throw new Error('Unexpected inference')
+    }) as QueryFn)
+    restarted.preferences = () => ({ ...prefs, resumeChatsOnRestart: false })
+    restarted.markRestoredOnBoot()
+    await restarted.resumeInterruptedChats()
+    expect(restarted.get(id).state).toBe('restored')
+    expect(threadOutcome(db, restarted, id)).toEqual({ status: 'completed', error: null })
+    expect(threadOutcome(db, restarted, second)).toEqual({ status: 'interrupted', error: null })
     restarted.stopAll()
   })
 

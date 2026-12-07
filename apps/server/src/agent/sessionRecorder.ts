@@ -527,6 +527,8 @@ export class SessionRecorder {
       this.disarmAutoBackground(id)
     }
     this.db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(state, id)
+    // A turn a restart interrupted is over once the session moves on: it resumed, was stopped or failed.
+    if (state !== 'restored') this.db.prepare('DELETE FROM agent_interrupted_turns WHERE session_id = ?').run(id)
     // A turn that ends saying it will continue when its checks finish is not finished: those commands hold the thread.
     if (state === 'idle') this.host.holdAnnouncedWaits(id)
     // Keep the checkout owned until the final snapshot is durable. Another chat

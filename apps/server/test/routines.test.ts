@@ -414,6 +414,11 @@ describe('run outcomes', () => {
     await service.tick(at('2026-10-12T00:00:00Z'))
     expect(service.runs(s.id)[0]?.status).toBe('cancelled')
     db.prepare("UPDATE routine_runs SET status='running'").run()
+    // Restart recovery records the turn that was still running when the host stopped.
+    db.prepare(
+      "INSERT OR IGNORE INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES ('session',?,'codex','/tmp','restored',1)",
+    ).run(service.runs()[0]!.taskId!)
+    db.prepare("INSERT INTO agent_interrupted_turns (session_id, at) VALUES ('session', 1)").run()
     state = 'restored'
     await service.tick(at('2026-10-12T00:00:00Z'))
     expect(service.runs(s.id)[0]?.status).toBe('interrupted')

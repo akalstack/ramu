@@ -70,6 +70,10 @@ let api: Project, web: Project, apiRoot: string
 let remote: RemoteThreads
 let hostCalls: { id: string; method: string; args: unknown[]; key?: string }[]
 let interrupted: string[]
+/** Sessions a restart left to resume by themselves. */
+let recovering: Set<string>
+/** The thread service as a restarted host builds it again, on the same records. */
+let restartService: () => ThreadService
 let hostFails: Error | null
 let startedWith: unknown[] | undefined
 let advisorStep: FallbackStep | null
@@ -155,6 +159,7 @@ beforeEach(async () => {
   createdIn = []
   pickedParent = null
   interrupted = []
+  recovering = new Set()
   submitted = []
   recorded = []
   archiveCards = []
@@ -232,7 +237,7 @@ beforeEach(async () => {
     validateSettings: vi.fn(async (settings: AgentSettings) => {
       if (settings.provider === 'cursor') throw new Error('Not installed here')
     }),
-    isRecoveryPending: () => false,
+    isRecoveryPending: (id: string) => recovering.has(id),
     providerWait: () => null,
     autoResumeOf: () => true,
     getGoal: () => null,
@@ -331,6 +336,7 @@ beforeEach(async () => {
   } as unknown as AgentHostService
   remote = new RemoteThreads(db, agents, hosts, () => {})
   service = new ThreadService(db, ws, agents, invoke, () => {}, remote)
+  restartService = () => new ThreadService(db, ws, agents, invoke, () => {}, remote)
 })
 
 const callerIn = async (project: Project, access: AgentSettings['access'] = 'full') => {
@@ -1735,6 +1741,114 @@ describe('Ramu’s chat and threads it did not start', () => {
   })
 })
 
+describe('reports across a restart', () => {
+  const record = (sessionId: string, seq: number, event: object) => {
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
+      sessionId,
+      seq,
+      JSON.stringify(event),
+    )
+  }
+  /** Ramu's chat following threads, each in the state given, with what it last said already reported. */
+  const following = async (states: AgentSessionInfo['state'][]) => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id).state = 'idle'
+    const threads: string[] = []
+    for (const [index, state] of states.entries()) {
+      const task = await ws.createTask({ projectId: web.id, title: `Thread ${index}`, mode: 'current' })
+      session(`t${index}`, task.id).state = state
+      record(`t${index}`, 1, { kind: 'text', text: `Thread ${index} says where it is.` })
+      await tools('chat').call('thread_message', { threadId: task.id, text: 'Carry on.', mode: 'queue' })
+      threads.push(task.id)
+    }
+    submitted.length = 0
+    return threads
+  }
+  /**
+   * The host stops and starts again: every session that was not stopped reads as restored, and only the turns that were
+   * running then are recorded as interrupted, as restart recovery does.
+   */
+  const restart = (running: string[]) => {
+    for (const info of sessions.values()) if (!['stopped', 'failed'].includes(info.state)) info.state = 'restored'
+    for (const id of running)
+      db.prepare('INSERT INTO agent_interrupted_turns (session_id, at) VALUES (?, ?)').run(id, Date.now())
+    service = restartService()
+  }
+
+  it('sends nothing for threads that had finished before the restart', async () => {
+    await following(['idle', 'idle', 'idle'])
+    restart([])
+    await service.tick()
+    await service.tick()
+    expect(submitted).toEqual([])
+    expect(await tools('chat').call('thread_status', {})).toEqual(
+      Array.from({ length: 3 }, () => expect.objectContaining({ state: 'completed' })),
+    )
+  })
+
+  it('reports a turn the restart interrupted once, and nothing for one that resumes by itself', async () => {
+    const [interruptedThread, finished, resuming] = await following(['running', 'idle', 'running'])
+    restart(['t0', 't2'])
+    recovering.add('t2')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.text).toContain(`(threadId ${interruptedThread}): it was interrupted.`)
+    expect(submitted[0]!.text).not.toContain(finished)
+    expect(submitted[0]!.text).not.toContain(resuming)
+    expect(submitted[0]!.from).toMatchObject({ kind: 'thread-report', outcome: 'interrupted' })
+    // Its turn runs again, as recovery leaves it, and still nothing says it was interrupted.
+    recovering.delete('t2')
+    db.prepare('DELETE FROM agent_interrupted_turns WHERE session_id = ?').run('t2')
+    sessions.get('t2')!.state = 'running'
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+  })
+
+  it('says a first run interrupted before any output did nothing, never that it finished', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Speed up landing' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    record(child.id, 1, { kind: 'result', isError: false, text: 'interrupted', costUsd: null })
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.text).toContain(
+      `(threadId ${out.started[0].threadId}): it was interrupted before it started and did nothing.`,
+    )
+    expect(submitted[0]!.text).not.toContain('it finished')
+    expect(submitted[0]!.from).toMatchObject({ outcome: 'interrupted' })
+  })
+
+  it('never says a thread that ended with no message finished', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Speed up landing' }] })
+    sessions.get('started-1')!.state = 'idle'
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.text).not.toContain('it finished')
+    expect(submitted[0]!.from).toMatchObject({ outcome: 'interrupted' })
+  })
+
+  it('delivers a report once to a thread that both started and follows the thread', async () => {
+    const { task } = await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    db.prepare(
+      'INSERT INTO thread_followers (follower_task_id, target_task_id, reported, created_at) VALUES (?, ?, NULL, ?)',
+    ).run(task.id, out.started[0].threadId, Date.now())
+    sessions.get('started-1')!.state = 'idle'
+    record('started-1', 1, { kind: 'text', text: 'Migration written.' })
+    await service.tick()
+    await service.tick()
+    service = restartService()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.text).toContain('Migration written.')
+  })
+})
+
 describe('thread_archive', () => {
   const said = (sessionId: string, seq: number, kind: 'text' | 'user', text: string) => {
     db.exec('PRAGMA foreign_keys = OFF')
@@ -2227,6 +2341,11 @@ describe('threads this host’s agents start on another host', () => {
     // The other host never answers from now on.
     remote.tick = () => new Promise(() => {})
     sessions.get('started-1')!.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      'started-1',
+      JSON.stringify({ kind: 'text', text: 'Migration written.' }),
+    )
     await service.tick()
     expect(submitted.some((entry) => entry.id === 'caller' && entry.text.includes('it finished'))).toBe(true)
   })

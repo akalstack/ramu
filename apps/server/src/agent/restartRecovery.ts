@@ -60,6 +60,13 @@ export class RestartRecovery {
   /** After a restart no SDK process survives: anything not terminal becomes "restored" (transcript only). */
   markRestoredOnBoot(): void {
     this.prepareForRestart()
+    // Only the turns still running when the service stopped were interrupted; every other session also reads as
+    // restored from here on, but its last turn had ended, and how it ended stands.
+    this.db
+      .prepare(
+        'INSERT OR IGNORE INTO agent_interrupted_turns (session_id, at) SELECT session_id, ? FROM agent_recovery',
+      )
+      .run(Date.now())
     this.db
       .prepare(`UPDATE agent_sessions SET state = 'restored' WHERE state NOT IN ('stopped', 'failed', 'restored')`)
       .run()

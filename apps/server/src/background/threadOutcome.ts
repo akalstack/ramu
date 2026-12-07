@@ -40,10 +40,13 @@ export function threadOutcome(
       : { status: 'interrupted', error: 'Usage limit reached. Auto-resume is off; open the thread to resume.' }
   }
   if (session.state === 'stopped') return { status: 'cancelled', error: null }
-  if (session.state === 'restored') return { status: 'interrupted', error: null }
+  // Every session reads as restored after a restart, but only a turn that was running then was interrupted. One that
+  // had ended reads as it did before the restart, so a finished thread is never reported again as interrupted.
+  if (session.state === 'restored' && interruptedByRestart(db, session.id))
+    return { status: 'interrupted', error: startedWork(db, session.id) ? null : NOT_STARTED }
   if (session.state === 'failed')
     return { status: 'failed', error: lastError(db, session.id, true) ?? 'The agent failed.' }
-  if (session.state !== 'idle') return { status: 'running', error: null }
+  if (session.state !== 'idle' && session.state !== 'restored') return { status: 'running', error: null }
   const goal = agents.getGoal(session.id)
   if (goalContinues(goal)) return { status: 'running', error: null }
   if (agents.queued(session.id).length) return { status: 'running', error: null }
@@ -51,11 +54,41 @@ export function threadOutcome(
   // the end: the provider wakes it again with their results.
   if (readSessionHelperSummary(db, session.id).active > 0 || agents.commandWakes?.summary({ sessionId: session.id }))
     return { status: 'running', error: null }
+  const result = lastResult(db, session.id)
+  // A turn someone stopped ended there, whatever it had done: it did not finish.
+  if (result && !result.isError && result.text === 'interrupted')
+    return { status: 'interrupted', error: startedWork(db, session.id) ? null : NOT_STARTED }
   // The agent stopped on purpose and needs a person: a blocked goal, or one that used up its continuation turns.
   if (goal && ['blocked', 'turn-limit'].includes(goal.status))
     return { status: 'needs-input', error: goal.reason ? clipText(goal.reason, 300) : null }
   const error = lastError(db, session.id, false)
   return error ? { status: 'failed', error } : { status: 'completed', error: null }
+}
+
+/** What a thread that ended before it did anything says, so whoever started it sends its brief again. */
+export const NOT_STARTED = 'It was interrupted before it started and did nothing. Send it a message to start it again.'
+
+function interruptedByRestart(db: Db, sessionId: string): boolean {
+  return !!db.prepare('SELECT 1 FROM agent_interrupted_turns WHERE session_id = ?').get(sessionId)
+}
+
+/** Whether the thread's own agent has said or done anything yet: a reply or a tool call, not a helper's. */
+export function startedWork(db: Db, sessionId: string): boolean {
+  return !!db
+    .prepare(
+      "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') IN ('text', 'tool-use') AND json_extract(event, '$.agentId') IS NULL LIMIT 1",
+    )
+    .get(sessionId)
+}
+
+/** The thread's own agent's last turn result, if it has ended one. */
+function lastResult(db: Db, sessionId: string): { isError?: boolean; text?: string } | null {
+  const row = db
+    .prepare(
+      "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'result' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1",
+    )
+    .get(sessionId) as { event: string } | undefined
+  return row ? (JSON.parse(row.event) as { isError?: boolean; text?: string }) : null
 }
 
 /**
