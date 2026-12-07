@@ -1,8 +1,9 @@
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useRef, useState } from 'react'
-import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
+import type { DiffContents, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { monaco } from '../editor/monaco'
 import { errorText } from '../workspace/TaskPane'
 import { useAppSettings } from '../settings/AppSettings'
@@ -13,6 +14,7 @@ import { DiffLayoutToggle, useDiffLayout } from '../git/diffLayout'
 import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
+import { DiffBinaryView } from '../git/DiffBinary'
 
 type DiffViewDesc = Extract<ViewDescriptor, { kind: 'diff' }>
 
@@ -35,6 +37,7 @@ export function DiffView({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [split, setSplit] = useDiffLayout()
+  const [binary, setBinary] = useState<DiffContents['binary']>()
 
   useEffect(() => {
     let disposed = false,
@@ -42,6 +45,7 @@ export function DiffView({
       loaded = false
     setLoading(true)
     setError(null)
+    setBinary(undefined)
     const lang = monaco.editor.createModel(
       '',
       undefined,
@@ -101,11 +105,13 @@ export function DiffView({
               binding.repoId,
               view.oid,
               view.path,
+              { images: true },
             )
-          : await invoke('git.diff', taskId, binding.repoId, view.path, view.staged)
+          : await invoke('git.diff', taskId, binding.repoId, view.path, view.staged, { images: true })
         if (disposed || current !== request) return
         if (original.getValue() !== diff.original) original.setValue(diff.original)
         if (modified.getValue() !== diff.modified) modified.setValue(diff.modified)
+        setBinary(diff.binary)
         loaded = true
         setError(null)
       } catch (reason) {
@@ -180,7 +186,9 @@ export function DiffView({
       </div>
       {error && <PaneBanner tone="bad">{error}</PaneBanner>}
       <div className="relative flex-1 min-h-0">
-        <div ref={host} className="editor-host h-full" />
+        {/* The diff editor is created once per file, so it stays mounted, hidden, while a binary change shows. */}
+        <div ref={host} className={cn('editor-host h-full', binary && 'hidden')} />
+        {binary && <DiffBinaryView path={view.path} binary={binary} split={split} />}
         {loading && (
           <div className="absolute inset-0 flex bg-surface">
             <ContentSkeleton variant="editor" rows={12} className="flex-1" />

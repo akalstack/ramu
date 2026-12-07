@@ -10754,4 +10754,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Git does not know this worktree.': 'Git tidak mengenal worktree ini.',
   'It is not inside a worktree any more.': 'Sudah tidak berada di dalam worktree.',
   'Git no longer ignores it.': 'Git tidak lagi mengabaikannya.',
+  'Binary file — not shown': 'File biner — tidak ditampilkan',
 }

@@ -7,7 +7,7 @@ import { commitWebUrl } from '@ramu/shared/forgeHosts'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import { kindOfOrigin } from '../../workspace/forge/route'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
-import type { AgentSettings, CommitBranchOptions, DiffContents, PullMode } from '@ramu/shared/types'
+import type { AgentSettings, CommitBranchOptions, DiffContents, DiffOptions, PullMode } from '@ramu/shared/types'
 import { discardPreview } from '../../workspace/discardPreview'
 import * as files from '../../workspace/files'
 import * as git from '../../workspace/git'
@@ -30,6 +30,7 @@ const branchName = z.string().min(1).max(200)
 const conflictChoice = z.enum(['current', 'incoming', 'both'])
 const stagedPaths = z.array(relPath).max(10_000)
 const discardPaths = z.array(relPath).min(1).max(10_000)
+const diffOptions = z.object({ images: z.boolean().optional() }).strict().optional()
 
 /** Git status, staging, commits, branches, stashes and remote sync for a task's repository. */
 export const registerGitHandlers: RegisterHandlers = (ctx) => {
@@ -60,17 +61,16 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       run: (taskId: string, repoId: string) => git.lineStats(gitCwdOf(taskId, repoId)),
     },
     'git.diff': {
-      args: z.tuple([id, id, relPath, z.union([z.boolean(), z.literal('all')])]),
-      run: async (taskId: string, repoId: string, path: string, staged: boolean | 'all'): Promise<DiffContents> => {
+      args: z.tuple([id, id, relPath, z.union([z.boolean(), z.literal('all')]), diffOptions]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        path: string,
+        staged: boolean | 'all',
+        options?: DiffOptions,
+      ): Promise<DiffContents> => {
         const cwd = gitCwdOf(taskId, repoId)
-        await files.resolveInRoot(cwd, path)
-        if (staged === true)
-          return { original: await git.showBlob(cwd, 'HEAD', path), modified: await git.showBlob(cwd, 'INDEX', path) }
-        const working = await files.readText(cwd, path).then(
-          (f) => f.content,
-          () => '',
-        )
-        return { original: await git.showBlob(cwd, staged === 'all' ? 'HEAD' : 'INDEX', path), modified: working }
+        return git.workingDiff(cwd, path, await files.resolveInRoot(cwd, path), staged, options?.images)
       },
     },
     'git.conflictFile': {
@@ -222,8 +222,9 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       run: (t: string, r: string, oid: string) => git.stashFiles(gitCwdOf(t, r), oid),
     },
     'git.stashFileDiff': {
-      args: z.tuple([id, id, gitOid, relPath]),
-      run: (t: string, r: string, oid: string, path: string) => git.stashFileDiff(gitCwdOf(t, r), oid, path),
+      args: z.tuple([id, id, gitOid, relPath, diffOptions]),
+      run: (t: string, r: string, oid: string, path: string, options?: DiffOptions) =>
+        git.stashFileDiff(gitCwdOf(t, r), oid, path, options?.images),
     },
     'git.stash': {
       args: z.tuple([id, id, z.string().max(500), z.boolean().optional()]),
@@ -269,8 +270,9 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       run: (t: string, r: string, oid: string) => git.commitFiles(gitCwdOf(t, r), oid),
     },
     'git.commitFileDiff': {
-      args: z.tuple([id, id, gitOid, relPath]),
-      run: (t: string, r: string, oid: string, path: string) => git.commitFileDiff(gitCwdOf(t, r), oid, path),
+      args: z.tuple([id, id, gitOid, relPath, diffOptions]),
+      run: (t: string, r: string, oid: string, path: string, options?: DiffOptions) =>
+        git.commitFileDiff(gitCwdOf(t, r), oid, path, options?.images),
     },
     'git.commitDetails': {
       args: z.tuple([id, id, gitOid]),

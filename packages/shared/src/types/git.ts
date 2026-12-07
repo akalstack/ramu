@@ -36,9 +36,22 @@ export type CommitAction = 'commit' | 'push' | 'sync'
 
 export type DiffSide = 'HEAD' | 'INDEX' | 'WORKTREE'
 
+/** One side of a binary diff: its size in bytes, and the picture as a data URL for an image the caller asked for. */
+export interface DiffBinarySide {
+  size: number
+  url?: string
+}
+
 export interface DiffContents {
   original: string
   modified: string
+  /** Set for an image or other binary file, whose text sides are empty; a side is null where the file does not exist. */
+  binary?: { original: DiffBinarySide | null; modified: DiffBinarySide | null }
+}
+
+/** `images` adds each side of a changed picture as a data URL, which only a diff that shows it needs. */
+export interface DiffOptions {
+  images?: boolean
 }
 
 export interface GitCommit {

@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
+import { reviewImageType } from '@ramu/shared/review/reviewImages'
 import { environmentFor } from '../userEnvironment'
 import type {
   DiffContents,
@@ -57,7 +58,8 @@ export async function git(cwd: string, args: string[], opts: GitOptions = {}): P
   }
 }
 
-type GitOptions = { input?: string; env?: Record<string, string>; timeoutMs?: number }
+/** `encoding: 'base64'` carries a blob's bytes through unchanged, where UTF-8 decoding would mangle a binary file. */
+type GitOptions = { input?: string; env?: Record<string, string>; timeoutMs?: number; encoding?: BufferEncoding }
 
 /**
  * A command that talks to a remote can stall on a dead connection while it holds the repository lock, which leaves
@@ -116,7 +118,7 @@ function gitOnce(cwd: string, args: string[], opts: GitOptions): Promise<string>
     child.on('error', (error) => fail(`git ${args[0]} failed: ${error.message}`, null, ''))
     child.on('close', (code, signal) => {
       if (settled) return
-      const stdout = Buffer.concat(out).toString('utf8')
+      const stdout = Buffer.concat(out).toString(opts.encoding ?? 'utf8')
       const stderr = Buffer.concat(err).toString('utf8')
       if (code === 0) {
         settled = true
@@ -366,10 +368,83 @@ export async function operation(cwd: string): Promise<GitOperation | null> {
   return existsSync(mergeHead!) ? 'merge' : null
 }
 
-/** Content of a path at HEAD or in the index; empty string if absent there. */
-export async function showBlob(cwd: string, side: 'HEAD' | 'INDEX', path: string): Promise<string> {
-  const spec = side === 'HEAD' ? `HEAD:${path}` : `:${path}`
-  return git(cwd, ['show', spec]).catch(() => '')
+/** Where one side of a diff comes from: a Git object such as `HEAD:path`, a working-tree file, or nowhere. */
+type DiffSource = { object: string } | { file: string } | null
+
+/** Larger sides are not diffed as text, matching what the editor opens. */
+const MAX_DIFF_TEXT_BYTES = 20 * 1024 * 1024
+/** Matches the image preview's limit, so a diff never carries more than the preview would. */
+const MAX_DIFF_IMAGE_BYTES = 10 * 1024 * 1024
+
+async function sourceSize(cwd: string, source: DiffSource): Promise<number | null> {
+  if (!source) return null
+  if ('file' in source)
+    return stat(source.file).then(
+      (s) => (s.isFile() ? s.size : null),
+      () => null,
+    )
+  return git(cwd, ['cat-file', '-s', source.object]).then(
+    (out) => Number(out.trim()),
+    () => null,
+  )
+}
+
+async function sourceBytes(cwd: string, source: DiffSource): Promise<Buffer | null> {
+  if (!source) return null
+  if ('file' in source) return readFile(source.file).catch(() => null)
+  return git(cwd, ['cat-file', 'blob', source.object], { encoding: 'base64' }).then(
+    (out) => Buffer.from(out, 'base64'),
+    () => null,
+  )
+}
+
+/**
+ * Both sides as text, or, for an image or other binary file, empty text with each side's size, plus the picture as a
+ * data URL when `images` asks for it: decoding those bytes as UTF-8 would show an empty or garbled diff.
+ */
+async function diffContents(
+  cwd: string,
+  path: string,
+  original: DiffSource,
+  modified: DiffSource,
+  images: boolean,
+): Promise<DiffContents> {
+  const [originalSize, modifiedSize] = await Promise.all([sourceSize(cwd, original), sourceSize(cwd, modified)])
+  const imageType = reviewImageType(path)
+  if (!imageType && [originalSize, modifiedSize].every((size) => size === null || size <= MAX_DIFF_TEXT_BYTES)) {
+    const [before, after] = await Promise.all([sourceBytes(cwd, original), sourceBytes(cwd, modified)])
+    // A NUL byte means binary data, as Git itself decides.
+    if (![before, after].some((bytes) => bytes?.subarray(0, 8192).includes(0)))
+      return { original: before?.toString('utf8') ?? '', modified: after?.toString('utf8') ?? '' }
+  }
+  const side = async (source: DiffSource, size: number | null) => {
+    if (size === null) return null
+    if (!imageType || !images || size > MAX_DIFF_IMAGE_BYTES) return { size }
+    const bytes = await sourceBytes(cwd, source)
+    return bytes ? { size, url: `data:${imageType};base64,${bytes.toString('base64')}` } : { size }
+  }
+  const [before, after] = await Promise.all([side(original, originalSize), side(modified, modifiedSize)])
+  return { original: '', modified: '', binary: { original: before, modified: after } }
+}
+
+/**
+ * A working change of `path`: HEAD to the index when `staged` is true, otherwise the index (or HEAD for 'all') to the
+ * working file at `file`, which the caller has already resolved inside the checkout.
+ */
+export function workingDiff(
+  cwd: string,
+  path: string,
+  file: string,
+  staged: boolean | 'all',
+  images = false,
+): Promise<DiffContents> {
+  return diffContents(
+    cwd,
+    path,
+    { object: staged === false ? `:${path}` : `HEAD:${path}` },
+    staged === true ? { object: `:${path}` } : { file },
+    images,
+  )
 }
 
 /** Tracked plus untracked-but-not-ignored files, relative to cwd. */
@@ -792,10 +867,10 @@ export async function stashFiles(cwd: string, oid: string): Promise<GitCommitFil
   ])
   return [...trackedFiles, ...untrackedFiles]
 }
-export async function stashFileDiff(cwd: string, oid: string, path: string): Promise<DiffContents> {
+export async function stashFileDiff(cwd: string, oid: string, path: string, images = false): Promise<DiffContents> {
   const untracked = await stashUntrackedParent(cwd, oid)
-  if ((await commitFiles(cwd, oid)).some((file) => file.path === path)) return commitFileDiff(cwd, oid, path)
-  if (untracked) return commitFileDiff(cwd, untracked, path)
+  if ((await commitFiles(cwd, oid)).some((file) => file.path === path)) return commitFileDiff(cwd, oid, path, images)
+  if (untracked) return commitFileDiff(cwd, untracked, path, images)
   throw new Error('This file is not part of the selected stash')
 }
 export async function stash(cwd: string, name: string, stagedOnly = false): Promise<void> {
@@ -1024,12 +1099,15 @@ export async function commitFiles(cwd: string, oid: string): Promise<GitCommitFi
   return result
 }
 
-export async function commitFileDiff(cwd: string, oid: string, path: string): Promise<DiffContents> {
+export async function commitFileDiff(cwd: string, oid: string, path: string, images = false): Promise<DiffContents> {
   const entry = (await commitFiles(cwd, oid)).find((file) => file.path === path)
   if (!entry) throw new Error('This file is not part of the selected commit')
   const parent = await commitParent(cwd, oid)
-  const original =
-    !parent || entry.status === 'A' ? '' : await git(cwd, ['show', `${parent}:${entry.origPath ?? path}`])
-  const modified = entry.status === 'D' ? '' : await git(cwd, ['show', `${oid}:${path}`])
-  return { original, modified }
+  return diffContents(
+    cwd,
+    path,
+    !parent || entry.status === 'A' ? null : { object: `${parent}:${entry.origPath ?? path}` },
+    entry.status === 'D' ? null : { object: `${oid}:${path}` },
+    images,
+  )
 }

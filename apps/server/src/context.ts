@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
-import type { AgentScope, FileContext, SkillInfo } from '@ramu/shared/types'
+import type { AgentScope, DiffContents, FileContext, SkillInfo } from '@ramu/shared/types'
+import { reviewImageType } from '@ramu/shared/review/reviewImages'
 import type { Workspace } from './workspace/workspace'
 import * as git from './workspace/git'
-import { readText, resolveEntryInRoot } from './workspace/files'
+import { readText, resolveEntryInRoot, resolveInRoot } from './workspace/files'
 
 function field(text: string, key: string): string {
   const match = text.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'))
@@ -116,6 +117,11 @@ export function discoverMcpServers(scope: AgentScope, reserved: string[] = []): 
   }
   return found
 }
+/** An image or other binary change, described in words: its bytes as text would be empty or garbage to the agent. */
+function binaryChange(path: string, binary: NonNullable<DiffContents['binary']>): string {
+  const side = (value: { size: number } | null) => (value ? `${value.size} bytes` : 'does not exist')
+  return `${reviewImageType(path) ? 'Image' : 'Binary file'} changed; contents not included. Before: ${side(binary.original)}. After: ${side(binary.modified)}.`
+}
 export async function withContext(
   workspace: Workspace,
   taskId: string,
@@ -154,18 +160,10 @@ export async function withContext(
     else if (file.diff) {
       const diff = file.diff.oid
         ? await (file.diff.stash ? git.stashFileDiff : git.commitFileDiff)(binding.cwd, file.diff.oid, file.path)
-        : {
-            original: await git.showBlob(binding.cwd, file.diff.staged ? 'HEAD' : 'INDEX', file.path),
-            modified:
-              file.diff.staged === true
-                ? await git.showBlob(binding.cwd, 'INDEX', file.path)
-                : (file.content ??
-                  (await readText(binding.cwd, file.path).then(
-                    (f) => f.content,
-                    () => '',
-                  ))),
-          }
-      content = `Before:\n${diff.original}\nAfter:\n${diff.modified}`
+        : await git.workingDiff(binding.cwd, file.path, await resolveInRoot(binding.cwd, file.path), file.diff.staged)
+      // An unsaved buffer replaces the working file's side, as it does in the editor.
+      const modified = file.diff.oid || file.diff.staged === true ? diff.modified : (file.content ?? diff.modified)
+      content = diff.binary ? binaryChange(file.path, diff.binary) : `Before:\n${diff.original}\nAfter:\n${modified}`
     } else content = file.content ?? (await readText(binding.cwd, file.path)).content
     const budget = Math.min(60000, 200000 - total)
     if (budget <= 0) throw new Error('File context exceeds 200,000 characters. Exclude some files before sending.')

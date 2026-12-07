@@ -1,4 +1,5 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -138,4 +139,13 @@ it('merges MCP servers from covered repositories without duplicates', () => {
   const found = discoverMcpServers({ cwd, additionalDirs: [], covers: [cwd, repo, other] }, ['ramu'])
   expect(Object.keys(found).sort()).toEqual(['db', 'docs', 'extra'])
   expect(found.db).toEqual({ command: 'db-mcp', args: ['--x'] })
+})
+it('describes a changed picture in a diff tab instead of sending its bytes as empty text', async () => {
+  execFileSync('git', ['init', '-q'], { cwd })
+  writeFileSync(join(cwd, 'shot.png'), Buffer.from('89504e470d0a1a0a0000000d', 'hex'))
+  const result = await withContext(ws, 'task', 'What changed?', [
+    { repoId: 'repo', path: 'shot.png', source: 'tab', diff: { staged: false } },
+  ])
+  expect(result).toContain('Image changed; contents not included. Before: does not exist. After: 12 bytes.')
+  expect(result).not.toContain('Before:\\n')
 })

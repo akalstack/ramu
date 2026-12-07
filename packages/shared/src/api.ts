@@ -100,6 +100,7 @@ import type {
   StartedThread,
   CreateTaskInput,
   DiffContents,
+  DiffOptions,
   DirEntry,
   TransferChunk,
   TransferManifest,
@@ -1728,7 +1729,7 @@ export interface RamuMethods extends ArtifactMethods {
   'files.write'(taskId: string, repoId: string, path: string, content: string, baseHash: string | null): SaveResult
   'git.status'(taskId: string, repoId: string): GitStatus
   'git.lineStats'(taskId: string, repoId: string): { added: number; removed: number }
-  'git.diff'(taskId: string, repoId: string, path: string, staged: boolean | 'all'): DiffContents
+  'git.diff'(taskId: string, repoId: string, path: string, staged: boolean | 'all', options?: DiffOptions): DiffContents
   'git.stage'(taskId: string, repoId: string, paths: string[]): void
   'git.unstage'(taskId: string, repoId: string, paths: string[]): void
   'git.discardPreview'(
@@ -1746,7 +1747,7 @@ export interface RamuMethods extends ArtifactMethods {
   'git.deleteBranch'(taskId: string, repoId: string, name: string): void
   'git.stashes'(taskId: string, repoId: string): GitStash[]
   'git.stashFiles'(taskId: string, repoId: string, oid: string): GitCommitFile[]
-  'git.stashFileDiff'(taskId: string, repoId: string, oid: string, path: string): DiffContents
+  'git.stashFileDiff'(taskId: string, repoId: string, oid: string, path: string, options?: DiffOptions): DiffContents
   'git.stash'(taskId: string, repoId: string, name: string, stagedOnly?: boolean): void
   'git.popStash'(taskId: string, repoId: string, oid: string): void
   'git.applyStash'(taskId: string, repoId: string, oid: string): void
@@ -1794,7 +1795,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Remotes to choose between before publishing a branch with no upstream; null when nothing needs choosing. */
   'git.remoteChoices'(taskId: string, repoId: string): string[] | null
   'git.commitFiles'(taskId: string, repoId: string, oid: string): GitCommitFile[]
-  'git.commitFileDiff'(taskId: string, repoId: string, oid: string, path: string): DiffContents
+  'git.commitFileDiff'(taskId: string, repoId: string, oid: string, path: string, options?: DiffOptions): DiffContents
   'git.commitDetails'(taskId: string, repoId: string, oid: string): string
   'git.compareUpstream'(taskId: string, repoId: string): string
   'git.generateCommit'(taskId: string, repoId: string, settings: AgentSettings, includeBranch?: boolean): CommitDraft
