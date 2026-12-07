@@ -396,6 +396,10 @@ const WAITING_FOR_ROOM =
 
 const routed = (entry: Planned) => (entry.routing ? { routing: entry.routing } : {})
 
+/** What the starter of a race does once every racer has reported. */
+const RACE_FOLLOW_UP =
+  'The race is in. Compare the racers side by side: thread_list gives each one’s branch, head and changed files, and their reports give their checks. Land the best one (deliver it, or merge its branch as the project delivers), mark the others done with thread_update, and tell the person in a few lines which won and why.'
+
 /** A model named in a brief: @ and its handle at the start of a line. */
 const BRIEF_MODEL = /(?:^|\n)[ \t]*@([\w.:-]+)/
 
@@ -1393,10 +1397,20 @@ ${ORCHESTRATOR_DECISIONS}`,
           ...MODEL_CHOICE,
           requestId: REQUEST_ID,
           followUp: FOLLOW_UP_NOTE,
+          race: z
+            .array(z.string().min(1).max(200))
+            .min(2)
+            .max(4)
+            .optional()
+            .describe(
+              'Only when the person asks to race: model handles (agent_models) to run one thread each on, with the same brief in its own worktree. You wake once all have reported, to compare their diffs and checks, land the best and mark the rest done. Counts against the per-request limit.',
+            ),
         },
       },
-      ({ threads, request, access, host, model, effort, requestId, followUp }, extra) =>
+      ({ threads: asked, request, access, host, model, effort, requestId, followUp, race }, extra) =>
         this.once(sessionId, 'thread_start', requestId, async () => {
+          const threads = race ? await this.raceThreads(asked, race, { host, model }) : asked
+          if (race) followUp = followUp ? `${RACE_FOLLOW_UP}\n\n${followUp}` : RACE_FOLLOW_UP
           // Threads named by id are parts of one request, planned together on one card.
           if (threads.some((entry) => entry.id || entry.needs?.length)) {
             const card = await this.proposeParts(
@@ -3302,6 +3316,30 @@ ${ORCHESTRATOR_DECISIONS}`,
       .flatMap((catalog) => catalog.models)
       .find((entry) => entry.provider === settings.provider && entry.id === settings.model)
     return { model: model ? modelLabel(model).name : settings.model, effort: settings.effort }
+  }
+
+  /** One task as a race: the same brief once per model, each in its own worktree, with its model named on its first line. */
+  private async raceThreads(
+    threads: z.infer<typeof thread>[],
+    handles: string[],
+    { host, model }: { host?: string; model?: string },
+  ): Promise<z.infer<typeof thread>[]> {
+    const [task] = threads
+    if (threads.length !== 1 || !task || task.id || task.needs?.length)
+      throw new Error('A race runs one task: pass one thread, without id or needs.')
+    if (host || model || task.readOnly || task.subject)
+      throw new Error('A race picks its own models on this host: leave out host, model, readOnly and subject.')
+    const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
+    const unknown = handles.filter((handle) => !findModelByHandle(models, handle))
+    if (unknown.length)
+      throw new Error(`Name models from: ${modelHandles(models).join(', ')}. Not models here: ${unknown.join(', ')}.`)
+    const title = task.title?.trim() || titleOf(task.prompt)
+    return handles.map((handle) => ({
+      ...task,
+      title: `${title} · ${handle}`,
+      checkout: 'worktree' as const,
+      prompt: `@${handle}\n${task.prompt}\n\nThis is a race: the same task runs on ${handles.length} models (${handles.join(', ')}), each in its own worktree. Work on your own and commit on your branch; do not push to main, open a pull request or deliver it. The thread that started the race compares the results and lands one.`,
+    }))
   }
 
   /**

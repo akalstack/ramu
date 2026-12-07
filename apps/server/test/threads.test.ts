@@ -747,6 +747,32 @@ describe('thread_start', () => {
     expect(permissionDetails).toHaveLength(1)
   })
 
+  it('races one task on several models in their own worktrees, and wakes the starter to compare them', async () => {
+    await callerIn(api)
+    const codex = modelHandle(catalogs[0]!.models[0]!)
+    await expect(
+      tools('caller').call('thread_start', { threads: [{ prompt: 'Speed up the list' }], race: [codex, 'nope'] }),
+    ).rejects.toThrow('Not models here: nope')
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Speed up the list', title: 'Faster list' }],
+      race: [codex, modelHandle(opus)],
+    })
+    expect(out.started.map((entry: { title: string }) => entry.title)).toEqual([
+      `Faster list · ${codex}`,
+      `Faster list · ${modelHandle(opus)}`,
+    ])
+    const settings = [...sessions.values()]
+      .filter((entry) => entry.id.startsWith('started-'))
+      .map((entry) => entry.settings)
+    expect(settings.map((entry) => entry.model)).toEqual(['gpt-5.5', 'opus'])
+    for (const entry of out.started as { threadId: string }[])
+      expect(ws.listBindings(entry.threadId)[0]!.taskBranch).toBeTruthy()
+    expect(out.followUp).toBeTruthy()
+    expect(
+      service.followUps.list(ws.listTasks(api.id).find((task) => task.title === 'Plan the dueDate field')!.id)[0]!.note,
+    ).toContain('The race is in')
+  })
+
   it('stops the threads it started from their card, and Undo marks them done', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })
