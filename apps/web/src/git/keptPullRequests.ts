@@ -5,7 +5,7 @@ import { storeForHost } from '../hostStorage'
 
 /**
  * The pull request reads a page opens on: lists, a branch's pull request, one pull request's description, threads,
- * comments and timeline.
+ * comments and timeline. Issue lists are kept the same way, so Work's Issues tab and list are there from the start.
  */
 const KEPT = [
   'forge.allPullRequests',
@@ -16,6 +16,7 @@ const KEPT = [
   'forge.reviewThreads',
   'forge.pullRequestConversation',
   'forge.pullRequestTimeline',
+  'issues.list',
 ] as const
 type KeptMethod = (typeof KEPT)[number]
 const kept = new Set<string>(KEPT)

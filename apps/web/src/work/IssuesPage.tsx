@@ -19,6 +19,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { showPullRequest } from '../git/PullRequestsPage'
+import { keptPullRequestRead } from '../git/keptPullRequests'
 import { useHostThreads } from './hostThreads'
 import { newThreadFromIssue } from '../NewThread'
 import { reviewPluginInstall } from '../connectors/openToolSettings'
@@ -36,6 +37,8 @@ function useHostsIssues(computers: Computer[], state: IssueState | 'all') {
     queries: computers.map((host) => ({
       queryKey: ipcQueryKeyOn(host.id, 'issues.list', state),
       queryFn: () => queryInvokerFor(host.id)('issues.list', { state, limit: LIMIT }, forced.current.delete(host.id)),
+      // Opens on the list this device last read, after a restart too, so the Issues tab does not vanish while reading.
+      ...keptPullRequestRead(host.id, 'issues.list', state),
       enabled: host.status === 'connected',
       staleTime: 60_000,
       refetchInterval: () => (document.hasFocus() ? 120_000 : false),

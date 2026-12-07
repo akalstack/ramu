@@ -39,12 +39,28 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
   const shown = rows.filter(
     (row) => (tracker === ALL || row.issue.tracker === tracker) && (project === ALL || row.projectName === project),
   )
-  const errors = lists.flatMap(({ host, list }) =>
-    list.errors.map((error) => ({
-      key: `${host}:${error.tracker}:${error.message}`,
-      text: `${trackers.find((entry) => entry.id === error.tracker)?.name ?? error.tracker}: ${error.message}`,
-    })),
+  // A host out of reach shows the issues this phone last read of it, and says so.
+  const offline = lists.flatMap(({ host, stale }) =>
+    stale
+      ? [
+          {
+            key: `offline:${host}`,
+            text: `${multi ? say('{0} is offline', { 0: shortHostName(store.computers.find((pc) => pc.id === host)?.name ?? '') }) : say('Host is offline')}. ${say('Showing the issues this phone last read. They update when it is back.')}`,
+          },
+        ]
+      : [],
   )
+  const errors = [
+    ...offline,
+    ...lists.flatMap(({ host, list, stale }) =>
+      stale
+        ? []
+        : list.errors.map((error) => ({
+            key: `${host}:${error.tracker}:${error.message}`,
+            text: `${trackers.find((entry) => entry.id === error.tracker)?.name ?? error.tracker}: ${error.message}`,
+          })),
+    ),
+  ]
   const stateLabel = { open: say('Open issues'), closed: say('Closed issues'), all: say('All issues') }
   const later = (run: () => void) => {
     setMenu(null)

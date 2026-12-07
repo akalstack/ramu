@@ -6381,6 +6381,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Host is offline': 'Host sedang offline',
   'Showing the pull requests this phone last read. They update when it is back.':
     'Menampilkan pull request yang terakhir dibaca ponsel ini. Akan diperbarui saat host kembali.',
+  'Showing the issues this phone last read. They update when it is back.':
+    'Menampilkan issue yang terakhir dibaca ponsel ini. Akan diperbarui saat host kembali.',
   'Could not load pull requests': 'Pull request tidak bisa dimuat',
   'Could not load pull requests from {0}': 'Pull request dari {0} tidak bisa dimuat',
   'New model': 'Model baru',
