@@ -1,7 +1,7 @@
 import { useSay } from '../i18n'
 import { ActionSheetIOS, Alert, Linking, Platform } from 'react-native'
 import { useRouter } from 'expo-router'
-import { localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { HOST_FILES_REPO, localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { FileLinkChecks, type FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
 import { isTerminalUrl, terminalPathTargets, type TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { useLatestStore, type Store } from './store'
@@ -97,7 +97,10 @@ export function useOpenLink(
       }
       const file = matches.length === 1 ? matches[0]! : quiet ? null : await chooseMatch(matches, say)
       if (!file) return false
-      if (file.kind === 'folder')
+      // A folder outside the thread's folders, such as a repository an agent just cloned, is browsed where host files are.
+      if (file.kind === 'folder' && file.repoId === HOST_FILES_REPO)
+        router.push({ pathname: '/host-files', params: { computer: computerId, ctx: contextId, path: file.path } })
+      else if (file.kind === 'folder')
         router.push({
           pathname: '/explorer',
           params: {

@@ -332,14 +332,21 @@ export default function Explorer() {
                 refreshed.set(path, parent)
               }
               if (version === epoch.current && revealed.current !== revealKey) {
-                if (parent?.some((entry) => entry.kind === 'file' && entry.path === selected.path))
-                  revealed.current = revealKey
+                // A link can name a folder as well as a file: a folder is opened too, so its contents show under it.
+                const target = parent?.find((entry) => entry.path === selected.path)
+                if (target && target.kind === 'dir' && !refreshed.has(target.path))
+                  refreshed.set(target.path, await loadDirectory(binding, target.path, version))
+                if (version !== epoch.current) return
+                if (target) revealed.current = revealKey
                 setExpanded(
                   (current) =>
-                    new Set([...current, ...ancestors.filter(Boolean).map((path) => `${binding.repoId}:${path}`)]),
+                    new Set([
+                      ...current,
+                      ...ancestors.filter(Boolean).map((path) => `${binding.repoId}:${path}`),
+                      ...(target?.kind === 'dir' ? [`${binding.repoId}:${target.path}`] : []),
+                    ]),
                 )
-                if (!parent?.some((entry) => entry.kind === 'file' && entry.path === selected.path))
-                  setError(t.explorerRevealMissing)
+                if (!target) setError(t.explorerRevealMissing)
               }
             }
           }
