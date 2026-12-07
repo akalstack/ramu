@@ -10,6 +10,7 @@ import { summarizeInput } from './toolSummaries'
 import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
 import type { PendingRequest } from './types'
 import { mcpCallSkipsCard } from './toolApprovals'
+import { describeOutward } from '@ramu/shared/outwardActions'
 
 /** What the permission callback needs from the service. */
 export interface PermissionHost {
@@ -42,6 +43,37 @@ export function alwaysAskHooks(): NonNullable<Options['hooks']> {
                     hookEventName: 'PreToolUse' as const,
                     permissionDecision: 'ask' as const,
                     permissionDecisionReason: reason,
+                  },
+                }
+              : {}
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/**
+ * Sending, posting, pushing, publishing or paying with a card number, a government ID number, a password, a token or a
+ * private key in it asks the person at every access level, Full access and saved rules included: once it is out, it
+ * cannot be taken back. Ramu's own tools and connector calls are checked where Ramu runs them.
+ */
+export function sensitiveOutwardHooks(): NonNullable<Options['hooks']> {
+  return {
+    PreToolUse: [
+      {
+        hooks: [
+          async (input) => {
+            if (input.hook_event_name !== 'PreToolUse' || /^mcp__(ramu|shared_mcp)__/.test(input.tool_name)) return {}
+            const toolInput = input.tool_input
+            if (!toolInput || typeof toolInput !== 'object') return {}
+            const action = describeOutward(input.tool_name, toolInput as Record<string, unknown>)
+            return action?.sensitive.length
+              ? {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'ask' as const,
+                    permissionDecisionReason: `This sends sensitive data (${action.sensitive.map((found) => found.kind).join(', ')}) to ${action.destination}.`,
                   },
                 }
               : {}

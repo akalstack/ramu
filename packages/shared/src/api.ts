@@ -2431,7 +2431,7 @@ export interface RamuMethods extends ArtifactMethods {
     scope?: import('./types').PermissionScope,
     pattern?: string,
   ): void
-  'agent.forgetPermission'(sessionId: string, requestId: string, scope: 'project' | 'user'): void
+  'agent.forgetPermission'(sessionId: string, requestId: string, scope: 'project' | 'user' | 'destination'): void
   /** Approves a new project's card, putting its folder in `parent`; that folder is where the next project goes too. */
   'agent.createProjectIn'(sessionId: string, requestId: string, parent: string): void
   /** The migrate command a production deploy runs first, and whether the production database address is saved. */

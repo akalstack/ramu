@@ -443,7 +443,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           ? { saved: 'project' as const }
           : resolved.get(e.requestId) === 'allowed-user'
             ? { saved: 'user' as const }
-            : {}),
+            : resolved.get(e.requestId) === 'allowed-destination'
+              ? { saved: 'destination' as const }
+              : {}),
+        ...(e.outward ? { outward: e.outward } : {}),
         ...(e.approvalKey && !e.approvalOnceOnly ? { rememberable: { project: !!e.approvalProjectId } } : {}),
         ...(e.approvalPatterns?.length ? { patterns: e.approvalPatterns } : {}),
         ...(e.approvalReviewRule ? { reviewRule: e.approvalReviewRule } : {}),

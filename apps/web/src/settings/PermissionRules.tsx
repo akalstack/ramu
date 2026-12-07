@@ -134,9 +134,13 @@ export function PermissionRules({ disabled }: { disabled: boolean }) {
               <SettingsCard
                 key={rule.id}
                 title={<code className="truncate text-caption">{rule.label}</code>}
-                meta={`${rule.provider} · ${
-                  rule.scope === 'user' ? t('User — all projects') : `${t('Project')}: ${rule.projectName}`
-                }`}
+                meta={
+                  rule.destination
+                    ? t('Destination — every provider')
+                    : `${rule.provider} · ${
+                        rule.scope === 'user' ? t('User — all projects') : `${t('Project')}: ${rule.projectName}`
+                      }`
+                }
                 actions={
                   <Button
                     variant="ghost"

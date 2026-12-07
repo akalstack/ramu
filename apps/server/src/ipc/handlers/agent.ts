@@ -499,15 +499,15 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         id,
         z.boolean(),
         z.string().max(10_000).nullish(),
-        z.enum(['once', 'thread', 'project', 'user']).optional(),
+        z.enum(['once', 'thread', 'project', 'user', 'destination']).optional(),
         z.string().max(300).optional(),
       ]),
       run: (s: string, r: string, allow: boolean, message?: string | null, scope?: PermissionScope, pattern?: string) =>
         agents.replyPermission(s, r, allow, message ?? undefined, scope, pattern),
     },
     'agent.forgetPermission': {
-      args: z.tuple([id, id, z.enum(['project', 'user'])]),
-      run: (s: string, r: string, scope: 'project' | 'user') => agents.forgetPermission(s, r, scope),
+      args: z.tuple([id, id, z.enum(['project', 'user', 'destination'])]),
+      run: (s: string, r: string, scope: 'project' | 'user' | 'destination') => agents.forgetPermission(s, r, scope),
     },
     // Owner devices only: it names a host folder. A viewer can still approve the location the card shows.
     'agent.createProjectIn': {

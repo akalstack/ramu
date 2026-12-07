@@ -28,6 +28,9 @@ export function permissionKey(tool: string, input: unknown): string {
     .digest('hex')
 }
 
+const destinationAction = (destinationKey: string) =>
+  `destination:${createHash('sha256').update(destinationKey).digest('hex')}`
+
 /** Ramu-owned approvals are scoped to this installation's user, optionally one project. */
 export class PermissionApprovals {
   constructor(private db: Db) {}
@@ -84,6 +87,7 @@ export class PermissionApprovals {
             behavior: meta.behavior,
             autoOnly: meta.autoOnly,
             builtin: meta.builtin,
+            ...(meta.destination ? { destination: true as const } : {}),
             createdAt: meta.createdAt,
           },
         ]
@@ -147,7 +151,14 @@ export class PermissionApprovals {
     action: string,
     scope: Exclude<PermissionScope, 'once' | 'thread'>,
     project?: string,
-    metadata?: { label: string; pattern?: string; behavior?: 'allow' | 'ask'; autoOnly?: boolean; builtin?: string },
+    metadata?: {
+      label: string
+      pattern?: string
+      behavior?: 'allow' | 'ask'
+      autoOnly?: boolean
+      builtin?: string
+      destination?: true
+    },
   ): string {
     const id = this.key(
       provider,
@@ -163,6 +174,25 @@ export class PermissionApprovals {
       .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
       .run(id, JSON.stringify({ createdAt: Date.now(), ...metadata }))
     return id
+  }
+  /**
+   * Always allow an outward action's exact destination: its kind, where it goes and every recipient. Saved with the
+   * other approvals, so Settings lists it and Remove takes it back, and it applies whichever provider runs the thread.
+   */
+  rememberDestination(provider: AgentProvider, destinationKey: string, label: string): string {
+    return this.remember(provider, destinationAction(destinationKey), 'user', undefined, { label, destination: true })
+  }
+  /** The saved rule that always allows this exact destination, if any. */
+  destinationRule(destinationKey: string): SavedPermissionRule | undefined {
+    const action = destinationAction(destinationKey)
+    return this.list().find((rule) => {
+      if (!rule.destination) return false
+      try {
+        return JSON.parse(rule.id.slice('permission-approval:v1:'.length))[1] === action
+      } catch {
+        return false
+      }
+    })
   }
   match(
     provider: AgentProvider,

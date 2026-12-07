@@ -12,9 +12,17 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { redactSecrets } from '@ramu/shared/secrets'
+import { describeOutward, maskSensitive, OUTWARD_CONTENT_LIMIT } from '@ramu/shared/outwardActions'
+import type { MessageOrigin } from '@ramu/shared/types'
 import type { ExternalMcpGateway } from './gateway'
 import type { ExternalMcpSession } from './policy'
 import type { McpConnectorService } from './service'
+
+/** A tool result as text for a later message, bounded like a tool result the agent reads. */
+function clipResult(result: CallToolResult): string {
+  const text = (result.content ?? []).map((part) => (part.type === 'text' ? part.text : `[${part.type}]`)).join('\n')
+  return text.length > 20_000 ? `${text.slice(0, 20_000)}…` : text
+}
 
 /**
  * Provider-side server name. It deliberately does not start with `ramu`: permission modes and the ACP and OpenCode
@@ -112,6 +120,14 @@ export class ExternalSessionTools {
       detail: string,
       signal: AbortSignal,
     ) => Promise<string | null>,
+    /**
+     * Lets the agent go on while a card waits: `allowed` says whether this thread does (the person's setting to keep
+     * working while waiting), and `deliver` hands it the outcome once the person answered.
+     */
+    private readonly later?: {
+      allowed(sessionId: string): boolean
+      deliver(sessionId: string, text: string, from: MessageOrigin): void
+    },
   ) {}
 
   private session(source: ExternalSessionSource): ExternalMcpSession {
@@ -154,20 +170,26 @@ export class ExternalSessionTools {
     const gateway = service.gateway(
       source.sessionId,
       this.session(source),
-      async ({ call, serverName, arguments: args, signal, production }) => {
+      async ({ call, serverName, arguments: args, signal, production, onShown }) => {
         const title = `${serverName}: ${call.toolName}`
+        // The arguments in full up to the card's limit, credentials and sensitive values masked; an outward action's
+        // recipients are listed on their own and never cut.
+        const shown = maskSensitive(redactSecrets(JSON.stringify(args, null, 2)))
         const detail = [
           `Server: ${serverName}`,
           `Service account: ${call.serviceAccountId}`,
           `Provider login: ${call.accountId}`,
           `Action: ${call.action === 'write' ? 'may change data' : 'read'}`,
-          `Arguments: ${redactSecrets(JSON.stringify(args)).slice(0, 2000)}`,
+          `Arguments: ${shown.length > OUTWARD_CONTENT_LIMIT ? `${shown.slice(0, OUTWARD_CONTENT_LIMIT)}…` : shown}`,
         ].join('\n')
+        const outward = describeOutward(call.toolName, args, { server: serverName, action: call.action })
         // Always allow would let production change without a person, so a production deploy never offers it.
         return production
           ? (await this.approveProduction(source.sessionId, title, detail, signal)) !== null
           : this.approve(source.sessionId, title, detail, signal, {
               always: () => service.allowTool(call.connectionId, call.toolName),
+              ...(outward ? { outward } : {}),
+              ...(onShown ? { onShown } : {}),
             })
       },
     )
@@ -266,6 +288,7 @@ export class ExternalSessionTools {
     name: string,
     args: Record<string, unknown>,
     signal?: AbortSignal,
+    onShown?: (requestId: string) => void,
   ): Promise<CallToolResult> {
     // Parallel calls resolve their tool from the list the model just saw; only a miss reads the catalogs again.
     const recent = this.recent.get(this.key(source))
@@ -273,7 +296,86 @@ export class ExternalSessionTools {
       recent && Date.now() - recent.at < RECENT_MS ? recent.entries.find((item) => item.name === name) : undefined
     if (!entry) entry = (await this.list(source, signal)).find((item) => item.name === name)
     if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Customize → Connectors.')
-    return this.gateway(source).invoke(entry.connectionId, entry.catalogRevision, entry.tool.name, args, signal)
+    return this.gateway(source).invoke(
+      entry.connectionId,
+      entry.catalogRevision,
+      entry.tool.name,
+      args,
+      signal,
+      onShown,
+    )
+  }
+
+  /**
+   * One call by the agent. When the call needs the person's approval and the thread keeps working while it waits, the
+   * agent is told so as soon as the card shows and goes on with other work; the call runs once the person allows it, and
+   * its outcome reaches the agent as a message. Before the card shows, the call is the agent's to cancel; after, the
+   * card is the person's to answer, and stopping the thread ends it.
+   */
+  async callFromAgent(
+    source: ExternalSessionSource,
+    name: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<CallToolResult> {
+    if (!this.later?.allowed(source.sessionId)) return this.invokeByName(source, name, args, signal)
+    const later = this.later
+    const own = new AbortController()
+    const forward = () => own.abort(signal?.reason)
+    signal?.addEventListener('abort', forward, { once: true })
+    if (signal?.aborted) forward()
+    let shown!: (requestId: string) => void
+    const card = new Promise<string>((resolve) => (shown = resolve))
+    const work = this.invokeByName(source, name, args, own.signal, (requestId) => {
+      signal?.removeEventListener('abort', forward)
+      shown(requestId)
+    })
+    const first = await Promise.race([
+      work.then(
+        (result) => ({ result }),
+        (error: unknown) => ({ error }),
+      ),
+      card.then((requestId) => ({ requestId })),
+    ])
+    if ('result' in first) return first.result
+    if ('error' in first) throw first.error
+    const from = (title: string, detail: string): MessageOrigin => ({
+      kind: 'ramu',
+      title,
+      values: { '0': name },
+      detail,
+    })
+    void work.then(
+      (result) => {
+        const text = clipResult(result)
+        later.deliver(
+          source.sessionId,
+          `Result of ${name}, which you called earlier and the person has now approved (request ${first.requestId}). It ran once; do not call it again.\n\n${text}`,
+          from(result.isError ? '{0} failed after approval' : '{0} ran after approval', text),
+        )
+      },
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : 'The external tool could not be called.'
+        // Stopped with the thread: the person ended the work, so nothing is sent to start it again.
+        if (/cancelled|no longer active/i.test(message)) return
+        const declined = /declined/i.test(message)
+        later.deliver(
+          source.sessionId,
+          declined
+            ? `The person declined ${name}, which you called earlier (request ${first.requestId}). It did not run. Do not retry it; ask the person if it still matters.`
+            : `${name}, which you called earlier (request ${first.requestId}), did not run: ${message}`,
+          from(declined ? '{0} was declined' : '{0} did not run', message),
+        )
+      },
+    )
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: `Waiting for the person to approve this on the card in the thread (request ${first.requestId}). Nothing was sent yet. Carry on with work that does not depend on it; the result arrives as a message once they answer. Do not call it again.`,
+        },
+      ],
+    }
   }
 
   private build(source: ExternalSessionSource) {
@@ -296,7 +398,7 @@ export class ExternalSessionTools {
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const failure = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: message }] })
       try {
-        return await this.invokeByName(
+        return await this.callFromAgent(
           source,
           request.params.name,
           (request.params.arguments ?? {}) as Record<string, unknown>,

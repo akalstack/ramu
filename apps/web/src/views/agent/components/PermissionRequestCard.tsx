@@ -38,6 +38,7 @@ import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
 import { Menu, type MenuEntry } from '../../../Menu'
 import { FullAccessWhy } from './FullAccessWhy'
+import { OutwardDetail } from './OutwardDetail'
 import { ownHostId } from '../../../hosts'
 import type { LinkProgress } from '../../../workspace/linkHost'
 import { agentReachable, linkedAs, type LinkTarget } from '../../../settings/agentHostLinks'
@@ -60,6 +61,9 @@ export function PermissionRequestCard({
   const [parent, setParent] = useState(e.projectLocation?.parent ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Sensitive data goes out only after the person ticks that they checked it.
+  const [confirmed, setConfirmed] = useState(false)
+  const sensitive = !!e.outward?.sensitive.length
   const act = async (allow: boolean, scope: PermissionScope = 'once', pattern = 'exact') => {
     setBusy(true)
     setError(null)
@@ -128,7 +132,14 @@ export function PermissionRequestCard({
       setLinking(null)
     }
   }
-  const savedScope = outcome === 'allowed-project' ? 'project' : outcome === 'allowed-user' ? 'user' : null
+  const savedScope =
+    outcome === 'allowed-project'
+      ? 'project'
+      : outcome === 'allowed-user'
+        ? 'user'
+        : outcome === 'allowed-destination'
+          ? 'destination'
+          : null
   const forget = async () => {
     if (!savedScope) return
     setBusy(true)
@@ -177,7 +188,12 @@ export function PermissionRequestCard({
         </>
       }
     >
-      {text} · {view.subject ? `${question.replace(/\?$/, '')}: ${view.subject}` : view.label}
+      {text} ·{' '}
+      {e.outward
+        ? `${e.outward.destination}${e.outward.recipients.length ? ` → ${e.outward.recipients.join(', ')}` : ''}`
+        : view.subject
+          ? `${question.replace(/\?$/, '')}: ${view.subject}`
+          : view.label}
     </RequestCardDone>
   )
   // Answered: one quiet line saying what it was and how it ended, with Forget for an approval that was saved.
@@ -189,9 +205,11 @@ export function PermissionRequestCard({
           ? 'Allowed for this project'
           : savedScope === 'user'
             ? 'Allowed for this user'
-            : outcome === 'allowed-auto'
-              ? 'Allowed by Auto'
-              : 'Allowed',
+            : savedScope === 'destination'
+              ? 'Allowed for this destination'
+              : outcome === 'allowed-auto'
+                ? 'Allowed by Auto'
+                : 'Allowed',
       ),
     )
   if (!pending)
@@ -201,6 +219,18 @@ export function PermissionRequestCard({
     )
   const Icon = APPROVAL_ICONS[view.icon]
   const always: MenuEntry[] = [
+    ...(e.outward && !sensitive
+      ? [
+          {
+            key: 'destination',
+            label: translate('Always allow this destination'),
+            title: translate(
+              'Always allow this destination covers only this place and these recipients. Remove it under Saved approvals in Settings.',
+            ),
+            onSelect: () => void act(true, 'destination'),
+          },
+        ]
+      : []),
     ...(e.approvalKey
       ? (['exact', ...(e.approvalPatterns ?? [])] as const).flatMap((rule, index, rules): MenuEntry[] => [
           ...(rules.length > 1
@@ -234,7 +264,7 @@ export function PermissionRequestCard({
           },
         ]
       : []),
-    ...(e.approvalAlways
+    ...(e.approvalAlways && !sensitive
       ? [
           {
             key: 'always',
@@ -247,7 +277,10 @@ export function PermissionRequestCard({
         ]
       : []),
   ]
-  const summary = view.summary
+  // An outward action's card shows its content in full, so a clipped summary of it would only repeat it.
+  const summary = e.outward && view.summary?.kind === 'text' ? null : view.summary
+  const details =
+    view.details ?? (e.outward && e.detail?.trim() ? { kind: 'code' as const, text: e.detail.trim() } : null)
   return (
     <RequestCard
       data-activity-request={e.requestId}
@@ -266,12 +299,12 @@ export function PermissionRequestCard({
         })
       }
       details={
-        view.details && (
+        details && (
           <RequestDetails>
-            {view.details.kind === 'code' ? (
-              <RequestCode>{view.details.text}</RequestCode>
+            {details.kind === 'code' ? (
+              <RequestCode>{details.text}</RequestCode>
             ) : (
-              <MarkdownText density="compact">{view.details.text}</MarkdownText>
+              <MarkdownText density="compact">{details.text}</MarkdownText>
             )}
           </RequestDetails>
         )
@@ -308,7 +341,7 @@ export function PermissionRequestCard({
             <Button
               variant="default"
               className={PRIMARY_ACTION_CLASS}
-              disabled={busy}
+              disabled={busy || (sensitive && !confirmed)}
               title={translate('Applies to this request only.')}
               onClick={() => void act(true)}
             >
@@ -346,6 +379,11 @@ export function PermissionRequestCard({
                 : translate('Link it from Ramu on the computer this thread runs on.')}
             </p>
           )}
+          {sensitive && (
+            <p className="m-0 text-caption text-muted-foreground">
+              {translate('Sensitive data is never allowed in advance; each send asks.')}
+            </p>
+          )}
           {error && (
             <p role="alert" className="m-0 text-caption text-bad">
               {error}
@@ -371,6 +409,11 @@ export function PermissionRequestCard({
               {summary.text}
             </MarkdownText>
           )}
+        </div>
+      )}
+      {e.outward && (
+        <div className={summary ? 'mt-2' : undefined}>
+          <OutwardDetail action={e.outward} pending={pending} confirmed={confirmed} onConfirm={setConfirmed} />
         </div>
       )}
       {view.reason && <p className="m-0 mt-1.5 line-clamp-2 text-caption text-muted-foreground">{view.reason}</p>}

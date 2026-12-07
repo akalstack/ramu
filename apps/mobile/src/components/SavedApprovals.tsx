@@ -55,12 +55,14 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
                 <View style={{ flex: 1, gap: 2 }}>
                   <T numberOfLines={2}>{rule.label}</T>
                   <T size={font.caption} tone="muted" numberOfLines={1}>
-                    {[
-                      providerNames[rule.provider],
-                      rule.scope === 'project'
-                        ? `${say('Project')}: ${rule.projectName ?? rule.projectId}`
-                        : say('User'),
-                    ].join(' · ')}
+                    {rule.destination
+                      ? say('Destination — every provider')
+                      : [
+                          providerNames[rule.provider],
+                          rule.scope === 'project'
+                            ? `${say('Project')}: ${rule.projectName ?? rule.projectId}`
+                            : say('User'),
+                        ].join(' · ')}
                   </T>
                 </View>
                 <Pressable

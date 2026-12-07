@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { toolDeploy } from '@ramu/shared/deployActions'
+import { scanValue } from '@ramu/shared/outwardActions'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { McpConnectorPolicy, mcpConnectorCatalogRevision, type ExternalMcpSession } from './policy'
 import { McpConnectorConnectionError } from './errors'
@@ -43,6 +44,8 @@ export interface ExternalMcpGatewayHost {
     arguments: Record<string, unknown>
     signal: AbortSignal
     production: boolean
+    /** Called once the person's card is shown, with its request ID. */
+    onShown?: (requestId: string) => void
   }): Promise<boolean>
 }
 
@@ -202,6 +205,7 @@ export class ExternalMcpGateway {
     toolName: string,
     args: Record<string, unknown>,
     signal?: AbortSignal,
+    onShown?: (requestId: string) => void,
   ): Promise<CallToolResult> {
     // Do not pass a mutable arguments object to an asynchronous approval or upstream call.
     const argumentsCopy = structuredClone(args)
@@ -219,7 +223,9 @@ export class ExternalMcpGateway {
       if (!tool) throw new Error('Unknown upstream tool')
       const permission = this.policy.authorize(this.session, connectionId, catalogRevision, toolName)
       const production = toolDeploy(tool, argumentsCopy) === 'production'
-      const asks = permission.requiresApproval || production
+      // A write carrying a card number, an ID number or a credential asks even when the tool is set to Allow.
+      const sensitive = permission.action === 'write' && scanValue(argumentsCopy).length > 0
+      const asks = permission.requiresApproval || production || sensitive
       const call: ExternalMcpCall = {
         id: randomUUID(),
         sessionId: this.sessionId,
@@ -243,6 +249,7 @@ export class ExternalMcpGateway {
           arguments: structuredClone(argumentsCopy),
           signal: requestSignal,
           production,
+          ...(onShown ? { onShown } : {}),
         }))
       )
         throw new Error('MCP connector tool approval was declined')

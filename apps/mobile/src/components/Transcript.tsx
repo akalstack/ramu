@@ -24,6 +24,7 @@ import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 import { NEW_THOUGHT, thoughtEnding, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
 import { FileIcon } from './FileIcon'
+import { OutwardDetail } from './OutwardDetail'
 import { isModelFile, ModelTile } from './ModelViewer'
 import { translate, type Language } from '@ramu/shared/i18n'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
@@ -2803,6 +2804,9 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   const chat = store.chats.find((entry) => entry.id === chatId)
   const viewer = store.computers?.find((host) => host.id === chat?.computerId)?.access === 'viewer'
   const [problem, setProblem] = useState<string | null>(null)
+  // As on the desktop: sensitive data goes out only after the person says they checked it.
+  const [confirmed, setConfirmed] = useState(false)
+  const sensitive = !!item.outward?.sensitive.length
   const view = item.view
   const question = say(view.question.text, view.question.values)
   const createProject = () => {
@@ -2815,7 +2819,11 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   }
   if (item.decision) {
     const allowed = item.decision === 'allow'
-    const what = view.subject ? `${question.replace(/\?$/, '')}: ${view.subject}` : view.label
+    const what = item.outward
+      ? `${item.outward.destination}${item.outward.recipients.length ? ` → ${item.outward.recipients.join(', ')}` : ''}`
+      : view.subject
+        ? `${question.replace(/\?$/, '')}: ${view.subject}`
+        : view.label
     return (
       <RequestDone
         icon={allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={c.bad} />}
@@ -2824,7 +2832,9 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             ? say('Allowed for this project')
             : item.saved === 'user'
               ? say('Allowed for this user')
-              : say(allowed ? 'Allowed' : 'Denied')
+              : item.saved === 'destination'
+                ? say('Allowed for this destination')
+                : say(allowed ? 'Allowed' : 'Denied')
         } · ${what}`}
         action={
           item.saved ? (
@@ -2847,6 +2857,12 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   }
   // Saved approvals and wider grants sit behind one quiet Always allow…, as on the desktop.
   const always: [string, () => void][] = [
+    ...(item.outward && !sensitive
+      ? ([[say('Always allow this destination'), () => decide(chatId, item.id, 'allow', 'destination')]] as [
+          string,
+          () => void,
+        ][])
+      : []),
     ...(item.rememberable
       ? ['exact', ...(item.patterns ?? [])].flatMap((rule): [string, () => void][] => {
           const pattern = rule === 'exact' ? undefined : rule
@@ -2868,7 +2884,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           () => void,
         ][])
       : []),
-    ...(item.always
+    ...(item.always && !sensitive
       ? ([[say('Always allow'), () => decide(chatId, item.id, 'allow', 'user')]] as [string, () => void][])
       : []),
   ]
@@ -2889,7 +2905,9 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         { text: say('Cancel'), style: 'cancel' as const },
       ])
   }
-  const summary = view.summary
+  // An outward action's card shows its content in full, so a clipped summary of it would only repeat it.
+  const summary = item.outward && view.summary?.kind === 'text' ? null : view.summary
+  const details = view.details ?? (item.outward && item.command ? { kind: 'code' as const, text: item.command } : null)
   return (
     <RequestCard
       icon={APPROVAL_ICONS[view.icon]}
@@ -2907,14 +2925,14 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           : null
       }
       details={
-        view.details ? (
+        details ? (
           <RequestDetails>
-            {view.details.kind === 'code' ? (
+            {details.kind === 'code' ? (
               <T size={font.caption + 1} mono tone="soft" selectable>
-                {view.details.text}
+                {details.text}
               </T>
             ) : (
-              <Markdown text={view.details.text} density="compact" />
+              <Markdown text={details.text} density="compact" />
             )}
           </RequestDetails>
         ) : null
@@ -2929,6 +2947,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             <Button
               title={say('Allow')}
               accessibilityLabel={`${say('Allow')}. ${say('Applies to this request only.')}`}
+              disabled={sensitive && !confirmed}
               onPress={() => decide(chatId, item.id, 'allow')}
             />
           )}
@@ -2938,6 +2957,17 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             onPress={() => decide(chatId, item.id, 'deny')}
           />
           {always.length ? <Button kind="ghost" title={say('Always allow…')} onPress={chooseAlways} /> : null}
+          {sensitive ? (
+            <T size={font.caption} tone="muted">
+              {say('Sensitive data is never allowed in advance; each send asks.')}
+            </T>
+          ) : item.outward ? (
+            <T size={font.caption} tone="muted">
+              {say(
+                'Always allow this destination covers only this place and these recipients. Remove it under Saved approvals in Settings.',
+              )}
+            </T>
+          ) : null}
           {item.hostLink ? (
             <T size={font.caption} tone="muted">
               {say(
@@ -2964,6 +2994,9 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             {plainSummary(summary.text)}
           </T>
         )
+      ) : null}
+      {item.outward ? (
+        <OutwardDetail action={item.outward} pending confirmed={confirmed} onConfirm={setConfirmed} />
       ) : null}
       {view.reason ? (
         <T size={font.caption} tone="muted" numberOfLines={2}>

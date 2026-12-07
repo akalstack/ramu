@@ -204,7 +204,9 @@ export type TranscriptItem = (
       view: import('@ramu/shared/approvalCard').ApprovalView
       decision?: 'allow' | 'deny'
       /** Where an approval was saved, so it can be forgotten. */
-      saved?: 'project' | 'user'
+      saved?: 'project' | 'user' | 'destination'
+      /** Sending, commenting, pushing, publishing, paying or deleting, in full, with Ramu's own checks. */
+      outward?: import('@ramu/shared/outwardActions').OutwardAction
       /** The request can be remembered: for this user, and also for this project when it names one. */
       rememberable?: { project: boolean }
       /** Wider rules the agent offers beside this exact request. */

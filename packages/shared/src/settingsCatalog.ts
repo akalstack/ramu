@@ -391,8 +391,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'threads',
     title: 'Keep working while asking questions',
     path: 'asyncQuestions',
-    help: 'Let the agent continue independent work while it waits for your answer. Applies when a thread starts or restarts.',
-    words: 'async asynchronous optional blocking related grouped answers pending input',
+    help: 'Let the agent continue independent work while it waits for your answer or for an MCP connector call you approve. Applies when a thread starts or restarts.',
+    words: 'async asynchronous optional blocking related grouped answers pending input approval connector',
   },
   {
     section: 'threads',

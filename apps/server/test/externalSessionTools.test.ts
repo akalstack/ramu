@@ -196,3 +196,55 @@ it('runs a script’s calls through the same gateway, asking for each call and r
   expect(report.log).toEqual(['false'])
   expect(Object.values(report.calls)).toEqual([2])
 })
+
+it('lets the agent go on while the card waits, then hands it the outcome once the person answers', async () => {
+  const { service, connection, source } = fixture()
+  const inspection = await service.check(connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' })
+  service.approve({
+    connectionId: connection.id,
+    revision: inspection.revision,
+    catalogRevision: inspection.catalogRevision,
+    provider: 'codex',
+    accountId: 'a',
+    scope: connection.scope,
+    tools: [{ name: 'inspect_environment', action: 'read', approval: 'always' }],
+  })
+  const answers: ((allow: boolean) => void)[] = []
+  const delivered: { text: string; title: string }[] = []
+  let arrived!: () => void
+  const next = () => new Promise<void>((resolve) => (arrived = resolve))
+  const tools = new ExternalSessionTools(
+    () => service,
+    (_session, _title, _detail, _signal, options) =>
+      new Promise<boolean>((resolve) => {
+        answers.push(resolve)
+        options.onShown?.('request-1')
+      }),
+    async () => null,
+    {
+      allowed: () => true,
+      deliver: (_session, text, from) => {
+        delivered.push({ text, title: from.kind === 'ramu' ? from.title : '' })
+        arrived()
+      },
+    },
+  )
+  cleanup.push(() => tools.close())
+  const name = (await tools.list(source))[0]!.name
+  // The call returns as soon as the card shows: nothing ran yet.
+  const waiting = await tools.callFromAgent(source, name, {})
+  expect(waiting.content).toMatchObject([{ type: 'text', text: expect.stringContaining('Nothing was sent yet') }])
+  let delivery = next()
+  answers[0]!(true)
+  await delivery
+  expect(delivered[0]).toMatchObject({
+    title: '{0} ran after approval',
+    text: expect.stringContaining('request request-1'),
+  })
+  // A declined call is reported too, and was never run.
+  await tools.callFromAgent(source, name, {})
+  delivery = next()
+  answers[1]!(false)
+  await delivery
+  expect(delivered[1]).toMatchObject({ title: '{0} was declined' })
+})

@@ -2110,6 +2110,11 @@ const externalTools = new ExternalSessionTools(
   getMcpConnector,
   (sessionId, title, detail, signal, options) => agents.requestPermission(sessionId, title, detail, signal, options),
   (sessionId, title, detail, signal) => agents.approveProductionDeploy(sessionId, title, detail, signal),
+  {
+    // The same setting that lets the agent go on while a question waits.
+    allowed: (sessionId) => agents.launchSettings(sessionId).asyncQuestions,
+    deliver: (sessionId, text, from) => agents.deliverUpdate(sessionId, text, from),
+  },
 )
 const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
   const project = projectOf(session)

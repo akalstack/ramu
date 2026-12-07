@@ -29,6 +29,7 @@ import { isReadOnlyThread } from './readOnlyThreads'
 import {
   administratorAskHooks,
   alwaysAskHooks,
+  sensitiveOutwardHooks,
   claudeHooks,
   createCanUseTool,
   projectFolderHooks,
@@ -630,6 +631,7 @@ export class SessionProcess {
           preferences: this.host.preferencesSource(),
           hooks: claudeHooks(
             !readOnly ? alwaysAskHooks() : undefined,
+            !readOnly ? sensitiveOutwardHooks() : undefined,
             readOnly ? readOnlyBashHooks() : undefined,
             ramuFileHooks(s),
             chore === 'chat' ? projectFolderHooks(s.cwd, () => projectRoots(this.db)) : undefined,

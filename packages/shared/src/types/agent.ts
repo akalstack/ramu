@@ -2,6 +2,7 @@ import type { ChatGoal } from './goal'
 import type { Routine } from './routine'
 import type { UsageReading } from './usage'
 import type { WorkCheck } from '../workCards'
+import type { OutwardAction } from '../outwardActions'
 
 export type AgentProvider = 'claude-code' | 'codex' | 'opencode' | 'cursor' | 'antigravity'
 export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
@@ -181,8 +182,12 @@ export interface ApprovalBrief {
   detailsAs?: 'markdown' | 'code'
 }
 
-/** How far an approval reaches: this request, the thread (for Ramu's own asks that offer it), a project or the user. */
-export type PermissionScope = 'once' | 'thread' | 'project' | 'user'
+/**
+ * How far an approval reaches: this request, the thread (for Ramu's own asks that offer it), a project, the user, or
+ * every later action to this exact destination (an outward action's card).
+ */
+export type PermissionScope = 'once' | 'thread' | 'project' | 'user' | 'destination'
+
 export interface SavedPermissionRule {
   id: string
   provider: AgentProvider
@@ -194,6 +199,8 @@ export interface SavedPermissionRule {
   behavior?: 'allow' | 'ask'
   autoOnly?: boolean
   builtin?: string
+  /** An outward action's destination the person always allows, for every provider. */
+  destination?: true
   createdAt: number
 }
 export interface PermissionRemoval {
@@ -678,6 +685,11 @@ type AgentEventBody =
        * must) before it allows; allowing without linking leaves the agent told it is still not linked.
        */
       hostLink?: { name: string }
+      /**
+       * Sending, commenting, pushing, publishing, paying or deleting: where it goes, every recipient, the exact content
+       * (sensitive values masked) and what Ramu's own checks found. Sensitive data makes it once-only.
+       */
+      outward?: OutwardAction
       approvalKey?: string
       approvalCommand?: string
       approvalPatterns?: string[]

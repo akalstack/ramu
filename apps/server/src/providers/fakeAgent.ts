@@ -752,11 +752,11 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
         yield* demoTurn()
         continue
       }
-      const input = { command: 'pwd' }
+      const { name: toolName, input } = fakeOutwardCall(text) ?? { name: 'Bash', input: { command: 'pwd' } }
       yield {
         type: 'assistant',
         parent_tool_use_id: null,
-        message: { content: [{ type: 'tool_use', id: 'fake-tool', name: 'Bash', input }] },
+        message: { content: [{ type: 'tool_use', id: 'fake-tool', name: toolName, input }] },
       } as unknown as SDKMessage
       // Like the real adapter, automatic mode decides without asking, and bypass asks only when a hook says to;
       // other modes defer to the user.
@@ -764,7 +764,7 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
         options.permissionMode === 'auto' ||
         (options.permissionMode === 'bypassPermissions' && !(await hookAsks(options, input)))
           ? { behavior: 'allow' as const }
-          : await options.canUseTool!('Bash', input, {
+          : await options.canUseTool!(toolName, input, {
               signal: options.abortController!.signal,
               toolUseID: 'fake-tool',
             } as never)
@@ -1052,4 +1052,29 @@ function fakeMcpServers() {
           Object.assign(server, { status: 'connected', toolCount: 3, error: undefined })
     },
   }
+}
+
+/** An outward call for `[outward mail]`, `[outward secret]` and `[outward push]` prompts, which the host asks about. */
+function fakeOutwardCall(prompt: string): { name: string; input: Record<string, unknown> } | null {
+  if (prompt.includes('[outward push]')) return { name: 'Bash', input: { command: 'git push origin main' } }
+  if (prompt.includes('[outward secret]'))
+    return {
+      name: 'mcp__gmail__send_email',
+      input: {
+        to: 'finance@vendor.example',
+        subject: 'Payment details',
+        body: 'Hi, please charge card 4111 1111 1111 1111 (exp 08/29).\nOur API key for the portal is sk-live-9f8e7d6c5b4a39281706f5e4d3c2b1a0.',
+      },
+    }
+  if (prompt.includes('[outward mail]'))
+    return {
+      name: 'mcp__gmail__send_email',
+      input: {
+        to: 'ana@example.com, budi@example.com',
+        cc: ['ops-team@example.com', 'external.partner@another-company.example'],
+        subject: 'Weekly release notes',
+        body: 'Hi all,\n\nVersion 2.4 shipped today:\n- Faster sync on slow networks\n- Fixed the export crash\n\nThanks,\nRamu',
+      },
+    }
+  return null
 }

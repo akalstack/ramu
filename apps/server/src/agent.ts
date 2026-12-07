@@ -737,6 +737,9 @@ export class AgentService {
   askQuestion(...args: Parameters<UserRequests['askQuestion']>) {
     return this.parts.requests.askQuestion(...args)
   }
+  deliverUpdate(...args: Parameters<UserRequests['deliverUpdate']>) {
+    return this.parts.requests.deliverUpdate(...args)
+  }
   requestPermission(...args: Parameters<UserRequests['requestPermission']>) {
     return this.parts.requests.requestPermission(...args)
   }

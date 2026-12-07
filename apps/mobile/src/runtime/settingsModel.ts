@@ -360,7 +360,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'toggle',
           path: 'asyncQuestions',
           title: 'Keep working while asking questions',
-          help: 'Let the agent continue independent work while it waits for your answer. Applies when a thread starts or restarts.',
+          help: 'Let the agent continue independent work while it waits for your answer or for an MCP connector call you approve. Applies when a thread starts or restarts.',
           words: 'async asynchronous optional blocking related grouped answers pending input',
         },
         {

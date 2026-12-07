@@ -343,11 +343,11 @@ export interface Store extends State {
     id: string,
     request: string,
     decision: 'allow' | 'deny',
-    scope?: 'once' | 'thread' | 'project' | 'user',
+    scope?: 'once' | 'thread' | 'project' | 'user' | 'destination',
     pattern?: string,
   ): void
   /** Removes a saved approval, so the same request asks again. */
-  forgetApproval(id: string, request: string, scope: 'project' | 'user'): void
+  forgetApproval(id: string, request: string, scope: 'project' | 'user' | 'destination'): void
   elicitation(
     id: string,
     request: string,

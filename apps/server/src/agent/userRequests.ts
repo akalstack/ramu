@@ -28,6 +28,8 @@ import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 import type { SecretFiles } from './secretFiles'
+import type { OutwardAction } from '@ramu/shared/outwardActions'
+import { checkedOutward, destinationLabel } from './outwardScope'
 
 /** A request a child session raised that its parent's chat shows; the answer goes back to the child. */
 interface ForwardedRequest {
@@ -81,6 +83,13 @@ export interface PermissionOptions {
   hostLink?: { name: string }
   /** What the card shows at a glance: the item's name, its facts and a short summary. */
   brief?: ApprovalBrief
+  /**
+   * Sending, commenting, pushing, publishing, paying or deleting, as described from the call: the card shows it in
+   * full with the thread's checks, and offers to always allow its exact destination unless it carries sensitive data.
+   */
+  outward?: Omit<OutwardAction, 'flags'>
+  /** Called once the card is shown, so a caller can let the agent go on with other work while it waits. */
+  onShown?: (requestId: string) => void
 }
 
 /** The line a production deploy's card adds to say what happens when it is allowed. */
@@ -137,6 +146,26 @@ export class UserRequests {
       return Promise.reject(new Error('This permission request is no longer active.'))
     if (options.productionDeploy && this.deploysFreely(id)) return Promise.resolve(true)
     const requestId = randomUUID()
+    const outward = options.outward ? checkedOutward(this.db, id, this.host.get(id).cwd, options.outward) : undefined
+    // Sensitive data always asks, and a connector tool's Always allow would let the next one go out unseen.
+    const always = outward?.sensitive.length ? undefined : options.always
+    if (
+      outward &&
+      !outward.sensitive.length &&
+      new PermissionApprovals(this.db).destinationRule(outward.destinationKey)
+    ) {
+      this.host.record(id, {
+        kind: 'permission-request',
+        requestId,
+        toolName,
+        title: `Allow ${toolName}?`,
+        detail,
+        approvalOnceOnly: true,
+        outward,
+      })
+      this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'allowed-destination' })
+      return Promise.resolve(true)
+    }
     return new Promise((resolve, reject) => {
       const abort = () => finish(false, true)
       const finish = (allow: boolean, cancelled = false) => {
@@ -165,15 +194,39 @@ export class UserRequests {
         title: `Allow ${toolName}?`,
         detail,
         approvalOnceOnly: true,
-        ...(options.always ? { approvalAlways: toolName } : {}),
+        ...(always ? { approvalAlways: toolName } : {}),
+        ...(outward ? { outward } : {}),
         ...(options.productionDeploy ? { productionDeploy: true as const } : {}),
         ...(options.projectLocation ? { projectLocation: { ...options.projectLocation } } : {}),
         ...(options.hostLink ? { hostLink: { ...options.hostLink } } : {}),
         ...(options.brief ? { brief: options.brief } : {}),
       })
-      this.host.setState(id, 'needs-input')
+      // An agent that goes on while the card waits is still working.
+      if (!options.onShown) this.host.setState(id, 'needs-input')
       signal?.addEventListener('abort', abort, { once: true })
       if (signal?.aborted) abort()
+      else options.onShown?.(requestId)
+    })
+  }
+
+  /**
+   * Hands the agent a message from Ramu, as a late answer is handed over: steered into the running turn when it can be,
+   * otherwise queued so it starts the next one. Used for the outcome of an approval the agent did not wait for.
+   */
+  deliverUpdate(id: string, text: string, from: import('@ramu/shared/types').MessageOrigin): void {
+    if (this.host.shutdown()) return
+    this.host.updateQueue(
+      id,
+      [
+        ...this.host.queued(id),
+        { id: randomUUID(), text, from, mode: this.host.canSteer(this.host.get(id)) ? 'steer' : 'queue' },
+      ],
+      false,
+    )
+    this.host.workspaceQueue.add(id)
+    queueMicrotask(() => {
+      void this.host.dispatchSteering(id)
+      this.host.wakeWorkspaceQueue()
     })
   }
 
@@ -519,7 +572,7 @@ export class UserRequests {
     if (
       (request.approvalSessionId && request.approvalSessionId !== id) ||
       this.host.shutdown() ||
-      (!request.approvalKey && !request.productionDeploy) ||
+      (!request.approvalKey && !request.productionDeploy && !request.outward) ||
       requestOutcomes(this.host.requestEvents(id)).get(request.requestId)
     )
       return
@@ -533,6 +586,23 @@ export class UserRequests {
           /* A provider may withdraw the request before this microtask. */
         }
       return
+    }
+    if (request.outward && !request.outward.sensitive.length) {
+      const rule = new PermissionApprovals(this.db).destinationRule(request.outward.destinationKey)
+      if (rule) {
+        try {
+          this.answerProvider(id, request.requestId, true)
+          this.host.record(id, {
+            kind: 'request-resolved',
+            requestId: request.requestId,
+            outcome: 'allowed-destination',
+            savedApprovalId: rule.id,
+          })
+        } catch {
+          /* A provider may withdraw the request before this microtask. */
+        }
+        return
+      }
     }
     if (!request.approvalKey) return
     const approvals = new PermissionApprovals(this.db)
@@ -578,10 +648,14 @@ export class UserRequests {
     if (
       scope !== 'once' &&
       (!allow ||
-        (scope === 'thread'
-          ? !request.productionDeploy
-          : request.productionDeploy || (!request.approvalKey && !(scope === 'user' && request.approvalAlways))))
+        (scope === 'destination'
+          ? !request.outward || request.outward.sensitive.length > 0
+          : scope === 'thread'
+            ? !request.productionDeploy
+            : request.productionDeploy || (!request.approvalKey && !(scope === 'user' && request.approvalAlways))))
     )
+      throw new Error('This request can only be approved once.')
+    if (scope === 'user' && request.approvalAlways && request.outward?.sensitive.length)
       throw new Error('This request can only be approved once.')
     if (pattern && (scope === 'once' || !matchesCommand(pattern, request.approvalCommand)))
       throw new Error('Choose an offered command pattern.')
@@ -592,6 +666,7 @@ export class UserRequests {
       if (allow && scope === 'thread') this.productionAllowed.add(id)
       else if (allow && scope === 'user') appPermission.options.always?.()
       appPermission.finish(allow)
+      if (allow && scope === 'destination') this.rememberDestination(id, requestId, request)
       return
     }
     if (request.productionDeploy && allow) {
@@ -606,6 +681,7 @@ export class UserRequests {
     const project = approvals.project(session.taskId)
     if (scope === 'project' && !project) throw new Error('This thread has no project.')
     this.answerProvider(id, requestId, allow, message)
+    if (allow && scope === 'destination') return this.rememberDestination(id, requestId, request)
     if (allow && (scope === 'project' || scope === 'user')) {
       const savedApprovalId = approvals.remember(
         request.approvalProvider ?? session.provider,
@@ -616,6 +692,21 @@ export class UserRequests {
       )
       this.host.record(id, { kind: 'request-resolved', requestId, outcome: `allowed-${scope}`, savedApprovalId })
     }
+  }
+
+  /** Saves an outward action's exact destination as always allowed and marks the card with it, so it can be forgotten. */
+  private rememberDestination(
+    id: string,
+    requestId: string,
+    request: Extract<AgentEvent, { kind: 'permission-request' }>,
+  ): void {
+    const outward = request.outward!
+    const savedApprovalId = new PermissionApprovals(this.db).rememberDestination(
+      request.approvalProvider ?? this.host.get(id).provider,
+      outward.destinationKey,
+      destinationLabel(outward),
+    )
+    this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'allowed-destination', savedApprovalId })
   }
 
   /** Answers the provider's own request: its runner, or Claude's waiting permission callback. */
@@ -653,13 +744,22 @@ export class UserRequests {
       .finally(() => this.migrating.delete(requestId))
   }
 
-  forgetPermission(id: string, requestId: string, scope: 'project' | 'user'): void {
+  forgetPermission(id: string, requestId: string, scope: 'project' | 'user' | 'destination'): void {
     const child = this.forwarded(id, requestId)
     if (child && child.childId !== id) return this.forgetPermission(child.childId, child.requestId, scope)
     const request = this.permissionRequest(id, requestId)
     if (request.approvalSessionId && request.approvalSessionId !== id)
       return this.forgetPermission(request.approvalSessionId, requestId, scope)
     const outcome = requestOutcomes(this.host.requestEvents(id)).get(requestId)
+    if (scope === 'destination') {
+      if (outcome !== 'allowed-destination' || !request.outward)
+        throw new Error('This request has no saved approval in that scope.')
+      const approvals = new PermissionApprovals(this.db)
+      const rule = approvals.destinationRule(request.outward.destinationKey)
+      if (rule) approvals.remove(rule.id)
+      this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'allowed-destination-forgotten' })
+      return
+    }
     if (!request.approvalKey || outcome !== `allowed-${scope}`)
       throw new Error('This request has no saved approval in that scope.')
     const session = this.host.get(id)

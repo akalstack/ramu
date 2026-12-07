@@ -2,6 +2,8 @@ import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from './eventRevision'
 import { permissionKey, PermissionApprovals, commandPatterns } from './permissionApprovals'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { commandDeploy } from '@ramu/shared/deployActions'
+import { describeOutward, maskSensitive } from '@ramu/shared/outwardActions'
+import { checkedOutward } from './outwardScope'
 import { isStaleProgress } from '@ramu/shared/chat/agentTasks'
 import { EMPTY_BLOCK_SCAN, scanBlocks, settledLength, type BlockScan } from '@ramu/shared/chat/settledText'
 import type { AppPreferences, AgentEvent, AgentSessionState, AgentTask } from '@ramu/shared/types'
@@ -251,6 +253,30 @@ export class SessionRecorder {
           approvalKey: undefined,
           approvalPatterns: undefined,
         }
+      // Ramu's own tools and connector calls describe their actions themselves; other provider requests are read here.
+      const input = pending?.kind === 'permission' ? pending.input : command ? { command } : undefined
+      const described =
+        !recorded.outward && input && !/^mcp__(ramu|shared_mcp)__/.test(recorded.toolName)
+          ? describeOutward(pending?.kind === 'permission' ? recorded.toolName : 'Bash', input)
+          : null
+      if (described) {
+        const outward = checkedOutward(this.db, id, this.host.get(id).cwd, described)
+        recorded = {
+          ...recorded,
+          outward,
+          // Sensitive values never reach the record, and such a request is never saved as a rule.
+          ...(outward.sensitive.length
+            ? {
+                title: maskSensitive(recorded.title),
+                detail: maskSensitive(recorded.detail),
+                ...(recorded.approvalCommand ? { approvalCommand: maskSensitive(recorded.approvalCommand) } : {}),
+                approvalOnceOnly: true,
+                approvalKey: undefined,
+                approvalPatterns: undefined,
+              }
+            : {}),
+        }
+      }
       const key = recorded.approvalOnceOnly
         ? undefined
         : (recorded.approvalKey ??
@@ -399,7 +425,7 @@ export class SessionRecorder {
     }
     this.host.emit(id, event, seq)
     if (event.kind === 'request-resolved') this.host.notifyWaiters(id, event.requestId)
-    if (event.kind === 'permission-request' && (event.approvalKey || event.productionDeploy)) {
+    if (event.kind === 'permission-request' && (event.approvalKey || event.productionDeploy || event.outward)) {
       const request = event
       // Providers set needs-input immediately after emitting the request; answer after that transition.
       queueMicrotask(() => this.host.applySavedPermission(id, request))
