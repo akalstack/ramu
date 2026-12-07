@@ -132,22 +132,40 @@ export function registerPullRequestTools(
     'pull_request_list',
     {
       description: `The open pull requests of this thread’s repositories (closed and merged too when asked), each with its stage. ${GUIDE}`,
-      inputSchema: { includeClosed: z.boolean().optional() },
+      inputSchema: {
+        includeClosed: z.boolean().optional(),
+        state: z.enum(['open', 'closed', 'merged']).optional(),
+        query: z.string().trim().min(1).max(200).optional().describe('Words in the title, branch or author.'),
+        limit: z.number().int().min(1).max(100).optional().describe('The most per repository; more counts the rest.'),
+      },
     },
-    ({ includeClosed }) =>
+    ({ includeClosed, state, query, limit }) =>
       result(async () => {
         const session = agents.get(sessionId)
         const bindings = workspace
           .listBindings(session.taskId)
           .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+        const words = query?.toLowerCase()
         return Promise.all(
           bindings.map(async (binding) => {
-            const list = await forge.listPullRequests(binding.cwd, { includeClosed: includeClosed ?? false })
+            const list = await forge.listPullRequests(binding.cwd, {
+              includeClosed: (includeClosed ?? false) || (!!state && state !== 'open'),
+            })
+            const matching = list.pullRequests.filter(
+              (pr) =>
+                (!state || pr.state === state) &&
+                (!words ||
+                  [pr.title, pr.headBranch, pr.baseBranch, pr.author].some((text) =>
+                    text?.toLowerCase().includes(words),
+                  )),
+            )
+            const shown = matching.slice(0, limit)
             return {
               repository: binding.repoName,
               service: list.service ?? 'github',
               account: list.viewer,
-              pullRequests: list.pullRequests.map((pr) => ({
+              ...(matching.length > shown.length ? { more: matching.length - shown.length } : {}),
+              pullRequests: shown.map((pr) => ({
                 number: pr.number,
                 title: pr.title,
                 url: pr.url,

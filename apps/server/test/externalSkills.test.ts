@@ -308,6 +308,13 @@ it("lets an agent change a skill after approval, saving an installed one as the 
     skills: [expect.objectContaining({ id: own.id })],
     catalogError: 'Install Node.js to get npx',
   })
+  // catalog false keeps to Ramu's own skills; limit caps them and counts the rest.
+  expect(await call('skill_find', { query: 'WORKLOGS', catalog: false })).toEqual({
+    skills: [expect.objectContaining({ id: own.id })],
+  })
+  const all = (await call('skill_find', {})).skills
+  expect(all.length).toBeGreaterThan(1)
+  expect(await call('skill_find', { limit: 1 })).toEqual({ skills: [all[0]], more: all.length - 1 })
   expect((await call('skill_update', { id: own.id, content: 'New.', fromSource: true })).error).toContain(
     'one change per call',
   )

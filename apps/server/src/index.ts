@@ -26,7 +26,7 @@ import {
 import { terminalThreadRequest } from './background/threads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
-import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
+import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -249,7 +249,7 @@ import { COMPUTER_GUIDE, registerComputerTools } from './computer/tools'
 import { TerminalService } from './workspace/pty'
 import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
-import { RoutineService, routineSchema } from './background/routines'
+import { RoutineService, routineMatches, routineSchema } from './background/routines'
 import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
@@ -3651,7 +3651,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time, timezone and projects. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub, GitLab or a plugin's), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github', 'gitlab' or 'connector:<id>' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub, GitLab or a plugin's), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github', 'gitlab' or 'connector:<id>' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -3765,19 +3765,45 @@ const mcpHttp = createServer(async (req, res) => {
     {
       description:
         "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's project and settings, and the projects and workspaces a routine can use.",
-      inputSchema: {},
+      inputSchema: {
+        query: z.string().trim().min(1).max(200).optional().describe('Words in the name, prompt or message.'),
+        project: z.string().min(1).max(200).optional().describe('A project id or name.'),
+        enabled: z.boolean().optional().describe('true for active routines only, false for paused or finished ones.'),
+        context: z
+          .boolean()
+          .optional()
+          .describe('false leaves out the projects, workspaces and settings: only routines, time and timezone.'),
+      },
     },
-    async () =>
-      result({
-        now: new Date().toISOString(),
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        currentProjectId: scope.projectId,
-        currentWorkspaceId: scope.workspaceId,
-        currentSettings: source.settings,
-        projects: workspace.listProjects(),
-        workspaces: workspace.listWorkspaces(),
-        routines: routines.list().map((routine) => routines.said(routine)),
-      }),
+    async ({ query, project, enabled, context }) => {
+      const wanted = project?.toLowerCase()
+      const projectIds = project
+        ? new Set(
+            workspace
+              .listProjects()
+              .filter((entry) => entry.id === project || entry.name.toLowerCase() === wanted)
+              .map((entry) => entry.id),
+          )
+        : undefined
+      const listed = routines
+        .list()
+        .filter((routine) => routineMatches(routine, { query, projectIds, enabled }))
+        .map((routine) => routines.said(routine))
+      const time = { now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+      return result(
+        context !== false
+          ? {
+              ...time,
+              currentProjectId: scope.projectId,
+              currentWorkspaceId: scope.workspaceId,
+              currentSettings: source.settings,
+              projects: workspace.listProjects(),
+              workspaces: workspace.listWorkspaces(),
+              routines: listed,
+            }
+          : { ...time, routines: listed },
+      )
+    },
   )
   server.registerTool(
     'routine_run_now',
@@ -4453,23 +4479,13 @@ function registerTestDeviceTools(
     {
       description:
         'Which platforms this host can run, the models and systems a device can be opened with (each model lists the systems it pairs with), the model a thread gets when it names none, and whether this thread holds a device.',
-      inputSchema: {},
+      inputSchema: {
+        platform: platform.optional().describe('Only this platform.'),
+        query: z.string().trim().min(1).max(100).optional().describe('Words in the model name.'),
+      },
     },
-    () =>
-      guard(async () => {
-        const status = await testDevices.status()
-        const taskId = live().taskId
-        return {
-          ios: { ready: status.ios.ready, unsupported: status.ios.unsupported, models: status.models.ios },
-          android: {
-            ready: status.android.ready,
-            unsupported: status.android.unsupported,
-            models: status.models.android,
-          },
-          defaults: status.defaults,
-          held: status.inUse.find((entry) => entry.taskId === taskId) ?? null,
-        }
-      }),
+    ({ platform: only, query }) =>
+      guard(async () => testDeviceList(await testDevices.status(), live().taskId, { platform: only, query })),
   )
   server.registerTool(
     'test_device_open',

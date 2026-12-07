@@ -710,9 +710,11 @@ export class ExternalSkills {
             .refine((s) => !s.startsWith('-'))
             .optional(),
           id: z.string().min(1).max(200).optional().describe('A skill ID from the list, to read that skill in full.'),
+          limit: z.number().int().min(1).max(100).optional().describe('The most Ramu skills; more counts the rest.'),
+          catalog: z.boolean().optional().describe('false skips the skills.sh search.'),
         },
       },
-      ({ query, id }) =>
+      ({ query, id, limit, catalog: searchCatalog }) =>
         result(async () => {
           if (id) {
             const skill = visible(id)
@@ -734,13 +736,17 @@ export class ExternalSkills {
                 (!words || `${s.name}\n${s.description}`.toLowerCase().includes(words)),
             )
             .map(brief)
-          if (!query) return { skills }
+          const listed = {
+            skills: skills.slice(0, limit),
+            ...(limit && skills.length > limit ? { more: skills.length - limit } : {}),
+          }
+          if (!query || searchCatalog === false) return listed
           // The catalog needs npx and the network; Ramu's own skills still answer without them.
           const catalog = await this.find(query).then(
             (text) => ({ catalog: text }),
             (e: unknown) => ({ catalogError: e instanceof Error ? e.message : String(e) }),
           )
-          return { skills, ...catalog }
+          return { ...listed, ...catalog }
         }),
     )
     server.registerTool(

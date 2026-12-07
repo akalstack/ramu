@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdmissionQueue } from '../src/background/admission'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { nextOccurrence, previewOccurrences, RoutineService, routineSchema } from '../src/background/routines'
+import {
+  nextOccurrence,
+  previewOccurrences,
+  routineMatches,
+  RoutineService,
+  routineSchema,
+} from '../src/background/routines'
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RoutineInput } from '@ramu/shared/types'
 import { AgentService } from '../src/agent'
@@ -822,4 +828,31 @@ describe('choosing the thread for each run', () => {
     await service.tick(at('2026-10-10T02:00:00Z'))
     expect(start).toHaveBeenCalledTimes(2)
   })
+})
+
+it('keeps the routines routine_list is asked for by words, project and whether they are on', () => {
+  const routine = {
+    ...input({ kind: 'daily', time: '09:00' }),
+    id: 'r',
+    state: 'active',
+    nextRunAt: null,
+    createdAt: 1,
+  } as const
+  const reminder = {
+    ...routine,
+    name: 'Standup',
+    prompt: '',
+    message: 'Join the CALL',
+    state: 'paused',
+    projectId: 'p',
+  } as const
+  const kept = (filter: Parameters<typeof routineMatches>[1]) =>
+    [routine, reminder].filter((entry) => routineMatches(entry as never, filter)).map((entry) => entry.name)
+  expect(kept({})).toEqual(['Check', 'Standup'])
+  expect(kept({ query: 'review' })).toEqual(['Check'])
+  expect(kept({ query: 'call' })).toEqual(['Standup'])
+  expect(kept({ projectIds: new Set(['p']) })).toEqual(['Standup'])
+  expect(kept({ projectIds: new Set() })).toEqual([])
+  expect(kept({ enabled: true })).toEqual(['Check'])
+  expect(kept({ enabled: false })).toEqual(['Standup'])
 })

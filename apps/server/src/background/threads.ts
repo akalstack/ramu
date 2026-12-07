@@ -128,6 +128,12 @@ type HostProject = z.infer<typeof HOST_PROJECTS>['projects'][number]
 
 const hostFacts = () => ({ platform: process.platform, arch: process.arch })
 
+/** project_list's projects up to `limit`, with how many more matched. */
+const firstOf = <T>(projects: T[], limit = projects.length) => ({
+  projects: projects.slice(0, limit),
+  ...(projects.length > limit ? { more: projects.length - limit } : {}),
+})
+
 const EFFORT = agentSettings.shape.effort.unwrap()
 /** A model an agent names by handle (agent_models lists them) and its effort, resolved on the host that runs it. */
 /** What a thread an agent started is about, so a later start on the same subject can continue it. */
@@ -257,6 +263,23 @@ export const terminalThreadRequest = z.object({
 const CONTINUATION_PROMPT_LIMIT = 100_000
 const ACCESS_RANK: Record<AgentSettings['access'], number> = { edits: 0, auto: 1, full: 2 }
 const REPORT_LIMIT = 4000
+/** The thread tools' narrowing inputs, so an agent reads only what it needs. */
+const briefInput = z.boolean().optional()
+const sinceInput = z.union([z.string().max(40), z.number().int().min(0)]).optional()
+const reportCharsInput = z
+  .number()
+  .int()
+  .min(200)
+  .max(REPORT_LIMIT)
+  .optional()
+  .describe('The most characters of each latest report.')
+
+/** `since` as epoch milliseconds. */
+function sinceMs(since: string | number): number {
+  const at = typeof since === 'number' ? since : Date.parse(since)
+  if (!Number.isFinite(at)) throw new Error('Give since as an ISO time with an offset, or epoch milliseconds.')
+  return at
+}
 const OFF =
   'Starting threads from agents is turned off on this host. The person can turn on Let threads start threads in Settings → Threads.'
 
@@ -1177,9 +1200,15 @@ export class ThreadService {
             project: z.string().min(1).max(200).optional(),
             state: z.enum(['active', 'done']).optional(),
             limit: z.number().int().min(1).max(50).optional(),
+            offset: z.number().int().min(0).max(10_000).optional().describe('Threads to skip, to page past more.'),
+            brief: briefInput.describe('Only id, title, project, state, lifecycle state and lastActiveAt.'),
+            query: z.string().trim().min(1).max(200).optional().describe('Words in the title, brief or branch.'),
+            since: sinceInput.describe('Only threads active at or after this ISO time or epoch milliseconds.'),
+            reportChars: reportCharsInput,
           },
         },
-        ({ project, state, limit }) => this.result(() => this.listThreads(session.taskId, project, state, limit), true),
+        ({ project, state, ...narrow }) =>
+          this.result(() => this.listThreads(session.taskId, project, state, narrow), true),
       )
     // Waiting on threads is reacting to their reports, in Ramu's chat and in any thread that starts threads: without
     // thread_start or thread_message no thread reports to it, so there is nothing to follow up.
@@ -1219,37 +1248,71 @@ export class ThreadService {
         'project_list',
         {
           description:
-            "List the projects on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each project has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted. Another host's projects come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build.",
-          inputSchema: { host: z.string().max(100).optional() },
+            "List the projects on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each project has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted. Another host's projects come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build. query and limit narrow the list; more counts the rest.",
+          inputSchema: {
+            host: z.string().max(100).optional(),
+            query: z
+              .string()
+              .trim()
+              .min(1)
+              .max(200)
+              .optional()
+              .describe('Words in the name, aliases, description or repository names.'),
+            limit: z.number().int().min(1).max(200).optional(),
+          },
         },
-        ({ host }, extra) =>
+        ({ host, query, limit }, extra) =>
           this.result(async () => {
+            const words = query?.toLowerCase()
+            const matches = (...texts: (string | undefined)[]) =>
+              !words || texts.some((text) => text?.toLowerCase().includes(words))
             if (host) {
               const target = await this.hostNamed(host, { sessionId, signal: extra.signal })
+              // Filtered here rather than sent along: older hosts answer hostThreads.projects with no arguments.
               const answer = HOST_PROJECTS.parse(await this.remote!.hosts.invoke(target.id, 'hostThreads.projects', []))
               return {
                 host: target.name,
                 platform: answer.platform,
                 arch: answer.arch,
-                projects: answer.projects.map(({ id, name, aliases, description }) => ({
-                  id,
-                  name,
-                  ...(aliases?.length ? { aliases } : {}),
-                  ...(description ? { description } : {}),
-                })),
+                ...firstOf(
+                  answer.projects
+                    .filter(({ name, aliases, description }) => matches(name, description, ...(aliases ?? [])))
+                    .map(({ id, name, aliases, description }) => ({
+                      id,
+                      name,
+                      ...(aliases?.length ? { aliases } : {}),
+                      ...(description ? { description } : {}),
+                    })),
+                  limit,
+                ),
               }
             }
             const current = this.workspace.getTask(this.agents.get(sessionId).taskId).projectId
             return {
               ...hostFacts(),
-              projects: this.workspace.listProjects().map((project) => ({
-                id: project.id,
-                name: project.name,
-                ...this.projectPlace(project),
-                ...(project.aliases?.length ? { aliases: project.aliases } : {}),
-                ...(project.description ? { description: project.description } : {}),
-                ...(project.id === current ? { current: true } : {}),
-              })),
+              ...firstOf(
+                this.workspace
+                  .listProjects()
+                  .filter(
+                    (project) =>
+                      !words ||
+                      matches(
+                        project.name,
+                        project.description,
+                        ...(project.aliases ?? []),
+                        ...this.workspace.listRepositories(project.id).map((repo) => repo.name),
+                      ),
+                  )
+                  .map((project) => ({
+                    id: project.id,
+                    name: project.name,
+                    ...this.projectPlace(project),
+                    ...(project.aliases?.length ? { aliases: project.aliases } : {}),
+                    ...(project.description ? { description: project.description } : {}),
+                    ...(project.id === current ? { current: true } : {}),
+                  })),
+                limit,
+              ),
             }
           }, chat),
       )
@@ -1608,26 +1671,70 @@ ${ORCHESTRATOR_DECISIONS}`,
       {
         description:
           'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report, whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. To wait for threads to finish, do not call this in a loop: use follow_up and end your turn.',
-        inputSchema: { threadId: z.string().max(100).optional() },
+        inputSchema: {
+          threadId: z.string().max(100).optional(),
+          threadIds: z.array(z.string().min(1).max(100)).min(1).max(50).optional().describe('Several threads at once.'),
+          brief: briefInput.describe('Only id, title, project, state and lifecycle state.'),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(50)
+            .optional()
+            .describe('Without ids, only the most recently active threads.'),
+          changedSince: sinceInput.describe('Only threads that recorded anything at or after this time.'),
+          reportChars: reportCharsInput,
+        },
       },
-      ({ threadId }) =>
+      ({ threadId, threadIds, brief, limit, changedSince, reportChars }) =>
         result(async () => {
           const taskId = this.agents.get(sessionId).taskId
           const related = this.related(taskId)
           const remote = this.remote?.startedBy(taskId) ?? []
-          const chosen = threadId ? this.reachable(taskId, threadId, related) : related
-          const chosenRemote = threadId ? remote.filter((row) => remoteThreadId(row.id) === threadId) : remote
-          if (threadId && !chosen.length && !chosenRemote.length)
-            throw new Error('That thread is not related to this one.')
+          const ids = [...new Set([...(threadId ? [threadId] : []), ...(threadIds ?? [])])]
+          let chosen: { taskId: string; relation: string }[] = related
+          let chosenRemote = remote
+          if (ids.length) {
+            chosen = []
+            chosenRemote = []
+            for (const id of ids) {
+              const local = this.reachable(taskId, id, related)
+              const away = remote.filter((row) => remoteThreadId(row.id) === id)
+              if (!local.length && !away.length)
+                throw new Error(`${ids.length > 1 ? `${id}: that` : 'That'} thread is not related to this one.`)
+              chosen.push(...local)
+              chosenRemote.push(...away)
+            }
+          }
+          const after = changedSince === undefined ? undefined : sinceMs(changedSince)
+          // A thread on another host has no time here to compare, so changedSince keeps it.
+          if (after !== undefined) chosen = chosen.filter((entry) => this.changedAt(entry.taskId) >= after)
+          if (limit && !ids.length) {
+            chosen = chosen
+              .map((entry) => ({ entry, at: this.workspace.getTask(entry.taskId).lastActiveAt }))
+              .sort((a, b) => b.at - a.at)
+              .slice(0, limit)
+              .map(({ entry }) => entry)
+            chosenRemote = chosenRemote.slice(0, limit - chosen.length)
+          }
           const lifecycles = await this.lifecycles(chosen.map((entry) => entry.taskId))
+          const remoteRows = await Promise.all(chosenRemote.map((row) => this.remote!.status(row)))
+          if (brief)
+            return [
+              ...chosen.map((entry) => ({
+                ...this.briefRow(this.workspace.getTask(entry.taskId), lifecycles.get(entry.taskId)),
+                relation: entry.relation,
+              })),
+              ...remoteRows.map(({ latest: _latest, step: _step, tools: _tools, ...row }) => row),
+            ]
           return [
             ...chosen.map((entry) => ({
-              ...this.status(entry.taskId, entry.relation),
+              ...this.status(entry.taskId, entry.relation, reportChars),
               ...(lifecycles.get(entry.taskId) ? { lifecycle: lifecycles.get(entry.taskId) } : {}),
               ...landedNote(lifecycles.get(entry.taskId)),
               ...this.threadPlace(entry.taskId),
             })),
-            ...(await Promise.all(chosenRemote.map((row) => this.remote!.status(row)))),
+            ...remoteRows,
           ]
         }),
     )
@@ -4403,7 +4510,26 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /** The host's threads for Ramu's chat, newest activity first, with the same report thread_status gives. */
-  private async listThreads(chatTaskId: string, projectName?: string, state: 'active' | 'done' = 'active', limit = 20) {
+  private async listThreads(
+    chatTaskId: string,
+    projectName?: string,
+    state: 'active' | 'done' = 'active',
+    {
+      limit = 20,
+      offset = 0,
+      brief,
+      query,
+      since,
+      reportChars,
+    }: {
+      limit?: number
+      offset?: number
+      brief?: boolean
+      query?: string
+      since?: string | number
+      reportChars?: number
+    } = {},
+  ) {
     const wanted = projectName?.trim().toLowerCase()
     const projects = this.workspace.listProjects()
     const project = wanted
@@ -4413,6 +4539,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       throw new Error(
         `No project named "${projectName}" on this host. Projects: ${projects.map((entry) => entry.name).join(', ') || 'none'}.`,
       )
+    const after = since === undefined ? undefined : sinceMs(since)
     const threads = this.workspace
       .listTasks(project?.id)
       .filter(
@@ -4422,17 +4549,27 @@ ${ORCHESTRATOR_DECISIONS}`,
           task.status !== 'archived' &&
           (state === 'done' ? !!task.doneAt : !task.doneAt),
       )
+      .filter((task) => after === undefined || task.lastActiveAt >= after)
+      .filter((task) => !query || this.threadMatches(task, query.toLowerCase()))
       .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
     // Cards nobody started come first: they are what the chat may still change or what waits on the person.
     const pending =
-      state === 'active' && this.splits
-        ? this.splits.pendingParts(chatTaskId).filter((part) => !project || part.project === project.name)
+      state === 'active' && this.splits && !offset
+        ? this.splits
+            .pendingParts(chatTaskId)
+            .filter(
+              (part) =>
+                (!project || part.project === project.name) &&
+                (!query || part.title.toLowerCase().includes(query.toLowerCase())),
+            )
         : []
-    const lifecycles = await this.lifecycles(threads.slice(0, limit).map((task) => task.id))
+    const shown = threads.slice(offset, offset + limit)
+    const lifecycles = await this.lifecycles(shown.map((task) => task.id))
     const rows = await Promise.all(
-      threads.slice(0, limit).map(async (task) => {
-        const { relation: _relation, ...row } = this.status(task.id, '')
+      shown.map(async (task) => {
         const lifecycle = lifecycles.get(task.id)
+        if (brief) return { ...this.briefRow(task, lifecycle), ...(state === 'done' ? { state: 'done' } : {}) }
+        const { relation: _relation, ...row } = this.status(task.id, '', reportChars)
         return {
           ...row,
           ...(lifecycle ? { lifecycle } : {}),
@@ -4449,7 +4586,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     }))
     return {
       threads: [...pending.map((part) => ({ ...part, state: 'not started' })), ...rows],
-      ...(threads.length > limit ? { more: threads.length - limit } : {}),
+      ...(threads.length > offset + limit ? { more: threads.length - offset - limit } : {}),
       ...(followUps.length ? { followUps } : {}),
     }
   }
@@ -4706,7 +4843,48 @@ ${ORCHESTRATOR_DECISIONS}`,
       : {}
   }
 
-  private status(taskId: string, relation: string) {
+  /** A thread as the brief thread_list and thread_status give it, without its report, folder or files. */
+  private briefRow(task: Task, lifecycle: ThreadLifecycle | undefined) {
+    const session = this.latestSession(task.id)
+    return {
+      threadId: task.id,
+      title: task.title,
+      project: this.workspace.listProjects().find((p) => p.id === task.projectId)?.name ?? null,
+      state: (session ? threadOutcome(this.db, this.agents, session.id)?.status : undefined) ?? 'not started',
+      ...(lifecycle ? { lifecycle: { state: lifecycle.state } } : {}),
+      lastActiveAt: new Date(task.lastActiveAt).toISOString(),
+    }
+  }
+
+  /** When a thread last recorded anything (a report, a step, its end), or when it was made before it ran. */
+  private changedAt(taskId: string): number {
+    const session = this.latestSession(taskId)
+    const row = session
+      ? (this.db
+          .prepare(
+            "SELECT json_extract(event, '$.at') AS at FROM agent_events WHERE session_id = ? ORDER BY seq DESC LIMIT 1",
+          )
+          .get(session.id) as { at: number | null } | undefined)
+      : undefined
+    return row?.at ?? this.workspace.getTask(taskId).createdAt
+  }
+
+  /** Whether thread_list's query is in a thread's title, brief (its first message) or branch. */
+  private threadMatches(task: Task, words: string): boolean {
+    if (task.title.toLowerCase().includes(words)) return true
+    if (this.workspace.listBindings(task.id).some((binding) => binding.taskBranch?.toLowerCase().includes(words)))
+      return true
+    const started = this.agents.list(task.id).find((session) => !session.parentId)
+    if (!started) return false
+    const first = this.db
+      .prepare(
+        "SELECT json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' ORDER BY seq LIMIT 1",
+      )
+      .get(started.id) as { text: string | null } | undefined
+    return !!first?.text?.toLowerCase().includes(words)
+  }
+
+  private status(taskId: string, relation: string, reportChars = REPORT_LIMIT) {
     const task = this.workspace.getTask(taskId)
     const session = this.latestSession(taskId)
     const outcome = session ? threadOutcome(this.db, this.agents, session.id) : null
@@ -4717,20 +4895,20 @@ ${ORCHESTRATOR_DECISIONS}`,
       project: this.workspace.listProjects().find((p) => p.id === task.projectId)?.name ?? null,
       state: outcome?.status ?? 'not started',
       ...(outcome?.error ? { error: outcome.error } : {}),
-      ...(session ? { latest: this.lastReply(session.id) } : {}),
+      ...(session ? { latest: this.lastReply(session.id, reportChars) } : {}),
       // Waiting for room, with its place in line, or for the thread it starts after.
       ...(session ? {} : { waiting: this.waitingFor(taskId) ?? undefined }),
     }
   }
 
   /** The thread's own latest message, read with one indexed query rather than its whole transcript. */
-  private lastReply(sessionId: string): string {
+  private lastReply(sessionId: string, chars = REPORT_LIMIT): string {
     const row = this.db
       .prepare(
         "SELECT json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'text' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1",
       )
       .get(sessionId) as { text: string | null } | undefined
-    return row?.text ? clipText(row.text, REPORT_LIMIT) : ''
+    return row?.text ? clipText(row.text, chars) : ''
   }
 
   /** Changes whenever the thread records anything, without reading its events. */

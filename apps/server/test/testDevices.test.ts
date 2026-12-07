@@ -7,6 +7,7 @@ import {
   screenElement,
   startingPointName,
   startingPointOf,
+  testDeviceList,
   TestDevices,
 } from '../src/testDevice/testDevices'
 import { elementsText, parseSnapshot, type AgentDeviceSession } from '../src/testDevice/agentDevice'
@@ -138,6 +139,19 @@ beforeEach(() => {
 
 const devices = (patch: Partial<ConstructorParameters<typeof TestDevices>[1]> = {}) =>
   new TestDevices(() => true, { host, newSession: () => session, platform: 'darwin', arch: 'arm64', ...patch })
+
+it('lists both platforms for test_device_list, or one, with models narrowed by name', async () => {
+  const status = await devices().status()
+  const all = testDeviceList(status, 'thread-a')
+  expect(Object.keys(all)).toEqual(['ios', 'android', 'defaults', 'held'])
+  expect(all.ios!.models).toEqual(status.models.ios)
+  expect(all.defaults).toEqual(status.defaults)
+  const ios = testDeviceList(status, 'thread-a', { platform: 'ios', query: 'pro' })
+  expect(ios).not.toHaveProperty('android')
+  expect(ios.ios!.models.map((model) => model.name)).toEqual(['iPhone 18 Pro'])
+  expect(ios.defaults).toEqual({ ios: 'iPhone 17' })
+  expect(testDeviceList(status, 'thread-a', { platform: 'android' })).not.toHaveProperty('ios')
+})
 
 it('gives a thread its own device, found by the lease its token holds, on the platform default phone', async () => {
   const testDevices = devices()

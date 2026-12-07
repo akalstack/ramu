@@ -200,6 +200,23 @@ export const routineTransferSchema = z.object({
 })
 export type RoutineTransfer = z.infer<typeof routineTransferSchema>
 
+/**
+ * Whether routine_list keeps a routine: `query` in its name, prompt or message, one of `projectIds`, and active when
+ * `enabled` is true or paused or finished when it is false.
+ */
+export function routineMatches(
+  routine: Routine,
+  { query, projectIds, enabled }: { query?: string; projectIds?: ReadonlySet<string>; enabled?: boolean },
+): boolean {
+  const words = query?.toLowerCase()
+  return (
+    (!words ||
+      [routine.name, routine.prompt, routine.message ?? ''].some((text) => text.toLowerCase().includes(words))) &&
+    (!projectIds || projectIds.has(routine.projectId)) &&
+    (enabled === undefined || (routine.state === 'active') === enabled)
+  )
+}
+
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
  * Monthly dates absent from a month are skipped, rather than silently moved to another day. */
 export function nextOccurrence(

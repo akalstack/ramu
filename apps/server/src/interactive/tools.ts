@@ -15,7 +15,7 @@ import type { PageStore } from './pages'
 import type { PageAi } from './pageAi'
 import { pageCapabilitiesOf } from './capabilities'
 import { servedFiles } from './folders'
-import { declaredCapabilities } from '@ramu/shared/artifacts'
+import { ARTIFACT_KINDS, declaredCapabilities, type ArtifactKind } from '@ramu/shared/artifacts'
 const INTERACTIVE_GUIDE = `Make an artifact when working with something beats reading about it: a report, plan or spec to keep, architecture and request-flow diagrams, algorithm or state-machine walkthroughs, data/log/JSON explorers, API, regex or config playgrounds, UI prototypes, decks, dashboards, performance or cost comparisons, calculators, trackers and simulations. Use the conversation's real code, data and numbers rather than placeholders. Check it with artifact_preview, fix what it reports, then show it with artifact_show; it appears above your reply with Open, so the first frame must already be useful.
 Kinds: there are two. A Doc is Markdown: writing to read and keep (a report, note, spec, plan or release note), with GFM tables, task lists, footnotes and \`\`\`mermaid blocks; a diagram on its own (a flowchart, sequence, state, class, ER, timeline or concept diagram) is a Doc whose text is that one \`\`\`mermaid block. Send it as kind "doc" with the Markdown in source; a picture is ![alt](path), with the image as a PNG or JPEG in files with encoding base64 at that path. The person fixes a Doc's text by typing, so keep it plain Markdown. A Page is HTML: a chart, report layout, mockup, deck (one section per slide, with keyboard and button navigation), dashboard (its numbers as data in the page, with when they were read), game or app; it is the default kind. To illustrate a Page or Doc, make the picture with generate_image when it is offered and give the file attachment: its attachmentId instead of content; the host puts the image's bytes there.
 Quality bar: complete and dependable rather than decorative. Lead with the answer (the key diagram, chart or result) and let controls refine it; label units, states and edge cases; keep layout dense, aligned and readable in the app's dark/light theme; use motion only where it explains change. When the user asks for something creative (a game, story or illustration), make it a finished, polished piece with considered art and evolving state. Check the preview screenshot critically and revise visual flaws, clipped text or dead controls before showing it.
@@ -364,31 +364,56 @@ export function registerInteractiveTools(
 /** Artifacts for agents in any thread: find one by name, read its sources, work with its records and start its runs. */
 function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
-  const listed = () =>
+  const listed = (query?: string, kind?: ArtifactKind, limit?: number) =>
     result(
-      pages.list().map((page) => ({
-        id: page.id,
-        kind: page.kind,
-        title: page.title,
-        icon: page.icon,
-        version: page.version,
-        projectId: page.projectId,
-        changedAt: new Date(page.changedAt).toISOString(),
-        capabilities: declaredCapabilities(page.capabilities),
-        ...(page.lastError ? { lastError: page.lastError.message } : {}),
-      })),
+      pages
+        .list()
+        .filter(
+          (page) => (!query || page.title.toLowerCase().includes(query.toLowerCase())) && (!kind || page.kind === kind),
+        )
+        .slice(0, limit)
+        .map((page) => ({
+          id: page.id,
+          kind: page.kind,
+          title: page.title,
+          icon: page.icon,
+          version: page.version,
+          projectId: page.projectId,
+          changedAt: new Date(page.changedAt).toISOString(),
+          capabilities: declaredCapabilities(page.capabilities),
+          ...(page.lastError ? { lastError: page.lastError.message } : {}),
+        })),
     )
   server.registerTool(
     'artifact_get',
     {
       description:
         'Without id, list the artifacts kept on this host: id, kind, title, icon, version, project, capabilities and last error. With id, read one before changing it: its folder (a Git repository holding its sources and build, one commit per version), its current html or files, capabilities, record counts and the last error a device reported. Change a page built in a folder there and rebuild it, then preview with folder and previous {id, version} and show it with artifact_show {artifact: id, changes}.',
-      inputSchema: { id: z.string().uuid().optional() },
+      inputSchema: {
+        id: z.string().uuid().optional(),
+        query: z.string().trim().min(1).max(200).optional().describe('Without id: words in the title.'),
+        kind: z.enum(ARTIFACT_KINDS).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        include: z
+          .array(z.enum(['meta', 'html', 'files']))
+          .min(1)
+          .max(3)
+          .optional()
+          .describe('With id: the parts to read; all by default.'),
+        paths: z.array(z.string().min(1).max(500)).min(1).max(50).optional().describe('With id: only these files.'),
+      },
     },
-    ({ id }) => {
-      if (!id) return listed()
+    ({ id, query, kind, limit, include, paths }) => {
+      if (!id) return listed(query, kind, limit)
+      const parts = new Set(include ?? ['meta', 'html', 'files'])
+      const document = forAgent(pages.document(id))
+      const files = paths ? document.files?.filter((file) => paths.includes(file.path)) : document.files
+      const content = {
+        ...(parts.has('html') ? { html: document.html } : {}),
+        ...(parts.has('files') && files ? { files } : {}),
+      }
+      if (!parts.has('meta')) return result({ document: content })
       const page = pages.get(id)
-      const document = pages.document(id)
       const counts = Object.fromEntries(
         Object.keys(page.capabilities.records ?? {}).map((name) => {
           try {
@@ -398,7 +423,12 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
           }
         }),
       )
-      return result({ artifact: page, folder: pages.folder(id), document: forAgent(document), records: counts })
+      return result({
+        artifact: page,
+        folder: pages.folder(id),
+        document: { reference: document.reference, preview: document.preview, ...content },
+        records: counts,
+      })
     },
   )
   server.registerTool(

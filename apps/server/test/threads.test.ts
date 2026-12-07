@@ -1719,6 +1719,56 @@ describe('Ramu’s chat and threads it did not start', () => {
     await expect(tools('chat').call('thread_status', {})).resolves.toEqual([])
   })
 
+  it('reads several threads at once, briefly, and only those that changed since a time', async () => {
+    const { other } = await setup()
+    const quiet = await ws.createTask({ projectId: api.id, title: 'Quiet one', mode: 'current' })
+    session('quiet', quiet.id).state = 'idle'
+    const { call } = tools('chat')
+    const both = await call('thread_status', { threadIds: [other.id, quiet.id] })
+    expect(both.map((row: { threadId: string }) => row.threadId)).toEqual([other.id, quiet.id])
+    expect(both[0]).toMatchObject({ latest: 'Sidebar plan drafted.' })
+    const brief = await call('thread_status', { threadIds: [other.id], brief: true })
+    expect(brief).toEqual([
+      {
+        threadId: other.id,
+        title: 'Revamp the sidebar',
+        project: 'web',
+        state: 'completed',
+        relation: 'unrelated',
+        lastActiveAt: expect.any(String),
+      },
+    ])
+    await expect(
+      call('thread_status', { threadIds: [other.id, '00000000-0000-4000-8000-000000000000'] }),
+    ).rejects.toThrow(/deleted or never existed/)
+    // The sidebar thread records something after the cut-off; the quiet one recorded nothing since it was made.
+    const cutoff = Date.now() + 60_000
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Sidebar done.', at: cutoff + 1 }),
+    )
+    const changed = await call('thread_status', {
+      threadIds: [other.id, quiet.id],
+      changedSince: new Date(cutoff).toISOString(),
+    })
+    expect(changed).toEqual([expect.objectContaining({ threadId: other.id, latest: 'Sidebar done.' })])
+    await expect(call('thread_status', { threadIds: [other.id], changedSince: 'yesterday' })).rejects.toThrow(
+      /ISO time/,
+    )
+  })
+
+  it('keeps thread_status without ids to the most recently active related threads when limited', async () => {
+    const { other } = await setup()
+    const { call } = tools('chat')
+    await call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
+    const second = await ws.createTask({ projectId: api.id, title: 'Second', mode: 'current' })
+    session('second', second.id).state = 'idle'
+    await call('thread_message', { threadId: second.id, text: 'And this.', mode: 'queue' })
+    expect(await call('thread_status', {})).toHaveLength(2)
+    expect(await call('thread_status', { limit: 1 })).toHaveLength(1)
+  })
+
   it('refuses archived and deleted threads with a clear error', async () => {
     const { other } = await setup()
     ws.setArchived(other.id, true)
@@ -2372,6 +2422,13 @@ describe('threads this host’s agents start on another host', () => {
     ).rejects.toThrow(/never leave it/)
     const projects = await tools('caller').call('project_list', { host: 'vps' })
     expect(projects).toEqual({ host: 'vps', platform: 'linux', arch: 'x64', projects: [{ id: 'jobs', name: 'jobs' }] })
+    // Filtered here, so a host that takes no arguments still answers.
+    expect(await tools('caller').call('project_list', { host: 'vps', query: 'nothing' })).toMatchObject({
+      projects: [],
+    })
+    expect(
+      hostCalls.filter((entry) => entry.method === 'hostThreads.projects').every((entry) => !entry.args.length),
+    ).toBe(true)
     expect(await tools('caller').call('project_list', {})).toMatchObject({
       platform: process.platform,
       arch: process.arch,
@@ -2743,6 +2800,55 @@ describe('thread_list', () => {
     expect(tools('caller').registered.thread_list).toBeUndefined()
   })
 
+  it('narrows the list by words, time and page, briefly or with shorter reports', async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat-session', chat.id)
+    const hourAgo = Date.now() - 3_600_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(hourAgo - 86_400_000)
+    const old = await ws.createTask({ projectId: api.id, title: 'Old cleanup', mode: 'current' })
+    clock.mockRestore()
+    const fix = await ws.createTask({ projectId: api.id, title: 'Fix login', mode: 'current' })
+    const pricing = await ws.createTask({ projectId: web.id, title: 'Pricing page', mode: 'current' })
+    session('pricing-session', pricing.id).state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    const insert = db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+    insert.run('pricing-session', 1, JSON.stringify({ kind: 'user', text: 'Redesign the checkout totals' }))
+    insert.run('pricing-session', 2, JSON.stringify({ kind: 'text', text: 'x'.repeat(1000) }))
+    const { call } = tools('chat-session')
+    const titles = (out: { threads: { title: string }[] }) => out.threads.map((row) => row.title).sort()
+
+    const full = await call('thread_list', {})
+    expect(full.threads.find((row: { title: string }) => row.title === 'Pricing page').latest).toHaveLength(1000)
+    const brief = await call('thread_list', { brief: true })
+    expect(titles(brief)).toEqual(['Fix login', 'Old cleanup', 'Pricing page'])
+    for (const row of brief.threads)
+      expect(Object.keys(row).filter((key) => key !== 'lifecycle')).toEqual([
+        'threadId',
+        'title',
+        'project',
+        'state',
+        'lastActiveAt',
+      ])
+    expect(titles(await call('thread_list', { query: 'LOGIN' }))).toEqual(['Fix login'])
+    // The brief is the thread's first message.
+    expect(titles(await call('thread_list', { query: 'checkout' }))).toEqual(['Pricing page'])
+    expect(titles(await call('thread_list', { since: new Date(hourAgo).toISOString() }))).toEqual([
+      'Fix login',
+      'Pricing page',
+    ])
+    expect(titles(await call('thread_list', { since: hourAgo }))).toEqual(['Fix login', 'Pricing page'])
+    await expect(call('thread_list', { since: 'last week' })).rejects.toThrow(/ISO time/)
+    const page = await call('thread_list', { limit: 1, offset: 1 })
+    expect(page.threads).toHaveLength(1)
+    expect(page.more).toBe(1)
+    expect((await call('thread_list', { limit: 1, offset: 2 })).more).toBeUndefined()
+    const pages = [0, 1, 2].map(async (offset) => (await call('thread_list', { limit: 1, offset })).threads[0].threadId)
+    expect(new Set(await Promise.all(pages))).toEqual(new Set([old.id, fix.id, pricing.id]))
+    const short = await call('thread_list', { query: 'pricing', reportChars: 200 })
+    expect(short.threads[0].latest).toHaveLength(200)
+  })
+
   it('says a thread waits for room on this host and its place in line', async () => {
     const admission = new AdmissionQueue({
       pressure: () => ({ memory: true, cpu: false }),
@@ -2796,6 +2902,21 @@ describe("where Ramu's chat reads projects and threads", () => {
     expect(service.projectsForHost({ id: 'd', kind: 'host' } as DeviceInfo).projects.some((p) => 'path' in p)).toBe(
       false,
     )
+  })
+
+  it('narrows projects by name, alias, description or repository, and says how many more there are', async () => {
+    const { call } = await chatSession()
+    ws.setProjectRouting(web.id, ['storefront'], 'The public shop')
+    const names = (out: { projects: { name: string }[] }) => out.projects.map((project) => project.name)
+    expect(names(await call('project_list', { query: 'API' }))).toEqual(['api'])
+    expect(names(await call('project_list', { query: 'storefront' }))).toEqual(['web'])
+    expect(names(await call('project_list', { query: 'shop' }))).toEqual(['web'])
+    expect(names(await call('project_list', { query: 'nothing like it' }))).toEqual([])
+    const all = await call('project_list', {})
+    expect(all.more).toBeUndefined()
+    const first = await call('project_list', { limit: 1 })
+    expect(first.projects).toEqual([all.projects[0]])
+    expect(first.more).toBe(all.projects.length - 1)
   })
 
   it('lists project folders even where threads may not start threads', async () => {

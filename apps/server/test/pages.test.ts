@@ -112,6 +112,52 @@ it('lists artifacts as Pages through IPC and to agents through the artifact tool
   )
 })
 
+it('narrows the artifact list and reads only the parts and files asked for', async () => {
+  const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+  const { ToolRegistry } = await import('../src/agent/toolRegistry')
+  const { registerInteractiveTools } = await import('../src/interactive/tools')
+  const { interactive, pages, page } = await setup()
+  const site = interactive.publish(
+    's',
+    (
+      await interactive.preview('s', {
+        title: 'Site',
+        summary: 'Two files',
+        files: [
+          { path: 'index.html', content: '<script src="app.js"></script><p>Site</p>' },
+          { path: 'app.js', content: 'document.title = "Site"' },
+        ],
+        checks: [],
+      })
+    ).id,
+    'r2',
+  )
+  const kept = pages.keep('s', site.id, { title: 'Marketing site' })
+  const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
+  registerInteractiveTools(registry.server, interactive, 's', tools(pages))
+  const extra = { signal: new AbortController().signal } as Parameters<typeof registry.invoke>[2]
+  const get = async (args: Record<string, unknown>) =>
+    JSON.parse(((await registry.invoke('artifact_get', args, extra)).content[0] as { text: string }).text)
+  const titles = async (args: Record<string, unknown>) =>
+    (await get(args)).map((entry: { title: string }) => entry.title).sort()
+  expect(await titles({})).toEqual(['Marketing site', 'My ledger'])
+  expect(await titles({ query: 'LEDGER' })).toEqual(['My ledger'])
+  expect(await titles({ kind: 'doc' })).toEqual([])
+  expect(await get({ limit: 1 })).toHaveLength(1)
+
+  const whole = await get({ id: kept.id })
+  expect(Object.keys(whole).sort()).toEqual(['artifact', 'document', 'folder', 'records'])
+  expect(whole.document.files.map((file: { path: string }) => file.path).sort()).toEqual(['app.js', 'index.html'])
+  expect(whole.document).toHaveProperty('html')
+  expect(whole.document).toHaveProperty('reference')
+  const onlyFile = await get({ id: kept.id, include: ['files'], paths: ['app.js'] })
+  expect(onlyFile).toEqual({ document: { files: [expect.objectContaining({ path: 'app.js' })] } })
+  const meta = await get({ id: page.id, include: ['meta'] })
+  expect(meta.artifact.id).toBe(page.id)
+  expect(meta.document).not.toHaveProperty('html')
+  expect((await get({ id: page.id, include: ['html'] })).document.html).toContain('Ledger')
+})
+
 it('shows a checked Page or Doc above the reply and keeps it, owned by the person unless a project is named', async () => {
   const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
   const { ToolRegistry } = await import('../src/agent/toolRegistry')
