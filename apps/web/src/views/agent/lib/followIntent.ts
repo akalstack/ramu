@@ -10,6 +10,8 @@ export type FollowIntent = {
   pointerDown: boolean
   /** When the reader last pressed, clicked or used a key outside a text field: what they start scrolls with. */
   inputAt: number
+  /** Where the reader was when the transcript was hidden, while it is. */
+  hiddenTop: number | null
 }
 
 /** A press, click or key starts a scroll within a frame or two; anything later is not its doing. */
@@ -23,6 +25,7 @@ export const newFollowIntent = (top = 0): FollowIntent => ({
   lastTop: top,
   pointerDown: false,
   inputAt: -Infinity,
+  hiddenTop: null,
 })
 
 /** A wheel turned up or a finger moved over the transcript. `releaseFollow` sends the same wheel. */
@@ -60,3 +63,21 @@ export function scrolled(intent: FollowIntent, top: number, gap: number, now: nu
 
 /** The reader let go and is not at the end, so the way back to it is offered. `gap` is what is left below the view. */
 export const awayFromEnd = (intent: FollowIntent, gap: number) => intent.released && gap > END_PX
+
+/**
+ * The transcript's view measured `height`. A thread or chat kept open behind another one is hidden (display: none),
+ * and a hidden box has no scroll position: the browser puts one back as it shows again, clamped to what it has laid out
+ * by then (often well above where the reader was, or the top), and that move is nobody's. Returns where a view shown
+ * again goes: the end while following, or the place the reader left.
+ */
+export function measured(intent: FollowIntent, height: number): number | 'end' | undefined {
+  if (!height) {
+    intent.hiddenTop ??= intent.lastTop
+    return undefined
+  }
+  const top = intent.hiddenTop
+  if (top === null) return undefined
+  intent.hiddenTop = null
+  intent.lastTop = top
+  return intent.released ? top : 'end'
+}
