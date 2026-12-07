@@ -1,0 +1,90 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script>
+<style>
+  /* The Work page behind; the sidebar footer is redrawn as the real one (hosts pill + Settings gear), with the pill open. */
+  .stage { width: 1440px; height: 900px; position: relative; overflow: hidden; background: var(--window); }
+  .stage iframe { position: absolute; inset: 0; width: 1440px; height: 900px; border: 0; }
+  .foot2 { position: absolute; left: 10px; bottom: 10px; width: 232px; display: flex; align-items: center; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); background: var(--window); }
+  .hostpill.open { background: var(--selected); }
+  .hostpill .g.need { background: var(--need); }
+
+  .pop { position: absolute; left: 10px; bottom: 56px; width: 320px; border-radius: var(--r-l); background: var(--raised); box-shadow: var(--shadow-float); padding: 6px; display: flex; flex-direction: column; }
+  .ph { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: var(--t-cap); font-weight: 500; color: var(--text-3); }
+  .ph .r { margin-left: auto; font-weight: 400; }
+  .host { padding: 6px 8px 8px; border-radius: var(--r-m); display: flex; flex-direction: column; gap: 3px; }
+  .host.hover { background: var(--hover); }
+  .host .l1 { height: 22px; display: flex; align-items: center; gap: 8px; }
+  .host .l1 .nm { font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .host .l1 .ico { color: var(--text-2); }
+  .host .l2 { padding-left: 24px; font-size: var(--t-cap); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .host .l2 b { color: var(--need); font-weight: 500; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .dot.ok { background: var(--ok); } .dot.off { box-shadow: inset 0 0 0 1.5px var(--text-3); width: 7px; height: 7px; }
+  .use { padding-left: 24px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; margin-top: 3px; }
+  .use .u { display: flex; flex-direction: column; gap: 3px; }
+  .use .u .lb { display: flex; align-items: baseline; gap: 5px; font-size: var(--t-cap); color: var(--text-2); white-space: nowrap; }
+  .use .u .lb b { margin-left: auto; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+  .use .u .lb .w { color: var(--text-3); }
+  .use .u.need .lb b { color: var(--need); }
+  .track { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .track i { display: block; height: 100%; background: var(--text-3); border-radius: 2px; }
+  .use .u.need .track i { background: var(--need); }
+  .sep { height: 1px; background: var(--line); margin: 5px 2px; }
+  .mi { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--r-m); white-space: nowrap; }
+  .mi .ico { color: var(--text-3); }
+  .mi .meta { margin-left: auto; color: var(--text-3); font-size: var(--t-cap); }
+  .mi.tall { height: 40px; }
+  .av { width: 22px; height: 22px; border-radius: 50%; background: var(--selected); color: var(--text-2); font-size: 10.5px; font-weight: 600; display: grid; place-items: center; flex: none; margin-left: -2px; }
+</style></head>
+<body>
+<div class="stage">
+  <iframe id="app" tabindex="-1"></iframe>
+
+  <div class="pop" role="dialog" aria-label="Hosts, usage and phones">
+    <div class="ph">Hosts<span class="r">2 of 3 online</span></div>
+
+    <div class="host hover">
+      <div class="l1"><i data-i="laptop"></i><span class="nm">MacBook</span><span class="t3" style="font-size:12px">this host</span><span class="dot ok"></span></div>
+      <div class="l2"><b>2 waiting</b> · 3 working</div>
+      <div class="use">
+        <div class="u"><div class="lb">Claude <span class="w">5h</span><b>62%</b></div><div class="track"><i style="width:62%"></i></div></div>
+        <div class="u"><div class="lb">Codex <span class="w">wk</span><b>18%</b></div><div class="track"><i style="width:18%"></i></div></div>
+      </div>
+    </div>
+
+    <div class="host">
+      <div class="l1"><i data-i="cloud"></i><span class="nm">Cloud box</span><span class="dot ok"></span></div>
+      <div class="l2">1 working · via Tailscale</div>
+      <div class="use">
+        <div class="u need"><div class="lb">Claude <span class="w">5h</span><b>91%</b></div><div class="track"><i style="width:91%"></i></div></div>
+        <div class="u"><div class="lb">Gemini <span class="w">day</span><b>4%</b></div><div class="track"><i style="width:4%"></i></div></div>
+      </div>
+    </div>
+
+    <div class="host">
+      <div class="l1"><i data-i="monitor"></i><span class="nm t2">Studio Mac</span><span class="dot off"></span></div>
+      <div class="l2">Waiting for network</div>
+    </div>
+
+    <div class="sep"></div>
+    <div class="ph">Phones</div>
+    <div class="mi"><i data-i="phone"></i><span>iPhone 16</span><span class="meta">paired · seen 2m ago</span></div>
+    <div class="mi"><i data-i="qr"></i><span>Connect a phone</span></div>
+
+    <div class="sep"></div>
+    <div class="mi"><i data-i="chart"></i><span>Usage and limits</span></div>
+    <div class="mi"><i data-i="sliders"></i><span>Manage hosts…</span></div>
+
+    <div class="sep"></div>
+    <div class="mi tall"><span class="av">SR</span><span style="display:flex;flex-direction:column;line-height:1.25;min-width:0"><span>Settings</span><span class="t3 ell" style="font-size:12px">sam@example.com</span></span><span class="meta">⌘,</span></div>
+  </div>
+
+  <div class="foot2">
+    <div class="hostpill open" title="Hosts, usage and phones"><span class="g need"></span><span class="ell">3 hosts</span><span style="font-size:12px;color:var(--need)" class="num">2 of 3 online</span></div>
+    <button class="btn icon" title="Settings (⌘,)"><i data-i="settings"></i></button>
+  </div>
+</div>
+<script>
+  document.getElementById('app').src = 'desktop-4-work.html?theme=' + document.documentElement.dataset.theme
+</script>
+</body></html>

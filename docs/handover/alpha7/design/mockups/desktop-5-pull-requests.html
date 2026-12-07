@@ -1,0 +1,178 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script><script src="side.js"></script>
+<style>
+  .body { flex: 1; display: flex; min-height: 0; }
+  .seg { display: inline-flex; padding: 2px; border-radius: var(--r-m); background: var(--hover); }
+  .seg span { height: 24px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-s); color: var(--text-2); font-weight: 500; }
+  .seg span.on { background: var(--raised); color: var(--text); box-shadow: var(--shadow-1); }
+  [data-theme='dark'] .seg span.on { background: var(--selected); }
+  .seg.sm span { height: 22px; padding: 0 8px; font-size: var(--t-cap); }
+  .left { width: 620px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .filters { height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--line); }
+  .chip .ico { width: 12px; height: 12px; }
+  .fsearch { height: 24px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--r-s); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-3); font-size: var(--t-cap); white-space: nowrap; overflow: hidden; }
+  .fsearch .ico { width: 12px; height: 12px; flex: none; }
+  .list { flex: 1; overflow: hidden; padding: 4px 12px 12px; }
+  .list .sec { margin-top: 10px; }
+  .sec .n { color: var(--text-3); font-weight: 400; }
+  .sec .ico { color: var(--text-3); }
+  .list .row.lg { height: 36px; }
+  .list .row .title { flex: 0 1 auto; }
+  .list .row .ref { margin-left: -2px; }
+  .list .row .ref { color: var(--text-3); font-size: var(--t-cap); flex: none; }
+  .list .row .fill { flex: 1; min-width: 4px; }
+  .list .row .stage { flex: none; font-size: var(--t-cap); color: var(--text-3); text-align: right; }
+  .list .row .diff { width: 64px; flex: none; text-align: right; font: 11.5px var(--mono); }
+  .list .row .meta { width: 28px; text-align: right; }
+  .list .row .thr { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--text-3); font-size: var(--t-cap); }
+  .list .row .thr:empty { display: none; }
+  .list .row .thr .ico { width: 12px; height: 12px; }
+  .list .row .hst { flex: none; width: 14px; color: var(--text-3); display: grid; place-items: center; }
+  .list .row .hst .ico { width: 13px; height: 13px; }
+  .list .row .lead .ico { width: 15px; height: 15px; }
+  .pr-open { color: var(--ok); } .pr-draft { color: var(--text-3); }
+  .note { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 10px; border-radius: var(--r-m); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); font-size: var(--t-cap); margin: 8px 0 2px; }
+  .hint { display: flex; gap: 14px; color: var(--text-3); font-size: 12px; align-items: center; height: 36px; flex: none; padding: 0 20px; border-top: 1px solid var(--line); }
+  .hint span { display: inline-flex; gap: 6px; align-items: center; }
+
+  .detail { flex: 1; min-width: 0; padding: 18px 24px 0; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .dtop { display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: var(--t-cap); }
+  .dtop .ico { width: 13px; height: 13px; }
+  .detail h2 { font-size: var(--t-h); font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+  .detail h2 .t3 { font-weight: 400; }
+  .metaline { display: flex; flex-wrap: wrap; row-gap: 4px; align-items: center; gap: 6px; color: var(--text-3); font-size: var(--t-cap); margin-top: 6px; white-space: nowrap; }
+  .br { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); padding: 1px 5px; border-radius: var(--r-xs); background: var(--code); box-shadow: inset 0 0 0 1px var(--line); }
+  .acts { display: flex; align-items: center; gap: 6px; }
+  .acts .ico { width: 14px; height: 14px; }
+  .people { display: flex; flex-wrap: wrap; gap: 6px; }
+  .people .chip b { font-weight: 500; color: var(--text); }
+  .av { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 9px; font-weight: 600; color: var(--text-2); background: var(--selected); }
+  .tabs { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .blk h3 { font-size: var(--t-cap); font-weight: 600; color: var(--text-3); display: flex; align-items: center; gap: 6px; height: 24px; }
+  .ck { height: 28px; display: flex; align-items: center; gap: 10px; }
+  .ck .meta { margin-left: auto; color: var(--text-3); font-size: var(--t-cap); }
+  .ck .t2 { flex: 1; }
+  .next { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .thread { border-radius: var(--r-l); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .thread + .thread { margin-top: 8px; }
+  .thread .fh { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; background: var(--sunken); border-bottom: 1px solid var(--line); font-size: var(--t-cap); color: var(--text-2); }
+  .thread .c { padding: 8px 12px; display: flex; gap: 10px; }
+  .thread .c p { font-size: var(--t-ui); color: var(--text); }
+  .thread .c .who { margin-bottom: 2px; }
+  .thread .ft { display: flex; align-items: center; gap: 4px; padding: 0 8px 8px 38px; }
+  .thread.drafted .ft .tag { font-size: var(--t-cap); color: var(--text-3); margin-left: 4px; }
+  .mergebox { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cb { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-cap); color: var(--text-2); }
+  .cb i { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-2); display: inline-grid; place-items: center; }
+  .cb i.on { background: var(--text); box-shadow: none; }
+  .cb i.on::after { content: ''; width: 7px; height: 3.5px; border-left: 1.6px solid var(--surface); border-bottom: 1.6px solid var(--surface); transform: rotate(-45deg) translate(0.5px, -0.5px); }
+</style></head>
+<body>
+<div class="win">
+  <aside class="side" id="side"></aside>
+  <main class="pane">
+    <div class="bar">
+      <span class="crumb"><i data-i="pr"></i></span>
+      <h1>Pull requests</h1>
+      <span class="seg" style="margin-left:12px"><span class="on">Open <span class="count plain">9</span></span><span>Merged and closed</span></span>
+      <span class="grow"></span>
+      <span class="t3" style="font-size:12px">Updated 1m ago</span>
+      <button class="btn icon" title="Refresh pull requests"><i data-i="refresh"></i></button>
+    </div>
+    <div class="body">
+      <div class="left">
+        <div class="filters">
+          <div class="fsearch"><i data-i="search"></i>Search title, author, branch or repository<span class="kbd" style="margin-left:auto">/</span></div>
+          <span class="chip">All repositories <i data-i="down"></i></span>
+          <span class="chip">Recently updated <i data-i="down"></i></span>
+        </div>
+        <div class="list">
+          <div class="note"><i data-i="cloud" class="sm"></i><span class="grow ell">Cloud box is offline. Its pull requests show when it is back.</span><button class="btn sm ghost">Retry</button></div>
+
+          <div class="sec"><i data-i="eye"></i>Needs your review <span class="n">2</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Booking page: date picker keyboard support</span><span class="ref">shop #431</span><span class="fill"></span><span class="thr"></span><span class="stage" style="color:var(--need)">Review requested</span><span class="diff"><span class="add">+188</span> <span class="del">−42</span></span><span class="hst"><i data-i="laptop"></i></span><span class="meta">8m</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Bump vite from 6.2 to 6.3</span><span class="ref">ramu #2207</span><span class="fill"></span><span class="thr"></span><span class="stage">You reviewed</span><span class="diff"><span class="add">+12</span> <span class="del">−12</span></span><span class="hst"><i data-i="laptop"></i></span><span class="meta">2h</span></div>
+
+          <div class="sec"><i data-i="user"></i>Yours <span class="n">4</span></div>
+          <div class="row lg sel"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Add retries to webhook delivery</span><span class="ref">shop #418</span><span class="fill"></span><span class="thr"><i data-i="msg"></i>2</span><span class="stage" style="color:var(--need)">Changes requested</span><span class="diff"><span class="add">+120</span> <span class="del">−44</span></span><span class="hst"><i data-i="laptop"></i></span><span class="meta">14m</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Usage: per-host budget</span><span class="ref">ramu #2201</span><span class="fill"></span><span class="thr"></span><span class="stage" style="color:var(--bad)">Checks failing</span><span class="diff"><span class="add">+412</span> <span class="del">−61</span></span><span class="hst"><i data-i="laptop"></i></span><span class="meta">31m</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Northwind Freight: quote export to CSV</span><span class="ref">shop #427</span><span class="fill"></span><span class="thr"></span><span class="stage" style="color:var(--bad)">Has conflicts</span><span class="diff"><span class="add">+64</span> <span class="del">−9</span></span><span class="hst"><i data-i="cloud"></i></span><span class="meta">3h</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Image viewer: fit the whole picture</span><span class="ref">ramu #2196</span><span class="fill"></span><span class="thr"></span><span class="stage" style="color:var(--ok)">Ready to merge</span><span class="diff"><span class="add">+31</span> <span class="del">−12</span></span><span class="hst"><i data-i="laptop"></i></span><span class="meta">1h</span></div>
+
+          <div class="sec"><i data-i="later"></i>Waiting on others <span class="n">3</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Channels: People and group profiles</span><span class="ref">ramu #2209</span><span class="fill"></span><span class="thr"></span><span class="stage"><span class="st run" style="vertical-align:-3px;margin-right:4px"></span>Checks running</span><span class="diff"><span class="add">+96</span> <span class="del">−20</span></span><span class="hst"><i data-i="laptop"></i></span><span class="meta">12m</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-open"></i></span><span class="title ell">Mobile: approval sheet</span><span class="ref">ramu #2204</span><span class="fill"></span><span class="thr"></span><span class="stage">Waiting on review</span><span class="diff"><span class="add">+88</span> <span class="del">−14</span></span><span class="hst"><i data-i="cloud"></i></span><span class="meta">26m</span></div>
+          <div class="row lg"><span class="lead"><i data-i="pr" class="pr-draft"></i></span><span class="title ell t2">Landing: one lander per repo</span><span class="ref">ramu #2190</span><span class="fill"></span><span class="thr"></span><span class="stage">Draft</span><span class="diff"><span class="add">+57</span> <span class="del">−9</span></span><span class="hst"><i data-i="laptop"></i></span><span class="meta">2d</span></div>
+        </div>
+        <div class="hint">
+          <span><span class="kbd">↑</span><span class="kbd">↓</span>move</span>
+          <span><span class="kbd">/</span>search</span>
+          <span><span class="kbd">⏎</span>open thread</span>
+        </div>
+      </div>
+
+      <div class="detail">
+        <div>
+          <div class="dtop"><i data-i="branch"></i>shop<span class="dot-sep"></span>GitHub<span class="grow"></span><span class="chip fill"><i data-i="laptop"></i>On MacBook <i data-i="down"></i></span><button class="btn sm ghost"><i data-i="external" class="sm"></i>Open on GitHub</button><button class="btn icon" style="width:24px;height:24px" title="Refresh"><i data-i="refresh" class="sm"></i></button></div>
+          <h2 style="margin-top:8px">Add retries to webhook delivery <span class="t3">#418</span></h2>
+          <div class="metaline"><span style="color:var(--need);font-weight:500">Changes requested</span><span class="dot-sep" style="margin:0"></span><span class="t2">you</span> wants to merge <span class="br">webhook-retries</span> → <span class="br">main</span><span style="flex-basis:100%;height:0"></span>Updated 14m ago<span class="dot-sep" style="margin:0"></span><span class="add num">+120</span> <span class="del num">−44</span></div>
+        </div>
+        <div class="acts">
+          <button class="btn sm"><i data-i="chat"></i>Open thread</button>
+          <span class="grow"></span>
+                    <button class="btn sm ghost"><i data-i="x"></i>Close</button>
+          <button class="btn icon" style="width:24px;height:24px" title="More actions: Reviewers, Labels, Assignees, Milestone, Re-run failed checks, Back to draft"><i data-i="more"></i></button>
+        </div>
+        <div class="people">
+          <span class="chip"><span class="t3">Reviewers</span><span class="av">DK</span><b>Dana</b><span class="st ok" style="width:12px"></span><span class="av">LM</span><b>Lee</b><span class="st need" style="width:12px"></span></span>
+          <span class="chip" title="Assignees"><i data-i="user"></i><b>you</b></span>
+          <span class="chip"><i data-i="tag"></i>backend</span>
+          <span class="chip" title="Milestone"><i data-i="target"></i><b>v0.42</b></span>
+                  </div>
+        <div class="tabs">
+          <span class="seg sm"><span class="on"><i data-i="list" class="sm"></i>Overview</span><span><i data-i="filediff" class="sm"></i>Files changed <span class="count plain">7</span></span></span>
+        </div>
+
+        <div class="blk">
+          <h3>Readiness</h3>
+          <div class="ck"><span class="st ok"></span><span class="t2">All checks passed</span><span class="meta">5 of 5 · build, lint, test, typecheck, e2e</span></div>
+          <div class="ck"><span class="st need"></span><span class="t2">Changes requested by Lee · approved by Dana</span><span class="meta">1 of 2 approvals</span></div>
+          <div class="ck"><span class="st ok"></span><span class="t2">No conflicts with its base branch</span></div>
+          <div class="ck"><span class="st need"></span><span class="t2">2 unresolved conversations</span></div>
+          <div class="next">
+            <button class="btn primary sm"><i data-i="msg"></i>Address review comments</button>
+            <span class="t3" style="font-size:12px">An agent reads both threads and pushes the fixes to this branch.</span>
+          </div>
+        </div>
+
+        <div class="blk">
+          <h3>Review threads <span class="count">2</span><span class="grow"></span>
+            <span class="chip" style="height:22px"><i data-i="search"></i>Search</span>
+            <span class="chip" style="height:22px">Unresolved <i data-i="down"></i></span>
+            <span class="chip" style="height:22px">Newest first <i data-i="down"></i></span>
+          </h3>
+          <div class="thread" style="margin-top:6px">
+            <div class="fh"><i data-i="doc" class="sm"></i><span class="mono">src/webhooks/deliver.ts</span><span class="t3">line 42</span><span class="grow"></span><button class="btn sm ghost">Resolve</button></div>
+            <div class="c"><span class="av" style="width:18px;height:18px">LM</span><div><div class="who"><b>Lee</b>2h</div><p>Cap the backoff at 5 minutes, otherwise a dead endpoint holds the queue for an hour.</p></div></div>
+            <div class="ft"><button class="btn sm ghost">Reply</button><button class="btn icon" style="width:24px;height:24px" title="Add a reaction"><i data-i="smile" class="sm"></i></button><span class="tag"><i data-i="sparkle" class="sm" style="color:var(--text-3)"></i> Reply drafted by Ramu · check and send</span></div>
+          </div>
+          <div class="thread" style="margin-top:8px"><div class="fh" style="border-bottom:0"><i data-i="doc" class="sm"></i><span class="mono">src/webhooks/queue.ts</span><span class="t3">line 118 · Dana · 1 reply</span><span class="grow"></span><i data-i="right" class="sm" style="color:var(--text-3)"></i></div></div>
+        </div>
+
+        <div class="blk">
+          <h3>Merge</h3>
+          <div class="mergebox">
+            <span class="chip">Squash and merge <i data-i="down"></i></span>
+            <span class="cb"><i class="on"></i>Delete the branch</span>
+            <span class="cb"><i class="on"></i>Merge once checks pass</span>
+            <span class="cb"><i class="on"></i>Mark its thread done</span>
+            <span class="grow"></span>
+            <button class="btn sm quiet" title="It cannot merge yet. The hosting service merges it once it can."><i data-i="merge"></i>Merge when ready</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>document.getElementById('side').innerHTML = sidebar('prs')</script>
+</body></html>

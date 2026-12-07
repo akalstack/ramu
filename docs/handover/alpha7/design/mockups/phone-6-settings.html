@@ -1,0 +1,92 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><link rel="stylesheet" href="phone-lists.css"><script src="kit.js"></script><script src="phone.js"></script><script src="phone-lists.js"></script>
+<style>
+  /* ?state=full lets the page grow, to show the whole menu in one tall shot. */
+  [data-state='full'] .phone { height: auto; padding-bottom: 120px; }
+  [data-state='full'] .ptabs { position: fixed; }
+  .nav { justify-content: space-between; }
+  .psec .n { color: var(--need); font-weight: 600; }
+  .glist .av.need { background: var(--need-wash); color: var(--need); }
+  .l1 .tag { margin-left: 2px; }
+  .hit mark { background: none; color: var(--accent-text); font-weight: 600; }
+</style></head>
+<body>
+<div class="phone">
+  <div id="sb"></div>
+  <div class="back"><i data-i="left"></i>More<span class="grow"></span><span class="hostchip"><span class="g"></span>MacBook<i data-i="down"></i></span></div>
+  <div class="nav"><h1>Settings</h1></div>
+
+  <!-- Search: native search bar, always shown -->
+  <div class="psearch" data-hide="search none"><i data-i="search"></i>Search settings</div>
+  <div class="psearch" data-state="search"><i data-i="search"></i><span class="q">archive</span><span class="grow"></span><span style="font-size:15px;color:var(--accent-text)">Cancel</span></div>
+  <div class="psearch" data-state="none"><i data-i="search"></i><span class="q">dark mdoe</span><span class="grow"></span><span style="font-size:15px;color:var(--accent-text)">Cancel</span></div>
+
+  <div data-state="search">
+    <div class="psec">4 results</div>
+    <div class="glist hit">
+      <div class="prow"><span class="av"><i data-i="archive"></i></span><div class="txt"><div class="l1"><span class="title"><mark>Archive</mark>d threads</span></div><div class="l2">Threads list · opens Work</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="chat"></i></span><div class="txt"><div class="l1"><span class="title">Delete <mark>archive</mark>d threads after</span></div><div class="l2">Threads</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="brain"></i></span><div class="txt"><div class="l1"><span class="title"><mark>Archive</mark> unused memories after</span></div><div class="l2">Memory and learning</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="book"></i></span><div class="txt"><div class="l1"><span class="title"><mark>Archive</mark> unused skills after</span></div><div class="l2">Skills</div></div><i data-i="right" class="chev"></i></div>
+    </div>
+  </div>
+  <div data-state="none">
+    <div class="empty"><span class="ei"><i data-i="search"></i></span><h3>No matches</h3><p>No settings match “dark mdoe”.</p></div>
+  </div>
+
+  <div data-state="default full">
+    <!-- Every attention item, lifted to the top, each with the button that fixes it -->
+    <div class="psec">Needs you <span class="n">2</span></div>
+    <div class="glist">
+      <div class="prow"><span class="av need"><i data-i="alert"></i></span><div class="txt"><div class="l1"><span class="title">Computer use</span></div><div class="l2"><b class="need">Needs macOS permissions</b></div></div><span class="pact">Set up</span></div>
+      <div class="prow"><span class="av need"><i data-i="alert"></i></span><div class="txt"><div class="l1"><span class="title">Cloud box</span></div><div class="l2"><b class="need">Runs an older Ramu</b></div></div><span class="pact">Update</span></div>
+    </div>
+
+    <div class="psec">You</div>
+    <div class="glist">
+      <div class="prow"><span class="av"><i data-i="users"></i></span><div class="txt"><div class="l1"><span class="title">Identities</span></div><div class="l2">2 identities · Work is default</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="cpu"></i></span><div class="txt"><div class="l1"><span class="title">Accounts and providers</span></div><div class="l2">Claude, Codex · 3 accounts</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="user"></i></span><div class="txt"><div class="l1"><span class="title">Ramu account</span><span class="tag"><i data-i="phone"></i>Phone</span></div><div class="l2">Signed in</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="brain"></i></span><div class="txt"><div class="l1"><span class="title">Memory and learning</span></div><div class="l2">On · 24 memories</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="bell"></i></span><div class="txt"><div class="l1"><span class="title">Notifications</span></div><div class="l2">8 of 10 kinds · quiet 22:00–07:00</div></div><i data-i="right" class="chev"></i></div>
+    </div>
+
+    <div class="psec">Work and tools</div>
+    <div class="glist">
+      <div class="prow"><span class="av"><i data-i="sparkle"></i></span><div class="txt"><div class="l1"><span class="title">What Ramu can do</span></div><div class="l2">Goals, briefs, follow-ups</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="pr"></i></span><div class="txt"><div class="l1"><span class="title">Review before pull requests</span></div><div class="l2">On · 2 reviewers</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="layers"></i></span><div class="txt"><div class="l1"><span class="title">Models</span></div><div class="l2">Default model and effort</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="plug"></i></span><div class="txt"><div class="l1"><span class="title">Connectors</span></div><div class="l2">4 connected</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="puzzle"></i></span><div class="txt"><div class="l1"><span class="title">Plugins</span></div><div class="l2">3 installed</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="book"></i></span><div class="txt"><div class="l1"><span class="title">Skills</span></div><div class="l2">11 skills</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="chat"></i></span><div class="txt"><div class="l1"><span class="title">Threads</span></div><div class="l2">Archive, titles, limits</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="calendar"></i></span><div class="txt"><div class="l1"><span class="title">Routines</span></div><div class="l2">Morning brief 08:00</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="globe"></i></span><div class="txt"><div class="l1"><span class="title">Browser</span></div><div class="l2">Default profile</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av need"><i data-i="moncog"></i></span><div class="txt"><div class="l1"><span class="title">Computer</span></div><div class="l2"><b class="need">Needs permissions</b></div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="phone"></i></span><div class="txt"><div class="l1"><span class="title">Test devices</span></div><div class="l2">1 simulator</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="branch"></i></span><div class="txt"><div class="l1"><span class="title">Git</span></div><div class="l2">New worktree · semantic names</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="shieldck"></i></span><div class="txt"><div class="l1"><span class="title">Rules and environment</span></div><div class="l2">Access, rules, setup script</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="chart"></i></span><div class="txt"><div class="l1"><span class="title">Usage and limits</span></div><div class="l2">62% of the weekly plan</div></div><i data-i="right" class="chev"></i></div>
+    </div>
+
+    <div class="psec">Hosts and devices</div>
+    <div class="glist">
+      <div class="prow"><span class="av"><i data-i="monphone"></i></span><div class="txt"><div class="l1"><span class="title">Paired computers</span><span class="tag"><i data-i="phone"></i>Phone</span></div><div class="l2">MacBook, Cloud box · Pair another</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="laptop"></i></span><div class="txt"><div class="l1"><span class="title">Keep working while away</span></div><div class="l2">Stay awake while threads run</div></div><i data-i="right" class="chev"></i></div>
+    </div>
+
+    <div class="psec">App</div>
+    <div class="glist">
+      <div class="prow"><span class="av"><i data-i="palette"></i></span><div class="txt"><div class="l1"><span class="title">Appearance</span><span class="tag"><i data-i="phone"></i>Phone</span></div><div class="l2">System · English</div></div><i data-i="right" class="chev"></i></div>
+      <div class="prow"><span class="av"><i data-i="info"></i></span><div class="txt"><div class="l1"><span class="title">About</span><span class="tag"><i data-i="phone"></i>Phone</span></div><div class="l2">Ramu 2.0 for iPhone</div></div><i data-i="right" class="chev"></i></div>
+    </div>
+    <div class="foot">Projects, Chat apps, Editor and terminal and Keyboard shortcuts are set in Ramu on the host.</div>
+  </div>
+  <div id="tb"></div>
+</div>
+<script>
+  sb.outerHTML = statusBar(); tb.outerHTML = tabBar('more'); moreBadge(2)
+  // data-hide: drop the idle search field when a search state shows its own.
+  document.querySelectorAll('[data-hide]').forEach((el) => { if (el.dataset.hide.split(' ').includes(document.documentElement.dataset.state)) el.remove() })
+</script>
+</body></html>

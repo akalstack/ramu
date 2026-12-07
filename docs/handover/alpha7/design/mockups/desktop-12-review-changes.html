@@ -1,0 +1,160 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script><script src="side.js"></script>
+<style>
+  .ctx { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 20px; color: var(--text-3); font-size: var(--t-cap); background: var(--sunken); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .ctx .mono { color: var(--text-2); }
+  .tb { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--line); }
+  .seg { display: inline-flex; padding: 2px; border-radius: var(--r-m); background: var(--hover); }
+  .seg > span { height: 24px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-s); color: var(--text-2); font-weight: 500; }
+  .seg > span.on { background: var(--raised); color: var(--text); box-shadow: var(--shadow-1); }
+  [data-theme='dark'] .seg > span.on { background: var(--selected); }
+  .seg.xs > span { height: 22px; padding: 0 8px; font-size: 12px; }
+  .rv { flex: 1; display: grid; grid-template-columns: 232px 1fr; min-height: 0; }
+  .tree { border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+  .tree .search { height: 28px; margin-bottom: 6px; }
+  .tree .row { height: 28px; font-size: 12.5px; }
+  .tree .row .lead { width: 14px; color: var(--text-3); }
+  .tree .row.dir .title { color: var(--text-2); }
+  .tree .row .d { font-family: var(--mono); font-size: 11px; flex: none; }
+  .tree .row .vw { color: var(--ok); display: inline-flex; }
+  .tree .row .cc { min-width: 16px; height: 16px; font-size: 10px; background: var(--hover); color: var(--text-2); }
+  .stack { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .files { flex: 1; overflow: hidden; padding: 12px 16px 0; display: flex; flex-direction: column; gap: 10px; }
+  .card { border-radius: var(--r-l); box-shadow: inset 0 0 0 1px var(--line-2); overflow: hidden; flex: none; }
+  .ch { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 6px; background: var(--sunken); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .card.closed .ch { border-bottom: 0; }
+  .ch .btn.icon { width: 24px; height: 24px; }
+  .ch .path { font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+  .ch .path b { color: var(--text); font-weight: 600; }
+  .ch .d { font-family: var(--mono); font-size: 11.5px; }
+  .ch .vbox { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-left: 1px solid var(--line); margin-left: 2px; font-size: 12px; color: var(--text-2); }
+  .cb { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-2); display: inline-grid; place-items: center; flex: none; }
+  .cb.on { background: var(--text); box-shadow: none; color: var(--surface); }
+  .cb svg { width: 10px; height: 10px; stroke-width: 3; }
+  .diff { font: 12px/20px var(--mono); }
+  .ln { display: grid; grid-template-columns: 40px 40px 18px 1fr; height: 20px; white-space: pre; }
+  .ln > span:nth-child(-n+2) { text-align: right; padding-right: 8px; color: var(--text-3); font-size: 11px; }
+  .ln > span:nth-child(3) { color: var(--text-3); text-align: center; }
+  .ln.a { background: color-mix(in srgb, var(--add) 9%, transparent); } .ln.a > span:nth-child(3) { color: var(--add); }
+  .ln.r { background: color-mix(in srgb, var(--del) 8%, transparent); } .ln.r > span:nth-child(3) { color: var(--del); }
+  .ln.sel { box-shadow: inset 2px 0 0 var(--text-2); }
+  .fold { height: 24px; display: flex; align-items: center; gap: 8px; padding-left: 12px; color: var(--text-3); font: 12px var(--sans); background: var(--sunken); border-block: 1px solid var(--line); }
+  .k { color: var(--accent-text); } .s { color: var(--ok); } .c { color: var(--text-3); }
+  .cmt { margin: 6px 12px 8px 98px; border-radius: var(--r-l); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); font-family: var(--sans); }
+  .cmt .h { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: var(--text-3); }
+  .cmt .bd { padding: 0 12px 10px; font-size: var(--t-ui); line-height: 1.5; color: var(--text); }
+  .cmt .ta { margin: 0 10px; padding: 8px 10px; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--line-2); min-height: 52px; font-size: var(--t-ui); line-height: 1.5; }
+  .cmt .ta .caret { display: inline-block; width: 1.5px; height: 15px; background: var(--text); vertical-align: -3px; }
+  .cmt .ft { height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+  .where { height: 20px; padding: 0 6px; font-size: 11px; }
+  .dock { flex: none; border-top: 1px solid var(--line); padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .dock .msg { height: 32px; padding-right: 4px !important; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text-3); }
+  .dock .opts { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .menu { position: absolute; z-index: 5; width: 210px; padding: 4px; border-radius: var(--r-l); background: var(--raised); box-shadow: var(--shadow-float); }
+  .menu .row { height: 28px; } .menu .row .lead { color: var(--text-3); }
+  .split { display: inline-flex; } .split .btn:first-child { border-radius: 8px 0 0 8px; } .split .btn:last-child { border-radius: 0 8px 8px 0; width: 24px; padding: 0; justify-content: center; margin-left: 1px; }
+</style></head>
+<body>
+<div class="win">
+  <aside class="side" id="side"></aside>
+  <main class="pane" style="position:relative">
+    <div class="bar">
+      <span class="crumb">🧭 Orchestration <i data-i="right" class="sm"></i> Orchestration and autonomy <i data-i="right" class="sm"></i></span>
+      <h1>Review changes</h1><span class="kbd">⌘D</span>
+      <span class="grow"></span>
+      <span class="chip" title="Switch branch"><i data-i="branch" class="sm"></i><span class="mono">ramu/orchestration-autonomy</span><i data-i="down" class="sm"></i></span>
+      <span class="chip" title="Sync changes"><i data-i="refresh" class="sm"></i>Sync <span class="num">↑2 ↓0</span></span>
+      <span class="split"><button class="btn quiet" title="Commit & Push (⌥⌘P)"><i data-i="cloudup" class="sm"></i>Commit &amp; Push <span class="kbd">⌥⌘P</span></button><button class="btn quiet" title="More commit actions"><i data-i="down" class="sm"></i></button></span>
+      <button class="btn icon" title="Open thread"><i data-i="chat"></i></button>
+    </div>
+    <div class="ctx" aria-label="Snapshot branch context"><i data-i="history" class="sm"></i>Run snapshot<span class="dot-sep"></span>Current <span class="mono">ramu/orchestration-autonomy</span> <i data-i="right" class="sm"></i> Target <span class="mono">main</span><span class="grow"></span>MacBook · turn 4</div>
+    <div class="tb">
+      <button class="btn icon" title="Hide file tree"><i data-i="panel"></i></button>
+      <b style="font-weight:600">5 files</b><span class="add mono" style="font-size:12px">+214</span><span class="del mono" style="font-size:12px">−38</span>
+      <span class="chip" style="margin-left:6px" title="Review revision">Latest · Revision 3 · Today 11:08<i data-i="down" class="sm"></i></span>
+      <span class="grow"></span>
+      <span class="t3 num" style="font-size:12px">2 / 5 viewed</span>
+      <span class="seg" aria-label="Layout for all file diffs"><span class="on"><i data-i="rows" class="sm"></i>Inline</span><span><i data-i="columns" class="sm"></i>Split</span></span>
+    </div>
+    <div class="rv">
+      <nav class="tree" aria-label="Changed files">
+        <div class="search">${'' /* filled below */}</div>
+        <div class="row dir"><span class="lead"><i data-i="down" class="sm"></i></span><span class="title">apps/server/src</span></div>
+        <div class="row dir" style="padding-left:20px"><span class="lead"><i data-i="down" class="sm"></i></span><span class="title">orchestrator</span></div>
+        <div class="row sel" style="padding-left:34px"><span class="title">autonomy.ts</span><span class="count cc">2</span><span class="d add">+84</span><span class="d del">−12</span></div>
+        <div class="row" style="padding-left:34px"><span class="title t2">goal.ts</span><span class="vw" title="Viewed"><i data-i="check" class="sm"></i></span><span class="d add">+31</span><span class="d del">−6</span></div>
+        <div class="row dir" style="padding-left:20px"><span class="lead"><i data-i="down" class="sm"></i></span><span class="title">db</span></div>
+        <div class="row" style="padding-left:34px"><span class="title t2">0042_continuations.sql</span><span class="vw" title="Viewed"><i data-i="check" class="sm"></i></span><span class="d add">+18</span></div>
+        <div class="row dir"><span class="lead"><i data-i="down" class="sm"></i></span><span class="title">apps/web/src/work</span></div>
+        <div class="row" style="padding-left:20px"><span class="title">WorkCard.tsx</span><span class="d add">+41</span><span class="d del">−9</span></div>
+        <div class="row dir"><span class="lead"><i data-i="down" class="sm"></i></span><span class="title">test</span></div>
+        <div class="row" style="padding-left:20px"><span class="title">autonomy.test.ts</span><span class="d add">+40</span><span class="d del">−11</span></div>
+        <div style="margin-top:auto;border-top:1px solid var(--line);padding-top:8px">
+          <div class="sec" style="margin:0;padding:0 4px">Changed outside this thread · 1 file</div>
+          <div class="row" style="padding-left:4px"><span class="title t2 mono" style="font-size:11.5px">pnpm-lock.yaml</span><span class="d add">+6</span><span class="d del">−2</span></div>
+          <button class="btn quiet sm" style="margin:4px 0 0 4px" title="Undo and commit these files with this thread’s changes.">Add to this thread’s changes</button>
+        </div>
+      </nav>
+      <div class="stack">
+        <div class="files">
+          <div class="card">
+            <div class="ch">
+              <button class="btn icon" title="Collapse"><i data-i="down" class="sm"></i></button>
+              <span class="path">apps/server/src/orchestrator/<b>autonomy.ts</b></span>
+              <span class="d add">+84</span><span class="d del">−12</span>
+              <span class="t3" style="font-size:12px;margin-left:6px" title="Not undone with this turn, so the other thread keeps its edits.">Also changed by “Landing: one lander per repo”</span>
+              <span class="count plain" title="Open discussions" style="background:var(--hover)">2</span>
+              <span class="grow"></span>
+              <button class="btn icon" title="Previous change"><i data-i="up" class="sm"></i></button>
+              <button class="btn icon" title="Next change"><i data-i="down" class="sm"></i></button>
+              <button class="btn icon" title="File comment"><i data-i="msgplus" class="sm"></i></button>
+              <span class="vbox"><span class="cb"></span>Viewed</span>
+              <button class="btn icon" title="Open file in editor"><i data-i="external" class="sm"></i></button>
+            </div>
+            <div class="diff">
+              <div class="fold"><i data-i="down" class="sm"></i>Show 38 unchanged lines</div>
+              <div class="ln"><span>39</span><span>39</span><span></span><span><span class="k">export async function</span> continueThread(thread: Thread, goal: Goal) {</span></div>
+              <div class="ln r"><span>40</span><span></span><span>−</span><span>  <span class="k">if</span> (thread.failures &gt; 0) <span class="k">return</span> stop(thread, <span class="s">'failed'</span>)</span></div>
+              <div class="ln a sel"><span></span><span>40</span><span>+</span><span>  <span class="k">const</span> failing = countFailures(thread.checks)</span></div>
+              <div class="ln a sel"><span></span><span>41</span><span>+</span><span>  <span class="k">if</span> (failing.some((check) =&gt; check.times &gt;= <span class="k">2</span>)) <span class="k">return</span> stop(thread, <span class="s">'failed twice'</span>)</span></div>
+              <div class="ln a sel"><span></span><span>42</span><span>+</span><span>  <span class="k">if</span> (thread.pendingDecision) <span class="k">return</span> waitForPerson(thread)</span></div>
+              <div class="cmt">
+                <div class="h"><span class="chip where">Lines 40–42</span><span class="mono">autonomy.ts</span><span class="grow"></span>New comment</div>
+                <div class="ta">Should a check that failed twice on a flaky runner stop the thread? Retry once on another host first<span class="caret"></span></div>
+                <div class="ft"><span class="t3" style="font-size:12px">Goes with your next message to the agent.</span><span class="grow"></span><button class="btn ghost sm">Cancel <span class="kbd">esc</span></button><button class="btn primary sm">Comment <span class="kbd">⌘↩</span></button></div>
+              </div>
+              <div class="ln a"><span></span><span>43</span><span>+</span><span>  <span class="k">const</span> next = <span class="k">await</span> planNextTurn(thread, goal)</span></div>
+              <div class="ln"><span>41</span><span>44</span><span></span><span>  <span class="k">await</span> thread.send(next.message)</span></div>
+              <div class="ln"><span>42</span><span>45</span><span></span><span>  <span class="k">return</span> next</span></div>
+              <div class="cmt" style="margin-top:4px">
+                <div class="h"><span class="chip where" title="Show these lines">Line 45</span><span>AI note</span><span class="grow"></span><button class="btn icon" style="width:22px;height:22px" title="Delete comment"><i data-i="trash" class="sm"></i></button></div>
+                <div class="bd" style="color:var(--text-2)">Returns the plan so the work card can show the turn count.</div>
+              </div>
+              <div class="ln"><span>43</span><span>46</span><span></span><span>}</span></div>
+              <div class="fold"><i data-i="down" class="sm"></i>Show 61 unchanged lines</div>
+            </div>
+          </div>
+          <div class="card closed"><div class="ch"><button class="btn icon"><i data-i="right" class="sm"></i></button><span class="path">apps/server/src/orchestrator/<b>goal.ts</b></span><span class="d add">+31</span><span class="d del">−6</span><span class="grow"></span><span class="vbox"><span class="cb on"><i data-i="check"></i></span>Viewed</span><button class="btn icon"><i data-i="external" class="sm"></i></button></div></div>
+          <div class="card closed"><div class="ch"><button class="btn icon"><i data-i="right" class="sm"></i></button><span class="path">apps/server/src/db/<b>0042_continuations.sql</b></span><span class="d add">+18</span><span class="grow"></span><span class="vbox"><span class="cb on"><i data-i="check"></i></span>Viewed</span><button class="btn icon"><i data-i="external" class="sm"></i></button></div></div>
+          <div class="card closed"><div class="ch"><button class="btn icon"><i data-i="right" class="sm"></i></button><span class="path">apps/web/src/work/<b>WorkCard.tsx</b></span><span class="d add">+41</span><span class="d del">−9</span><span class="grow"></span><span class="vbox"><span class="cb"></span>Viewed</span><button class="btn icon"><i data-i="external" class="sm"></i></button></div></div>
+          <div class="card closed"><div class="ch"><button class="btn icon"><i data-i="right" class="sm"></i></button><span class="path">test/<b>autonomy.test.ts</b></span><span class="d add">+40</span><span class="d del">−11</span><span class="grow"></span><span class="vbox"><span class="cb"></span>Viewed</span><button class="btn icon"><i data-i="external" class="sm"></i></button></div></div>
+        </div>
+        <div class="dock" aria-label="Commit">
+          <div class="msg"><i data-i="sparkle" class="sm"></i>Message (leave empty for AI to write one)<span class="grow"></span><span class="chip" style="color:var(--text)"><span class="cb on"><i data-i="check"></i></span>5 of 5 files<i data-i="down" class="sm"></i></span></div>
+          <div class="opts">
+            <span class="seg xs"><span>Commit</span><span class="on">Commit &amp; Push</span><span>Commit &amp; Sync</span></span>
+            <span class="chip"><span class="cb"></span>Commit on a new branch</span>
+            <span class="chip"><span class="cb on"><i data-i="check"></i></span>Create a pull request after pushing</span>
+            <span class="grow"></span>
+            <button class="btn primary">Commit, Push &amp; PR <span class="kbd">⌘↩</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+  document.querySelector('.tree .search').innerHTML = icon('search', 'sm') + '<span>Filter files…</span>'
+  document.getElementById('side').innerHTML = sidebar(null, 'orch')
+</script>
+</body></html>

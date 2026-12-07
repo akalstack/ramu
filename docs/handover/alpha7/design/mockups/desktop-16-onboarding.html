@@ -1,0 +1,174 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script>
+<style>
+  .stage { width: 1440px; height: 900px; position: relative; overflow: hidden; }
+  .scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.22); }
+  [data-theme='dark'] .scrim { background: rgb(0 0 0 / 0.55); }
+  .empty { flex: 1; display: grid; place-items: center; color: var(--text-3); }
+
+  .dlg { position: absolute; border-radius: var(--r-l); background: var(--raised); box-shadow: var(--shadow-float); display: flex; flex-direction: column; overflow: hidden; }
+  .main { left: 96px; top: 64px; width: 600px; }
+  .dh { padding: 20px 24px 12px; }
+  .prog { display: flex; gap: 6px; margin-bottom: 16px; }
+  .prog i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .prog i.on { background: var(--accent); }
+  .prog i.seen { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .cap { font-size: var(--t-cap); color: var(--text-3); margin-bottom: 4px; }
+  .dh h2 { font-size: var(--t-h); font-weight: 600; letter-spacing: -0.01em; }
+  .lead { color: var(--text-2); margin-top: 6px; font-size: var(--t-ui); }
+  .db { padding: 4px 24px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .df { height: 56px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 24px; border-top: 1px solid var(--line); }
+  .restore { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-l); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
+  .restore .t { flex: 1; min-width: 0; }
+  .restore b { font-weight: 600; display: block; }
+  .lbl { font-size: var(--t-cap); font-weight: 500; color: var(--text-3); margin-top: 4px; }
+  .grp { border-radius: var(--r-l); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .grp > * + * { border-top: 1px solid var(--line); }
+  .opt { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+  .opt.sel { background: var(--hover); }
+  .opt.tall { height: 52px; }
+  .opt .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+  .opt .tt .n { display: flex; align-items: center; gap: 8px; font-weight: 500; white-space: nowrap; }
+  .opt .tt .h { font-size: var(--t-cap); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opt .tt .h.ok { color: var(--text-2); }
+  .opt.off .n { color: var(--text-3); font-weight: 400; }
+  .prov { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: var(--text-2); background: var(--selected); flex: none; }
+  .opt.off .prov { opacity: .45; }
+  .radio { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); flex: none; position: relative; }
+  .radio.on { box-shadow: inset 0 0 0 1.5px var(--text); }
+  .radio.on::after { content: ''; position: absolute; inset: 3.5px; border-radius: 50%; background: var(--text); }
+  .sw { width: 28px; height: 16px; border-radius: 8px; background: var(--line-2); position: relative; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+  .sw.on { background: var(--text); }
+  .sw.on::after { left: 14px; }
+  .sw.dis { opacity: .45; }
+  .err { font-size: var(--t-cap); color: var(--bad); display: flex; align-items: center; gap: 6px; }
+  .note { font-size: var(--t-cap); color: var(--text-3); }
+
+  .board { position: absolute; left: 728px; top: 40px; width: 616px; display: flex; flex-direction: column; gap: 12px; }
+  .board .bh { color: rgb(255 255 255 / .9); font-size: var(--t-cap); font-weight: 500; display: flex; align-items: center; gap: 8px; height: 16px; }
+  [data-theme='light'] .board .bh { color: var(--text-2); }
+  .mini { position: relative; border-radius: var(--r-l); background: var(--raised); box-shadow: var(--shadow-float); overflow: hidden; }
+  .mini .dh { padding: 14px 18px 8px; }
+  .mini .dh h2 { font-size: var(--t-lg); }
+  .mini .prog { margin-bottom: 10px; }
+  .mini .lead { margin-top: 2px; font-size: var(--t-cap); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini .db { padding: 2px 18px 14px; gap: 8px; }
+  .mini .df { height: 46px; padding: 0 18px; }
+  .chipbadge { height: 18px; padding: 0 6px; border-radius: var(--r-s); font-size: var(--t-micro); font-weight: 500; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text-3); }
+</style></head>
+<body>
+<div class="stage">
+  <!-- a first-run app behind: places only, nothing yet -->
+  <div class="win">
+    <aside class="side">
+      <div class="traffic"><i></i><i></i><i></i><span class="sp"></span></div>
+      <div class="search"><span>Search</span><span class="kbd">⌘K</span></div>
+      <div class="scroll" id="places"></div>
+    </aside>
+    <main class="pane"><div class="bar"><span class="crumb"><i data-i="mark"></i></span><h1>Main chat</h1></div><div class="empty"></div></main>
+  </div>
+  <div class="scrim"></div>
+
+  <!-- step 1, as it opens -->
+  <div class="dlg main" role="dialog" aria-label="Welcome to Ramu">
+    <div class="dh">
+      <nav class="prog" aria-label="Setup steps"><i class="on"></i><i></i><i></i><i></i></nav>
+      <div class="cap">Welcome to Ramu · Step 1 of 4 · Sign in</div>
+      <h2>Sign in to your agents</h2>
+      <p class="lead">Ramu runs the agents you already use, signed in with your own accounts. Each starts on its recommended model; change it later in Settings → Models.</p>
+    </div>
+    <div class="db">
+      <div class="restore">
+        <i data-i="history" class="t3"></i>
+        <div class="t"><b>Restore your settings?</b><span class="t3" style="font-size:12px">Bring theme, models, rules and identities from a backup or another of your hosts. Nothing changes until you review it.</span></div>
+        <button class="btn sm">From a backup</button>
+        <button class="btn sm ghost">From another host</button>
+      </div>
+
+      <div class="lbl">Default agent</div>
+      <div class="grp" role="radiogroup">
+        <div class="opt sel"><span class="radio on"></span><span class="prov">C</span><span style="font-weight:500">Claude Code</span><span class="grow"></span><span class="t3" style="font-size:12px">recommended model</span></div>
+        <div class="opt"><span class="radio"></span><span class="prov">X</span><span>Codex</span></div>
+      </div>
+
+      <div class="lbl">Agents on this host</div>
+      <div class="grp">
+        <div class="opt tall"><span class="tt"><span class="n"><span class="prov">C</span>Claude Code</span><span class="h ok">Signed in</span></span><span style="color:var(--ok);display:flex"><i data-i="check"></i></span><span class="sw on"></span></div>
+        <div class="opt tall"><span class="tt"><span class="n"><span class="prov">X</span>Codex</span><span class="h">Installed</span></span><button class="btn sm">Sign in</button><span class="sw on"></span></div>
+        <div class="opt tall"><span class="tt"><span class="n"><span class="prov">G</span>Gemini CLI</span><span class="h">Not installed</span></span><button class="btn sm ghost">Setup instructions <i data-i="external" class="sm"></i></button><span class="sw on"></span></div>
+        <div class="opt tall off"><span class="tt"><span class="n"><span class="prov">A</span>Antigravity</span><span class="h">Off: Ramu does not start it or show its models</span></span><span class="sw"></span></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button class="btn sm ghost"><i data-i="refresh" class="sm"></i>Check again</button>
+        <span class="err"><span class="st bad" style="width:10px"></span>Codex sign-in closed before it finished.</span>
+      </div>
+    </div>
+    <div class="df">
+      <button class="btn ghost">Set up later</button>
+      <span class="grow"></span>
+      <button class="btn primary">Continue <span class="kbd">⏎</span></button>
+    </div>
+  </div>
+
+  <!-- steps 2–4, as they follow -->
+  <div class="board">
+    <div class="mini">
+      <div class="dh">
+        <nav class="prog"><i class="on"></i><i class="on"></i><i></i><i></i></nav>
+        <div class="cap">Step 2 of 4 · A second look</div>
+        <h2>Get a second look</h2>
+        <p class="lead">Another model can read your changes before they go out. Change it later in Settings → Review before pull requests.</p>
+      </div>
+      <div class="db">
+        <div class="grp"><div class="opt tall"><span class="tt"><span class="n"><i data-i="pr" class="sm t3"></i>Review my changes before pull requests<span class="chipbadge">Uses more tokens</span></span><span class="h">A read-only thread checks the branch on your other provider and reports problems back.</span></span><span class="sw on"></span></div></div>
+        <div class="note">Other features that spend tokens keep their defaults. Change any of them later in Settings.</div>
+      </div>
+    </div>
+
+    <div class="mini">
+      <div class="dh">
+        <nav class="prog"><i class="on"></i><i class="on"></i><i class="on"></i><i class="seen"></i></nav>
+        <div class="cap">Step 3 of 4 · Access</div>
+        <h2>Choose what agents do without asking</h2>
+        <p class="lead">New threads start with this access. Change it for one thread in the composer, or later in Settings.</p>
+      </div>
+      <div class="db">
+        <div class="grp" role="radiogroup" aria-label="Default access">
+          <div class="opt tall"><span class="radio"></span><span class="tt"><span class="n"><i data-i="edit" class="sm t3"></i>Allow edits</span><span class="h">File edits go through. Commands still ask first.</span></span></div>
+          <div class="opt tall sel"><span class="radio on"></span><span class="tt"><span class="n"><i data-i="sparkle" class="sm t3"></i>Auto</span><span class="h">Approves routine actions where the provider supports it. Everything else still asks.</span></span></div>
+          <div class="opt tall"><span class="radio"></span><span class="tt"><span class="n"><i data-i="unlock" class="sm t3"></i>Full access</span><span class="h">Commands and edits run without asking, except commands that can destroy work.</span></span></div>
+        </div>
+        <div class="note">Commands that can destroy work, and production deploys, ask first in every mode.</div>
+      </div>
+    </div>
+
+    <div class="mini">
+      <div class="dh">
+        <nav class="prog"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></nav>
+        <div class="cap">Step 4 of 4 · While you’re away</div>
+        <h2>While you’re away</h2>
+      </div>
+      <div class="db">
+        <div class="grp">
+          <div class="opt"><i data-i="laptop" class="sm t3"></i><span class="grow">Keep working while I’m away <span class="t3" style="font-size:12px">· starts at login, stays awake on power</span></span><span class="sw on"></span></div>
+          <div class="opt"><i data-i="bell" class="sm t3"></i><span class="grow">Notifications <span class="t3" style="font-size:12px">· finishes, needs input or fails</span></span><span class="sw on"></span></div>
+          <div class="opt"><i data-i="sunrise" class="sm t3"></i><span class="grow">Morning brief <span class="t3" style="font-size:12px">· once a day</span></span><span class="chip">08:00 <i data-i="down" class="sm"></i></span></div>
+          <div class="opt"><i data-i="phone" class="sm t3"></i><span class="grow">Your phone <span class="t3" style="font-size:12px">· follow threads and answer approvals</span></span><button class="btn sm"><i data-i="qr" class="sm"></i>Show pairing code</button></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="note grow">Or sign in to your Ramu account on both devices.</span><span style="font-size:12px;font-weight:500">Ramu account</span><button class="btn sm">Sign in</button></div>
+      </div>
+      <div class="df">
+        <button class="btn ghost">Set up later</button><span class="grow"></span>
+        <button class="btn quiet">Back</button>
+        <button class="btn primary">Start working <span class="kbd">⏎</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const place = (ic, label) => `<div class="row"><span class="lead">${icon(ic)}</span><span class="title">${label}</span></div>`
+  document.getElementById('places').innerHTML = place('mark', 'Ramu') + place('work', 'Work') + place('inbox', 'Needs you') + place('pr', 'Pull requests') + place('issue', 'Issues') + place('routine', 'Routines') + place('doc', 'Docs')
+  document.querySelector('.search').insertAdjacentHTML('afterbegin', icon('search', 'sm'))
+</script>
+</body></html>

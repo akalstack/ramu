@@ -1,0 +1,196 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script><script src="side.js"></script>
+<style>
+  .body { flex: 1; display: flex; min-height: 0; }
+  .seg { display: inline-flex; padding: 2px; border-radius: var(--r-m); background: var(--hover); }
+  .seg span { height: 24px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-s); color: var(--text-2); font-weight: 500; white-space: nowrap; }
+  .seg span.on { background: var(--raised); color: var(--text); box-shadow: var(--shadow-1); }
+  [data-theme='dark'] .seg span.on { background: var(--selected); }
+  .seg.sm span { height: 22px; padding: 0 9px; font-size: var(--t-cap); }
+
+  .list { width: 284px; flex: none; border-right: 1px solid var(--line); padding: 10px 10px; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+  .row.lg { height: 36px; }
+  .row .stat { color: var(--text-3); font-size: var(--t-cap); font-variant-numeric: tabular-nums; flex: none; }
+  .row.sub { height: 30px; padding-left: 34px; }
+  .row.sub .title { color: var(--text-2); font-size: var(--t-cap); }
+  .prov { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: var(--text-2); background: var(--selected); flex: none; }
+  .ring { width: 14px; height: 14px; border-radius: 50%; flex: none; background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--line-2) 0); -webkit-mask: radial-gradient(circle, transparent 4px, #000 4.5px); mask: radial-gradient(circle, transparent 4px, #000 4.5px); }
+  .lim { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 8px 8px 34px; }
+  .lim .u { display: flex; flex-direction: column; gap: 3px; font-size: var(--t-micro); color: var(--text-3); }
+  .lim .u .lb { display: flex; gap: 4px; white-space: nowrap; }
+  .lim .u .lb b { margin-left: auto; color: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .lim .u.need .lb b { color: var(--need); }
+  .track { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; display: flex; gap: 2px; }
+  .track i { display: block; height: 100%; }
+  .lim .u .track i { background: var(--text-3); border-radius: 2px; }
+  .lim .u.need .track i { background: var(--need); }
+  .lnote { margin-top: auto; padding: 10px 8px 2px; font-size: var(--t-cap); color: var(--text-3); border-top: 1px solid var(--line); }
+
+  .main { flex: 1; min-width: 0; padding: 16px 28px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .ctl { display: flex; align-items: center; gap: 8px; }
+  .ctl h2 { font-size: var(--t-ui); font-weight: 600; margin-right: auto; }
+  .ctl .chip .ico { width: 12px; height: 12px; }
+  .totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .totals > div { padding: 12px 18px; display: flex; flex-direction: column; gap: 1px; }
+  .totals > div + div { border-left: 1px solid var(--line); }
+  .totals .l { font-size: var(--t-cap); color: var(--text-3); }
+  .totals .v { font-size: 24px; font-weight: 600; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .totals .v small { font-size: var(--t-ui); font-weight: 500; margin-left: 4px; }
+  .totals .loc { font-size: var(--t-cap); color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .totals .f { font-size: var(--t-cap); color: var(--text-3); }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); column-gap: 24px; }
+  h3.s { font-size: var(--t-ui); font-weight: 600; display: flex; align-items: baseline; gap: 8px; height: 24px; }
+  h3.s span { font-size: var(--t-cap); font-weight: 400; color: var(--text-3); }
+  .chart { height: 168px; position: relative; display: flex; align-items: flex-end; gap: 3px; padding-left: 36px; margin-top: 6px; }
+  .chart .ax { position: absolute; left: 0; font-size: var(--t-micro); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .chart .gl { position: absolute; left: 36px; right: 0; height: 1px; background: var(--line); }
+  .chart .b { flex: 1; display: flex; flex-direction: column-reverse; gap: 1px; position: relative; }
+  .chart .b i { display: block; border-radius: 1px; }
+  .chart .b .e { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .chart .b .k { background: var(--text-3); }
+  .chart .b.hov .e { background: color-mix(in srgb, var(--accent) 60%, transparent); }
+  .tip { position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -6px); background: var(--raised); box-shadow: var(--shadow-float); border-radius: var(--r-m); padding: 6px 9px; font-size: var(--t-cap); white-space: nowrap; z-index: 2; }
+  .xl { display: flex; justify-content: space-between; padding-left: 36px; font-size: var(--t-micro); color: var(--text-3); margin-top: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--t-cap); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 7px; height: 7px; border-radius: 2px; display: block; }
+  .plan { display: flex; flex-direction: column; gap: 5px; padding: 6px 0; }
+  .plan .lb { display: flex; align-items: baseline; gap: 6px; font-size: var(--t-ui); }
+  .plan .lb .t3 { font-size: var(--t-cap); }
+  .plan .lb b { margin-left: auto; font-weight: 500; font-size: var(--t-cap); color: var(--ok); font-variant-numeric: tabular-nums; }
+  .plan .lb b.short { color: var(--text-3); }
+  .plan .pt { position: relative; }
+  .plan .pt .mk { position: absolute; top: -3px; width: 2px; height: 10px; border-radius: 1px; background: var(--text); }
+  .plan .track i { background: var(--line-2); border-radius: 2px; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: var(--t-ui); font-variant-numeric: tabular-nums; }
+  .tbl th { height: 28px; font-size: var(--t-cap); color: var(--text-3); font-weight: 400; text-align: left; border-bottom: 1px solid var(--line); padding-right: 10px; white-space: nowrap; }
+  .tbl td { height: 32px; border-bottom: 1px solid var(--line); padding-right: 10px; white-space: nowrap; }
+  .tbl .r { text-align: right; }
+  .tbl td.t2 { color: var(--text-2); }
+  .tbl .bar { width: 60px; padding-right: 0; } .tbl .bar .track { width: 60px; } .tbl td:nth-last-child(2), .tbl th:nth-last-child(2) { padding-right: 14px; }
+  .tbl .bar .track i { background: color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 2px; }
+  .tbl tr.nest td:first-child { padding-left: 16px; color: var(--text-2); font-size: var(--t-cap); }
+  .tbl tr.nest td { height: 28px; }
+  .notes { font-size: var(--t-cap); color: var(--text-3); display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+</style></head>
+<body>
+<div class="win">
+  <aside class="side" id="side"></aside>
+  <main class="pane">
+    <div class="bar">
+      <span class="crumb"><i data-i="usage"></i></span>
+      <h1>Usage</h1>
+      <span class="seg" style="margin-left:12px" aria-label="Usage"><span>Plan limits</span><span class="on">Cost &amp; tokens</span></span>
+      <span class="grow"></span>
+      <button class="btn ghost sm" title="Show account names and emails"><i data-i="eye" class="sm"></i>Show accounts</button>
+    </div>
+    <div class="body">
+      <!-- who it is for: every account, each provider (with its plan limits now), each login -->
+      <div class="list">
+        <div class="sec" style="margin-top:2px">Usage</div>
+        <div class="row lg sel"><span class="lead"><i data-i="chart"></i></span><span class="title">All accounts</span><span class="stat">$1,912 · 30 days</span></div>
+
+        <div class="row lg"><span class="lead"><span class="prov">C</span></span><span class="title">Claude</span><span class="stat">5-hour · 62% used</span><span class="ring" style="--p:62;--c:var(--text-2)"></span></div>
+        <div class="lim">
+          <div class="u"><div class="lb">5-hour<b>62%</b></div><div class="track"><i style="width:62%"></i></div><div>resets in 2h 14m</div></div>
+          <div class="u"><div class="lb">Weekly<b>34%</b></div><div class="track"><i style="width:34%"></i></div><div>resets Mon</div></div>
+        </div>
+        <div class="row sub"><span class="title">s•••@example.com · Max</span><span class="stat">$1,204</span></div>
+        <div class="row sub"><span class="title">w•••@example.com · Pro</span><span class="stat">$14</span></div>
+
+        <div class="row lg"><span class="lead"><span class="prov">X</span></span><span class="title">Codex</span><span class="stat" style="color:var(--need)">Weekly · 91% used</span><span class="ring" style="--p:91;--c:var(--need)"></span></div>
+        <div class="lim">
+          <div class="u"><div class="lb">5-hour<b>12%</b></div><div class="track"><i style="width:12%"></i></div><div>resets in 3h 40m</div></div>
+          <div class="u need"><div class="lb">Weekly<b>91%</b></div><div class="track"><i style="width:91%"></i></div><div>resets Thu</div></div>
+        </div>
+
+        <div class="row lg"><span class="lead"><span class="prov">G</span></span><span class="title">Gemini</span><span class="stat">$302 · 30 days</span></div>
+        <div class="row sub"><span class="title">API key</span><span class="stat">$96</span></div>
+        <div class="row sub"><span class="title">Plan login</span><span class="stat">Not reported</span></div>
+
+        <div class="lnote">Every login on every connected host. A login signed in on several hosts shows once.</div>
+      </div>
+
+      <div class="main">
+        <div class="ctl">
+          <h2>Cost &amp; tokens</h2>
+          <span class="seg sm" aria-label="Period"><span>Today</span><span>7 days</span><span class="on">30 days</span><span>90 days</span></span>
+          <span class="chip">All hosts <i data-i="down"></i></span>
+          <span class="chip">USD + IDR <i data-i="down"></i></span>
+        </div>
+        <p class="t3" style="margin-top:-8px;font-size:12px">What agents and Ramu’s own work used, what it would cost at API prices, and what API keys were really billed.</p>
+
+        <div class="totals">
+          <div><span class="l">Saved with plans</span><span class="v" style="color:var(--ok)">$1,410<small>4.4×</small></span><span class="loc">Rp 22.8 jt</span><span class="f">Plan work at API prices, minus the plans</span></div>
+          <div><span class="l">Value at API prices</span><span class="v">$1,912</span><span class="loc">Rp 30.9 jt</span><span class="f">Estimated from tokens</span></div>
+          <div><span class="l">Billed to API keys</span><span class="v">$96</span><span class="loc">Rp 1.6 jt</span><span class="f">Reported by the provider</span></div>
+          <div><span class="l">Plans</span><span class="v">$420</span><span class="loc">Rp 6.8 jt</span><span class="f">3 subscriptions, for this period</span></div>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <h3 class="s">Daily cost <span>$1,912 estimated, $96 billed, 1,240 turns</span></h3>
+            <div class="chart" id="chart">
+              <span class="ax" style="top:-6px">$200</span><span class="ax" style="top:78px">$100</span><span class="ax" style="bottom:-6px">$0</span>
+              <span class="gl" style="top:0"></span><span class="gl" style="top:84px"></span><span class="gl" style="bottom:0"></span>
+            </div>
+            <div class="xl"><span>Nov 9</span><span>Nov 16</span><span>Nov 23</span><span>Nov 30</span><span>Dec 8</span></div>
+            <div class="legend" style="margin-top:6px"><span><i style="background:color-mix(in srgb,var(--accent) 35%,transparent)"></i>Estimated</span><span><i style="background:var(--text-3)"></i>Billed</span></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div>
+              <h3 class="s">Plans <span>Work at API prices against each plan’s price</span></h3>
+              <div class="plan"><div class="lb">Claude Max <span class="t3">$200/mo</span><b>Saved $1,004 · 6.0×</b></div><div class="pt"><div class="track"><i style="width:100%"></i></div><span class="mk" style="left:16.7%"></span></div></div>
+              <div class="plan"><div class="lb">ChatGPT Pro <span class="t3">$200/mo</span><b>Saved $412 · 3.1×</b></div><div class="pt"><div class="track"><i style="width:100%"></i></div><span class="mk" style="left:32.6%"></span></div></div>
+              <div class="plan"><div class="lb">Claude Pro <span class="t3">$20/mo · w•••</span><b class="short">$6 short · 0.7×</b></div><div class="pt"><div class="track"><i style="width:70%"></i></div><span class="mk" style="left:calc(100% - 2px)"></span></div></div>
+              <div class="t3" style="font-size:12px;margin-top:2px">The mark on each line is the plan’s price; past it, the plan has paid for itself.</div>
+            </div>
+            <div>
+              <h3 class="s">Tokens <span>412M in 1,240 turns</span></h3>
+              <div class="track" style="margin:6px 0 6px"><i style="width:81%;background:var(--line-2)"></i><i style="width:9%;background:color-mix(in srgb,var(--accent) 45%,transparent)"></i><i style="width:3%;background:var(--accent)"></i><i style="width:6%;background:var(--text-3)"></i></div>
+              <div class="legend"><span><i style="background:var(--line-2)"></i>Cache read 334M</span><span><i style="background:color-mix(in srgb,var(--accent) 45%,transparent)"></i>Input 37M</span><span><i style="background:var(--accent)"></i>Output 12M</span><span><i style="background:var(--text-3)"></i>Cache write 25M</span></div>
+              <div class="t3" style="font-size:12px;margin-top:4px">Cache reads cost about a tenth of fresh input: most of the tokens, little of the cost.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <h3 class="s">By model <span>Sorted by value at API prices</span></h3>
+            <table class="tbl">
+              <tr><th>Model</th><th>Login</th><th class="r">Turns</th><th class="r">Tokens</th><th class="r">Estimated</th><th class="r">Billed</th><th class="bar"></th></tr>
+              <tr><td>Opus 5.5</td><td class="t2">Max</td><td class="r">612</td><td class="r">231M</td><td class="r">$1,108</td><td class="r t3">—</td><td class="bar"><div class="track"><i style="width:100%"></i></div></td></tr>
+              <tr><td>GPT-6</td><td class="t2">Pro</td><td class="r">344</td><td class="r">118M</td><td class="r">$612</td><td class="r t3">—</td><td class="bar"><div class="track"><i style="width:55%"></i></div></td></tr>
+              <tr><td>Gemini 3 Pro</td><td class="t2">API key</td><td class="r">128</td><td class="r">36M</td><td class="r">$104</td><td class="r">$96</td><td class="bar"><div class="track"><i style="width:9%"></i></div></td></tr>
+              <tr><td>Sonnet 5</td><td class="t2">Pro</td><td class="r">156</td><td class="r">27M</td><td class="r">$88</td><td class="r t3">—</td><td class="bar"><div class="track"><i style="width:8%"></i></div></td></tr>
+            </table>
+          </div>
+          <div>
+            <h3 class="s">Agents and Ramu <span class="ell" style="min-width:0">Ramu’s own model calls</span></h3>
+            <table class="tbl">
+              <tr><th>Work</th><th class="r">Turns</th><th class="r">Tokens</th><th class="r">Estimated</th><th class="bar"></th></tr>
+              <tr><td>Agents</td><td class="r">1,082</td><td class="r">398M</td><td class="r">$1,861</td><td class="bar"><div class="track"><i style="width:100%"></i></div></td></tr>
+              <tr><td>Ramu’s own work</td><td class="r">158</td><td class="r">14M</td><td class="r">$51</td><td class="bar"><div class="track"><i style="width:3%"></i></div></td></tr>
+              <tr class="nest"><td>Reviews</td><td class="r">22</td><td class="r">9M</td><td class="r">$38</td><td class="bar"></td></tr>
+              <tr class="nest"><td>Titles and commits</td><td class="r">136</td><td class="r">5M</td><td class="r">$13</td><td class="bar"></td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="notes">
+          <span>Estimates use each model’s public API prices for input, output and cache, read once a day.</span>
+          <span>14 turns ran on a model with no published price and are counted in tokens only. · Not counted: Studio Mac (offline)</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+  document.getElementById('side').innerHTML = sidebar('')
+  // 30 days of sample cost, estimated on top of billed, scaled to $200.
+  const est = [22,40,61,35,12,8,54,72,66,90,48,15,10,63,84,77,102,59,20,14,88,96,120,73,30,18,110,134,86,57]
+  const bil = [0,2,4,0,0,0,3,6,2,8,0,0,0,4,5,3,9,2,0,0,4,6,8,3,0,0,7,9,4,2]
+  document.getElementById('chart').insertAdjacentHTML('beforeend', est.map((e, i) =>
+    `<div class="b ${i === 16 ? 'hov' : ''}" style="height:${((e + bil[i]) / 200) * 100}%"><i class="k" style="flex:${bil[i] || 0.001}"></i><i class="e" style="flex:${e}"></i>${i === 16 ? '<span class="tip"><b style="font-weight:600">Nov 25</b> <span class="t2">· $102 estimated · $9 billed · 48 turns</span></span>' : ''}</div>`).join(''))
+</script>
+</body></html>
