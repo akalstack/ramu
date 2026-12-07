@@ -98,7 +98,7 @@ import {
   parkedChoice,
   parkedSettings,
   useParkedThread,
-  WaitingNotice,
+  WaitingChip,
 } from '../../../components/ParkedThread'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
@@ -1902,7 +1902,6 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                               {startSwitch}
                             </T>
                           ) : null}
-                          {ramu ? null : <WaitingNotice chat={chat} parked={parked.data} readOnly={viewer} />}
                           <ThreadActivity
                             inlineStatus
                             onShowRequest={showRequest}
@@ -2015,8 +2014,14 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                         readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0
                       }
                       header={
+                        (!ramu && chat.hold) ||
                         readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
-                          <TerminalExcerpts draftKey={terminalKey} />
+                          <>
+                            {ramu ? null : <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />}
+                            {readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
+                              <TerminalExcerpts draftKey={terminalKey} />
+                            ) : null}
+                          </>
                         ) : undefined
                       }
                       compaction={
