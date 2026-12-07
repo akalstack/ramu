@@ -1,0 +1,29 @@
+diff --git a/ios/ExpoUITouchHandlerHelper.mm b/ios/ExpoUITouchHandlerHelper.mm
+index eb3442740e2c92364acef9a6fb4880b8a9c38fa4..497c1882422cf5f7c0f2b4865be1ba0b41854af5 100644
+--- a/ios/ExpoUITouchHandlerHelper.mm
++++ b/ios/ExpoUITouchHandlerHelper.mm
+@@ -7,9 +7,13 @@
+ @implementation ExpoUITouchHandlerHelper
+ 
+ + (nullable UIGestureRecognizer *)createAndAttachTouchHandlerForView:(UIView *)view {
++  // SwiftUI rebuilds an `RNHostView` around the same hosted view when the view's surroundings change type, such as a
++  // toolbar gaining an item. The new host appears before the old one disappears, so the old one's handler is still
++  // here. Returning nil then left the new host without a handler, and the old host's detach removed the only one:
++  // the hosted content stopped taking touches. The newest host takes the view over instead.
+   for (UIGestureRecognizer *recognizer in [view.gestureRecognizers copy]) {
+     if ([recognizer isKindOfClass:[RCTSurfaceTouchHandler class]]) {
+-      return nil;
++      [(RCTSurfaceTouchHandler *)recognizer detachFromView:view];
+     }
+   }
+   RCTSurfaceTouchHandler *touchHandler = [[RCTSurfaceTouchHandler alloc] init];
+@@ -18,7 +22,8 @@ + (nullable UIGestureRecognizer *)createAndAttachTouchHandlerForView:(UIView *)v
+ }
+ 
+ + (void)detachTouchHandler:(UIGestureRecognizer *)touchHandler fromView:(UIView *)view {
+-  if ([touchHandler isKindOfClass:[RCTSurfaceTouchHandler class]]) {
++  // A handler another host has taken over is no longer on the view; detaching it would remove nothing but asserts.
++  if ([touchHandler isKindOfClass:[RCTSurfaceTouchHandler class]] && touchHandler.view == view) {
+     [(RCTSurfaceTouchHandler *)touchHandler detachFromView:view];
+   }
+ }

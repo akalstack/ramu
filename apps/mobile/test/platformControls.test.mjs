@@ -10592,6 +10592,57 @@ test('iOS dialogs use a native sheet, navigation stack, close action and scroll-
   )
 })
 
+test("an iPhone sheet's content keeps taking taps one level down, where its toolbar gains Back", () => {
+  const native = {
+    Host: 'SwiftHost',
+    BottomSheet: 'SwiftSheet',
+    NavigationStack: 'SwiftStack',
+    RNHostView: 'RNHost',
+    ScrollView: 'SwiftScroll',
+    Button: 'SwiftButton',
+    ToolbarItem: 'SwiftToolbarItem',
+    Toolbar: Object.assign(() => null, { Content: 'SwiftToolbarContent' }),
+  }
+  const modifiers = new Proxy(
+    {},
+    {
+      get:
+        (_, name) =>
+        (...args) => ({ name, args }),
+    },
+  )
+  const { NativeSheet } = load('components/NativeSheet.ios.tsx', 'ios', {
+    '@expo/ui/swift-ui': native,
+    '@expo/ui/swift-ui/modifiers': modifiers,
+  })
+  const sheet = (onBack) =>
+    NativeSheet({
+      open: true,
+      title: 'Model',
+      presentation: 'screen',
+      scroll: false,
+      onClose() {},
+      onBack,
+      children: 'Rows',
+    })
+  const items = (tree) => nodes(tree).filter((node) => node.type === 'SwiftToolbarItem').length
+  // Going to the model sheet's Account page adds Back beside Close. @expo/ui wraps the hosted content in one layer per
+  // toolbar item, so SwiftUI rebuilds the host around the same content, and the rebuilt host must take over its touches.
+  assert.deepEqual([items(sheet()), items(sheet(() => {}))], [1, 2])
+  const ui = require.resolve('@expo/ui/package.json')
+  const { version } = JSON.parse(readFileSync(ui, 'utf8'))
+  const patched = readFileSync(new URL('../../../pnpm-workspace.yaml', import.meta.url), 'utf8')
+  assert.ok(patched.includes(`'@expo/ui@${version}': patches/`), `the touch fix is patched into @expo/ui ${version}`)
+  const helper = readFileSync(posix.join(posix.dirname(ui), 'ios/ExpoUITouchHandlerHelper.mm'), 'utf8')
+  const attach = helper.slice(
+    helper.indexOf('createAndAttachTouchHandlerForView'),
+    helper.indexOf('detachTouchHandler'),
+  )
+  assert.ok(!attach.includes('return nil'), 'a rebuilt host replaces the old handler instead of attaching none')
+  assert.ok(attach.includes('detachFromView:view'))
+  assert.match(helper.slice(helper.indexOf('detachTouchHandler')), /touchHandler\.view == view/)
+})
+
 test('the shared Sheet routes every iOS dialog, including full workflows, through native navigation', () => {
   for (const presentation of [undefined, 'screen']) {
     const hooks = hookHarness()
