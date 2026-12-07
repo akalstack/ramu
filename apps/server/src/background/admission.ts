@@ -132,6 +132,14 @@ export class AdmissionQueue {
     return (this.sources.loadPerCore?.() ?? 0) > 1
   }
 
+  /**
+   * Whether the host is under heavy load: memory or processor pressure, or more runnable work than cores. Optional work,
+   * such as a goal's quick check, is left out then rather than piled on.
+   */
+  heavyLoad(): boolean {
+    return !!this.sources.pressure() || this.loaded()
+  }
+
   /** Whether a start of this class, waiting since `since`, may go now. */
   private fits(kind: AdmissionClass, since: number): boolean {
     const pressure = this.sources.pressure()

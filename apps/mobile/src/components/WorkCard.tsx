@@ -4,6 +4,7 @@ import { ActivityIndicator, Linking, Pressable, TextInput, View } from 'react-na
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
+import type { QuickOutcome } from '@ramu/shared/chat/goalHistory'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
   CHECKS_SHOWN,
@@ -31,13 +32,23 @@ import {
   Target,
   TriangleAlert,
 } from '../icons'
-import { useSay } from '../i18n'
+import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, radius, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
 import { Button, Card, Sheet, T } from './ui'
+
+/** How the goal's latest quick check ended, in the card's few words. */
+const QUICK_OUTCOME: Record<QuickOutcome['kind'], string> = {
+  passed: 'Passed',
+  failed: 'Failed',
+  exit: 'Failed',
+  'timed-out': 'Timed out',
+  unrunnable: 'Could not run',
+  skipped: 'Skipped, host busy',
+}
 
 const STATE: Record<TaskStatus, string> = {
   idle: 'Idle',
@@ -280,6 +291,9 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           <T size={font.caption} numberOfLines={1} style={{ flex: 1 }}>
             {say(WORK_GOAL_LABELS[card.goal.status])}
             {card.goal.checked !== null ? ` · ${say(card.goal.checked ? 'Check passed' : 'Check failed')}` : ''}
+            {card.goal.quick
+              ? ` · ${say('Quick check: {0} · {1}', { '0': say(QUICK_OUTCOME[card.goal.quick.outcome.kind]), '1': ago(card.goal.quick.at) })}`
+              : ''}
             {' · '}
             {card.goal.objective}
           </T>

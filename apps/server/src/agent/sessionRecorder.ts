@@ -37,7 +37,7 @@ interface HeldText {
 export interface SessionRecorderHost
   extends
     Pick<MessageDispatcher, 'dispatchQueued' | 'dispatchSteering' | 'wakeWorkspaceQueue' | 'workspaceQueue'>,
-    Pick<GoalManager, 'getGoal' | 'saveGoal' | 'scheduleGoal'>,
+    Pick<GoalManager, 'getGoal' | 'saveGoal' | 'scheduleGoal' | 'turnEnded' | 'cancelQuickCheck'>,
     Pick<SessionRegistry, 'draining' | 'finalizing' | 'live' | 'pendingEditors' | 'runners'>,
     Pick<UserRequests, 'notifyWaiters' | 'applySavedPermission'>,
     Pick<
@@ -542,6 +542,9 @@ export class SessionRecorder {
       if (previous?.kind !== 'state' || previous.state !== state) this.record(id, { kind: 'state', state })
       else this.host.emit(id, { kind: 'state', state })
     } else this.host.emit(id, { kind: 'state', state })
+    // A turn that starts while the last one's quick check runs changes what it would check.
+    if (state === 'running' || state === 'stopped') this.host.cancelQuickCheck(id)
+    if (state === 'idle') this.host.turnEnded(id)
     if (state === 'running')
       queueMicrotask(() => {
         void this.host.dispatchSteering(id)

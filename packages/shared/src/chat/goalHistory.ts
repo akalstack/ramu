@@ -91,6 +91,21 @@ export function checkOutcome(check: GoalCheck): CheckOutcome {
   return { kind: 'failed' }
 }
 
+/** How the latest quick check after a turn ended, including one left out while the host was under heavy load. */
+export type QuickOutcome = CheckOutcome | { kind: 'skipped' }
+
+/** The goal's latest quick check, for one quiet line: its command, how it ended and when. Null before the first. */
+export function quickCheckState(
+  goal: Pick<ChatGoal, 'quick' | 'quickCheck'>,
+): { command: string; outcome: QuickOutcome; at: number } | null {
+  if (!goal.quick || goal.quickCheck === false) return null
+  return {
+    command: goal.quick.command,
+    outcome: goal.quick.skipped ? { kind: 'skipped' } : checkOutcome(goal.quick),
+    at: goal.quick.at,
+  }
+}
+
 /** The outcome in a few English words, for surfaces that do not translate through `t`. */
 export function checkHow(check: GoalCheck): string {
   const outcome = checkOutcome(check)

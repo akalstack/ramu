@@ -1519,6 +1519,9 @@ export const AgentView = memo(function AgentView({
                             onLimit={(limit) => {
                               void act(() => invoke('agent.goal.limit', view.sessionId, limit))
                             }}
+                            onQuickCheck={(on) => {
+                              void act(() => invoke('agent.goal.quick', view.sessionId, on))
+                            }}
                           />
                         )}
                         {followUps.length > 0 && <FollowUpsSection followUps={followUps} readOnly={viewOnly} />}

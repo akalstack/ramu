@@ -101,6 +101,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().max(2000).nullable()]),
       run: (s: string, command: string | null) => agents.setVerify(s, command),
     },
+    // The person turns the goal's quick check after each turn on or off; the command itself only comes from ramu.json.
+    'agent.goal.quick': {
+      args: z.tuple([id, z.boolean()]),
+      run: (s: string, on: boolean) => agents.setGoalQuickCheck(s, on),
+    },
     // The person raises or lowers how many automatic turns this one goal may take, without changing Settings.
     'agent.goal.limit': {
       args: z.tuple([id, z.union([z.number().int().min(1).max(1000), z.null(), z.literal('default')])]),

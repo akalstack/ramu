@@ -66,7 +66,13 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
   "workspace": { "defaultCheckoutMode": "worktree", "branchPrefix": "feat/" },
   "commit": { "commitStyle": "conventional" },
   "abilities": { "image_generation": "off", "web_search": { "provider": "claude-code", "model": "" } },
-  "stack": { "id": "nextjs", "dev": "npm run dev", "build": "npm run build", "test": "npm run lint" },
+  "stack": {
+    "id": "nextjs",
+    "dev": "npm run dev",
+    "build": "npm run build",
+    "test": "npm run lint",
+    "quickCheck": "npx tsc --noEmit"
+  },
   "ship": { "finishLine": "review", "maxCiFixes": 3, "maxReviewRounds": 5 },
   "security": { "passEnv": ["NPM_TOKEN"], "networkHosts": ["api.example.com", "*.internal.example.com"] },
   "deliver": {
@@ -85,7 +91,7 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 - **Ship** limits [shipping a change](git-hosting.md#shipping-a-change): `finishLine` (`pull-request`, `review`, `merged`, `main`, `preview` or `live`) is the furthest an agent may carry a change here, and `maxCiFixes` and `maxReviewRounds` (0 to 20) cap its rounds. A limit of `merged` or earlier also rules out `main`, which skips the pull request. `"sendReplies": false`, `"autoMerge": false`, `"autoDeploy": false`, `"autoShip": false`, `"push": false` and `"archive": false` keep that step with a person here, whatever a host's project is set to; `true` grants nothing. It can only lower what the host allows. Ramu reads it from the default branch on the Git host, and a `ship` it can't read stops at `pull-request` and keeps every step with a person.
 - **Deliver** sets what a thread's [Deliver](git-hosting.md#deliver) does: `mode` `pr` (the default), `merge` or `push`; `checks` run before it lands (the stack's test and build without it); `generated` names files Ramu rebuilds with `run` when only they conflict, and `keyed` names files whose conflicts merge by key. Ramu reads it from the default branch, never a thread's copy, since it runs these commands itself.
 - **Security** widens what [Ramu's secret guard](../security-model.md#agent-secrets-and-exfiltration) lets agents have in this project: `passEnv` names environment variables that look like credentials but that agents here need (their values stay in your environment, never in the file), and `networkHosts` names hosts (`*.example.com` covers its subdomains) commands may reach without a card. Ramu reads it from the default branch on the Git host, never a thread's copy, so an agent cannot widen it for itself.
-- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. A project Ramu creates gets it filled in. `"migrate"` (an argument list, such as `["npx", "prisma", "migrate", "deploy"]`) runs against the production database before each production deploy ([Migrations first](deploy.md#migrations-first)). `"healthPath"` (such as `"/api/health"`) is the path the uptime watch checks on the live address ([Live address and uptime](deploy.md#live-address-and-uptime)).
+- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. A project Ramu creates gets it filled in. `"migrate"` (an argument list, such as `["npx", "prisma", "migrate", "deploy"]`) runs against the production database before each production deploy ([Migrations first](deploy.md#migrations-first)). `"healthPath"` (such as `"/api/health"`) is the path the uptime watch checks on the live address ([Live address and uptime](deploy.md#live-address-and-uptime)). `"quickCheck"` is a cheap check, such as a type check, Ramu runs after each goal turn that changed files ([Quick check after each turn](goals.md#quick-check-after-each-turn)); like `test` and `build` for goals, Ramu reads it from the default branch, never a thread's copy.
 
 ## About
 

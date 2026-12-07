@@ -9,6 +9,8 @@ import { userEnvironment } from '../userEnvironment'
 export interface WorkspaceSnapshot {
   root: string
   files: Record<string, string>
+  /** The commit checked out, so a turn that only committed still reads as a change. */
+  head?: string
 }
 export interface VerifyResult {
   ok: boolean
@@ -21,7 +23,8 @@ export interface VerifyResult {
 export interface GoalProbes {
   /** Null when the folder is not in a git repository. */
   snapshot(cwd: string): Promise<WorkspaceSnapshot | null>
-  verify(cwd: string, command: string, signal: AbortSignal): Promise<VerifyResult>
+  /** Runs a command in the folder; it is ended after `timeoutMs` (ten minutes by default). */
+  verify(cwd: string, command: string, signal: AbortSignal, timeoutMs?: number): Promise<VerifyResult>
 }
 
 const MAX_FILES = 2000
@@ -59,10 +62,16 @@ async function gitSnapshot(cwd: string): Promise<WorkspaceSnapshot | null> {
   const files: Record<string, string> = {}
   for (const entry of entries.slice(0, MAX_FILES)) files[entry.path] = await hashFile(join(root, entry.path))
   if (entries.length > MAX_FILES) files['*overflow'] = String(entries.length)
-  return { root, files }
+  const head = (await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch(() => '')).trim()
+  return { root, files, ...(head ? { head } : {}) }
 }
 
-function runCommand(cwd: string, command: string, signal: AbortSignal): Promise<VerifyResult> {
+function runCommand(
+  cwd: string,
+  command: string,
+  signal: AbortSignal,
+  timeoutMs = VERIFY_TIMEOUT_MS,
+): Promise<VerifyResult> {
   return new Promise((resolve) => {
     // Its own process group, so a timeout or Stop ends the whole test run and not only the shell around it.
     const child = spawn(command, { cwd, shell: true, detached: process.platform !== 'win32', env: userEnvironment() })
@@ -87,7 +96,7 @@ function runCommand(cwd: string, command: string, signal: AbortSignal): Promise<
     const timer = setTimeout(() => {
       timedOut = true
       stop()
-    }, VERIFY_TIMEOUT_MS)
+    }, timeoutMs)
     timer.unref()
     signal.addEventListener('abort', stop, { once: true })
     if (signal.aborted) stop()

@@ -93,6 +93,11 @@ export const projectConfigSchema = z.object({
       dev: z.string().trim().min(1).max(1000).optional(),
       build: z.string().trim().min(1).max(1000).optional(),
       test: z.string().trim().min(1).max(1000).optional(),
+      /**
+       * A cheap check, such as a type check, Ramu runs after each goal turn that changed files. Read only from the default
+       * branch, like `test` and `build` for goals.
+       */
+      quickCheck: z.string().trim().min(1).max(1000).optional(),
       /** Stores data in a Postgres database. */
       database: z.boolean().optional(),
       /** An argument list, run before each production deploy from Ramu. */
@@ -182,7 +187,10 @@ const UNREADABLE_SHIP: ShipConfig = {
  * The project's own test or build command as committed on the default branch, for checking a goal Ramu gave a thread:
  * Ramu runs it itself, outside the thread's access, so the checkout's copy an agent could edit is never read.
  */
-export async function committedStackCommand(root: string, which: 'test' | 'build'): Promise<string | null> {
+export async function committedStackCommand(
+  root: string,
+  which: 'test' | 'build' | 'quickCheck',
+): Promise<string | null> {
   const ref = await committedConfigRef(root, false)
   if (!ref) return null
   for (const source of ['ramu.json', '.ramu/config.json']) {

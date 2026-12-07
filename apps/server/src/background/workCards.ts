@@ -1,5 +1,6 @@
 import { currentStep } from '@ramu/shared/chat/agentActivity'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
+import { quickCheckState } from '@ramu/shared/chat/goalHistory'
 import type { Identity } from '@ramu/shared/identities'
 import type { AgentSettings, Task, TaskPullRequest, ThreadHold } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -93,7 +94,12 @@ export class WorkCards {
       waiting: mergeInputSummaries(sessions.map((session) => session.inputSummary)),
       changeable: cardChangeable(task, files),
       goal: goal
-        ? { objective: goal.objective, status: goal.status, checked: goal.check ? goal.check.ok : null }
+        ? {
+            objective: goal.objective,
+            status: goal.status,
+            checked: goal.check ? goal.check.ok : null,
+            quick: quickCheckState(goal),
+          }
         : null,
       hold: this.host.hold(taskId),
     }

@@ -5,6 +5,7 @@ import type { AgentStep } from './chat/agentActivity'
 import { toolKind } from './chat/agentTools'
 import type { Ordinal } from './i18n'
 import { holdStatus, roomAction } from './chat/threadStatus'
+import type { QuickOutcome } from './chat/goalHistory'
 import type {
   AgentEvent,
   AgentSettings,
@@ -96,7 +97,13 @@ export interface WorkCard {
    * The finish line the thread works toward on its own: how it stands, and the project's check of it once that ran
    * (null before then or without one).
    */
-  goal: { objective: string; status: ChatGoal['status']; checked: boolean | null } | null
+  goal: {
+    objective: string
+    status: ChatGoal['status']
+    checked: boolean | null
+    /** The latest quick check after a turn, shown as one quiet line; null before the first or when it is off. */
+    quick?: { outcome: QuickOutcome; at: number } | null
+  } | null
   /** What the thread waits for on its host: its turn on the screen or an app, or room to start (with Start now). */
   hold?: ThreadHold | null
 }

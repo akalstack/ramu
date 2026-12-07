@@ -1,10 +1,47 @@
 import type { ChatGoal } from '@ramu/shared/types'
-import { goalFacts } from '@ramu/shared/chat/goalHistory'
+import { goalFacts, quickCheckState } from '@ramu/shared/chat/goalHistory'
+import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
-import { checkOutcomeCopy } from './goalLabels'
+import { timeAgo } from '../Menu'
+import { checkOutcomeCopy, quickOutcomeCopy } from './goalLabels'
 
 const FILES_SHOWN = 8
 const code = 'font-mono text-caption [overflow-wrap:anywhere] select-text'
+
+/**
+ * The quick check after each turn, in one quiet line: how the latest run ended and when, with the switch that turns it
+ * off for this goal. Absent when the project's ramu.json names none.
+ */
+export function GoalQuickCheck({ goal, onToggle }: { goal: ChatGoal; onToggle?: (on: boolean) => void }) {
+  useLanguage()
+  const command = goal.quickCommand ?? goal.quick?.command
+  if (!command) return null
+  const off = goal.quickCheck === false
+  const latest = quickCheckState(goal)
+  const failed = !!latest && latest.outcome.kind !== 'passed' && latest.outcome.kind !== 'skipped'
+  return (
+    <span
+      className="goal-quick flex min-w-0 flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground"
+      title={t('Runs {0} from ramu.json after each turn that changed files. A failure goes to the agent as a note.', {
+        '0': command,
+      })}
+    >
+      <span className={failed ? 'text-warn' : undefined}>
+        {off
+          ? t('Quick check off')
+          : latest
+            ? t('Quick check: {0} · {1}', { '0': t(...quickOutcomeCopy(latest.outcome)), '1': timeAgo(latest.at) })
+            : t('Quick check after each turn')}
+      </span>
+      <code className={`${code} min-w-0 truncate`}>{command}</code>
+      {onToggle && (
+        <Button variant="ghost" size="xs" className="h-6 min-h-6 px-1.5 text-caption" onClick={() => onToggle(off)}>
+          {off ? t('Turn on') : t('Turn off')}
+        </Button>
+      )}
+    </span>
+  )
+}
 
 /**
  * What a goal knows beyond its objective: the verification command and its latest result (a failure shows the command,

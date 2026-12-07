@@ -1,6 +1,6 @@
 import type { ChatGoal } from '@ramu/shared/types'
 import { goalState, type GoalState } from '@ramu/shared/chat/goalHold'
-import type { CheckOutcome } from '@ramu/shared/chat/goalHistory'
+import type { CheckOutcome, QuickOutcome } from '@ramu/shared/chat/goalHistory'
 
 /**
  * The goal bar's status names, as English translation keys. A provider's usage limit is "Limit reached" and a goal the
@@ -21,6 +21,11 @@ export const goalLabel = (goal: Pick<ChatGoal, 'status' | 'pausedBy'>) => GOAL_L
 export { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 
 /** How a verification run ended, as a translation key and its values. */
+/** How the latest quick check ended, as a translation key, for its one quiet line. */
+export function quickOutcomeCopy(outcome: QuickOutcome): [key: string, values?: Record<string, string | number>] {
+  return outcome.kind === 'skipped' ? ['Skipped, host busy'] : checkOutcomeCopy(outcome)
+}
+
 export function checkOutcomeCopy(outcome: CheckOutcome): [key: string, values?: Record<string, string | number>] {
   switch (outcome.kind) {
     case 'passed':

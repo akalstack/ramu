@@ -167,7 +167,12 @@ export class AgentService {
   /** Receives a title a provider session supplied on its own; set by the thread-title scheduler. */
   onProviderTitle?: (sessionId: string, title: string) => void
   /** Where turns nobody started just now (goal continuations) wait while the host is under pressure. */
-  admission?: Pick<import('./background/admission').AdmissionQueue, 'enter'>
+  admission?: Pick<import('./background/admission').AdmissionQueue, 'enter' | 'heavyLoad'>
+  /**
+   * The quick check a goal runs after each turn that changed files: the thread's project's `stack.quickCheck` as
+   * committed on its default branch, so an agent cannot swap it. Set by the host; absent means no quick checks.
+   */
+  quickCheckCommand?: (taskId: string) => Promise<string | null>
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
@@ -214,6 +219,8 @@ export class AgentService {
       modelSignals: () => this.modelSignals?.() ?? NO_SIGNALS,
       modelNews: () => this.modelNews,
       admitStart: (taskId, wake, valid) => this.admission?.enter(taskId, wake, valid) ?? true,
+      heavyLoad: () => this.admission?.heavyLoad() ?? false,
+      quickCheckCommand: (taskId) => this.quickCheckCommand?.(taskId) ?? Promise.resolve(null),
       clearProviderWait: (...a) => parts.providerWaits.clearProviderWait(...a),
       continueNative: (...a) => parts.native.continueNative(...a),
       continueNativeTask: () => this.continueNativeTask,
@@ -313,6 +320,8 @@ export class AgentService {
       },
       saveGoal: (...a) => parts.goals.saveGoal(...a),
       scheduleGoal: (...a) => parts.goals.scheduleGoal(...a),
+      turnEnded: (...a) => parts.goals.turnEnded(...a),
+      cancelQuickCheck: (...a) => parts.goals.cancelQuickCheck(...a),
       scheduleProvider: (...a) => parts.providerWaits.scheduleProvider(...a),
       send: (...a) => this.send(...a),
       sessionCheckpoint: () => this.sessionCheckpoint,
@@ -676,6 +685,9 @@ export class AgentService {
 
   setVerify(...args: Parameters<GoalManager['setVerify']>) {
     return this.parts.goals.setVerify(...args)
+  }
+  setGoalQuickCheck(...args: Parameters<GoalManager['setQuickCheck']>) {
+    return this.parts.goals.setQuickCheck(...args)
   }
   setGoalTurnLimit(...args: Parameters<GoalManager['setTurnLimit']>) {
     return this.parts.goals.setTurnLimit(...args)

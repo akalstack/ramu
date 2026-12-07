@@ -50,6 +50,8 @@ export interface GoalCheck {
   at: number
   /** Set once the output has been sent to the agent as a continuation, so it is not repeated. */
   delivered?: boolean
+  /** A quick check Ramu left out because the host was under heavy load; it runs again after the next turn with changes. */
+  skipped?: boolean
 }
 /** Who holds a paused goal: the user (it never resumes by itself) or a provider's usage limit (it resumes at the reset). */
 export type GoalPausedBy = 'user' | 'provider-limit'
@@ -81,6 +83,15 @@ export interface ChatGoal {
   }
   /** The latest verification run. A failure is sent to the agent with the next continuation. */
   check?: GoalCheck
+  /**
+   * The quick check from the default branch's ramu.json (`stack.quickCheck`), shown so the person can turn it off. Ramu
+   * reads the command again from the default branch before every run.
+   */
+  quickCommand?: string
+  /** `false` turns the quick check off for this goal; absent runs it whenever the project names one. */
+  quickCheck?: boolean
+  /** The latest quick check after a turn that changed files. A failure is sent to the agent with the next continuation. */
+  quick?: GoalCheck
   /** Stall detection: what the last continuation left behind, and how many continuations in a row left the same. */
   stall?: { fingerprint: string; unchanged: number; seq: number }
 }

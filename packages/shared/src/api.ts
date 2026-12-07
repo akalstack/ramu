@@ -2240,6 +2240,11 @@ export interface RamuMethods extends ArtifactMethods {
    * thread's folder with a ten-minute limit.
    */
   'agent.goal.verify'(sessionId: string, command: string | null): ChatGoal
+  /**
+   * Turns this goal's quick check on or off: the default branch's ramu.json `stack.quickCheck`, run after each turn that
+   * changed files. On is the default when the project names one.
+   */
+  'agent.goal.quick'(sessionId: string, on: boolean): ChatGoal
   /** This goal's own limit on automatic turns: a number, null for none, or `default` to follow Settings. */
   'agent.goal.limit'(sessionId: string, limit: number | null | 'default'): ChatGoal
   'agent.events'(sessionId: string): AgentEvent[]

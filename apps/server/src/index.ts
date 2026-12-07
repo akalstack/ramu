@@ -303,7 +303,12 @@ import { RuleFiles } from './rules/ruleFiles'
 import { PluginService } from './plugins/service'
 import { ToolSuggestions, registerSuggestTool } from './plugins/toolSuggestions'
 import { SkillDirectory } from './memory/skillDirectory'
-import { loadProjectConfig, projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
+import {
+  committedStackCommand,
+  loadProjectConfig,
+  projectHeavyCommands,
+  projectOwnCommands,
+} from './workspace/projectConfig'
 import { STACK_MANIFESTS, detectStack } from '@ramu/shared/toolSuggestions'
 import { AccountService } from './account/service'
 import { exportSettings } from './ipc/handlers/settingsTransfer'
@@ -1247,6 +1252,11 @@ const admission: AdmissionQueue = new AdmissionQueue(
   () => send('workspace:changed', {}),
 )
 agents.admission = admission
+agents.quickCheckCommand = async (taskId) => {
+  const projectId = identityProject(taskId)
+  const root = projectId ? workspace.listProjects().find((project) => project.id === projectId)?.root : null
+  return root ? committedStackCommand(root, 'quickCheck').catch(() => null) : null
+}
 admissionReady = true
 computer.waitingChanged = () => send('workspace:changed', {})
 resources.checked = () => {

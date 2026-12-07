@@ -9,7 +9,7 @@ A goal keeps a thread working toward an objective across turns, even when the pr
 /goal clear
 ```
 
-The goal bar has **Pause goal** (**Resume goal** once paused), **Clear goal**, **Turn limit for this goal** and the goal's [verification command](#verification-command). **Stop** interrupts the current turn and pauses the goal. A met goal stays in the transcript as **Goal completed**.
+The goal bar has **Pause goal** (**Resume goal** once paused), **Clear goal**, **Turn limit for this goal**, the goal's [verification command](#verification-command) and its [quick check](#quick-check-after-each-turn). **Stop** interrupts the current turn and pauses the goal. A met goal stays in the transcript as **Goal completed**.
 
 ## Settings
 
@@ -36,6 +36,17 @@ verify: pnpm --filter @ramu/server test
 ```
 
 `/goal verify: <command>` changes it and `/goal verify: off` removes it. A pass completes the goal. A failure sends the output back to the agent once.
+
+## Quick check after each turn
+
+A project can name a cheap check, such as `pnpm typecheck` or a lint of changed files, as `stack.quickCheck` in its [`ramu.json`](configuration.md#repository-settings). While a goal is active, Ramu runs it after each turn that changed files (a new commit or a different uncommitted diff), so breakage shows up early instead of at the end:
+
+- It runs in the thread's folder for up to three minutes, one at a time per thread. The next continuation waits for it; a message from you starts your turn at once and cancels the check, as does a newer turn, **Pause goal** or **Stop**.
+- When the host is under heavy load (low memory, a saturated processor, or more work than cores), Ramu leaves it out rather than piling on, and runs it after the next turn.
+- A failure never stops the goal. The end of its output, with credentials removed, goes to the agent with the next continuation as a note, marked as command output rather than instructions. A pass adds nothing to the thread.
+- The goal bar and the thread's card in Ramu's chat show the latest result in one quiet line, such as **Quick check: Passed · 2m**. **Turn off** in the goal's details stops it for that goal; **Turn on** brings it back. Ramu's chat can also start a thread with it off.
+
+Ramu reads the command from the `ramu.json` committed on the default branch before every run, never the copy in the thread's checkout, so an agent can't swap it for something else. A project without one has no quick check. The full [verification command](#verification-command) or `test`/`build` check still runs only when the agent says the goal is done.
 
 ## How completion is checked
 

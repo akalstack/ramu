@@ -305,6 +305,8 @@ export interface ThreadRequest {
   goal?: string
   /** Checks the goal with the project's own committed test or build command. */
   checkWith?: 'test' | 'build'
+  /** `false` turns off the project's quick check after each turn for this goal. */
+  quickCheck?: boolean
   /** A thread whose branch this one starts from, once that thread has stopped. */
   after?: string
   /** The paths or globs the thread expects to change; a running thread changing the same files is named before it starts. */
@@ -479,7 +481,7 @@ const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
   args: unknown[]
-  goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith'>
+  goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith' | 'quickCheck'>
   /** A turn answering the person asked for it: it goes ahead of unattended work and only low memory holds it. */
   requested?: true
   /** Started after another thread: waits while that thread works, then catches up with its branch's latest commit. */
@@ -613,6 +615,12 @@ const thread = z.object({
     .optional()
     .describe(
       "With goal: Ramu checks the goal with the project's own test or build command from its ramu.json before it counts as reached. Ignored when the project names none.",
+    ),
+  quickCheck: z
+    .boolean()
+    .optional()
+    .describe(
+      "With goal: after each turn that changed files Ramu runs the project's quick check from its ramu.json (such as a type check) and hands a failure to the next turn as a note. On by default when the project names one; false turns it off for this thread.",
     ),
   after: z
     .string()
@@ -2408,7 +2416,16 @@ ${ORCHESTRATOR_DECISIONS}`,
       throw new Error(
         `Parts run on this thread's model and access, each on its own project's host; leave out ${set.join(', ')} and give a part its host instead.`,
       )
-    const unsupported = ['checkout', 'branch', 'bringChanges', 'readOnly', 'subject', 'goal', 'checkWith'] as const
+    const unsupported = [
+      'checkout',
+      'branch',
+      'bringChanges',
+      'readOnly',
+      'subject',
+      'goal',
+      'checkWith',
+      'quickCheck',
+    ] as const
     const parts = threads.map(({ id, project, prompt, title, host, needs, shares, scope, ...rest }) => {
       if (!id || !project) throw new Error('Give every part an id and a project.')
       const extra = unsupported.filter((key) => rest[key] !== undefined)
@@ -4117,7 +4134,13 @@ ${ORCHESTRATOR_DECISIONS}`,
             ...(entry.attachments?.length || from ? [entry.attachments ?? []] : []),
             ...(from ? [[], from] : []),
           ],
-          goal: { goal: entry.goal, readOnly: entry.readOnly, projectId: entry.projectId, checkWith: entry.checkWith },
+          goal: {
+            goal: entry.goal,
+            readOnly: entry.readOnly,
+            projectId: entry.projectId,
+            checkWith: entry.checkWith,
+            quickCheck: entry.quickCheck,
+          },
           ...(entry.after && entry.baseBranch
             ? { after: { taskId: this.movedTo(entry.after), ref: entry.baseBranch } }
             : {}),
@@ -4177,6 +4200,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     if (!goal || entry.readOnly) return
     try {
       this.agents.setGoal(sessionId, goal, false)
+      if (entry.quickCheck === false) this.agents.setGoalQuickCheck(sessionId, false)
     } catch {
       return
     }

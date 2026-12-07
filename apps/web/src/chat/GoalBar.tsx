@@ -1,5 +1,5 @@
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
-import { GoalFacts } from './GoalFacts'
+import { GoalFacts, GoalQuickCheck } from './GoalFacts'
 import { useState } from 'react'
 import {
   ChevronDown,
@@ -21,7 +21,7 @@ import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
-import { type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
+import { quickCheckState, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
@@ -44,7 +44,15 @@ const goalIcon = (goal: ChatGoal) => {
 
 export { GoalFacts } from './GoalFacts'
 
-function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: number | null | 'default') => void }) {
+function GoalDetails({
+  goal,
+  onLimit,
+  onQuickCheck,
+}: {
+  goal: ChatGoal
+  onLimit?: (limit: number | null | 'default') => void
+  onQuickCheck?: (on: boolean) => void
+}) {
   const { preferences } = useAppSettings()
   const fallback = preferences.goals.maxTurns
   const limit = goalTurnLimit(goal, preferences.goals)
@@ -60,6 +68,7 @@ function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: numb
         </p>
       )}
       <GoalFacts goal={goal} />
+      {goal.status !== 'completed' && <GoalQuickCheck goal={goal} onToggle={onQuickCheck} />}
       <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">
         {onLimit ? (
           <>
@@ -220,6 +229,7 @@ export function GoalBar({
   onControl,
   onVerify,
   onLimit,
+  onQuickCheck,
   readOnly = false,
   waitingOnThreads = false,
 }: {
@@ -232,6 +242,8 @@ export function GoalBar({
   onVerify?: (command: string | null) => void
   /** Sets how many automatic turns this goal may take: a number, null for none, or `default` for Settings'. */
   onLimit?: (limit: number | null | 'default') => void
+  /** Turns the quick check after each turn on or off for this goal. */
+  onQuickCheck?: (on: boolean) => void
 }) {
   useLanguage()
   const [editing, setEditing] = useState(false)
@@ -241,7 +253,9 @@ export function GoalBar({
   const { preferences } = useAppSettings()
   const active = goalContinues(goal)
   const Icon = waitingOnThreads ? Clock3 : goalIcon(goal),
-    limit = goalTurnLimit(goal, preferences.goals)
+    limit = goalTurnLimit(goal, preferences.goals),
+    quick = quickCheckState(goal),
+    quickFailed = !!quick && quick.outcome.kind !== 'passed' && quick.outcome.kind !== 'skipped'
   return (
     <ComposerTraySection
       className="goal-bar [&:is([data-status='paused'],_[data-status='waiting'])_.goal-icon]:text-muted-foreground [&:is([data-status='blocked'],_[data-status='turn-limit'],_[data-status='limit'])_.goal-icon]:text-warn"
@@ -263,6 +277,12 @@ export function GoalBar({
           >
             {goal.objective}
           </span>
+          {/* A failing quick check is worth a glance without opening the goal; a pass stays in the details. */}
+          {quickFailed && (
+            <span className="goal-quick-failed flex-none text-warn text-caption" title={quick.command}>
+              {t('Quick check failed')}
+            </span>
+          )}
           {limit !== null && goal.turns > 0 && (
             <span
               className="goal-turns flex-none text-muted-foreground text-caption tabular-nums"
@@ -345,7 +365,11 @@ export function GoalBar({
           onClose={() => setEditing(false)}
         />
       )}
-      <GoalDetails goal={goal} onLimit={readOnly ? undefined : onLimit} />
+      <GoalDetails
+        goal={goal}
+        onLimit={readOnly ? undefined : onLimit}
+        onQuickCheck={readOnly ? undefined : onQuickCheck}
+      />
     </ComposerTraySection>
   )
 }

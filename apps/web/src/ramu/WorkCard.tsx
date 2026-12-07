@@ -45,7 +45,8 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { t, useLanguage } from '../i18n'
 import { invoke as openOnThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
-import { Menu } from '../Menu'
+import { Menu, timeAgo } from '../Menu'
+import { quickOutcomeCopy } from '../chat/goalLabels'
 import { PendingInput } from '../needs-you/PendingInput'
 import { SettingsChange } from '../views/agent/components/SettingsChange'
 import { StartedThreadsActions, ThreadsStartedCard } from '../views/agent/components/StartedThreads'
@@ -323,6 +324,8 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
           <span className="flex-none">
             {t(WORK_GOAL_LABELS[card.goal.status])}
             {card.goal.checked !== null && ` · ${card.goal.checked ? t('Check passed') : t('Check failed')}`}
+            {card.goal.quick &&
+              ` · ${t('Quick check: {0} · {1}', { '0': t(...quickOutcomeCopy(card.goal.quick.outcome)), '1': timeAgo(card.goal.quick.at) })}`}
           </span>
           <span className="min-w-0 truncate text-muted-foreground" title={card.goal.objective}>
             {card.goal.objective}

@@ -4199,6 +4199,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stopped at the turn limit': 'Berhenti di batas giliran',
   'Check passed': 'Pemeriksaan lulus',
   'Check failed': 'Pemeriksaan gagal',
+  'Quick check: {0} · {1}': 'Cek cepat: {0} · {1}',
+  'Quick check failed': 'Cek cepat gagal',
+  'Quick check off': 'Cek cepat mati',
+  'Quick check after each turn': 'Cek cepat setelah tiap giliran',
+  'Skipped, host busy': 'Dilewati, host sedang sibuk',
+  'Runs {0} from ramu.json after each turn that changed files. A failure goes to the agent as a note.':
+    'Menjalankan {0} dari ramu.json setelah tiap giliran yang mengubah file. Kalau gagal, hasilnya dikirim ke agent sebagai catatan.',
   'Find more': 'Cari lagi',
   'Files can’t go with a message sent through @. Remove them, or open the thread to send them there.':
     'Berkas tidak bisa ikut pesan yang dikirim lewat @. Hapus berkasnya, atau buka thread-nya untuk mengirimnya di sana.',

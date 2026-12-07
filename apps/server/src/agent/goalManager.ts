@@ -6,6 +6,7 @@ import {
   DEFAULT_GOAL_PREFERENCES,
   goalTurnLimit,
   type ChatGoal,
+  type GoalCheck,
   type GoalEvidence,
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
@@ -56,12 +57,28 @@ export interface GoalManagerHost
   usage(): AgentService['usage']
   /** Whether a turn nobody started just now may begin; otherwise it waits for room and `wake` is called on its turn. */
   admitStart(taskId: string, wake: () => void, valid: () => boolean): boolean
+  /** Whether the host is under heavy load, so optional work such as a quick check is left out. */
+  heavyLoad(): boolean
+  /** The thread's project's quick check as committed on its default branch, or null when it names none. */
+  quickCheckCommand(taskId: string): Promise<string | null>
 }
 
 /** Continuations in a row that leave the workspace and the tool trail unchanged before the goal is blocked. */
 const STALL_LIMIT = 2
 const CHECK_OUTPUT = 4000
 const clipTail = (text: string, max: number) => (text.length <= max ? text : `…${text.slice(-max)}`)
+/** A quick check is meant to be cheap; one that runs longer is ended and reported as timed out. */
+export const QUICK_CHECK_TIMEOUT_MS = 3 * 60_000
+const QUICK_OUTPUT = 3000
+
+/** What a turn left behind: the commit checked out and every uncommitted change, so a commit counts as a change too. */
+function workspaceFingerprint(snapshot: WorkspaceSnapshot): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([snapshot.head ?? '', Object.entries(snapshot.files).sort(([a], [b]) => a.localeCompare(b))]),
+    )
+    .digest('hex')
+}
 
 /** Chat goals: the durable goal record, its commands, and the timer that continues an active goal turn by turn. */
 export class GoalManager {
@@ -76,6 +93,9 @@ export class GoalManager {
 
   /** Verification commands in flight, so Stop, pause, clear and shutdown can end them. */
   private readonly verifying = new Map<string, AbortController>()
+
+  /** Quick checks in flight, one per thread: a newer turn, Stop, pause, clear and shutdown end them. */
+  private readonly quickRuns = new Map<string, { controller: AbortController; done: Promise<void> }>()
 
   /** The latest goal of each session, read once from the transcript and kept current by `saveGoal`, so list reads stay cheap. */
   private readonly latestGoals = new Map<string, ChatGoal | null>()
@@ -138,11 +158,29 @@ export class GoalManager {
 
   /** What the workspace looked like when the goal began, so only changes made during the goal need to be accounted for. */
   private async captureBaseline(id: string, goalId: string): Promise<void> {
-    const snapshot = await this.host.goalProbes().snapshot(this.host.get(id).cwd)
-    if (snapshot && this.getGoal(id)?.id === goalId)
-      this.db
-        .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
-        .run(this.baselineKey(goalId), JSON.stringify(snapshot.files))
+    const session = this.host.get(id)
+    const snapshot = await this.host.goalProbes().snapshot(session.cwd)
+    if (snapshot && this.getGoal(id)?.id === goalId) {
+      this.setAppState(this.baselineKey(goalId), JSON.stringify(snapshot.files))
+      this.setAppState(this.quickKey(goalId), workspaceFingerprint(snapshot))
+    }
+    // Named on the goal so the person sees it and can turn it off; every run reads it from the default branch again.
+    const command = await this.host.quickCheckCommand(session.taskId).catch(() => null)
+    const current = this.getGoal(id)
+    if (command && current?.id === goalId && current.quickCommand !== command)
+      this.saveGoal(id, { ...current, quickCommand: command })
+  }
+
+  /** What the workspace looked like when the quick check last ran, so a turn that changed nothing runs none. */
+  private quickKey = (goalId: string) => `goal-quick:${goalId}`
+
+  private appState(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(key) as { value: string } | undefined
+    return row?.value ?? null
+  }
+
+  private setAppState(key: string, value: string): void {
+    this.db.prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)').run(key, value)
   }
 
   private baseline(goalId: string): Record<string, string> | null {
@@ -153,7 +191,9 @@ export class GoalManager {
 
   private endGoalTracking(id: string, goalId?: string): void {
     this.verifying.get(id)?.abort()
-    if (goalId) this.db.prepare('DELETE FROM app_state WHERE key = ?').run(this.baselineKey(goalId))
+    this.cancelQuickCheck(id)
+    if (goalId)
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?)').run(this.baselineKey(goalId), this.quickKey(goalId))
   }
 
   /** `verify` is a command only the user may set: Ramu runs it itself, which would otherwise sidestep the access mode. */
@@ -180,6 +220,9 @@ export class GoalManager {
       reason: reuse ? current.reason : '',
       updatedAt: Date.now(),
       ...(reuse ? { verify: current.verify } : {}),
+      ...(reuse && current.quickCommand ? { quickCommand: current.quickCommand } : {}),
+      ...(reuse && current.quickCheck === false ? { quickCheck: false } : {}),
+      ...(reuse && current.quick ? { quick: current.quick } : {}),
       ...(reuse && current.maxTurns !== undefined ? { maxTurns: current.maxTurns } : {}),
     }
     if (fromUser && verify !== undefined) goal.verify = this.cleanCommand(verify)
@@ -208,6 +251,81 @@ export class GoalManager {
     else delete next.verify
     this.verifying.get(id)?.abort()
     return this.saveGoal(id, next)!
+  }
+
+  /** The person turns the goal's quick check after each turn on or off; the thread's starter may turn it off. */
+  setQuickCheck(id: string, on: boolean): ChatGoal {
+    const goal = this.getGoal(id)
+    if (!goal) throw new Error('This thread has no goal. Start one with /goal first.')
+    if (goal.status === 'completed') throw new Error('This goal is already complete. Start a new goal.')
+    const next: ChatGoal = { ...goal, updatedAt: Date.now() }
+    if (on) delete next.quickCheck
+    else {
+      next.quickCheck = false
+      this.cancelQuickCheck(id)
+    }
+    return this.saveGoal(id, next)!
+  }
+
+  /**
+   * After a turn ends with the goal still going, and only when the turn changed files (a new commit or a different
+   * uncommitted diff): runs the project's quick check in the background. The next continuation waits for it, so its
+   * result reaches the agent with that turn; a pass adds nothing to the transcript. Left out while the host is under
+   * heavy load, and on a goal whose completion claim is about to be verified in full.
+   */
+  turnEnded(id: string): void {
+    const goal = this.getGoal(id)
+    if (this.host.shutdown() || !goal || !goalContinues(goal) || goal.claim || goal.quickCheck === false) return
+    this.cancelQuickCheck(id)
+    const controller = new AbortController()
+    const done = this.runQuickCheck(id, goal.id, controller.signal)
+      .catch(() => {})
+      .finally(() => {
+        if (this.quickRuns.get(id)?.controller === controller) this.quickRuns.delete(id)
+      })
+    this.quickRuns.set(id, { controller, done })
+  }
+
+  /** A newer turn (the person's own or another), Stop, pause or clear makes a running quick check stale. */
+  cancelQuickCheck(id: string): void {
+    this.quickRuns.get(id)?.controller.abort()
+    this.quickRuns.delete(id)
+  }
+
+  private async runQuickCheck(id: string, goalId: string, signal: AbortSignal): Promise<void> {
+    // The turn's changes are captured first, so the check never competes with the review snapshot.
+    await this.host.finalizing.get(id)
+    if (signal.aborted) return
+    const session = this.host.get(id)
+    const snapshot = await this.host.goalProbes().snapshot(session.cwd)
+    if (!snapshot || signal.aborted) return
+    const fingerprint = workspaceFingerprint(snapshot)
+    if (fingerprint === this.appState(this.quickKey(goalId))) return
+    const command = await this.host.quickCheckCommand(session.taskId)
+    if (!command || signal.aborted) return
+    const save = (quick: GoalCheck) => {
+      const current = this.getGoal(id)
+      if (signal.aborted || this.host.shutdown() || current?.id !== goalId || !goalContinues(current)) return
+      this.saveGoal(id, { ...current, quickCommand: command, quick })
+    }
+    // The workspace is not marked as checked, so the next turn that ends runs it once there is room.
+    if (this.host.heavyLoad()) return save({ command, ok: false, skipped: true, output: '', at: Date.now() })
+    const result = await this.host.goalProbes().verify(session.cwd, command, signal, QUICK_CHECK_TIMEOUT_MS)
+    if (signal.aborted) return
+    this.setAppState(this.quickKey(goalId), fingerprint)
+    const how = result.timedOut
+      ? 'timed out'
+      : result.code === null
+        ? 'could not run'
+        : `exited with code ${result.code}`
+    save({
+      command,
+      ok: result.ok,
+      code: result.code,
+      ...(result.timedOut ? { timedOut: true } : {}),
+      output: result.ok ? '' : clipTail(redactSecrets(`Command ${how}.\n${result.output}`.trim()), QUICK_OUTPUT),
+      at: Date.now(),
+    })
   }
 
   /**
@@ -326,7 +444,10 @@ export class GoalManager {
     const goal = this.getGoal(id)
     if (action === 'clear') return this.saveGoal(id, null)
     if (!goal) throw new Error('This thread has no goal.')
-    if (action === 'pause') this.verifying.get(id)?.abort()
+    if (action === 'pause') {
+      this.verifying.get(id)?.abort()
+      this.cancelQuickCheck(id)
+    }
     if (action === 'resume' && goal.status === 'completed')
       throw new Error('This goal is already complete. Start a new goal.')
     if (action === 'resume') this.host.updateQueue(id, this.host.queued(id), false)
@@ -409,6 +530,12 @@ export class GoalManager {
       this.host.workspaceBusy(session.covers)
     ) {
       this.scheduleGoal(id, 1000)
+      return
+    }
+    // The quick check of the turn that just ended is short and bounded: its result goes with the next continuation.
+    const quick = this.quickRuns.get(id)
+    if (quick) {
+      void quick.done.then(() => this.scheduleGoal(id, 0))
       return
     }
     // A completion claim is settled before any further turn is spent: run the command, then complete or go on.
@@ -524,10 +651,16 @@ export class GoalManager {
         stall,
         // The failed verification output travels once, with the continuation built from the goal as it is now.
         ...(goal.check && !goal.check.ok && !goal.check.delivered ? { check: { ...goal.check, delivered: true } } : {}),
+        ...(goal.quick && !goal.quick.ok && !goal.quick.skipped && !goal.quick.delivered
+          ? { quick: { ...goal.quick, delivered: true } }
+          : {}),
         updatedAt: Date.now(),
       }
       this.saveGoal(id, next)
-      await this.host.send(id, goalContinuation(next, goal.check), [], undefined, false, { revision, goalId: goal.id })
+      await this.host.send(id, goalContinuation(next, goal.check, goal.quick), [], undefined, false, {
+        revision,
+        goalId: goal.id,
+      })
     } finally {
       this.goalDispatching.delete(id)
     }
@@ -642,6 +775,8 @@ export class GoalManager {
   /** Drops every pending continuation timer, as on shutdown. */
   clearGoalTimers(): void {
     for (const controller of this.verifying.values()) controller.abort()
+    for (const run of this.quickRuns.values()) run.controller.abort()
+    this.quickRuns.clear()
     for (const timer of this.goalTimers.values()) clearTimeout(timer)
     this.goalTimers.clear()
   }
