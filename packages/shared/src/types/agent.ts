@@ -359,6 +359,8 @@ export type MessageOrigin =
       branch?: string
       commit?: string
       pushed?: boolean
+      /** The remote branch its base tracks (such as `origin/main`) when that already contains its head commit. */
+      landed?: string
       /** The checks it ran, newest run of each, as the host observed their exit codes. */
       checks?: WorkCheck[]
       /** The follow-up notes this report completed: every thread they waited for has now reported. */

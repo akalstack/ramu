@@ -3987,11 +3987,37 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       .filter((session) => !session.parentId)
       .flatMap((session) => this.agents.events(session.id))
     const checks = observedChecks(events)
+    const landed = facts.head ? await this.landedOn(taskId) : null
     return {
       ...('branch' in place && place.branch ? { branch: place.branch } : {}),
       ...(facts.head ? { commit: facts.head } : {}),
       ...(facts.pushed !== undefined ? { pushed: facts.pushed } : {}),
+      ...(landed ? { landed } : {}),
       ...(checks.length ? { checks } : {}),
+    }
+  }
+
+  /**
+   * The remote branch the thread's base tracks (such as `origin/main`) when it already holds the thread's head commit,
+   * read from the remote-tracking ref a push updates, with no fetch. Saves Ramu's chat checking for itself on every report.
+   */
+  private async landedOn(taskId: string): Promise<string | null> {
+    const binding = this.workspace
+      .listBindings(taskId)
+      .find((entry) => entry.taskBranch && entry.baseRef && !entry.notGit && existsSync(entry.cwd))
+    if (!binding) return null
+    // A base is a remote-tracking ref (refs/remotes/origin/main) or a local branch, read through its upstream.
+    const base = binding.baseRef!
+    try {
+      const upstream = base.startsWith('refs/remotes/')
+        ? base.slice('refs/remotes/'.length)
+        : (
+            await git(binding.cwd, ['rev-parse', '--abbrev-ref', `${base}@{upstream}`]).catch(() => `origin/${base}`)
+          ).trim()
+      await git(binding.cwd, ['merge-base', '--is-ancestor', 'HEAD', `refs/remotes/${upstream}`])
+      return upstream
+    } catch {
+      return null
     }
   }
 
@@ -4053,13 +4079,18 @@ function sameReport(saved: string, next: string): boolean {
   return final(saved) === final(next)
 }
 
-type Delivery = Pick<Extract<MessageOrigin, { kind: 'thread-report' }>, 'branch' | 'commit' | 'pushed' | 'checks'>
+type Delivery = Pick<
+  Extract<MessageOrigin, { kind: 'thread-report' }>,
+  'branch' | 'commit' | 'pushed' | 'landed' | 'checks'
+>
 
 /** The report line an agent reads about what the thread delivered. */
-function deliveryLine({ branch, commit, pushed, checks }: Delivery): string {
+function deliveryLine({ branch, commit, pushed, landed, checks }: Delivery): string {
   const parts = [
     branch ? `Branch ${branch}` : '',
-    commit ? `commit ${commit}${pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}` : '',
+    commit
+      ? `commit ${commit}${landed ? `, already on ${landed}` : pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}`
+      : '',
     checks?.length ? `checks: ${checks.map((check) => `${check.command} ${check.verdict}`).join('; ')}` : '',
   ].filter(Boolean)
   return parts.length ? `${parts.join(' · ')}.` : ''
