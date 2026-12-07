@@ -4,7 +4,6 @@ import {
   BRIEF_REPLIES,
   briefAccountChoices,
   briefAccountItems,
-  daysAgo,
   mailAddress,
   mailCandidates,
   meetingFlags,
@@ -13,6 +12,7 @@ import {
   type MailCandidate,
 } from '../src/briefAccounts'
 import type { InstalledPlugin } from '../src/plugins'
+import { daysAgo } from '../src/briefAccountText'
 
 const at = (day: number, hours: number, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime()
 const now = at(7, 8)

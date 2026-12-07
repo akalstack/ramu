@@ -249,15 +249,6 @@ export function briefAccountItems(replies: BriefReply[], meetings: BriefMeeting[
   return { items: items.slice(0, BRIEF_ACCOUNT_ITEMS), count: items.length, failed }
 }
 
-/** Whole local days from `at` to `now`: 0 today, 1 yesterday. */
-export function daysAgo(at: number, now: number): number {
-  const day = (value: number) => {
-    const date = new Date(value)
-    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-  }
-  return Math.max(0, Math.round((day(now) - day(at)) / DAY))
-}
-
 /** The mail and calendar products the brief reads, by their part's server. */
 const BRIEF_SERVERS = ['gmail', 'outlook', 'google-calendar', 'outlook-calendar']
 

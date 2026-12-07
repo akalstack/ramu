@@ -2,6 +2,8 @@
 import type { BriefItem } from '@ramu/shared/morningBrief'
 import type { CleanupWeek } from '@ramu/shared/threadCleanup'
 import { formatSize } from '@ramu/shared/formatSize'
+import type { BriefAccountItem } from '@ramu/shared/briefAccounts'
+import { briefAccountWhy, senderName } from '@ramu/shared/briefAccountText'
 
 export type Say = (text: string, values?: Record<string, string | number>) => string
 
@@ -44,4 +46,14 @@ export function cleanupLine(week: CleanupWeek, say: Say): string {
     2: formatSize(week.bytes),
   })
   return week.lowDisk ? `${line} · ${say('The disk was low, so cleanup ran sooner.')}` : line
+}
+
+/**
+ * A mail or meeting row's detail line: why it is there, then who sent it, its account and, with several hosts, its
+ * host, as the desktop's row reads.
+ */
+export function briefAccountMeta(item: BriefAccountItem, now: number, say: Say, hostName?: string): string {
+  return [briefAccountWhy(item, now, say), item.kind === 'reply' ? senderName(item.from) : '', item.account, hostName]
+    .filter(Boolean)
+    .join(' · ')
 }

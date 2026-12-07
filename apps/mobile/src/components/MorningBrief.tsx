@@ -9,12 +9,14 @@ import {
   type BriefPart,
   type MorningBrief,
 } from '@ramu/shared/morningBrief'
+import type { BriefAccounts, BriefReply } from '@ramu/shared/briefAccounts'
 import {
   Activity,
   CalendarClock,
   CircleAlert,
   CircleCheck,
   GitPullRequest,
+  Mail,
   MessageCircleQuestion,
   Sunrise,
   Undo2,
@@ -23,9 +25,10 @@ import {
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { briefItemDetail, cleanupLine } from '../runtime/briefText'
+import { briefAccountMeta, briefItemDetail, cleanupLine } from '../runtime/briefText'
 import { font, radius, space, useTheme } from '../theme'
 import { useOpenThread } from './paneContext'
+import { BriefReplySheet } from './BriefReplySheet'
 import { Card, Divider, IconButton, Row, T, ToneMark, tap, toneColor, type Icon } from './ui'
 
 /** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
@@ -105,9 +108,9 @@ const ITEM_MARK: Record<BriefItem['kind'], { icon: Icon; tone: 'ok' | 'bad' | 'w
 }
 
 /**
- * One host's brief as one card, as on the desktop: what needs a fix, what finished since the brief before, what is
- * running, today's routines and, once a week, what cleanup did. Every fact is the host's; nothing is written by a
- * model. What waits on the person is listed live below it, so the card leaves that out. Each row opens what it is about; putting the card away hides it at once and the host confirms after.
+ * One host's brief as one card, as on the desktop: what needs a fix, the mail and meetings of the accounts the person
+ * chose, what finished since the brief before, what is running, today's routines and, once a week, what cleanup did.
+ * Every fact is the host's; only the mail's reasons and reply drafts are written by a model. What waits on the person is listed live below it, so the card leaves that out. Each row opens what it is about; putting the card away hides it at once and the host confirms after.
  */
 function MorningBriefCard({
   host,
@@ -169,6 +172,7 @@ function MorningBriefCard({
           label: alert.action === 'usage' ? say('Open Usage') : alert.action === 'review' ? say('Review') : say('Open'),
           run: () => openAlert(alert),
         }
+  const hostName = named ? computer?.name : undefined
   if (hidden) return null
   const sections: ReactNode[] = []
   const alerts = briefAlerts(brief)
@@ -188,34 +192,32 @@ function MorningBriefCard({
               onPress={() => openAlert(alert)}
               trailing={
                 action ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={action.label}
-                    hitSlop={8}
+                  <BriefPill
+                    label={action.label}
+                    primary={alert.action === 'fix'}
                     disabled={busy}
                     onPress={action.run}
-                    style={{
-                      paddingHorizontal: space.m,
-                      paddingVertical: 5,
-                      borderRadius: radius.full,
-                      backgroundColor: alert.action === 'fix' ? c.primary : c.fill,
-                      opacity: busy ? 0.45 : 1,
-                    }}
-                  >
-                    <T
-                      size={font.caption}
-                      weight="600"
-                      style={{ color: alert.action === 'fix' ? c.primaryInk : c.text }}
-                    >
-                      {action.label}
-                    </T>
-                  </Pressable>
+                  />
                 ) : null
               }
             />
           )
         })}
       </BriefSection>,
+    )
+  if (brief.accounts && (brief.accounts.items.length || brief.accounts.failed.length))
+    sections.push(
+      <BriefAccountsSection
+        key="accounts"
+        host={host}
+        accounts={brief.accounts}
+        hostName={hostName}
+        busy={busy}
+        writable={writable}
+        act={act}
+        onChanged={onChanged}
+        openChat={open}
+      />,
     )
   const part = (key: string, label: string, entry: BriefPart) => {
     if (entry.count <= 0) return
@@ -347,6 +349,165 @@ function MorningBriefCard({
         </View>
       ) : null}
     </Card>
+  )
+}
+
+/**
+ * The brief's mail and calendar, as the desktop lists it: replies waiting on the person, each drafted and never sent,
+ * and today's meetings that clash or have nothing to prepare from. Every row says in one line why it is here, and names
+ * its account and, with several hosts, its host. Review reply opens the draft in a sheet; Done puts a row away for the day.
+ */
+function BriefAccountsSection({
+  host,
+  accounts,
+  hostName,
+  busy,
+  writable,
+  act,
+  onChanged,
+  openChat,
+}: {
+  host: string
+  accounts: BriefAccounts
+  hostName: string | undefined
+  busy: boolean
+  writable: boolean
+  act: (work: () => Promise<unknown>, onFail?: () => void) => void
+  onChanged: () => void
+  openChat: (taskId: string) => void
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const [now] = useState(Date.now)
+  const [reviewing, setReviewing] = useState<BriefReply | null>(null)
+  // A row put away leaves at once; the host confirms on the next read, and brings it back if it fails.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const done = (id: string) => {
+    setGone((before) => new Set(before).add(id))
+    act(
+      () => store.invoke(host, 'threads.briefDone', id),
+      () =>
+        setGone((before) => {
+          const next = new Set(before)
+          next.delete(id)
+          return next
+        }),
+    )
+  }
+  const items = accounts.items.filter((item) => !gone.has(item.id))
+  const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return (
+    <BriefSection label={say('Mail and calendar')} count={accounts.count - (accounts.items.length - items.length)}>
+      {items.map((item) => {
+        const meta = briefAccountMeta(item, now, say, hostName)
+        if (item.kind === 'reply')
+          return (
+            <BriefRow
+              key={item.id}
+              mark={<Mail size={16} color={c.warn} />}
+              tone="warn"
+              title={item.subject || say('(no subject)')}
+              meta={meta}
+              at={item.at}
+              onPress={() => setReviewing(item)}
+              trailing={
+                <BriefActions>
+                  <BriefPill label={say('Review reply')} onPress={() => setReviewing(item)} />
+                  {writable ? <BriefPill label={say('Done')} disabled={busy} onPress={() => done(item.id)} /> : null}
+                </BriefActions>
+              }
+            />
+          )
+        const tone = item.reason === 'conflict' ? 'bad' : 'warn'
+        const link = item.link
+        const join = link ? () => void Linking.openURL(link).catch(showError) : undefined
+        return (
+          <BriefRow
+            key={item.id}
+            mark={<CalendarClock size={16} color={toneColor(c, tone)} />}
+            tone={tone}
+            title={item.title}
+            meta={`${time(item.start)} · ${meta}`}
+            onPress={() => {
+              tap()
+              join?.()
+            }}
+            trailing={
+              <BriefActions>
+                {join ? <BriefPill label={say('Open')} onPress={join} /> : null}
+                {writable ? <BriefPill label={say('Done')} disabled={busy} onPress={() => done(item.id)} /> : null}
+              </BriefActions>
+            }
+          />
+        )
+      })}
+      {accounts.count > accounts.items.length ? (
+        <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+          {say('+{0} more', { 0: accounts.count - accounts.items.length })}
+        </T>
+      ) : null}
+      {accounts.failed.length ? (
+        <T
+          size={font.caption}
+          tone="muted"
+          accessibilityRole="alert"
+          style={{ paddingHorizontal: space.l, paddingBottom: space.s }}
+        >
+          {say('Could not read {0} this morning.', { 0: accounts.failed.join(', ') })}
+        </T>
+      ) : null}
+      {reviewing ? (
+        <BriefReplySheet
+          key={reviewing.id}
+          host={host}
+          reply={reviewing}
+          writable={writable}
+          onClose={() => setReviewing(null)}
+          onChanged={onChanged}
+          openChat={openChat}
+        />
+      ) : null}
+    </BriefSection>
+  )
+}
+
+function BriefActions({ children }: { children: ReactNode }) {
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>{children}</View>
+}
+
+/** A row's one step, as a small pill at its end: filled for the step that fixes something. */
+function BriefPill({
+  label,
+  primary,
+  disabled,
+  onPress,
+}: {
+  label: string
+  primary?: boolean
+  disabled?: boolean
+  onPress: () => void
+}) {
+  const { c } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        paddingHorizontal: space.m,
+        paddingVertical: 5,
+        borderRadius: radius.full,
+        backgroundColor: primary ? c.primary : c.fill,
+        opacity: disabled ? 0.45 : 1,
+      }}
+    >
+      <T size={font.caption} weight="600" style={{ color: primary ? c.primaryInk : c.text }}>
+        {label}
+      </T>
+    </Pressable>
   )
 }
 

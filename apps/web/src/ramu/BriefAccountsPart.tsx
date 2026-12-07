@@ -7,7 +7,8 @@ import { CalendarClock, Mail } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { invoke as openOnThisComputer, invokeOn } from '../ipc'
 import { NeedsYouList, NeedsYouMark, NeedsYouRow, BRIEF_TONE_TEXT } from '../needs-you/NeedsYouParts'
-import { briefAccountWhy, senderName } from './briefText'
+import { senderName } from '@ramu/shared/briefAccountText'
+import { briefAccountWhy } from './briefText'
 
 type Act = (work: () => Promise<unknown>) => void
 
