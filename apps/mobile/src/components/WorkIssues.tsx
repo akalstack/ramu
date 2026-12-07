@@ -188,7 +188,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
           // Jira and Linear keys are kept only on the host, so signing in to them happens on its computer.
           <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
             {say(
-              'To list Jira or Linear issues here, sign in to them in Customize → Connectors on the computer running Ramu.',
+              'To list Jira or Linear issues here, sign in to them in Settings → Connectors and skills on the computer running Ramu.',
             )}
           </T>
         ) : null}

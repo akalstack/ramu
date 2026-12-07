@@ -44,9 +44,13 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 
 Every visible string goes through `t()` with an Indonesian translation ([Localization](localization.md)). Name things the way the product does: **thread** in copy, `task` in code.
 
+## Navigation
+
+The desktop has one sidebar (`navigation/AppSidebar.tsx`), the same whichever place is open: search, **New thread**, the places, topics and the threads Ramu looks after, with the hosts footer (`navigation/HostsFooter.tsx`) at its foot. A place's own list and filters go in the list column at the start of its page (`navigation/SectionLayout.tsx`), never in the sidebar.
+
 ## Command palette
 
-`apps/web/src/palette/` is a set of sources, each its own group. With no prefix it searches files, projects, threads and file text. `>` runs commands and `#` searches file contents. To add a source, write a `PaletteSource` (`palette/sources.ts`) and list it in `Palette.tsx`. A source that waits on the server needs a debounce and a minimum length, and must honour `signal`.
+`apps/web/src/palette/` is a set of sources, each its own group. With no prefix it searches files, projects, threads and file text. `>` runs commands and `#` searches file contents. ⌘K opens it on the sources in `palette/everywhereSources.tsx`: threads, topics, pull requests, settings and actions on every connected host. To add a source, write a `PaletteSource` (`palette/sources.ts`) and list it in `Palette.tsx`. A source that waits on the server needs a debounce and a minimum length, and must honour `signal`.
 
 ## Shortcuts
 

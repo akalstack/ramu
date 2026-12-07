@@ -146,14 +146,17 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
         ))}
       </Card>
       <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {t('Change sharing in Customize → Connectors on the host.')}
+        {t('Change sharing in Settings → Connectors and skills on the host.')}
       </T>
       <SectionLabel>{t('Ramu connections')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {!mcp && online && !error ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
         {mcp && !mcp.connections.length && !mcp.providerManaged?.length ? (
           <Row style={{ paddingVertical: space.m }}>
-            <RowLabel title={t('No shared servers yet')} help={t('Add one in Customize → Connectors on the host.')} />
+            <RowLabel
+              title={t('No shared servers yet')}
+              help={t('Add one in Settings → Connectors and skills on the host.')}
+            />
           </Row>
         ) : null}
         {mcp?.connections.map(({ connection, status, reason, toolCount, plugin }, index) => (

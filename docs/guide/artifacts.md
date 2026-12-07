@@ -1,12 +1,12 @@
 # Artifacts
 
-An **artifact** is something an agent makes for you to keep: a Page you work with or a Doc you read. Ramu's chat and any thread can show one. It appears above the agent's reply with **Open**, is listed under **Artifacts** on the desktop and the phone, opens without its thread, changes by asking in any thread, and can keep records and use your host's AI when you allow it. Its controls run locally with no further model call.
+An **artifact** is something an agent makes for you to keep: a Page you work with or a Doc you read. Ramu's chat and any thread can show one. It appears above the agent's reply with **Open**, is listed under **Docs** on the desktop and **Artifacts** on the phone, opens without its thread, changes by asking in any thread, and can keep records and use your host's AI when you allow it. Its controls run locally with no further model call.
 
 For a quick choice, a short form or a status summary used once in the conversation, the agent shows a [card](working-with-agents.md#cards-in-a-thread) instead, drawn with the app's own controls.
 
 ## Kinds
 
-The agent picks the kind from what you ask for. It shows as a mark on the artifact's row and card, and **Artifacts** on the desktop filters by it.
+The agent picks the kind from what you ask for. It shows as a mark on the artifact's row and card, and **Docs** on the desktop filters by it.
 
 | Kind | What it is | Exports |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ An artifact has no timer of its own. To update one every morning or when somethi
 
 ## In a thread
 
-Each artifact appears as a card with its title, and its kind and version under it. **Expand** opens it full screen (on the phone, so does tapping the title), where a page on the desktop can switch width (Fit, Tablet, Phone). The card's menu has **Ask about this**, which adds the artifact, with its current values, to your next message; **View code**; **Reset** for a page; older **Versions**; and its exports. **Artifact** on a kept artifact's card (or **Open** in its menu) opens it as a tab beside the thread, with the same toolbar as under **Artifacts**. Its back arrow closes the tab.
+Each artifact appears as a card with its title, and its kind and version under it. **Expand** opens it full screen (on the phone, so does tapping the title), where a page on the desktop can switch width (Fit, Tablet, Phone). The card's menu has **Ask about this**, which adds the artifact, with its current values, to your next message; **View code**; **Reset** for a page; older **Versions**; and its exports. **Artifact** on a kept artifact's card (or **Open** in its menu) opens it as a tab beside the thread, with the same toolbar as under **Docs**. Its back arrow closes the tab.
 
 Only the newest version's card is live. When the agent revises it, the older card collapses in place to one row (the title, "v2 · replaced by v4", what changed, and **Go to latest**). Expanding it shows that version read-only with **Restore**, which makes it the newest again. While the agent checks a revision, the live card says **Updating…**, and a revision that fails its checks leaves the current version alone and says why.
 
@@ -44,7 +44,7 @@ Artifacts run in an isolated, sandboxed frame with no access to your files or Ra
 
 Ask for something to keep ("make me a page to split our trip costs") and the agent shows it as an artifact, or choose **Keep as artifact** on a page the agent showed only in its thread. **Make an artifact from this thread** (in a thread's More actions) asks the agent to turn what the thread found or built into a page.
 
-**Artifacts** is a section on the desktop's rail (⌘7) and a tab of the phone's **Work**. It lists every artifact on the hosts the sidebar's host filter shows, naming each one's host when there are several, newest first, pinned ones on top, searchable by title and by kind, with a **Pinned** filter once something is pinned. However many there are, the next ones load as you scroll to the end. A project's menu lists its artifacts too. An artifact opens from the host that keeps it, full window on the desktop and full screen on the phone.
+Artifacts are in **Docs**, a place in the desktop's sidebar (⌘7), and in **Artifacts**, a tab of the phone's **Work**. It lists every artifact on the hosts **Work**'s host filter shows, naming each one's host when there are several, newest first, pinned ones on top, searchable by title and by kind, with a **Pinned** filter once something is pinned. However many there are, the next ones load as you scroll to the end. A project's menu lists its artifacts too. An artifact opens from the host that keeps it, full window on the desktop and full screen on the phone.
 
 Saved values live on the host, so what you enter on the laptop is there on the phone. When two devices change it at once, the later one sees the other's values instead of overwriting them. The last version opened stays as a **Saved copy** while the host is away, never shown as current.
 
@@ -59,7 +59,7 @@ On the phone, **Add to Home Screen or share** shares a `ramu://artifact/…` lin
 
 ## Pinned pages
 
-Pin a page you want at hand (a dashboard, a budget, your inbox and day) with **Pin to top** in its menu, up to six per host. Pinned pages show as small cards in a **Pinned** row at the top of the desktop's Work overview (the Threads section with no thread open) and at the top of the phone's **Work**. Each card shows the page's own summary: the stat tiles it names in its `summary` declaration, or its first three, as the page last showed them on any device, with when that was. While the overview is on screen, the desktop runs each pinned page out of sight, so its card keeps up as the page reads its data again. Click or tap a card to open the page full window. Drag a card by its handle on the desktop to reorder the row. **Unpin** in the menu takes it off.
+Pin a page you want at hand (a dashboard, a budget, your inbox and day) with **Pin to top** in its menu, up to six per host. Pinned pages show as small cards in a **Pinned** row at the top of the desktop's Work overview (**Work** with no thread open) and at the top of the phone's **Work**. Each card shows the page's own summary: the stat tiles it names in its `summary` declaration, or its first three, as the page last showed them on any device, with when that was. While the overview is on screen, the desktop runs each pinned page out of sight, so its card keeps up as the page reads its data again. Click or tap a card to open the page full window. Drag a card by its handle on the desktop to reorder the row. **Unpin** in the menu takes it off.
 
 Pinned pages don't go into **Needs you** by themselves. A pinned page that uses **Notifications** (a budget passed, say) adds one row to Needs you's **Pinned pages**, linking to the page; a newer notification replaces it, and opening the page or **Done** puts it away on every device.
 
@@ -81,7 +81,7 @@ A page declares what it uses and asks once in plain words the first time it open
 - **Notifications:** a few a day, on the desktop and as a phone push (its text goes through the push service), opening the artifact. **Artifacts** in the phone's alert settings turns them off.
 - **A project folder:** a page in a project can read one folder of it, never write.
 - **Ramu data:** read-only figures you already see in Ramu, each source allowed on its own: token use by day and provider (the last 30 days), thread titles and states, and pull requests on threads. Threads and pull requests are the artifact's project's when it has one. Never transcripts, files, credentials or settings.
-- **Plugin data:** read-only queries to a [plugin's data source](plugins.md#ramus-fields) (such as Grafana, Amplitude or Salesforce) with the credential saved for the plugin in **Customize → Plugins**. The page declares which and why, you allow each service once, and **Artifact settings** takes one back. A share link's viewers can't query them.
+- **Plugin data:** read-only queries to a [plugin's data source](plugins.md#ramus-fields) (such as Grafana, Amplitude or Salesforce) with the credential saved for the plugin in **Settings → Connectors and skills → Plugins**. The page declares which and why, you allow each service once, and **Artifact settings** takes one back. A share link's viewers can't query them.
 - **Mail and calendar:** read-only, from the Google and Microsoft accounts signed in under **Settings → Work and tools → Connectors**. The page asks once, naming what it's for, and you choose which accounts it may read; **Artifact settings** changes or takes back each one. Mail gives the page senders, subjects, dates and short snippets of a search (by words, label or folder and dates, at most 50 at a time), and a message's text only when the page opens that one. Calendar gives the events in a date range. A page never sends, drafts, moves or deletes anything: a reply goes through a thread, whose send asks you on its approval card. Mail and events aren't kept in the artifact. A page that reads them can't be published to the web or opened to anyone, and a share link's viewers can't read them. Its preview shows sample mail and events.
 
 On the phone, an artifact run that keeps working shows as a Live Activity on iOS. Records you add offline wait on the phone and go in order when the host answers, and any it refuses are listed, not dropped. A question asked offline waits while the artifact stays open.

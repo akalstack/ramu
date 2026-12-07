@@ -44,7 +44,7 @@ export function RamuThreads({
     const mine = topic
       ? own.filter((chat) => topic.threadIds.includes(chat.taskId))
       : own.filter((chat) => !held.has(chat.taskId))
-    return chatThreadGroups(mine, Date.now())
+    return chatThreadGroups(mine)
   }, [store.chats, computerId, topic, topics])
   const count = groups.reduce((sum, group) => sum + group.threads.length, 0)
   // The sheet closes before the thread opens, so the thread is not drawn under a sheet on its way out.

@@ -18,7 +18,9 @@ import { useQuery } from '@tanstack/react-query'
 import type { Computer, RamuTopic, Task, TopicFolder } from '@ramu/shared/types'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { chatRowStatus } from '@ramu/shared/chat/threadStatus'
+import { chatRowStatus, statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { originOfSection } from '@ramu/shared/navigation'
+import { sectionOf } from '@ramu/shared/sections'
 import { BrandIcon } from '@/components/brand-icon'
 import { DeviceIcon } from '@/components/device-icon'
 import { Button } from '@/components/desktop-button'
@@ -29,10 +31,10 @@ import { t, useLanguage } from '../i18n'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
-import { ListGroup, ListRow, SectionList } from '../navigation/SectionLayout'
-import { TaskRow } from '../sidebar/projects/TaskRow'
+import { ListGroup, ListRow } from '../navigation/SectionLayout'
+import { Row } from '@/components/list-row'
+import { openThread } from '../navigation/openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
-import { threadProjectName } from '../sidebar/projects/threadLists'
 import { chatThreadGroups, chatThreadLine } from '@ramu/shared/chat/chatThreads'
 import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
@@ -63,11 +65,11 @@ function useChannelKinds(hostId: string, enabled: boolean): Map<string, ChannelK
 }
 
 /**
- * Ramu's list: the main chat pinned on top, the person's own topics under it, New topic, then Channels: the
- * topics chat-app groups talk to, made on their own and named after the group. Each row says how its chat stands in one
- * line, with a red dot while something in it waits on the person and a grey one for news not seen yet. With several
- * hosts connected, each host's chats sit under its own heading: they live on that host and its chat agent works on that
- * host's files, so they stay separate conversations.
+ * The sidebar's Topics and the threads Ramu looks after: the person's own topics with their folders, then Channels (the
+ * topics chat-app groups talk to), then the threads the chat on screen looks after. The main chat is the sidebar's Ramu
+ * place, so it has no row here. Each row says how its chat stands in its meta, with an amber dot while something in it
+ * waits on the person and a grey one for news not seen yet. With several hosts connected, each host's topics sit under
+ * its own heading: they live on that host and its chat agent works on that host's files, so they stay separate.
  */
 export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTopic | null }) {
   useLanguage()
@@ -77,8 +79,7 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
   const { model } = useNeedsYouModel({ everyHost: true })
   const shown = <HostChats topics={topics} topic={topic} counts={topicNeedsYou(model, host.id)} shown />
   return (
-    // The rail already says this is the chat, so the list has no visible heading.
-    <SectionList label={t('Chat')}>
+    <div className="flex flex-col gap-0.5" aria-label={t('Topics')} role="group">
       {hosts.length > 1
         ? hosts.map((computer) => (
             <HostGroup
@@ -92,7 +93,7 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
           ))
         : shown}
       <ChatThreads topic={topic} topics={topics} />
-    </SectionList>
+    </div>
   )
 }
 
@@ -181,8 +182,10 @@ function HostChats({
   const ws = useWorkspace()
   const { select, activeHost } = useHostSelection()
   const chrome = useWorkspaceOf(ownHostId()) ?? ws
-  // A thread opened from the list below (or from a chat) shows in the center; choosing a chat puts the chat back.
-  const threadOpen = shown && !!ws.ui.activeTaskId
+  // The sidebar stays in every place, so a chat shows as chosen only while Ramu's chat is the page on screen; a thread
+  // opened from the list below (or from a chat) takes the center, and choosing a chat puts the chat back.
+  const onRamu = shown && sectionOf(ws.ui.sidebar) === 'ramu'
+  const threadOpen = onRamu && !!ws.ui.activeTaskId
   const openChat = (topicId: string | null) => {
     if (!shown) {
       for (const key of keepHostGroupsOpen(chrome.ui.collapsed ?? [], [activeHost, host.id]))
@@ -190,7 +193,7 @@ function HostChats({
       select(host.id, { kind: 'ramu' })
     }
     selectTopic(host.id, topicId)
-    if (threadOpen) ws.showSection('ramu', null)
+    if (shown && (threadOpen || !onRamu)) ws.showSection('ramu', null)
   }
   const main = useRamuChat(host.status !== 'offline')
   const kinds = useChannelKinds(host.id, host.status !== 'offline' && topics.some(isChannelTopic))
@@ -264,9 +267,10 @@ function HostChats({
           </TopicIcon>
         }
         status={topicStatus(entry)}
+        active={ws.task(entry.taskId)?.lastActiveAt}
         attention={(counts.topics[entry.id] ?? 0) > 0}
         unread={unread(entry)}
-        selected={shown && topic?.id === entry.id && !threadOpen}
+        selected={onRamu && topic?.id === entry.id && !threadOpen}
         onOpen={() => {
           if (!dragged.current) openChat(entry.id)
         }}
@@ -278,14 +282,16 @@ function HostChats({
   const groupId = (id: string) => (shown ? id : `${id}-${host.id}`)
   return (
     <>
-      <ListRow
-        icon={<Layers />}
-        title={t('Main chat')}
-        status={status(mainTask)}
-        attention={counts.main > 0}
-        selected={shown && !topic && !threadOpen}
-        onClick={() => openChat(null)}
-      />
+      {/* The host on screen has its main chat as the sidebar's Ramu place; another host's sits in its own group. */}
+      {!shown && (
+        <Row
+          height="nav"
+          lead={<Layers size={16} strokeWidth={1.6} />}
+          title={t('Main chat')}
+          meta={counts.main > 0 ? <StatusGlyph status="needs-you" size={12} /> : status(mainTask)}
+          onClick={() => openChat(null)}
+        />
+      )}
       <DndContext
         sensors={sensors}
         collisionDetection={collisions}
@@ -355,96 +361,88 @@ function HostChats({
   )
 }
 
-/** How many finished threads the chat's list opens to; the rest are in Threads. */
+/** How many finished threads the sidebar opens to; the rest are in Work. */
 const CHAT_FINISHED_LIMIT = 6
 
 /**
- * Shortcuts to the threads the chat on screen looks after: a topic's own threads, or for the main chat the ones no topic
- * holds. Each is the thread list's own row, so opening one moves to Threads with it open, and its one-click answer works
- * here too. A thread belongs to one chat, so its reports go to one place; the main chat still sees them all.
+ * The threads the chat on screen looks after: a topic's own threads, or for the main chat the ones no topic holds. A
+ * thread belongs to one chat, so its reports go to one place; the main chat still sees them all.
  *
- * What needs the person leads, then what runs; finished threads fold into one line, and a thread that delivered its
- * work leaves a day later. Rows say what each thread does now or how it ended rather than its branch, and name their
- * project only when the rows' projects differ, since the section is already this host's.
+ * One line each: what needs the person leads, then what runs. Finished threads settle into one row that opens on
+ * them, and a thread whose work landed (its pull request merged, or pushed onto main) leaves; Work still lists it.
+ * Opening one keeps Ramu's page around it, so the chat is one click back.
  */
 function ChatThreads({ topic, topics }: { topic: RamuTopic | null; topics: RamuTopic[] }) {
   useLanguage()
   const ws = useWorkspace()
+  const host = useHost()
   const [finishedOpen, setFinishedOpen] = useState(false)
   const inTopics = new Set(topics.flatMap((entry) => entry.threadIds))
   const own = topic ? threadsOfTopic(ws.tasks, topic) : ws.tasks.filter((task) => !inTopics.has(task.id))
-  const groups = chatThreadGroups(
-    own.filter((task) => !isRamuChat(task)),
-    Date.now(),
-  )
+  const groups = chatThreadGroups(own.filter((task) => !isRamuChat(task)))
   const total = groups.reduce((sum, group) => sum + group.threads.length, 0)
   if (!total) return null
-  const listed = groups.flatMap((group) => group.threads)
-  const oneProject = listed.every((task) => task.projectId === listed[0]!.projectId)
+  const onRamu = sectionOf(ws.ui.sidebar) === 'ramu'
   const row = (task: Task) => {
+    const state = threadStatus(task, ws.unread.has(task.id), task.goalState)
     const line = chatThreadLine(task)
+    const detail = line ? [t(line.label, line.values), line.detail].filter(Boolean).join(' ') : undefined
     return (
-      <TaskRow
+      <Row
         key={task.id}
-        task={task}
-        hideHost
-        projectName={oneProject ? undefined : threadProjectName(ws.projects, task.projectId)}
-        line={
-          line && {
-            text: [t(line.label, line.values), line.detail].filter(Boolean).join(' '),
-            ...(line.tone === 'bad' ? { tone: 'bad' as const } : {}),
-          }
-        }
+        height="nav"
+        lead={<StatusGlyph status={state ? statusKind(state) : 'idle'} size={14} />}
+        title={task.title}
+        meta={timeAgo(task.lastActiveAt)}
+        tooltip={detail ? `${task.title}\n${detail}` : task.title}
+        selected={onRamu && ws.ui.activeTaskId === task.id}
+        className={cn('hover:bg-(--row-hover)', ws.unread.has(task.id) && '[&_.row-title]:font-medium')}
+        onClick={() => openThread(ws, host.id, task.id, originOfSection('ramu', topic?.id ?? null))}
       />
     )
   }
-  let shown = 0
+  const finished = groups.find((group) => group.key === 'finished')?.threads ?? []
+  const live = groups.filter((group) => group.key !== 'finished').flatMap((group) => group.threads)
   return (
     <ListGroup
       id="ramu-chat-threads"
       title={topic ? t('Threads in this topic') : t('Threads it looks after')}
       count={total}
     >
-      {groups.map((group) => {
-        if (group.key !== 'finished') {
-          shown += group.threads.length
-          return (
-            <div key={group.key} role="group" aria-label={t(group.label)} className="flex flex-col gap-0.5">
-              <div className="px-2 pt-1 text-caption text-muted-foreground">{t(group.label)}</div>
-              {group.threads.map(row)}
-            </div>
-          )
-        }
-        const rows = finishedOpen ? group.threads.slice(0, CHAT_FINISHED_LIMIT) : []
-        shown += rows.length
-        return (
-          <div key={group.key} className="flex flex-col gap-0.5">
-            <Button
-              variant="tree"
-              aria-expanded={finishedOpen}
-              aria-controls="ramu-chat-finished"
-              onClick={() => setFinishedOpen(!finishedOpen)}
-              className="h-[30px] min-h-[30px] gap-1 pr-2 pl-2 text-caption leading-5 text-muted-foreground hover:bg-accent"
-            >
-              {t('Finished · {0}', { 0: group.threads.length })}
-              <ChevronRight
-                aria-hidden
-                className={cn('size-3.5 flex-none transition-transform', finishedOpen && 'rotate-90')}
+      {live.map(row)}
+      {finished.length > 0 && (
+        <>
+          <Row
+            height="nav"
+            lead={<StatusGlyph status="done" size={14} label={null} />}
+            title={<span className="text-muted-foreground">{t('Finished')}</span>}
+            meta={
+              <span className="flex items-center gap-1">
+                {finished.length}
+                <ChevronRight
+                  aria-hidden
+                  className={cn('size-3.5 flex-none transition-transform', finishedOpen && 'rotate-90')}
+                />
+              </span>
+            }
+            aria-expanded={finishedOpen}
+            aria-controls="ramu-chat-finished"
+            className="hover:bg-(--row-hover)"
+            onClick={() => setFinishedOpen(!finishedOpen)}
+          />
+          <div id="ramu-chat-finished" className="flex flex-col gap-0.5 pl-3" hidden={!finishedOpen}>
+            {finishedOpen && finished.slice(0, CHAT_FINISHED_LIMIT).map(row)}
+            {finishedOpen && finished.length > CHAT_FINISHED_LIMIT && (
+              <Row
+                height="nav"
+                title={<span className="text-muted-foreground">{t('All {0} in Work', { 0: finished.length })}</span>}
+                className="hover:bg-(--row-hover)"
+                // Work's list follows the chat chosen here, so it opens on exactly these threads.
+                onClick={() => ws.showSection('projects')}
               />
-            </Button>
-            <div id="ramu-chat-finished" className="flex flex-col gap-0.5" hidden={!finishedOpen}>
-              {rows.map(row)}
-            </div>
+            )}
           </div>
-        )
-      })}
-      {total > shown && (
-        <ListRow
-          title={t('All {0} in Threads', { 0: total })}
-          className="text-muted-foreground"
-          // The Threads list follows the chat chosen here, so it opens on exactly these threads.
-          onClick={() => ws.showSection('projects')}
-        />
+        </>
       )}
     </ListGroup>
   )
@@ -581,6 +579,7 @@ function TopicRow({
   depth,
   icon,
   status,
+  active,
   attention,
   unread,
   selected,
@@ -591,7 +590,10 @@ function TopicRow({
   /** 1 for a topic in a folder, so it sits indented under the folder's header. */
   depth: number
   icon: React.ReactNode
+  /** How its chat stands, in the row's tooltip. */
   status: string | undefined
+  /** When its chat was last active, the row's meta. */
+  active: number | undefined
   attention: boolean
   unread: boolean
   selected: boolean
@@ -608,22 +610,32 @@ function TopicRow({
       ref={setNodeRef}
       {...listeners}
       className={cn('group/topic relative', isDragging && 'z-10 opacity-60')}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      style={{ transform: CSS.Translate.toString(transform), transition, paddingLeft: depth * 14 }}
     >
-      <ListRow
-        icon={icon}
-        depth={depth}
+      <Row
+        height="nav"
+        lead={icon}
         title={topic.title}
-        status={status}
-        attention={attention}
-        unread={unread}
-        selected={selected}
-        // The menu takes the dot's place only while it shows, so at rest the dot lines up with the main chat's.
-        className={
-          items.length
-            ? 'group-hover/topic:pr-8 group-focus-within/topic:pr-8 group-has-[[aria-expanded=true]]/topic:pr-8'
-            : undefined
+        tooltip={status ? `${topic.title}\n${status}` : topic.title}
+        meta={
+          attention ? (
+            <StatusGlyph status="needs-you" size={12} />
+          ) : unread ? (
+            <span className="block size-1.5 rounded-full bg-muted-foreground">
+              <span className="sr-only">{t('Unread')}</span>
+            </span>
+          ) : active ? (
+            timeAgo(active)
+          ) : undefined
         }
+        selected={selected}
+        // The menu takes the meta's place only while it shows, so at rest the times line up down the sidebar.
+        className={cn(
+          'hover:bg-(--row-hover)',
+          unread && !attention && '[&_.row-title]:font-medium',
+          items.length &&
+            'group-hover/topic:[&_.row-meta]:invisible group-focus-within/topic:[&_.row-meta]:invisible group-has-[[aria-expanded=true]]/topic:[&_.row-meta]:invisible',
+        )}
         onClick={onOpen}
         onContextMenu={items.length ? context.onContextMenu : undefined}
         onKeyDown={items.length ? context.onKeyDown : undefined}

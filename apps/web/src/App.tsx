@@ -27,13 +27,7 @@ import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'reac
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
 import {
-  Briefcase,
   CalendarClock,
-  CircleDot,
-  FileText,
-  GitPullRequest,
-  Inbox,
-  SquarePen,
   Archive,
   Files,
   GitBranch,
@@ -49,20 +43,10 @@ import {
   Search,
   Copy,
 } from '@/icons'
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
-import { AccountMenuButton } from './sidebar/AccountMenuButton'
-import { ConnectPhoneButton } from './sidebar/ConnectPhoneButton'
+import { AppSidebar } from './navigation/AppSidebar'
+import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
@@ -101,7 +85,7 @@ import { ThreadFilterBar } from './sidebar/ThreadFilterBar'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
-import { UsageRailButton, UsageSection } from './usage/UsageSection'
+import { UsageSection } from './usage/UsageSection'
 import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
 import { RamuChatTools } from './ramu/RamuChatTools'
 import type { WorkspaceTool } from './workspace/WorkspaceTools'
@@ -117,7 +101,7 @@ import {
   SECTIONS,
   type Section,
 } from '@ramu/shared/sections'
-import { useRamuTopics, useSelectedTopic } from './ramu/topics'
+import { selectTopic, useRamuTopics, useSelectedTopic } from './ramu/topics'
 import { setShownRamuChat } from './ramu/shownChat'
 import { StaleTopicNote } from './ramu/TopicTabs'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
@@ -140,7 +124,7 @@ import { AddProjectDialog } from './workspace/AddProjectDialog'
 import { DeliveryDialogHost, openDelivery } from './live/DeliveryDialogs'
 import { ThreadProgress } from './workspace/ThreadProgress'
 import { NewThread } from './NewThread'
-import { BootScreen, RamuGlyph, Wordmark } from './Brand'
+import { BootScreen } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
 import { useComputers } from './workspace/computers'
 import { useAddProject } from './workspace/addProject'
@@ -156,8 +140,7 @@ import { IdentityChip } from './settings/IdentityChip'
 import { CheckoutChip } from './workspace/CheckoutChip'
 import { LifecycleChip } from './workspace/LifecycleChip'
 import { TaskPane } from './workspace/TaskPane'
-import { CUSTOMIZE_PAGES, openToolSettings, type ToolSettingsSection } from './connectors/openToolSettings'
-import { CustomizeSection } from './connectors/CustomizeSection'
+import { FOLDED_TOOL_PAGES, openToolSettings, type ToolSettingsSection } from './connectors/openToolSettings'
 import {
   isWorkspaceCtx,
   worktreeCtx,
@@ -288,6 +271,8 @@ function Shell() {
   const sectionThreads = useRef(new Map<string, string | null>())
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
+    // Connectors, MCP servers, Plugins and Skills are one Settings section; ⌘8, links and commands naming Customize open it.
+    if (next === 'customize') return openToolSettings('connectors')
     const memory = sectionThreads.current
     if (section === 'threads' || section === 'needs-you' || section === 'ramu')
       memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
@@ -309,6 +294,12 @@ function Shell() {
     else ws.setSidebar(sectionSidebar(next))
   }
   showSectionRef.current = showSection
+  // A window saved on Customize, which is now a Settings section, opens on Ramu with that section over it.
+  useEffect(() => {
+    if (section !== 'customize') return
+    ws.setSidebar('ramu')
+    openToolSettings('connectors')
+  }, [section, ws])
   const { preferences } = useAppSettings()
   // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
@@ -375,8 +366,8 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
-      // Connectors, Plugins and Skills left Settings for Customize; links and commands naming them still land there.
-      if (detail?.section && CUSTOMIZE_PAGES.includes(detail.section))
+      // Plugins, Skills and MCP servers are tabs of Connectors and skills; links and commands naming them land there.
+      if (detail?.section && FOLDED_TOOL_PAGES.includes(detail.section))
         return openToolSettings(detail.section as ToolSettingsSection)
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
@@ -465,11 +456,20 @@ function Shell() {
         category: t('Thread'),
         run: () => showThreads({ status: 'archived' }),
       },
+      // ⌘K searches every host: threads, topics, pull requests, settings and actions.
+      {
+        id: 'search.everything',
+        title: t('Search everything'),
+        category: t('View'),
+        keys: 'mod+k',
+        run: () => setPalette('all'),
+        when: () => !document.activeElement?.closest('.monaco-editor'),
+      },
       {
         id: 'chat.search',
-        title: t('Search threads'),
+        title: t('Search thread messages'),
         category: t('Thread'),
-        keys: 'mod+k',
+        keys: 'mod+shift+k',
         run: () => setSearchingChats(true),
         when: () => !document.activeElement?.closest('.monaco-editor'),
       },
@@ -597,7 +597,8 @@ function Shell() {
   // With nothing open the window shows Ramu's chat; New thread without a project starts its own thread there instead.
   const ramuChat = useRamuChat(ramuPage)
   // A topic tab shows that topic's own chat in the same place; the main chat is the first tab.
-  const ramuTopics = useRamuTopics(shownHost, ramuPage && shownHostStatus !== 'offline')
+  // The sidebar lists the topics in every place, so they load whatever is on screen.
+  const ramuTopics = useRamuTopics(shownHost, shownHostStatus !== 'offline')
   const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
   // A thread opened from Ramu's list or chat takes the center until a chat in the list is chosen again.
   const ramuChatId = ramuPage && !threadShown ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
@@ -839,47 +840,35 @@ function Shell() {
       </Button>
     </nav>
   )
-  // Customize (Connectors, Plugins and Skills) has no button of its own on the rail; its right-click menu, Settings and
-  // the command palette open it.
-  const railMenu = useContextMenu(t('Pages'), [
-    { key: 'customize', label: t('Customize…'), onSelect: () => showSection('customize') },
-  ])
-  /** One section on the rail beside its list; the active one is marked by a bar on its edge. */
-  const railButton = (page: Section, Icon: ComponentType<{ size: number }>, label: string, waiting: number) => {
-    const active = section === page
-    const keys = formatKeys(`mod+${SECTIONS.indexOf(page) + 1}`)
-    return (
-      <Button
-        key={page}
-        variant="ghost"
-        size="icon-sm"
-        className={`relative overflow-visible size-9 flex-none justify-center border-transparent bg-transparent p-0 hover:bg-hover hover:text-foreground ${active ? 'text-foreground' : 'text-muted-foreground'}`}
-        aria-pressed={active}
-        aria-label={label}
-        aria-description={waiting ? t('{0} need you', { 0: waiting }) : undefined}
-        title={`${label} (${keys})`}
-        onClick={() => showSection(page)}
-      >
-        {active && (
-          <span
-            className="absolute top-1/2 -left-1 h-5 w-[3px] -translate-y-1/2 rounded-full bg-(--primary)"
-            aria-hidden="true"
-          />
-        )}
-        <Icon size={18} />
-        {waiting > 0 && (
-          // Over the icon's top-right corner and inside the button, so the sidebar beside the rail never covers it at
-          // any width ("1", "12", "99+"); the ring in the rail's colour separates it from the icon.
-          <span
-            className="activity-badge pointer-events-none absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full px-1 text-[length:9px] leading-[1] font-semibold tabular-nums [background:var(--bad)] [color:var(--bad-ink)] [box-shadow:0_0_0_2px_var(--window)]"
-            aria-hidden="true"
-          >
-            {badgeText(waiting)}
-          </span>
-        )}
-      </Button>
-    )
+  // Threads at work on every connected host, for Work's line in the sidebar.
+  const runningEverywhere = computers?.computers.length
+    ? computers.computers.reduce((sum, computer) => sum + (computer.status === 'connected' ? computer.running : 0), 0)
+    : ws.tasks.filter((task) => task.status === 'running').length
+  // The place marked in the sidebar: Ramu only while its main chat is on screen, since a topic marks its own row.
+  const currentPlace: Section | null = ramuPage ? (openTopic || threadShown ? null : 'ramu') : section
+  const openSettings = () => {
+    setSettingsSection('appearance')
+    setSettingsOpen(true)
   }
+  const sidebar = (
+    <AppSidebar
+      collapsed={sidebarCollapsed}
+      current={currentPlace}
+      counts={{ running: runningEverywhere, needsYou: badges['needs-you'], pullRequests: badges.pulls }}
+      onPlace={(place) => {
+        if (place === 'ramu') {
+          selectTopic(shownHost, null)
+          if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
+        } else showSection(place)
+      }}
+      onSearch={() => setPalette('all')}
+      onNewThread={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
+      chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage ? (openTopic ?? null) : null} />}
+      footer={
+        <HostsFooter collapsed={sidebarCollapsed} onUsage={() => showSection('usage')} onSettings={openSettings} />
+      }
+    />
+  )
 
   // With the sidebar hidden, chats that want attention show on its toggle instead.
   const sidebarToggle = (
@@ -909,30 +898,17 @@ function Shell() {
         onPointerDownCapture={(event) => {
           if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
         }}
-        className={`shell [&.no-sidebar_.sidebar]:opacity-0 [&.no-sidebar_.sidebar]:invisible [&_.sidebar_>_*]:min-w-[calc(var(--sidebar-w,_312px)_-_14px)] [&.no-sidebar_.main]:ml-[var(--island-gap)] relative h-full bg-window [--titlebar-h:44px] [--rail-width:44px] [--nav-width:var(--sidebar-w,_312px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
+        className={`shell relative h-full bg-window [--titlebar-h:44px] [--nav-width:var(--sidebar-w,_312px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
         style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
       >
         <div className="app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute inset-[0_0_auto] z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] pr-[var(--island-gap)]">
           <div
             className="sidebar-titlebar @container flex flex-none items-center gap-2 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
             style={{
-              // Folded, the slot still fits the wordmark, and the sidebar toggle beside it outside a page.
-              width: sidebarCollapsed
-                ? 'calc(var(--window-controls-inset, 0px) + 132px)'
-                : 'calc(var(--nav-width) + var(--rail-width))',
+              // Folded to its rail, the slot still fits the window's controls and the sidebar toggle beside them.
+              width: sidebarCollapsed ? 'calc(var(--window-controls-inset, 0px) + 52px)' : 'var(--nav-width)',
             }}
           >
-            {/* The wordmark stays on every screen, so Ramu's name does not vanish when a page folds the sidebar. */}
-            <Button
-              variant="secondary"
-              type="button"
-              className="bg-fill hover:bg-fill-hover wordmark-link min-w-0 shrink [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:[border:0] [&:hover_.app-wordmark]:opacity-100 bg-transparent [border:0] p-0 min-h-0 rounded-(--radius-s) cursor-pointer [-webkit-app-region:no-drag]"
-              aria-label="Ramu"
-              title="Ramu"
-              onClick={() => ws.showRamu()}
-            >
-              <Wordmark className="app-wordmark block max-w-full [opacity:0.94]" height={15} />
-            </Button>
             <div className="ml-auto flex items-center">{sidebarToggle}</div>
           </div>
           {pageShown ? (
@@ -944,36 +920,6 @@ function Shell() {
           )}
         </div>
         <div className="flex h-full min-w-0">
-          {/* The app's pages as a vertical rail along the window's edge, as VS Code's activity bar: it stays while a page
-          fills the window and the thread list folds away. */}
-          <nav
-            className="flex w-(--rail-width) flex-none flex-col items-center gap-1 mt-[var(--titlebar-h)] pt-0.5 pb-2"
-            aria-label={t('Pages')}
-            onContextMenu={railMenu.onContextMenu}
-            onKeyDown={railMenu.onKeyDown}
-          >
-            {railMenu.menu}
-            {/* The work sections on top; account status and controls at the foot. Only what waits on the person is
-              counted, once: threads and hosts on Needs you, pull requests no thread there holds on Pull requests. */}
-            {railButton('ramu', RamuGlyph, t('Chat'), badges.ramu)}
-            {/* Ramu's own mark is home; the line sets it apart from the pages under it. */}
-            <span className="my-0.5 h-px w-5 flex-none bg-(--line)" aria-hidden="true" />
-            {railButton('threads', Briefcase, t('Threads'), badges.threads)}
-            {railButton('needs-you', Inbox, t('Needs you'), badges['needs-you'])}
-            {railButton('pulls', GitPullRequest, t('Pull requests'), badges.pulls)}
-            {railButton('issues', CircleDot, t('Issues'), badges.issues)}
-            {railButton('routines', CalendarClock, t('Routines'), badges.routines)}
-            {railButton('artifacts', FileText, t('Artifacts'), badges.artifacts)}
-            <span className="flex-1" />
-            <UsageRailButton active={section === 'usage'} onClick={() => showSection('usage')} />
-            <ConnectPhoneButton />
-            <AccountMenuButton
-              onOpen={(section) => {
-                setSettingsSection(section)
-                setSettingsOpen(true)
-              }}
-            />
-          </nav>
           <ResizablePanelGroup
             className="min-w-0 flex-1"
             orientation="horizontal"
@@ -987,7 +933,7 @@ function Shell() {
               panelRef={sidebarPanel}
               groupResizeBehavior="preserve-pixel-size"
               collapsible
-              collapsedSize={0}
+              collapsedSize={52}
               minSize={SIDEBAR_WIDTH_RANGE[0]}
               maxSize={SIDEBAR_WIDTH_RANGE[1]}
               defaultSize={sidebarWidth}
@@ -995,13 +941,9 @@ function Shell() {
             >
               <aside
                 id="workspace-sidebar"
-                className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent opacity-100 visible"
-                aria-hidden={sidebarCollapsed}
-                inert={sidebarCollapsed}
+                className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent"
               >
-                {/* One child, so the sidebar's width rule applies to its content through its collapse animation. Each
-                  section draws its list into it. */}
-                <div ref={setListColumn} className="flex min-h-0 min-w-0 flex-1 flex-col" />
+                {sidebar}
               </aside>
             </ResizablePanel>
             {!sidebarCollapsed && (
@@ -1019,40 +961,19 @@ function Shell() {
                 {openTopic && ramuChatId && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
                 {openTopic && ramuChatId && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
                 <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
+                  {/* Each place's own list (Work's threads, pull requests, routines…) draws into this column at the
+                    page's start; it shows only while the place on screen has one, so the sidebar never changes. */}
+                  <div
+                    ref={setListColumn}
+                    className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
+                  />
                   <SectionMount section="ramu" active={ramuPage}>
-                    <RamuList topics={ramuTopics.data ?? []} topic={openTopic ?? null} />
                     {!threadShown && !ramuChatId && (
                       <RamuChatStatus error={ramuChat.error} onRetry={() => void ramuChat.refetch()} />
                     )}
                   </SectionMount>
                   <SectionMount section="threads" active={section === 'threads'}>
-                    <SectionList
-                      label={t('Threads')}
-                      primary={
-                        <div className="sidebar-actions @container flex items-center gap-1">
-                          <Button
-                            variant="secondary"
-                            className="bg-fill hover:bg-fill-hover nav-btn [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground relative overflow-visible flex-1 min-w-0 bg-transparent [border:none] rounded-(--radius-row) text-body leading-5 text-muted-foreground gap-[9px] min-h-8 p-[5px_8px] justify-start"
-                            onClick={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
-                          >
-                            <SquarePen data-icon="inline-start" />{' '}
-                            <span className="grow flex-1 min-w-0 truncate text-left">{t('New thread')}</span>{' '}
-                            <Kbd className="hidden @min-[230px]:inline-flex">{formatKeys('mod+n')}</Kbd>
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center sidebar-search"
-                            aria-label={t('Search threads')}
-                            title={`${t('Search threads')} (${formatKeys('mod+k')})`}
-                            onClick={() => setSearchingChats(true)}
-                          >
-                            <Search size={16} />
-                          </Button>
-                        </div>
-                      }
-                      toolbar={<ThreadFilterBar />}
-                    >
+                    <SectionList label={t('Work')} toolbar={<ThreadFilterBar />}>
                       <ThreadSidebar />
                     </SectionList>
                     {/* New thread fills the center while one is being started. With no thread open the center is an
@@ -1080,9 +1001,6 @@ function Shell() {
                   </SectionMount>
                   <SectionMount section="artifacts" active={section === 'artifacts'}>
                     <PagesPage />
-                  </SectionMount>
-                  <SectionMount section="customize" active={section === 'customize'}>
-                    <CustomizeSection />
                   </SectionMount>
                   <SectionMount section="usage" active={section === 'usage'}>
                     <UsageSection />

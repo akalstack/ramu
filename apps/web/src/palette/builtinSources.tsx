@@ -1,6 +1,4 @@
-import { NO_ORIGIN, openThread } from '../navigation/openThread'
 import { FolderTree, Sparkles, SquareChevronRight } from '@/icons'
-import { searchableChats } from '../chat/chatSearch'
 import type { Command } from '../commands'
 import { FileIcon } from '../editor/FileIcon'
 import { t } from '../i18n'
@@ -146,50 +144,6 @@ export function projectsSource(ws: WorkspaceApi): PaletteSource {
           label: project.name,
           detail: project.root ?? undefined,
           run: () => ws.openProject(project.id),
-        })),
-      }
-    },
-  }
-}
-
-/** Chat titles; live chats outrank archived ones at equal score because they come first. */
-export function chatsSource(ws: WorkspaceApi, host: string): PaletteSource {
-  return {
-    id: 'chats',
-    label: t('Threads'),
-    priority: 30,
-    modes: ['all'],
-    debounceMs: 0,
-    minLength: 1,
-    limit: 50,
-    initialShow: 8,
-    query(text) {
-      const matches = new Map<string, number[]>()
-      const ranked = rankTop(
-        searchableChats(ws.tasks),
-        (chat) => {
-          const match = fuzzy(text, chat.title)
-          if (!match) return null
-          matches.set(chat.id, match.hits)
-          return match.score
-        },
-        50,
-      )
-      return {
-        limited: ranked.total > ranked.items.length,
-        results: ranked.items.map((chat) => ({
-          key: chat.id,
-          icon: <FolderTree size={14} />,
-          label: chat.title,
-          hits: matches.get(chat.id),
-          detail:
-            [
-              ws.projects.find((project) => project.id === chat.projectId)?.name,
-              chat.status === 'archived' ? t('Archived') : undefined,
-            ]
-              .filter(Boolean)
-              .join(' · ') || undefined,
-          run: () => openThread(ws, host, chat.id, NO_ORIGIN),
         })),
       }
     },

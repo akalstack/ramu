@@ -62,13 +62,13 @@ export interface ShellControls {
 /** The palette's command for each section. */
 const SECTION_COMMANDS: Record<Section, { id: string; title: string }> = {
   ramu: { id: 'view.ramu', title: 'Show chat' },
-  threads: { id: 'view.threads', title: 'Show threads' },
+  threads: { id: 'view.threads', title: 'Show Work' },
   'needs-you': { id: 'view.needsYou', title: 'Show Needs you' },
   pulls: { id: 'view.pulls', title: 'Show pull requests' },
   issues: { id: 'view.issues', title: 'Show issues' },
   routines: { id: 'view.routines', title: 'Show routines' },
-  artifacts: { id: 'view.artifacts', title: 'Show artifacts' },
-  customize: { id: 'view.customize', title: 'Show Customize' },
+  artifacts: { id: 'view.artifacts', title: 'Show Docs' },
+  customize: { id: 'view.customize', title: 'Open connectors and skills' },
   usage: { id: 'view.usage', title: 'Show usage' },
 }
 
@@ -526,7 +526,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => taskId && ws.toggleRightPanel(taskId),
       when: hasTask,
     },
-    // ⌘1…⌘8 follow the rail from the top.
+    // ⌘1…⌘7 follow the sidebar's places from the top; ⌘8 opens Connectors and skills in Settings and ⌘9 Usage.
     ...SECTIONS.map((section, index) => ({
       id: SECTION_COMMANDS[section].id,
       title: t(SECTION_COMMANDS[section].title),

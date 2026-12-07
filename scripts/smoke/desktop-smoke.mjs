@@ -49,6 +49,9 @@ test('desktop shell starts without fatal errors', async () => {
     app.on('window', (window) => window.on('pageerror', (error) => errors.push(error.message)))
     page = await app.firstWindow({ timeout: 15_000 })
     await page.waitForSelector('.shell', { state: 'attached', timeout: 15_000 })
+    // The one sidebar: its places and the hosts footer draw from the first frame, whatever place is on screen.
+    await page.waitForSelector('nav.app-sidebar .sidebar-place[data-place="needs-you"]', { timeout: 15_000 })
+    await page.waitForSelector('nav.app-sidebar .hosts-pill', { timeout: 15_000 })
     await delay(8_000)
     // The built local preview must boot its own editor/worker realm without a workspace bridge.
     await page.evaluate(

@@ -33,7 +33,7 @@ On the desktop, changes in Settings wait for **Save changes** at the bottom of S
 
 ### Which host Settings changes
 
-Settings changes the host you are on: the one the sidebar's host switcher shows, or this window's own host when it shows **All hosts**. With several hosts, the line under the Settings header names it. To change another host's settings, choose that host in the sidebar and open Settings again. Pages about one machine, such as **Accounts and providers**, **Computer** and **Keep working while away**, change that host only and are not compared with others.
+Settings changes the host you are on: the one **Work**'s host filter shows, or this window's own host when it shows **All hosts**. With several hosts, the line under the Settings header names it. To change another host's settings, choose that host in **Work**'s host filter and open Settings again. Pages about one machine, such as **Accounts and providers**, **Computer** and **Keep working while away**, change that host only and are not compared with others.
 
 ### Different on another host
 

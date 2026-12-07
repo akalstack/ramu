@@ -860,7 +860,7 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.languages'(): import('./plugins').PluginLanguage[]
   /**
    * Listed plugins across every index, matching the words in `query`. `only: 'built-in'` lists the services built into
-   * Ramu without reading any index, so Customize → Connectors does not wait on the network.
+   * Ramu without reading any index, so Settings → Connectors and skills does not wait on the network.
    */
   'plugins.browse'(query?: string, only?: 'built-in'): import('./plugins').PluginListing[]
   /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
@@ -2547,7 +2547,7 @@ export type PushEvents = {
   'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
-  /** A `ramu://plugin/install` link from getramu.dev: Customize → Plugins opens its review. */
+  /** A `ramu://plugin/install` link from getramu.dev: Settings → Connectors and skills → Plugins opens its review. */
   'plugin:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>

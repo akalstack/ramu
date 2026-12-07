@@ -2,7 +2,6 @@ import { reducedMotion } from './workspace/panelMotion'
 import { t, useLanguage } from './i18n'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import wordmark from '../../../assets/wordmark.svg'
 import { MARK, MARK_VIEW_BOX, MARK_WAKE, STARTUP_FADE, STARTUP_MARK_SIZE } from '@ramu/shared/brandMark'
 
 /** The same r + dot as the app icon, without its tile, for quiet empty states. */
@@ -164,19 +163,5 @@ export function StartupScreen({ ready, children }: { ready: boolean; children: R
         </div>
       )}
     </>
-  )
-}
-
-/** The "ramu." wordmark, drawn for dark surfaces. */
-export function Wordmark({ height, className }: { height: number; className?: string }) {
-  useLanguage()
-  return (
-    <img
-      className={`${className ?? ''} [:root[data-appearance='light']_&]:[filter:invert(1)_hue-rotate(180deg)]`}
-      src={wordmark}
-      height={height}
-      alt="Ramu"
-      draggable={false}
-    />
   )
 }

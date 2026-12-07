@@ -1,5 +1,5 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
-import { CUSTOMIZE_PAGES, openToolSettings } from '../connectors/openToolSettings'
+import { FOLDED_TOOL_PAGES } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
 import { SettingsScopeContext } from './SettingsScope'
@@ -82,14 +82,15 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
 
 /**
  * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits
- * is a section on the desktop's rail, and Connectors, Plugins and Skills are the Customize section, which the menu
- * opens from a row of its own, so they are not pages here.
+ * is its own page, opened from the hosts footer. Connectors, MCP servers, Plugins and Skills are one section here,
+ * Connectors and skills, with a tab each, so Plugins and Skills are not pages of their own.
  */
 export const SETTINGS_SECTIONS = SETTINGS_MENU.filter(
-  (entry) => entry.id !== 'usage' && !CUSTOMIZE_PAGES.includes(entry.id),
+  (entry) => entry.id !== 'usage' && !FOLDED_TOOL_PAGES.includes(entry.id),
 ).map((entry) => ({
   ...entry,
-  Icon: SECTION_ICONS[entry.id],
+  ...(entry.id === 'connectors' ? { label: 'Connectors and skills' } : {}),
+  Icon: entry.id === 'connectors' ? Blocks : SECTION_ICONS[entry.id],
 }))
 export type SettingsSection = SettingsMenuId
 
@@ -321,18 +322,6 @@ export function SettingsPage({
                         <entry.Icon size={15} />
                         {t(entry.label)}
                       </Button>
-                      {/* Connectors, Plugins and Skills are their own section, Customize, opened from where they were. */}
-                      {entry.id === 'models' && (
-                        <Button
-                          variant="secondary"
-                          className="settings-nav-button"
-                          disabled={busy || navigationLocked}
-                          onClick={() => openToolSettings('connectors')}
-                        >
-                          <Blocks size={15} />
-                          {t('Customize…')}
-                        </Button>
-                      )}
                     </Fragment>
                   ))}
                 </div>

@@ -15,9 +15,6 @@ export const CHAT_THREAD_GROUP_LABELS: Record<ChatThreadGroupKey, string> = {
 /** In `attentionRank`'s order, so a rank is its group's index. */
 const GROUP_ORDER: ChatThreadGroupKey[] = ['needs-you', 'running', 'finished']
 
-/** How long a delivered thread stays among a chat's threads after its last activity; Threads keeps it after that. */
-export const DELIVERED_STAYS_MS = 24 * 60 * 60 * 1000
-
 /** The parts of a thread the grouping reads; a desktop task and a phone chat both fit. */
 export type ChatThreadTask = LifecycleTask & Pick<Task, 'id' | 'lastActiveAt' | 'doneAt' | 'goalState' | 'lifecycle'>
 
@@ -29,20 +26,21 @@ function groupOf(task: ChatThreadTask): ChatThreadGroupKey {
 /** The thread's state with what its host observed, such as work it pushed or a pull request that merged. */
 const lifecycleOf = (task: ChatThreadTask) => threadLifecycle(task, task.goalState, task.lifecycle)
 
+/** The branches work lands on; a push anywhere else still waits to land. */
+const LANDING_BRANCHES = new Set(['main', 'master'])
+
 /**
- * Whether a finished thread has delivered its work where it lands (merged, or pushed to its branch) with nothing left
- * waiting, and has been quiet for `DELIVERED_STAYS_MS`: it has nothing more to say in the chat's list. An open pull
- * request still waits on review, so it stays.
+ * Whether a finished thread's work has landed, with nothing left waiting: its pull request merged, or it was pushed
+ * onto main. It has nothing more to say in the chat's list, so it settles out of it at once. An open pull request still
+ * waits on review, and a push to the thread's own branch still waits to land, so both stay.
  */
-function deliveredAndSettled(task: ChatThreadTask, now: number): boolean {
+function landed(task: ChatThreadTask): boolean {
   if (groupOf(task) !== 'finished') return false
   const lifecycle = lifecycleOf(task)
-  const via = lifecycle.delivered?.via
-  return (
-    lifecycle.state === 'delivered' &&
-    (via === 'merged' || via === 'pushed') &&
-    now - task.lastActiveAt >= DELIVERED_STAYS_MS
-  )
+  if (lifecycle.state !== 'delivered') return false
+  const delivered = lifecycle.delivered
+  if (delivered?.via === 'merged') return true
+  return delivered?.via === 'pushed' && !!delivered.branch && LANDING_BRANCHES.has(delivered.branch)
 }
 
 export interface ChatThreadGroup<T> {
@@ -54,13 +52,14 @@ export interface ChatThreadGroup<T> {
 /**
  * The threads a chat looks after, as its list shows them: Needs you (a question, an approval, a limit or a failure),
  * then Running (at work, or waiting for room or on another thread), then Finished, newest activity first in each. A
- * thread archived or marked done leaves, and so does one that delivered its work a day ago; Threads still lists them.
+ * thread archived or marked done leaves, and so does one whose work landed (merged, or pushed onto main); Threads still
+ * lists them.
  * A group with no threads is left out.
  */
-export function chatThreadGroups<T extends ChatThreadTask>(tasks: readonly T[], now: number): ChatThreadGroup<T>[] {
+export function chatThreadGroups<T extends ChatThreadTask>(tasks: readonly T[]): ChatThreadGroup<T>[] {
   const buckets = new Map<ChatThreadGroupKey, T[]>()
   for (const task of tasks) {
-    if (task.status === 'archived' || task.doneAt || deliveredAndSettled(task, now)) continue
+    if (task.status === 'archived' || task.doneAt || landed(task)) continue
     const key = groupOf(task)
     buckets.set(key, [...(buckets.get(key) ?? []), task])
   }

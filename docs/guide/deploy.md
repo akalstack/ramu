@@ -13,7 +13,7 @@ Each project with a live address or a production deploy has a **Live card**, rea
 
 The card shows in these places:
 
-- **The overview** (the **Threads** section with no thread open), for every project with something live, a down app first. Filtering the list to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
+- **The overview** (**Work** with no thread open), for every project with something live, a down app first. Filtering the list to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
 - **Ramu's chat**, when you ask how an app is doing: Ramu reads it with `live_status` and the card appears in the chat, read again from the host while it is on screen.
 - **The phone's Work tab**, the same cards, with the same **Open** and **Fix it**.
 - **Channels** such as Telegram, as text under Ramu's reply.
@@ -33,7 +33,7 @@ On the phone the menu has the switches, **Check it daily** and **Stop running on
 
 ## Signing in to a platform
 
-The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Customize → Connectors**; the agent never sees it.
+The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Settings → Connectors and skills → Connectors**; the agent never sees it.
 
 ## Deploying
 

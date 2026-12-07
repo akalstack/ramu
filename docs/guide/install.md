@@ -72,7 +72,7 @@ winget install Akalstack.Ramu
 
 ## Phone
 
-The iPhone and iPad app is on the [App Store](https://apps.apple.com/app/id6836786013). The Android app is in closed testing on Google Play ([how to join](../../apps/mobile/README.md)). Pair it with the phone button at the foot of the rail, or **Connect a phone** in the command palette, on your computer ([Connect a phone](remote-hosts.md#connect-a-phone)).
+The iPhone and iPad app is on the [App Store](https://apps.apple.com/app/id6836786013). The Android app is in closed testing on Google Play ([how to join](../../apps/mobile/README.md)). Pair it with **Connect a phone** in the hosts list at the foot of the sidebar, or in the command palette, on your computer ([Connect a phone](remote-hosts.md#connect-a-phone)).
 
 ## Server without the desktop app
 

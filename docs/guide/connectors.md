@@ -1,6 +1,6 @@
 # Connectors
 
-A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Customize** (⌘8, or **Customize…** when you right-click the rail or in **Settings → Work and tools**), as **Connectors** and **MCP servers** in its list, and on the phone in **Settings → Work and tools → Connectors**:
+A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Settings → Connectors and skills** (⌘8), as its **Connectors** and **MCP servers** tabs, and on the phone in **Settings → Work and tools → Connectors**:
 
 - **Connectors** (**Services** on the phone): the services built into Ramu. A row opens a short card about the service; **Sign in** on it is the only step. There is nothing to install or review, and a sign-in you leave unfinished leaves nothing behind.
 - **MCP servers:** servers you added, recommended hosted servers, and servers a [plugin](plugins.md) added. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
@@ -53,4 +53,4 @@ Each part has its own switch on the card. Turning one off takes its tools away f
 
 The id, secret and sign-in stay in the host's credential store, and Ramu renews the sign-in before it expires. Ramu calls the vendors' own APIs (Gmail, Calendar, Drive, Docs, Sheets and Slides; Microsoft Graph) from the host; nothing goes through a Ramu server.
 
-On the phone, **Customize → Connectors** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.
+On the phone, **Settings → Work and tools → Connectors** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.

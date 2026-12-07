@@ -103,13 +103,13 @@ interface SectionProps {
   kind?: PluginKind | null
 }
 
-/** Customize → Plugins: packages from the plugin indexes, what is installed and what needs finishing, Ramu's own first. */
+/** Settings → Connectors and skills → Plugins: packages from the plugin indexes, what is installed and what needs finishing, Ramu's own first. */
 export function PluginsSection(props: SectionProps) {
   return <Packages {...props} builtIn={false} />
 }
 
 /**
- * Customize → Connectors: the services built into Ramu (Jira, Linear, Google, Microsoft), signed in to here
+ * Settings → Connectors and skills: the services built into Ramu (Jira, Linear, Google, Microsoft), signed in to here
  * with no review. They are kept beside plugins on the host, so they share the card.
  */
 export function BuiltInConnectors(props: SectionProps) {

@@ -4,7 +4,7 @@ import { BUILT_IN_CONNECTOR_INDEX, type PluginKind } from '@ramu/shared/plugins'
 
 export type ToolSettingsSection = 'plugins' | 'connectors' | 'skills' | 'mcp'
 
-/** Asks Customize, when it is mounted, to open on a target. */
+/** Asks Settings' Connectors and skills, when it is mounted, to open on a target. */
 const IN_SETTINGS_EVENT = 'ramu:tool-settings-target'
 /**
  * What a link to Plugins, Connectors or Skills asks for: a section, and optionally one plugin, built-in connector, MCP
@@ -25,25 +25,29 @@ export interface ToolSettingsTarget {
   kind?: PluginKind
 }
 
-// The target asked for before Customize was first shown; it takes it when it mounts.
+// The target asked for before the section was first shown; it takes it when it mounts.
 let pending: ToolSettingsTarget | null = null
 
-/** The Settings pages these used to be, which links and saved commands still name; each opens its Customize page. */
-export const CUSTOMIZE_PAGES: readonly string[] = ['connectors', 'plugins', 'skills']
+/** The Settings section that holds Connectors, MCP servers, Plugins and Skills, one tab each. */
+export const TOOLS_SETTINGS_SECTION = 'connectors'
+/**
+ * The Settings pages Plugins and Skills used to be, which links, saved commands and the phone's shared menu still name;
+ * each opens its tab of the one section.
+ */
+export const FOLDED_TOOL_PAGES: readonly string[] = ['plugins', 'skills', 'mcp']
 
 /**
- * Opens Customize on the page that holds a target: Connectors, MCP servers, Plugins or Skills. The page takes the
- * target when Customize is already mounted, or as it first opens.
+ * Opens Settings' Connectors and skills on the tab that holds a target: Connectors, MCP servers, Plugins or Skills.
+ * The tab takes the target when the section is already showing, or as it first opens.
  */
 function show(target: ToolSettingsTarget) {
   pending = target
-  window.dispatchEvent(new Event('ramu:settings-close'))
-  window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'customize' }))
+  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: TOOLS_SETTINGS_SECTION } }))
   window.dispatchEvent(new CustomEvent<ToolSettingsTarget>(IN_SETTINGS_EVENT, { detail: target }))
 }
 
 /**
- * The latest target asked for one of `sections` while Customize is mounted: the one waiting when it first opened,
+ * The latest target asked for one of `sections` while the section is mounted: the one waiting when it first opened,
  * then each one asked for after. A new object each time, so asking for the same one again reopens it.
  */
 export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]): ToolSettingsTarget | null {

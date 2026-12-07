@@ -185,7 +185,7 @@ At start: "Changes the same files as "Other thread": `src/a.ts`, `src/b.ts`" wit
 
 ### Board
 
-In the Threads section, an optional **Board** grouping by lifecycle state (Queued, Running, Waiting, Verified, Delivered), narrowed to a project with the Project chip. It reuses the list rows and layout of the section's navigation (rail + list + center); it is a grouping of the same list, not a new layout. Running rows say what the thread does now, with **Watch its browser** and **Take over**. Built on the desktop.
+In **Work**, an optional **Board** grouping by lifecycle state (Queued, Running, Waiting, Verified, Delivered), narrowed to a project with the Project chip. It reuses the list rows and layout of the place's page (list column + content); it is a grouping of the same list, not a new layout. Running rows say what the thread does now, with **Watch its browser** and **Take over**. Built on the desktop.
 
 ### Reports
 

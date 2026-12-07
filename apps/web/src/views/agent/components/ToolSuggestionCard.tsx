@@ -35,7 +35,7 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   })
   const { refetch } = query
   useEffect(() => {
-    // Turning the tool on in Customize → Connectors, here or on another device, changes what the card shows.
+    // Turning the tool on in Settings → Connectors and skills, here or on another device, changes what the card shows.
     const stops = (['workspace:changed', 'plugins:changed', 'mcp:changed'] as const).map((channel) =>
       on(channel, () => void refetch()),
     )
@@ -68,7 +68,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
     },
     [onChange],
   )
-  /** Gives the server to every signed-in login, as Customize → Connectors does once a server is added. */
+  /** Gives the server to every signed-in login, as Settings → Connectors and skills does once a server is added. */
   const giveToAgents = useCallback(
     async (connection: Pick<McpConnectorConnection, 'id' | 'providers'>) => {
       const logins = mcpLogins(preferences, connection)

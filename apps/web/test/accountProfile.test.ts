@@ -43,7 +43,6 @@ vi.mock('../src/Menu', () => ({
     ),
 }))
 
-const { AccountMenuButton } = await import('../src/sidebar/AccountMenuButton')
 const { ownHostId } = await import('../src/hosts')
 const { AccountProfileHeader, SettingsAccountRow } = await import('../src/settings/AccountProfile')
 
@@ -61,34 +60,6 @@ const status = (signedIn: boolean): AccountStatus => ({
   listed: false,
   trust: 'owner',
   pendingSignIn: null,
-})
-
-describe('the account at the foot of the rail', () => {
-  const render = () => renderToStaticMarkup(createElement(AccountMenuButton, { onOpen: () => {} }))
-
-  it('stays a plain Settings button when signed out, without asking to sign in', () => {
-    state.account = status(false)
-    const html = render()
-    expect(html).toContain('aria-label="Settings"')
-    expect(html).not.toMatch(/Sign in|Ramu account/)
-  })
-
-  it('shows the signed-in picture with a gear, naming who it is', () => {
-    state.account = status(true)
-    const html = render()
-    expect(html).toContain(`data-avatar="${user.image}"`)
-    expect(html).toContain('data-gear-badge')
-    expect(html).toContain('aria-label="Settings"')
-    expect(html).toContain('Ada Lovelace')
-  })
-
-  it('opens Settings in one click, with its shortcut in the tooltip; Usage and Customize have their own places', () => {
-    state.account = status(false)
-    const html = render()
-    expect(html).toMatch(/title="Settings \([^)]*,\)"/)
-    expect(html).not.toContain('Usage')
-    expect(html).not.toContain('Connectors')
-  })
 })
 
 describe('the profile header in Settings', () => {

@@ -25,7 +25,7 @@
 
 ---
 
-Ramu opens on one chat. Say what you want there, and Ramu starts a thread in the right project with **Claude Code, Codex, OpenCode, Cursor or Antigravity**, on the plans you already pay for. The rail lists **Ramu**, **Threads**, **Needs you**, **Pull requests**, **Issues**, **Routines**, **Artifacts** and **Usage**, each a list beside what you pick in it; **Needs you** holds what waits on you. Each thread keeps its worktree, diff, terminal, undo and review, and when one plan runs out, the thread moves to the next with its context.
+Ramu opens on one chat. Say what you want there, and Ramu starts a thread in the right project with **Claude Code, Codex, OpenCode, Cursor or Antigravity**, on the plans you already pay for. One sidebar lists **Ramu**, **Work**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**, then your topics; **Needs you** holds what waits on you. Each thread keeps its worktree, diff, terminal, undo and review, and when one plan runs out, the thread moves to the next with its context.
 
 - **No Ramu account.** Signing in is optional: it adds encrypted settings backups and lets your devices find your hosts.
 - **Nothing to host.** Agents run on your own computer.
@@ -73,7 +73,7 @@ You need one coding agent on the computer: Claude Code, Codex, OpenCode, Cursor 
 
 1. Open Ramu. Setup finds your agents and signs you in ([providers](docs/guide/providers.md)).
 2. Say what you want in Ramu's chat, or open a project and start a thread yourself.
-3. For the phone, choose the phone button (**Connect a phone**) at the foot of the rail on your computer and scan the code with the phone's camera ([mobile guide](apps/mobile/README.md)).
+3. For the phone, open the hosts list at the foot of the sidebar on your computer, choose **Connect a phone** and scan the code with the phone's camera ([mobile guide](apps/mobile/README.md)).
 
 <a id="android-closed-testing"></a>**Android** is in closed testing on Google Play, so its store page opens only for testers:
 
@@ -97,7 +97,7 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 **💬 Chat, Threads and Needs you**
 
 - **Ramu's chat** answers questions about your hosts, projects and threads, does quick chores in a `~/Ramu` folder with **Undo**, and starts threads for project changes.
-- Every section is a list beside its content, on the rail with ⌘1…⌘8: **Ramu** (Everything and your topics), **Threads** (grouped by what they need), **Needs you**, **Pull requests** (grouped by what they wait on), **Issues** from your connected trackers, **Routines**, **Artifacts** and **Usage**.
+- One sidebar holds **Search** (⌘K) across every host, then the places on ⌘1…⌘7: **Ramu** (the main chat), **Work** (every thread, grouped by what they need), **Needs you**, **Pull requests** (grouped by what they wait on), **Issues** from your connected trackers, **Routines** and **Docs**; then your topics and the threads Ramu looks after. Each place's list opens at the start of its page. The hosts footer at its foot has each host's status and plan usage, **Usage and limits** and **Connect a phone**.
 - **Needs you** is one queue for approvals, questions, failures and what Ramu learned. A **morning brief** says what finished, what waits and what runs today, with no model call.
 - Finished threads are cleaned up without asking: done, archived and deleted on a schedule, never while they hold unpushed changes.
 
@@ -112,7 +112,7 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 **📄 Artifacts you keep**
 
 - Agents make **Pages** (apps, charts, decks, dashboards, mockups) and **Docs** (reports and notes with diagrams), in Ramu's chat or any thread.
-- Find them in **Artifacts**, edit them in place, open them on your phone, and export to Word, PDF or HTML. [Artifacts →](docs/guide/artifacts.md)
+- Find them in **Docs**, edit them in place, open them on your phone, and export to Word, PDF or HTML. [Artifacts →](docs/guide/artifacts.md)
 
 **🛠️ A full workspace**
 

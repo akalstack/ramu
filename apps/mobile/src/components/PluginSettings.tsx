@@ -122,10 +122,15 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
             {builtIn ? (
               <RowLabel
                 title={t('No services signed in yet')}
-                help={t('Sign in to Jira, Linear, Google or Microsoft in Customize → Connectors on the host.')}
+                help={t(
+                  'Sign in to Jira, Linear, Google or Microsoft in Settings → Connectors and skills on the host.',
+                )}
               />
             ) : (
-              <RowLabel title={t('No plugins yet')} help={t('Install one in Customize → Plugins on the host.')} />
+              <RowLabel
+                title={t('No plugins yet')}
+                help={t('Install one in Settings → Connectors and skills → Plugins on the host.')}
+              />
             )}
           </Row>
         ) : null}

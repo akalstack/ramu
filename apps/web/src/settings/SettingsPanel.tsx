@@ -49,7 +49,8 @@ import { SystemSettings } from './SystemSettings'
 import { ToggleRow } from './ToggleRow'
 import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
-import { CUSTOMIZE_PAGES, openToolSettings, type ToolSettingsSection } from '../connectors/openToolSettings'
+import { FOLDED_TOOL_PAGES, openToolSettings, type ToolSettingsSection } from '../connectors/openToolSettings'
+import { CustomizeSection } from '../connectors/CustomizeSection'
 import { ChannelsSection } from '../connectors/ChannelsSection'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { RoutineSettings } from './RoutineSettings'
@@ -82,10 +83,12 @@ export function SettingsPanel({
   const app = useAppSettings()
   const [page, showPage] = useState<SettingsSection>(() => settingsSectionOf(initialSection) ?? 'appearance')
   useEffect(() => showPage(settingsSectionOf(initialSection) ?? 'appearance'), [initialSection])
-  // Connectors, Plugins and Skills are Customize now: a search result or link naming one opens it there instead.
+  // Connectors, MCP servers, Plugins and Skills are one section with a tab each: a search result or link naming one
+  // opens its tab there.
   const setPage = (section: SettingsSection, title?: string) => {
-    if (!CUSTOMIZE_PAGES.includes(section)) return showPage(section)
-    openToolSettings(section === 'connectors' && title === 'MCP servers' ? 'mcp' : (section as ToolSettingsSection))
+    if (section === 'connectors' && title === 'MCP servers') return openToolSettings('mcp')
+    if (!FOLDED_TOOL_PAGES.includes(section)) return showPage(section)
+    openToolSettings(section as ToolSettingsSection)
   }
   // The row to scroll to; a new object each time, so the same link pressed twice scrolls twice.
   const [jump, setJump] = useState<{ title: string } | undefined>(undefined)
@@ -101,8 +104,8 @@ export function SettingsPanel({
     const show = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: string; target?: string } | undefined>).detail
       const section = detail?.section && settingsSectionOf(detail.section)
-      // The window sends Customize's pages there and closes Settings.
-      if (!section || CUSTOMIZE_PAGES.includes(section)) return
+      // The window sends the folded pages (Plugins, Skills) to their tab of Connectors and skills.
+      if (!section || FOLDED_TOOL_PAGES.includes(section)) return
       setPage(section)
       setJump(detail.target ? { title: detail.target } : undefined)
     }
@@ -288,6 +291,7 @@ export function SettingsPanel({
                   />
                 )}
                 {page === 'chat-apps' && <ChannelsSection />}
+                {page === 'connectors' && <CustomizeSection />}
                 {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'notifications' && <NotificationSettings {...draftProps} />}
                 {page === 'identities' && <IdentitySettings />}

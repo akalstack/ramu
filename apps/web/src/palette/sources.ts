@@ -121,4 +121,4 @@ export function rankTop<T>(items: Iterable<T>, score: (item: T) => number | null
 }
 
 /** Which prefix the palette opens with: ">" for commands, nothing for files. */
-export type PaletteMode = 'commands' | 'files'
+export type PaletteMode = 'commands' | 'files' | 'all'

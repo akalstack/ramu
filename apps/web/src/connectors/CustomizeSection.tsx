@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, Plug, Puzzle, Server } from '@/icons'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t, useLanguage } from '../i18n'
-import { ListRow, SectionList } from '../navigation/SectionLayout'
 import { McpSection } from './McpSection'
 import { BuiltInConnectors, PluginsSection } from '../plugins/PluginsSection'
 import { SkillsSection } from './SkillsSection'
@@ -9,20 +8,21 @@ import { ProviderFound } from './ProviderFound'
 import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSettings'
 
 /**
- * Customize's list: what agents sign in to first (Connectors, with MCP servers under it as the other kind of
- * connection), then Plugins, which bundle connections with skills, then Skills on their own.
+ * Its tabs: what agents sign in to first (Connectors, then MCP servers as the other kind of connection), then Plugins,
+ * which bundle connections with skills, then Skills on their own.
  */
-const PAGES: { id: ToolSettingsSection; label: string; detail: string; Icon: typeof Plug; depth?: number }[] = [
-  { id: 'connectors', label: 'Connectors', detail: 'Services built into Ramu', Icon: Plug },
-  { id: 'mcp', label: 'MCP servers', detail: 'Tools from other servers', Icon: Server, depth: 1 },
-  { id: 'plugins', label: 'Plugins', detail: 'Skills and servers in one install', Icon: Puzzle },
-  { id: 'skills', label: 'Skills', detail: 'Instructions for a kind of task', Icon: BookOpen },
+const PAGES: { id: ToolSettingsSection; label: string }[] = [
+  { id: 'connectors', label: 'Connectors' },
+  { id: 'mcp', label: 'MCP servers' },
+  { id: 'plugins', label: 'Plugins' },
+  { id: 'skills', label: 'Skills' },
 ]
 const ALL: readonly ToolSettingsSection[] = PAGES.map((page) => page.id)
 
 /**
- * Customize: what agents reach beyond their own model, one page at a time. Its list picks Connectors, MCP servers,
- * Plugins or Skills; the center shows what is installed and what to add, opening on whatever a link asked for.
+ * Settings' Connectors and skills: what agents reach beyond their own model, one tab at a time. Its tabs pick
+ * Connectors, MCP servers, Plugins or Skills; each shows what is installed and what to add, opening on whatever a link
+ * asked for.
  */
 export function CustomizeSection() {
   useLanguage()
@@ -36,21 +36,17 @@ export function CustomizeSection() {
   const item = asked?.item ? { id: asked.item } : null
   return (
     <>
-      <SectionList label={t('Customize')}>
-        {PAGES.map(({ id, label, detail, Icon, depth }) => (
-          <ListRow
-            key={id}
-            depth={depth}
-            icon={<Icon />}
-            title={t(label)}
-            status={t(detail)}
-            selected={page === id}
-            onClick={() => setPage(id)}
-          />
-        ))}
-      </SectionList>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-fade-y">
-        <div className="@container mx-auto flex w-full max-w-[920px] flex-col px-8 pt-5 pb-10">
+      <Tabs value={page} onValueChange={(next) => setPage(next as ToolSettingsSection)} className="mb-5">
+        <TabsList variant="line" className="h-9! w-full justify-start gap-4 border-b border-(--line) p-0">
+          {PAGES.map(({ id, label }) => (
+            <TabsTrigger key={id} value={id} className="flex-none px-0.5 text-control">
+              {t(label)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <div className="flex min-w-0 flex-col">
+        <div className="@container flex w-full flex-col">
           {page === 'connectors' && <BuiltInConnectors open={item} install={asked?.install ?? null} />}
           {page === 'mcp' && (
             <>

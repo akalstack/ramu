@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { chatThreadGroups, chatThreadLine, DELIVERED_STAYS_MS } from '../src/chat/chatThreads'
+import { chatThreadGroups, chatThreadLine } from '../src/chat/chatThreads'
 import { chatRowStatus } from '../src/chat/threadStatus'
 import type { Task } from '../src/types/workspace'
 
-const NOW = 10 * DELIVERED_STAYS_MS
+const NOW = 10 * 24 * 60 * 60 * 1000
 const HOUR = 60 * 60 * 1000
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
@@ -21,7 +21,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
 })
 
 const grouped = (tasks: Task[]) =>
-  Object.fromEntries(chatThreadGroups(tasks, NOW).map((group) => [group.key, group.threads.map((entry) => entry.id)]))
+  Object.fromEntries(chatThreadGroups(tasks).map((group) => [group.key, group.threads.map((entry) => entry.id)]))
 
 const pushed = {
   state: 'delivered' as const,
@@ -30,16 +30,13 @@ const pushed = {
 
 describe('chatThreadGroups', () => {
   it('lists Needs you, then Running (waiting for room included), then Finished', () => {
-    const groups = chatThreadGroups(
-      [
-        task('finished'),
-        task('working', { status: 'running' }),
-        task('room', { hold: { kind: 'room', host: 'mac' } }),
-        task('question', { status: 'needs-input' }),
-        task('failed', { status: 'failed' }),
-      ],
-      NOW,
-    )
+    const groups = chatThreadGroups([
+      task('finished'),
+      task('working', { status: 'running' }),
+      task('room', { hold: { kind: 'room', host: 'mac' } }),
+      task('question', { status: 'needs-input' }),
+      task('failed', { status: 'failed' }),
+    ])
     expect(groups.map((group) => [group.key, group.label])).toEqual([
       ['needs-you', 'Needs you'],
       ['running', 'Running'],
@@ -71,29 +68,27 @@ describe('chatThreadGroups', () => {
   })
 
   it('leaves out the empty groups', () => {
-    expect(chatThreadGroups([task('working', { status: 'running' })], NOW).map((group) => group.key)).toEqual([
-      'running',
-    ])
+    expect(chatThreadGroups([task('working', { status: 'running' })]).map((group) => group.key)).toEqual(['running'])
   })
 })
 
 describe('delivered threads leave the section', () => {
-  it('drops a thread a day after it delivered its work, merged or pushed', () => {
-    const dayOld = NOW - DELIVERED_STAYS_MS
+  it('drops a thread once its pull request merged or its work was pushed onto main', () => {
     expect(
       grouped([
-        task('pushed-old', { lastActiveAt: dayOld, lifecycle: pushed }),
-        task('merged-old', {
-          lastActiveAt: dayOld - HOUR,
+        task('pushed-main', { lifecycle: pushed }),
+        task('merged', {
           pullRequest: { number: 7, state: 'merged', url: 'https://x/7' } as Task['pullRequest'],
         }),
-        task('pushed-recent', { lifecycle: pushed }),
+        task('pushed-branch', {
+          lifecycle: { ...pushed, delivered: { ...pushed.delivered, branch: 'ramu/feature' } },
+        }),
       ]),
-    ).toEqual({ finished: ['pushed-recent'] })
+    ).toEqual({ finished: ['pushed-branch'] })
   })
 
   it('keeps an open pull request, a finished thread that delivered nothing, and live work however old', () => {
-    const old = NOW - 3 * DELIVERED_STAYS_MS
+    const old = NOW - 3 * 24 * HOUR
     expect(
       grouped([
         task('open-pr', {
