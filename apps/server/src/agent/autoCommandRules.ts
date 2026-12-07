@@ -14,7 +14,7 @@
  *    saved allow rule. Otherwise the line runs when every segment is a recognised routine command.
  *  - Anything else is unknown, and unknown asks (approve once, or save your own rule).
  *
- * These are review rules, not execution denials. Edits are handled by the provider's own `auto_edit`.
+ * These are review rules, not execution denials. Edits are handled by the provider's own edit mode (`accept-edits`, or `auto_edit` before agy 1.5).
  */
 
 type Segment = string[]

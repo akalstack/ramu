@@ -257,6 +257,43 @@ it('runs Antigravity background analysis in its approval mode when it lists no r
   expect(log().find((m) => m.id === 900).result.outcome.optionId).toBe('no')
   expect(events.some((e) => e.kind === 'error')).toBe(false)
 })
+it('never runs Antigravity background analysis in its plan mode, which makes the agent write a plan instead of answering', async () => {
+  vi.stubEnv('RAMU_NO_ASK', '1')
+  vi.stubEnv(
+    'RAMU_EXTRA_MODES',
+    JSON.stringify([
+      { value: 'default', name: 'Default' },
+      { value: 'accept-edits', name: 'Accept edits' },
+      { value: 'auto', name: 'Auto' },
+      { value: 'plan', name: 'Plan' },
+    ]),
+  )
+  await start('hello', 'antigravity', 'edits', null, true)
+  await until(() => events.some((e) => e.kind === 'result'))
+  const modes = log().filter((m) => m.method === 'session/set_config_option' && m.params.configId === 'mode')
+  expect(modes.map((m) => m.params.value)).toEqual(['default'])
+  expect(log().find((m) => m.id === 900).result.outcome.optionId).toBe('no')
+})
+it.each(['edits', 'full', 'auto'] as const)(
+  "selects Antigravity's accept-edits mode for %s access where the runtime names it that way",
+  async (access) => {
+    vi.stubEnv(
+      'RAMU_EXTRA_MODES',
+      JSON.stringify([
+        { value: 'default', name: 'Default' },
+        { value: 'accept-edits', name: 'Accept edits' },
+        { value: 'auto', name: 'Auto' },
+        { value: 'plan', name: 'Plan' },
+      ]),
+    )
+    await start('hello', 'antigravity', access)
+    await until(() => events.some((e) => e.kind === 'result' || e.kind === 'permission-request'))
+    const modes = log().filter((m) => m.method === 'session/set_config_option' && m.params.configId === 'mode')
+    expect(modes.map((m) => m.params.value)).toEqual(['accept-edits'])
+    if (events.some((e) => e.kind === 'permission-request')) runner!.replyPermission('900', false)
+    await until(() => events.some((e) => e.kind === 'result'))
+  },
+)
 it('still refuses background analysis on a runtime with neither a read-only nor an approval mode', async () => {
   vi.stubEnv('RAMU_NO_ASK', '1')
   await expect(start('hello', 'cursor', 'full', null, true)).rejects.toThrow(/read-only mode/)

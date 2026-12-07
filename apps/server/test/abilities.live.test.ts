@@ -1,16 +1,22 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { abilityRunner } from '../src/agent/abilityRuns'
+import { createAcpRunner } from '../src/providers/acp'
 import { providerAdapter } from '../src/providers/adapters'
 import { providerBinary } from '../src/providers/providerBinaries'
 
 // Against the signed-in Codex and Claude CLIs on this machine; each case spends one small request:
 //   RAMU_LIVE_ABILITIES=1 pnpm vitest run test/abilities.live.test.ts
 // Image generation depends on the Codex login and model; add RAMU_LIVE_IMAGES=1 where the login offers it.
-const run = abilityRunner((args) =>
-  query({ ...args, options: { ...args.options, pathToClaudeCodeExecutable: providerBinary('claude-code') } }),
+// Antigravity's image cases run against its signed-in CLI with RAMU_LIVE_ANTIGRAVITY=1.
+const run = abilityRunner(
+  (args) => query({ ...args, options: { ...args.options, pathToClaudeCodeExecutable: providerBinary('claude-code') } }),
+  (provider) => (provider === 'antigravity' ? createAcpRunner : undefined),
 )
-const declared = (provider: 'codex' | 'claude-code', ability: string) =>
+const declared = (provider: 'codex' | 'claude-code' | 'antigravity', ability: string) =>
   providerAdapter(provider).native!.abilities!.find((entry) => entry.ability === ability)!
 const search = {
   ability: 'web_search' as const,
@@ -59,6 +65,47 @@ describe.runIf(process.env.RAMU_LIVE_ABILITIES === '1')('abilities (real provide
         200_000,
       )
       expect(out.images.length).toBeGreaterThan(0)
+    },
+  )
+
+  it.runIf(process.env.RAMU_LIVE_ANTIGRAVITY === '1')(
+    'Antigravity makes an image and then edits it on its signed-in plan',
+    { timeout: 480_000 },
+    async () => {
+      const route = { provider: 'antigravity' as const, model: '', accountId: 'default' }
+      const made = await run(
+        route,
+        declared('antigravity', 'image_generation'),
+        {
+          ability: 'image_generation',
+          prompt:
+            'Make one image with your built-in image generation tool. Do not draw SVG, HTML or code, and use no other tool.\n\n<description>\nA small, simple flat illustration of a red apple on a white background.\n</description>',
+          images: [],
+        },
+        new AbortController().signal,
+        200_000,
+      )
+      expect(made.images.length).toBeGreaterThan(0)
+      const folder = mkdtempSync(join(tmpdir(), 'ramu-live-antigravity-'))
+      try {
+        const path = join(folder, `apple.${made.images[0]!.extension}`)
+        writeFileSync(path, made.images[0]!.bytes)
+        const edited = await run(
+          route,
+          declared('antigravity', 'image_edit'),
+          {
+            ability: 'image_edit',
+            prompt:
+              'Edit the attached image with your built-in image generation tool, keeping everything else as it is. Do not draw SVG, HTML or code, and use no other tool.\n\n<change>\nmake the apple green\n</change>',
+            images: [path],
+          },
+          new AbortController().signal,
+          200_000,
+        )
+        expect(edited.images.length).toBeGreaterThan(0)
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
+      }
     },
   )
 })

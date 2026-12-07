@@ -68,10 +68,13 @@ type AcpProvider = 'cursor' | 'antigravity' | 'opencode'
 
 /**
  * A runtime with no read-only mode can still run background analysis in a mode that sends every edit and command to
- * the client for approval, since a read-only session refuses them all. Antigravity lists none of ask, plan or
- * read-only; its `default` mode asks before each edit and command (`auto_edit` and `yolo` are the ones that skip it).
+ * the client for approval, since a read-only session refuses them all. Antigravity has no read-only mode: its `plan`
+ * mode puts `/plan` before the prompt, so the agent writes a plan and waits for approval instead of answering. Its
+ * `default` mode asks before each edit and command (`accept-edits`, `auto_edit` and `yolo` are the ones that skip it).
  */
 const APPROVAL_MODES: Partial<Record<AcpProvider, string>> = { antigravity: 'default' }
+/** Antigravity's native mode that approves workspace edits itself: `accept-edits` in agy 1.5, `auto_edit` before. */
+const ANTIGRAVITY_EDIT_MODES = ['accept-edits', 'auto_edit']
 /** Trust qualified tool identities, never arguments or a command's descriptive title. */
 function isRamuCall(call: Wire | undefined, provider: AcpProvider): boolean {
   if (!call) return false
@@ -610,8 +613,9 @@ class AcpSession implements AgentRunner {
         ? optionsOf(config).map((o) => o.value)
         : (this.session.modes?.availableModes ?? []).map((m: Wire) => m.id)
       const mode =
-        modes.find((id: string) => id === 'ask' || id === 'plan' || id === 'read-only') ??
-        modes.find((id: string) => id === APPROVAL_MODES[provider])
+        modes.find(
+          (id: string) => id === 'ask' || id === 'read-only' || (id === 'plan' && provider !== 'antigravity'),
+        ) ?? modes.find((id: string) => id === APPROVAL_MODES[provider])
       if (!mode)
         throw new Error(`${providerName(provider)} does not advertise a read-only mode for background analysis`)
       await this.rpc.request(
@@ -626,11 +630,11 @@ class AcpSession implements AgentRunner {
       const preferred =
         provider === 'antigravity'
           ? this.settings.access === 'edits'
-            ? ['auto_edit']
+            ? ANTIGRAVITY_EDIT_MODES
             : this.settings.access === 'full'
               ? // Not yolo: commands must still reach Ramu so it can stop the dangerous few.
-                ['auto_edit']
-              : ['auto_edit', 'auto', 'default']
+                ANTIGRAVITY_EDIT_MODES
+              : [...ANTIGRAVITY_EDIT_MODES, 'auto', 'default']
           : this.settings.access === 'auto'
             ? ['auto']
             : []
