@@ -1,0 +1,5 @@
+{
+  "stack": {
+    "quickCheck": "pnpm --filter \"{apps/**}[origin/main]\" --filter \"{packages/**}[origin/main]\" --workspace-concurrency=1 typecheck"
+  }
+}
