@@ -386,7 +386,6 @@ function ItemPane({
         <ApprovalCard
           question={item.approval.question}
           onAllow={() => run(item.approval!.allow)}
-          onAlways={() => run(item.approval!.always)}
           onDeny={() => run(item.approval!.deny)}
           busy={busy || !item.online || viewOnly}
           shortcuts={!viewOnly && item.online}

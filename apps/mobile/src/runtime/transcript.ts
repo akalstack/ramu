@@ -1,4 +1,4 @@
-import { approvalView } from '@ramu/shared/approvalCard'
+import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
 import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
@@ -454,11 +454,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(e.approvalFullAccess ? { fullAccess: e.approvalFullAccess } : {}),
         ...(e.approvalAlways ? { always: true } : {}),
         ...(e.productionDeploy ? { productionDeploy: true } : {}),
-        // As on the desktop: the same request, or a production deploy, needs no card again until the thread ends. Never
-        // for sensitive data, a new project or a host to link, which each need the person every time.
-        ...(!e.hostLink && !e.projectLocation && (e.productionDeploy || (e.approvalKey && !e.outward?.sensitive.length))
-          ? { inThread: true }
-          : {}),
+        ...(approvalInThread(e) ? { inThread: true } : {}),
         ...(e.projectLocation ? { projectLocation: e.projectLocation } : {}),
         ...(e.hostLink ? { hostLink: e.hostLink } : {}),
       })

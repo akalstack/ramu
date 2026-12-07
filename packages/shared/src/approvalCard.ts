@@ -41,6 +41,17 @@ export interface ApprovalView {
 /** Fact kinds whose text is an English translation key rather than a name. */
 export const TRANSLATED_FACTS: ReadonlySet<ApprovalFact['kind']> = new Set(['checkout', 'access', 'check'])
 
+/**
+ * Whether a card offers Always in this thread: the same request, or a production deploy, needs no card again until the
+ * thread ends. Never for sensitive data, a new project or a host to link, which each need the person every time.
+ */
+export const approvalInThread = (
+  event: Pick<PermissionEvent, 'hostLink' | 'projectLocation' | 'productionDeploy' | 'approvalKey' | 'outward'>,
+) =>
+  !event.hostLink &&
+  !event.projectLocation &&
+  (!!event.productionDeploy || (!!event.approvalKey && !event.outward?.sensitive.length))
+
 /** Where an approval runs, for a card shown away from its thread: the host's name and the agent's folder. */
 export const approvalWhere = (host: string, cwd: string | undefined) => [host, cwd].filter(Boolean).join(' · ')
 

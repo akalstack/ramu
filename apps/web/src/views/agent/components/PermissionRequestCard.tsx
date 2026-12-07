@@ -26,7 +26,7 @@ import {
   Target,
   X,
 } from '@/icons'
-import { approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
+import { approvalInThread, approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import { FactChip, RequestCardDone, RequestCode, RequestDetails } from '@/components/request-card'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -290,8 +290,7 @@ export function PermissionRequestCard({
   const summary = e.outward && view.summary?.kind === 'text' ? null : view.summary
   const details =
     view.details ?? (e.outward && e.detail?.trim() ? { kind: 'code' as const, text: e.detail.trim() } : null)
-  // "Always in this thread": the same request, or a production deploy, needs no card again until the thread ends.
-  const alwaysInThread = !e.hostLink && !e.projectLocation && (!!e.productionDeploy || (!!e.approvalKey && !sensitive))
+  const alwaysInThread = approvalInThread(e)
   const allow = e.hostLink
     ? linking === 'waiting'
       ? () => stopLinking.current?.abort()

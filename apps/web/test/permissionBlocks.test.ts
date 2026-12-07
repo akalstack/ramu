@@ -251,4 +251,28 @@ describe('PermissionRequestCard in Needs you', () => {
     expect(html).toContain('Applies the new columns before the tests run.')
     expect([...html.matchAll(/<kbd[^>]*>([^<]*)<\/kbd>/g)].map((match) => match[1])).toEqual(['A', 'D'])
   })
+
+  it('offers Always in this thread in Needs you only where the host allows it', () => {
+    const card = (extra: Record<string, unknown>) =>
+      renderToStaticMarkup(
+        createElement(PermissionRequestCard, {
+          event: {
+            kind: 'permission-request',
+            requestId: 'r',
+            toolName: 'Bash',
+            title: 'Bash',
+            detail: 'cat .env',
+            ...extra,
+          },
+          sessionId: 's1',
+          pending: true,
+          outcome: undefined,
+          elsewhere: true,
+          place: 'MacBook',
+          keys: { allow: 'a', always: null, deny: 'd' },
+        }),
+      )
+    expect(card({ approvalOnceOnly: true })).not.toContain('Always in this thread')
+    expect(card({ approvalKey: 'Bash:cat .env' })).toContain('Always in this thread')
+  })
 })

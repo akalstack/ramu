@@ -44,7 +44,6 @@ export interface TriageApproval {
   hostName: string
   question: string
   allow: () => Promise<unknown>
-  always: () => Promise<unknown>
   deny: () => Promise<unknown>
 }
 
@@ -134,7 +133,6 @@ export function useTriageItems() {
               hostName: computers.find((computer) => computer.id === host)?.name ?? '',
               question: content.detail,
               allow: reply(true, 'once'),
-              always: reply(true, 'thread'),
               deny: reply(false, 'once'),
             },
           }

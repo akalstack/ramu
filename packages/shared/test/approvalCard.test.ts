@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approvalView, approvalWhere, firstParagraph } from '../src/approvalCard'
+import { approvalInThread, approvalView, approvalWhere, firstParagraph } from '../src/approvalCard'
 import { threadStartBrief, toolApprovalBrief } from '../src/approvalBrief'
 import type { AgentEvent } from '../src/types'
 
@@ -207,5 +207,24 @@ describe('approvalWhere', () => {
     expect(approvalWhere('MacBook', '/Users/me/shop')).toBe('MacBook · /Users/me/shop')
     expect(approvalWhere('MacBook', undefined)).toBe('MacBook')
     expect(approvalWhere('', '/Users/me/shop')).toBe('/Users/me/shop')
+  })
+})
+
+describe('approvalInThread', () => {
+  it('offers Always in this thread only where the host can let the same request through again', () => {
+    expect(approvalInThread({ approvalKey: 'Bash:pwd' })).toBe(true)
+    expect(approvalInThread({ productionDeploy: true })).toBe(true)
+    // Once-only requests (Ramu's guard, sensitive sends) carry no key, so they ask every time.
+    expect(approvalInThread({})).toBe(false)
+    expect(approvalInThread({ approvalKey: 'k', projectLocation: { name: 'shop', parent: '/code' } })).toBe(false)
+    expect(approvalInThread({ approvalKey: 'k', hostLink: { name: 'Studio' } })).toBe(false)
+    expect(
+      approvalInThread({
+        approvalKey: 'k',
+        outward: { sensitive: ['card number'] } as unknown as NonNullable<
+          Parameters<typeof approvalInThread>[0]['outward']
+        >,
+      }),
+    ).toBe(false)
   })
 })

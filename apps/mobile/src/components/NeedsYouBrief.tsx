@@ -431,13 +431,17 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
         <View style={{ gap: space.s }}>
           <Button title={say('Allow once')} disabled={off} onPress={() => allow('once')} style={{ minHeight: 50 }} />
           <View style={{ flexDirection: 'row', gap: space.s }}>
-            <Button
-              kind="secondary"
-              title={say('Always in this thread')}
-              disabled={off}
-              onPress={() => allow('thread')}
-              style={{ flex: 1 }}
-            />
+            {permission?.inThread ? (
+              <Button
+                kind="secondary"
+                title={say(
+                  permission.productionDeploy ? 'Allow production deploys in this thread' : 'Always in this thread',
+                )}
+                disabled={off}
+                onPress={() => allow('thread')}
+                style={{ flex: 1 }}
+              />
+            ) : null}
             <Button kind="danger" title={say('Deny')} disabled={off} onPress={deny} style={{ flex: 1 }} />
           </View>
         </View>
