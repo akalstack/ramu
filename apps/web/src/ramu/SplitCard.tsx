@@ -41,37 +41,45 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
  * A part's state as a chip, following its thread live on this host with its sidebar row's words: Waiting for room with
  * its place in line and Start now, Starting, Running, Done, Failed, and Held only while the person decides on a match.
  */
-function PartState({ part, readOnly }: { part: WorkSplitPart; readOnly: boolean }) {
-  const host = useHost()
-  const live = useWorkspaceTask(host.id, part.taskId && !part.host ? part.taskId : '')
-  const chip = splitPartChip(part, live)
+function PartState({ part }: { part: WorkSplitPart }) {
+  const chip = usePartChip(part)
   const title = chip.title ? t(chip.title.text, chip.title.values) : undefined
   return (
-    <span className="flex max-w-[60%] min-w-0 flex-none items-center gap-1">
-      <Pill
-        tone={chip.tone}
-        className="min-w-0 truncate"
-        title={title}
-        aria-label={title ?? t(chip.label, chip.values)}
-      >
-        <span className="min-w-0 truncate">{t(chip.label, chip.values)}</span>
-      </Pill>
-      {chip.startNow && !readOnly && part.taskId && (
-        <Button
-          variant="ghost"
-          size="xs"
-          title={t('Starts it now, even though this host is busy.')}
-          onClick={() =>
-            void host
-              .invoke('threads.startNow', part.taskId!)
-              .catch((error: unknown) => notifyError(errorText(error), t('Start now')))
-          }
-        >
-          <Play data-icon="inline-start" />
-          {chip.startNow === 'continue' ? t('Continue now') : t('Start now')}
-        </Button>
-      )}
-    </span>
+    <Pill
+      tone={chip.tone}
+      className="max-w-[60%] min-w-0"
+      title={title}
+      aria-label={title ?? t(chip.label, chip.values)}
+    >
+      <span className="min-w-0 truncate">{t(chip.label, chip.values)}</span>
+    </Pill>
+  )
+}
+
+/** A part's chip, from its thread as this device's store has it right now. */
+function usePartChip(part: WorkSplitPart) {
+  const host = useHost()
+  const live = useWorkspaceTask(host.id, part.taskId && !part.host ? part.taskId : '')
+  return splitPartChip(part, live)
+}
+
+/** Start now for a part whose thread waits for room, beside its Stop and Open as on its own work card. */
+function StartNow({ taskId, how, size }: { taskId: string; how: 'start' | 'continue'; size: 'xs' | 'sm' }) {
+  const host = useHost()
+  return (
+    <Button
+      variant="ghost"
+      size={size}
+      title={t('Starts it now, even though this host is busy.')}
+      onClick={() =>
+        void host
+          .invoke('threads.startNow', taskId)
+          .catch((error: unknown) => notifyError(errorText(error), t('Start now')))
+      }
+    >
+      <Play data-icon="inline-start" />
+      {how === 'continue' ? t('Continue now') : t('Start now')}
+    </Button>
   )
 }
 
@@ -167,7 +175,7 @@ export function SplitCardView({
         {split.withdrawn ? (
           <Pill>{t('Withdrawn')}</Pill>
         ) : single ? (
-          <PartState part={single} readOnly={readOnly} />
+          <PartState part={single} />
         ) : (
           <span className="flex-none text-caption text-muted-foreground">{t(SPLIT_STATE[split.state])}</span>
         )}
@@ -195,7 +203,7 @@ export function SplitCardView({
             <li key={part.id} className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) border border-(--line) p-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{part.job}</span>
-                <PartState part={part} readOnly={readOnly} />
+                <PartState part={part} />
               </div>
               {details(part)}
             </li>
@@ -253,7 +261,7 @@ export function SplitCardView({
         ))}
       {!folded &&
         split.clean.map((project) => (
-          <div key={project} className="flex items-center gap-2 text-caption text-good">
+          <div key={project} className="flex items-center gap-2 text-caption text-ok">
             <CircleCheck size={13} aria-hidden="true" />
             {t('Parallel parts in {0} merge without conflicts', { 0: project })}
           </div>
@@ -332,7 +340,9 @@ function PartDetails({
   const canOpen = !readOnly && !!part.taskId && !part.host
   const canStart = !readOnly && single && proposed && !matched && splitState === 'proposed'
   const canSettle = !readOnly && matched
-  const hasActions = !!part.pullRequest || canEdit || canStop || canOpen || canStart || canSettle
+  const startNow = usePartChip(part).startNow
+  const canStartNow = !readOnly && !!startNow && !!part.taskId
+  const hasActions = !!part.pullRequest || canEdit || canStop || canOpen || canStart || canSettle || canStartNow
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
@@ -347,7 +357,7 @@ function PartDetails({
         <div className="flex min-w-0 items-start gap-1.5 text-caption text-muted-foreground">
           <CircleAlert size={13} className="mt-0.5 flex-none text-warn" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">
-            {t('A running thread already does this: {0}', { 0: part.match!.job })}
+            {t('A running thread may already do this: {0}', { 0: part.match!.job })}
           </span>
         </div>
       )}
@@ -372,6 +382,7 @@ function PartDetails({
               {t('Stop')}
             </Button>
           )}
+          {canStartNow && <StartNow taskId={part.taskId!} how={startNow!} size={size} />}
           {canOpen && <OpenThread taskId={part.taskId!} size={size} />}
           {(canSettle || canStart) && (
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1">

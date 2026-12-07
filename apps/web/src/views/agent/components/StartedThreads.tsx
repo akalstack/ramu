@@ -161,7 +161,7 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
 const STATUS: Partial<Record<TaskStatus, { label: string; tone: string }>> = {
   running: { label: 'Working', tone: 'text-foreground' },
   'needs-input': { label: 'Needs input', tone: 'text-warn' },
-  'ready-for-review': { label: 'Ready for review', tone: 'text-good' },
+  'ready-for-review': { label: 'Ready for review', tone: 'text-ok' },
   failed: { label: 'Failed', tone: 'text-bad' },
   archived: { label: 'Archived', tone: '' },
 }
@@ -186,7 +186,7 @@ export function ThreadMessageCard({ from, at }: { from: Exclude<MessageOrigin, {
 }
 
 const TONE: Record<ReportTone, string> = {
-  good: 'text-good',
+  good: 'text-ok',
   warn: 'text-warn',
   bad: 'text-bad',
   muted: 'text-muted-foreground',
@@ -201,7 +201,7 @@ function ThreadLink({ taskId, host, title }: { taskId?: string; host?: string; t
     <Button
       variant="link"
       size="sm"
-      className="h-auto min-w-0 justify-start truncate p-0 text-control font-medium text-foreground"
+      className="h-auto min-w-0 shrink justify-start truncate p-0 text-control font-medium text-foreground"
       title={t('Open thread')}
       onClick={() => ws.openTask(taskId!)}
     >
@@ -245,11 +245,16 @@ function ThreadReportRow({ report, at }: { report: Extract<MessageOrigin, { kind
             {facts.map((fact, index) => (
               <li
                 key={`${fact.text}:${index}`}
-                className={`max-w-full min-w-0 truncate ${fact.code ? 'font-mono' : ''} ${fact.tone ? TONE[fact.tone] : ''}`}
+                className={`flex max-w-full min-w-0 items-center gap-2 ${fact.tone ? TONE[fact.tone] : ''}`}
                 title={fact.label}
                 aria-label={fact.label}
               >
-                {fact.text}
+                {index > 0 && (
+                  <span className="flex-none text-muted-foreground" aria-hidden="true">
+                    ·
+                  </span>
+                )}
+                <span className={`min-w-0 truncate ${fact.code ? 'font-mono' : ''}`}>{fact.text}</span>
               </li>
             ))}
           </ul>

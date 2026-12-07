@@ -89,7 +89,7 @@ it('offers Reply and Start anyway for a part a running thread already does, and 
       ],
     }),
   )
-  expect(html).toContain('A running thread already does this: Add deliveryEta to orders')
+  expect(html).toContain('A running thread may already do this: Add deliveryEta to orders')
   expect(html).toContain('>Reply<')
   expect(html).toContain('>Start anyway<')
   expect(html).toContain('Choose Reply or Start anyway first.')
@@ -112,7 +112,7 @@ it('lets Reply or Start anyway settle a one-part card that matched a running thr
       parts: [part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } })],
     }),
   )
-  expect(html).toContain('A running thread already does this: Add deliveryEta to orders')
+  expect(html).toContain('A running thread may already do this: Add deliveryEta to orders')
   expect(html).toMatch(/>Edit<.*>Start anyway<.*>Reply</)
   expect(html).not.toContain('Start all')
   expect(html).not.toContain('>Start<')

@@ -9720,7 +9720,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sent to the running thread': 'Dikirim ke thread yang sedang berjalan',
   'Requests across projects': 'Permintaan lintas proyek',
   'After {0}': 'Setelah {0}',
-  'A running thread already does this: {0}': 'Thread yang sedang berjalan sudah mengerjakan ini: {0}',
   'Start anyway': 'Tetap mulai',
   '{0} and {1} conflict in {2}: {3}': '{0} dan {1} bentrok di {2}: {3}',
   'Parallel parts in {0} merge without conflicts': 'Bagian paralel di {0} bisa digabung tanpa bentrok',

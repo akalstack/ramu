@@ -149,7 +149,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                 <CircleAlert size={14} color={c.warn} />
                 <T size={font.caption} tone="warn" style={{ flex: 1 }}>
-                  {say('A running thread already does this: {0}', { 0: part.match.job })}
+                  {say('A running thread may already do this: {0}', { 0: part.match.job })}
                 </T>
               </View>
               {writable ? (

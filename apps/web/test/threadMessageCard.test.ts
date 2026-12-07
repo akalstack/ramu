@@ -42,7 +42,7 @@ it('shows a finished thread’s report as one row: title link, status, branch, c
   })
   expect(html).toContain('aria-label="Group the sidebar finished"')
   expect(html).toContain('title="Open thread"')
-  expect(html).toContain('text-good">Finished')
+  expect(html).toContain('text-ok">Finished')
   expect(html).toContain('ramu/group-the-sidebar')
   expect(html).toContain('>4d7899f<')
   expect(html).toContain('Pushed')
