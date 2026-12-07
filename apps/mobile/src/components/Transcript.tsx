@@ -1289,7 +1289,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
             .finally(() => setUndoing(false))
         }
       : undefined
-  const catalogs = store.catalogs[store.selected] ?? []
+  const catalogs = store.catalogs[chat.computerId] ?? []
   const named = (s: import('@ramu/shared/types').AgentSettings) => {
     const model = catalogs
       .flatMap((p) => p.models)
