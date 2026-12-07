@@ -1,7 +1,10 @@
 import { useCallback, useState } from 'react'
-import { Platform } from 'react-native'
+import { Image, Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
+import { Tabs as JsTabs } from 'expo-router/js-tabs'
 import { NativeTabs } from 'expo-router/native-tabs'
+import { Ellipsis, Inbox, Layers } from '../../icons'
+import { font } from '../../theme'
 import { ScreenCovered } from '../../components/screenCovered'
 import { HoldStore } from '../../runtime/store'
 import { useTheme } from '../../theme'
@@ -13,8 +16,9 @@ import { useSay, useT } from '../../i18n'
 import chatMark from '../../../assets/tabs/chat.png'
 import chatMarkSelected from '../../../assets/tabs/chat-selected.png'
 
-// The app's places, as a native tab bar (Liquid Glass on iOS 26), the same four the desktop has: Chat, Work, Needs you and
-// Settings. Each tab holds its own stack, so a thread opened from any of them pushes on the root stack above the bar.
+// The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Chat, Work, Needs you and More, which
+// holds Settings, Pull requests, Routines and Docs. Each tab holds its own stack, so a thread, Ramu's main chat or a
+// topic opened from any of them pushes on the root stack above the bar, full screen.
 export default function TabsLayout() {
   // A chat, a thread, a sheet or Settings over the tabs: everything under it, the bar's counts included, keeps the store
   // and the background work as they were instead of following every change, and its working animations rest. Both
@@ -43,11 +47,18 @@ function Tabs({ covered }: { covered: boolean }) {
   const say = useSay()
   const { needsYou } = useBackgroundWork()
   const needsYouCount = useNeedsYouCount()
-  // Needs you counts what its screen lists as waiting on the person; Work counts the pull requests waiting on them that
+  // Needs you counts what its screen lists as waiting on the person; More counts the pull requests waiting on them that
   // no thread on Needs you holds, so one thing is never counted on both tabs (see packages/shared/src/countBadges.ts).
-  const workWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
+  // Pull requests live under More, so their count is More's badge.
+  const moreWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
   const waitingLabel = (tab: string, count: number) =>
     count > 0 ? `${tab}, ${say('{0} need you', { 0: count })}` : undefined
+  if (Platform.OS === 'web')
+    return (
+      <ScreenCovered value={covered}>
+        <WebTabs needsYou={needsYouCount} more={moreWaiting} waitingLabel={waitingLabel} />
+      </ScreenCovered>
+    )
   // iOS keeps UIKit's own (Liquid Glass) bar. Android gets the Material 3 navigation bar, coloured from our palette.
   const material =
     Platform.OS === 'android'
@@ -72,21 +83,86 @@ function Tabs({ covered }: { covered: boolean }) {
           <NativeTabs.Trigger.Icon src={{ default: chatMark, selected: chatMarkSelected }} renderingMode="template" />
           <NativeTabs.Trigger.Label>{say('Chat')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="work" accessibilityLabel={waitingLabel(say('Work'), workWaiting)}>
+        <NativeTabs.Trigger name="work">
           <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
           <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
-          {workWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(workWaiting)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYouCount)}>
           <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
-          <NativeTabs.Trigger.Label>{t.needsYou}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{t.needsYouTab}</NativeTabs.Trigger.Label>
           {needsYouCount > 0 ? <NativeTabs.Trigger.Badge>{badgeText(needsYouCount)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="settings">
-          <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} md="settings" />
-          <NativeTabs.Trigger.Label>{t.settings}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger name="more" accessibilityLabel={waitingLabel(say('More'), moreWaiting)}>
+          <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
+          <NativeTabs.Trigger.Label>{say('More')}</NativeTabs.Trigger.Label>
+          {moreWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(moreWaiting)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
       </NativeTabs>
     </ScreenCovered>
+  )
+}
+
+/**
+ * The web build's bar. Expo's native tabs draw a floating pill at the top on the web, which clipped the last tab; this
+ * is the same four places at the bottom, as on iOS and Android, so the web build shows the app as the phone has it.
+ */
+function WebTabs({
+  needsYou,
+  more,
+  waitingLabel,
+}: {
+  needsYou: number
+  more: number
+  waitingLabel: (tab: string, count: number) => string | undefined
+}) {
+  const { c } = useTheme()
+  const t = useT()
+  const say = useSay()
+  const badge = (count: number) => (count > 0 ? badgeText(count) : undefined)
+  return (
+    <JsTabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: c.accent,
+        tabBarInactiveTintColor: c.text2,
+        // Tall enough for the icon and a label in either language, so neither is cut at the bottom edge.
+        tabBarStyle: { backgroundColor: c.page, borderTopColor: c.line, height: 68, paddingTop: 6, paddingBottom: 8 },
+        tabBarLabelStyle: { fontSize: font.caption - 1, lineHeight: 14, fontWeight: '500' },
+        tabBarBadgeStyle: { backgroundColor: c.bad, color: '#ffffff', fontSize: font.caption - 1 },
+        sceneStyle: { backgroundColor: c.stage },
+      }}
+    >
+      <JsTabs.Screen
+        name="(ramu)"
+        options={{
+          title: say('Chat'),
+          tabBarIcon: ({ color, size }) => (
+            <Image source={chatMark} tintColor={color} resizeMode="contain" style={{ width: size, height: size }} />
+          ),
+        }}
+      />
+      <JsTabs.Screen
+        name="work"
+        options={{ title: say('Work'), tabBarIcon: ({ color, size }) => <Layers size={size} color={color} /> }}
+      />
+      <JsTabs.Screen
+        name="needs-you"
+        options={{
+          title: t.needsYouTab,
+          tabBarBadge: badge(needsYou),
+          tabBarAccessibilityLabel: waitingLabel(t.needsYou, needsYou),
+          tabBarIcon: ({ color, size }) => <Inbox size={size} color={color} />,
+        }}
+      />
+      <JsTabs.Screen
+        name="more"
+        options={{
+          title: say('More'),
+          tabBarBadge: badge(more),
+          tabBarAccessibilityLabel: waitingLabel(say('More'), more),
+          tabBarIcon: ({ color, size }) => <Ellipsis size={size} color={color} />,
+        }}
+      />
+    </JsTabs>
   )
 }

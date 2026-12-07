@@ -221,6 +221,8 @@ export type TranscriptItem = (
       always?: boolean
       /** A production deploy: Allow production deploys in this thread is offered beside Allow once. */
       productionDeploy?: boolean
+      /** Always in this thread is offered: the host lets this request through without asking until the thread ends. */
+      inThread?: boolean
       /** A new project: its folder name and where it goes, which the person can change before creating. */
       projectLocation?: { name: string; parent: string }
       /** A host the agent named that is not linked yet; a computer links it, then Continue lets the agent go on. */

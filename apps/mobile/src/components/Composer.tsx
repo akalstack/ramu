@@ -421,9 +421,9 @@ export function ModelChip({
             minWidth: 0,
             gap: 4,
             height: 34,
-            paddingHorizontal: space.s,
+            paddingHorizontal: space.s + 2,
             borderRadius: radius.full,
-            backgroundColor: pressed ? c.pressed : 'transparent',
+            backgroundColor: pressed ? c.pressed : c.fill,
           })}
         >
           <ProviderIcon provider={value.provider} size={14} />
@@ -1791,15 +1791,13 @@ export function Composer({
                 onPress={() => setMenu('actions')}
               />
               <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} />
-              {/* The thread's permissions, one tap away as beside the desktop's message box. */}
-              <IconButton
-                native
+              {/* The thread's permissions by name, one tap away as beside the desktop's message box. */}
+              <AccessChip
                 icon={access.icon}
-                label={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
+                label={say(access.label)}
+                full={access.key === 'full'}
+                spoken={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
                 hint={say('Choose what agents may do in this thread without asking.')}
-                size={34}
-                tone={access.key === 'full' ? 'accent' : 'text2'}
-                style={{ borderRadius: radius.full }}
                 onPress={() => setMenu('access')}
               />
             </>
@@ -2718,5 +2716,53 @@ function MarkdownText({ source }: { source: string }) {
         ),
       )}
     </>
+  )
+}
+
+/** The thread's access beside the model chip: its mark and its name, so what agents may do unasked is always in sight. */
+function AccessChip({
+  icon: I,
+  label,
+  full,
+  spoken,
+  hint,
+  onPress,
+}: {
+  icon: typeof Pencil
+  label: string
+  full: boolean
+  spoken: string
+  hint: string
+  onPress: () => void
+}) {
+  const { c } = useTheme()
+  const color = full ? c.accent : c.text2
+  return (
+    <NativePressable
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      accessibilityHint={hint}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      // The model's name gives way first, so the access stays readable; past 120pt it truncates too.
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexShrink: 0,
+        gap: 5,
+        height: 34,
+        marginLeft: 4,
+        paddingHorizontal: space.s + 2,
+        borderRadius: radius.full,
+        backgroundColor: pressed ? c.pressed : c.fill,
+      })}
+    >
+      <I size={14} color={color} strokeWidth={1.8} />
+      <T size={font.control} weight="500" numberOfLines={1} style={{ color, maxWidth: 120 }}>
+        {label}
+      </T>
+    </NativePressable>
   )
 }

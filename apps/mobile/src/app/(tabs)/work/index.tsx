@@ -1,19 +1,15 @@
-import { useLocalSearchParams } from 'expo-router'
-import { PullRequestList } from '../../../components/PullRequestList'
-import { WorkArtifacts } from '../../../components/WorkArtifacts'
+import { Redirect, useLocalSearchParams } from 'expo-router'
 import { WorkIssues } from '../../../components/WorkIssues'
-import { WorkRoutines } from '../../../components/WorkRoutines'
 import { WorkTabs } from '../../../components/WorkTabs'
 import { WorkThreads } from '../../../components/WorkThreads'
-import { workTabOf } from '../../../runtime/places'
+import { workHref, workTabOf } from '../../../runtime/places'
 
-/** Everything started or waiting to be, one tab each: threads, routines, issues, pull requests and artifacts. */
+/** Threads, and Issues once a tracker is connected. A link to a page that moved under More goes there. */
 export default function WorkScreen() {
-  const tab = workTabOf(useLocalSearchParams<{ tab?: string }>().tab)
+  const { tab: named, ...params } = useLocalSearchParams<Record<string, string>>()
+  const tab = workTabOf(named)
+  if (tab === 'pulls' || tab === 'routines' || tab === 'artifacts') return <Redirect href={workHref(tab, params)} />
   const tabs = <WorkTabs value={tab} />
-  if (tab === 'routines') return <WorkRoutines tabs={tabs} />
   if (tab === 'issues') return <WorkIssues tabs={tabs} />
-  if (tab === 'pulls') return <PullRequestList tabs={tabs} />
-  if (tab === 'artifacts') return <WorkArtifacts tabs={tabs} />
   return <WorkThreads tabs={tabs} />
 }

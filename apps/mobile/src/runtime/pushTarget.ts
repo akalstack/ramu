@@ -25,13 +25,13 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
 }
 
 /**
- * The place a push that is not about one thread opens: a routine's run in Work → Routines, merged notices and pull
+ * The place a push that is not about one thread opens: a routine's run in More → Routines, merged notices and pull
  * request alerts in Needs you, an artifact's own notice on its screen.
  */
 export function pushHref(route: Exclude<PushRoute, { kind: 'thread' }>) {
   switch (route.kind) {
     case 'routines':
-      return { pathname: '/work' as const, params: { tab: 'routines' } }
+      return { pathname: '/more/routines' as const, params: {} }
     case 'needs-you':
       // Whatever the chip was left on, a push is about what waits on the person.
       return { pathname: '/needs-you' as const, params: { tab: 'brief' } }

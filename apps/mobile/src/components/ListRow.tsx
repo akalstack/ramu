@@ -5,9 +5,9 @@
  *     lead="🧭"                 // emoji avatar, or a line icon element
  *     badge="needs-you"         // optional StatusGlyph on the avatar's corner
  *     title="Orchestration and autonomy"
- *     reason="Wants to run a migration · MacBook"
- *     reasonTone="need"         // colours the reason's first word ("Wants to run")
- *     reasonLead={2}            // how many words reasonTone colours (default 1)
+ *     word="Approval"           // the state word, coloured by wordTone, before the reason
+ *     wordTone="need"
+ *     reason="Allow command?"
  *     meta="now"
  *     onPress={open}
  *   />
@@ -29,9 +29,9 @@ export function ListRow({
   lead,
   badge,
   title,
+  word,
+  wordTone,
   reason,
-  reasonTone,
-  reasonLead = 1,
   meta,
   onPress,
   ...rest
@@ -39,16 +39,13 @@ export function ListRow({
   lead: ReactNode
   badge?: StatusKind
   title: string
+  word?: string
+  wordTone?: Tone
   reason?: string
-  reasonTone?: Tone
-  reasonLead?: number
   meta?: ReactNode
 }) {
   const { c, textSize } = useTheme()
   const scale = TEXT_SCALE[textSize]
-  const words = reason?.split(' ') ?? []
-  const head = reasonTone ? words.slice(0, reasonLead).join(' ') : ''
-  const tail = reasonTone ? words.slice(reasonLead).join(' ') : (reason ?? '')
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -84,8 +81,9 @@ export function ListRow({
               bottom: -4,
               borderRadius: radius.full,
               borderWidth: 2,
-              borderColor: c.window,
-              backgroundColor: c.window,
+              // The list's own background, so the badge reads as cut out of the avatar's corner.
+              borderColor: c.page,
+              backgroundColor: c.page,
             }}
           >
             <StatusGlyph status={badge} size={14} />
@@ -105,12 +103,11 @@ export function ListRow({
             meta
           )}
         </View>
-        {reason ? (
-          <T size={font.rowSecondary} tone="text2" numberOfLines={1}>
-            {head ? <T size={font.rowSecondary} tone={reasonTone}>{`${head}${tail ? ' ' : ''}`}</T> : null}
-            {tail}
-          </T>
-        ) : null}
+        {/* Always drawn, so a row keeps its height while its state is loading or says nothing. */}
+        <T size={font.rowSecondary} tone="text2" numberOfLines={1}>
+          {word ? <T size={font.rowSecondary} tone={wordTone ?? 'text2'}>{`${word}${reason ? ' ' : ''}`}</T> : null}
+          {reason ?? ''}
+        </T>
       </View>
     </Pressable>
   )

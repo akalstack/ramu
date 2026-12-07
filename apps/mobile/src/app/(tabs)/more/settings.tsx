@@ -52,7 +52,7 @@ export default function SettingsMenu() {
       : open(hit.section, hit.title)
   return (
     <Screen bg="window">
-      <SettingsHeader host back={false} align="center" title={t.settings} scrollEdge scrolled={edge.scrolled} />
+      <SettingsHeader host align="center" title={t.settings} scrollEdge scrolled={edge.scrolled} />
       {Platform.OS !== 'web' ? (
         <Stack.SearchBar
           headerIconColor={c.text}

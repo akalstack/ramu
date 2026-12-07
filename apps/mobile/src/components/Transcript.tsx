@@ -2340,14 +2340,26 @@ function ToolRow({
           ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
         }}
       >
-        {item.ramu ? (
+        {/* A running step wears the running ring, the one looping mark, instead of its tool's icon. */}
+        {running && !item.ramu ? (
+          <StatusGlyph status="running" size={14} label={null} />
+        ) : item.ramu ? (
           <RamuGlyph size={14} color={failed ? c.bad : c.text2} />
         ) : (
           <I size={14} color={failed ? c.bad : c.text2} strokeWidth={1.8} />
         )}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <ActivityText active={running}>{title}</ActivityText>
-        </View>
+        {/* One line: the verb in grey, then what it ran or touched in mono, cut in the middle so both ends stay. */}
+        <T
+          size={font.control}
+          tone="text2"
+          numberOfLines={1}
+          ellipsizeMode="middle"
+          accessibilityLabel={title}
+          style={{ flex: 1, minWidth: 0 }}
+        >
+          {words.verb}
+          {words.subject ? <T size={font.caption + 0.5} mono tone="text">{` ${words.subject}`}</T> : null}
+        </T>
         {item.file?.added || item.file?.removed ? (
           <T size={font.caption} mono>
             {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
@@ -3014,12 +3026,6 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           ]
         })
       : []),
-    ...(item.productionDeploy
-      ? ([[say('Allow production deploys in this thread'), () => decide(chatId, item.id, 'allow', 'thread')]] as [
-          string,
-          () => void,
-        ][])
-      : []),
     ...(item.always && !sensitive
       ? ([[say('Always allow'), () => decide(chatId, item.id, 'allow', 'user')]] as [string, () => void][])
       : []),
@@ -3081,12 +3087,19 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             <Button title={say('Create project')} onPress={createProject} />
           ) : (
             <Button
-              title={say('Allow')}
-              accessibilityLabel={`${say('Allow')}. ${say('Applies to this request only.')}`}
+              title={say('Allow once')}
+              accessibilityLabel={`${say('Allow once')}. ${say('Applies to this request only.')}`}
               disabled={sensitive && !confirmed}
               onPress={() => decide(chatId, item.id, 'allow')}
             />
           )}
+          {item.inThread ? (
+            <Button
+              kind="secondary"
+              title={say(item.productionDeploy ? 'Allow production deploys in this thread' : 'Always in this thread')}
+              onPress={() => decide(chatId, item.id, 'allow', 'thread')}
+            />
+          ) : null}
           <Button
             kind="secondary"
             title={say(item.projectLocation || item.hostLink ? 'Not now' : 'Deny')}

@@ -708,8 +708,10 @@ test("the composer bar changes the thread's permissions in one tap, as beside th
         onSend: async () => true,
       }),
     )
-  const button = nodes(render()).find((node) => String(node.props?.label ?? '').startsWith('Permissions:'))
-  assert.equal(button.props.label, 'Permissions: Allow edits')
+  // The chip names the access beside the model, and reads it out in full.
+  const button = nodes(render()).find((node) => String(node.props?.spoken ?? '').startsWith('Permissions:'))
+  assert.equal(button.props.spoken, 'Permissions: Allow edits')
+  assert.equal(button.props.label, 'Allow edits')
   button.props.onPress()
   await settle()
   const full = nodes(render()).find((node) => node.props?.title === 'Full access' && node.props?.onPress)
@@ -1080,7 +1082,7 @@ for (const os of ['android', 'ios']) {
   test(`${os} native settings search filters, navigates and clears results`, () => {
     let query = ''
     let destination
-    const { default: Menu } = load('app/(tabs)/settings/index.tsx', os, {
+    const { default: Menu } = load('app/(tabs)/more/settings.tsx', os, {
       react: {
         memo: (component) => component,
         useState: () => [
@@ -1108,8 +1110,8 @@ for (const os of ['android', 'ios']) {
     })
     const initial = Menu()
     assert.equal(find(Menu(), 'SettingsHeader').props.align, 'center')
-    // Settings is a tab's root: nothing to go back to, and the tab bar holds the bottom edge.
-    assert.equal(find(Menu(), 'SettingsHeader').props.back, false)
+    // Settings opens from More, so its header goes back there.
+    assert.equal(find(Menu(), 'SettingsHeader').props.back, undefined)
     const search = find(initial, 'NativeSearch')
     assert.ok(search, 'the OS owns search, instead of an elevated custom field')
     assert.equal(find(initial, 'NativeSearchSlot'), undefined)
@@ -7422,8 +7424,8 @@ test('a test device’s pill names it by its model, never as a computer, and sto
   hooks.dispose()
 })
 
-test('tab and Settings stacks have blank initial titles and no generated back labels', () => {
-  for (const layout of ['(tabs)/(ramu)', '(tabs)/work', '(tabs)/needs-you', '(tabs)/settings']) {
+test('tab stacks have blank initial titles and no generated back labels', () => {
+  for (const layout of ['(tabs)/(ramu)', '(tabs)/work', '(tabs)/needs-you', '(tabs)/more']) {
     const { default: Layout } = load('app/' + layout + '/_layout.tsx', 'ios', {
       '../../../components/Screen': load('components/Screen.tsx', 'ios'),
     })
@@ -7436,7 +7438,7 @@ test('tab and Settings stacks have blank initial titles and no generated back la
 
 test('each tab list starts under the same transparent large-title header it draws, not an opaque bar', () => {
   const ios = { 'react-native': { Platform: { OS: 'ios', Version: '26.1' } } }
-  for (const tab of ['work', 'needs-you']) {
+  for (const tab of ['work', 'needs-you', 'more']) {
     const screen = load('components/Screen.tsx', 'ios', ios)
     const { default: Layout } = load('app/(tabs)/' + tab + '/_layout.tsx', 'ios', {
       ...ios,
@@ -7450,8 +7452,8 @@ test('each tab list starts under the same transparent large-title header it draw
     assert.equal(drawn.props.options.headerTransparent, index.props.options.headerTransparent)
     assert.equal(drawn.props.options.headerStyle.backgroundColor, index.props.options.headerStyle.backgroundColor)
   }
-  // Ramu's chat and the settings menu draw compact bars of their own, as a thread does.
-  for (const tab of ['(ramu)', 'settings']) {
+  // Ramu's chat draws a compact bar of its own, as a thread does.
+  for (const tab of ['(ramu)']) {
     const { default: Layout } = load('app/(tabs)/' + tab + '/_layout.tsx', 'ios', ios)
     assert.equal(Layout().props.children, undefined)
   }

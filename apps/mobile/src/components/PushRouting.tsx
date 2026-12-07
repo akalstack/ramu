@@ -66,8 +66,10 @@ export function PushRouting() {
           // A Ramu conversation opens as its chat in Ramu rather than as a thread screen.
           if (chat?.kind === 'ramu-chat') return router.push(homeRoute(chat, EVERYTHING))
           const opening = threadOpening(focusedStack(navigation.isReady() ? navigation.getRootState() : undefined), id)
+          // A thread waiting on an approval opens with its sheet up, the command and why first.
+          const approve = chat?.inputSummary?.approvals ? { approve: '1' } : {}
           if (opening === 'back') router.back()
-          else if (opening === 'open') router.push({ pathname: '/chat/[id]', params: { id } })
+          else if (opening === 'open') router.push({ pathname: '/chat/[id]', params: { id, ...approve } })
         }
         const listener = module.addNotificationResponseReceivedListener((response) => void route(response))
         remove = () => listener.remove()

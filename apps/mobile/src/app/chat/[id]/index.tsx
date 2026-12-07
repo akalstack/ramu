@@ -119,6 +119,8 @@ import {
   type ItemMeta,
 } from '../../../components/Transcript'
 import { AsideNotice } from '../../../components/AsideNotice'
+import { ApprovalSheet } from '../../../components/ApprovalSheet'
+import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoalRow, ThreadInspector } from '../../../components/ThreadGoalRow'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
@@ -195,7 +197,13 @@ const rememberNextMessages = (key: string, list: string[]) => {
 }
 
 export default function ChatScreen() {
-  const { id, from, started } = useLocalSearchParams<{ id: string; from?: string; started?: ThreadArrival }>()
+  const { id, from, started, approve } = useLocalSearchParams<{
+    id: string
+    from?: string
+    started?: ThreadArrival
+    /** Opened to answer an approval (a notification, Needs you): its sheet comes up over the thread. */
+    approve?: string
+  }>()
   // A link to a Ramu conversation as a thread opens it as its chat instead, the one screen every way in shares.
   const conversation = useStoreValue((s) => {
     const chat = s.chats.find((entry) => entry.id === id)
@@ -204,7 +212,7 @@ export default function ChatScreen() {
   if (conversation) return <Redirect href={homeRoute(conversation, EVERYTHING)} />
   return (
     <ThreadSplit id={id} from={from}>
-      <ChatView key={id} id={id} started={started} />
+      <ChatView key={id} id={id} started={started} approve={approve === '1'} />
     </ThreadSplit>
   )
 }
@@ -219,7 +227,18 @@ export interface RamuChrome {
   pills?: ReactNode
 }
 
-export function ChatView({ id, started, ramu }: { id: string; started?: ThreadArrival; ramu?: RamuChrome }) {
+export function ChatView({
+  id,
+  started,
+  ramu,
+  approve = false,
+}: {
+  id: string
+  started?: ThreadArrival
+  ramu?: RamuChrome
+  approve?: boolean
+}) {
+  const [approving, setApproving] = useState(approve)
   const tr = useSay()
   const chat = useChat(id)
   // A thread this phone does not hold yet: its host's list may still be on the way, or the host away.
@@ -1022,7 +1041,12 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   shownRows.current = listRows
   // The "Approval needed" pill points at the request's own card, lit up as a find's match is, rather than a copy of it.
   const showRequest = () => {
-    // A waiting approval shows above the message box already; the transcript holds the other requests.
+    // An approval comes up as its sheet, the same one Needs you and a notification open.
+    if (pendingApproval(chat)) {
+      setApproving(true)
+      return true
+    }
+    // The transcript holds the other requests.
     const index = pageRows.findIndex((row) => isOpenRequest(row) && row.kind !== 'permission')
     if (index < 0) return chat.items.some((item) => item.kind === 'permission' && item.decision === undefined)
     toTop(index, false)
@@ -1587,6 +1611,12 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
           {/* The goal stays in view while reading; Ramu's chat and its topics use no goals, and a done thread's is held. */}
           {goalPinned ? <ThreadGoalRow chat={chat} /> : null}
           {!ramu ? <ThreadInspector chat={chat} open={inspectorOpen} onClose={() => setInspectorOpen(false)} /> : null}
+          <ApprovalSheet
+            chat={chat}
+            open={approving}
+            onClose={() => setApproving(false)}
+            onOpenThread={() => setApproving(false)}
+          />
           <PlanUsageSheet
             hosts={[chat.computerId]}
             open={usageOpen}

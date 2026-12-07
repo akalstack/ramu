@@ -241,7 +241,7 @@ export function useComposerSuggest({
         label: '/settings',
         description: say('Open app settings'),
         kind: 'Command',
-        run: goTab('/settings'),
+        run: goTab('/more/settings'),
       },
       ...(store.appPreferences[computerId]?.memory.enabled === false
         ? []

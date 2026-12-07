@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Linking, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -53,14 +53,7 @@ export type PullRequestTarget = { computer: string; project: string; repoId: str
  * and your own ones that wait on you first, with the thread working on each. A row opens it in full. As a pane it sits
  * beside the open pull request on a wide window, marks it, and opens another in its place.
  */
-export function PullRequestList({
-  pane,
-  tabs,
-}: {
-  pane?: { openUrl: string; open(target: PullRequestTarget): void }
-  /** Work's tabs, under the title; a list beside an open pull request has none. */
-  tabs?: ReactNode
-}) {
+export function PullRequestList({ pane }: { pane?: { openUrl: string; open(target: PullRequestTarget): void } }) {
   const say = useSay()
   const router = useRouter()
   const { c } = useTheme()
@@ -442,7 +435,7 @@ export function PullRequestList({
     )
   return (
     <Screen>
-      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Work')} right={actions} />
+      <Header back={!pane} large scrollEdge collapsed={edge.scrolled} title={say('Pull requests')} right={actions} />
       <PageLegendList
         {...list}
         fullWidth
@@ -452,8 +445,7 @@ export function PullRequestList({
         scrollEventThrottle={16}
         ListHeaderComponent={
           <>
-            <LargeTitle>{say('Work')}</LargeTitle>
-            {tabs}
+            <LargeTitle>{say('Pull requests')}</LargeTitle>
             {header}
           </>
         }

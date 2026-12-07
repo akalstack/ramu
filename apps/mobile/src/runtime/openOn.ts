@@ -8,7 +8,7 @@ export const openOnOf = (saved: string | undefined): OpenOn => (saved === 'last'
 
 // Tabs and threads come back; sheets, first-run steps and pages opened over a thread do not, since they belong to a
 // moment rather than a place.
-const PLACE = /^\/(?:|work|needs-you|settings|chat\/[^/]+)$/
+const PLACE = /^\/(?:|work|needs-you|more(?:\/(?:settings|pulls|routines|docs))?|chat\/[^/]+)$/
 
 /** The path to remember for the next start, or null for a screen that is not a place to come back to. */
 export const placeToKeep = (path: string): string | null => (PLACE.test(path) ? path : null)

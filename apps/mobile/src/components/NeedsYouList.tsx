@@ -368,6 +368,9 @@ function TriageRow({
   return <OtherTriageRow item={item} hostName={hostName} onPress={onPress} />
 }
 
+/** The host after a row's tinted state word, joined as "word · host"; just the host when there is no word. */
+const withHost = (word: string, host: string | undefined) => (host ? (word ? `· ${host}` : host) : undefined)
+
 function ThreadTriageRow({
   row,
   at,
@@ -388,9 +391,9 @@ function ThreadTriageRow({
       lead={<Mark size={18} color={toneColor} />}
       badge={badge}
       title={title}
-      reason={[detail, hostName(host)].filter(Boolean).join(' · ')}
-      reasonTone={tone}
-      reasonLead={detail.split(' ').length}
+      word={detail || undefined}
+      wordTone={tone}
+      reason={withHost(detail, hostName(host))}
       meta={at ? ago(at) : undefined}
       onPress={() => {
         tap()
@@ -419,9 +422,9 @@ function OtherTriageRow({
       lead={<Mark size={18} color={look.tone === 'bad' ? c.bad : look.tone === 'need' ? c.need : c.text2} />}
       badge={look.tone === 'bad' ? 'failed' : look.tone === 'need' ? 'needs-you' : 'idle'}
       title={look.title}
-      reason={[look.detail, item.kind === 'stranded' ? '' : hostName(item.host)].filter(Boolean).join(' · ')}
-      reasonTone={look.tone === 'text2' ? undefined : look.tone}
-      reasonLead={look.detail.split(' ').length}
+      word={look.detail || undefined}
+      wordTone={look.tone === 'text2' ? undefined : look.tone}
+      reason={withHost(look.detail, item.kind === 'stranded' ? undefined : hostName(item.host))}
       meta={item.at ? ago(item.at) : undefined}
       onPress={() => {
         tap()

@@ -14,9 +14,9 @@ test('Open Ramu on starts on Ramu’s chat unless Where you left off was chosen'
 })
 
 test('only tabs and threads are kept as the place to come back to', () => {
-  for (const path of ['/', '/work', '/needs-you', '/settings', '/chat/mac%3Atask'])
+  for (const path of ['/', '/work', '/needs-you', '/more', '/more/settings', '/more/pulls', '/chat/mac%3Atask'])
     assert.equal(placeToKeep(path), path)
-  for (const path of ['/welcome', '/pair', '/chat/mac%3Atask/changes', '/settings/appearance', '/new'])
+  for (const path of ['/welcome', '/pair', '/chat/mac%3Atask/changes', '/settings', '/settings/appearance', '/new'])
     assert.equal(placeToKeep(path), null)
 })
 

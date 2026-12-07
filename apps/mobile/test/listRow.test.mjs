@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
-const palette = { window: 'window', pressed: 'pressed', raised2: 'raised2', line: 'line' }
+const palette = { window: 'window', page: 'page', pressed: 'pressed', raised2: 'raised2', line: 'line' }
 const TEXT_SCALE = { default: 1, large: 1.12, larger: 1.25 }
 const font = { control: 13, rowTitle: tokens.PHONE_TYPE.title, rowSecondary: tokens.PHONE_TYPE.secondary }
 
@@ -48,7 +48,7 @@ const rowStyle = (tree, pressed = false) => tree.props.style({ pressed })
 const row = {
   lead: '🧭',
   title: 'Orchestration and autonomy',
-  reason: 'Wants to run a migration · MacBook',
+  reason: 'a migration · MacBook',
   meta: 'now',
   onPress() {},
 }
@@ -69,7 +69,7 @@ test('title and reason are one line each, ending in an ellipsis rather than grow
   assert.equal(reason.props.numberOfLines, 1)
 })
 
-test('a badge is a status glyph on the avatar corner, ringed in the window colour', () => {
+test('a badge is a status glyph on the avatar corner, ringed in the list’s own colour', () => {
   const ListRow = load()
   assert.ok(!flat(ListRow(row)).some((node) => node.type === 'StatusGlyph'))
   const nodes = flat(ListRow({ ...row, badge: 'needs-you' }))
@@ -77,7 +77,7 @@ test('a badge is a status glyph on the avatar corner, ringed in the window colou
   assert.equal(glyph.props.status, 'needs-you')
   const ring = nodes.find((node) => flat(node.props?.children).includes(glyph) && node.props.style?.position)
   assert.equal(ring.props.style.position, 'absolute')
-  assert.equal(ring.props.style.borderColor, 'window')
+  assert.equal(ring.props.style.borderColor, 'page')
   assert.ok(ring.props.style.right < 0 && ring.props.style.bottom < 0)
 })
 
@@ -93,15 +93,19 @@ test('the meta sits right of the title in tabular numbers', () => {
   assert.equal(line.props.children.at(-1), meta)
 })
 
-test('a reason tone colours only its leading words', () => {
+test('the state word comes first in its own colour, then the reason in grey', () => {
   const ListRow = load()
-  const lead = (props) =>
+  const word = (props) =>
     flat(ListRow({ ...row, ...props })).find((node) => node.type === 'T' && node.props.tone === 'need')
-  assert.equal(lead({ reasonTone: 'need' }).props.children, 'Wants ')
-  assert.equal(lead({ reasonTone: 'need', reasonLead: 3 }).props.children, 'Wants to run ')
-  assert.equal(lead({}), undefined)
-  const reason = flat(ListRow({ ...row, reasonTone: 'need', reasonLead: 3 })).find(
+  assert.equal(word({ word: 'Wants to run', wordTone: 'need' }).props.children, 'Wants to run ')
+  assert.equal(word({}), undefined)
+  const reason = flat(ListRow({ ...row, word: 'Wants to run', wordTone: 'need' })).find(
     (node) => node.type === 'T' && node.props.tone === 'text2',
   )
   assert.equal(reason.props.children.at(-1), 'a migration · MacBook')
+  // A row with nothing to say keeps its second line, so its height does not change while it loads.
+  const empty = flat(ListRow({ ...row, reason: undefined })).filter(
+    (node) => node.type === 'T' && node.props.size === tokens.PHONE_TYPE.secondary,
+  )
+  assert.equal(empty.length, 1)
 })

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CalendarClock, Plus } from '../icons'
@@ -19,8 +19,8 @@ import { RoutineRow } from './RoutineRow'
 import { Segmented, T } from './ui'
 import { filterRoutines } from '@ramu/shared/routineTriggers'
 
-/** Work → Routines: every host's routines, with New routine. */
-export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
+/** More → Routines: every host's routines, with New routine. */
+export function WorkRoutines() {
   const say = useSay()
   const { c } = useTheme()
   const t = useT()
@@ -81,7 +81,7 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
   )
   return (
     <Screen>
-      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Work')} right={actions} />
+      <Header large scrollEdge collapsed={edge.scrolled} title={say('Routines')} right={actions} />
       <PageScrollView
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
@@ -90,8 +90,7 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />}
       >
-        <LargeTitle>{say('Work')}</LargeTitle>
-        {tabs}
+        <LargeTitle>{say('Routines')}</LargeTitle>
         <View style={{ flexDirection: 'row', paddingHorizontal: space.l }}>
           <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
         </View>

@@ -10682,4 +10682,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open the conversation': 'Buka percakapan',
   'Open the review': 'Buka review',
   'Open thread to reply instead': 'Buka thread untuk membalas saja',
+  '{0} chats': '{0} obrolan',
+  'Show only this host': 'Tampilkan host ini saja',
+  'Full access still asks for this.': 'Akses penuh tetap menanyakan ini.',
 }

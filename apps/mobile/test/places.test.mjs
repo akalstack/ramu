@@ -1,21 +1,22 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { WORK_TAB_LABELS, WORK_TABS, workHref, workTabOf, workTabsShown } from '../src/runtime/places.ts'
+import { MORE_PAGES, workHref, workTabOf, workTabsShown } from '../src/runtime/places.ts'
 import { pushHref, pushTarget } from '../src/runtime/pushTarget.ts'
 
-test('Work has the desktop’s tabs in its order: Threads, Routines, Issues, Pull requests and Artifacts', () => {
-  assert.deepEqual([...WORK_TABS], ['work', 'routines', 'issues', 'pulls', 'artifacts'])
-  assert.deepEqual(
-    WORK_TABS.map((tab) => WORK_TAB_LABELS[tab]),
-    ['Threads', 'Routines', 'Issues', 'Pull requests', 'Artifacts'],
-  )
-})
-
-test('the Issues segment is there only once a tracker is connected', () => {
-  assert.deepEqual(workTabsShown(false, 'work'), ['work', 'routines', 'pulls', 'artifacts'])
-  assert.deepEqual(workTabsShown(true, 'routines'), ['work', 'routines', 'issues', 'pulls', 'artifacts'])
+test('Work keeps Threads, and Issues once a tracker is connected; the rest is under More', () => {
+  assert.deepEqual(workTabsShown(false, 'work'), ['work'])
+  assert.deepEqual(workTabsShown(true, 'work'), ['work', 'issues'])
   // A link that opened Issues keeps its segment while it is on screen.
-  assert.ok(workTabsShown(false, 'issues').includes('issues'))
+  assert.deepEqual(workTabsShown(false, 'issues'), ['work', 'issues'])
+  assert.deepEqual(
+    MORE_PAGES.map((page) => [page.label, page.pathname]),
+    [
+      ['Settings', '/more/settings'],
+      ['Pull requests', '/more/pulls'],
+      ['Routines', '/more/routines'],
+      ['Docs', '/more/docs'],
+    ],
+  )
 })
 
 test('a link names a Work tab, and anything else opens Threads', () => {
@@ -25,22 +26,24 @@ test('a link names a Work tab, and anything else opens Threads', () => {
   for (const other of [undefined, '', 'settings', 42, ['pulls']]) assert.equal(workTabOf(other), 'work')
 })
 
-test('Threads is Work’s own page, and the other tabs carry their name and any narrowing', () => {
+test('Threads is Work’s own page, and a link to a page that moved under More lands there with its narrowing', () => {
   assert.deepEqual(workHref('work'), { pathname: '/work', params: {} })
-  assert.deepEqual(workHref('routines'), { pathname: '/work', params: { tab: 'routines' } })
+  assert.deepEqual(workHref('issues'), { pathname: '/work', params: { tab: 'issues' } })
+  assert.deepEqual(workHref('routines'), { pathname: '/more/routines', params: {} })
+  assert.deepEqual(workHref('artifacts'), { pathname: '/more/docs', params: {} })
   assert.deepEqual(workHref('pulls', { computer: 'a', repo: 'r' }), {
-    pathname: '/work',
-    params: { computer: 'a', repo: 'r', tab: 'pulls' },
+    pathname: '/more/pulls',
+    params: { computer: 'a', repo: 'r' },
   })
 })
 
 test('a notification opens the new place for what it is about', () => {
   const hosts = ['a']
   const open = (data) => pushHref(pushTarget(data, hosts))
-  // A routine's run that could not start opens Work → Routines.
+  // A routine's run that could not start opens More → Routines.
   assert.deepEqual(open({ computerId: 'a', kind: 'scheduled', target: 'routines' }), {
-    pathname: '/work',
-    params: { tab: 'routines' },
+    pathname: '/more/routines',
+    params: {},
   })
   // Merged notices and pull request alerts open Needs you.
   assert.deepEqual(open({ computerId: 'a', kind: 'check', target: 'needs-you' }), {

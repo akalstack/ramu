@@ -26,7 +26,7 @@ export function ActionPlaceButton({ place }: { place: ActionPlace }) {
     if (place.kind === 'settings') {
       const section = place.section && sectionById(place.section)
       if (section) router.push({ pathname: '/settings/[section]', params: { section: section.id } })
-      else router.navigate('/settings')
+      else router.navigate('/more/settings')
       return
     }
     openViewer?.(place.kind)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { AppWindow, Pin, Search } from '../icons'
@@ -34,8 +34,8 @@ interface HostArtifacts {
 const byListOrder = (a: ArtifactInfo, b: ArtifactInfo) =>
   Number(b.pinned) - Number(a.pinned) || b.changedAt - a.changedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-/** Work → Artifacts: every artifact on the paired hosts, newest first with pinned ones on top, as on the desktop. */
-export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
+/** More → Docs: every artifact on the paired hosts, newest first with pinned ones on top, as on the desktop. */
+export function WorkArtifacts() {
   const { c } = useTheme()
   const say = useSay()
   const router = useRouter()
@@ -147,7 +147,7 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
   }
   return (
     <Screen>
-      <Header back={false} large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Work')} right={actions} />
+      <Header large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Docs')} right={actions} />
       <PageLegendList
         fullWidth
         data={rows}
@@ -213,8 +213,7 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
         }
         ListHeaderComponent={
           <>
-            <LargeTitle>{say('Work')}</LargeTitle>
-            {tabs}
+            <LargeTitle>{say('Docs')}</LargeTitle>
             {/* Search first, then what narrows the list, in the order Pull requests keeps them. */}
             <ListSearch value={query} onChangeText={setQuery} label={say('Search artifacts')} />
             <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l, paddingVertical: space.m }}>

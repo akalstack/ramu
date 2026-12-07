@@ -1,9 +1,10 @@
 import { Platform } from 'react-native'
 import { Stack } from 'expo-router'
 import { useTheme } from '../../../theme'
+import { tabRootHeaderOptions } from '../../../components/Screen'
 
-// The settings menu; each section opens on the root stack above the tab bar, as a thread does.
-export default function SettingsLayout() {
+// More's list and the pages it opens (Settings, Pull requests, Routines, Docs) on one stack, so Back returns to More.
+export default function MoreLayout() {
   const { c } = useTheme()
   return (
     <Stack
@@ -14,6 +15,8 @@ export default function SettingsLayout() {
         headerStyle: { backgroundColor: c.page },
         contentStyle: { backgroundColor: c.stage },
       }}
-    />
+    >
+      <Stack.Screen name="index" options={tabRootHeaderOptions(c.page)} />
+    </Stack>
   )
 }
