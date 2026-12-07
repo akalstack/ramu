@@ -2,12 +2,13 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AccountStatus } from '@ramu/shared/account'
-import type { Computer, UsageReading } from '@ramu/shared/types'
+import type { Computer, NetworkDevice, UsageReading } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({
   computers: [] as Partial<Computer>[],
   account: null as AccountStatus | null,
   usage: [] as UsageReading[],
+  devices: [] as Partial<NetworkDevice>[],
 }))
 vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, unknown> = {}) =>
@@ -16,6 +17,9 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/commands', () => ({ formatKeys: (keys: string) => keys }))
 vi.mock('../src/hosts', () => ({ ownHostId: () => 'local' }))
+vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
+vi.mock('../src/Menu', () => ({ timeAgo: () => '2m' }))
+vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { devices: state.devices } }) }))
 vi.mock('../src/workspace/HostProvider', () => ({ HostProvider: ({ children }: { children: ReactNode }) => children }))
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
 vi.mock('../src/usage/UsageSection', () => ({
@@ -64,6 +68,7 @@ const render = () =>
 beforeEach(() => {
   state.account = null
   state.usage = []
+  state.devices = []
 })
 
 it('says how many hosts are online, and which are not', () => {
@@ -81,7 +86,29 @@ it('lists each host with its state, and usage only for the ones it can reach', (
   expect(html).toContain('2 running')
   expect(html).toContain('ramu-cloud')
   expect(html).toContain('offline')
-  expect(html.match(/40%/g)).toHaveLength(1)
+  expect(html.match(/>40%</g)).toHaveLength(1)
+  expect(html).toContain('role="img" aria-label="Claude Weekly 40%"')
+})
+
+it('says what waits on the person first, in the need colour', () => {
+  state.computers = [{ ...computer('local', 'MacBook', 'connected', 3), needsInput: 2 }]
+  const html = render()
+  expect(html).toMatch(/text-need">2 waiting<\/span> · 3 running/)
+  expect(html).toContain('this host')
+})
+
+it('lists paired phones, not paired computers or hosts', () => {
+  state.computers = [computer('local', 'MacBook', 'connected')]
+  state.devices = [
+    { id: 'p', name: 'iPhone 16', lastSeenAt: 1, os: { os: 'ios', form: 'phone' } },
+    { id: 'c', name: 'Studio Mac', lastSeenAt: 1, os: { os: 'macos', form: 'computer' } },
+    { id: 'h', name: 'Cloud box', lastSeenAt: 1, kind: 'host', os: { os: 'linux', form: 'phone' } },
+  ]
+  const html = render()
+  expect(html).toContain('iPhone 16')
+  expect(html).toContain('paired · seen 2m ago')
+  expect(html).not.toContain('Studio Mac')
+  expect(html).not.toContain('Cloud box')
 })
 
 it('holds Usage and limits, phone pairing, managing hosts and Settings with who is signed in', () => {
@@ -92,6 +119,6 @@ it('holds Usage and limits, phone pairing, managing hosts and Settings with who 
   } as AccountStatus
   const html = render()
   expect(html).toContain('aria-label="Hosts: MacBook, online"')
-  for (const label of ['Usage and limits', 'Connect a phone', 'Manage hosts…', 'Settings', 'Ada'])
+  for (const label of ['Usage and limits', 'Connect a phone', 'Manage hosts…', 'Settings', 'ada@example.com'])
     expect(html).toContain(label)
 })

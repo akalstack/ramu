@@ -1,15 +1,18 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import type { Computer } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { usagePercent, usageTone } from '@ramu/shared/usage/presentation'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { DeviceIcon } from '@/components/device-icon'
+import { MeterTrack, USAGE_FILL } from '@/components/meter'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ChartColumn, Settings, Settings2, Smartphone } from '@/icons'
+import { ChartColumn, QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
-import { ProviderIcon } from '../models/ProviderIcon'
+import { invoke } from '../ipc'
+import { timeAgo } from '../Menu'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
 import { useVisibleUsage, windowLabel, usageStatusText } from '../settings/Usage'
 import { providerPeaks } from '../usage/UsageSection'
@@ -17,12 +20,15 @@ import { activityText, hostRoute, StatusDot, statusText, useComputers } from '..
 import { HostProvider } from '../workspace/HostProvider'
 import { ownHostId } from '../hosts'
 
-const TONE_TEXT = { ok: 'text-muted-foreground', warn: 'text-need', bad: 'text-bad' } as const
+const TONE_TEXT = { ok: 'text-foreground', warn: 'text-need', bad: 'text-bad' } as const
+
+const openSettings = (section: string) =>
+  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
 
 /**
  * The sidebar's foot: where the work runs. Its pill says how many hosts are online and opens one popover with each
- * host's status and plan usage, Usage and limits, pairing a phone, managing hosts, and Settings (with the account signed
- * in). Settings also keeps its own gear beside the pill, since it is opened often.
+ * host's status and plan usage, the paired phones and Connect a phone, Usage and limits, managing hosts, and Settings
+ * (with the account signed in). Settings also keeps its own gear beside the pill, since it is opened often.
  */
 export function HostsFooter({
   collapsed,
@@ -69,7 +75,7 @@ export function HostsFooter({
             <Button
               variant="ghost"
               className={cn(
-                'hosts-pill h-8 min-w-0 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover)',
+                'hosts-pill h-8 min-w-0 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) aria-expanded:bg-(--selected)',
                 collapsed ? 'size-9 justify-center p-0' : 'flex-1',
               )}
               aria-label={t('Hosts: {0}, {1}', { 0: summary, 1: state })}
@@ -89,8 +95,16 @@ export function HostsFooter({
             </>
           )}
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" sideOffset={6} className="hosts-popover w-80 gap-1 p-1.5">
-          <div className="px-2 pt-1 pb-1 text-caption font-medium text-muted-foreground">{t('Hosts')}</div>
+        <PopoverContent
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="hosts-popover w-80 gap-0 rounded-(--radius-m) p-1.5"
+        >
+          <Heading>
+            {t('Hosts')}
+            <span className="ml-auto font-normal">{state}</span>
+          </Heading>
           {(hosts ?? []).map((computer) => (
             <HostProvider key={computer.id} hostId={computer.id}>
               <HostRow computer={computer} />
@@ -101,21 +115,22 @@ export function HostsFooter({
               <HostRow computer={null} />
             </HostProvider>
           )}
-          <div className="my-1 h-px bg-(--line)" />
-          <MenuButton icon={<ChartColumn size={15} />} label={t('Usage and limits')} onClick={close(onUsage)} />
+          <Separator />
+          <Heading>{t('Phones')}</Heading>
+          <Phones open={open} onPhone={close(() => openSettings('remote'))} />
           <MenuButton
-            icon={<Smartphone size={15} />}
+            icon={<QrCode size={15} />}
             label={t('Connect a phone')}
             onClick={close(() => window.dispatchEvent(new Event('ramu:connect-phone')))}
           />
+          <Separator />
+          <MenuButton icon={<ChartColumn size={15} />} label={t('Usage and limits')} onClick={close(onUsage)} />
           <MenuButton
-            icon={<Settings2 size={15} />}
+            icon={<SlidersHorizontal size={15} />}
             label={t('Manage hosts…')}
-            onClick={close(() =>
-              window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'remote' } })),
-            )}
+            onClick={close(() => openSettings('remote'))}
           />
-          <div className="my-1 h-px bg-(--line)" />
+          <Separator />
           <SettingsButton onClick={close(onSettings)} />
         </PopoverContent>
       </Popover>
@@ -133,59 +148,148 @@ export function HostsFooter({
   )
 }
 
-/** One host: its name and how it is doing, then each provider's fullest plan window as that host reads it. */
+function Heading({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex h-[26px] flex-none items-center gap-1.5 px-2 text-caption font-medium text-(--text-3)">
+      {children}
+    </div>
+  )
+}
+
+function Separator() {
+  return <div className="mx-0.5 my-[5px] h-px flex-none bg-(--line)" />
+}
+
+/**
+ * One host: its name (and "this host" for this computer) with its status dot, what it is doing and its route, then a
+ * 4px meter for each provider's fullest plan window as that host reads it.
+ */
 function HostRow({ computer }: { computer: Computer | null }) {
   useLanguage()
   const connected = !computer || computer.status === 'connected'
   const name = computer?.name ?? t('This host')
-  const status = computer
-    ? [activityText(computer) || statusText(computer.status), hostRoute(computer)].filter(Boolean).join(' · ')
+  // What waits on the person comes first, in the need colour; what it is doing and how it is reached follow.
+  const waiting = computer && connected && computer.needsInput ? t('{0} waiting', { 0: computer.needsInput }) : ''
+  const rest = computer
+    ? [
+        activityText({ ...computer, needsInput: 0 }) || (waiting ? '' : statusText(computer.status)),
+        hostRoute(computer),
+      ]
+        .filter(Boolean)
+        .join(' · ')
     : t('Online')
   return (
-    <div className="hosts-row flex flex-col gap-1 rounded-(--radius-row) px-2 py-1.5" data-host={computer?.id}>
-      <div className="flex min-w-0 items-center gap-2">
-        <DeviceIcon name={name} size={15} />
-        <span className="min-w-0 flex-1 truncate text-control text-foreground">{name}</span>
+    <div
+      className="hosts-row flex flex-col gap-[3px] rounded-(--radius-row) px-2 pt-1.5 pb-2 hover:bg-hover"
+      data-host={computer?.id}
+    >
+      <div className="flex h-[22px] min-w-0 items-center gap-2">
+        <span className="flex flex-none text-(--text-2)">
+          <DeviceIcon name={name} size={15} />
+        </span>
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate text-control font-medium',
+            connected ? 'text-foreground' : 'text-(--text-2)',
+          )}
+        >
+          {name}
+        </span>
+        {computer?.local && <span className="flex-none text-caption text-(--text-3)">{t('this host')}</span>}
         {computer && <StatusDot status={computer.status} />}
       </div>
-      <div className="truncate pl-[23px] text-caption text-muted-foreground">{status}</div>
+      <div className="truncate pl-6 text-caption text-(--text-3)">
+        {waiting && <span className="font-medium text-need">{waiting}</span>}
+        {waiting && rest && ' · '}
+        {rest}
+      </div>
       {connected && <HostUsage />}
     </div>
   )
 }
 
-/** The host's plan usage: each provider's fullest window, as that host reads it. */
+/** The host's plan usage: each provider's fullest window, as that host reads it, two to a line. */
 function HostUsage() {
   const peaks = providerPeaks(useVisibleUsage())
   if (!peaks.length) return null
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-0.5 pl-[23px]">
+    <div className="mt-[3px] grid grid-cols-2 gap-x-3.5 gap-y-1.5 pl-6">
       {peaks.map(({ provider, peak }) => {
         const percent = usagePercent(peak)
+        const tone = usageTone(peak)
         return (
-          <span
+          <div
             key={provider}
-            className={cn('flex items-center gap-1 text-caption tabular-nums', TONE_TEXT[usageTone(peak)])}
+            className="flex min-w-0 flex-col gap-[3px]"
             title={[providerName(provider), windowLabel(peak), usageStatusText(peak)].filter(Boolean).join(' · ')}
           >
-            <ProviderIcon provider={provider} size={12} />
-            {percent === null ? usageStatusText(peak) : `${percent}%`}
-          </span>
+            <div className="flex min-w-0 items-baseline gap-[5px] text-caption whitespace-nowrap text-(--text-2)">
+              <span className="min-w-0 truncate">{providerName(provider)}</span>
+              <span className="flex-none text-(--text-3)">{windowLabel(peak, true)}</span>
+              <span className={cn('ml-auto flex-none font-medium tabular-nums', TONE_TEXT[tone])}>
+                {percent === null ? usageStatusText(peak) : `${percent}%`}
+              </span>
+            </div>
+            {percent !== null && (
+              <MeterTrack
+                total={100}
+                label={`${providerName(provider)} ${windowLabel(peak)} ${percent}%`}
+                parts={[{ key: 'used', value: percent, className: USAGE_FILL[tone] }]}
+              />
+            )}
+          </div>
         )
       })}
     </div>
   )
 }
 
-function MenuButton({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+/** Phones paired with this computer, read while the popover is open; each opens Settings, where it is managed. */
+function Phones({ open, onPhone }: { open: boolean; onPhone: () => void }) {
+  const query = useQuery({
+    queryKey: ['hosts-footer', 'network.status'],
+    queryFn: () => invoke('network.status'),
+    enabled: open,
+    retry: false,
+  })
+  const phones = (query.data?.devices ?? []).filter(
+    (device) => device.kind !== 'host' && (device.os?.form === 'phone' || device.os?.form === 'tablet'),
+  )
+  return (
+    <>
+      {phones.map((phone) => (
+        <MenuButton
+          key={phone.id}
+          icon={phone.os?.form === 'tablet' ? <Tablet size={15} /> : <Smartphone size={15} />}
+          label={phone.name}
+          meta={phone.lastSeenAt ? t('paired · seen {0} ago', { 0: timeAgo(phone.lastSeenAt) }) : t('paired')}
+          onClick={onPhone}
+        />
+      ))}
+    </>
+  )
+}
+
+function MenuButton({
+  icon,
+  label,
+  meta,
+  onClick,
+}: {
+  icon: ReactNode
+  label: string
+  meta?: string
+  onClick: () => void
+}) {
   return (
     <Button
       variant="ghost"
-      className="h-8 w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) [&_svg]:text-muted-foreground"
+      className="h-[30px] min-h-[30px] w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) [&_svg]:text-(--text-3)"
       onClick={onClick}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      {meta && <span className="flex-none text-caption text-(--text-3)">{meta}</span>}
     </Button>
   )
 }
@@ -197,15 +301,15 @@ function SettingsButton({ onClick }: { onClick: () => void }) {
   return (
     <Button
       variant="ghost"
-      className="h-9 w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover)"
+      className="h-10 min-h-10 w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover)"
       onClick={onClick}
     >
-      {user ? <AccountAvatar user={user} size={20} /> : <Settings size={15} className="text-muted-foreground" />}
-      <span className="flex min-w-0 flex-1 flex-col text-left leading-4">
+      {user ? <AccountAvatar user={user} size={22} /> : <Settings size={15} className="text-(--text-3)" />}
+      <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
         <span className="truncate">{t('Settings')}</span>
-        {user && <span className="truncate text-caption text-muted-foreground">{user.name || user.email}</span>}
+        {user && <span className="truncate text-caption text-(--text-3)">{user.email || user.name}</span>}
       </span>
-      <span className="flex-none text-caption text-muted-foreground">{formatKeys('mod+,')}</span>
+      <span className="flex-none text-caption text-(--text-3)">{formatKeys('mod+,')}</span>
     </Button>
   )
 }
