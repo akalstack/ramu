@@ -287,8 +287,8 @@ export function useTopicMenu(
   return { items, dialogs }
 }
 
-/** **New topic**: names a topic of Ramu's chat on the host on screen and opens it. */
-export function NewTopicDialog({ onClose }: { onClose: () => void }) {
+/** **New topic**: names a topic of Ramu's chat on the host of the `HostProvider` above and opens it. */
+export function NewTopicDialog({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
   useLanguage()
   const calls = useTopicCalls()
   return (
@@ -296,7 +296,10 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
       title={t('New topic')}
       confirmLabel={t('Start topic')}
       name=""
-      onSave={(title) => calls.create(title)}
+      onSave={async (title) => {
+        await calls.create(title)
+        onCreated?.()
+      }}
       onClose={onClose}
     />
   )
