@@ -125,6 +125,8 @@ export function NativeMarkdown({
     }
     const dark = scheme === 'dark'
     const pill = { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, maxWidth: 260 }
+    // A file or skill reads as a link with its icon, with no fill, as the desktop draws it; only a quote is a filled chip.
+    const reference = { ...pill, paddingHorizontal: 0 }
     return {
       paragraph: body,
       h1: heading(1),
@@ -207,17 +209,17 @@ export function NativeMarkdown({
       },
       taskList: { checkedColor: c.accent, checkedTextColor: c.body, borderColor: c.muted, checkedStrikethrough: false },
       highlight: { color: c.text, backgroundColor: c.mark },
-      // References and quotes are chips, as the desktop draws them: an icon and a short name in one unit.
+      // References and quotes are one unit each, an icon and a short name, as the desktop draws them.
       linkVariants: {
         [`^${FILE_SCHEME}`]: {
           color: c.accent,
-          backgroundColor: c.accentSoft,
-          pill: { ...pill, iconUri: chipIcon('file'), iconTintColor: c.accent },
+          backgroundColor: 'transparent',
+          pill: { ...reference, iconUri: chipIcon('file'), iconTintColor: c.accent },
         },
         [`^${SKILL_SCHEME}`]: {
           color: c.accent,
-          backgroundColor: c.accentSoft,
-          pill: { ...pill, iconUri: chipIcon('skill'), iconTintColor: c.accent },
+          backgroundColor: 'transparent',
+          pill: { ...reference, iconUri: chipIcon('skill'), iconTintColor: c.accent },
         },
         [`^${QUOTE_SCHEME}`]: {
           color: c.soft,
