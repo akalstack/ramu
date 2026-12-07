@@ -312,3 +312,15 @@ it('says how many more agents could start here after the line, and none under pr
   state.running = 3
   expect(queue.spare()).toBe(0)
 })
+
+it('holds unattended starts while the disk is nearly full, but lets requested ones through', () => {
+  const { queue, state } = host({ pressure: { memory: false, cpu: false, disk: true } })
+  expect(queue.enter('routine', () => {}, undefined, 'unattended')).toBe(false)
+  expect(queue.waitOf('routine')?.why).toBe('disk')
+  expect(queue.enter('asked', () => {}, undefined, 'requested')).toBe(true)
+  expect(queue.spare()).toBe(0)
+  expect(queue.heavyLoad()).toBe(true)
+  state.pressure = null
+  queue.pump()
+  expect(queue.queued()).toEqual([])
+})

@@ -3,7 +3,14 @@
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { CheckpointCopy } from '@ramu/shared/continuation'
 import { quietFingerprint, quietTargets, type GoneQuietItem, type NotUrgentTarget } from '@ramu/shared/goneQuiet'
-import { briefRowHost, briefRowLater, briefRows, type BriefRow, type NeedsYouModel } from '@ramu/shared/needsYou'
+import {
+  briefRowHost,
+  briefRowLater,
+  briefRows,
+  isHostRow,
+  type BriefRow,
+  type NeedsYouModel,
+} from '@ramu/shared/needsYou'
 import { approvalWhere, type ApprovalView } from '@ramu/shared/approvalCard'
 import { laterKey } from '@ramu/shared/needsYouLater'
 import {
@@ -76,7 +83,7 @@ export function triageItems(input: {
       id: `row:${host}:${handle.key}`,
       place: placeOfRow(row),
       host,
-      at: row.kind === 'low-memory' ? 0 : row.chat.lastActiveAt,
+      at: isHostRow(row) ? 0 : row.chat.lastActiveAt,
       later: { host, ...handle },
     })
   }

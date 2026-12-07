@@ -1,0 +1,649 @@
+import { execFile } from 'node:child_process'
+import { existsSync, realpathSync } from 'node:fs'
+import { lstat, readFile, readdir, rm, rmdir, statfs } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+import {
+  buildCacheDirs,
+  isCriticalDisk,
+  isLowDisk,
+  parseDu,
+  preselected,
+  selectedBytes,
+  STORAGE_CATEGORY_LABEL,
+  type LowDisk,
+  type StorageCategory,
+  type StorageDisk,
+  type StorageFreeResult,
+  type StorageItem,
+  type StorageSnapshot,
+  type StorageThreadState,
+  type StorageWork,
+} from '@ramu/shared/storage'
+import { checkpointCommit, snapshotTree } from '../workspace/checkpointRefs'
+import { git } from '../workspace/git'
+import * as gitCli from '../workspace/git'
+import { folderBytes } from './threadCleanup'
+
+const run = promisify(execFile)
+
+/** A thread with worktrees of its own, as storage sees it. */
+export interface StorageThread {
+  taskId: string
+  title: string
+  projectId: string
+  projectName: string
+  archived: boolean
+  done: boolean
+  /** Working now, or running commands: its folders are in use. */
+  busy: boolean
+  /** Another thread shares its worktrees, so removing them is that thread's loss too. */
+  shared: boolean
+  worktrees: { cwd: string }[]
+}
+
+export interface StorageHost {
+  userData: string
+  worktreesRoot: string
+  trashRoot: string
+  /** Folders Ramu keeps beside its worktrees, such as the lander's checkouts, counted as caches. */
+  otherCaches: string[]
+  threads(): StorageThread[]
+  /** Removes the thread's worktrees and keeps the thread; `force` removes them with changes, already kept in Git. */
+  releaseWorktrees(taskId: string, force: boolean): Promise<boolean>
+  emptyTrash(): Promise<void>
+  /** Told after each measurement, so Needs you and the line for room follow the disk. */
+  changed?(): void
+}
+
+/** Figures are measured again once this old when someone looks, and at most this often while the disk is low. */
+const STALE_MS = 10 * 60_000
+const LOW_REMEASURE_MS = 30 * 60_000
+const DISK_FRESH_MS = 5000
+const DISK_CHECK_MS = 60_000
+const DU_TIMEOUT_MS = 5 * 60_000
+/** Logs rotated away, such as `background.log.1`; the current log is open and stays. */
+const ROTATED_LOG = /\.log\.\d+$/
+const LOG = /\.log(\.\d+)?$/
+const VIDEO = new Set(['.mp4', '.webm', '.mov', '.m4v'])
+const PICTURE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
+/** Chromium's caches in the app's data folder; in use while the app runs, so only counted. */
+const APP_CACHES = [
+  'Cache',
+  'Code Cache',
+  'GPUCache',
+  'DawnGraphiteCache',
+  'DawnWebGPUCache',
+  'GraphiteDawnCache',
+  'GPUPersistentCache',
+  'host-browser',
+]
+
+/** Whether `path` is strictly inside `root`. */
+export const strictlyInside = (path: string, root: string) => {
+  const rel = relative(root, path)
+  return !!rel && !rel.startsWith('..') && !isAbsolute(rel)
+}
+
+/** Sizes of folders and files, with `du` where there is one, at low priority so a big tree does not slow the agents. */
+async function sizes(paths: string[]): Promise<Map<string, number>> {
+  if (!paths.length) return new Map()
+  if (process.platform !== 'win32') {
+    const args = ['-sk', ...paths]
+    for (const [command, prefix] of [
+      ['nice', ['-n', '15', 'du']],
+      ['du', []],
+    ] as const)
+      try {
+        const { stdout } = await run(command, [...prefix, ...args], { timeout: DU_TIMEOUT_MS, maxBuffer: 8_000_000 })
+        return parseDu(stdout)
+      } catch (error) {
+        // `du` exits non-zero when one entry is unreadable but still prints the rest.
+        const out = (error as { stdout?: string }).stdout
+        if (out) return parseDu(out)
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') break
+      }
+  }
+  const out = new Map<string, number>()
+  for (const path of paths) {
+    const info = await lstat(path).catch(() => null)
+    if (info) out.set(path, info.isDirectory() ? await folderBytes(path) : info.size)
+  }
+  return out
+}
+
+async function readDisk(path: string): Promise<StorageDisk | null> {
+  const disk = await statfs(path).catch(() => null)
+  return disk ? { freeBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize } : null
+}
+
+/** Whether HEAD is already on the default branch, here or on the remote. */
+async function landed(cwd: string): Promise<boolean> {
+  const head = await git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch(() => '')
+  if (!head.trim()) return false
+  const remoteHead = (await git(cwd, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']).catch(() => '')).trim()
+  for (const ref of [
+    remoteHead,
+    'refs/remotes/origin/main',
+    'refs/remotes/origin/master',
+    'refs/heads/main',
+    'refs/heads/master',
+  ])
+    if (
+      ref &&
+      (await git(cwd, ['merge-base', '--is-ancestor', 'HEAD', ref]).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return true
+  return false
+}
+
+/** Uncommitted changes first, then commits on no remote and no other branch; a folder Git cannot read counts as unsaved. */
+async function workOf(cwd: string): Promise<StorageWork> {
+  try {
+    if ((await gitCli.status(cwd)).entries.length) return 'uncommitted'
+    return (await gitCli.unsavedCommits(cwd)) ? 'unpushed' : 'saved'
+  } catch {
+    return 'unknown'
+  }
+}
+
+const WORST: StorageWork[] = ['unknown', 'uncommitted', 'unpushed', 'saved']
+const worst = (works: StorageWork[]) => WORST.find((work) => works.includes(work)) ?? 'saved'
+
+/** The folder that holds all of a thread's worktrees, so its caches are found inside it. */
+const commonFolder = (paths: string[]) => {
+  const parents = new Set(paths.map((path) => dirname(path)))
+  return parents.size === 1 && paths.length > 1 ? [...parents][0]! : paths[0]!
+}
+
+/** Git worktrees under `root`, up to three levels down, which is how Ramu lays them out. */
+async function worktreeFolders(root: string, depth = 3): Promise<string[]> {
+  const found: string[] = []
+  const walk = async (dir: string, level: number): Promise<void> => {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+    if (entries.some((entry) => entry.name === '.git' && entry.isFile())) {
+      found.push(dir)
+      return
+    }
+    if (level >= depth) return
+    for (const entry of entries)
+      if (entry.isDirectory() && !entry.name.startsWith('.')) await walk(join(dir, entry.name), level + 1)
+  }
+  await walk(root, 0)
+  return found
+}
+
+/**
+ * What Ramu holds on the host's disk, measured in the background with `du` and kept, because a large worktree takes a
+ * while to read: a look returns the last figures at once and starts a new measurement when they are old. Free up space
+ * removes only items from the last measurement, by id, after checking each again, and only inside Ramu's own folders.
+ */
+export class StorageService {
+  private last: Omit<StorageSnapshot, 'disk' | 'low' | 'critical' | 'measuring'> = {
+    ramuBytes: 0,
+    totals: {},
+    items: [],
+    measuredAt: 0,
+  }
+  private measuring: Promise<void> | null = null
+  private disk: { at: number; value: StorageDisk | null } | null = null
+  private timer?: NodeJS.Timeout
+  /** Repositories found for leftover worktrees, by worktree folder. */
+  private leftovers = new Map<string, string>()
+
+  constructor(
+    private readonly host: StorageHost,
+    private readonly measureSizes: typeof sizes = sizes,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  private roots(): string[] {
+    return [this.host.worktreesRoot, this.host.userData, this.host.trashRoot, ...this.host.otherCaches].map((root) =>
+      resolve(root),
+    )
+  }
+
+  /** Inside one of Ramu's own folders and not the folder itself, after links are followed. */
+  private ours(path: string): boolean {
+    let real: string
+    try {
+      real = realpathSync(path)
+    } catch {
+      real = resolve(path)
+    }
+    return this.roots().some((root) => {
+      let realRoot = root
+      try {
+        realRoot = realpathSync(root)
+      } catch {
+        // A root that does not exist yet holds nothing.
+      }
+      return strictlyInside(real, realRoot) || strictlyInside(resolve(path), root)
+    })
+  }
+
+  start() {
+    void this.checkDisk()
+    this.timer = setInterval(() => void this.checkDisk(), DISK_CHECK_MS)
+    this.timer.unref?.()
+  }
+
+  stop() {
+    clearInterval(this.timer)
+  }
+
+  /** Once a minute: a low disk is measured again now and then, so Needs you can say what would free it. */
+  private async checkDisk() {
+    const before = this.lowDisk()
+    const disk = await this.readDiskNow()
+    if (isLowDisk(disk) && this.now() - this.last.measuredAt >= LOW_REMEASURE_MS) void this.measure()
+    if (!!before !== isLowDisk(disk) || before?.critical !== isCriticalDisk(disk)) this.host.changed?.()
+  }
+
+  private async readDiskNow(): Promise<StorageDisk | null> {
+    const at = existsSync(this.host.worktreesRoot) ? this.host.worktreesRoot : this.host.userData
+    const value = await readDisk(at)
+    this.disk = { at: this.now(), value }
+    return value
+  }
+
+  private async currentDisk(): Promise<StorageDisk | null> {
+    return this.disk && this.now() - this.disk.at < DISK_FRESH_MS ? this.disk.value : this.readDiskNow()
+  }
+
+  /** The last disk reading, for the line for room and Needs you; null until the first one. */
+  diskNow(): StorageDisk | null {
+    return this.disk?.value ?? null
+  }
+
+  /** Whether work nobody asked for just now should wait: the disk is nearly full. */
+  critical(): boolean {
+    return isCriticalDisk(this.diskNow())
+  }
+
+  /** Set while the disk is low, for Needs you. */
+  lowDisk(): LowDisk | null {
+    const disk = this.diskNow()
+    if (!disk || !isLowDisk(disk)) return null
+    return {
+      freeBytes: disk.freeBytes,
+      totalBytes: disk.totalBytes,
+      safeBytes: selectedBytes(this.last.items, preselected(this.last.items)),
+      critical: isCriticalDisk(disk),
+    }
+  }
+
+  /** The last figures at once; a new measurement starts in the background when they are old. */
+  async snapshot(): Promise<StorageSnapshot> {
+    if (!this.measuring && this.now() - this.last.measuredAt >= STALE_MS) void this.measure()
+    const disk = await this.currentDisk()
+    return {
+      ...this.last,
+      disk,
+      low: isLowDisk(disk),
+      critical: isCriticalDisk(disk),
+      measuring: !!this.measuring,
+    }
+  }
+
+  /** Measures again now, joining one already under way. */
+  measure(): Promise<void> {
+    this.measuring ??= this.read()
+      .then((value) => {
+        this.last = value
+      })
+      .catch((error: unknown) => console.error('Measuring Ramu’s disk use:', error))
+      .finally(() => {
+        this.measuring = null
+        this.host.changed?.()
+      })
+    return this.measuring
+  }
+
+  private async read(): Promise<typeof this.last> {
+    const items: StorageItem[] = []
+    const totals: Partial<Record<StorageCategory, number>> = {}
+    const add = (category: StorageCategory, bytes: number) => (totals[category] = (totals[category] ?? 0) + bytes)
+    const known = new Set<string>()
+    const leftovers = new Map<string, string>()
+
+    for (const thread of this.host.threads()) {
+      const cwds = thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd))
+      if (!cwds.length) continue
+      for (const cwd of cwds) known.add(resolve(cwd))
+      const measured = await this.measureWorktrees(cwds)
+      const works = await Promise.all(cwds.map(workOf))
+      const allLanded = (await Promise.all(cwds.map((cwd) => landed(cwd).catch(() => false)))).every(Boolean)
+      const state: StorageThreadState = thread.archived
+        ? 'archived'
+        : thread.done
+          ? 'done'
+          : allLanded
+            ? 'landed'
+            : 'active'
+      const path = commonFolder(cwds)
+      const base = {
+        taskId: thread.taskId,
+        projectId: thread.projectId,
+        projectName: thread.projectName,
+        thread: state,
+        ...(thread.busy ? { busy: true } : {}),
+      }
+      items.push({
+        ...base,
+        id: `worktree:${thread.taskId}`,
+        category: 'worktree',
+        label: thread.title,
+        path,
+        bytes: measured.total,
+        work: worst(works),
+        removable: state !== 'active' && !thread.shared && !thread.busy,
+        undo: worst(works) === 'saved' ? 'on-remote' : 'kept-in-git',
+      })
+      add('worktree', measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0))
+      for (const cache of measured.caches) {
+        items.push({
+          ...base,
+          id: `cache:${cache.path}`,
+          category: 'build-cache',
+          label: `${thread.title} · ${relative(path, cache.path)}`,
+          path: cache.path,
+          bytes: cache.bytes,
+          removable: true,
+          undo: 'rebuilt',
+        })
+        add('build-cache', cache.bytes)
+      }
+    }
+
+    // Worktrees no thread uses any more: a deleted thread's, or one a crash left.
+    for (const cwd of await worktreeFolders(this.host.worktreesRoot)) {
+      if (known.has(resolve(cwd))) continue
+      const measured = await this.measureWorktrees([cwd])
+      const work = await workOf(cwd)
+      const repo = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).catch(() => '')
+      if (repo.trim()) leftovers.set(resolve(cwd), dirname(repo.trim()))
+      items.push({
+        id: `worktree:${cwd}`,
+        category: 'worktree',
+        label: relative(this.host.worktreesRoot, cwd),
+        path: cwd,
+        bytes: measured.total,
+        thread: 'none',
+        work,
+        removable: !!repo.trim(),
+        undo: work === 'saved' ? 'on-remote' : 'kept-in-git',
+      })
+      add('worktree', measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0))
+      for (const cache of measured.caches) {
+        items.push({
+          id: `cache:${cache.path}`,
+          category: 'build-cache',
+          label: `${relative(this.host.worktreesRoot, cwd)} · ${relative(cwd, cache.path)}`,
+          path: cache.path,
+          bytes: cache.bytes,
+          thread: 'none',
+          removable: true,
+          undo: 'rebuilt',
+        })
+        add('build-cache', cache.bytes)
+      }
+    }
+    this.leftovers = leftovers
+
+    const data = this.host.userData
+    const names = await readdir(data).catch(() => [] as string[])
+    for (const name of names.filter((entry) => LOG.test(entry))) {
+      const path = join(data, name)
+      const bytes = (await lstat(path).catch(() => null))?.size ?? 0
+      add('logs', bytes)
+      if (ROTATED_LOG.test(name))
+        items.push({ id: `log:${name}`, category: 'logs', label: name, path, bytes, removable: true, undo: 'none' })
+    }
+
+    // Recordings and screenshots are attachments of a message; they stay with it, so they are only counted.
+    const attachmentRoot = join(data, 'attachments')
+    const media: Record<'recordings' | 'screenshots' | 'attachments', number> = {
+      recordings: 0,
+      screenshots: 0,
+      attachments: 0,
+    }
+    for (const id of await readdir(attachmentRoot).catch(() => [] as string[])) {
+      for (const file of await readdir(join(attachmentRoot, id)).catch(() => [] as string[])) {
+        if (file === 'metadata.json') continue
+        const bytes = (await lstat(join(attachmentRoot, id, file)).catch(() => null))?.size ?? 0
+        const ext = extname(file).toLowerCase()
+        media[VIDEO.has(ext) ? 'recordings' : PICTURE.has(ext) ? 'screenshots' : 'attachments'] += bytes
+      }
+    }
+    for (const [category, bytes] of Object.entries(media) as [keyof typeof media, number][]) {
+      if (!bytes) continue
+      add(category, bytes)
+      items.push({
+        id: `kept:${category}`,
+        category,
+        label: STORAGE_CATEGORY_LABEL[category],
+        path: attachmentRoot,
+        bytes,
+        removable: false,
+        undo: 'none',
+      })
+    }
+
+    const updates = join(data, 'app-updates')
+    // The staged update is installed next, and a download written to in the last hour is still under way.
+    const staged = await readFile(join(updates, 'ready.json'), 'utf8')
+      .then((text) => (JSON.parse(text) as { release?: { assetName?: string } }).release?.assetName ?? null)
+      .catch(() => null)
+    for (const name of await readdir(updates).catch(() => [] as string[])) {
+      if (name === 'ready.json' || name === staged) continue
+      const path = join(updates, name)
+      const info = await lstat(path).catch(() => null)
+      if (name.endsWith('.partial') && info && this.now() - info.mtimeMs < 3_600_000) continue
+      const bytes = info?.size ?? 0
+      add('updates', bytes)
+      items.push({
+        id: `update:${name}`,
+        category: 'updates',
+        label: name,
+        path,
+        bytes,
+        removable: true,
+        undo: 'downloaded',
+      })
+    }
+
+    const others = [...APP_CACHES.map((name) => join(data, name)), ...this.host.otherCaches].filter((path) =>
+      existsSync(path),
+    )
+    const trash = existsSync(this.host.trashRoot) ? [this.host.trashRoot] : []
+    const measured = await this.measureSizes([...trash, ...others])
+    for (const path of trash) {
+      const bytes = measured.get(path) ?? 0
+      add('trash', bytes)
+      if (bytes)
+        items.push({
+          id: 'trash',
+          category: 'trash',
+          label: STORAGE_CATEGORY_LABEL.trash,
+          path,
+          bytes,
+          removable: true,
+          undo: 'none',
+        })
+    }
+    for (const path of others) {
+      const bytes = measured.get(path) ?? 0
+      add('caches', bytes)
+      if (bytes)
+        items.push({
+          id: `other:${basename(path)}`,
+          category: 'caches',
+          label: basename(path),
+          path,
+          bytes,
+          removable: false,
+          undo: 'none',
+        })
+    }
+
+    items.sort((a, b) => b.bytes - a.bytes)
+    const ramuBytes = Object.values(totals).reduce((sum, bytes) => sum + (bytes ?? 0), 0)
+    return { ramuBytes, totals, items, measuredAt: this.now() }
+  }
+
+  /** A thread's worktrees in all, and the build caches Git ignores inside them. */
+  private async measureWorktrees(cwds: string[]) {
+    const caches: string[] = []
+    for (const cwd of cwds) {
+      const listing = await git(cwd, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], {
+        timeoutMs: 60_000,
+      }).catch(() => '')
+      for (const dir of buildCacheDirs(listing)) caches.push(join(cwd, dir))
+    }
+    const measured = await this.measureSizes([...cwds, ...caches])
+    return {
+      total: cwds.reduce((sum, cwd) => sum + (measured.get(cwd) ?? 0), 0),
+      caches: caches.map((path) => ({ path, bytes: measured.get(path) ?? 0 })).filter((cache) => cache.bytes > 0),
+    }
+  }
+
+  /** The item as last measured, or null when it is gone. */
+  item(id: string): StorageItem | null {
+    return this.last.items.find((item) => item.id === id) ?? null
+  }
+
+  items(): StorageItem[] {
+    return this.last.items
+  }
+
+  /**
+   * Removes the chosen items. One holding unsaved work is removed only when `confirmed` names it, after its changes
+   * are kept in Git; each is checked again first, since the figures may be minutes old.
+   */
+  async free(ids: readonly string[], confirmed: readonly string[] = []): Promise<StorageFreeResult> {
+    const result: StorageFreeResult = { freedBytes: 0, removed: [], skipped: [] }
+    const threads = new Map(this.host.threads().map((thread) => [thread.taskId, thread]))
+    for (const id of new Set(ids)) {
+      const item = this.item(id)
+      if (!item) {
+        result.skipped.push({ id, label: id, reason: 'It is no longer there; measure again.' })
+        continue
+      }
+      const skip = (reason: string) => result.skipped.push({ id, label: item.label, reason })
+      if (!item.removable) {
+        skip('Ramu does not remove this from here.')
+        continue
+      }
+      // The trash is emptied by its own owner, never by path.
+      if (item.category !== 'trash' && !this.ours(item.path)) {
+        skip('It is outside Ramu’s own folders.')
+        continue
+      }
+      try {
+        const kept = await this.remove(item, threads, confirmed.includes(id))
+        if (typeof kept === 'string' && kept.startsWith('skip:')) {
+          skip(kept.slice(5))
+          continue
+        }
+        result.freedBytes += item.bytes
+        result.removed.push({
+          id,
+          label: item.label,
+          bytes: item.bytes,
+          undo: item.undo,
+          ...(kept ? { keptAt: kept } : {}),
+        })
+      } catch (error) {
+        skip(error instanceof Error ? error.message : String(error))
+      }
+    }
+    // A cache inside a removed worktree went with it.
+    result.freedBytes = selectedBytes(
+      this.last.items,
+      result.removed.map((entry) => entry.id),
+    )
+    const removed = new Set(result.removed.map((entry) => entry.id))
+    this.last = { ...this.last, items: this.last.items.filter((item) => !removed.has(item.id)) }
+    this.disk = null
+    void this.measure()
+    return result
+  }
+
+  /** Removes one item; returns where unsaved changes were kept, or `skip:` and why it was left. */
+  private async remove(
+    item: StorageItem,
+    threads: Map<string, StorageThread>,
+    confirmed: boolean,
+  ): Promise<string | null> {
+    switch (item.category) {
+      case 'worktree': {
+        const thread = item.taskId ? threads.get(item.taskId) : undefined
+        if (item.taskId && !thread) return 'skip:Its thread is gone; measure again.'
+        if (thread?.busy) return 'skip:Its thread is working now.'
+        if (thread && !thread.archived && !thread.done && item.thread !== 'landed')
+          return 'skip:Its thread is still open.'
+        const cwds = thread ? thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd)) : [item.path]
+        const work = worst(await Promise.all(cwds.map(workOf)))
+        if (work !== 'saved' && !confirmed) return 'skip:It has work that is not pushed; confirm to remove it.'
+        if (work === 'unknown') return 'skip:Git cannot read it, so Ramu leaves it.'
+        const kept: string[] = []
+        if (work !== 'saved') for (const cwd of cwds) kept.push(await keepInGit(cwd, item.taskId ?? basename(cwd)))
+        if (thread) {
+          if (!(await this.host.releaseWorktrees(thread.taskId, work !== 'saved')))
+            return 'skip:Another thread shares this worktree, or Git refused.'
+        } else {
+          const repo = this.leftovers.get(resolve(item.path))
+          if (!repo) return 'skip:Git does not know this worktree.'
+          await git(repo, ['worktree', 'remove', ...(work === 'saved' ? [] : ['--force']), '--', item.path])
+          await rmdir(dirname(item.path)).catch(() => {})
+        }
+        return kept.length ? kept.join(', ') : null
+      }
+      case 'build-cache': {
+        // Only what Git still ignores, so a folder that became part of the project is never removed.
+        const repo = await git(dirname(item.path), ['rev-parse', '--show-toplevel']).catch(() => '')
+        const top = repo.trim()
+        const real = realpathSync(item.path)
+        if (!top || !strictlyInside(real, realpathSync(top))) return 'skip:It is not inside a worktree any more.'
+        const path = relative(realpathSync(top), real).split(sep).join('/')
+        const ignored = await git(top, ['check-ignore', '-q', '--', path]).then(
+          () => true,
+          () => false,
+        )
+        if (!ignored) return 'skip:Git no longer ignores it.'
+        await rm(item.path, { recursive: true, force: true })
+        return null
+      }
+      case 'logs':
+      case 'updates':
+        await rm(item.path, { force: true })
+        return null
+      case 'trash':
+        await this.host.emptyTrash()
+        return null
+      default:
+        return 'skip:Ramu does not remove this from here.'
+    }
+  }
+
+  /** Waits for the measurement under way, for tests and the agent tool asking for fresh figures. */
+  settled(): Promise<void> {
+    return this.measuring ?? Promise.resolve()
+  }
+}
+
+/**
+ * Keeps a worktree's uncommitted changes and unpushed commits under `refs/ramu/kept/…` in its repository, so removing
+ * the folder loses nothing: the ref outlives the worktree and its branch, and any thread can check it out.
+ */
+export async function keepInGit(cwd: string, name: string): Promise<string> {
+  const snapshot = await snapshotTree(cwd)
+  const commit = await checkpointCommit(cwd, snapshot, name)
+  const ref = `refs/ramu/kept/${name.replace(/[^\w.-]/g, '-')}-${Date.now()}`
+  await git(cwd, ['update-ref', ref, commit])
+  return ref
+}

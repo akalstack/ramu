@@ -1,7 +1,7 @@
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { isRamuChat } from '@ramu/shared/workThreads'
-import { BRIEF_ROWS, briefRowHost, briefRows } from '@ramu/shared/needsYou'
+import { BRIEF_ROWS, briefRowHost, briefRows, isHostRow } from '@ramu/shared/needsYou'
 import { CircleCheck } from '../icons'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
@@ -64,7 +64,7 @@ export function HomeToday() {
       <View>
         {shown.map((row, index) => (
           <BriefRowView
-            key={JSON.stringify([row.kind, briefRowHost(row), row.kind === 'low-memory' ? '' : row.chat.taskId])}
+            key={JSON.stringify([row.kind, briefRowHost(row), isHostRow(row) ? '' : row.chat.taskId])}
             row={row}
             divider={index > 0}
             where={where}

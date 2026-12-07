@@ -10,6 +10,7 @@ import {
   needsYouTabOf,
   topicNeedsYou,
   type NeedsYouChat,
+  isHostRow,
 } from '../src/needsYou'
 import { needsYouInput, isHostDestination, type HostOverview } from '../src/hostOverview'
 
@@ -110,12 +111,9 @@ it('counts only reachable hosts, keeping an offline host’s last known rows apa
   const lowMemory = [{ computerId: 'b', low }]
   const model = buildNeedsYou({ chats, lowMemory, online: (id) => id === 'a', now })
   expect(model.needsYou).toBe(1)
-  expect(briefRows(model).map((row) => (row.kind === 'low-memory' ? 'memory' : row.chat.taskId))).toEqual(['same'])
+  expect(briefRows(model).map((row) => (isHostRow(row) ? 'memory' : row.chat.taskId))).toEqual(['same'])
   expect(model.lowMemory).toEqual([])
-  expect(briefRows(model.offline).map((row) => (row.kind === 'low-memory' ? '' : row.chat.taskId))).toEqual([
-    'same',
-    'pr',
-  ])
+  expect(briefRows(model.offline).map((row) => (isHostRow(row) ? '' : row.chat.taskId))).toEqual(['same', 'pr'])
   expect(topicNeedsYou(model, 'b')).toEqual({ main: 0, topics: {} })
   // Running threads still list from what was last seen; only what asks for the person must be live.
   expect(model.running.map((item) => item.taskId)).toEqual(['running'])
@@ -145,7 +143,7 @@ it('counts exactly the rows the Brief shows, each thread once, and drops another
     lowMemory,
     now,
   })
-  expect(briefRows(after).map((row) => (row.kind === 'low-memory' ? 'memory' : row.chat.taskId))).toEqual([
+  expect(briefRows(after).map((row) => (isHostRow(row) ? 'memory' : row.chat.taskId))).toEqual([
     'same',
     'both',
     'memory',

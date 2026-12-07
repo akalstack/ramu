@@ -425,6 +425,7 @@ const OFFLOAD_ASK_MS = 3000
 /** Why a thread waits in the line for room, in the words thread tools give. */
 function roomReason(wait: AdmissionWait): string {
   if (wait.why === 'memory') return 'because the host is low on memory'
+  if (wait.why === 'disk') return 'because the host’s disk is nearly full; free up space in Resources'
   if (wait.why === 'processor') return 'because the host’s processor is busy, so waiting threads start one at a time'
   return `because ${wait.running} of ${wait.limit} agents already run here`
 }

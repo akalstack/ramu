@@ -4,6 +4,7 @@ import {
   GitMerge,
   GitPullRequest,
   KeyRound,
+  HardDrive,
   MemoryStick,
   MessageCircleQuestion,
   ShieldCheck,
@@ -113,6 +114,7 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   connector: KeyRound,
   goal: Target,
   memory: MemoryStick,
+  disk: HardDrive,
 }
 /** Brief tones are app tones under their own names. */
 const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'warn', neutral: 'neutral', ok: 'ok' }

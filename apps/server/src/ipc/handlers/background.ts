@@ -14,6 +14,7 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   notices,
   noticeFixes,
   resources,
+  storage,
   servers,
   hostUpdates,
   host,
@@ -37,6 +38,28 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
     },
   },
   'resources.host': { args: z.tuple([]), run: () => resources?.host() ?? { memory: null, low: null } },
+  'storage.snapshot': {
+    args: z.tuple([]),
+    run: () => {
+      if (!storage) throw new Error('Storage is not available on this host.')
+      return storage.snapshot()
+    },
+  },
+  'storage.measure': {
+    args: z.tuple([]),
+    run: async () => {
+      if (!storage) throw new Error('Storage is not available on this host.')
+      await storage.measure()
+      return storage.snapshot()
+    },
+  },
+  'storage.free': {
+    args: z.tuple([z.array(z.string().min(1).max(4096)).max(2000), z.array(z.string().min(1).max(4096)).max(2000)]),
+    run: (ids: string[], confirmed: string[]) => {
+      if (!storage) throw new Error('Storage is not available on this host.')
+      return storage.free(ids, confirmed)
+    },
+  },
   'background.keepAwake': { args: z.tuple([]), run: () => awake.status() },
   'activity.status': {
     args: z.tuple([]),

@@ -1,0 +1,271 @@
+import { memorySize } from './resources'
+
+/** What a piece of Ramu's disk use is, for the breakdown and for what removing it means. */
+export type StorageCategory =
+  'worktree' | 'build-cache' | 'logs' | 'recordings' | 'screenshots' | 'attachments' | 'trash' | 'updates' | 'caches'
+
+/** Breakdown order, largest kinds of use first as they usually are. */
+export const STORAGE_CATEGORIES: readonly StorageCategory[] = [
+  'worktree',
+  'build-cache',
+  'recordings',
+  'screenshots',
+  'attachments',
+  'logs',
+  'trash',
+  'updates',
+  'caches',
+]
+
+/** Copy to translate where it is shown. */
+export const STORAGE_CATEGORY_LABEL: Record<StorageCategory, string> = {
+  worktree: 'Worktrees',
+  'build-cache': 'Build caches and node_modules',
+  logs: 'Logs',
+  recordings: 'Recordings',
+  screenshots: 'Screenshots and pictures',
+  attachments: 'Other attachments',
+  trash: 'Ramu’s trash',
+  updates: 'Old app updates',
+  caches: 'Other Ramu caches',
+}
+
+/**
+ * Where a worktree's thread stands: archived, done, or its commits already on the default branch (landed); `active`
+ * otherwise. `none` is a folder in Ramu's worktrees no thread uses any more.
+ */
+export type StorageThreadState = 'archived' | 'done' | 'landed' | 'active' | 'none'
+
+/**
+ * Whether removing it would lose work: `saved` means every change is committed and on a remote or the default branch.
+ * `unknown` is a folder Git could not read, which counts as unsaved.
+ */
+export type StorageWork = 'saved' | 'uncommitted' | 'unpushed' | 'unknown'
+
+/** What undoing a removal can do: nothing (it comes back by itself or is gone), or the changes kept in Git. */
+export type StorageUndo = 'rebuilt' | 'downloaded' | 'on-remote' | 'kept-in-git' | 'none'
+
+export interface StorageItem {
+  /** Stable across measurements, so a selection survives a refresh. */
+  id: string
+  category: StorageCategory
+  /** A file or folder name, a thread title or a short description; shown as is. */
+  label: string
+  /** Where it is, for the person to recognise it; never taken back from a caller. */
+  path: string
+  bytes: number
+  taskId?: string
+  projectId?: string
+  projectName?: string
+  thread?: StorageThreadState
+  work?: StorageWork
+  /** The thread is working now: its caches and worktree are in use. */
+  busy?: boolean
+  /** Whether Ramu can remove it from Free up space. */
+  removable: boolean
+  undo: StorageUndo
+}
+
+export interface StorageDisk {
+  freeBytes: number
+  totalBytes: number
+}
+
+export interface StorageSnapshot {
+  disk: StorageDisk | null
+  /** Low enough to raise a row in Needs you. */
+  low: boolean
+  /** So low that work nobody asked for just now waits. */
+  critical: boolean
+  /** Every byte Ramu holds that was measured. */
+  ramuBytes: number
+  totals: Partial<Record<StorageCategory, number>>
+  /** Everything measured, biggest first. */
+  items: StorageItem[]
+  /** When the figures were measured; 0 before the first measurement. */
+  measuredAt: number
+  /** A measurement is under way; the figures are the previous one's. */
+  measuring: boolean
+}
+
+/** What the host reports with its memory reading while its disk is low, for Needs you. */
+export interface LowDisk {
+  freeBytes: number
+  totalBytes: number
+  /** What Free up space would remove without asking about anyone's work. */
+  safeBytes: number
+  critical: boolean
+}
+
+const GB = 1024 ** 3
+
+/**
+ * Low means under a tenth of the disk, capped at 20 GB so a large disk is not called low with plenty left, or under
+ * 5 GB whatever its size: an install and a build in a few worktrees use that.
+ */
+export function isLowDisk(disk: StorageDisk | null): boolean {
+  if (!disk || disk.totalBytes <= 0) return false
+  return disk.freeBytes < Math.min(disk.totalBytes * 0.1, 20 * GB) || disk.freeBytes < 5 * GB
+}
+
+/**
+ * Under 3 GB, or 2% of the disk up to 10 GB: one more install could fill it, so work nobody asked for just now waits.
+ */
+export function isCriticalDisk(disk: StorageDisk | null): boolean {
+  if (!disk || disk.totalBytes <= 0) return false
+  return disk.freeBytes < Math.max(3 * GB, Math.min(disk.totalBytes * 0.02, 10 * GB))
+}
+
+/** Changes that are not committed, or commits on no remote and not on the default branch. */
+export const hasUnsavedWork = (item: Pick<StorageItem, 'category' | 'work'>) =>
+  item.category === 'worktree' && item.work !== 'saved'
+
+/**
+ * Safe to remove without asking about anyone's work: a worktree whose thread is archived, done or landed and whose work
+ * is all pushed or merged; a build cache Git ignores, unless its thread is working now; and old updates and logs, which
+ * nothing reads again. Trash is not: the person put things there to get them back.
+ */
+export function isSafeToFree(item: StorageItem): boolean {
+  if (!item.removable || item.busy) return false
+  switch (item.category) {
+    case 'worktree':
+      return item.work === 'saved' && (item.thread === 'archived' || item.thread === 'done' || item.thread === 'landed')
+    case 'build-cache':
+    case 'updates':
+    case 'logs':
+      return true
+    default:
+      return false
+  }
+}
+
+/** Free up space starts with the safe items checked; anything holding unsaved work is never checked for the person. */
+export const preselected = (items: readonly StorageItem[]): string[] =>
+  items.filter((item) => isSafeToFree(item) && !hasUnsavedWork(item)).map((item) => item.id)
+
+/** The removable items, those safe first, each kind biggest first. */
+export const freeCandidates = (items: readonly StorageItem[]) =>
+  items
+    .filter((item) => item.removable)
+    .sort((a, b) => Number(isSafeToFree(b)) - Number(isSafeToFree(a)) || b.bytes - a.bytes)
+
+/**
+ * A build cache inside a worktree is counted in that worktree too; this many bytes are freed by the chosen items
+ * together, so choosing both does not count the cache twice.
+ */
+export function selectedBytes(items: readonly StorageItem[], ids: readonly string[]): number {
+  const chosen = new Set(ids)
+  const worktrees = items.filter((item) => item.category === 'worktree' && chosen.has(item.id))
+  return items
+    .filter((item) => chosen.has(item.id))
+    .filter(
+      (item) =>
+        item.category !== 'build-cache' ||
+        !worktrees.some((tree) => item.path === tree.path || item.path.startsWith(`${tree.path}/`)),
+    )
+    .reduce((sum, item) => sum + item.bytes, 0)
+}
+
+/** The chosen items that hold unsaved work, which the person confirms one by one. */
+export const needsConfirmation = (items: readonly StorageItem[], ids: readonly string[]) =>
+  items.filter((item) => ids.includes(item.id) && hasUnsavedWork(item))
+
+/** Copy to translate: what removing an item does to it, so nothing reads as recoverable that is not. */
+export const STORAGE_UNDO_TEXT: Record<StorageUndo, string> = {
+  rebuilt: 'Can’t be undone; the next install or build makes it again',
+  downloaded: 'Can’t be undone; Ramu downloads the update again if needed',
+  'on-remote': 'Can’t be undone here; its commits stay on the remote or the default branch',
+  'kept-in-git': 'Its changes are kept in Git, so a thread can bring them back',
+  none: 'Can’t be undone',
+}
+
+/** Who asks an agent tool to free space, which decides what it may do without the person. */
+export type StorageCaller = { kind: 'ramu-chat'; related: ReadonlySet<string> } | { kind: 'thread'; taskId: string }
+
+/**
+ * Ramu's chat may free safe items of the threads it started or follows; a thread only its own build caches. Anything
+ * else the chat asks for, and anything with unsaved work, goes to the person's approval card; a thread's request for
+ * more is refused.
+ */
+export function storageFreeDecision(caller: StorageCaller, item: StorageItem): 'allow' | 'ask' | 'refuse' {
+  if (!item.removable) return 'refuse'
+  if (caller.kind === 'thread')
+    return item.category === 'build-cache' && item.taskId === caller.taskId ? 'allow' : 'refuse'
+  if (hasUnsavedWork(item) || !isSafeToFree(item)) return 'ask'
+  return item.taskId && caller.related.has(item.taskId) ? 'allow' : 'ask'
+}
+
+/** One line per item for the approval card and tool results. */
+export const storageItemLine = (item: StorageItem) =>
+  `${item.label} (${STORAGE_CATEGORY_LABEL[item.category]}, ${memorySize(item.bytes)})${
+    hasUnsavedWork(item) ? ` — ${item.work === 'unpushed' ? 'commits not pushed' : 'changes not committed'}` : ''
+  }`
+
+/** The result of a Free up space run. */
+export interface StorageFreeResult {
+  freedBytes: number
+  removed: { id: string; label: string; bytes: number; undo: StorageUndo; keptAt?: string }[]
+  skipped: { id: string; label: string; reason: string }[]
+}
+
+/** The Needs you line under "disk almost full". Copy to translate where it is shown. */
+export function lowDiskDetail(low: LowDisk): { text: string; values: Record<string, string | number> }[] {
+  const lines: { text: string; values: Record<string, string | number> }[] = [
+    { text: '{0} free of {1}', values: { 0: memorySize(low.freeBytes), 1: memorySize(low.totalBytes) } },
+  ]
+  if (low.safeBytes > 0) lines.push({ text: '{0} can be freed safely', values: { 0: memorySize(low.safeBytes) } })
+  return lines
+}
+
+/** Folder names that hold only what an install or a build makes again. */
+const CACHE_NAMES = new Set([
+  'node_modules',
+  '.turbo',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.parcel-cache',
+  '.vite',
+  '.cache',
+  '.expo',
+  '.gradle',
+  '.pnpm-store',
+  '__pycache__',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.venv',
+  'dist',
+  'build',
+  'out',
+  'target',
+  'coverage',
+  'DerivedData',
+  'Pods',
+])
+
+/**
+ * The build caches among the ignored entries `git ls-files --others --ignored --exclude-standard --directory -z` lists:
+ * folders Git ignores whose name is a known cache. Ignored files such as `.env` are never among them, and a cache
+ * inside another is counted with the outer one.
+ */
+export function buildCacheDirs(listing: string): string[] {
+  const dirs = listing
+    .split('\0')
+    .filter((entry) => entry.endsWith('/'))
+    .map((entry) => entry.slice(0, -1))
+    .filter((entry) => entry && !entry.startsWith('/') && !entry.split('/').includes('..'))
+    .filter((entry) => CACHE_NAMES.has(entry.split('/').at(-1)!))
+    .sort()
+  return dirs.filter((dir, index) => !dirs.slice(0, index).some((outer) => dir.startsWith(`${outer}/`)))
+}
+
+/** `du -sk` output: kilobytes and a path per line. */
+export function parseDu(stdout: string): Map<string, number> {
+  const sizes = new Map<string, number>()
+  for (const line of stdout.split('\n')) {
+    const match = /^(\d+)\t(.+)$/.exec(line)
+    if (match) sizes.set(match[2]!, Number(match[1]) * 1024)
+  }
+  return sizes
+}

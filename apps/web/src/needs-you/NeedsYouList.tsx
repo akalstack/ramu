@@ -1,5 +1,7 @@
-import { briefRows, type BriefRow } from '@ramu/shared/needsYou'
+import { briefRows, type BriefRow, type ThreadBriefRow } from '@ramu/shared/needsYou'
 import { lowMemoryDetail } from '@ramu/shared/resources'
+import { lowDiskDetail } from '@ramu/shared/storage'
+import { openResources } from '../chat/ResourcesStatus'
 import {
   Pin,
   Rocket,
@@ -11,6 +13,7 @@ import {
   GitBranch,
   GitPullRequest,
   Inbox,
+  HardDrive,
   MemoryStick,
   MessageCircleQuestion,
   Sparkles,
@@ -74,7 +77,7 @@ export function NeedsYouList() {
   const order: { key: string; open: () => void }[] = []
   const openThread = (host: string, taskId: string) => select(host, { kind: 'task', taskId, section: 'needs-you' })
 
-  const threadRow = (row: Exclude<BriefRow, { kind: 'low-memory' }>) => {
+  const threadRow = (row: ThreadBriefRow) => {
     const source = sources.find((entry) => entry.host === row.chat.computerId)
     const task = source?.tasks.find((entry) => entry.id === row.chat.taskId)
     if (!source || !task) return null
@@ -111,8 +114,28 @@ export function NeedsYouList() {
       />
     )
   }
+  const diskRow = (row: Extract<BriefRow, { kind: 'low-disk' }>) => {
+    const { computerId, low } = row.disk
+    const name = computers.find((computer) => computer.id === computerId)?.name ?? ''
+    return (
+      <ListRow
+        key={`disk:${computerId}`}
+        icon={<HardDrive />}
+        title={t('{0} is almost out of disk space', { 0: name })}
+        status={lowDiskDetail(low)
+          .map((line) => t(line.text, line.values))
+          .join(' · ')}
+        attention
+        onClick={() => openResources(computerId)}
+      />
+    )
+  }
   const rowsOf = (rows: BriefRow[]) =>
-    rows.map((row) => (row.kind === 'low-memory' ? memoryRow(row) : threadRow(row))).filter((row) => row !== null)
+    rows
+      .map((row) =>
+        row.kind === 'low-memory' ? memoryRow(row) : row.kind === 'low-disk' ? diskRow(row) : threadRow(row),
+      )
+      .filter((row) => row !== null)
   const meta = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ')
   const drawn: Record<NeedsYouPlace, ReactNode[]> = {
     questions: rowsOf(items.groups.questions),

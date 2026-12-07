@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { combineBriefs } from '@ramu/shared/combinedBrief'
 import { quietInput } from '@ramu/shared/goneQuiet'
-import { briefRows, type BriefRow } from '@ramu/shared/needsYou'
+import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
 import type { StatusKind } from '@ramu/shared/tokens'
 import {
@@ -210,7 +210,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         <Section title={say('Last seen on offline hosts')} count={lastSeen.length}>
           <View>
             {lastSeen.map((row, index) => (
-              <View key={`${row.kind}:${row.kind === 'low-memory' ? row.memory.computerId : row.chat.id}`}>
+              <View key={`${row.kind}:${isHostRow(row) ? briefRowHost(row) : row.chat.id}`}>
                 {index ? <Divider inset={ROW_INSET + space.l} /> : null}
                 <OfflineRow row={row} />
               </View>
@@ -383,7 +383,7 @@ function ThreadTriageRow({
   onPress: () => void
 }) {
   const { title, detail, look, Mark, toneColor } = useBriefRow(row)
-  const host = row.kind === 'low-memory' ? row.memory.computerId : row.chat.computerId
+  const host = briefRowHost(row)
   const badge: StatusKind = look.tone === 'bad' ? 'failed' : look.tone === 'warn' ? 'needs-you' : 'idle'
   const tone: Tone | undefined = look.tone === 'bad' ? 'bad' : look.tone === 'warn' ? 'need' : undefined
   return (
@@ -493,11 +493,10 @@ function ItemSheet({
   let where = ''
   switch (item.kind) {
     case 'row': {
-      const quiet =
-        item.row.kind === 'low-memory'
-          ? undefined
-          : model.quietOnRows.get(`${item.row.chat.computerId}:${item.row.chat.taskId}`)
-      const chat = item.row.kind === 'low-memory' ? undefined : item.row.chat
+      const quiet = isHostRow(item.row)
+        ? undefined
+        : model.quietOnRows.get(`${item.row.chat.computerId}:${item.row.chat.taskId}`)
+      const chat = isHostRow(item.row) ? undefined : item.row.chat
       const full = chat && store.chats.find((entry) => entry.id === chat.id)
       where = full ? place(full.computerId, full.projectId) : (hostName(item.host) ?? '')
       body = <BriefRowSheet row={item.row} {...(quiet ? { quiet } : {})} acted={close} />
@@ -575,7 +574,11 @@ function itemTitle(item: TriageItem, store: ReturnType<typeof useStore>, say: Re
         ? say('{0} is low on memory', {
             0: store.computers.find((pc) => pc.id === row.memory.computerId)?.name ?? '',
           })
-        : (store.chats.find((chat) => chat.id === row.chat.id)?.title ?? '')
+        : row.kind === 'low-disk'
+          ? say('{0} is almost out of disk space', {
+              0: store.computers.find((pc) => pc.id === row.disk.computerId)?.name ?? '',
+            })
+          : (store.chats.find((chat) => chat.id === row.chat.id)?.title ?? '')
     }
     case 'held':
       return item.held.title

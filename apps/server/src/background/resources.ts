@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { availableParallelism, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
+import type { LowDisk } from '@ramu/shared/storage'
 import {
   attributeProcesses,
   automaticAgentLimit,
@@ -160,18 +161,23 @@ export class ResourceService {
     }
   }
 
+  /** The disk's state while it is low, from the storage measurements; reported with the memory reading. */
+  lowDisk: () => LowDisk | null = () => null
+
   /** Test device platforms ready here, refreshed by the host now and then; reported with the memory reading. */
   testDevices: ('ios' | 'android')[] = []
 
   host(): HostResources {
     const description = this.description().trim()
     const pressure = this.pressure()
+    const lowDisk = this.lowDisk()
     return {
       ...this.latest,
       ...(pressure ? { pressure } : {}),
       ...(this.load ? { load: this.load } : {}),
       ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
+      ...(lowDisk ? { lowDisk } : {}),
       automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.loadPerCore()),
       automaticHeavyCommands: automaticHeavyLimit(availableParallelism()),
     }

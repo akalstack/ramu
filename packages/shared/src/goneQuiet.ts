@@ -75,6 +75,7 @@ export const NOT_URGENT_CLASSES = [
   'connector',
   'goal',
   'memory',
+  'disk',
 ] as const
 export type NotUrgentClass = (typeof NOT_URGENT_CLASSES)[number]
 
@@ -188,6 +189,7 @@ const RULE_SCOPED: Record<NotUrgentClass, string> = {
   connector: 'Sign-ins in {0} wait {1} days before they show',
   goal: 'Stopped goals in {0} wait {1} days before they show',
   memory: 'Low memory waits {1} days before it shows',
+  disk: 'A low disk waits {1} days before it shows',
 }
 
 const RULE_ANY: Record<NotUrgentClass, string> = {
@@ -202,6 +204,7 @@ const RULE_ANY: Record<NotUrgentClass, string> = {
   connector: 'Sign-ins wait {1} days before they show',
   goal: 'Stopped goals wait {1} days before they show',
   memory: 'Low memory waits {1} days before it shows',
+  disk: 'A low disk waits {1} days before it shows',
 }
 
 /** The row's reason, in English with placeholders, for the caller's `t()`; `{0}` is whole days waited. */

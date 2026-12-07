@@ -1,0 +1,156 @@
+import { expect, it } from 'vitest'
+import { briefRows, buildNeedsYou, briefRowLook } from '../src/needsYou'
+import {
+  buildCacheDirs,
+  freeCandidates,
+  isCriticalDisk,
+  isLowDisk,
+  isSafeToFree,
+  lowDiskDetail,
+  needsConfirmation,
+  parseDu,
+  preselected,
+  selectedBytes,
+  storageFreeDecision,
+  type StorageItem,
+} from '../src/storage'
+
+const GB = 1024 ** 3
+
+const worktree = (over: Partial<StorageItem> = {}): StorageItem => ({
+  id: `worktree:${over.taskId ?? 't1'}`,
+  category: 'worktree',
+  label: 'Fix the login',
+  path: '/home/me/.ramu/worktrees/app/fix-login',
+  bytes: 2 * GB,
+  taskId: 't1',
+  thread: 'archived',
+  work: 'saved',
+  removable: true,
+  undo: 'on-remote',
+  ...over,
+})
+
+const cache = (over: Partial<StorageItem> = {}): StorageItem => ({
+  id: 'cache:/home/me/.ramu/worktrees/app/fix-login/repo/node_modules',
+  category: 'build-cache',
+  label: 'Fix the login · repo/node_modules',
+  path: '/home/me/.ramu/worktrees/app/fix-login/repo/node_modules',
+  bytes: GB,
+  taskId: 't1',
+  thread: 'archived',
+  removable: true,
+  undo: 'rebuilt',
+  ...over,
+})
+
+it('calls a disk low under a tenth up to 20 GB, or under 5 GB, and critical under 3 GB', () => {
+  expect(isLowDisk({ freeBytes: 17 * GB, totalBytes: 460 * GB })).toBe(true)
+  expect(isLowDisk({ freeBytes: 100 * GB, totalBytes: 2000 * GB })).toBe(false)
+  expect(isLowDisk({ freeBytes: 4 * GB, totalBytes: 2000 * GB })).toBe(true)
+  expect(isLowDisk(null)).toBe(false)
+  expect(isCriticalDisk({ freeBytes: 17 * GB, totalBytes: 460 * GB })).toBe(false)
+  expect(isCriticalDisk({ freeBytes: 2 * GB, totalBytes: 460 * GB })).toBe(true)
+  expect(isCriticalDisk({ freeBytes: 9 * GB, totalBytes: 2000 * GB })).toBe(true)
+})
+
+it('never preselects a worktree with unpushed or uncommitted work, whatever its thread', () => {
+  const items = [
+    worktree({ id: 'a', taskId: 'a' }),
+    worktree({ id: 'b', taskId: 'b', work: 'unpushed' }),
+    worktree({ id: 'c', taskId: 'c', work: 'uncommitted', thread: 'done' }),
+    worktree({ id: 'd', taskId: 'd', work: 'unknown', thread: 'landed' }),
+  ]
+  expect(preselected(items)).toEqual(['a'])
+  expect(items.filter(isSafeToFree).map((item) => item.id)).toEqual(['a'])
+  expect(needsConfirmation(items, ['a', 'b', 'c', 'd']).map((item) => item.id)).toEqual(['b', 'c', 'd'])
+})
+
+it('preselects finished worktrees, caches, old updates and logs, but not open threads, busy ones or the trash', () => {
+  const items: StorageItem[] = [
+    worktree({ id: 'open', thread: 'active', removable: false }),
+    worktree({ id: 'landed', thread: 'landed' }),
+    cache({ id: 'busy', busy: true }),
+    cache({ id: 'cache' }),
+    {
+      id: 'update',
+      category: 'updates',
+      label: 'Ramu.zip',
+      path: '/u',
+      bytes: GB,
+      removable: true,
+      undo: 'downloaded',
+    },
+    { id: 'log', category: 'logs', label: 'background.log.1', path: '/l', bytes: 1, removable: true, undo: 'none' },
+    { id: 'trash', category: 'trash', label: 'Trash', path: '/t', bytes: GB, removable: true, undo: 'none' },
+    { id: 'shots', category: 'screenshots', label: 'Shots', path: '/s', bytes: GB, removable: false, undo: 'none' },
+  ]
+  expect(preselected(items)).toEqual(['landed', 'cache', 'update', 'log'])
+  expect(freeCandidates(items).map((item) => item.id)).not.toContain('shots')
+  expect(freeCandidates(items).map((item) => item.id)).toContain('trash')
+})
+
+it('counts a cache inside a chosen worktree once', () => {
+  const items = [worktree(), cache()]
+  expect(selectedBytes(items, [items[0]!.id, items[1]!.id])).toBe(2 * GB)
+  expect(selectedBytes(items, [items[1]!.id])).toBe(GB)
+})
+
+it('lets Ramu’s chat free safe items of its own threads and asks for the rest', () => {
+  const chat = { kind: 'ramu-chat' as const, related: new Set(['t1']) }
+  expect(storageFreeDecision(chat, worktree())).toBe('allow')
+  expect(storageFreeDecision(chat, worktree({ taskId: 'other' }))).toBe('ask')
+  expect(storageFreeDecision(chat, worktree({ work: 'unpushed' }))).toBe('ask')
+  expect(
+    storageFreeDecision(chat, {
+      id: 'trash',
+      category: 'trash',
+      label: 'Trash',
+      path: '/t',
+      bytes: 1,
+      removable: true,
+      undo: 'none',
+    }),
+  ).toBe('ask')
+  expect(storageFreeDecision(chat, worktree({ removable: false }))).toBe('refuse')
+})
+
+it('lets a thread free only its own build caches', () => {
+  const thread = { kind: 'thread' as const, taskId: 't1' }
+  expect(storageFreeDecision(thread, cache())).toBe('allow')
+  expect(storageFreeDecision(thread, cache({ taskId: 't2' }))).toBe('refuse')
+  expect(storageFreeDecision(thread, worktree())).toBe('refuse')
+})
+
+it('finds ignored cache folders and never ignored files such as .env', () => {
+  const listing = [
+    'node_modules/',
+    'apps/web/node_modules/',
+    'apps/web/dist/',
+    '.env',
+    'notes/',
+    'node_modules/x/.cache/',
+    '../out/',
+    '',
+  ].join('\0')
+  expect(buildCacheDirs(listing)).toEqual(['apps/web/dist', 'apps/web/node_modules', 'node_modules'])
+})
+
+it('reads du output in kilobytes', () => {
+  expect(parseDu('12\t/a b\nnoise\n3\t/c\n')).toEqual(
+    new Map([
+      ['/a b', 12 * 1024],
+      ['/c', 3 * 1024],
+    ]),
+  )
+})
+
+it('raises one low-disk row per host in Needs you, as bad once critical', () => {
+  const low = { freeBytes: 2 * GB, totalBytes: 460 * GB, safeBytes: 3 * GB, critical: true }
+  const model = buildNeedsYou({ chats: [], lowDisk: [{ computerId: 'a', low }], online: () => true, now: 0 })
+  expect(model.needsYou).toBe(1)
+  const rows = briefRows(model)
+  expect(rows.map((row) => row.kind)).toEqual(['low-disk'])
+  expect(briefRowLook(rows[0]!)).toEqual({ mark: 'disk', tone: 'bad' })
+  expect(lowDiskDetail(low).map((line) => line.text)).toEqual(['{0} free of {1}', '{0} can be freed safely'])
+})

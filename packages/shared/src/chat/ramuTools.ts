@@ -114,6 +114,8 @@ const KNOWN = new Set([
   'files_backup',
   'files_trash',
   'files_undo',
+  'storage_free',
+  'storage_status',
   'platform_cli',
   'plugin_install',
   'plugin_create',
@@ -425,6 +427,12 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         stopped && text(data.freed) ? `${stopped} · ${text(data.freed)}` : undefined,
       )
     }
+    case 'storage_status':
+      return reply('Read disk use', 'Reading disk use', 'search')
+    case 'storage_free':
+      return reply('Freed up space', 'Freeing up space', 'wrench', undefined, [
+        { label: 'Why', value: text(args.why) ?? '' },
+      ])
     case 'live_status':
       return reply('Read the live app', 'Reading the live app', 'search', text(args.project))
     case 'ci_setup':

@@ -3,6 +3,7 @@ import { waitingReviews } from '@ramu/shared/learningReviews'
 import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { LowMemory } from './resources'
+import type { LowDisk } from './storage'
 import type { GoneQuietItem, NotUrgentClass, NotUrgentTarget } from './goneQuiet'
 import { laterKey } from '@ramu/shared/needsYouLater'
 
@@ -196,6 +197,8 @@ export function buildNeedsYou(input: {
   /** A failure the person already opened on this device no longer asks for them. */
   failureSeen?: (chat: NeedsYouChat) => boolean
   lowMemory?: NeedsYouLowMemory[]
+  /** Hosts whose disk is low. */
+  lowDisk?: NeedsYouLowDisk[]
   /**
    * Whether the device reaches the host now. An unreachable host's threads are only what this device last saw, so they
    * are left out of every list and count and kept apart in `offline`. Omitted means every host is reachable.
@@ -280,6 +283,10 @@ export function buildNeedsYou(input: {
     (entry) =>
       inScope(entry.computerId) && online(entry.computerId) && !input.later?.(entry.computerId, laterKey.memory(), ''),
   )
+  const lowDisk = (input.lowDisk ?? []).filter(
+    (entry) =>
+      inScope(entry.computerId) && online(entry.computerId) && !input.later?.(entry.computerId, laterKey.disk(), ''),
+  )
   const scopedReviews = (input.reviews ?? []).filter((review) => inScope(review.computerId))
   const waitingJobs = waitingReviews(scopedReviews.map((review) => review.job))
   const learningReviews = waitingJobs.flatMap((job) => scopedReviews.filter((review) => review.job === job))
@@ -323,12 +330,14 @@ export function buildNeedsYou(input: {
     failed: failedOf(lastSeen),
     pullRequests: pullRequestsOf(lastSeen),
     lowMemory: [] as NeedsYouLowMemory[],
+    lowDisk: [] as NeedsYouLowDisk[],
   }
   return {
     waiting,
     failed,
     pullRequests,
     lowMemory,
+    lowDisk,
     /** Gone quiet items with no row of their own thread here. */
     quiet,
     /** Gone quiet items about a thread with a row, by `<host>:<task>`, whose reason that row also says. */
@@ -348,12 +357,13 @@ export function buildNeedsYou(input: {
      * What the badge counts: each thread that needs you once, whatever the reasons (waiting, a failure not yet looked
      * at, a pull request), and each low host.
      */
-    needsYou: rowThreads.size + quiet.length + lowMemory.length,
+    needsYou: rowThreads.size + quiet.length + lowMemory.length + lowDisk.length,
     empty:
       !waiting.length &&
       !failed.length &&
       !pullRequests.length &&
       !lowMemory.length &&
+      !lowDisk.length &&
       !quiet.length &&
       !running.length &&
       !learningReviews.length &&
@@ -389,17 +399,28 @@ export interface NeedsYouLowMemory {
   low: LowMemory
 }
 
+export interface NeedsYouLowDisk {
+  computerId: string
+  low: LowDisk
+}
+
 /** `more` counts the thread's other reasons, shown behind its most urgent one. */
 export type BriefRow = (
   | { kind: 'failure'; chat: NeedsYouChat }
   | { kind: 'pull-request'; chat: NeedsYouChat }
   | { kind: 'blocker'; chat: NeedsYouChat; blocker: NeedsYouBlocker }
   | { kind: 'low-memory'; memory: NeedsYouLowMemory }
+  | { kind: 'low-disk'; disk: NeedsYouLowDisk }
 ) & { more?: number }
+
+/** A row about a host rather than a thread: low memory or a low disk. */
+export type HostBriefRow = Extract<BriefRow, { kind: 'low-memory' | 'low-disk' }>
+export type ThreadBriefRow = Exclude<BriefRow, HostBriefRow>
+export const isHostRow = (row: BriefRow): row is HostBriefRow => row.kind === 'low-memory' || row.kind === 'low-disk'
 
 /** The thread a Brief row is about, so one thread takes one row. */
 const briefThread = (row: BriefRow): string | null =>
-  row.kind === 'low-memory' ? null : `${row.chat.computerId}:${row.chat.taskId}`
+  isHostRow(row) ? null : `${row.chat.computerId}:${row.chat.taskId}`
 
 /** Rows the Brief shows before **See all**, so the first screen always holds what matters most. */
 export const BRIEF_ROWS = 5
@@ -414,7 +435,10 @@ const briefRank = (row: BriefRow) =>
  * What needs the person now: questions, then approvals, then failures and pull requests, then limits and paused goals,
  * then a host low on memory.
  */
-export function briefRows(model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'>): BriefRow[] {
+export function briefRows(
+  model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'> &
+    Partial<Pick<NeedsYouModel, 'lowDisk'>>,
+): BriefRow[] {
   const rows: BriefRow[] = [
     ...model.waiting.flatMap((chat): BriefRow[] => {
       const blocker = needsYouBlocker(chat)
@@ -423,6 +447,7 @@ export function briefRows(model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pul
     ...model.failed.map((chat): BriefRow => ({ kind: 'failure', chat })),
     ...model.pullRequests.map((chat): BriefRow => ({ kind: 'pull-request', chat })),
     ...model.lowMemory.map((memory): BriefRow => ({ kind: 'low-memory', memory })),
+    ...(model.lowDisk ?? []).map((disk): BriefRow => ({ kind: 'low-disk', disk })),
   ]
   // Array sorting is stable, so each kind keeps its newest-first order. Each thread then keeps only its most urgent
   // row, which counts the rest, so a thread with an approval and a failure reads as one thing to do.
@@ -446,7 +471,7 @@ export function briefRows(model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pul
 /** How serious a Brief row is, and which mark it carries, so desktop and phone draw the same row the same way. */
 export type BriefTone = 'bad' | 'warn' | 'neutral'
 export type BriefMark =
-  'failed' | 'conflicts' | 'pull-request' | 'approval' | 'question' | 'connector' | 'goal' | 'memory'
+  'failed' | 'conflicts' | 'pull-request' | 'approval' | 'question' | 'connector' | 'goal' | 'memory' | 'disk'
 
 export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone } {
   switch (row.kind) {
@@ -458,6 +483,8 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
         : { mark: 'pull-request', tone: 'warn' }
     case 'low-memory':
       return { mark: 'memory', tone: 'warn' }
+    case 'low-disk':
+      return { mark: 'disk', tone: row.disk.low.critical ? 'bad' : 'warn' }
     case 'blocker':
       switch (row.blocker.kind) {
         case 'approval':
@@ -472,12 +499,19 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
   }
 }
 
-export const briefRowHost = (row: BriefRow) => (row.kind === 'low-memory' ? row.memory.computerId : row.chat.computerId)
+export const briefRowHost = (row: BriefRow) =>
+  row.kind === 'low-memory'
+    ? row.memory.computerId
+    : row.kind === 'low-disk'
+      ? row.disk.computerId
+      : row.chat.computerId
 
 /** What Later keeps for a row: its key, what "until it changes" compares, and the kind a repeated Later learns. */
 export function briefRowLater(row: BriefRow): { key: string; fingerprint: string; target?: NotUrgentTarget } {
   if (row.kind === 'low-memory')
     return { key: laterKey.memory(), fingerprint: '', target: { class: 'memory', scope: {}, since: 0 } }
+  if (row.kind === 'low-disk')
+    return { key: laterKey.disk(), fingerprint: '', target: { class: 'disk', scope: {}, since: 0 } }
   const target = chatTarget(row.chat, row.kind)
   return {
     key: laterKey.thread(row.chat.taskId, row.kind),

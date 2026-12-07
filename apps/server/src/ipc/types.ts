@@ -73,6 +73,8 @@ export interface Services {
   workspace: Workspace
   terminals: TerminalService
   resources?: import('../background/resources').ResourceService
+  /** What Ramu holds on the host's disk, and Free up space. */
+  storage?: import('../background/storage').StorageService
   /** Turns nobody started just now, waiting for room while the host is under pressure. */
   admission?: import('../background/admission').AdmissionQueue
   /** Agents' heavy commands (installs, test suites, builds) waiting for room on the host. */

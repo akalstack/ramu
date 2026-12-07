@@ -67,6 +67,8 @@ export interface HostPressure {
   memory: boolean
   /** The processors stayed above nine tenths of their capacity. */
   cpu: boolean
+  /** The disk is nearly full, so work nobody asked for just now waits. */
+  disk?: boolean
 }
 
 /**
@@ -104,7 +106,7 @@ export interface HostRoom extends RoomCounts {
   used: number
   limit: number
   automatic: boolean
-  waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' }[]
+  waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
 }
 
 /** Load average per core above this, twice in a row, counts as a saturated processor. */
@@ -156,6 +158,8 @@ export interface HostResources {
   automaticAgents?: number
   /** How many heavy commands **Heavy commands at once** lets run on Automatic here, from this host's cores. */
   automaticHeavyCommands?: number
+  /** Set while the host's disk is low, for Needs you. */
+  lowDisk?: import('./storage').LowDisk | null
 }
 
 export interface ProcessRow {
@@ -470,10 +474,10 @@ const calmLoad = (cores: number) => Math.round(CPU_CALM * cores * 10) / 10
 
 /**
  * How much room a start waiting in line needs before it goes, in the words agents read: agent slots for a full host,
- * free memory for a low one, a lower load for a busy processor. `running` and `limit` are the line's own figures.
+ * free memory for a low one, a lower load for a busy processor, free disk space for a nearly full disk. `running` and `limit` are the line's own figures.
  */
 export function roomNeeded(
-  wait: { why: 'agents' | 'memory' | 'processor'; position: number; running: number; limit: number },
+  wait: { why: 'agents' | 'memory' | 'processor' | 'disk'; position: number; running: number; limit: number },
   host: { memory?: HostMemory | null; load?: { average: number; cores: number } },
 ): string {
   if (wait.why === 'agents') {
@@ -486,6 +490,8 @@ export function roomNeeded(
     const short = Math.max(0, threshold - host.memory.availableBytes)
     return `about ${memorySize(Math.max(short, 64 * MB))} more free memory (${memorySize(host.memory.availableBytes)} is free, under ${memorySize(threshold)} counts as low); stopping idle agents frees it`
   }
+  if (wait.why === 'disk')
+    return 'more free disk space: storage_status lists what Ramu holds and storage_free removes what is safe'
   if (!host.load) return 'the processor to calm down; a start held only by it goes after waiting 20 minutes'
   return `the processor to calm down: load ${host.load.average} on ${host.load.cores} cores, under ${calmLoad(host.load.cores)} counts as calm; a start held only by it goes after waiting 20 minutes`
 }

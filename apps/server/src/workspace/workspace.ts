@@ -515,6 +515,8 @@ export class Workspace {
   async releaseDeliveredWorktrees(
     taskId: string,
     remove: (root: string, cwd: string, branch: string | null) => Promise<void>,
+    /** Removes worktrees with changes too, once the caller has kept those changes elsewhere. */
+    force = false,
   ): Promise<boolean> {
     const task = this.getTask(taskId)
     const workspaceId = task.workspaceId
@@ -526,7 +528,7 @@ export class Workspace {
     ).n
     if (shared) return false
     const owned = this.listBindings(taskId).filter((binding) => binding.mode === 'worktree' && existsSync(binding.cwd))
-    for (const binding of owned) if ((await gitCli.status(binding.cwd)).entries.length) return false
+    if (!force) for (const binding of owned) if ((await gitCli.status(binding.cwd)).entries.length) return false
     for (const binding of owned) await remove(this.getRepository(binding.repoId).root, binding.cwd, binding.taskBranch)
     this.db.exec('BEGIN')
     try {

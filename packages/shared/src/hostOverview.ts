@@ -112,6 +112,10 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
       const low = data?.resources?.low
       return low ? [{ computerId: id, low }] : []
     }),
+    lowDisk: hosts.flatMap(({ id, data }) => {
+      const low = data?.resources?.lowDisk
+      return low ? [{ computerId: id, low }] : []
+    }),
   }
 }
 

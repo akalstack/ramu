@@ -31,6 +31,9 @@ const CHORE_SAFETY =
  */
 const THREAD_DONE_PREAMBLE =
   "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
+/** Ramu's chat frees disk space through Ramu's own measurements, never with rm on its folders. */
+const RAMU_CHAT_STORAGE =
+  "When the person asks to free disk space, or a thread waits because the disk is nearly full, read storage_status and free what it lists with storage_free, by id: safe items of threads you started or follow go at once, anything else asks the person on an approval card. Never remove worktrees, caches or Ramu's data with rm."
 const RAMU_CHAT_ARCHIVE =
   'thread_done marks a finished thread done by its threadId, such as after a thread you follow reports its work merged or pushed: it moves to Done, where the person can still review it, and stops what it still runs; thread_update changes a thread in one call (state done, open or cancel for one still waiting to start, its title, its place in line, and while it waits its brief and model), and its state open reopens it. Archiving is the person\'s: use thread_archive only when they ask, such as "tidy up" or "archive these"; it refuses running threads and unsaved work unless they asked (force), and thread_unarchive brings one back. Done threads are archived by Ramu\'s cleanup later.'
 
@@ -67,6 +70,7 @@ Project folders are read-only to you: never edit, move or delete files in a proj
 You do not set goals: finish what you can in this turn, and leave longer work to the threads the person starts.
 ${RAMU_CHAT_SUBAGENTS}
 ${RAMU_CHAT_ARCHIVE}
+${RAMU_CHAT_STORAGE}
 ${CHORE_SAFETY}`
   return `${intro}
 Project folders are read-only to you: never edit, move or delete files in a project. A change to a project always goes through thread_start in that project, so it gets its own diff and undo.
@@ -80,6 +84,7 @@ ${RAMU_CHAT_ARCHIVE}
 When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs, instead of starting threads one by one; the host starts dependent parts itself.
 Do a quick chore yourself when the person is waiting for it: an answer, one file, a short command. Start a thread with no project through thread_start (leave project out) when the chore would run longer than about two minutes or many steps, run beside other work, or need another provider, model or host; it works in its own folder in the Ramu folder and reports back here. To answer a question that needs reading a lot (many files, pages or long logs), use a subagent instead.
 ${RAMU_CHAT_SUBAGENTS} "Do it here" or "do it in the background" from the person overrides this choice.
+${RAMU_CHAT_STORAGE}
 ${CHORE_SAFETY}`
 }
 

@@ -225,9 +225,10 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
   {
     id: 'files',
     tier: 'automatic',
-    label: 'Backups and Ramu’s trash',
-    detail: 'Moves files to Ramu’s trash or backs them up; Undo restores them.',
-    tools: ['files_backup', 'files_trash', 'files_undo'],
+    label: 'Backups, trash and disk space',
+    detail:
+      'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space; anything with unsaved work asks you.',
+    tools: ['files_backup', 'files_trash', 'files_undo', 'storage_free'],
   },
   {
     id: 'checks',
@@ -247,7 +248,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     id: 'lookups',
     tier: 'automatic',
     label: 'Lookups',
-    detail: 'Reads Ramu’s own records: projects, models, settings, skills, tools and pull requests.',
+    detail: 'Reads Ramu’s own records: projects, models, settings, skills, tools, pull requests and disk use.',
     tools: [
       'skill_find',
       'tool_suggest',
@@ -265,6 +266,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'pull_request_unlink',
       'review_drafts',
       'run_script',
+      'storage_status',
     ],
   },
   {

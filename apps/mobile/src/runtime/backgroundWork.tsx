@@ -213,6 +213,10 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           const low = state[c.id]?.resources?.low
           return low ? [{ computerId: c.id, low }] : []
         }),
+        lowDisk: store.computers.flatMap((c) => {
+          const low = state[c.id]?.resources?.lowDisk
+          return low ? [{ computerId: c.id, low }] : []
+        }),
         ...quiet,
       }),
       reload: (id) => load(id),

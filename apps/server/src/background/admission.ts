@@ -3,7 +3,10 @@ import type { AgentSessionInfo } from '@ramu/shared/types'
 
 /** What admission reads about the host: its pressure, the work running now and how much may run at once. */
 export interface AdmissionSources {
-  /** Memory low or the processor saturated, each over two checks in a row; null while the host has room. */
+  /**
+   * Memory low or the processor saturated, each over two checks in a row, or the disk nearly full; null while the host
+   * has room.
+   */
   pressure(): HostPressure | null
   /** `agentsAtWork` plus booted test devices, which hold as much memory as an agent or more. */
   running(): number
@@ -62,8 +65,11 @@ interface Entry {
 export interface AdmissionWait {
   /** First in line is 1. */
   position: number
-  /** As many agents run as may (`running` of `limit`), the host is low on memory, or its processor is saturated. */
-  why: 'agents' | 'memory' | 'processor'
+  /**
+   * As many agents run as may (`running` of `limit`), the host is low on memory, its processor is saturated, or its
+   * disk is nearly full.
+   */
+  why: 'agents' | 'memory' | 'processor' | 'disk'
   running: number
   limit: number
 }
@@ -146,6 +152,8 @@ export class AdmissionQueue {
     if (pressure?.memory) return false
     if (this.loaded() && this.now() - this.lastLoaded < LOADED_SPACING_MS) return false
     if (kind === 'requested') return true
+    // A nearly full disk holds work nobody asked for just now: one more install or build could fill it.
+    if (pressure?.disk) return false
     if (this.running() >= this.sources.limit()) return false
     return !pressure?.cpu || this.now() - since >= PROCESSOR_WAIT_MS
   }
@@ -282,7 +290,9 @@ export class AdmissionQueue {
           ? 'agents'
           : pressure?.memory
             ? 'memory'
-            : 'processor'
+            : pressure?.disk
+              ? 'disk'
+              : 'processor'
     const ahead = this.line.slice(0, index).filter((other) => other.valid()).length
     // Heavy commands and dev servers weigh half an agent each; the card counts whole agents.
     return { position: ahead + 1, why, running: Math.floor(running), limit }

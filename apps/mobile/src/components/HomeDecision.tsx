@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { briefRowHost, briefRows } from '@ramu/shared/needsYou'
+import { briefRowHost, briefRows, isHostRow } from '@ramu/shared/needsYou'
 import { useThreadPlace } from '../runtime/threadPlace'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
@@ -16,7 +16,7 @@ export function HomeDecision({ computerId, taskId }: { computerId: string; taskI
   const { needsYou: model } = useBackgroundWork()
   const where = useThreadPlace()
   const rows = briefRows(model).filter(
-    (row) => row.kind === 'low-memory' || briefRowHost(row) !== computerId || row.chat.taskId !== taskId,
+    (row) => isHostRow(row) || briefRowHost(row) !== computerId || row.chat.taskId !== taskId,
   )
   const row = rows[0]
   if (!row) return null

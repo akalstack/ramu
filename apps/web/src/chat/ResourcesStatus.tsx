@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { ChevronDown, MemoryStick, Square, X } from '@/icons'
 import {
@@ -36,6 +36,7 @@ import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
 import { useHost } from '../workspace/HostProvider'
 import { ServerRow, useOpenServer } from './ThreadServers'
+import { StorageSection } from './StorageSection'
 import { cn } from 'cn'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { Pill, type Tone } from '@/components/tone'
@@ -44,6 +45,22 @@ type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<un
 const anyHost = invokeOn as unknown as Invoke
 
 const POLL_MS = 5000
+
+/** A request to show Resources on one host, from Needs you's low-disk row; counted so the same host can be asked again. */
+let request: { hostId: string; count: number } = { hostId: '', count: 0 }
+const requestListeners = new Set<() => void>()
+const subscribeRequests = (listener: () => void) => {
+  requestListeners.add(listener)
+  return () => requestListeners.delete(listener)
+}
+
+/** Opens Resources on that host's tab, scrolled to Storage. */
+export function openResources(hostId: string) {
+  request = { hostId, count: request.count + 1 }
+  for (const listener of requestListeners) listener()
+}
+
+const useResourcesRequest = () => useSyncExternalStore(subscribeRequests, () => request)
 
 /**
  * Figures for every connected owner host, read only while this hook is mounted, so a closed panel runs no `ps`. The
@@ -196,6 +213,7 @@ const WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
   agents: 'Every agent slot is in use',
   memory: 'The host is low on memory',
   processor: 'The processor is busy, so waiting threads start one at a time',
+  disk: 'The disk is nearly full',
 }
 
 /**
@@ -590,7 +608,11 @@ function ResourcesPanel() {
   const resources = useResources()
   const computers = useComputers()
   const overviews = useHostOverviews(resources.snapshots.map((entry) => entry.id))
-  const [selected, setSelected] = useState('')
+  const asked = useResourcesRequest()
+  const [selected, setSelected] = useState(asked.hostId)
+  useEffect(() => {
+    if (asked.hostId) setSelected(asked.hostId)
+  }, [asked])
   const name = (id: string) => computers?.computers.find((computer) => computer.id === id)?.name ?? ''
   if (!resources.snapshots.length)
     return <p className="m-0 px-4 py-4 text-caption text-muted-foreground">{t('Reading resources…')}</p>
@@ -629,6 +651,7 @@ function ResourcesPanel() {
           cores={cores}
         />
         {active.data.room && <RoomMeter room={active.data.room} />}
+        <StorageSection hostId={active.id} focus={asked.hostId === active.id ? asked.count : 0} />
         <div className="flex flex-col gap-1.5">
           <div className="flex min-h-6 items-center gap-1.5">
             <h4 className="m-0 flex flex-1 items-baseline gap-1.5 text-caption font-medium text-muted-foreground">
@@ -704,6 +727,10 @@ export function ResourcesStatus() {
   useLanguage()
   const [open, setOpen] = useState(false)
   const panelRef = useStatusPanel('resources', open)
+  const asked = useResourcesRequest()
+  useEffect(() => {
+    if (asked.count) setOpen(true)
+  }, [asked])
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger

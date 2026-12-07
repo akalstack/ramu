@@ -83,6 +83,9 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
       processor: hold.next
         ? 'Next turn waits · {2} in line · processor busy'
         : 'Waiting for room · {2} in line · processor busy',
+      disk: hold.next
+        ? 'Next turn waits · {2} in line · disk nearly full'
+        : 'Waiting for room · {2} in line · disk nearly full',
     }[hold.why]
     return {
       kind: 'waiting',

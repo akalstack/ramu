@@ -28,7 +28,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
-import { currentBranch } from './workspace/git'
+import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
 import { AdmissionQueue, agentsAtWork } from './background/admission'
@@ -275,7 +275,10 @@ import { DiscordTransport } from './connectors/channels/discord'
 import { SlackTransport } from './connectors/channels/slack'
 import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
-import { choreThread, projectRoots } from './workspace/ramuFolder'
+import { choreThread, projectRoots, ramuFolder } from './workspace/ramuFolder'
+import { StorageService } from './background/storage'
+import { registerStorageTools } from './background/storageTools'
+import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { projectFolderRefusal } from './agent/permissions'
 import { isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
@@ -1251,9 +1254,70 @@ const roomCounts = (): RoomCounts => ({
 const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
 const agentLimit = () =>
   chosenAgentLimit() ?? automaticAgentLimit(totalmem(), availableParallelism(), resources.loadPerCore())
+/** Removes a worktree whose changes are already kept in Git, keeping its branch and the commits on it. */
+const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
+  await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
+}
+/** What Ramu holds on this host's disk, measured in the background, and Free up space. */
+const storage = new StorageService({
+  userData,
+  worktreesRoot: root,
+  trashRoot: join(ramuFolder(), '.trash'),
+  otherCaches: [join(root, '..', 'landers')],
+  threads: () => {
+    const tasks = workspace.listTasks()
+    const projects = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
+    return tasks.flatMap((task) => {
+      if (!task.workspaceId) return []
+      const worktrees = workspace
+        .listBindings(task.id)
+        .filter((binding) => binding.mode === 'worktree')
+        .map((binding) => ({ cwd: binding.cwd }))
+      if (!worktrees.length) return []
+      const busy =
+        agents
+          .list(task.id)
+          .some(
+            (session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(task.id),
+          ) || removalCommands(terminals.listBackground(task.id)).length > 0
+      return [
+        {
+          taskId: task.id,
+          title: task.title,
+          projectId: task.projectId,
+          projectName: projects.get(task.projectId) ?? '',
+          archived: task.status === 'archived',
+          done: task.doneAt != null,
+          busy,
+          shared: tasks.some((other) => other.id !== task.id && other.workspaceId === task.workspaceId),
+          worktrees,
+        },
+      ]
+    })
+  },
+  releaseWorktrees: async (taskId, force) => {
+    if (!(await workspace.releaseDeliveredWorktrees(taskId, force ? removeKeptWorktree : removeDelivered, force)))
+      return false
+    // Its worktree is gone, so its agent reads the project's checkout from now on.
+    for (const session of agents.list(taskId))
+      if (!session.parentId)
+        await agents
+          .relocate(session.id, workspace.agentScope(taskId), 'Its worktree was removed to free up space')
+          .catch((error: unknown) => console.error('Moving a thread whose worktree was removed:', error))
+    send('workspace:changed', {})
+    return true
+  },
+  emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000),
+  changed: () => send('workspace:changed', {}),
+})
+resources.lowDisk = () => storage.lowDisk()
 const admission: AdmissionQueue = new AdmissionQueue(
   {
-    pressure: () => resources.pressure(),
+    pressure: () => {
+      const pressure = resources.pressure()
+      if (!storage.critical()) return pressure
+      return { memory: pressure?.memory ?? false, cpu: pressure?.cpu ?? false, disk: true }
+    },
     running: () => roomInUse(roomCounts()),
     limit: agentLimit,
     loadPerCore: () => resources.loadPerCore(),
@@ -1273,6 +1337,7 @@ resources.checked = () => {
   hostBrowser.setLowMemory(resources.pressure()?.memory === true)
 }
 resources.start()
+storage.start()
 const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
   (taskId) => {
@@ -2731,6 +2796,7 @@ const dispatcher = createDispatcher(
     computerVideo,
     terminals,
     resources,
+    storage,
     admission,
     commandQueue,
     servers,
@@ -3452,6 +3518,23 @@ const mcpHttp = createServer(async (req, res) => {
       agents,
       workspace,
       offer: workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads === false,
+    })
+  // Cards belong to the thread the person reads, not to a helper's own transcript.
+  if (!source.parentId && !isReadOnlyThread(db, source.taskId))
+    registerStorageTools(server, storage, {
+      caller: () =>
+        chore === 'chat'
+          ? {
+              kind: 'ramu-chat',
+              related: new Set(
+                threads
+                  .related(source.taskId)
+                  .filter((entry) => entry.relation === 'started' || entry.relation === 'following')
+                  .map((entry) => entry.taskId),
+              ),
+            }
+          : { kind: 'thread', taskId: source.taskId },
+      ask: (detail, signal) => agents.requestPermission(source.id, 'Free up space', detail, signal),
     })
   if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {

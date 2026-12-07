@@ -133,8 +133,8 @@ export type ThreadHold =
       host: 'mac' | 'computer'
       next?: boolean
       position?: number
-      /** As many agents run as may, or the host is low on memory, or its processor is saturated. */
-      why?: 'agents' | 'memory' | 'processor'
+      /** As many agents run as may, or the host is low on memory, its processor is saturated or its disk nearly full. */
+      why?: 'agents' | 'memory' | 'processor' | 'disk'
       running?: number
       limit?: number
     }

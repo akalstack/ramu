@@ -1000,6 +1000,15 @@ export interface RamuMethods extends ArtifactMethods {
   'servers.stop'(taskId: string, pid: number, port: number): void
   /** Host memory and the low-memory state, without reading the process table. */
   'resources.host'(): import('./resources').HostResources
+  /** What Ramu holds on this host's disk, from the last background measurement; a stale one starts a new one. */
+  'storage.snapshot'(): Promise<import('./storage').StorageSnapshot>
+  /** Measures Ramu's disk use again now and returns the new figures. */
+  'storage.measure'(): Promise<import('./storage').StorageSnapshot>
+  /**
+   * Free up space: removes the chosen items of the last measurement. Items holding unsaved work are removed only when
+   * `confirmed` names them too, after their changes are kept in Git.
+   */
+  'storage.free'(ids: string[], confirmed: string[]): Promise<import('./storage').StorageFreeResult>
   'activity.cancel'(id: string): void
   'updates.status'(): Promise<AppUpdateStatus>
   'updates.check'(): Promise<AppUpdateStatus>

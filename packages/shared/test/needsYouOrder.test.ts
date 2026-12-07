@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BriefRow, NeedsYouChat } from '../src/needsYou'
-import { briefRows } from '../src/needsYou'
+import { briefRows, isHostRow } from '../src/needsYou'
 import { NEEDS_YOU_ORDER, needsYouCount, placeOfRow, rowsByPlace } from '../src/needsYouOrder'
 
 const chat = (taskId: string, fields: Partial<NeedsYouChat> = {}): NeedsYouChat => ({
@@ -26,7 +26,7 @@ describe('Needs you order', () => {
       pullRequests: [],
       lowMemory: [],
     })
-    expect(rows.map((row) => (row.kind === 'low-memory' ? '' : row.chat.taskId))).toEqual(['ask', 'allow', 'broke'])
+    expect(rows.map((row) => (isHostRow(row) ? '' : row.chat.taskId))).toEqual(['ask', 'allow', 'broke'])
     expect(rows.map(placeOfRow)).toEqual(['questions', 'approvals', 'failed'])
   })
 

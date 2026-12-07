@@ -6,11 +6,14 @@ import {
   briefRowLook,
   briefRows,
   finishedSince,
+  isHostRow,
   type BriefRow,
   type NeedsYouBlocker,
 } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
+import { lowDiskDetail } from '@ramu/shared/storage'
+import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { notifyError } from '../chat/Notifications'
@@ -148,6 +151,10 @@ function BriefRowView({
         {t('Stop idle')}
       </Button>
     )
+  ) : row.kind === 'low-disk' ? (
+    <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
+      {t('Free up space')}
+    </Button>
   ) : row.kind === 'pull-request' && row.chat.pullRequest?.prepared ? (
     // Drafts are checked where they are, never sent from here unseen.
     <Button size="xs" disabled={!online} onClick={open}>
@@ -252,6 +259,15 @@ export function useBriefRows() {
           .join(' · '),
       }
     }
+    if (row.kind === 'low-disk') {
+      const { computerId, low } = row.disk
+      return {
+        title: t('{0} is almost out of disk space', { 0: pc(computerId)?.name ?? '' }),
+        detail: lowDiskDetail(low)
+          .map((line) => t(line.text, line.values))
+          .join(' · '),
+      }
+    }
     const thread = task(row.chat.computerId, row.chat.taskId)
     const title = thread?.title ?? ''
     const gone = model.quietOnRows.get(`${row.chat.computerId}:${row.chat.taskId}`)
@@ -283,8 +299,7 @@ export function useBriefRows() {
     }
   }
   const refetch = (hostId: string) => () => void hosts.find((entry) => entry.id === hostId)?.refetch()
-  const keyOf = (row: BriefRow) =>
-    JSON.stringify([briefRowHost(row), row.kind, row.kind === 'low-memory' ? '' : row.chat.taskId])
+  const keyOf = (row: BriefRow) => JSON.stringify([briefRowHost(row), row.kind, isHostRow(row) ? '' : row.chat.taskId])
   const view = (row: BriefRow) => {
     const hostId = briefRowHost(row)
     return (
@@ -292,7 +307,7 @@ export function useBriefRows() {
         <BriefRowView
           row={row}
           content={content(row)}
-          where={row.kind === 'low-memory' ? '' : where(hostId, row.chat.taskId)}
+          where={isHostRow(row) ? '' : where(hostId, row.chat.taskId)}
           online={pc(hostId)?.status === 'connected'}
           onDone={refetch(hostId)}
         />

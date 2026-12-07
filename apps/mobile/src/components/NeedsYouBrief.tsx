@@ -9,14 +9,16 @@ import {
   GitMerge,
   GitPullRequest,
   KeyRound,
+  HardDrive,
   MemoryStick,
   MessageCircleQuestion,
   ShieldCheck,
   Target,
 } from '../icons'
-import { briefRowHost, briefRowLook, type BriefMark, type BriefRow } from '@ramu/shared/needsYou'
+import { briefRowHost, briefRowLook, isHostRow, type BriefMark, type BriefRow } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
+import { lowDiskDetail } from '@ramu/shared/storage'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
@@ -43,6 +45,7 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   connector: KeyRound,
   goal: Target,
   memory: MemoryStick,
+  disk: HardDrive,
 }
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -60,7 +63,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const hostId = briefRowHost(row)
-  const taskId = row.kind === 'low-memory' ? '' : row.chat.taskId
+  const taskId = isHostRow(row) ? '' : row.chat.taskId
   const chat = store.chats.find((entry) => entry.computerId === hostId && entry.taskId === taskId)
   const computer = store.computers.find((entry) => entry.id === hostId)
   const viewOnly = computer?.access === 'viewer'
@@ -108,18 +111,24 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   const title =
     row.kind === 'low-memory'
       ? say('{0} is low on memory', { 0: shortHostName(computer?.name ?? '') })
-      : (chat?.title ?? '')
+      : row.kind === 'low-disk'
+        ? say('{0} is almost out of disk space', { 0: shortHostName(computer?.name ?? '') })
+        : (chat?.title ?? '')
   const detail =
     row.kind === 'low-memory'
       ? lowMemoryDetail(row.memory.low)
           .map((line) => say(line.text, line.values))
           .join(' · ')
-      : row.kind === 'failure'
-        ? say('Failed')
-        : row.kind === 'pull-request'
-          ? pullRequestRowDetail(row.chat.pullRequest!, say)
-          : (request?.title && say(request.title)) ||
-            needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
+      : row.kind === 'low-disk'
+        ? lowDiskDetail(row.disk.low)
+            .map((line) => say(line.text, line.values))
+            .join(' · ')
+        : row.kind === 'failure'
+          ? say('Failed')
+          : row.kind === 'pull-request'
+            ? pullRequestRowDetail(row.chat.pullRequest!, say)
+            : (request?.title && say(request.title)) ||
+              needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
   const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.need : c.text2

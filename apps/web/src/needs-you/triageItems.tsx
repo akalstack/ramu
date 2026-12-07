@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { briefRowLater, briefRowLook, type BriefRow } from '@ramu/shared/needsYou'
+import { briefRowHost, briefRowLater, briefRowLook, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import { openResources } from '../chat/ResourcesStatus'
 import { laterKey, type LaterRequest } from '@ramu/shared/needsYouLater'
 import {
   placeOfRow,
@@ -17,6 +18,7 @@ import {
   GitBranch,
   GitPullRequest,
   Mail,
+  HardDrive,
   MemoryStick,
   MessageCircleQuestion,
   Rocket,
@@ -91,7 +93,7 @@ export function useTriageItems() {
   const threadItem = (row: BriefRow, group: TriageItem['group']): TriageItem => {
     const content = brief.content(row)
     const look = briefRowLook(row)
-    const host = row.kind === 'low-memory' ? row.memory.computerId : row.chat.computerId
+    const host = briefRowHost(row)
     const key = brief.keyOf(row)
     const request = row.kind === 'blocker' ? row.chat.inputSummary?.requests[0] : undefined
     const later = briefRowLater(row)
@@ -104,6 +106,8 @@ export function useTriageItems() {
       lead:
         row.kind === 'low-memory' ? (
           <MemoryStick size={16} />
+        ) : row.kind === 'low-disk' ? (
+          <HardDrive size={16} />
         ) : row.kind === 'pull-request' ? (
           <GitPullRequest size={16} />
         ) : (
@@ -113,7 +117,7 @@ export function useTriageItems() {
       reason: content.detail,
       tone: look.tone === 'bad' ? 'bad' : look.tone === 'warn' ? 'need' : undefined,
       ...(content.at ? { at: content.at } : {}),
-      where: row.kind === 'low-memory' ? hostName(host) : brief.where(host, row.chat.taskId),
+      where: isHostRow(row) ? hostName(host) : brief.where(host, row.chat.taskId),
       online: online(host),
       later:
         group === 'offline'
@@ -123,7 +127,12 @@ export function useTriageItems() {
               title: content.title,
               ...(later.target && content.label ? { target: { ...later.target, label: content.label } } : {}),
             },
-      open: () => (row.kind === 'low-memory' ? undefined : openThread(host, row.chat.taskId)),
+      open: () =>
+        row.kind === 'low-memory'
+          ? undefined
+          : row.kind === 'low-disk'
+            ? openResources(host)
+            : openThread(host, row.chat.taskId),
       detail: <BriefDetail rowKey={key} />,
       ...(request?.kind === 'approval'
         ? {
