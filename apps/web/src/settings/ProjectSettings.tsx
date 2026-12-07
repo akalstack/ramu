@@ -105,7 +105,8 @@ function HostHead({ host, action }: { host: ProjectHost; action?: ReactNode }) {
         <span className="inline-flex min-w-0 items-center gap-2">
           <StatusDot status={host.status} />
           <span className="truncate">{host.name}</span>
-          {host.current && <Badge variant="secondary">{t('This host')}</Badge>}
+          {/* A host nobody named is already called This host. */}
+          {host.current && host.name !== t('This host') && <Badge variant="secondary">{t('This host')}</Badge>}
           {host.readOnly && <Badge variant="outline">{statusText(host.status)}</Badge>}
         </span>
       }
