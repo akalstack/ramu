@@ -18,6 +18,7 @@ import { awayFromEnd, gestured, newFollowIntent, pressed, scrolled, wentToEnd } 
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
 import { ScrollToLatestButton } from './ScrollToLatestButton'
+import { OpenRows } from '../lib/openRows'
 
 /** Every way the end can move: new rows, rows growing as a reply streams or folding, and the viewport resizing. */
 const FOLLOW_END = {
@@ -95,6 +96,8 @@ export function TranscriptList({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [touched, setTouched] = useState<string[]>([])
   const [selected, setSelected] = useState<string[]>([])
+  // What the reader opened in this conversation, kept while it is open however often its rows are drawn again.
+  const [openRows] = useState(() => new Map<string, boolean>())
 
   // Heard on the way down from the document, so the reader's part is known before the list hears the scroll.
   useLayoutEffect(() => {
@@ -177,18 +180,37 @@ export function TranscriptList({
   // view back up to it as the message came in, before the list brought it down again.
   useImperativeHandle(scrollToEnd, () => () => toEnd('auto'))
 
-  // Whatever the reader opened, typed into or pressed in a row lives in that row, so the row stays in the page.
+  // Whatever the reader opened, typed into or pressed in a row lives in that row, so the row stays in the page. It is
+  // noted once the press is over: drawing the list again between a press and its release moved the row under the
+  // pointer, so the release landed elsewhere and the click never reached the row.
   useEffect(() => {
     if (!viewport) return
-    const touch = (event: Event) => {
-      const key = rowKeyOf(event.target as Node | null)
+    let pressedKey: string | undefined
+    const keep = (key: string | undefined) => {
       if (key) setTouched((keys) => (keys.includes(key) ? keys : [...keys, key]))
     }
-    viewport.addEventListener('pointerdown', touch, true)
-    viewport.addEventListener('focusin', touch, true)
+    const down = (event: Event) => {
+      pressedKey = rowKeyOf(event.target as Node | null)
+    }
+    // After the click has run, in a task of its own.
+    const up = () => {
+      const key = pressedKey
+      pressedKey = undefined
+      if (key) setTimeout(() => keep(key))
+    }
+    const focus = (event: Event) => {
+      // Focus a press gives arrives before its release; the release keeps the row then.
+      if (!pressedKey) keep(rowKeyOf(event.target as Node | null))
+    }
+    viewport.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    viewport.addEventListener('focusin', focus, true)
     return () => {
-      viewport.removeEventListener('pointerdown', touch, true)
-      viewport.removeEventListener('focusin', touch, true)
+      viewport.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+      viewport.removeEventListener('focusin', focus, true)
     }
   }, [viewport])
 
@@ -230,7 +252,7 @@ export function TranscriptList({
   ]
 
   return (
-    <>
+    <OpenRows.Provider value={openRows}>
       <LegendList<TranscriptRow>
         ref={attach}
         data={rows}
@@ -261,6 +283,6 @@ export function TranscriptList({
         className={`size-full min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} ${ready ? '' : 'invisible'}`}
       />
       <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
-    </>
+    </OpenRows.Provider>
   )
 }

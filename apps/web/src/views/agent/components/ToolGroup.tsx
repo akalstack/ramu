@@ -1,9 +1,9 @@
+import type { ComponentProps } from 'react'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
 import { CommandNote } from '../../../chat/CommandNote'
 import { useChatFade } from '../../../chat/ChatMotion'
-import { useState } from 'react'
 import { t as translate, useLanguage } from '../../../i18n'
 import { isViewImageTool, readImageContent, toolImageName } from '../lib/toolImage'
 import { splitToolContent } from '../lib/toolContent'
@@ -12,6 +12,7 @@ import { toolKind, KIND_VERB } from '@ramu/shared/chat/agentTools'
 import { fileToolDiffs, fileToolLine, fileToolRead } from '@ramu/shared/chat/fileTools'
 import { FileToolCounts } from './FileToolCounts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
 import { Brain, ChevronRight, CircleX } from '@/icons'
 import { toolFailure } from '@ramu/shared/chat/toolFailure'
@@ -117,6 +118,12 @@ function ToolFailureLines({ output, shell }: { output: string | undefined; shell
   )
 }
 
+/** One call's row in an open group, open or shut as the reader left it while the conversation is open. */
+function ToolCollapsible({ memoryKey, ...props }: ComponentProps<typeof Collapsible> & { memoryKey: string }) {
+  const [open, setOpen] = useRememberedOpen(memoryKey)
+  return <Collapsible {...props} open={open} onOpenChange={setOpen} />
+}
+
 /**
  * A run of consecutive tool calls as one collapsible row; open it for each call and its output. While it is the live
  * group of a running turn its headline names the newest call, so what the agent is doing now reads in place.
@@ -141,7 +148,7 @@ export function ToolGroup({
   onBackground?: (toolUseId: string) => void
 }) {
   useLanguage()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(`tools:${tools[0]?.toolUseId ?? ''}`)
   // A heavy command waiting for room on the host says so on its row instead of reading as running.
   const hold = useOptionalWorkspace()?.task(taskId ?? '')?.hold
   const status = toolActivity(tools, (tool) => {
@@ -296,8 +303,9 @@ export function ToolGroup({
               const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
               const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
               return (
-                <Collapsible
+                <ToolCollapsible
                   key={t.toolUseId}
+                  memoryKey={`tool:${t.toolUseId}`}
                   data-tool-use-id={t.toolUseId}
                   className="tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-soft text-control text-soft rounded-(--radius-s)"
                 >
@@ -420,7 +428,7 @@ export function ToolGroup({
                       )}
                     </div>
                   </CollapsibleContent>
-                </Collapsible>
+                </ToolCollapsible>
               )
             })}
           </div>

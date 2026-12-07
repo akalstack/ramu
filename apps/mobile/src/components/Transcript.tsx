@@ -197,6 +197,35 @@ export const OpenTopic = createContext<((topicId: string) => boolean) | null>(nu
  */
 const BackgroundTool = createContext<((toolUseId: string) => void) | undefined>(undefined)
 
+/**
+ * Which rows of each chat the reader opened or closed, for as long as the app runs. A row leaves the list once it
+ * scrolls far enough away, and a call becomes a group when the next one joins it, so state kept in the row alone was
+ * lost and the row closed again.
+ */
+const openRowsByChat = new Map<string, Map<string, boolean>>()
+const OpenRows = createContext<Map<string, boolean> | null>(null)
+
+function openRowsOf(chatId: string) {
+  let rows = openRowsByChat.get(chatId)
+  if (!rows) openRowsByChat.set(chatId, (rows = new Map()))
+  return rows
+}
+
+function useRememberedOpen(key: string): [boolean, (open: boolean | ((open: boolean) => boolean)) => void] {
+  const memory = useContext(OpenRows)
+  const [open, setOpenHere] = useState(() => memory?.get(key) ?? false)
+  const setOpen = useCallback(
+    (next: boolean | ((open: boolean) => boolean)) =>
+      setOpenHere((current) => {
+        const value = typeof next === 'function' ? next(current) : next
+        memory?.set(key, value)
+        return value
+      }),
+    [key, memory],
+  )
+  return [open, setOpen]
+}
+
 /** Gives every badge in a chat the chat's file opener. */
 export function ChatReferences({ chat, children }: { chat: Chat; children: ReactNode }) {
   const files = useOpenFile(chat)
@@ -253,6 +282,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
     }),
     [computerId, taskId, latestStore, linkChecks],
   )
+  const openRows = openRowsOf(chat.id)
   const { sessionId } = chat
   const writable = useStoreValue(
     (store) => store.computers.find((computer) => computer.id === computerId)?.access !== 'viewer',
@@ -270,7 +300,9 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   )
   return (
     <ReferenceContext.Provider value={actions}>
-      <BackgroundTool.Provider value={background}>{children}</BackgroundTool.Provider>
+      <BackgroundTool.Provider value={background}>
+        <OpenRows.Provider value={openRows}>{children}</OpenRows.Provider>
+      </BackgroundTool.Provider>
     </ReferenceContext.Provider>
   )
 }
@@ -1011,7 +1043,13 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <GoalDone item={item} />
     case 'summary':
       return (
-        <TurnSummary label={item.label} running={item.running} empty={!item.items.length} computerId={chat.computerId}>
+        <TurnSummary
+          label={item.label}
+          memoryKey={item.id}
+          running={item.running}
+          empty={!item.items.length}
+          computerId={chat.computerId}
+        >
           {item.items.map((child) => (
             <TranscriptItemView key={child.id} item={child} chat={chat} />
           ))}
@@ -1652,12 +1690,15 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
 /** "Worked for 12m 48s": a finished turn's routine steps, collapsed until tapped. */
 function TurnSummary({
   label,
+  memoryKey,
   running,
   empty = false,
   computerId,
   children,
 }: {
   label: string
+  /** The summary's id, which stays the same as the turn grows. */
+  memoryKey: string
   computerId: string
   running?: Extract<TranscriptItem, { kind: 'summary' }>['running']
   /** A turn still running: its steps show under this row instead of folding into it, so there is nothing to open. */
@@ -1666,7 +1707,7 @@ function TurnSummary({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(`summary:${memoryKey}`)
   // Unreachable, the host cannot say the turn still runs, so nothing counts; back online it reads the true time at once.
   const online = useStoreValue((store) => store.isOnline(computerId))
   const since = online ? running?.since : undefined
@@ -2012,7 +2053,7 @@ function ToolGroup({
   const { c } = useTheme()
   const language = useAppLanguage()
   const say = useSay()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(`tools:${item.tools[0]?.id ?? item.id}`)
   const { current, running, failed } = toolActivity(item.tools, (tool) =>
     tool.status === 'in_progress' ? 'running' : tool.status === 'failed' ? 'failed' : 'done',
   )
@@ -2256,7 +2297,7 @@ function ToolRow({
   const say = useSay()
   const { c } = useTheme()
   const storeLanguage = useAppLanguage()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(`tool:${item.id}`)
   const [log, setLog] = useState<LogTab | null>(null)
   // Once opened the sheet stays mounted, so it can leave the screen when it closes.
   const logOpened = useRef(false)

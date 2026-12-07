@@ -3,13 +3,23 @@ import { useLanguage } from '../../../i18n'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
 import { ChevronDown, ChevronRight } from '@/icons'
-import { useState } from 'react'
+import { useRememberedOpen } from '../lib/openRows'
 import { CARET_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 
 /** "Worked for 35s": the run's steps fold into one line once it is done; the answer stays visible. */
-export function TurnSummary({ label, children }: { label: string; children: React.ReactNode; sourceIndex?: number }) {
+export function TurnSummary({
+  label,
+  memoryKey,
+  children,
+}: {
+  label: string
+  /** Names it for the conversation, so it stays open or shut as the reader left it when its row is drawn again. */
+  memoryKey?: string
+  children: React.ReactNode
+  sourceIndex?: number
+}) {
   useLanguage()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(memoryKey)
   return (
     <Collapsible
       open={open}

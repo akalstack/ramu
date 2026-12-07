@@ -1,7 +1,7 @@
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
-import type { ChatGoal } from '@ramu/shared/types'
+import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
 import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, relativize } from '../lib/blocks'
@@ -143,6 +143,11 @@ export function TurnDate({ at, now }: { at: number; now: number }) {
  * "Worked for 35s" once it is done), its answer, and the file changes and goals that belong to the turn. Drawn again
  * only when what it is given changes, so typing a message leaves every turn alone.
  */
+/** A step's name that outlives its place in the thread: its event's sequence on the host, or its first call's id. */
+function stepName(block: Block, sequences: ReadonlyMap<AgentEvent, number>) {
+  return block.kind === 'tools' ? `call:${block.tools[0]?.toolUseId ?? ''}` : `seq:${sequences.get(block.event) ?? ''}`
+}
+
 export const TranscriptTurn = memo(function TranscriptTurn({
   turn,
   isLast,
@@ -316,6 +321,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             {part.folded.length > 0 && (
               <TurnSummary
                 label={label}
+                memoryKey={`summary:${stepName(part.folded[0]!, ctx.eventSequences)}`}
                 sourceIndex={ctx.hasSourceSeq ? blockIndex(part.folded[0]!, blocks) : undefined}
               >
                 {renderList(part.folded)}
