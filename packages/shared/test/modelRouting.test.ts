@@ -78,3 +78,22 @@ it('sizes the model on the starter’s provider and moves only for clearly more 
   const limited = [reading('claude-code', 100, 2, 'limited')]
   expect(routeModel(catalogs, limited, 'strong', 'claude-code', { balance: false, now })?.model.provider).toBe('codex')
 })
+
+it('never moves a thread onto a login that pays per token', () => {
+  const tight = [reading('claude-code', 85, 2)]
+  expect(routeModel(catalogs, tight, 'mid', 'claude-code', { balance: true, now })?.model.provider).toBe('codex')
+  expect(
+    routeModel(catalogs, tight, 'mid', 'claude-code', { balance: true, now, paid: new Set(['codex']) })?.model.id,
+  ).toBe('sonnet')
+  // A thread already on that login stays there.
+  expect(routeModel(catalogs, [], 'mid', 'codex', { balance: true, now, paid: new Set(['codex']) })?.model.id).toBe(
+    'gpt-6-luna',
+  )
+})
+
+it('keeps a project’s threads on the one provider the person chose for it', () => {
+  const tight = [reading('codex', 95, 2), reading('claude-code', 5, 2)]
+  expect(routeModel(catalogs, tight, 'small', 'claude-code', { balance: true, now, only: 'codex' })?.model.id).toBe(
+    'gpt-6-mini',
+  )
+})

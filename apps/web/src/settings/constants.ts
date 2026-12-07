@@ -31,6 +31,8 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   models: [
     'modelPerTask',
     'balanceProviders',
+    'neverPaidOverage',
+    'projectProviders',
     'defaultAutoFallback',
     'fallback',
     'abilities',

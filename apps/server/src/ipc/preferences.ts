@@ -206,6 +206,11 @@ export const appPreferences = z.object({
   threadsPerRequest: z.number().int().min(0).max(100).default(12).meta(personOnly),
   modelPerTask: z.boolean().default(true),
   balanceProviders: z.boolean().default(true),
+  neverPaidOverage: z.boolean().default(true).meta(personOnly),
+  projectProviders: z
+    .record(z.string().max(100), providerId)
+    .default({})
+    .refine((value) => Object.keys(value).length <= 500, 'Too many projects'),
   autonomy: z
     .record(id, z.record(z.string().max(40), z.string().max(20)))
     .transform((value) =>

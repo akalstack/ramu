@@ -62,6 +62,8 @@ export const TRANSFER_GROUPS = [
       'threadsPerRequest',
       'modelPerTask',
       'balanceProviders',
+      'neverPaidOverage',
+      'projectProviders',
       'browserControl',
       'asyncQuestions',
       'suggestNextMessage',

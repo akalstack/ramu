@@ -88,10 +88,20 @@ export function routeModel(
   readings: readonly UsageReading[],
   size: TaskSize,
   current: AgentProvider,
-  { balance, now }: { balance: boolean; now: number },
+  {
+    balance,
+    now,
+    paid,
+    only,
+  }: { balance: boolean; now: number; paid?: ReadonlySet<AgentProvider>; only?: AgentProvider },
 ): RoutedModel | null {
   const usable = catalogs.filter(
-    (catalog) => catalog.models.length > 0 && (!catalog.error || catalog.provider === current),
+    // A login that pays per token is used only where the thread already runs: moving there would spend money.
+    (catalog) =>
+      (!only || catalog.provider === only) &&
+      catalog.models.length > 0 &&
+      (!catalog.error || catalog.provider === current) &&
+      (catalog.provider === current || catalog.provider === only || !paid?.has(catalog.provider)),
   )
   const options = usable.flatMap((catalog) => {
     const model = closest(catalog.models, size)

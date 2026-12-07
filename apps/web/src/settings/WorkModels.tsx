@@ -6,7 +6,6 @@ import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from
 import { t } from '../i18n'
 import { type DraftSetter } from './constants'
 import { ModelChoice, useModelChoiceName, type ModelChoiceValue } from './ModelChoice'
-import { ToggleRow } from './ToggleRow'
 
 /** The Models group these settings live in; other pages jump to it by this title. */
 export const WORK_MODELS_TITLE = 'Models for Ramu’s own work'
@@ -18,23 +17,6 @@ export const WORK_MODELS_TITLE = 'Models for Ramu’s own work'
 export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; onChange: DraftSetter }) {
   return (
     <div className="settings-form flex flex-col gap-0 mt-8">
-      <SettingsGroupTitle>{t('Threads agents start')}</SettingsGroupTitle>
-      <ToggleRow
-        draft={draft}
-        onChange={onChange}
-        busy={false}
-        setting="modelPerTask"
-        title="Pick a model for each thread's task"
-        description="Threads an agent starts without naming a model run on one sized to their task: the strongest for design, security and debugging, a mid-tier model for routine changes, a small one for renames, docs and lookups. The start card says which."
-      />
-      <ToggleRow
-        draft={draft}
-        onChange={onChange}
-        busy={false}
-        setting="balanceProviders"
-        title="Balance across providers"
-        description="That model may come from another signed-in provider whose plan has clearly more room before its window resets, so one plan does not run out while others sit unused. A thread stays on its provider once started."
-      />
       <SettingsGroupTitle>{t(WORK_MODELS_TITLE)}</SettingsGroupTitle>
       <SettingsRow setting="intelligence.maintenanceModel">
         <SettingsLabel

@@ -3393,11 +3393,25 @@ ${ORCHESTRATOR_DECISIONS}`,
     const catalogs = await this.agents.catalog()
     const readings = this.agents.usage?.all?.() ?? []
     const now = Date.now()
+    // A provider whose logins pay per token and report no plan window would bill each thread moved onto it.
+    const keys = [...(this.agents.apiKeyLogins?.() ?? [])]
+    const paid = new Set(
+      catalogs
+        .map((catalog) => catalog.provider)
+        .filter(
+          (provider) =>
+            prefs.neverPaidOverage !== false &&
+            keys.some((key) => key.startsWith(`${provider}:`)) &&
+            !readings.some((reading) => reading.provider === provider),
+        ),
+    )
     return planned.map((entry) => {
       if (entry.settings) return entry
       const routed = routeModel(catalogs, readings, taskSize(entry.prompt), base.provider, {
         balance: prefs.balanceProviders !== false,
         now,
+        paid,
+        only: prefs.projectProviders?.[entry.projectId],
       })
       if (!routed || (routed.model.provider === base.provider && routed.model.id === base.model)) return entry
       // Another provider signs in with its own login, which the project's identity picks when the thread starts.

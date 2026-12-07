@@ -10548,6 +10548,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Updated a thread': 'Thread diperbarui',
   'Answered a thread': 'Menjawab thread',
   'Threads agents start': 'Thread yang dimulai agen',
+  "Provider for a project's threads": 'Penyedia untuk thread proyek',
+  'Threads agents start in this project run only on this provider, whatever the others have left. Any provider lets Ramu pick by size and room.':
+    'Thread yang dimulai agen di proyek ini hanya berjalan di penyedia ini, berapa pun sisa yang lain. Penyedia apa saja membiarkan Ramu memilih menurut ukuran dan ruang.',
+  'Any provider': 'Penyedia apa saja',
+  'Never move threads onto a paid login': 'Jangan pindahkan thread ke login berbayar',
+  'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.':
+    'Penyeimbangan tidak pernah memindahkan thread ke penyedia yang loginnya membayar per token lewat kunci API, jadi hanya memakai ruang paket. Thread yang sudah di login seperti itu tetap di sana.',
   'Threads per request without asking': 'Thread per permintaan tanpa bertanya',
   'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.':
     'Agen memulai thread untuk satu pesan Anda dengan sendirinya hingga sebanyak ini, lalu bertanya sebelum memulai lebih banyak.',

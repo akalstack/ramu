@@ -4,6 +4,7 @@ import { GrantsSettings } from './GrantsSettings'
 import { SettingsAttentionNotice } from './SettingsAttention'
 import { LearningSettings, MaintenanceModelSettings, MemoryAdvancedSettings } from './IntelligenceSettings'
 import { WORK_MODELS_TITLE, WorkModelSettings } from './WorkModels'
+import { ThreadModelSettings } from './ThreadModelSettings'
 import { SettingsGroupTitle } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
 import { ProviderSettings } from './ProviderSettings'
@@ -364,6 +365,7 @@ export function SettingsPanel({
                   />
                 )}
                 {page === 'models' && <ProviderFallbackSettings {...draftProps} />}
+                {page === 'models' && <ThreadModelSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'models' && <WorkModelSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'models' && (
                   <AbilitySettings

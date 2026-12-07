@@ -15,6 +15,7 @@ export type ToggleKey =
   | 'threadsAnswerQuestions'
   | 'modelPerTask'
   | 'balanceProviders'
+  | 'neverPaidOverage'
   | 'modelCatalogLookups'
   | 'newModelNotices'
   | 'liveViewDesktop'

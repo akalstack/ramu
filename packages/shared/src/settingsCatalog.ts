@@ -277,6 +277,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'models',
+    title: 'Never move threads onto a paid login',
+    path: 'neverPaidOverage',
+    help: 'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.',
+    words: 'paid overage api key money cost billing balance never',
+  },
+  {
+    section: 'models',
+    title: "Provider for a project's threads",
+    path: 'projectProviders',
+    help: 'Threads agents start in this project run only on this provider, whatever the others have left. Any provider lets Ramu pick by size and room.',
+    words: 'project provider only allowed preferred claude codex gemini',
+  },
+  {
+    section: 'models',
     title: 'Background model',
     path: 'intelligence.maintenanceModel',
     help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',

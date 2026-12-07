@@ -112,6 +112,10 @@ export interface AppPreferences extends WorkspaceDefaults {
   modelPerTask: boolean
   /** That model may come from another signed-in provider with more room before its window resets. */
   balanceProviders: boolean
+  /** Balancing never moves a thread onto a provider whose login pays per token. */
+  neverPaidOverage: boolean
+  /** The one provider threads agents start in a project run on, by project id; unset lets Ramu pick. */
+  projectProviders: Record<string, AgentProvider>
   /**
    * A project's changes to the autonomy policy (`autonomy.ts`), by project id: a group may ask more or drop its Undo,
    * never loosen what always asks. Only the person changes it.
@@ -268,6 +272,8 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   threadsPerRequest: 12,
   modelPerTask: true,
   balanceProviders: true,
+  neverPaidOverage: true,
+  projectProviders: {},
   autonomy: {},
   browserControl: true,
   modelCatalogLookups: true,
