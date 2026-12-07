@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Pressable, TextInput, View } from 'react-native'
+import { Alert, Pressable, Text, TextInput, View } from 'react-native'
 import {
   artifactLink,
   declaredCapabilities,
@@ -14,6 +14,7 @@ import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
 import { Button, Divider, SectionLabel, Sheet, T, tap } from './ui'
+import { EmojiGrid } from './EmojiGrid'
 
 const RUN_STATUS: Record<ArtifactRun['status'], string> = {
   running: 'Running',
@@ -47,6 +48,7 @@ export function ArtifactSettings({
   const say = useSay()
   const { c } = useTheme()
   const [title, setTitle] = useState(page.title)
+  const [picking, setPicking] = useState(false)
   const [editor, setEditor] = useState('')
   const [shares, setShares] = useState<ArtifactShare[]>([])
   const [runs, setRuns] = useState<ArtifactRun[]>([])
@@ -105,15 +107,35 @@ export function ArtifactSettings({
         <T size={font.caption} tone="muted">
           {say('Name')}
         </T>
-        <TextInput
-          editable={writable}
-          value={title}
-          maxLength={120}
-          onChangeText={setTitle}
-          returnKeyType="done"
-          placeholderTextColor={c.placeholder}
-          style={field}
-        />
+        <View style={{ flexDirection: 'row', gap: space.s }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={say('Icon')}
+            disabled={!writable}
+            onPress={() => {
+              tap()
+              setPicking((was) => !was)
+            }}
+            style={({ pressed }) => ({
+              width: 48,
+              borderRadius: radius.m,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: pressed || picking ? c.pressed : c.raised2,
+            })}
+          >
+            <Text style={{ fontSize: 22 }}>{page.icon}</Text>
+          </Pressable>
+          <TextInput
+            editable={writable}
+            value={title}
+            maxLength={120}
+            onChangeText={setTitle}
+            returnKeyType="done"
+            placeholderTextColor={c.placeholder}
+            style={[field, { flex: 1 }]}
+          />
+        </View>
         <Button
           kind="secondary"
           title={say('Save')}
@@ -126,6 +148,19 @@ export function ArtifactSettings({
           }
         />
       </View>
+      {picking ? (
+        <EmojiGrid
+          value={page.icon}
+          max={16}
+          onPick={(icon) => {
+            setPicking(false)
+            void act(async () => {
+              await store.invoke(computerId, 'artifacts.update', page.id, { icon })
+              onChanged()
+            })
+          }}
+        />
+      ) : null}
 
       <SectionLabel>{say('Open to anyone')}</SectionLabel>
       <View style={{ paddingHorizontal: space.l, gap: space.s }}>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { ChoreStep, RamuChatInfo, RamuTopic } from '@ramu/shared/types'
 import { Settings2, Undo2 } from '../icons'
@@ -14,7 +14,7 @@ import { T, tap } from './ui'
 import { EVERYTHING } from '../runtime/ramuTopics'
 import { ramuChatRoute } from '../runtime/ramuHosts'
 import { OpenTopic } from './Transcript'
-import { TopicSettingsSheet } from './TopicSheets'
+import { closeTopic, TopicSettingsSheet } from './TopicSheets'
 import { RamuThreads } from './RamuThreads'
 import { RamuFollowUps } from './RamuFollowUps'
 import { ConversationState } from './ConversationState'
@@ -30,36 +30,21 @@ const CHAT_RETRY_MS = 5_000
 /** Each host's main chat as last read, so reopening Ramu shows the chat the phone holds while the host is asked again. */
 const knownChats = new Map<string, RamuChatInfo>()
 
-type Say = ReturnType<typeof useSay>
-
-/** Asks before closing a topic, then closes it with `close`; its threads keep running and the main chat gets a summary. */
-export function closeTopicAsk(say: Say, close: () => Promise<unknown>) {
-  return (open: RamuTopic) => {
-    tap()
-    Alert.alert(
-      say('Close {title}?', { title: open.title }),
-      say('Its threads keep running; the main chat gets a summary.'),
-      [
-        { text: say('Cancel'), style: 'cancel' },
-        {
-          text: say('Close topic'),
-          style: 'destructive',
-          onPress: () =>
-            void close().catch((reason: unknown) =>
-              showError(reason instanceof Error ? reason.message : String(reason)),
-            ),
-        },
-      ],
-    )
-  }
-}
-
 /**
  * One of Ramu's chats on one host, opened from Ramu's list: the main chat (the host makes it on first ask, and again if
  * it was deleted) or a topic. It is a thread like any other, drawn by the thread screen with Ramu's header, and what is
  * running and chore steps above its message box.
  */
-export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey: string }) {
+export function RamuChat({
+  computerId,
+  chatKey,
+  openDetails = false,
+}: {
+  computerId: string
+  chatKey: string
+  /** A topic + just made opens with its details on the name. */
+  openDetails?: boolean
+}) {
   const say = useSay()
   const router = useRouter()
   const store = useStore()
@@ -118,18 +103,22 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
   }, [computerId, online, take, attempt])
   const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
   const hostName = store.computers.find((pc) => pc.id === computerId)?.name ?? ''
-  const closeTopic = closeTopicAsk(say, () =>
-    store.invoke(computerId, 'ramuChat.topicClose', topicId ?? '').then(() => {
-      setEditingId(null)
-      router.back()
-    }),
-  )
+  const closeThis = closeTopic(store, say, computerId, () => {
+    setEditingId(null)
+    router.back()
+  })
+  const [detailsShown, setDetailsShown] = useState(false)
+  useEffect(() => {
+    if (!openDetails || detailsShown || !topic) return
+    setDetailsShown(true)
+    setEditingId(topic.id)
+  }, [openDetails, detailsShown, topic])
   const right =
     topic && !viewer ? (
       <HeaderButton
         actionId="ramu-topic-settings"
         icon={Settings2}
-        label={say('Topic settings')}
+        label={say('Topic details')}
         systemIcon="slider.horizontal.3"
         onPress={() => setEditingId(topic.id)}
       />
@@ -223,8 +212,9 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
         topic={editing}
         computerId={computerId}
         onClose={() => setEditingId(null)}
+        focusName={openDetails}
         onSaved={() => void readTopics()}
-        onCloseTopic={closeTopic}
+        onCloseTopic={closeThis}
       />
     </>
   )

@@ -56,3 +56,18 @@ export function topicSettingsChange(
   if (was?.provider !== form.model?.provider || was?.model !== form.model?.model) change.model = form.model
   return change
 }
+
+/** What puts back the settings `change` replaced, for a change's Undo. */
+export function topicUndoChange(
+  topic: Pick<RamuTopic, 'title' | 'projects' | 'instructions' | 'icon' | 'model'>,
+  change: TopicSettingsChange,
+): TopicSettingsChange {
+  const undo: TopicSettingsChange = {}
+  if (change.title !== undefined) undo.title = topic.title
+  if (change.icon !== undefined) undo.icon = topic.icon ?? null
+  if (change.instructions !== undefined) undo.instructions = topic.instructions ?? ''
+  if (change.projectIds !== undefined)
+    undo.projectIds = topic.projects.filter((project) => !project.host).map((project) => project.id)
+  if (change.model !== undefined) undo.model = topic.model ?? null
+  return undo
+}

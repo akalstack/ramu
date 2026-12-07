@@ -11,10 +11,17 @@ import RamuScreen from '../(tabs)/(ramu)/index'
  * still while it is on screen and Back returns to the Chat list where it was.
  */
 export default function RamuChatScreen() {
-  const { key, host } = useLocalSearchParams<{ key?: string; host?: string }>()
+  const { key, host, details } = useLocalSearchParams<{ key?: string; host?: string; details?: string }>()
   const store = useStore()
   const computerId = ramuChatHost(host, store.computers, store.selected)
   // Without a host to read it from, the chat says so and offers to pair, as Ramu's list does.
   if (!computerId) return <RamuScreen />
-  return <RamuChat key={`${computerId}:${key ?? EVERYTHING}`} computerId={computerId} chatKey={key ?? EVERYTHING} />
+  return (
+    <RamuChat
+      key={`${computerId}:${key ?? EVERYTHING}`}
+      computerId={computerId}
+      chatKey={key ?? EVERYTHING}
+      openDetails={details === '1'}
+    />
+  )
 }

@@ -31,9 +31,9 @@ export function ramuHosts(input: {
  * The route to one of Ramu's chats (`key` is a topic id, or the main chat's), on the host it belongs to. The host goes
  * with it so a chat from another host's group reads and sends there, whichever host is selected.
  */
-export const ramuChatRoute = (key: string, computerId: string) => ({
+export const ramuChatRoute = (key: string, computerId: string, details = false) => ({
   pathname: '/topic/[key]' as const,
-  params: { key, host: computerId },
+  params: { key, host: computerId, ...(details ? { details: '1' } : {}) },
 })
 
 /**

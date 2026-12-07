@@ -15,8 +15,7 @@ import { ramuChatRoute, ramuHosts, type RamuHost } from '../runtime/ramuHosts'
 import { Header, HeaderButton, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
 import { ConnectionDot, CountBadge, Divider, ROW_INSET, Row, SectionLabel, T, tap, toneColor } from './ui'
-import { NewTopicSheet, TopicSettingsSheet } from './TopicSheets'
-import { closeTopicAsk } from './RamuChat'
+import { closeTopic, createTopic, TopicSettingsSheet } from './TopicSheets'
 
 /** The host announces no new topic to the phone, so the list is read again this often while it is on screen. */
 const TOPIC_REFRESH_MS = 15_000
@@ -32,7 +31,6 @@ export function RamuHome() {
   const store = useStore()
   const needsYou = useBackgroundWork().needsYou
   const edge = useScrolledUnderBar(40)
-  const [creatingOn, setCreatingOn] = useState<string | null>(null)
   const hosts = ramuHosts({
     computers: store.computers,
     selected: store.selected,
@@ -44,13 +42,11 @@ export function RamuHome() {
   const multi = hosts.length > 1
   const writable = (id: string) => store.isOnline(id) && store.computers.find((pc) => pc.id === id)?.access !== 'viewer'
   const lead = hosts[0]
-  const createTopic = async (title: string) => {
-    if (!creatingOn) return
-    const made = await store.invoke(creatingOn, 'ramuChat.topicCreate', { title })
-    setCreatingOn(null)
-    // The host's list reads its topics again once it is back on screen.
-    router.push(ramuChatRoute(made.id, creatingOn))
-  }
+  /** + makes a topic at once and opens it with its details on the name. */
+  const newTopic = (computerId: string) =>
+    void createTopic(store, computerId).then((made) => {
+      if (made) router.push(ramuChatRoute(made.id, computerId, true))
+    })
   return (
     <Screen>
       <Header
@@ -66,7 +62,7 @@ export function RamuHome() {
               icon={Plus}
               label={multi ? say('New topic on {0}', { 0: lead.name }) : say('New topic')}
               systemIcon="plus"
-              onPress={() => setCreatingOn(lead.id)}
+              onPress={() => newTopic(lead.id)}
             />
           ) : null
         }
@@ -85,12 +81,11 @@ export function RamuHome() {
             computerId={host.id}
             heading={multi ? host : null}
             first={index === 0}
-            onNewTopic={() => setCreatingOn(host.id)}
+            onNewTopic={() => newTopic(host.id)}
           />
         ))}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      <NewTopicSheet open={creatingOn !== null} onClose={() => setCreatingOn(null)} onCreate={createTopic} />
     </Screen>
   )
 }
@@ -281,14 +276,10 @@ function HostChats({
         computerId={computerId}
         onClose={() => setEditingId(null)}
         onSaved={read}
-        onCloseTopic={(topic) =>
-          closeTopicAsk(say, () =>
-            store.invoke(computerId, 'ramuChat.topicClose', topic.id).then(() => {
-              setEditingId(null)
-              read()
-            }),
-          )(topic)
-        }
+        onCloseTopic={closeTopic(store, say, computerId, () => {
+          setEditingId(null)
+          read()
+        })}
       />
     </View>
   )

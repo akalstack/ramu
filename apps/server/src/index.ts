@@ -841,6 +841,8 @@ const recordings = new Recordings({
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
 // Made once plugins and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
+// Ramu's topics, made further down; a topic's first message names it and picks its emoji.
+const topicsLate: { service?: RamuTopics } = {}
 /**
  * Build daemons a thread's work started (Gradle, Kotlin, Nx…) are stopped once the thread and the daemon have rested ten
  * minutes, as the person would from Resources; the next build starts them again. A long build keeps them: while the
@@ -934,6 +936,7 @@ const agents = new AgentService(
         void threadCheckpoints.observe(agents.get(sessionId), event.state)
       } catch {}
     suggestions.service?.observe(sessionId, event)
+    topicsLate.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
     // Delivery follows each thread's turns, and ships a thread whose goal was just verified when its project says so.
@@ -2350,6 +2353,7 @@ const ramuTopics = new RamuTopics(db, workspace, agents, ramuChat, () => {
   send('workspace:changed', {})
 })
 threads.useTopics(ramuTopics)
+topicsLate.service = ramuTopics
 const workSplits = new WorkSplits({
   workspace,
   agents,

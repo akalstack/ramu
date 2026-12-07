@@ -17,6 +17,7 @@ import type { InteractiveDocument, InteractiveState } from '@ramu/shared/interac
 import { editableSource, type ArtifactInfo, type ArtifactRun, type ArtifactVersion } from '@ramu/shared/artifacts'
 import { interactiveExport } from '@ramu/shared/interactiveExport'
 import { Button } from '../components/desktop-button'
+import { EmojiPicker } from '@/components/emoji-picker'
 import { Input } from '../components/desktop-input'
 import { Textarea } from '@/components/ui/textarea'
 import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
@@ -893,14 +894,8 @@ function RenameDialog({ page, onClose }: { page: ArtifactInfo; onClose(): void }
           .catch((e) => notifyError(message(e)))
       }
     >
-      <div className="flex gap-2">
-        <Input
-          className="w-14 text-center"
-          aria-label={t('Icon')}
-          value={icon}
-          maxLength={4}
-          onChange={(e) => setIcon(e.target.value)}
-        />
+      <div className="flex items-center gap-2">
+        <EmojiPicker value={icon || null} fallback={null} label={t('Icon')} max={16} onChange={setIcon} />
         <Input
           aria-label={t('Title')}
           value={title}

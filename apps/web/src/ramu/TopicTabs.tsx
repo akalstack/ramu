@@ -14,7 +14,8 @@ import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { TOPIC_STALE_MS, topicLastActive, selectTopic, selectedTopic, useRamuTopics, useTopicFolders } from './topics'
 import { arrangedTopics, arrangement, dropTopic } from './topicLayout'
-import { TopicSettingsSheet, type TopicSettingsChange, type TopicSettingsField } from './TopicSettings'
+import { showTopicDetails, type TopicSettingsChange, type TopicSettingsField } from './TopicSettings'
+import { nextTopicName } from '@ramu/shared/topicEmoji'
 import { notify } from '@/components/app-toaster'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -54,6 +55,30 @@ export function useTopicCalls() {
       // A thread opened from Ramu's list would otherwise stay in front of the new topic's empty chat.
       ws.showRamu()
       return topic
+    },
+    /**
+     * **+ New topic**: starts a topic named "New topic" at once, in `folderId` when given, and opens it with its details
+     * on its name. Its first message names it and picks its emoji unless the person does first.
+     */
+    createNew: async (folderId: string | null = null) => {
+      if (!canWrite()) return
+      try {
+        const key = ipcQueryKeyOn(host.id, 'ramuChat.topics')
+        const open = (queries.getQueryData<RamuTopic[]>(key) ?? []).map((topic) => topic.title)
+        const topic = await host.invoke('ramuChat.topicCreate', { title: nextTopicName(open) })
+        if (folderId) {
+          const topics = await host.invoke('ramuChat.topics')
+          const folders = queries.getQueryData<TopicFolder[]>(ipcQueryKeyOn(host.id, 'ramuChat.topicFolders')) ?? []
+          const next = dropTopic(listLayout(topics, folders), topic.id, { kind: 'folder', id: folderId }, () => false)
+          if (next) await host.invoke('ramuChat.topicArrange', arrangement(next))
+        }
+        await refreshFolders()
+        selectTopic(host.id, topic.id)
+        ws.showRamu()
+        showTopicDetails(topic.id, 'title')
+      } catch (error) {
+        notifyError(errorText(error), t('New topic'))
+      }
     },
     update: async (topicId: string, change: TopicSettingsChange) => {
       await host.invoke('ramuChat.topicUpdate', topicId, change)
@@ -241,7 +266,7 @@ function TopicProjectsDialog({ topic, onClose }: { topic: RamuTopic; onClose: ()
 
 /**
  * A topic's actions, one list for its row's ⋯ and right-click menu in Ramu's list and for the title menu over its chat:
- * what Topic settings holds (name, icon, instructions, default project, model), then its projects, its folder, where
+ * its details (name, icon, instructions), its default project and model, then its projects, its folder, where
  * its chat-app groups go, and closing it. `dialogs` holds the dialog one of them opened.
  */
 export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: ReactNode } {
@@ -254,7 +279,14 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
   const folders = useTopicFolders(host.id, connected).data ?? []
   const { catalogs } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
-  const [dialog, setDialog] = useState<'projects' | 'folder' | TopicSettingsField | null>(null)
+  const [dialog, setDialog] = useState<'projects' | 'folder' | null>(null)
+  /** Opens the topic over Ramu's chat with its details on `focus`. */
+  const details = (focus: TopicSettingsField) =>
+    afterMenuCloses(() => {
+      selectTopic(host.id, topic.id)
+      ws.showRamu()
+      showTopicDetails(topic.id, focus)
+    })
   const update = (change: TopicSettingsChange) =>
     void calls.update(topic.id, change).catch((error: unknown) => notifyError(errorText(error), t('Topic')))
   const local = topic.projects.filter((project) => !project.host).map((project) => project.id)
@@ -280,13 +312,10 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
   const items: MenuEntry[] = viewOnly
     ? []
     : [
-        { key: 'rename', label: t('Rename…'), onSelect: () => afterMenuCloses(() => setDialog('title')) },
-        { key: 'icon', label: t('Change icon…'), onSelect: () => afterMenuCloses(() => setDialog('icon')) },
-        {
-          key: 'instructions',
-          label: t('Instructions…'),
-          onSelect: () => afterMenuCloses(() => setDialog('instructions')),
-        },
+        { key: 'details', label: t('Topic details…'), onSelect: () => details('title') },
+        { key: 'rename', label: t('Rename…'), onSelect: () => details('title') },
+        { key: 'icon', label: t('Change icon…'), onSelect: () => details('icon') },
+        { key: 'instructions', label: t('Instructions…'), onSelect: () => details('instructions') },
         ...(projects.length
           ? [
               {
@@ -356,9 +385,6 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
       ]
   const dialogs = (
     <>
-      {(dialog === 'title' || dialog === 'icon' || dialog === 'instructions') && (
-        <TopicSettingsSheet topic={topic} focus={dialog} onClose={() => setDialog(null)} />
-      )}
       {dialog === 'projects' && <TopicProjectsDialog topic={topic} onClose={() => setDialog(null)} />}
       {dialog === 'folder' && (
         <TopicNameDialog
@@ -372,29 +398,6 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
     </>
   )
   return { items, dialogs }
-}
-
-/** **New topic**: names a topic of Ramu's chat on the host of the `HostProvider` above and opens it. */
-export function NewTopicDialog({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void
-  onCreated?: (topic: RamuTopic) => void
-}) {
-  useLanguage()
-  const calls = useTopicCalls()
-  return (
-    <TopicNameDialog
-      title={t('New topic')}
-      confirmLabel={t('Start topic')}
-      name=""
-      onSave={async (title) => {
-        onCreated?.(await calls.create(title))
-      }}
-      onClose={onClose}
-    />
-  )
 }
 
 /** A quiet line in a topic untouched for a week, offering to close it. A chat-app group's topic is never offered: a

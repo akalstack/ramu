@@ -12,6 +12,7 @@ import {
   type AgentEvent,
   TOPIC_INSTRUCTIONS_MAX,
 } from '@ramu/shared/types'
+import { isPlaceholderTopicName, suggestTopicEmoji, topicNameFrom } from '@ramu/shared/topicEmoji'
 import type { AgentService } from '../agent'
 import { transcriptOf } from '../agent/handoff'
 import type { Db } from '../db'
@@ -90,7 +91,7 @@ export class RamuTopics {
     >,
     private readonly agents: Pick<
       AgentService,
-      'list' | 'openIdle' | 'threadsStarted' | 'topicClosed' | 'topicMoved' | 'configure'
+      'get' | 'list' | 'openIdle' | 'threadsStarted' | 'topicClosed' | 'topicMoved' | 'configure'
     >,
     private readonly chat: Pick<RamuChat, 'ensure'>,
     private readonly changed: () => void,
@@ -196,6 +197,29 @@ export class RamuTopics {
     const row = this.db.prepare('SELECT topic_id FROM ramu_topic_threads WHERE task_id = ?').get(taskId) as
       { topic_id: string } | undefined
     return row?.topic_id ?? null
+  }
+
+  /**
+   * A topic's first message gives it an emoji when the person has chosen none, and a name when it still has the one
+   * + New topic gave it. Either can be changed afterwards.
+   */
+  observe(sessionId: string, event: AgentEvent): void {
+    if (event.kind !== 'user' || event.agentId || !event.text.trim()) return
+    let taskId: string
+    try {
+      taskId = this.agents.get(sessionId).taskId
+    } catch {
+      return
+    }
+    const topic = this.byChat(taskId)
+    if (!topic || topic.closedAt) return
+    const change: { icon?: string; title?: string } = {}
+    if (!topic.icon) change.icon = suggestTopicEmoji(event.text)
+    if (isPlaceholderTopicName(topic.title)) {
+      const title = topicNameFrom(event.text)
+      if (title && !this.named(title)) change.title = title
+    }
+    if (change.icon || change.title) this.update(topic.id, change)
   }
 
   /** The topic whose own chat this is. */

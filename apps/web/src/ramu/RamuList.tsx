@@ -23,6 +23,7 @@ import { DeviceIcon } from '@/components/device-icon'
 import { Button } from '@/components/desktop-button'
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
 import { ChevronDown, ChevronRight, Ellipsis, Folder, Hash, Layers, MessagesSquare, Plus } from '@/icons'
+import { TopicIcon } from './TopicSettings'
 import { t, useLanguage } from '../i18n'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -43,7 +44,7 @@ import { HostStore, useWorkspace, useWorkspaceOf } from '../workspace/workspace'
 import { ownHostId } from '../hosts'
 import { Collapse } from '../sidebar/projects/Collapse'
 import { useRamuChat } from './RamuPage'
-import { NewTopicDialog, TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
+import { TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
 import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
 import { hostGroupKeys, hostGroupOpen, keepHostGroupsOpen, ramuHosts } from './hostGroups'
 import { dropFolder, dropTopic } from './topicLayout'
@@ -196,13 +197,18 @@ function HostChats({
   }
   const main = useRamuChat(host.status !== 'offline')
   const kinds = useChannelKinds(host.id, host.status !== 'offline' && topics.some(isChannelTopic))
-  const [creating, setCreating] = useState<{ folderId: string | null } | null>(null)
+  const calls = useTopicCalls()
+  // A topic made on another host opens there, so that host comes on screen with it.
+  const newTopic = (folderId: string | null = null) =>
+    void calls.createNew(folderId).then(() => {
+      if (!shown) select(host.id, { kind: 'ramu' })
+    })
   useEffect(() => {
     if (!shown) return
-    const open = () => setCreating({ folderId: null })
+    const open = () => newTopic()
     window.addEventListener('ramu:new-topic', open)
     return () => window.removeEventListener('ramu:new-topic', open)
-  }, [shown])
+  })
   // Every chat row keeps its second line, so rows don't change height while a host loads or switches.
   const waiting = host.status === 'offline' ? t('Offline') : t('Loading…')
   // A chat is ongoing: its line says what it does while it works or needs the person, otherwise when it was last
@@ -215,7 +221,6 @@ function HostChats({
   const topicStatus = (entry: RamuTopic) => status(ws.task(entry.taskId))
   const unread = (entry: RamuTopic) => topicUnread(entry, ws.unread, (taskId) => ws.task(taskId))
   const folders = useTopicFolders(host.id, host.status !== 'offline').data ?? []
-  const calls = useTopicCalls()
   const { viewOnly } = useHostWriteAccess()
   const layout = listLayout(topics, folders)
   const byId = new Map(topics.map((entry) => [entry.id, entry]))
@@ -249,15 +254,17 @@ function HostChats({
         draggable={!viewOnly}
         depth={depth}
         icon={
-          kind ? (
-            <BrandIcon brand={kind} size={13} />
-          ) : entry.icon ? (
-            <span className="text-[13px] leading-none">{entry.icon}</span>
-          ) : isChannelTopic(entry) ? (
-            <MessagesSquare />
-          ) : (
-            <Hash />
-          )
+          <TopicIcon goal={ws.task(entry.taskId)?.goalState?.status === 'active'}>
+            {kind ? (
+              <BrandIcon brand={kind} size={13} />
+            ) : entry.icon ? (
+              <span className="text-[13px] leading-none">{entry.icon}</span>
+            ) : isChannelTopic(entry) ? (
+              <MessagesSquare />
+            ) : (
+              <Hash />
+            )}
+          </TopicIcon>
         }
         status={topicStatus(entry)}
         attention={(counts.topics[entry.id] ?? 0) > 0}
@@ -296,9 +303,7 @@ function HostChats({
             id={groupId('ramu-topics')}
             title={t('Topics')}
             count={layout.top.length + layout.folders.reduce((sum, entry) => sum + entry.topicIds.length, 0)}
-            actions={
-              !viewOnly && <NewTopicButton label={t('New topic')} onClick={() => setCreating({ folderId: null })} />
-            }
+            actions={!viewOnly && <NewTopicButton label={t('New topic')} onClick={() => newTopic()} />}
           >
             <DropArea id="top">
               <SortableContext items={layout.top.map(topicKey)} strategy={verticalListSortingStrategy}>
@@ -320,7 +325,7 @@ function HostChats({
                     const next = target && dropFolder(layout, entry.id, target.id)
                     if (next) void calls.arrange(next)
                   }}
-                  onNewTopic={() => setCreating({ folderId: entry.id })}
+                  onNewTopic={() => newTopic(entry.id)}
                 >
                   <SortableContext items={entry.topicIds.map(topicKey)} strategy={verticalListSortingStrategy}>
                     {entry.topicIds.map((id) => row(id, 1))}
@@ -335,7 +340,7 @@ function HostChats({
               icon={<Plus />}
               title={t('New topic')}
               className="text-muted-foreground"
-              onClick={() => setCreating({ folderId: null })}
+              onClick={() => newTopic()}
             />
             {/* A topic dragged out of a channel group still has somewhere to land. */}
             <DropArea id="top">{null}</DropArea>
@@ -349,26 +354,6 @@ function HostChats({
           </ListGroup>
         )}
       </DndContext>
-      {creating && (
-        <NewTopicDialog
-          onClose={() => setCreating(null)}
-          onCreated={(created) => {
-            // A topic made from a folder's + goes into that folder.
-            const into = creating.folderId
-            const next =
-              into &&
-              dropTopic(
-                { ...layout, top: [...layout.top, created.id] },
-                created.id,
-                { kind: 'folder', id: into },
-                () => false,
-              )
-            if (next) void calls.arrange(next)
-            // A topic made on another host opens there, so that host comes on screen with it.
-            if (!shown) select(host.id, { kind: 'ramu' })
-          }}
-        />
-      )}
     </>
   )
 }

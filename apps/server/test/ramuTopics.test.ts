@@ -39,6 +39,11 @@ function fakeAgents() {
   const moved: { sessionId: string; note: Omit<Extract<AgentEvent, { kind: 'topic-moved' }>, 'kind'> }[] = []
   const configured: { sessionId: string; settings: AgentSettings }[] = []
   const agents = {
+    get: (sessionId: string) => {
+      const session = sessions.find((entry) => entry.id === sessionId)
+      if (!session) throw new Error('No such session')
+      return session
+    },
     list: (taskId: string) => sessions.filter((session) => session.taskId === taskId),
     openIdle: (taskId: string, _scope?: unknown, settings: AgentSettings = DEFAULT_AGENT_SETTINGS) => {
       const session = { id: `s-${sessions.length + 1}`, taskId, state: 'idle', createdAt: Date.now(), settings }
@@ -191,6 +196,28 @@ describe('topics', () => {
     // A closed topic takes no more threads and gives its name back.
     expect(() => topics.move([invoice.id], topic.id)).toThrow('closed')
     expect(topics.named('Billing revamp')).toBeNull()
+  })
+
+  it('takes its emoji, and its name while it still has the one + New topic gave, from its first message', async () => {
+    const { topics, sessions } = await setup()
+    const topic = await topics.create({ title: 'New topic' })
+    const session = sessions.find((entry) => entry.taskId === topic.taskId)!
+    const user = (text: string): AgentEvent => ({ kind: 'user', text, at: 0 })
+    topics.observe(session.id, user('Fix the crash on the release build\nIt happens on launch'))
+    expect(topics.get(topic.id)).toMatchObject({ title: 'Fix the crash on the release build', icon: '🐛' })
+    expect(ws.getTask(topic.taskId).title).toBe('Fix the crash on the release build')
+    // Later messages, and an emoji or name the person chose, are kept.
+    topics.update(topic.id, { icon: '🎯', title: 'Crash' })
+    topics.observe(session.id, user('Now the docs'))
+    expect(topics.get(topic.id)).toMatchObject({ title: 'Crash', icon: '🎯' })
+  })
+
+  it('leaves a named topic its name, and gives one with no emoji a speech bubble when nothing stands out', async () => {
+    const { topics, sessions } = await setup()
+    const topic = await topics.create({ title: 'Garden' })
+    const session = sessions.find((entry) => entry.taskId === topic.taskId)!
+    topics.observe(session.id, { kind: 'user', text: 'hello there', seq: 1, at: 0 } as AgentEvent)
+    expect(topics.get(topic.id)).toMatchObject({ title: 'Garden', icon: '💬' })
   })
 
   it('reopens a closed topic as it was, for Undo', async () => {
