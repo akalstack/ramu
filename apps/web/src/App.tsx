@@ -31,7 +31,6 @@ import {
   CalendarClock,
   CircleDot,
   FileText,
-  ListTree,
   GitPullRequest,
   Inbox,
   SquarePen,
@@ -98,7 +97,8 @@ import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { NeedsYouList } from './needs-you/NeedsYouList'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
-import { ThreadsOverview } from './work/ThreadsOverview'
+import { WorkOverview } from './work/WorkOverview'
+import { ThreadFilterBar } from './sidebar/ThreadFilterBar'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
@@ -106,7 +106,7 @@ import { UsageRailButton, UsageSection } from './usage/UsageSection'
 import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
 import { RamuList } from './ramu/RamuList'
 import { TopicHeader } from './ramu/TopicSettings'
-import { ListColumnProvider, ListRow, SectionList, SectionMount } from './navigation/SectionLayout'
+import { ListColumnProvider, SectionList, SectionMount } from './navigation/SectionLayout'
 import {
   newActionOf,
   railBadges,
@@ -127,7 +127,7 @@ import { openComputer } from './chat/openComputer'
 import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
-import { openArchivedThreads } from './sidebar/projects/threadLists'
+import { showThreads } from './sidebar/threadFilters'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { CheckoutSwitcher, ProjectSwitcher } from './workspace/ProjectSwitcher'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
@@ -140,7 +140,7 @@ import { DeliveryChip, DeliveryDialogHost, openDelivery } from './live/DeliveryD
 import { NewThread } from './NewThread'
 import { BootScreen, RamuGlyph, Wordmark } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
-import { ComputerSwitcher, useComputers } from './workspace/computers'
+import { useComputers } from './workspace/computers'
 import { useAddProject } from './workspace/addProject'
 import { ThreadSidebar } from './sidebar/ThreadSidebar'
 import { HostNavigation } from './workspace/HostNavigation'
@@ -371,11 +371,6 @@ function Shell() {
     return () => window.removeEventListener('ramu:section', open)
   }, [])
   useEffect(() => {
-    const open = () => ws.setSidebar('work')
-    window.addEventListener('ramu:work-threads', open)
-    return () => window.removeEventListener('ramu:work-threads', open)
-  }, [ws])
-  useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
       // Connectors, Plugins and Skills left Settings for Customize; links and commands naming them still land there.
@@ -466,7 +461,7 @@ function Shell() {
         id: 'chat.archived',
         title: t('Show archived threads'),
         category: t('Thread'),
-        run: openArchivedThreads,
+        run: () => showThreads({ status: 'archived' }),
       },
       {
         id: 'chat.search',
@@ -1032,23 +1027,16 @@ function Shell() {
                           </Button>
                         </div>
                       }
-                      toolbar={<ComputerSwitcher />}
+                      toolbar={<ThreadFilterBar />}
                     >
                       <ThreadSidebar />
-                      <ListRow
-                        icon={<ListTree />}
-                        title={t('All threads')}
-                        status={t('Filter by project and host, see done and archived')}
-                        selected={ui.sidebar === 'work'}
-                        onClick={() => ws.showSection('work', null)}
-                      />
                     </SectionList>
-                    {/* With no thread open the center is ready for a new one, so it never repeats the list beside it. All
-                        threads, finished and archived ones too, open from the list's foot. */}
-                    {landing && (
-                      <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
+                    {/* New thread fills the center while one is being started. With no thread open the center is an
+                        overview that never repeats the list beside it; `work`, the overview's old name, opens it too. */}
+                    {landing && ws.composing && (
+                      <NewThread projectId={ws.composing} onProjectChange={(id) => ws.newTask(id)} />
                     )}
-                    {ui.sidebar === 'work' && <ThreadsOverview />}
+                    {((landing && !ws.composing) || ui.sidebar === 'work') && <WorkOverview />}
                   </SectionMount>
                   <SectionMount section="needs-you" active={section === 'needs-you'}>
                     <NeedsYouList />

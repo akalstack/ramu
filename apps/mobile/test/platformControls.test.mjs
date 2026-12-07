@@ -48,6 +48,7 @@ import * as navigation from '../src/runtime/navigation.ts'
 import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts.ts'
 import * as places from '../src/runtime/places.ts'
 import * as workThreads from '../../../packages/shared/src/workThreads.ts'
+import * as startMark from '../../../packages/shared/src/startMark.ts'
 import * as ramuMentions from '../../../packages/shared/src/ramuMentions.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -284,6 +285,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/usageAcrossHosts') return usageAcrossHosts
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
+      if (id === '@ramu/shared/startMark') return startMark
       if (id === '@ramu/shared/types')
         return {
           DEFAULT_AGENT_SETTINGS: {
@@ -1736,7 +1738,7 @@ test('new thread switches projects and composer in one flow without losing the d
   assert.equal(composer.props.draftKey, draftKey)
   assert.equal(store.drafts[draftKey], 'Keep this task')
   // With the keyboard up the same mark and question stay at one size; only their place moves.
-  assert.ok(nodes(tree).some((node) => node.type === 'AnimatedMark' && node.props.size === 48))
+  assert.ok(nodes(tree).some((node) => node.type === 'StartMark' && node.props.mark.kind === 'initial'))
   assert.ok(
     !nodes(tree).some((node) => typeof node.props?.children === 'string' && node.props.children.startsWith('Runs on ')),
   )

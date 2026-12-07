@@ -61,7 +61,8 @@ import { STANDALONE, type MobileProject } from '../runtime/types'
 import { useT, useSay } from '../i18n'
 import { Header, HeaderButton, PageScrollView, Screen } from '../components/Screen'
 import { KeyboardPadding } from '../components/Keyboard'
-import { AnimatedMark } from '../components/AnimatedMark'
+import { StartMark } from '../components/StartMark'
+import { startMark } from '@ramu/shared/startMark'
 import { SentArrive, Shimmer } from '../components/Motion'
 import { SENT_ROW, SentBubble } from '../components/Outbox'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
@@ -832,11 +833,11 @@ export default function NewChat() {
           </ScrollView>
         ) : (
           <View style={{ flex: 1, justifyContent: 'center', padding: space.l }}>
-            {/* The desktop's start screen: the animated mark (tap it) over the same question, centred. One size with the
+            {/* The desktop's start screen: who you talk to (Ramu, or the project's mark) over the same question, centred. One size with the
                 keyboard up or down: only its place moves, with the space the keyboard leaves, so nothing flickers. */}
             <View style={{ alignItems: 'center', gap: space.s }}>
               <View style={{ marginBottom: space.s }}>
-                <AnimatedMark size={48} />
+                <StartMark mark={startMark({ kind: 'thread', project: startingNew ? null : (project ?? null) })} />
               </View>
               <T size={font.hero - 4} weight="600" style={{ letterSpacing: -0.5, textAlign: 'center' }}>
                 {startingNew

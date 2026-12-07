@@ -146,7 +146,7 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `composer/` | Message composer, suggestions, attachments, drafts, the offline outbox. |
 | `models/` | Model and reasoning pickers, provider icons and setup. |
 | `ramu/` | The page for Ramu's chat, the host's own thread, and its morning brief. |
-| `work/` | The threads overview, the Issues section and cross-host thread rows. |
+| `work/` | The Threads overview, the Issues section and cross-host thread rows. |
 | `routines/` | Routine list and editor, triggers and steps. |
 | `pages/` | Artifacts (Pages and Docs): viewer, editor, publishing. |
 | `settings/` | The Settings page and its sections, in the order and four groups of `packages/shared/src/settingsMenu.ts`; provider cards, login and account rows. |

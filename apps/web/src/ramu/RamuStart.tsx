@@ -1,8 +1,10 @@
+import { StartMark } from '@/components/start-mark'
+import { startMark } from '@ramu/shared/startMark'
 import type { RamuTopic } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
 import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { Button } from '@/components/desktop-button'
-import { CircleAlert, Eye, LoaderCircle, Hash, Sparkles, type LucideIcon } from '@/icons'
+import { CircleAlert, Eye, LoaderCircle, Sparkles, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { useHost } from '../workspace/HostProvider'
@@ -75,16 +77,11 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
     : EVERYTHING_PROMPTS.map((prompt) => t(prompt))
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-end gap-5 px-6 pb-6">
-      <div className="flex flex-col gap-1.5">
-        <h2 className="m-0 flex items-center gap-2 text-heading font-medium text-foreground">
-          {topic ? (
-            <>
-              {topic.icon ? <span aria-hidden>{topic.icon}</span> : <Hash size={18} aria-hidden />}
-              {topic.title}
-            </>
-          ) : (
-            t('What should Ramu look after?')
-          )}
+      <div className="flex flex-col items-start gap-1.5">
+        {/* Who this chat is with: Ramu's logo for the main chat, a topic's emoji or # for a topic. */}
+        <StartMark mark={startMark({ kind: 'chat', topic })} size={44} />
+        <h2 className="m-0 text-heading font-medium text-foreground">
+          {topic ? topic.title : t('What should Ramu look after?')}
         </h2>
         <p className="m-0 text-control text-muted-foreground">{intro(topic, threads.length)}</p>
       </div>

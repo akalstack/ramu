@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { NO_PROJECT, type Task } from '@ramu/shared/types'
-import { archivedThreads, byAttention, sidebarSections, sidebarThreads } from '../src/sidebar/projects/threadLists'
+import { byAttention, sidebarSections, sidebarThreads } from '../src/sidebar/projects/threadLists'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -133,15 +133,6 @@ it('reads a shared section as closed from its own key or any host namespace, and
   ])
 })
 
-it('lists only archived threads for the Archived view, most recently active first', () => {
-  const tasks = [
-    task('old', { status: 'archived', lastActiveAt: 1 }),
-    task('active', { lastActiveAt: 5 }),
-    task('new', { status: 'archived', lastActiveAt: 9, doneAt: 3 }),
-  ]
-  expect(archivedThreads(tasks).map((entry) => entry.id)).toEqual(['new', 'old'])
-})
-
 it('never lists Ramu’s chat with threads, open, done or archived', () => {
   const chat = (status: Task['status'], doneAt: number | null = null) =>
     task(`chat-${status}-${doneAt}`, { projectId: NO_PROJECT, kind: 'ramu-chat', status, doneAt })
@@ -149,7 +140,6 @@ it('never lists Ramu’s chat with threads, open, done or archived', () => {
   const { active, done } = sidebarThreads(tasks)
   expect(active.map((entry) => entry.id)).toEqual(['loose'])
   expect(done).toEqual([])
-  expect(archivedThreads(tasks)).toEqual([])
   expect(sections(active).idle).toEqual(['loose'])
 })
 

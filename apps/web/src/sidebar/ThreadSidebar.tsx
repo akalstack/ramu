@@ -1,21 +1,37 @@
 import { Button } from '@/components/desktop-button'
-import { CheckCheck, ChevronDown, Circle, CircleAlert, Eye, LoaderCircle, Pin, X, type LucideIcon } from '@/icons'
-import { oneAgentForAll, threadsOfTopic, THREAD_STATE_LABELS, type ThreadStateKey } from '@ramu/shared/workThreads'
+import {
+  Archive,
+  CheckCheck,
+  ChevronDown,
+  Circle,
+  CircleAlert,
+  Eye,
+  LoaderCircle,
+  Pin,
+  X,
+  type LucideIcon,
+} from '@/icons'
+import { listedThreads } from '@ramu/shared/threadList'
+import { oneAgentForAll, THREAD_STATE_LABELS, type HostThread, type ThreadStateKey } from '@ramu/shared/workThreads'
+import type { Task } from '@ramu/shared/types'
 import { DropOverlay } from '@/components/drop-overlay'
 import { t, useLanguage } from '../i18n'
 import { useWorkspace } from '../workspace/workspace'
 import { useAddProject } from '../workspace/addProject'
 import { useHost } from '../workspace/HostProvider'
+import { useScopedHosts } from '../workspace/computers'
+import { MergedRow, useHostThreads, type HostThreads } from '../work/hostThreads'
 import { Collapse } from './projects/Collapse'
 import { useFolderDrop } from './projects/dnd'
 import { SectionHead } from './projects/SectionHead'
 import { DoneThreadList } from './projects/OlderDoneRow'
-import { TaskRow } from './projects/TaskRow'
-import { sectionRows } from './projects/ThreadList'
+import type { ThreadListRow } from './projects/ThreadList'
 import { ThreadSelectionScope } from './projects/ThreadSelectionBar'
-import { sidebarSections, sidebarThreads, threadProjectName, type SidebarSection } from './projects/threadLists'
+import { sidebarSections, type SidebarSection } from './projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
 import { selectTopic, useRamuTopics, useSelectedTopic } from '../ramu/topics'
+import { clearThreadFilters, isFiltered, useThreadFilters } from './threadFilters'
+import { useHostsIdentities } from '../workspace/identities'
 
 /** How many threads Ready for review and Idle list before Show more. */
 const SIDEBAR_THREAD_LIMIT = 10
@@ -32,9 +48,10 @@ const LABELS: Record<SidebarSection['key'], string> = { pinned: 'Pinned', ...THR
 const sectionKey = (key: SidebarSection['key']) => (key === 'pinned' ? 'section:pinned' : `section:state:${key}`)
 
 /**
- * The sidebar beside an open thread: every open thread on the host, whatever its project, by what it needs (as Work →
- * Threads lists them), then the finished ones. Each row names its project and branch; the open project's own actions
- * are in the title bar beside the project switcher.
+ * The Threads section's one thread list: every thread on the hosts the host filter shows, with or without a project,
+ * by what it needs (Needs you, Working, Ready for review, Idle), then the finished ones folded under Done. The filter
+ * chips above it choose the state (Active, Done, Archived or All), the project and the host. Each row names its
+ * project and branch, and its host when there is more than one; a row from another host acts through that host.
  */
 export function ThreadSidebar() {
   useLanguage()
@@ -42,16 +59,31 @@ export function ThreadSidebar() {
   const host = useHost()
   const tree = useSidebarExpansion(host.id)
   const doneSection = useSharedSidebarSection('section:done')
+  const archivedSection = useSharedSidebarSection('section:archived')
   const folders = useFolderDrop(useAddProject())
-  // The list follows Ramu's selection: the main chat lists every thread, a topic only the threads it started.
+  const filters = useThreadFilters()
+  const scoped = useScopedHosts()
+  const all = useHostThreads(scoped)
+  // Beside one of Ramu's topics the list follows it, on the host the topic lives on, until its chip is cleared.
   const topicId = useSelectedTopic(host.id)
   const topic = useRamuTopics(host.id, !!topicId && host.status !== 'offline').data?.find(
     (entry) => entry.id === topicId,
   )
-  const { active, done } = sidebarThreads(threadsOfTopic(ws.tasks, topic ?? null))
+  const identitiesOf = useHostsIdentities(all.map((source) => source.host))
+  const identityOf = (source: HostThreads, task: Task) =>
+    identitiesOf(source.host)?.projects.find((entry) => entry.projectId === task.projectId)?.identityId
+  const sources = (topic ? all.filter((source) => source.host === host.id) : all).map((source) =>
+    filters.identity === null
+      ? source
+      : { ...source, tasks: source.tasks.filter((task) => identityOf(source, task) === filters.identity) },
+  )
+  const listed = listedThreads(sources, filters, topic ?? null)
+  const sourceOf = new Map<string, HostThreads>()
+  for (const source of sources) for (const task of source.tasks) sourceOf.set(task.id, source)
   const showAll = (key: ThreadStateKey) => !tree.isExpanded(`preview:state:${key}`)
   const folded = (taskId: string) => !tree.isExpanded(`subthreads:${taskId}`)
-  const { sections, earlierRuns } = sidebarSections(active, {
+  const tasks = (threads: HostThread[]) => threads.map((thread) => thread.task)
+  const { sections, earlierRuns } = sidebarSections(tasks(listed.active), {
     limit: SIDEBAR_THREAD_LIMIT,
     expanded: showAll,
     folded,
@@ -59,8 +91,23 @@ export function ThreadSidebar() {
     unread: ws.unread,
   })
   // One agent on every thread would put the same mark on every row.
-  const hideAgents = oneAgentForAll([...active, ...done])
-  const projectName = (projectId: string) => threadProjectName(ws.projects, projectId)
+  const hideAgents = oneAgentForAll(sources.flatMap((source) => source.tasks))
+  const showActive = filters.status === 'active' || filters.status === 'all'
+  const showDone = filters.status !== 'archived'
+  const showArchived = filters.status === 'archived' || filters.status === 'all'
+  const row = (task: Task, extra: Omit<Parameters<typeof MergedRow>[0], 'task' | 'source'> = {}) => {
+    const source = sourceOf.get(task.id)
+    return source ? <MergedRow task={task} source={source} hideAgents={hideAgents} {...extra} /> : null
+  }
+  const rowsOf = (threads: HostThread[]): ThreadListRow[] =>
+    threads.map(({ host: owner, task }) => ({ key: `${owner}:${task.id}`, taskId: task.id, render: () => row(task) }))
+  // Older finished threads are read from each host a page at a time.
+  const pagers = sources.flatMap((source) => (source.store ? [source.store] : []))
+  const filtered = isFiltered(filters)
+  const empty =
+    (!showActive || !listed.active.length) &&
+    (!showDone || !listed.done.length) &&
+    (!showArchived || !listed.archived.length)
 
   return (
     <div
@@ -86,81 +133,123 @@ export function ThreadSidebar() {
         </div>
       )}
       <ThreadSelectionScope>
-        {sections.length === 0 && done.length === 0 && (
-          <div className="muted text-muted-foreground small text-caption empty-tasks px-2 py-1">
-            {t('No threads yet')}
+        {empty && (
+          <div className="muted text-muted-foreground small text-caption empty-tasks flex flex-col items-start gap-1 px-2 py-1">
+            {filtered ? t('No threads match these filters') : t('No threads yet')}
+            {filtered && (
+              <Button variant="link" size="xs" className="h-auto p-0" onClick={clearThreadFilters}>
+                {t('Clear filters')}
+              </Button>
+            )}
           </div>
         )}
-        {sections.map((section) => {
-          const open = tree.isExpanded(sectionKey(section.key))
-          const id = `threads-${section.key}`
-          const capped = section.key === 'review' || section.key === 'idle'
-          const expanded = capped && showAll(section.key as ThreadStateKey)
-          const roots = section.rows.filter((row) => row.depth === 0).length
-          return (
-            <div key={section.key}>
-              <SectionHead
-                title={t(LABELS[section.key])}
-                icon={ICONS[section.key]}
-                count={section.total}
-                open={open}
-                onToggle={() => tree.setExpanded(sectionKey(section.key), !open)}
-                controls={id}
-              />
-              <Collapse open={open} id={id} className="task-list flex flex-col gap-0.5">
-                {section.rows.map((row) => (
-                  <TaskRow
-                    key={row.thread.id}
-                    task={row.thread}
-                    depth={row.depth}
-                    projectName={projectName(row.thread.projectId)}
-                    hideAgents={hideAgents}
-                    hidePin={section.key === 'pinned'}
-                    earlierRuns={earlierRuns[row.thread.id]}
-                    subthreads={
-                      row.descendants
-                        ? {
-                            count: row.descendants,
-                            open: !folded(row.thread.id),
-                            onToggle: () => tree.setExpanded(`subthreads:${row.thread.id}`, folded(row.thread.id)),
-                          }
-                        : undefined
-                    }
-                  />
-                ))}
-                {capped && (section.hidden > 0 || (expanded && roots > SIDEBAR_THREAD_LIMIT)) && (
-                  <ShowMoreRow
-                    showAll={expanded}
-                    onToggle={() => tree.setExpanded(`preview:state:${section.key}`, expanded)}
-                  />
-                )}
-              </Collapse>
-            </div>
-          )
-        })}
-        {done.length > 0 && (
-          <>
-            <SectionHead
-              title={t('Done')}
-              icon={CheckCheck}
-              count={done.length}
-              open={doneSection.open}
-              onToggle={() => doneSection.setOpen(!doneSection.open)}
-              controls="done-chats"
-            />
-            <Collapse open={doneSection.open} id="done-chats" className="task-list">
-              {/* Only what this host has loaded; older finished threads are paged in Work → Threads → Done. */}
-              <DoneThreadList
-                rows={sectionRows([{ key: 'done', heading: null, items: done }], (task) => (
-                  <TaskRow task={task} projectName={projectName(task.projectId)} hideAgents={hideAgents} />
-                ))}
-                hosts={[]}
-              />
-            </Collapse>
-          </>
+        {showActive &&
+          sections.map((section) => {
+            const open = tree.isExpanded(sectionKey(section.key))
+            const id = `threads-${section.key}`
+            const capped = section.key === 'review' || section.key === 'idle'
+            const expanded = capped && showAll(section.key as ThreadStateKey)
+            const roots = section.rows.filter((entry) => entry.depth === 0).length
+            return (
+              <div key={section.key}>
+                <SectionHead
+                  title={t(LABELS[section.key])}
+                  icon={ICONS[section.key]}
+                  count={section.total}
+                  open={open}
+                  onToggle={() => tree.setExpanded(sectionKey(section.key), !open)}
+                  controls={id}
+                />
+                <Collapse open={open} id={id} className="task-list flex flex-col gap-0.5">
+                  {section.rows.map((entry) => (
+                    <div key={entry.thread.id} className="contents">
+                      {row(entry.thread, {
+                        depth: entry.depth,
+                        hidePin: section.key === 'pinned',
+                        earlierRuns: earlierRuns[entry.thread.id],
+                        subthreads: entry.descendants
+                          ? {
+                              count: entry.descendants,
+                              open: !folded(entry.thread.id),
+                              onToggle: () =>
+                                tree.setExpanded(`subthreads:${entry.thread.id}`, folded(entry.thread.id)),
+                            }
+                          : undefined,
+                      })}
+                    </div>
+                  ))}
+                  {capped && (section.hidden > 0 || (expanded && roots > SIDEBAR_THREAD_LIMIT)) && (
+                    <ShowMoreRow
+                      showAll={expanded}
+                      onToggle={() => tree.setExpanded(`preview:state:${section.key}`, expanded)}
+                    />
+                  )}
+                </Collapse>
+              </div>
+            )
+          })}
+        {showDone && listed.done.length > 0 && (
+          <FoldedGroup
+            id="done-chats"
+            title={t('Done')}
+            icon={CheckCheck}
+            count={listed.done.length}
+            // Asked for on its own, Done is the list; beside the open threads it starts folded.
+            open={filters.status === 'done' || doneSection.open}
+            onToggle={filters.status === 'done' ? undefined : () => doneSection.setOpen(!doneSection.open)}
+          >
+            <DoneThreadList rows={rowsOf(listed.done)} hosts={pagers} preview={filters.status !== 'done'} />
+          </FoldedGroup>
+        )}
+        {showArchived && listed.archived.length > 0 && (
+          <FoldedGroup
+            id="archived-chats"
+            title={t('Archived')}
+            icon={Archive}
+            count={listed.archived.length}
+            open={filters.status === 'archived' || archivedSection.open}
+            onToggle={filters.status === 'archived' ? undefined : () => archivedSection.setOpen(!archivedSection.open)}
+          >
+            <DoneThreadList rows={rowsOf(listed.archived)} hosts={[]} preview={filters.status !== 'archived'} />
+          </FoldedGroup>
         )}
       </ThreadSelectionScope>
     </div>
+  )
+}
+
+/** Done or Archived under the open threads: a heading with its count over the threads, folded until opened. */
+function FoldedGroup({
+  id,
+  title,
+  icon,
+  count,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string
+  title: string
+  icon: LucideIcon
+  count: number
+  open: boolean
+  onToggle?: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <>
+      <SectionHead
+        title={title}
+        icon={icon}
+        count={count}
+        open={open}
+        onToggle={onToggle ?? (() => {})}
+        controls={id}
+      />
+      <Collapse open={open} id={id} className="task-list">
+        {children}
+      </Collapse>
+    </>
   )
 }
 

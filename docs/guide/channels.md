@@ -103,7 +103,7 @@ The answer is that work's notice: you get no push about it as well. When Ramu's 
 
 **Stop**, sent alone by the owner (in a direct message, or to Ramu in a group), stops what Ramu is doing for that conversation, as **Stop** in the app does, and its answers are not sent.
 
-A **Can ask** sender's threads are listed under the channel's name in the threads overview on the desktop and **Work → Threads** on the phone. With two or more identities, both also narrow the list to one identity's projects, across your hosts.
+A **Can ask** sender's threads are listed under the channel's name in the **Threads** list on the desktop and **Work → Threads** on the phone. With two or more identities, both also narrow it to one identity's projects, across your hosts.
 
 ## Notices in your direct messages
 

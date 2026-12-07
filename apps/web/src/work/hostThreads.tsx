@@ -7,7 +7,7 @@ import { TaskRow } from '../sidebar/projects/TaskRow'
 import { sidebarThreads, threadProjectName } from '../sidebar/projects/threadLists'
 
 /** Every host's threads and projects: from its store once loaded, else from its last known overview. */
-export function useHostThreads(computers: Computer[]) {
+export function useHostThreads(computers: readonly Pick<Computer, 'id'>[]) {
   const ids = computers.map((computer) => computer.id)
   const stores = useWorkspacesOf(ids)
   const overviews = useHostOverviews(ids, (id) => !!stores[ids.indexOf(id)])
@@ -44,7 +44,7 @@ export function MergedRow({
   ...row
 }: { task: Task; source: HostThreads } & Pick<
   ComponentProps<typeof TaskRow>,
-  'depth' | 'hideAgents' | 'subthreads' | 'onOpen'
+  'depth' | 'hideAgents' | 'subthreads' | 'onOpen' | 'hidePin' | 'earlierRuns'
 >) {
   return (
     <HostScope host={source.host} store={source.store}>

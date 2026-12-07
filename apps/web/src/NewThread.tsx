@@ -26,6 +26,7 @@ import {
   Network,
   Settings,
   Sparkles,
+  X,
 } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Spinner } from '@/components/ui/spinner'
@@ -60,7 +61,8 @@ import { ramu } from './ipc'
 import { ownHostId } from './hosts'
 import { Menu } from './Menu'
 import { Combobox } from '@/components/combobox'
-import { AnimatedMark } from './Brand'
+import { StartMark } from '@/components/start-mark'
+import { startMark } from '@ramu/shared/startMark'
 import { errorText } from './workspace/TaskPane'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
@@ -175,13 +177,19 @@ const MODES: { id: CheckoutMode; label: string; hint: string; Icon: typeof Lapto
   },
   {
     id: 'worktree',
-    label: 'New isolated worktrees',
+    label: 'New isolated worktree',
     hint: 'A new branch and worktree for every repository.',
     Icon: GitBranch,
   },
 ]
 
-/** Optional worktree details; sending always asks the server to plan against the current repository state. */
+/** What the checkout chip calls a new worktree: one per repository, so a project with several makes several. */
+const worktreeLabel = (repos: number) => (repos > 1 ? 'New isolated worktrees' : 'New isolated worktree')
+
+/**
+ * The new worktrees' details, opened from the checkout chip: branch names, bases and paths. Sending always asks the
+ * server to plan against the current repository state.
+ */
 function NewWorktreeSummary({
   projectId,
   repos,
@@ -190,12 +198,18 @@ function NewWorktreeSummary({
   choice,
   children,
   namingKey,
+  open,
+  onClose,
 }: {
   projectId: string
   repos: Repository[]
   title: string
   creating: boolean
   namingKey: string
+  /** Shown; a branch name the person typed keeps it shown, so the name a thread will get is never hidden. */
+  open: boolean
+  /** Absent while a typed branch name keeps the details shown. */
+  onClose?: () => void
   choice?: BranchChoice
   children?: React.ReactNode
 }) {
@@ -237,23 +251,31 @@ function NewWorktreeSummary({
   const plan = previewTitle === title ? preview.data : undefined
   const bases = [...new Set(plan?.map((entry) => entry.baseRef))]
   return (
-    <details className="worktree-preview group px-3 text-caption text-muted-foreground">
-      <summary
-        className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-(--radius-s) py-0.5 hover:text-foreground [&::-webkit-details-marker]:hidden"
-        title={t('Worktrees separate files and the Git index. They do not sandbox processes, ports or credentials.')}
-      >
+    <section
+      hidden={!open}
+      className="worktree-preview px-3 text-caption text-muted-foreground"
+      aria-label={t('Worktree details')}
+      title={t('Worktrees separate files and the Git index. They do not sandbox processes, ports or credentials.')}
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5">
         {creating ? <Spinner className="size-3.5" aria-hidden="true" /> : <GitBranch size={13} aria-hidden="true" />}
-        <span role={creating ? 'status' : undefined}>
-          {t(creating ? 'Creating worktrees…' : 'New isolated worktree')}
-        </span>
+        <span className="font-medium text-soft">{t('Worktree details')}</span>
         {bases.length === 1 && <span>· {t('from {0}', { '0': bases[0]! })}</span>}
         {repos.length > 1 && <span>· {t('{0} repositories', { '0': repos.length })}</span>}
-        <span className="ml-auto inline-flex items-center gap-1">
-          {t('Details')}
-          <ChevronRight size={12} className="group-open:rotate-90" aria-hidden="true" />
-        </span>
-      </summary>
-      <div className="worktree-preview-details space-y-2 pt-2 pb-1 pl-5">
+        {onClose && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="ml-auto text-muted-foreground"
+            aria-label={t('Close worktree details')}
+            title={t('Close worktree details')}
+            onClick={onClose}
+          >
+            <X size={12} />
+          </Button>
+        )}
+      </div>
+      <div className="worktree-preview-details space-y-2 pt-1 pb-1 pl-5">
         {children}
         {!title ? (
           t('Enter a message to preview branch names and paths.')
@@ -271,7 +293,7 @@ function NewWorktreeSummary({
           ))
         )}
       </div>
-    </details>
+    </section>
   )
 }
 
@@ -298,6 +320,8 @@ export function NewThread({
   const auto = projectId === AUTO_PROJECT
   // Start something new: the next message starts in No project and asks the agent to create the project.
   const [startingNew, setStartingNew] = useState(false)
+  // The new worktrees' details, opened from the checkout chip.
+  const [worktreeDetails, setWorktreeDetails] = useState(false)
   // A new project starts outside the last chosen one, so nothing of that project (its name, repositories, checkout or
   // workspace) applies to it.
   const general = projectId === NO_PROJECT || auto || startingNew
@@ -964,7 +988,9 @@ export function NewThread({
     ? { label: existingWorkspace.name, Icon: GitBranch }
     : workspaceId
       ? { label: workspaceDraft.choice.name ?? t('Workspace unavailable'), Icon: GitBranch }
-      : MODES.find((m) => m.id === mode)!
+      : mode === 'worktree'
+        ? { label: busy ? 'Creating worktrees…' : worktreeLabel(repos.length), Icon: GitBranch }
+        : MODES.find((m) => m.id === mode)!
 
   const latestSend = useRef({ send, place })
   latestSend.current = { send, place }
@@ -987,10 +1013,7 @@ export function NewThread({
         {pending && <StartingTranscript thread={pending} start />}
         {!pending && (
           <>
-            <AnimatedMark
-              className="start-mark [&:is(img)]:w-[56px] [&:is(img)]:h-[56px] [&:is(img)]:bg-transparent [&:is(img)]:[border-radius:0] [&:is(img)]:mb-1.5 w-[54px] h-[54px] rounded-(--radius-l) flex items-center justify-center text-muted-foreground bg-hover mb-2"
-              size={56}
-            />
+            <StartMark mark={startMark({ kind: 'thread', project: general ? null : { name: project?.name ?? '' } })} />
             <h1>
               {startingNew ? (
                 t('What should we build?')
@@ -1092,7 +1115,10 @@ export function NewThread({
           </StartNotice>
         )}
         {!pending && !general && mode === 'worktree' && !workspaceId && (
+          // Kept mounted while closed, so the branch name being edited and its naming request stay with the draft.
           <NewWorktreeSummary
+            open={worktreeDetails || branchChoice?.source === 'manual'}
+            onClose={branchChoice?.source === 'manual' ? undefined : () => setWorktreeDetails(false)}
             projectId={projectId}
             repos={repos}
             title={title}
@@ -1182,7 +1208,7 @@ export function NewThread({
                           <>
                             <m.Icon size={14} />
                             <span>
-                              {t(m.label)}
+                              {t(m.id === 'worktree' ? worktreeLabel(repos.length) : m.label)}
                               <span className="muted text-muted-foreground block block">{t(m.hint)}</span>
                             </span>
                           </>
@@ -1191,6 +1217,21 @@ export function NewThread({
                           workspaceDraft.choose({ mode: m.id, branch: workspaceDraft.choice.branch })
                         },
                       })),
+                      // The new worktrees' branch names, bases and paths, shown above the message box until closed.
+                      ...(mode === 'worktree' && !workspaceId
+                        ? [
+                            {
+                              key: 'worktree-details',
+                              label: (
+                                <>
+                                  <ChevronRight size={14} />
+                                  <span>{t('Worktree details…')}</span>
+                                </>
+                              ),
+                              onSelect: () => setWorktreeDetails(true),
+                            },
+                          ]
+                        : []),
                       ...ws.workspaces
                         .filter((w) => w.projectId === projectId)
                         .map((w) => ({

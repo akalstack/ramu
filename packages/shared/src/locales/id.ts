@@ -10253,4 +10253,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Updates from {0} threads': 'Kabar dari {0} thread',
   'Wait for it': 'Tunggu dulu',
   'Changes the same files as "{0}": {1}': 'Mengubah file yang sama dengan "{0}": {1}',
+  'All {0} in Pull requests': 'Semua {0} di Pull request',
+  'Clear {0} filter': 'Hapus filter {0}',
+  'Close worktree details': 'Tutup detail worktree',
+  'Filters': 'Filter',
+  'No threads match these filters': 'Tidak ada thread yang cocok dengan filter ini',
+  'Nothing is running or waiting. Threads you, Ramu, your routines and your channels start show in the list.': 'Tidak ada yang berjalan atau menunggu. Thread yang dimulai olehmu, Ramu, rutinitas, dan channel-mu tampil di daftar.',
+  'Pull requests waiting on you': 'Pull request yang menunggumu',
+  'Worktree details': 'Detail worktree',
+  'Worktree details…': 'Detail worktree…',
 }

@@ -1,10 +1,13 @@
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({
   ws: {} as Record<string, unknown>,
+  hosts: ['mac'],
+  tasks: {} as Record<string, Task[]>,
+  filters: { status: 'active', project: null as string | null, identity: null as string | null },
   topic: null as { id: string; title: string; threadIds: string[] } | null,
 }))
 vi.mock('../src/i18n', () => ({
@@ -13,7 +16,7 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\d+)\}/g, (_, index: string) => values?.[index] ?? ''),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => state.ws }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac' }) }))
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac', status: 'connected' }) }))
 vi.mock('../src/ramu/topics', () => ({
   selectTopic: vi.fn(),
   useSelectedTopic: () => state.topic?.id ?? null,
@@ -27,21 +30,36 @@ vi.mock('../src/sidebar/projects/sidebarExpansion', () => ({
 vi.mock('../src/sidebar/projects/ThreadSelectionBar', () => ({
   ThreadSelectionScope: ({ children }: { children: ReactNode }) => children,
 }))
-vi.mock('../src/sidebar/projects/TaskRow', () => ({
-  TaskRow: ({
+vi.mock('../src/workspace/computers', () => ({ useScopedHosts: () => state.hosts.map((id) => ({ id })) }))
+vi.mock('../src/workspace/identities', () => ({ useHostsIdentities: () => () => undefined }))
+vi.mock('../src/sidebar/threadFilters', () => ({
+  useThreadFilters: () => state.filters,
+  isFiltered: (filters: typeof state.filters) => filters.status !== 'active' || filters.project !== null,
+  clearThreadFilters: vi.fn(),
+}))
+vi.mock('../src/work/hostThreads', () => ({
+  useHostThreads: (hosts: { id: string }[]) =>
+    hosts.map(({ id }) => ({ host: id, tasks: state.tasks[id] ?? [], projects, store: null })),
+  MergedRow: ({
     task,
+    source,
     depth = 0,
-    projectName,
     hideAgents,
   }: {
     task: Task
+    source: { host: string }
     depth?: number
-    projectName?: string
     hideAgents?: boolean
   }) =>
     createElement(
       'span',
-      { 'data-thread': `${'-'.repeat(depth)}${task.id}`, 'data-project': projectName, 'data-agents': !hideAgents },
+      {
+        'data-thread': `${'-'.repeat(depth)}${task.id}`,
+        'data-host': source.host,
+        'data-project':
+          task.projectId === NO_PROJECT ? 'No project' : projects.find((p) => p.id === task.projectId)?.name,
+        'data-agents': !hideAgents,
+      },
       task.title,
     ),
 }))
@@ -61,8 +79,10 @@ const projects = [
 const thread = (id: string, projectId: string, fields: Partial<Task> = {}) =>
   ({ id, title: `title-${id}`, projectId, status: 'idle', lastActiveAt: 1, providers: ['codex'], ...fields }) as Task
 
-function render(tasks: Task[]) {
+function render(tasks: Task[], others: Record<string, Task[]> = {}) {
   state.ws = { ui: { activeTaskId: tasks[0]?.id ?? null }, tasks, projects, unread: new Set<string>() }
+  state.tasks = { mac: tasks, ...others }
+  state.hosts = ['mac', ...Object.keys(others)]
   const html = renderToStaticMarkup(createElement(ThreadSidebar))
   return { html, listed: [...html.matchAll(/data-thread="([^"]+)"/g)].map((match) => match[1]) }
 }
@@ -110,4 +130,47 @@ it('follows the Ramu selection: a topic lists only the threads it started', () =
     state.topic = null
   }
   expect(render([thread('a', 'shop'), thread('b', 'blog')]).listed).toEqual(['a', 'b'])
+})
+
+it('lists every host’s threads, with or without a project, and counts each one once', () => {
+  const { html, listed } = render([thread('cart', 'shop', { status: 'running' })], {
+    mini: [thread('connect', NO_PROJECT, { status: 'running' }), thread('old', 'blog', { status: 'archived' })],
+  })
+  expect(listed).toEqual(['cart', 'connect'])
+  expect(html).toContain('data-host="mini"')
+  expect(html).toMatch(/Working[\s\S]*?>2</)
+  expect(html).not.toContain('Archived')
+})
+
+describe('filters', () => {
+  afterEach(() => {
+    state.filters = { status: 'active', project: null, identity: null }
+  })
+  const tasks = () => [
+    thread('cart', 'shop'),
+    thread('notes', NO_PROJECT),
+    thread('shipped', 'shop', { doneAt: 3 }),
+    thread('old', 'blog', { status: 'archived' }),
+  ]
+  it('narrows to one project, or to threads outside any', () => {
+    state.filters.project = 'Shop'
+    expect(render(tasks()).listed).toEqual(['cart', 'shipped'])
+    state.filters.project = NO_PROJECT
+    expect(render(tasks()).listed).toEqual(['notes'])
+  })
+  it('shows only the state chosen', () => {
+    state.filters.status = 'archived'
+    expect(render(tasks()).listed).toEqual(['old'])
+    state.filters.status = 'done'
+    expect(render(tasks()).listed).toEqual(['shipped'])
+    state.filters.status = 'all'
+    expect(render(tasks()).listed).toEqual(['cart', 'notes', 'shipped', 'old'])
+  })
+  it('says so when the filters hide every thread, with a way to clear them', () => {
+    state.filters.project = 'Blog'
+    const { html, listed } = render(tasks())
+    expect(listed).toEqual([])
+    expect(html).toContain('No threads match these filters')
+    expect(html).toContain('Clear filters')
+  })
 })

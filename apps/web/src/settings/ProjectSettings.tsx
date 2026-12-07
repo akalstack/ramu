@@ -16,7 +16,7 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { stackName } from '../composer/newProjectDraft'
 import { askDelivery } from '../live/DeliveryDialogs'
-import { openWorkThreads } from '../sidebar/projects/threadLists'
+import { showThreads } from '../sidebar/threadFilters'
 import { ManageActionsDialog } from '../WindowActions'
 import { useAddProject } from '../workspace/addProject'
 import { StatusDot, statusText, useComputers } from '../workspace/computers'
@@ -221,7 +221,7 @@ function ProjectCard({ row, order, onLeave }: { row: ProjectRow; order: string[]
             <ListTree size={14} /> {t('Show its threads')}
           </>
         ),
-        onSelect: () => leave(() => openWorkThreads({ project: project.name, host: host.id })),
+        onSelect: () => leave(() => showThreads({ project: project.name, host: host.id })),
       },
     ],
     manage: [

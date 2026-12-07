@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Task } from '../src/types'
+import { NO_PROJECT, type Task } from '../src/types'
 import {
   chatLabel,
   groupByState,
@@ -12,6 +12,7 @@ import {
   threadsOfTopic,
   type ThreadStateGroup,
 } from '../src/workThreads'
+import { listedCounts, listedThreads, workSummary } from '../src/threadList'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
   ({ id, projectId: 'p', title: id, status: 'idle', lastActiveAt: 0, createdAt: 0, ...extra }) as Task
@@ -184,5 +185,65 @@ describe('chatLabel', () => {
     expect(chatLabel(main, { mainChat: 'Main chat', host: 'Ahmads-mini-m4' })).toBe('Main chat · Ahmads-mini-m4')
     expect(chatLabel(topic, { mainChat: 'Main chat', host: 'Studio' })).toBe('Launch · Studio')
     expect(chatLabel(thread, { mainChat: 'Main chat', host: 'Studio' })).toBe('Fix login')
+  })
+})
+
+describe('listedThreads', () => {
+  // The case behind a count that disagreed: with every host shown, a thread on another host with no project went
+  // missing from the list while Work's own overview counted it.
+  const mac = {
+    host: 'mac',
+    projects: [{ id: 'p', name: 'ramu' }],
+    tasks: [
+      task('a', { status: 'ready-for-review', lastActiveAt: 3 }),
+      task('chat', { kind: 'ramu-chat', status: 'ready-for-review' }),
+      task('b', { status: 'needs-input' }),
+      task('old', { status: 'idle', doneAt: 5 }),
+      task('gone', { status: 'archived', lastActiveAt: 1 }),
+    ],
+  }
+  const mini = {
+    host: 'mini',
+    projects: [{ id: 'q', name: 'ramu' }],
+    tasks: [
+      task('connect', { projectId: NO_PROJECT, status: 'ready-for-review' }),
+      task('c', { projectId: 'q', status: 'running' }),
+      task('older', { projectId: NO_PROJECT, status: 'idle', doneAt: 9 }),
+    ],
+  }
+  const ids = (threads: { host: string; task: Task }[]) => threads.map(({ host, task }) => `${host}:${task.id}`)
+
+  it("lists every host's threads, with or without a project, and counts them as the list shows them", () => {
+    const listed = listedThreads([mac, mini], { project: null })
+    expect(ids(listed.active)).toEqual(['mac:a', 'mac:b', 'mini:connect', 'mini:c'])
+    expect(ids(listed.done)).toEqual(['mini:older', 'mac:old'])
+    expect(ids(listed.archived)).toEqual(['mac:gone'])
+    expect(listedCounts(listed)).toEqual({ 'needs-you': 1, working: 1, review: 2, idle: 0, done: 2, archived: 1 })
+  })
+
+  it('matches a project by name across hosts, and No project only where there is none', () => {
+    expect(ids(listedThreads([mac, mini], { project: 'ramu' }).active)).toEqual(['mac:a', 'mac:b', 'mini:c'])
+    const none = listedThreads([mac, mini], { project: NO_PROJECT })
+    expect(ids(none.active)).toEqual(['mini:connect'])
+    expect(ids(none.done)).toEqual(['mini:older'])
+  })
+
+  it("lists only a topic's own threads beside it", () => {
+    expect(ids(listedThreads([mac, mini], { project: null }, { threadIds: ['b', 'c'] }).active)).toEqual([
+      'mac:b',
+      'mini:c',
+    ])
+  })
+
+  it("sums each host's or project's open threads for the overview, leaving out quiet ones", () => {
+    const failed = { ...mini, tasks: [...mini.tasks, task('f', { projectId: NO_PROJECT, status: 'failed' })] }
+    expect(workSummary([mac, failed], 'host')).toEqual([
+      { key: 'mini', working: 1, waiting: 0, failed: 1 },
+      { key: 'mac', working: 0, waiting: 1, failed: 0 },
+    ])
+    expect(workSummary([mac, failed], 'project')).toEqual([
+      { key: 'ramu', working: 1, waiting: 1, failed: 0 },
+      { key: NO_PROJECT, working: 0, waiting: 0, failed: 1 },
+    ])
   })
 })

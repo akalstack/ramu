@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { ChevronsUpDown, Network, Settings2, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
@@ -118,17 +119,24 @@ export function hostRoute(computer: Pick<Computer, 'local' | 'url' | 'ssh' | 'st
 }
 
 /** The shared browsing filter is independent of the computer running the active chat. */
-export function ComputerSwitcher() {
+/** Shows every host's threads (null) or one host's, the host filter of the thread list and of Needs you. */
+export const setHostScope = (id: string | null) =>
+  void invoke('computers.scope', id)
+    .then(publishComputers)
+    .catch((error) => notifyError(errorText(error), t('Hosts')))
+
+/**
+ * The host filter, drawn as one of the thread list's filter chips (`chip` styles its trigger, `chosen` the chip while a
+ * host is picked). Shown only with more than one host.
+ */
+export function ComputerSwitcher({ chip, chosen }: { chip: string; chosen: string }) {
   useLanguage()
   const state = useComputers()
   const restarting = useRestartingHosts()
   const syncing = useSyncingHosts()
   if (!state || state.computers.length < 2) return null
   const selected = state.computers.find((computer) => computer.id === state.scope)
-  const select = (id: string | null) =>
-    void invoke('computers.scope', id)
-      .then(publishComputers)
-      .catch((error) => notifyError(errorText(error), t('Hosts')))
+  const select = setHostScope
   const connected = state.computers.filter((computer) => computer.status === 'connected').length
   // Two lines per host: who it is, then how it is doing. Pausing a connection is in Manage hosts, not in a filter.
   const row = (icon: ReactNode, title: string, detail: ReactNode) => (
@@ -189,17 +197,17 @@ export function ComputerSwitcher() {
     },
   ]
   return (
-    <div className="flex min-w-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
+    <div className="flex min-w-0 items-center [-webkit-app-region:no-drag]">
       <Menu
         standard
         label={t('Filter hosts')}
         align="start"
         items={items}
         menuClassName="min-w-[280px]"
-        className="computer-switcher flex w-full min-w-0 items-center justify-start gap-[9px] rounded-(--radius-row) border-0 bg-transparent p-[5px_8px] min-h-8 text-body leading-5 text-soft hover:bg-accent hover:text-foreground aria-expanded:bg-accent [-webkit-app-region:no-drag]"
+        className={cn('computer-switcher', chip, selected && chosen)}
         icon={
           <>
-            <Network size={15} className="flex-none" />
+            <Network size={13} className="flex-none" />
             <span className="min-w-0 grow truncate text-left">{selected?.name ?? t('All hosts')}</span>
             {selected ? (
               <StatusDot status={selected.status} />
@@ -211,7 +219,7 @@ export function ComputerSwitcher() {
                 </span>
               )
             )}
-            <ChevronsUpDown size={13} className="flex-none text-muted-foreground" />
+            {!selected && <ChevronsUpDown size={12} className="flex-none text-muted-foreground" />}
           </>
         }
       />
@@ -220,12 +228,12 @@ export function ComputerSwitcher() {
         <Button
           variant="ghost"
           size="icon-xs"
-          className="flex-none text-muted-foreground"
+          className="-ml-1 flex-none text-muted-foreground"
           aria-label={t('Show all hosts')}
           title={t('Show all hosts')}
           onClick={() => select(null)}
         >
-          <X size={14} />
+          <X size={12} />
         </Button>
       )}
     </div>
