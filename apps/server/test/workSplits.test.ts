@@ -419,6 +419,55 @@ describe('requests across projects', () => {
     await expect(tools('other')('card_cancel', { cardId: splitId, reason: 'no' })).rejects.toThrow(/Ramu's chat/)
   })
 
+  it('starts a thread after another on that thread’s branch, waiting while it still works, then from its latest commit', async () => {
+    await ramuChat()
+    const first = await tools('chat')('thread_start', {
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+    })
+    const header = first.started[0].threadId as string
+    commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
+
+    const out = await tools('chat')('thread_start', {
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+    })
+    const footer = out.started[0].threadId as string
+    expect(out.started[0].note).toMatch(/waits for the thread it starts after/)
+    expect(starts).toBe(1)
+
+    // The header thread commits once more, then stops: the footer starts on that commit.
+    commitAndPush(header, { 'src/header.css': '.header {}\n' }, false)
+    sessions.get('started-1')!.state = 'idle'
+    await service.tick()
+    await vi.waitFor(() => expect(starts).toBe(2))
+    expect(gitIn(checkoutOf(footer), 'rev-parse', 'HEAD')).toBe(gitIn(checkoutOf(header), 'rev-parse', 'HEAD'))
+    expect(gitIn(checkoutOf(footer), 'rev-parse', '--abbrev-ref', 'HEAD')).not.toBe(
+      gitIn(checkoutOf(header), 'rev-parse', '--abbrev-ref', 'HEAD'),
+    )
+  })
+
+  it('starts after a thread that already stopped at once, and refuses one in another project', async () => {
+    await ramuChat()
+    const first = await tools('chat')('thread_start', {
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+    })
+    const header = first.started[0].threadId as string
+    commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
+    sessions.get('started-1')!.state = 'idle'
+    const out = await tools('chat')('thread_start', {
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+    })
+    expect(out.started[0].note).toBeUndefined()
+    expect(starts).toBe(2)
+    expect(gitIn(checkoutOf(out.started[0].threadId), 'rev-parse', 'HEAD')).toBe(
+      gitIn(checkoutOf(header), 'rev-parse', 'HEAD'),
+    )
+    await expect(
+      tools('chat')('thread_start', {
+        threads: [{ prompt: 'Show the header ETA in the API docs.', project: 'api', after: header }],
+      }),
+    ).rejects.toThrow(/same project/)
+  })
+
   it('refuses parts that need each other in a circle or an unknown part', async () => {
     await ramuChat()
     const call = tools('chat')

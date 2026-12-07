@@ -533,6 +533,12 @@ export function ambiguousRemoteMessage(remotes: string[]): string {
   return `This repository has several remotes (${remotes.join(', ')}) and none is named origin. Choose one when you publish, or set git config remote.pushDefault <name>.`
 }
 
+/** A local branch's tip by its full ref, or null where this repository has no such branch. */
+export async function localBranch(cwd: string, ref: string): Promise<{ ref: string; oid: string } | null> {
+  const oid = (await git(cwd, ['rev-parse', '--verify', '--quiet', ref]).catch(() => '')).trim()
+  return oid ? { ref, oid } : null
+}
+
 /** Fetches one branch and names where it landed, so a new worktree can start there without touching this checkout. */
 export async function fetchedBranch(cwd: string, branch: string): Promise<{ ref: string; oid: string }> {
   const { remote } = await publishRemote(cwd, branch)

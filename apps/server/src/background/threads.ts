@@ -285,6 +285,8 @@ export interface ThreadRequest {
   goal?: string
   /** Checks the goal with the project's own committed test or build command. */
   checkWith?: 'test' | 'build'
+  /** A thread whose branch this one starts from, once that thread has stopped. */
+  after?: string
   /** In Ramu's chat: a running thread the agent compared this with and found to be other work. */
   notDuplicateOf?: string
   /** In Ramu's chat: when a running thread may already do this, the person decides on a card. */
@@ -336,6 +338,9 @@ const PERSON_TURN_MS = 30 * 60_000
 const ROOM_START = 'room-start:'
 
 /** What an agent hears about a thread whose start waits for room, so it neither retries nor tells the person to open it. */
+const WAITING_FOR_THREAD =
+  "It waits for the thread it starts after: its agent starts by itself once that thread has stopped, on that branch's latest commit. It cannot take messages until then; do not start it again."
+
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. It cannot take messages until then; do not start it again or check on it.'
 
@@ -378,6 +383,8 @@ interface RoomStart {
   goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith'>
   /** A turn answering the person asked for it: it goes ahead of unattended work and only low memory holds it. */
   requested?: true
+  /** Started after another thread: waits while that thread works, then catches up with its branch's latest commit. */
+  after?: { taskId: string; ref: string }
 }
 
 /** Everything a paired host may send when its agent asks for a thread here, each field bounded. */
@@ -467,6 +474,14 @@ const thread = z.object({
     .describe(
       "With goal: Ramu checks the goal with the project's own test or build command from its ramu.json before it counts as reached. Ignored when the project names none.",
     ),
+  after: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      "The threadId of a thread in the same project whose work this builds on, such as two changes to one file: this thread gets its own worktree branched from that thread's branch at its latest commit. If that thread is still working, this one waits until it has stopped, then starts.",
+    ),
   notDuplicateOf: z
     .string()
     .min(1)
@@ -524,6 +539,7 @@ export class ThreadService {
       this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       return
     }
+    if (waiting.after && this.working(waiting.after.taskId)) return
     if (
       this.admission &&
       !this.admission.enter(
@@ -573,6 +589,37 @@ export class ThreadService {
     }
   }
 
+  /** Whether a thread's agent is still at work, so a thread started after it waits. */
+  private working(taskId: string): boolean {
+    const latest = this.agents
+      .list(taskId)
+      .filter((session) => !session.parentId)
+      .at(-1)
+    return !!latest && ['starting', 'running', 'needs-input'].includes(latest.state)
+  }
+
+  /** Threads started after another one that has now stopped start, in the order they were made. */
+  private startAfterOthers(): void {
+    const rows = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'room-start:%' ORDER BY rowid").all() as {
+      key: string
+    }[]
+    for (const { key } of rows) {
+      const waiting = this.workspace.getAppState<RoomStart | null>(key, null)
+      if (waiting?.after && !this.working(waiting.after.taskId)) this.launchWaiting(key.slice(ROOM_START.length))
+    }
+  }
+
+  /**
+   * A thread started after another builds on what that one committed by the time it stopped: its worktree moves up to
+   * that branch's tip when it has nothing of its own yet. One that diverged stays where it is.
+   */
+  private async catchUp(taskId: string, ref: string): Promise<void> {
+    for (const binding of this.workspace.listBindings(taskId)) {
+      if (binding.folderOnly || binding.notGit || !binding.cwd) continue
+      await git(binding.cwd, ['merge', '--ff-only', '--quiet', ref]).catch(() => {})
+    }
+  }
+
   /** Starts left waiting for room when the service stopped wait again, in the order they were made. */
   resumeWaitingStarts(): void {
     const rows = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'room-start:%' ORDER BY rowid").all() as {
@@ -581,7 +628,8 @@ export class ThreadService {
     for (const { key } of rows) this.launchWaiting(key.slice(ROOM_START.length))
   }
 
-  private async launch(taskId: string, { args, goal }: RoomStart): Promise<void> {
+  private async launch(taskId: string, { args, goal, after }: RoomStart): Promise<void> {
+    if (after) await this.catchUp(taskId, after.ref)
     const session = (await this.invoke('agent.start', args)) as AgentSessionInfo
     this.db.prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?').run(session.id, taskId)
     await this.applyGoal(session.id, goal)
@@ -859,7 +907,7 @@ With continue (the default) the work goes on in the new project toward a goal ch
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.
 In Ramu's chat, when one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
 In Ramu's chat, before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. A started thread that a running thread in its project may already do comes back with possibleMatch (its id, title, brief and branch); words in common are only a hint, so nothing is held. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Reply and Start anyway when one may match and only the person can tell.`,
         inputSchema: {
@@ -2857,6 +2905,16 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       const projectId = await this.projectFor(request.project, from?.projectId ?? null, projects, settings, signal)
       const projectName =
         projectId === NO_PROJECT ? 'No project' : (projects.find((p) => p.id === projectId)?.name ?? projectId)
+      if (request.after) {
+        planned.push({
+          ...request,
+          projectId,
+          projectName,
+          mode: 'worktree',
+          baseBranch: this.branchAfter(request, projectId),
+        })
+        continue
+      }
       let mode: 'current' | 'worktree' = 'current'
       if (projectId !== NO_PROJECT) {
         const options = (await this.invoke('tasks.workspaceOptions', [projectId])) as {
@@ -2888,6 +2946,25 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       planned.push({ ...request, projectId, projectName, mode })
     }
     return planned
+  }
+
+  /** The local branch a thread started after another one branches from: that thread's, in the same project. */
+  private branchAfter(request: ThreadRequest, projectId: string): string {
+    if (request.bringChanges || request.readOnly || request.checkout === 'current')
+      throw new Error(
+        'A thread started after another gets its own worktree; leave out bringChanges, readOnly and checkout current.',
+      )
+    let earlier: Task
+    try {
+      earlier = this.workspace.getTask(this.movedTo(request.after!))
+    } catch {
+      throw new Error('There is no thread with that id on this host to start after.')
+    }
+    if (earlier.projectId !== projectId) throw new Error('Start after a thread in the same project.')
+    const branch = this.workspace.listBindings(earlier.id).find((binding) => binding.taskBranch)?.taskBranch
+    if (!branch)
+      throw new Error(`"${earlier.title}" has no branch of its own to build on; it works in a shared checkout.`)
+    return `refs/heads/${branch}`
   }
 
   private async projectFor(
@@ -2999,7 +3076,16 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
         const start: RoomStart = {
           args: [task.id, brief, options.settings, ...(entry.attachments?.length ? [entry.attachments] : [])],
           goal: { goal: entry.goal, readOnly: entry.readOnly, projectId: entry.projectId, checkWith: entry.checkWith },
+          ...(entry.after && entry.baseBranch
+            ? { after: { taskId: this.movedTo(entry.after), ref: entry.baseBranch } }
+            : {}),
           ...(options.requested ? { requested: true as const } : {}),
+        }
+        if (start.after && this.working(start.after.taskId)) {
+          // It has no agent until the other thread stops; then it starts on that branch's latest commit.
+          this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
+          started.push({ taskId: task.id, title, projectName: entry.projectName, note: WAITING_FOR_THREAD })
+          continue
         }
         const valid = () => this.wantsRoom(task.id)
         const kind = options.requested ? 'requested' : 'unattended'
@@ -3311,6 +3397,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
         })
     if (this.stopping || this.running) return this.running ?? Promise.resolve()
     this.running = this.moveThreads()
+      .then(() => this.startAfterOthers())
       .then(() => this.report())
       .then(() => this.archiveAfterTurns())
       .finally(() => {

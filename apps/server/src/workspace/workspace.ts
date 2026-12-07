@@ -877,7 +877,13 @@ export class Workspace {
         plan.push(await this.checkoutPlan(repo, checkout, join(taskDir, repo.name)))
         continue
       }
-      const base = baseBranch ? await gitCli.fetchedBranch(repo.root, baseBranch) : null
+      // A full local ref (refs/heads/…) is another thread's branch here, which may not be pushed; a repository of the
+      // project without it starts from its current branch.
+      const base = !baseBranch
+        ? null
+        : baseBranch.startsWith('refs/heads/')
+          ? await gitCli.localBranch(repo.root, baseBranch)
+          : await gitCli.fetchedBranch(repo.root, baseBranch)
       const baseOid = base?.oid ?? (await gitCli.headOid(repo.root))
       const baseRef = base?.ref ?? (await gitCli.currentBranch(repo.root)) ?? baseOid
       if (!baseRef || !baseOid) throw new Error(`${repo.name} has no commits to branch from`)

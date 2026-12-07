@@ -335,7 +335,10 @@ export interface CreateTaskInput {
   branchPrefix?: string
   branchNaming?: BranchNamingIntent
   branchChoice?: BranchChoice
-  /** Start from this branch on the remote, fetched first, instead of the repository's current branch. */
+  /**
+   * Start from this branch on the remote, fetched first, instead of the repository's current branch; a full local ref
+   * (`refs/heads/…`) starts from that local branch as it is.
+   */
   baseBranch?: string
 
   /**
