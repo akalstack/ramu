@@ -12,7 +12,8 @@ import type { WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Textarea } from '@/components/ui/textarea'
-import { MessagesSquare, Settings2 } from '@/icons'
+import { Hash, MessagesSquare, Settings2 } from '@/icons'
+import { isChannelTopic } from '@ramu/shared/topicList'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { t, useLanguage } from '../i18n'
@@ -63,7 +64,12 @@ export function TopicHeader({ topic }: { topic: RamuTopic }) {
   return (
     <div className="flex h-11 flex-none items-center gap-2 border-b border-(--line) px-4">
       <span className="flex size-5 flex-none items-center justify-center text-control" aria-hidden="true">
-        {topic.icon || <MessagesSquare size={15} className="text-muted-foreground" />}
+        {topic.icon ||
+          (isChannelTopic(topic) ? (
+            <MessagesSquare size={15} className="text-muted-foreground" />
+          ) : (
+            <Hash size={15} className="text-muted-foreground" />
+          ))}
       </span>
       <h2 className="m-0 min-w-0 truncate text-control font-medium text-foreground">{topic.title}</h2>
       {project && (

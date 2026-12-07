@@ -5,7 +5,7 @@ import type { RamuChatInfo, RamuTopic, TopicFolder } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
-import { ChevronRight, Layers, MessagesSquare, Plus, Server, Target } from '../icons'
+import { ChevronRight, Hash, Layers, MessagesSquare, Plus, Server } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -219,7 +219,7 @@ export function RamuHome({ computerId }: { computerId: string }) {
 
 function TopicGlyph({ channel }: { channel: boolean }) {
   const { c } = useTheme()
-  const Glyph = channel ? MessagesSquare : Target
+  const Glyph = channel ? MessagesSquare : Hash
   return <Glyph size={16} color={toneColor(c, 'muted')} />
 }
 

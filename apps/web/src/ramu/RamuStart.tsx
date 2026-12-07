@@ -1,7 +1,7 @@
 import type { RamuTopic } from '@ramu/shared/types'
 import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { Button } from '@/components/desktop-button'
-import { CircleAlert, Eye, LoaderCircle, Sparkles, Target, type LucideIcon } from '@/icons'
+import { CircleAlert, Eye, LoaderCircle, Hash, Sparkles, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { useHost } from '../workspace/HostProvider'
@@ -79,7 +79,7 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
         <h2 className="m-0 flex items-center gap-2 text-heading font-medium text-foreground">
           {topic ? (
             <>
-              {topic.icon ? <span aria-hidden>{topic.icon}</span> : <Target size={18} aria-hidden />}
+              {topic.icon ? <span aria-hidden>{topic.icon}</span> : <Hash size={18} aria-hidden />}
               {topic.title}
             </>
           ) : (

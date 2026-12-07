@@ -13,7 +13,7 @@ import {
   Route,
   SquarePen,
   GitMerge,
-  Target,
+  Hash,
   UsersRound,
   X,
 } from '@/icons'
@@ -273,7 +273,7 @@ export function ProjectActions({ project }: { project: Project }) {
       key: 'topic',
       label: (
         <>
-          <Target size={14} /> {t('Start a topic for this project')}
+          <Hash size={14} /> {t('Start a topic for this project')}
         </>
       ),
       onSelect: () => topicForProject(project.id, project.name),

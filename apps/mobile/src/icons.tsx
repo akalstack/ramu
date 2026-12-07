@@ -109,6 +109,7 @@ import {
   Grid2X2 as BaseGrid2X2,
   Hand as BaseHand,
   HardDrive as BaseHardDrive,
+  Hash as BaseHash,
   Heart as BaseHeart,
   HeartOff as BaseHeartOff,
   History as BaseHistory,
@@ -351,6 +352,7 @@ export const Globe = themed('Globe', BaseGlobe)
 export const Grid2X2 = themed('Grid2X2', BaseGrid2X2)
 export const Hand = themed('Hand', BaseHand)
 export const HardDrive = themed('HardDrive', BaseHardDrive)
+export const Hash = themed('Hash', BaseHash)
 export const Heart = themed('Heart', BaseHeart)
 export const HeartOff = themed('HeartOff', BaseHeartOff)
 export const History = themed('History', BaseHistory)

@@ -141,6 +141,7 @@ export const THEMEABLE_ICONS = [
   'GripVertical',
   'Hand',
   'HardDrive',
+  'Hash',
   'Heading',
   'Heart',
   'HeartOff',

@@ -21,7 +21,7 @@ import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { BrandIcon } from '@/components/brand-icon'
 import { DeviceIcon } from '@/components/device-icon'
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
-import { ChevronDown, Ellipsis, Folder, Layers, MessagesSquare, Plus, Target } from '@/icons'
+import { ChevronDown, Ellipsis, Folder, Hash, Layers, MessagesSquare, Plus } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -265,7 +265,7 @@ function HostChats({
           ) : isChannelTopic(entry) ? (
             <MessagesSquare />
           ) : (
-            <Target />
+            <Hash />
           )
         }
         status={topicStatus(entry)}

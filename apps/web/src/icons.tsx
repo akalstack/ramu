@@ -127,6 +127,7 @@ import {
   GripVertical as BaseGripVertical,
   Hand as BaseHand,
   HardDrive as BaseHardDrive,
+  Hash as BaseHash,
   Heading as BaseHeading,
   Heart as BaseHeart,
   HeartOff as BaseHeartOff,
@@ -407,6 +408,7 @@ export const Globe = themed('Globe', BaseGlobe)
 export const GripVertical = themed('GripVertical', BaseGripVertical)
 export const Hand = themed('Hand', BaseHand)
 export const HardDrive = themed('HardDrive', BaseHardDrive)
+export const Hash = themed('Hash', BaseHash)
 export const Heading = themed('Heading', BaseHeading)
 export const Heart = themed('Heart', BaseHeart)
 export const HeartOff = themed('HeartOff', BaseHeartOff)
