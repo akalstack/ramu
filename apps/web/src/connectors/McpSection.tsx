@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Globe, Plus, Puzzle, RefreshCw, SquareTerminal } from '@/icons'
+import { Globe, Plus, Puzzle, RefreshCw, SquareTerminal, X } from '@/icons'
 import {
   RECOMMENDED_MCP_SERVERS,
   recommendedConnection,
@@ -19,6 +19,7 @@ import { ProviderIcon } from '../models/ProviderIcon'
 import type { PortableMcpServer, WaitingTool } from '@ramu/shared/toolSync'
 import type { AgentProvider, Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
@@ -35,10 +36,24 @@ import { t, useLanguage } from '../i18n'
 import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
 import { brandOf } from '@ramu/shared/brands'
-import { Advanced, ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
+import {
+  Advanced,
+  ToolSettingsHeader,
+  displayName,
+  ExtensionGrid,
+  ExtensionIcon,
+  ExtensionItem,
+  Quiet,
+  SectionTitle,
+} from './parts'
+import { ProviderFound } from './ProviderFound'
+import { cn } from 'cn'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 type Entry = McpConnectorManagement['connections'][number]
+
+/** A tool's Ask / Allow / Off: the segmented control at its smallest, to fit the detail column. */
+const TOOL_CHOICE_CLASS = 'h-5 min-h-5 px-[7px] text-[length:var(--font-micro)]'
 
 const iconOf = (connection: McpConnectorConnection) =>
   connection.transport.type === 'http' ? <Globe size={16} /> : <SquareTerminal size={16} />
@@ -198,7 +213,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
     if (entry.status === 'disabled') return null
     if (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission')
       return (
-        <Button size="sm" variant="secondary" disabled={!canAdminister} onClick={() => void signIn(connection)}>
+        <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => void signIn(connection)}>
           {t('Sign in')}
         </Button>
       )
@@ -206,7 +221,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
       return (
         <Button
           size="sm"
-          variant="secondary"
+          variant="outline"
           disabled={!canAdminister || busy !== null}
           onClick={() => void turnOn(connection)}
         >
@@ -228,7 +243,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
             <Button size="sm" variant="ghost" onClick={() => findPlugins('tools')}>
               {t('Find more')}
             </Button>
-            <Button size="sm" variant="secondary" disabled={!canAdminister} onClick={() => setEditing('new')}>
+            <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => setEditing('new')}>
               <Plus size={14} />
               {t('Add server')}
             </Button>
@@ -236,88 +251,147 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
         }
       />
       {error?.id === 'page' && <Quiet alert>{error.text}</Quiet>}
-      {!status ? (
-        <Quiet>{t('Loading MCP servers…')}</Quiet>
-      ) : (
-        <>
-          <WaitingTools
-            kind="mcp"
-            status={sync}
-            busy={busy}
-            onReview={setReceived}
-            onRemove={(entry) => {
-              const here = (status?.connections ?? []).find(
-                (item) => item.connection.name === entry.tool.name && !item.connection.split && !item.plugin,
-              )
-              if (here) void act(entry.key, () => invoke('mcpConnectors.remove', here.connection.id))
-            }}
-          />
-          <SectionTitle title={t('Your servers')} count={connections.length} />
-          {connections.length ? (
-            <ExtensionGrid label={t('Your servers')}>
-              {connections.map((entry) => (
-                <ExtensionItem
-                  key={entry.connection.id}
-                  name={entry.connection.name}
-                  icon={brandOf(entry.connection.name) ? undefined : iconOf(entry.connection)}
-                  subtitle={
-                    error?.id === entry.connection.id ? <span className="text-bad">{error.text}</span> : describe(entry)
-                  }
-                  muted={entry.status === 'disabled'}
-                  badge={
-                    signingIn === entry.connection.id ? (
-                      <Badge variant="outline">{t('Signing in…')}</Badge>
-                    ) : entry.plugin ? (
-                      <Badge variant="outline" title={t('From the {0} plugin', { '0': entry.plugin.name })}>
-                        <Puzzle size={11} aria-hidden />
-                        {displayName(entry.plugin.name)}
-                      </Badge>
-                    ) : undefined
-                  }
-                  onOpen={() => setOpenId(entry.connection.id)}
-                  action={action(entry)}
-                />
-              ))}
-            </ExtensionGrid>
+      {/* A server's details open beside the list, so its tools are set without losing the list. */}
+      <div className={cn('grid min-w-0 border-t border-line', open && 'grid-cols-[minmax(0,1fr)_340px]')}>
+        <div className={cn('flex min-w-0 flex-col pb-2', open && 'border-r border-line pr-4')}>
+          {!status ? (
+            <Quiet>{t('Loading MCP servers…')}</Quiet>
           ) : (
-            <Quiet>{query ? t('No server matches.') : t('No servers yet. Add one below or your own.')}</Quiet>
-          )}
-          {recommended.length > 0 && (
             <>
-              <SectionTitle
-                title={t('Recommended')}
-                help={t('Hosted by each service; you sign in with your own account.')}
+              <WaitingTools
+                kind="mcp"
+                status={sync}
+                busy={busy}
+                onReview={setReceived}
+                onRemove={(entry) => {
+                  const here = (status?.connections ?? []).find(
+                    (item) => item.connection.name === entry.tool.name && !item.connection.split && !item.plugin,
+                  )
+                  if (here) void act(entry.key, () => invoke('mcpConnectors.remove', here.connection.id))
+                }}
               />
-              <ExtensionGrid label={t('Recommended')}>
-                {recommended.map((server) => (
-                  <ExtensionItem
-                    key={server.url}
-                    name={server.name}
-                    title={server.title}
-                    subtitle={server.description}
-                    badge={server.plugin ? <Badge variant="outline">{t('Plugin')}</Badge> : undefined}
-                    onOpen={() => setAdding(server)}
-                    action={
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-label={t('Add {name}', { name: server.title })}
-                        disabled={!canAdminister || busy !== null}
-                        onClick={() => setAdding(server)}
-                      >
-                        {t('Add')}
-                      </Button>
-                    }
+              <SectionTitle title={t('Your servers')} count={connections.length} />
+              {connections.length ? (
+                <ExtensionGrid label={t('Your servers')}>
+                  {connections.map((entry) => (
+                    <ExtensionItem
+                      key={entry.connection.id}
+                      name={entry.connection.name}
+                      icon={brandOf(entry.connection.name) ? undefined : iconOf(entry.connection)}
+                      subtitle={
+                        error?.id === entry.connection.id ? (
+                          <span className="text-bad">{error.text}</span>
+                        ) : (
+                          describe(entry)
+                        )
+                      }
+                      muted={entry.status === 'disabled'}
+                      badge={
+                        signingIn === entry.connection.id ? (
+                          <Badge variant="outline">{t('Signing in…')}</Badge>
+                        ) : entry.plugin ? (
+                          <Badge variant="outline" title={t('From the {0} plugin', { '0': entry.plugin.name })}>
+                            <Puzzle size={11} aria-hidden />
+                            {displayName(entry.plugin.name)}
+                          </Badge>
+                        ) : undefined
+                      }
+                      selected={entry.connection.id === openId}
+                      onOpen={() => setOpenId(entry.connection.id)}
+                      action={action(entry)}
+                    />
+                  ))}
+                </ExtensionGrid>
+              ) : (
+                <Quiet>{query ? t('No server matches.') : t('No servers yet. Add one below or your own.')}</Quiet>
+              )}
+              {recommended.length > 0 && (
+                <>
+                  <SectionTitle
+                    title={t('Recommended')}
+                    help={t('Hosted by each service; you sign in with your own account.')}
                   />
-                ))}
-              </ExtensionGrid>
+                  <ExtensionGrid label={t('Recommended')}>
+                    {recommended.map((server) => (
+                      <ExtensionItem
+                        key={server.url}
+                        name={server.name}
+                        title={server.title}
+                        subtitle={server.description}
+                        badge={server.plugin ? <Badge variant="outline">{t('Plugin')}</Badge> : undefined}
+                        onOpen={() => setAdding(server)}
+                        action={
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-label={t('Add {name}', { name: server.title })}
+                            disabled={!canAdminister || busy !== null}
+                            onClick={() => setAdding(server)}
+                          >
+                            {t('Add')}
+                          </Button>
+                        }
+                      />
+                    ))}
+                  </ExtensionGrid>
+                </>
+              )}
             </>
           )}
-        </>
-      )}
-      <Advanced title={t('Advanced: accounts per identity, sign-in by address, and every server setting')}>
-        <McpSettings />
-      </Advanced>
+          <Advanced title={t('Advanced: accounts per identity, sign-in by address, and every server setting')}>
+            <McpSettings />
+          </Advanced>
+          <ProviderFound kind="mcp" />
+        </div>
+        {open && (
+          <ServerDetail
+            key={open.connection.id}
+            entry={open}
+            sync={sync}
+            projects={projects}
+            busy={busy}
+            error={error?.id === open.connection.id ? error.text : null}
+            canAdminister={canAdminister}
+            logins={loginsFor(open.connection)}
+            onClose={() => setOpenId(null)}
+            onEdit={() => setEditing(open.connection)}
+            onSignIn={() => void signIn(open.connection)}
+            onApply={(choices) => void turnOn(open.connection, choices)}
+            onEnabled={(enabled) => {
+              const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
+              void act(open.connection.id, () =>
+                invoke('mcpConnectors.save', { ...definition, enabled }, open.connection.id),
+              )
+            }}
+            onUse={(use) => {
+              const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
+              void act(open.connection.id, async () => {
+                const saved = await invoke(
+                  'mcpConnectors.save',
+                  {
+                    ...definition,
+                    providers: use.providers,
+                    scope: use.place
+                      ? { hostWide: false, projectIds: [use.place] }
+                      : { hostWide: true, projectIds: [] },
+                  },
+                  open.connection.id,
+                )
+                // An agent just added gets the tools the others have; its own login is asked for next if it needs one.
+                const logins = loginsFor(saved)
+                if (open.granted?.length && logins.length)
+                  await invoke('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
+              })
+            }}
+            onRemove={() =>
+              void act(open.connection.id, async () => {
+                await invoke('mcpConnectors.remove', open.connection.id)
+                setOpenId(null)
+              })
+            }
+          />
+        )}
+      </div>
       {adding && (
         <AddRecommended
           server={adding}
@@ -345,51 +419,6 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
           canAdminister={canAdminister}
           onCancel={() => setReceived(null)}
           onAdd={() => void addReceived(received)}
-        />
-      )}
-      {open && (
-        <ServerDetail
-          entry={open}
-          sync={sync}
-          projects={projects}
-          busy={busy}
-          error={error?.id === open.connection.id ? error.text : null}
-          canAdminister={canAdminister}
-          logins={loginsFor(open.connection)}
-          onClose={() => setOpenId(null)}
-          onEdit={() => setEditing(open.connection)}
-          onSignIn={() => void signIn(open.connection)}
-          onApply={(choices) => void turnOn(open.connection, choices)}
-          onEnabled={(enabled) => {
-            const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
-            void act(open.connection.id, () =>
-              invoke('mcpConnectors.save', { ...definition, enabled }, open.connection.id),
-            )
-          }}
-          onUse={(use) => {
-            const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
-            void act(open.connection.id, async () => {
-              const saved = await invoke(
-                'mcpConnectors.save',
-                {
-                  ...definition,
-                  providers: use.providers,
-                  scope: use.place ? { hostWide: false, projectIds: [use.place] } : { hostWide: true, projectIds: [] },
-                },
-                open.connection.id,
-              )
-              // An agent just added gets the tools the others have; its own login is asked for next if it needs one.
-              const logins = loginsFor(saved)
-              if (open.granted?.length && logins.length)
-                await invoke('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
-            })
-          }}
-          onRemove={() =>
-            void act(open.connection.id, async () => {
-              await invoke('mcpConnectors.remove', open.connection.id)
-              setOpenId(null)
-            })
-          }
         />
       )}
       {editing && (
@@ -562,8 +591,8 @@ function ReceivedServer({
 }
 
 /**
- * One server: whether it is on, which agents use it and where, and its tools, each asking before it runs, running
- * without asking, or left off. Check connection reads the tools again from the server.
+ * One server, beside the list: whether it is on, which agents use it and where, and its tools, each asking before it
+ * runs, running without asking, or left off. Check connection reads the tools again from the server.
  */
 function ServerDetail({
   entry,
@@ -643,34 +672,39 @@ function ServerDetail({
         ? (asThere[name] ?? 'off')
         : defaultToolChoice(tool))
   const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
-  if (confirmRemove)
-    return (
-      <Dialog
-        title={t('Remove {name}?', { name: connection.name })}
-        confirmLabel={t('Remove')}
-        danger
-        busy={busy === connection.id}
-        onCancel={() => setConfirmRemove(false)}
-        onConfirm={() => void elsewhere.before().then(onRemove)}
-      >
-        <p className="m-0 text-control">
-          {t('Agents lose its tools, and its saved sign-in is deleted from this host.')}
-        </p>
-        <RemoveElsewhere control={elsewhere} />
-      </Dialog>
-    )
+  const full =
+    connection.transport.type === 'http'
+      ? connection.transport.url
+      : [connection.transport.command, ...connection.transport.args].join(' ')
+  // A local command reads by its name; the full path is on hover.
+  const shown =
+    connection.transport.type === 'http'
+      ? full
+      : [connection.transport.command.split(/[\\/]/).pop(), ...connection.transport.args].join(' ')
+  const working = busy === connection.id
   return (
-    <Dialog
-      title={displayName(connection.name)}
-      closable
-      confirmLabel={granted ? t('Save') : t('Turn on')}
-      confirmDisabled={!canAdminister || !connection.enabled || !tools?.length}
-      busy={busy === connection.id}
-      error={error}
-      onConfirm={() => onApply(Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name, tool)])))}
-      onCancel={onClose}
-      footerLeading={
-        entry.plugin ? (
+    <aside
+      aria-label={displayName(connection.name)}
+      className="server-detail flex min-w-0 flex-col gap-2.5 pt-3 pb-4 pl-4"
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <ExtensionIcon
+          name={connection.name}
+          icon={brandOf(connection.name) ? undefined : iconOf(connection)}
+          size={32}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h3 className="m-0 truncate text-[length:var(--font-large)] font-semibold">{displayName(connection.name)}</h3>
+          <p className="m-0 flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
+            <span className="truncate font-mono" title={full}>
+              {shown}
+            </span>
+            {entry.plugin && (
+              <span className="flex-none">· {t('From the {0} plugin', { '0': displayName(entry.plugin.name) })}</span>
+            )}
+          </p>
+        </div>
+        {entry.plugin ? (
           // What it runs comes from the plugin, so removing or changing it happens there.
           <Button size="sm" variant="ghost" onClick={() => openToolSettings('plugins', entry.plugin!.id)}>
             <Puzzle size={13} />
@@ -678,61 +712,43 @@ function ServerDetail({
           </Button>
         ) : (
           <>
+            <Button size="sm" variant="ghost" disabled={!canAdminister} onClick={onEdit}>
+              {t('Edit')}
+            </Button>
             <Button
               size="sm"
               variant="ghost"
-              className="hover:text-bad"
+              className="text-bad hover:text-bad"
               disabled={!canAdminister}
               onClick={() => setConfirmRemove(true)}
             >
               {t('Remove')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={!canAdminister} onClick={onEdit}>
-              {t('Edit')}
-            </Button>
           </>
-        )
-      }
-    >
-      <div className="flex min-w-0 flex-col gap-3">
-        {!entry.plugin && !connection.split && <AvailableOn toolKey={`mcp:${connection.name}`} status={sync} />}
-        {(() => {
-          const full =
-            connection.transport.type === 'http'
-              ? connection.transport.url
-              : [connection.transport.command, ...connection.transport.args].join(' ')
-          // A local command reads by its name; the full path is on hover.
-          const shown =
-            connection.transport.type === 'http'
-              ? full
-              : [connection.transport.command.split(/[\\/]/).pop(), ...connection.transport.args].join(' ')
-          return (
-            <p className="m-0 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-              <span className="truncate font-mono" title={full}>
-                {shown}
-              </span>
-              {entry.plugin && (
-                <span className="flex-none">· {t('From the {0} plugin', { '0': displayName(entry.plugin.name) })}</span>
-              )}
-            </p>
-          )
-        })()}
-        <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2">
-          <span className="flex min-w-0 flex-col">
-            <span className="flex items-center gap-1.5 text-control text-foreground">
-              {connection.enabled &&
-                agents.map((provider) => <ProviderIcon key={provider} provider={provider} size={13} />)}
-              {!connection.enabled
-                ? t('Off')
-                : agents.length
-                  ? agents.length === AGENT_PROVIDERS.length
-                    ? t('On for every agent')
-                    : t('On for {0}', { '0': agents.map(providerName).join(', ') })
-                  : t('Not on yet')}
-            </span>
-            <span className="text-caption text-muted-foreground">
-              {t('Offered to {0}', { '0': connection.providers.map(providerName).join(', ') })}
-            </span>
+        )}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="size-6 flex-none"
+          aria-label={t('Close details')}
+          onClick={onClose}
+        >
+          <X size={14} />
+        </Button>
+      </div>
+      {!entry.plugin && !connection.split && <AvailableOn toolKey={`mcp:${connection.name}`} status={sync} />}
+      <div className="flex flex-col gap-1.5 rounded-(--radius-row) px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="flex min-h-[22px] items-center gap-2">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-control text-foreground">
+            {connection.enabled &&
+              agents.map((provider) => <ProviderIcon key={provider} provider={provider} size={13} />)}
+            {!connection.enabled
+              ? t('Off')
+              : agents.length
+                ? agents.length === AGENT_PROVIDERS.length
+                  ? t('On for every agent')
+                  : t('On for {0}', { '0': agents.map(providerName).join(', ') })
+                : t('Not on yet')}
           </span>
           <Switch
             aria-label={t('Use {name}', { name: connection.name })}
@@ -741,10 +757,13 @@ function ServerDetail({
             onCheckedChange={onEnabled}
           />
         </div>
+        <span className="text-caption text-(--text-3)">
+          {t('Offered to {0}', { '0': connection.providers.map(providerName).join(', ') })}
+        </span>
         {entry.plugin ? null : connection.scope.projectIds.length > 1 ? (
-          <p className="m-0 text-caption text-muted-foreground">
+          <span className="text-caption text-(--text-3)">
             {t('Used in {0} projects. Change them with Edit.', { 0: connection.scope.projectIds.length })}
-          </p>
+          </span>
         ) : (
           <UseFor
             value={{
@@ -756,43 +775,45 @@ function ServerDetail({
             disabled={!canAdminister || busy !== null}
           />
         )}
-        {connection.transport.type === 'http' &&
-          (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission') && (
-            <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption">
-              <span className="text-muted-foreground">
-                {t('{name} asks you to sign in with your account.', { name: connection.name })}
-              </span>
-              <Button size="sm" variant="secondary" disabled={!canAdminister} onClick={onSignIn}>
-                {t('Sign in')}
-              </Button>
-            </div>
-          )}
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-control font-medium text-foreground">{t('Tools')}</span>
-          <Button size="sm" variant="ghost" disabled={checking || !connection.enabled} onClick={() => void check()}>
-            <RefreshCw size={13} className={checking ? 'animate-spin' : undefined} />
-            {t('Check connection')}
-          </Button>
-        </div>
-        {checkError ? (
-          <p role="alert" className="m-0 text-caption text-bad">
-            {checkError}
-          </p>
-        ) : !tools ? (
-          <p className="m-0 text-caption text-muted-foreground">
-            {checking ? t('Connecting…') : t('Check the connection to see its tools.')}
-          </p>
-        ) : (
-          <ul className="m-0 flex max-h-72 list-none flex-col overflow-auto p-0" aria-label={t('Tools')}>
+      </div>
+      {connection.transport.type === 'http' &&
+        (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission') && (
+          <div className="flex items-center justify-between gap-3 rounded-(--radius-row) px-2.5 py-2 text-caption shadow-[inset_0_0_0_1px_var(--line)]">
+            <span className="text-muted-foreground">
+              {t('{name} asks you to sign in with your account.', { name: connection.name })}
+            </span>
+            <Button size="sm" variant="outline" disabled={!canAdminister} onClick={onSignIn}>
+              {t('Sign in')}
+            </Button>
+          </div>
+        )}
+      <div className="mt-0.5 flex items-center gap-2">
+        <span className="text-caption font-semibold text-(--text-3)">{t('Tools')}</span>
+        {tools && <span className="text-micro font-medium text-(--text-3) tabular-nums">{tools.length}</span>}
+        <span className="min-w-0 flex-1" />
+        <Button size="sm" variant="outline" disabled={checking || !connection.enabled} onClick={() => void check()}>
+          <RefreshCw size={13} className={checking ? 'animate-spin' : undefined} />
+          {t('Check connection')}
+        </Button>
+      </div>
+      {checkError ? (
+        <p role="alert" className="m-0 text-caption text-bad">
+          {checkError}
+        </p>
+      ) : !tools ? (
+        <p className="m-0 text-caption text-(--text-3)">
+          {checking ? t('Connecting…') : t('Check the connection to see its tools.')}
+        </p>
+      ) : (
+        <>
+          <ul className="m-0 flex max-h-[420px] list-none flex-col overflow-auto p-0" aria-label={t('Tools')}>
             {tools.map((tool) => (
-              <li key={tool.name} className="flex items-center gap-3 py-1.5 [&+&]:border-t [&+&]:border-line">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-mono text-caption text-foreground">{tool.name}</span>
-                  {tool.description && (
-                    <span className="truncate text-caption text-muted-foreground" title={tool.description}>
-                      {tool.description}
-                    </span>
-                  )}
+              <li key={tool.name} className="flex h-[30px] flex-none items-center gap-2 border-t border-line">
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-caption text-foreground"
+                  title={tool.description || undefined}
+                >
+                  {tool.name}
                 </span>
                 <SegmentedControl
                   size="sm"
@@ -802,36 +823,74 @@ function ServerDetail({
                     values[0] && setChoices({ ...choices, [tool.name]: values[0] as McpConnectorToolChoice })
                   }
                 >
-                  <SegmentedItem value="ask" className="h-7 px-2 text-caption" title={t('Asks you before each call')}>
+                  <SegmentedItem value="ask" className={TOOL_CHOICE_CLASS} title={t('Asks you before each call')}>
                     {t('Ask')}
                   </SegmentedItem>
-                  <SegmentedItem value="allow" className="h-7 px-2 text-caption" title={t('Runs without asking')}>
+                  <SegmentedItem value="allow" className={TOOL_CHOICE_CLASS} title={t('Runs without asking')}>
                     {t('Allow')}
                   </SegmentedItem>
-                  <SegmentedItem value="off" className="h-7 px-2 text-caption" title={t('Agents do not get it')}>
+                  <SegmentedItem value="off" className={TOOL_CHOICE_CLASS} title={t('Agents do not get it')}>
                     {t('Off')}
                   </SegmentedItem>
                 </SegmentedControl>
               </li>
             ))}
           </ul>
-        )}
-        <SafetyCheck
-          target={{
-            kind: 'mcp',
-            connectionId: connection.id,
-            ...(tools
-              ? {
-                  tools: tools.slice(0, 300).map((tool) => ({
-                    name: tool.name.slice(0, 200),
-                    ...(tool.description ? { description: tool.description.slice(0, 4000) } : {}),
-                  })),
-                }
-              : {}),
-          }}
-          disabled={checking}
-        />
+          <p className="m-0 border-t border-line pt-1 text-caption text-(--text-3)">
+            {t('Ask asks before each call, Allow runs without asking, Off hides it.')}
+          </p>
+        </>
+      )}
+      <SafetyCheck
+        target={{
+          kind: 'mcp',
+          connectionId: connection.id,
+          ...(tools
+            ? {
+                tools: tools.slice(0, 300).map((tool) => ({
+                  name: tool.name.slice(0, 200),
+                  ...(tool.description ? { description: tool.description.slice(0, 4000) } : {}),
+                })),
+              }
+            : {}),
+        }}
+        disabled={checking}
+      />
+      {error && (
+        <p role="alert" className="m-0 text-caption text-bad">
+          {error}
+        </p>
+      )}
+      {/* The tool choices are a draft until applied: Save keeps them, Turn on gives a new server its first ones. */}
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          variant="default"
+          className={PRIMARY_ACTION_CLASS}
+          disabled={!canAdminister || !connection.enabled || !tools?.length || working}
+          onClick={() =>
+            onApply(Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name, tool)])))
+          }
+        >
+          {working && <RefreshCw size={13} className="animate-spin" aria-hidden />}
+          {granted ? t('Save') : t('Turn on')}
+        </Button>
       </div>
-    </Dialog>
+      {confirmRemove && (
+        <Dialog
+          title={t('Remove {name}?', { name: connection.name })}
+          confirmLabel={t('Remove')}
+          danger
+          busy={working}
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => void elsewhere.before().then(onRemove)}
+        >
+          <p className="m-0 text-control">
+            {t('Agents lose its tools, and its saved sign-in is deleted from this host.')}
+          </p>
+          <RemoveElsewhere control={elsewhere} />
+        </Dialog>
+      )}
+    </aside>
   )
 }

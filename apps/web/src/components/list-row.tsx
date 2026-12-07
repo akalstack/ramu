@@ -15,8 +15,11 @@ type RowProps = {
   aside?: ReactNode
   /** Right-aligned meta: a time, a count, a host. Times use tabular numbers. */
   meta?: ReactNode
-  /** `nav` is 30px (sidebar and other navigation), `content` 36px (lists in a pane). */
-  height?: 'nav' | 'content'
+  /**
+   * `nav` is 30px (sidebar and other navigation), `content` 36px (lists in a pane), `dense` 28px (a long section list
+   * that must fit without scrolling, such as Settings').
+   */
+  height?: 'nav' | 'content' | 'dense'
   selected?: boolean
   className?: string
 }
@@ -74,7 +77,11 @@ export function Row({
   )
   const shape = cn(
     'list-row flex w-full min-w-0 flex-none items-center gap-2 overflow-hidden rounded-(--radius-row) px-2 py-0',
-    height === 'nav' ? 'h-(--row-nav) min-h-(--row-nav)' : 'h-(--row-content) min-h-(--row-content)',
+    height === 'nav'
+      ? 'h-(--row-nav) min-h-(--row-nav)'
+      : height === 'dense'
+        ? 'h-7 min-h-7'
+        : 'h-(--row-content) min-h-(--row-content)',
     'text-[length:var(--font-control)]',
     selected && 'bg-(--selected)',
     className,

@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import { cn } from 'cn'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CHIP_CLASS } from './button-classes'
+import { useSettingsField } from '../settings/settingsField'
 
 /*
  * Ramu marks controls by fill, not outline (`--color-input` is transparent), so a toggle group in shadcn's outline style
@@ -16,8 +17,21 @@ type ItemProps = Omit<ComponentProps<typeof ToggleGroupItem>, 'variant'>
  * control (DIRECTION.md): a 2px track with an 8px corner, 24px items with a 6px corner; the chosen item is the raised
  * surface with the pane's ring in light, the selected fill in dark (`--segment-on`).
  */
-export function SegmentedControl({ className, ...props }: GroupProps) {
-  return <ToggleGroup {...props} spacing={0} className={cn('gap-0 rounded-(--radius-s) bg-hover p-0.5', className)} />
+export function SegmentedControl({ className, onValueChange, disabled, ...props }: GroupProps) {
+  // In a Settings row it marks its setting edited and follows the row's view-only state, as a switch or select does.
+  const field = useSettingsField()
+  return (
+    <ToggleGroup
+      {...props}
+      disabled={disabled || field?.disabled}
+      onValueChange={(...args) => {
+        field?.mark()
+        onValueChange?.(...args)
+      }}
+      spacing={0}
+      className={cn('gap-0 rounded-(--radius-s) bg-hover p-0.5', className)}
+    />
+  )
 }
 
 /** One segment; also used by tabs that read as a segmented control (Needs you's Waiting / Later / Learned). */

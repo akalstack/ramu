@@ -5964,8 +5964,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pilih satu untuk dipakai sekarang, hanya di perangkat ini. Tidak ada yang disimpan sampai kamu menyimpan perubahan.',
   'Rename theme': 'Ganti nama tema',
   'Theme actions for {name}': 'Aksi tema untuk {name}',
-  'Themes you keep, import or make appear here. Customize a built-in theme to start.':
-    'Tema yang kamu simpan, impor, atau buat muncul di sini. Sesuaikan tema bawaan untuk memulai.',
+  'Themes you keep, import or make appear here': 'Tema yang kamu simpan, impor, atau buat muncul di sini',
   'This theme is in use. Ramu Default takes over. You can export it first to keep a copy.':
     'Tema ini sedang dipakai. Ramu Default akan menggantikannya. Kamu bisa mengekspornya dulu untuk menyimpan salinan.',
   Yours: 'Milikmu',
@@ -10824,8 +10823,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   edit: 'ubah',
   'new routine': 'rutinitas baru',
   Missed: 'Terlewat',
-  'Needs your review': 'Perlu review-mu',
-  'Waiting on others': 'Menunggu orang lain',
   '1 reply': '1 balasan',
   '{0} replies': '{0} balasan',
   'line {0}': 'baris {0}',
@@ -10853,8 +10850,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This host has no project to start it in': 'Host ini tidak punya proyek untuk memulainya',
   "Start a thread opens a new thread in its project with the issue's brief already written.":
     'Mulai thread membuka thread baru di proyeknya dengan ringkasan issue yang sudah ditulis.',
-  '{0} open': '{0} terbuka',
   '{0} closed': '{0} ditutup',
   '{0} issues': '{0} issue',
   'search': 'cari',
+  '1 change not saved yet': '1 perubahan belum disimpan',
+  '{0} changes not saved yet': '{0} perubahan belum disimpan',
+  'Close details': 'Tutup detail',
+  'Ask asks before each call, Allow runs without asking, Off hides it.':
+    'Tanya dulu meminta izin sebelum tiap panggilan, Izinkan berjalan tanpa bertanya, Mati menyembunyikannya.',
 }

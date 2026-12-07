@@ -49,9 +49,9 @@ export function Row({
   )
 }
 
-/** The neutral switch every setup row uses: ink when on, so violet stays for the primary action. */
-export function SetupSwitch({ className, ...props }: ComponentProps<typeof Switch>) {
-  return <Switch size="sm" className={cn('switch-ink', className)} {...props} />
+/** The small switch every setup row uses. */
+export function SetupSwitch(props: ComponentProps<typeof Switch>) {
+  return <Switch size="sm" {...props} />
 }
 
 /** A radio row: the ring first, then the choice and a short note, the chosen row on the hover fill. */

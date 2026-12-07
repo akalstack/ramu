@@ -10,7 +10,7 @@ import { t } from '../i18n'
 /** The setting a row edits, so its title can show where that setting stands on each host. */
 const RowSetting = createContext<string | undefined>(undefined)
 
-/** A native Field with the compact row layout shared by desktop Settings. */
+/** A native Field with the hairline row layout shared by desktop Settings. */
 export function SettingsRow({
   className,
   setting,
@@ -30,15 +30,14 @@ export function SettingsRow({
       orientation="horizontal"
       className={cn(
         'settings-row',
-        '[&_>_span:first-child]:min-w-0 [&_strong]:font-medium [&_>_span:first-child_.block]:mt-1 [&_>_span:first-child_.block]:leading-[18px]',
-        '[&_>_span:first-child_.block]:max-w-[420px] [&_.dropdown-trigger]:min-w-[150px] [&_.dropdown-trigger]:max-w-[230px] [&_.dropdown-trigger]:flex-none',
+        '[&_>_span:first-child]:min-w-0 [&_strong]:font-medium [&_>_span:first-child_.block]:leading-[1.4]',
+        '[&_>_span:first-child_.block]:max-w-[560px] [&_>_span:first-child_.block]:mt-0.5 [&_.dropdown-trigger]:max-w-[230px] [&_.dropdown-trigger]:flex-none',
         "[&_[data-slot='input']]:w-[230px] [&_[data-slot='input']]:flex-none [&_input:not([type='checkbox'])]:w-[230px] [&_input:not([type='checkbox'])]:flex-none",
-        '[&:first-child]:[border-top-left-radius:var(--radius-m)] [&:first-child]:[border-top-right-radius:var(--radius-m)] [:not(.settings-row)_+_&]:[border-top-left-radius:var(--radius-m)] [:not(.settings-row)_+_&]:[border-top-right-radius:var(--radius-m)]',
-        '[&:not(:has(+_.settings-row))]:[border-bottom-color:transparent] [&:not(:has(+_.settings-row))]:[border-bottom-left-radius:var(--radius-m)] [&:not(:has(+_.settings-row))]:[border-bottom-right-radius:var(--radius-m)] [&:not(:has(+_.settings-row))]:mb-4',
+        // Hairline rows on the page itself (DIRECTION.md): label and help on the left, the control on the right.
+        '[&:first-child]:border-t-0 [&:not(:has(+_.settings-row))]:mb-3',
         '[&.settings-stack]:flex-col [&.settings-stack]:items-stretch [&.settings-stack]:gap-2',
         '[&.settings-stack_textarea]:w-full [&.settings-stack_textarea]:resize-y flex justify-between',
-        'gap-6 [border-bottom:1px_solid_var(--line)] p-[12px_16px] items-center',
-        'bg-fill',
+        'min-h-12 gap-6 border-t border-line bg-transparent px-0 py-1.5 items-center',
         className,
       )}
       {...props}

@@ -60,3 +60,19 @@ export function useStagedValue<T>(key: string, saved: T, apply: (value: T) => un
   const { valueOf, stage } = useStaging()
   return [valueOf(key, saved), (value) => stage(key, value, saved, apply)]
 }
+
+/**
+ * How many changes Save would write, for the "N changes not saved yet" note: each preference path changed or marked
+ * once (a reset marks a path without changing its value), the model sets as one, the environment as one and each
+ * setting staged outside the preferences. Zero exactly when there is nothing to save.
+ */
+export function unsavedCount(changes: {
+  paths: readonly string[]
+  marked: ReadonlySet<string>
+  models: boolean
+  environment: boolean
+  staged: number
+}) {
+  const settings = new Set([...changes.paths, ...changes.marked, ...(changes.models ? ['$models'] : [])])
+  return settings.size + (changes.environment ? 1 : 0) + changes.staged
+}

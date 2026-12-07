@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { ChevronRight } from '@/icons'
 import { brandOf } from '@ramu/shared/brands'
 import { cn } from 'cn'
 import { BrandIcon } from '@/components/brand-icon'
@@ -74,18 +75,19 @@ export const displayName = (name: string) =>
     )
     .join(' ')
 
-/** Two columns of items once the page is wide enough, one on a narrow window. */
+/** A list of items, one 36px row each. */
 export function ExtensionGrid({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <ul aria-label={label} className="m-0 grid list-none grid-cols-1 gap-x-6 gap-y-1 p-0 @[720px]:grid-cols-2">
+    <ul aria-label={label} className="m-0 flex list-none flex-col p-0">
       {children}
     </ul>
   )
 }
 
 /**
- * One plugin, skill or server: its tile, name and one line about it, opening its details; the trailing action (Install,
- * Turn on, a state) sits apart from the row so it can be pressed without opening it.
+ * One plugin, skill or server as one 36px row (DIRECTION.md "One row everywhere"): its tile, name and a quiet line
+ * about it, opening its details; the trailing action (Install, Turn on, a state) sits apart from the row so it can be
+ * pressed without opening it.
  */
 export function ExtensionItem({
   name,
@@ -96,6 +98,7 @@ export function ExtensionItem({
   badge,
   action,
   muted,
+  selected,
   onOpen,
 }: {
   name: string
@@ -107,34 +110,48 @@ export function ExtensionItem({
   badge?: ReactNode
   action?: ReactNode
   muted?: boolean
+  /** Its details are open beside the list. */
+  selected?: boolean
   onOpen?: () => void
 }) {
   const body = (
     <>
-      <ExtensionIcon name={name} icon={icon} picture={picture} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span
-            className={cn('truncate text-control font-medium', muted ? 'text-muted-foreground' : 'text-foreground')}
-          >
-            {title ?? displayName(name)}
-          </span>
-          {badge}
-        </span>
-        <span className="truncate text-caption text-muted-foreground">{subtitle}</span>
+      <span className={cn('flex flex-none', muted && 'opacity-55')}>
+        <ExtensionIcon name={name} icon={icon} picture={picture} size={24} />
       </span>
+      <span className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden whitespace-nowrap">
+        <span
+          className={cn(
+            'flex-none truncate text-control font-medium [max-width:60%]',
+            muted ? 'text-muted-foreground' : 'text-foreground',
+          )}
+        >
+          {title ?? displayName(name)}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-control text-(--text-3)">{subtitle}</span>
+      </span>
+      {badge && <span className="flex flex-none items-center">{badge}</span>}
     </>
   )
   return (
-    <li className="group/item relative flex min-w-0 items-center gap-2 rounded-(--radius-m) hover:bg-hover">
+    <li
+      className={cn(
+        'group/item relative -mx-2 flex h-9 min-w-0 items-center gap-2 rounded-(--radius-row) hover:bg-hover',
+        selected && 'bg-(--selected) hover:bg-(--selected)',
+      )}
+    >
       {onOpen ? (
-        <RowButton className="min-w-0 flex-1 gap-3 rounded-(--radius-m) p-2 hover:bg-transparent" onClick={onOpen}>
+        <RowButton
+          className="h-9 min-h-9 min-w-0 flex-1 gap-2.5 rounded-(--radius-row) px-2 py-0 hover:bg-transparent"
+          aria-current={selected || undefined}
+          onClick={onOpen}
+        >
           {body}
         </RowButton>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3 p-2">{body}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2">{body}</div>
       )}
-      {action && <div className="flex flex-none items-center pr-2">{action}</div>}
+      {action && <div className="flex flex-none items-center gap-1.5 pr-2">{action}</div>}
     </li>
   )
 }
@@ -152,20 +169,28 @@ export function SectionTitle({
   action?: ReactNode
 }) {
   return (
-    <div className="mt-6 mb-1 flex items-end justify-between gap-3 first:mt-0">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 className="m-0 flex items-center gap-2 text-control font-medium text-foreground">
-          {title}
-          {count !== undefined && <span className="text-caption font-normal text-muted-foreground">{count}</span>}
-        </h3>
-        {help && <p className="m-0 text-caption text-muted-foreground">{help}</p>}
-      </div>
+    <div className="mt-3 flex min-h-[26px] items-center justify-between gap-3">
+      <h3 className="m-0 flex min-w-0 items-center gap-1.5 text-caption font-medium text-(--text-3)">
+        <span className="flex-none">{title}</span>
+        {count !== undefined && <span className="flex-none tabular-nums">{count}</span>}
+        {help && (
+          <span className="ml-1 min-w-0 truncate font-normal" title={help}>
+            {help}
+          </span>
+        )}
+      </h3>
       {action && <div className="flex-none">{action}</div>}
     </div>
   )
 }
 
-/** The page's title, what it is for, its search and its Add actions. */
+/**
+ * The tabs of Connectors and skills, drawn at the start of each tab's header line so the tabs, the search and the Add
+ * actions share one row.
+ */
+export const ToolTabsContext = createContext<ReactNode>(null)
+
+/** The page's tabs, search and Add actions on one line, then what it is for. */
 export function ToolSettingsHeader({
   title,
   description,
@@ -182,24 +207,26 @@ export function ToolSettingsHeader({
   actions?: ReactNode
 }) {
   useLanguage()
+  const tabs = useContext(ToolTabsContext)
   return (
-    <header className="flex flex-col gap-3 pb-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          {/* The settings section or tab above already names it on screen. */}
-          <h2 className="sr-only">{title}</h2>
-          <p className="m-0 text-control text-muted-foreground">{description}</p>
-        </div>
+    <header className="flex flex-col gap-1 pb-1.5">
+      {/* The settings section or tab already names it on screen. */}
+      <h2 className="sr-only">{title}</h2>
+      <div className="flex min-h-9 items-center gap-2">
+        {tabs}
+        <span className="min-w-0 flex-1" />
+        <SearchInput
+          className="h-7! w-[220px] min-w-[120px] shrink border-transparent! bg-transparent! shadow-[inset_0_0_0_1px_var(--line)]!"
+          aria-label={placeholder}
+          placeholder={placeholder}
+          value={query}
+          maxLength={200}
+          onChange={(event) => onQuery(event.target.value)}
+          onClear={() => onQuery('')}
+        />
         <div className="flex flex-none items-center gap-1.5">{actions}</div>
       </div>
-      <SearchInput
-        aria-label={placeholder}
-        placeholder={placeholder}
-        value={query}
-        maxLength={200}
-        onChange={(event) => onQuery(event.target.value)}
-        onClear={() => onQuery('')}
-      />
+      <p className="m-0 text-caption text-(--text-3)">{description}</p>
     </header>
   )
 }
@@ -210,9 +237,16 @@ export function ToolSettingsHeader({
  */
 export function Advanced({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <details className="group mt-8 border-t border-line pt-4">
-      <summary className="cursor-pointer text-control text-muted-foreground hover:text-foreground">{title}</summary>
-      <div className="mt-3 flex flex-col gap-2">{children}</div>
+    <details className="group mt-2 border-t border-line">
+      <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          size={13}
+          aria-hidden="true"
+          className="flex-none text-(--text-3) group-open:rotate-90 motion-safe:transition-transform"
+        />
+        {title}
+      </summary>
+      <div className="mt-1 flex flex-col gap-2">{children}</div>
     </details>
   )
 }

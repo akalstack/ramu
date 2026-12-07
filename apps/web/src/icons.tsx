@@ -249,7 +249,6 @@ import {
   StarOff as BaseStarOff,
   Strikethrough as BaseStrikethrough,
   Sunrise as BaseSunrise,
-  SwatchBook as BaseSwatchBook,
   Table as BaseTable,
   Tablet as BaseTablet,
   Target as BaseTarget,
@@ -530,7 +529,6 @@ export const StarHalf = themed('StarHalf', BaseStarHalf)
 export const StarOff = themed('StarOff', BaseStarOff)
 export const Strikethrough = themed('Strikethrough', BaseStrikethrough)
 export const Sunrise = themed('Sunrise', BaseSunrise)
-export const SwatchBook = themed('SwatchBook', BaseSwatchBook)
 export const Table = themed('Table', BaseTable)
 export const Tablet = themed('Tablet', BaseTablet)
 export const Target = themed('Target', BaseTarget)

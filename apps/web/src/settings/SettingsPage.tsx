@@ -7,6 +7,8 @@ import { SettingsAccountRow } from './AccountProfile'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
+import { Row } from '@/components/list-row'
+import { RowButton } from '@/components/row-button'
 import { openFoldAround } from '@/components/settings-row'
 import {
   Archive,
@@ -42,7 +44,7 @@ import {
 } from '@/icons'
 import { SearchInput } from '../SearchInput'
 import { pageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
-import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useComputers } from '../workspace/computers'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
@@ -105,7 +107,7 @@ export function SettingsPage({
   onSection,
   children,
   busy,
-  hasChanges,
+  changes,
   error,
   onSave,
   onClose,
@@ -118,7 +120,8 @@ export function SettingsPage({
   onSection: (section: SettingsSection, title?: string) => void
   children: ReactNode
   busy: boolean
-  hasChanges: boolean
+  /** How many settings differ from what is saved; Save waits for at least one. */
+  changes: number
   error: string | null
   onSave: () => void
   onClose: () => void
@@ -137,7 +140,7 @@ export function SettingsPage({
     if (result.kind === 'page') return open({ section: result.section, title: result.title })
     setQuery('')
     // Unsaved changes keep Settings open beneath the view rather than discarding them.
-    if (!hasChanges) onClose()
+    if (!changes) onClose()
     showThreads({ status: 'archived' })
   }
   /**
@@ -201,6 +204,15 @@ export function SettingsPage({
                 : scope.permissionHosts.length
                   ? t('Changes apply to this host.')
                   : null))
+  // The dot beside that line: red when a host failed to load, amber when one may only be viewed, green otherwise.
+  const statusTone =
+    !scope || scope.loading
+      ? 'bg-(--text-3)'
+      : scope.targets.some((entry) => entry.error)
+        ? 'bg-bad'
+        : scope.readOnlyHosts.length || scope.permissionHosts.length
+          ? 'bg-(--need)'
+          : 'bg-ok'
   const title = (text: string, hits: number[]) =>
     hits.length ? [...text].map((char, i) => (hits.includes(i) ? <mark key={i}>{char}</mark> : char)) : text
   return (
@@ -215,29 +227,52 @@ export function SettingsPage({
     >
       <DialogContent
         ref={host}
-        className="settings-page [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1200px,_calc(100vw_-_48px))] flex flex-col w-[min(1200px,_100%)] h-[min(880px,_calc(100vh_-_48px))] min-h-0 bg-surface [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden"
+        className="settings-page [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1200px,_calc(100vw_-_48px))] flex flex-col w-[min(1200px,_100%)] h-[min(884px,_calc(100vh_-_16px))] min-h-0 bg-surface [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden"
         showCloseButton={false}
         aria-describedby={undefined}
-        initialFocus={() => host.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? true}
+        initialFocus={() => host.current?.querySelector<HTMLElement>('.settings-navigation [aria-current]') ?? true}
       >
-        <header className="settings-page-header [&_h2]:m-0 whitespace-nowrap [&_h2]:text-heading [&_h2]:font-semibold [&_[data-slot='dialog-title']]:m-0 flex items-center gap-3 min-h-[58px] p-[12px_20px]">
-          <DialogTitle>{t('Settings')}</DialogTitle>
-          <span className="grow flex-1 min-w-0 text-left" />
+        {/* One 48px bar: the title over the section list, then search, the account, reload and close. */}
+        <header className="settings-page-header flex h-12 flex-none items-center gap-2 border-b border-line pr-2.5 pl-4 whitespace-nowrap">
+          <DialogTitle className="m-0! w-[224px] flex-none text-[length:var(--font-large)]! font-semibold tracking-[-0.01em]">
+            {t('Settings')}
+          </DialogTitle>
+          <SearchInput
+            className="settings-search h-[30px]! w-[300px] min-w-[160px] flex-initial border-transparent! bg-transparent! shadow-[inset_0_0_0_1px_var(--line)]!"
+            aria-label={t('Find settings')}
+            placeholder={t('Search settings')}
+            value={query}
+            disabled={busy}
+            onChange={(event) => setQuery(event.target.value)}
+            onClear={() => setQuery('')}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && results[0] && !navigationLocked) choose(results[0])
+              if (event.key === 'Escape' && query) {
+                event.stopPropagation()
+                setQuery('')
+              }
+            }}
+          />
+          <span className="min-w-0 flex-1" />
+          <SettingsAccountRow disabled={busy || navigationLocked} onOpen={() => onSection('providers')} />
           {scope && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="flex-none whitespace-nowrap text-muted-foreground hover:text-foreground"
-              disabled={busy || scope.loading}
-              onClick={() => scope.reload()}
-            >
-              {hasChanges ? t('Discard changes and reload') : t('Reload settings')}
-            </Button>
+            <>
+              <span aria-hidden="true" className="mx-1 h-[18px] w-px flex-none bg-(--line-2)" />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="flex-none"
+                disabled={busy || scope.loading}
+                onClick={() => scope.reload()}
+              >
+                {changes ? t('Discard changes and reload') : t('Reload settings')}
+              </Button>
+            </>
           )}
           <Button
             variant="ghost"
             size="icon-sm"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+            className="size-(--action-size) flex-none justify-center p-0"
             aria-label={t('Close settings')}
             disabled={busy}
             onClick={onClose}
@@ -245,144 +280,145 @@ export function SettingsPage({
             <X size={16} />
           </Button>
         </header>
-        {scope && statusText && (
-          <div
-            className="flex min-h-10 flex-nowrap items-center gap-3 border-b border-line px-5 py-1.5 text-caption text-muted-foreground"
-            role="status"
-          >
-            <span className="min-w-0 grow truncate">{statusText}</span>
-            {scope.permissionHosts.map((host) => (
-              <PermissionNeeded key={host} host={host} permission="settings" />
-            ))}
-          </div>
-        )}
         <div className="settings-page-body flex flex-1 min-h-0">
           <nav
-            className="settings-navigation [&_.settings-nav-button]:[border:0] [&_.settings-nav-button]:bg-transparent [&_.settings-nav-button]:text-muted-foreground [&_.settings-nav-button]:justify-start [&_.settings-nav-button]:text-left [&_.settings-nav-button]:min-h-8 [&_.settings-nav-button]:p-[0_12px] [&_.settings-nav-button]:rounded-(--radius-s) [&_.settings-nav-button]:text-control [&_.settings-nav-button:not(.on):not(:disabled):hover]:bg-hover [&_.settings-nav-button:not(.on):not(:disabled):hover]:text-foreground [&_.settings-nav-button.on]:text-foreground [&_.settings-nav-button.on]:bg-accent [&_.settings-nav-button.on]:font-medium [&_.settings-nav-button]:flex [&_.settings-nav-button]:items-center [&_.settings-nav-button]:gap-2.5 [&_.settings-nav-button]:whitespace-normal [&_.settings-nav-button]:py-1 [&_.settings-nav-button]:leading-5 [&_.settings-nav-button_svg]:flex-none [&_.settings-nav-button_svg]:text-muted-foreground [&_.settings-nav-button.on_svg]:text-brand flex-none [background:var(--sidebar)] p-[16px_10px] flex flex-col overflow-y-auto gap-0.5 w-[260px]"
+            className="settings-navigation flex w-[248px] flex-none flex-col overflow-y-auto border-r border-line bg-(--window) px-2 pb-3"
             aria-label={t('Settings sections')}
           >
-            <SettingsAccountRow disabled={busy || navigationLocked} onOpen={() => onSection('providers')} />
-            <SearchInput
-              className="settings-search m-[0_0_12px]"
-              aria-label={t('Find settings')}
-              placeholder={t('Search settings')}
-              value={query}
-              disabled={busy}
-              onChange={(event) => setQuery(event.target.value)}
-              onClear={() => setQuery('')}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && results[0] && !navigationLocked) choose(results[0])
-                if (event.key === 'Escape' && query) {
-                  event.stopPropagation()
-                  setQuery('')
-                }
-              }}
-            />
             {q ? (
-              results.length ? (
-                results.map((result) => (
-                  <Button
-                    variant="secondary"
-                    key={result.key}
-                    className="settings-nav-button bg-fill hover:bg-fill-hover settings-result [&_svg]:mt-[3px] items-start! h-auto! min-h-10! p-[7px_12px]!"
-                    disabled={busy || navigationLocked}
-                    onClick={() => choose(result)}
-                  >
-                    <ResultIcon result={result} />
-                    <span className="settings-result-text flex flex-col min-w-0 gap-px">
-                      <span className="settings-result-title">{title(result.title, result.hits)}</span>
-                      <span className="muted text-muted-foreground small text-caption">{t(result.label)}</span>
-                    </span>
-                  </Button>
-                ))
-              ) : (
-                <p className="muted text-muted-foreground small text-caption settings-search-empty p-[0_12px]">
-                  {t('No settings match “')}
-                  {q}”.
-                </p>
-              )
+              <div className="flex flex-col gap-0.5 pt-2">
+                {results.length ? (
+                  results.map((result) => (
+                    <RowButton
+                      key={result.key}
+                      size="sm"
+                      className="settings-result items-start! rounded-(--radius-row) px-2 py-1.5 [&_svg]:mt-[3px] [&_svg]:flex-none [&_svg]:text-(--text-3)"
+                      disabled={busy || navigationLocked}
+                      onClick={() => choose(result)}
+                    >
+                      <ResultIcon result={result} />
+                      <span className="settings-result-text flex min-w-0 flex-col gap-px">
+                        <span className="settings-result-title text-foreground">
+                          {title(result.title, result.hits)}
+                        </span>
+                        <span className="text-caption text-(--text-3)">{t(result.label)}</span>
+                      </span>
+                    </RowButton>
+                  ))
+                ) : (
+                  <p className="settings-search-empty m-0 px-2 py-1.5 text-caption text-(--text-3)">
+                    {t('No settings match “')}
+                    {q}”.
+                  </p>
+                )}
+              </div>
             ) : (
               SETTINGS_GROUPS.map((group) => (
-                <div
-                  key={group}
-                  role="group"
-                  aria-label={t(group)}
-                  className="settings-nav-group flex flex-col gap-0.5"
-                >
-                  <h4 className="m-0 px-3 pt-3 pb-1.5 text-caption font-medium text-muted-foreground">{t(group)}</h4>
+                <div key={group} role="group" aria-label={t(group)} className="settings-nav-group flex flex-col">
+                  <h4 className="m-0 flex h-[30px] flex-none items-end px-2 pb-[3px] text-micro font-medium text-(--text-3)">
+                    {t(group)}
+                  </h4>
                   {SETTINGS_SECTIONS.filter((entry) => entry.group === group).map((entry) => (
-                    <Fragment key={entry.id}>
-                      <Button
-                        variant="secondary"
-                        aria-current={entry.id === section ? 'page' : undefined}
-                        className={cn('settings-nav-button', entry.id === section && 'on')}
-                        disabled={busy || navigationLocked}
-                        onClick={() => onSection(entry.id)}
-                      >
-                        <entry.Icon size={15} />
-                        {t(entry.label)}
-                      </Button>
-                    </Fragment>
+                    <Row
+                      key={entry.id}
+                      height="dense"
+                      lead={<entry.Icon size={15} />}
+                      title={t(entry.label)}
+                      selected={entry.id === section}
+                      className={cn(
+                        'settings-nav-button',
+                        entry.id === section
+                          ? 'on [&_.row-lead]:text-foreground [&_.row-title]:font-medium'
+                          : '[&_.row-lead]:text-(--text-3) [&_.row-title]:text-muted-foreground',
+                      )}
+                      disabled={busy || navigationLocked}
+                      onClick={() => onSection(entry.id)}
+                    />
                   ))}
                 </div>
               ))
             )}
           </nav>
-          <div className="settings-page-content [&_>_h3]:text-heading [&_>_h3]:font-semibold [&_>_h3]:m-[0_0_20px] [&_.settings-form_>_div_>_h4]:m-[18px_0_10px] [&_.settings-form_>_div_>_p]:m-[8px_0_12px] [&_.settings-form_>_div_>_p]:leading-[1.55] flex-1 min-w-0 overflow-y-auto p-[24px_28px]">
-            <h3>{t(SETTINGS_SECTIONS.find((entry) => entry.id === section)!.label)}</h3>
-            <fieldset
-              className="settings-fields p-0 m-0 [border:0] min-w-0"
-              disabled={busy || scope?.loading || (scope && !scope.ready) || undefined}
-            >
-              {!scope || scope.ready ? (
-                <div key={scope?.loadKey}>{children}</div>
+          <div className="settings-page-main flex min-w-0 flex-1 flex-col">
+            {scope && statusText && (
+              <div
+                className="settings-status flex min-h-8 flex-none flex-nowrap items-center gap-2 border-b border-line px-10 py-1 text-caption text-(--text-3)"
+                role="status"
+              >
+                <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', statusTone)} />
+                <span className="min-w-0 grow truncate">{statusText}</span>
+                {scope.permissionHosts.map((host) => (
+                  <PermissionNeeded key={host} host={host} permission="settings" />
+                ))}
+              </div>
+            )}
+            <div className="settings-page-content [&_.settings-form_>_div_>_h4]:m-[18px_0_10px] [&_.settings-form_>_div_>_p]:m-[8px_0_12px] [&_.settings-form_>_div_>_p]:leading-[1.55] min-h-0 flex-1 overflow-y-auto px-10 pt-3.5 pb-6">
+              <div className="settings-page-inner max-w-[840px]">
+                <h3 className="m-0 mb-1 flex h-8 items-center text-heading font-semibold tracking-[-0.01em]">
+                  {t(SETTINGS_SECTIONS.find((entry) => entry.id === section)!.label)}
+                </h3>
+                <fieldset
+                  className="settings-fields p-0 m-0 [border:0] min-w-0"
+                  disabled={busy || scope?.loading || (scope && !scope.ready) || undefined}
+                >
+                  {!scope || scope.ready ? (
+                    <div key={scope?.loadKey}>{children}</div>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      {scope.loading
+                        ? t('Loading settings…')
+                        : t('Settings are unavailable for the selected environment.')}
+                    </p>
+                  )}
+                </fieldset>
+              </div>
+            </div>
+            {/* Cancel and Save belong to the page being edited, so they sit under the content, not under the menu. */}
+            <footer className="settings-page-footer flex min-h-[52px] flex-none items-center gap-2 border-t border-line py-2 pr-4 pl-10">
+              {error ? (
+                <span className="error min-w-0 flex-1 text-caption text-bad [overflow-wrap:anywhere]" role="alert">
+                  {error}
+                </span>
               ) : (
-                <p className="text-muted-foreground">
-                  {scope.loading ? t('Loading settings…') : t('Settings are unavailable for the selected environment.')}
-                </p>
+                <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)" aria-live="polite">
+                  {changes > 0 &&
+                    t(changes === 1 ? '1 change not saved yet' : '{0} changes not saved yet', { 0: changes })}
+                </span>
               )}
-            </fieldset>
+              <Button variant="outline" disabled={busy} onClick={onClose}>
+                {t('Cancel')}
+              </Button>
+              <Button
+                variant="default"
+                className={PRIMARY_ACTION_CLASS}
+                disabled={
+                  busy ||
+                  !changes ||
+                  (scope && !scope.ready) ||
+                  !!scope?.readOnlyHosts.length ||
+                  !!scope?.permissionHosts.length ||
+                  undefined
+                }
+                title={
+                  busy
+                    ? undefined
+                    : scope && !scope.ready
+                      ? t('Loading settings…')
+                      : scope?.readOnlyHosts.length
+                        ? t(VIEW_ONLY_WRITE_NOTICE)
+                        : scope?.permissionHosts.length
+                          ? t('Allow settings access on the host first.')
+                          : !changes
+                            ? t('No changes to save yet.')
+                            : undefined
+                }
+                onClick={onSave}
+              >
+                {busy ? t('Saving…') : t('Save changes')}
+              </Button>
+            </footer>
           </div>
         </div>
-        <footer className="settings-page-footer border-t border-line [&_.error]:flex-1 [&_.error]:[overflow-wrap:anywhere] flex-none flex items-center gap-2 p-[12px_20px] min-h-[58px]">
-          {error && (
-            <span className="error text-bad small text-caption" role="alert">
-              {error}
-            </span>
-          )}
-          <span className="grow flex-1 min-w-0 text-left" />
-          <Button variant="secondary" className="bg-fill hover:bg-fill-hover" disabled={busy} onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button
-            variant="default"
-            className={PRIMARY_ACTION_CLASS}
-            disabled={
-              busy ||
-              !hasChanges ||
-              (scope && !scope.ready) ||
-              !!scope?.readOnlyHosts.length ||
-              !!scope?.permissionHosts.length ||
-              undefined
-            }
-            title={
-              busy
-                ? undefined
-                : scope && !scope.ready
-                  ? t('Loading settings…')
-                  : scope?.readOnlyHosts.length
-                    ? t(VIEW_ONLY_WRITE_NOTICE)
-                    : scope?.permissionHosts.length
-                      ? t('Allow settings access on the host first.')
-                      : !hasChanges
-                        ? t('No changes to save yet.')
-                        : undefined
-            }
-            onClick={onSave}
-          >
-            {busy ? t('Saving…') : t('Save changes')}
-          </Button>
-        </footer>
       </DialogContent>
     </Dialog>
   )

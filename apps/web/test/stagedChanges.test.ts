@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { commitStaged, withStaged, type StagedChanges } from '../src/settings/stagedChanges'
+import { commitStaged, unsavedCount, withStaged, type StagedChanges } from '../src/settings/stagedChanges'
 
 const none: StagedChanges = new Map()
 
@@ -27,4 +27,21 @@ it('applies in order and keeps what a failure left unapplied', async () => {
   expect(seen).toEqual(['one'])
   expect([...left.keys()]).toEqual(['two', 'three'])
   expect(error).toEqual(new Error('refused'))
+})
+
+it('counts each unsaved change once, so the note matches what Save writes', () => {
+  const nothing = { paths: [], marked: new Set<string>(), models: false, environment: false, staged: 0 }
+  expect(unsavedCount(nothing)).toBe(0)
+  // A path both changed and marked by a reset is one change; the model sets count once however they were touched.
+  expect(
+    unsavedCount({
+      paths: ['accent', 'fontSize'],
+      marked: new Set(['accent', '$models']),
+      models: true,
+      environment: true,
+      staged: 2,
+    }),
+  ).toBe(6)
+  // A reset back to the saved value still waits for Save.
+  expect(unsavedCount({ ...nothing, marked: new Set(['sidebarWidth']) })).toBe(1)
 })

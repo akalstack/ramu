@@ -13,7 +13,7 @@ import { RotateCcw } from '@/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { previewAppearance } from '../appearance'
 import { endTrial } from '../theme/themes'
-import { commitStaged, StagingContext, withStaged, type StagedChanges } from './stagedChanges'
+import { commitStaged, StagingContext, unsavedCount, withStaged, type StagedChanges } from './stagedChanges'
 import { resetPanelLayouts } from '../workspace/panelLayout'
 import { DEFAULT_SIDEBAR_WIDTH, type AppPreferences, type ModelPreferences } from '@ramu/shared/types'
 import { GoalSettings } from './GoalSettings'
@@ -159,7 +159,14 @@ export function SettingsPanel({
     },
     [],
   )
-  const hasChanges = settingsChanged || environment.changed || staged.size > 0
+  const changes = unsavedCount({
+    paths,
+    marked: scope.edited,
+    models: modelsChanged,
+    environment: environment.changed,
+    staged: staged.size,
+  })
+  const hasChanges = changes > 0
   scope.dirty.current = !scope.loading && hasChanges
   useEffect(() => {
     if (scope.loading) return
@@ -261,7 +268,7 @@ export function SettingsPanel({
                 target={jump}
                 onSection={setPage}
                 busy={busy || scope.saving}
-                hasChanges={hasChanges}
+                changes={changes}
                 error={error ?? scope.error}
                 onSave={() => void save()}
                 onClose={() => {

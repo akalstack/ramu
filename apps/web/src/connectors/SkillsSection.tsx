@@ -24,9 +24,9 @@ import {
   LEARNED_STATUS_LABELS,
   LearnedSkillDetail,
   SkillHistory,
-  learnedByRamu,
   type LearnedStatus,
 } from './LearnedSkills'
+import { learnedByRamu } from './toolCounts'
 
 const fromPlugin = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)

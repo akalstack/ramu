@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AskThemeThread } from './AskThemeThread'
 import {
   Check,
@@ -10,11 +10,11 @@ import {
   Pencil,
   Plus,
   Puzzle,
-  SwatchBook,
   Trash2,
   Sparkles,
   Upload,
 } from '@/icons'
+import { cn } from 'cn'
 import { DEFAULT_THEME, type RamuTheme } from '@ramu/shared/theme'
 import { pluginThemeId } from '@ramu/shared/plugins'
 import { Button } from '@/components/desktop-button'
@@ -68,6 +68,36 @@ function Thumb({ theme }: { theme: RamuTheme }) {
   )
 }
 
+/**
+ * One cell of the theme strip. The strip is one grid of every theme, so it fills the row and wraps evenly; a group's
+ * name sits over its first tile, and a later group's first tile has a hairline before it.
+ */
+function StripCell({
+  group,
+  divider = false,
+  wide = false,
+  children,
+}: {
+  group?: string
+  divider?: boolean
+  /** Two columns, for the note that stands in for an empty group. */
+  wide?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={cn(
+        'relative flex min-w-0 flex-col gap-1',
+        wide && 'col-span-2',
+        divider && 'before:absolute before:top-5 before:bottom-7 before:-left-[6.5px] before:w-px before:bg-line',
+      )}
+    >
+      <span className="h-4 truncate text-micro font-medium text-(--text-3)">{group}</span>
+      {children}
+    </div>
+  )
+}
+
 function Tile({
   theme,
   selected,
@@ -83,7 +113,7 @@ function Tile({
   note?: string
 }) {
   return (
-    <div className="group relative flex min-w-0 flex-col gap-1.5">
+    <div className="group relative flex w-full min-w-0 flex-col gap-1">
       <Button
         variant="ghost"
         role="radio"
@@ -103,12 +133,18 @@ function Tile({
           </span>
         )}
       </Button>
-      <div className={`flex items-center gap-1 pl-0.5 ${note ? 'min-h-7' : 'h-7'}`}>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-control font-medium">{theme.name}</span>
-          {note && <span className="truncate text-caption text-muted-foreground">{note}</span>}
+      <div className={`relative flex items-start ${note ? 'min-h-[22px]' : 'h-[22px]'}`}>
+        <span className="flex min-w-0 flex-1 flex-col pt-[3px]">
+          <span className="truncate text-caption font-medium" title={theme.name}>
+            {theme.name}
+          </span>
+          {note && (
+            <span className="truncate text-micro text-(--text-3)" title={note}>
+              {note}
+            </span>
+          )}
         </span>
-        <span className="flex-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-safe:transition-opacity">
+        <span className="absolute top-0 right-0 rounded-(--radius-chip) bg-surface opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-safe:transition-opacity [&_button]:size-[22px] [&_button]:rounded-(--radius-chip)">
           <Menu
             label={t('Theme actions for {name}', { name: theme.name })}
             icon={<MoreHorizontal size={14} />}
@@ -278,77 +314,64 @@ export function ThemeGallery({
   ]
 
   return (
-    <div className="mb-4 flex flex-col gap-3" role="radiogroup" aria-label={t('Color theme')}>
+    <div
+      className="mb-3 flex flex-col gap-2.5 border-t border-line pt-3.5"
+      role="radiogroup"
+      aria-label={t('Color theme')}
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="flex min-w-[240px] flex-1 flex-col">
           <strong className="font-medium">{t('Themes')}</strong>
-          <span className="text-caption text-muted-foreground">
+          <span className="text-caption text-(--text-3)">
             {t('Pick one to use it now, on this device only. Nothing is saved until you keep a change.')}
           </span>
         </span>
-        <span className="flex flex-none items-center gap-2">
-          <Button variant="secondary" onClick={() => setAsking(true)}>
+        <span className="flex flex-none items-center gap-1.5">
+          <Button size="sm" variant="outline" onClick={() => setAsking(true)}>
             <Sparkles size={13} />
             {t('Create with AI')}
           </Button>
-          <Button variant="secondary" onClick={() => onEdit(copyOfTheme(current, t('My theme')))}>
+          <Button size="sm" variant="outline" onClick={() => onEdit(copyOfTheme(current, t('My theme')))}>
             <Plus size={13} />
             {t('New from current')}
           </Button>
-          <Button variant="secondary" onClick={onImportFile}>
+          <Button size="sm" variant="outline" onClick={onImportFile}>
             <FileUp size={13} />
             {t('Import')}
           </Button>
-          <Button variant="ghost" onClick={onPaste}>
+          <Button size="sm" variant="ghost" onClick={onPaste}>
             <ClipboardPaste size={13} />
             {t('Paste JSON')}
           </Button>
         </span>
       </div>
-      <section aria-label={t('Built in')} className="flex flex-col gap-2">
-        <h5 className="m-0 flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
-          <SwatchBook size={12} />
-          {t('Built in')}
-        </h5>
-        <div className="grid [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))] gap-x-4 gap-y-3">
-          {builtIn.map((theme) => (
+      {/* One strip, Built in · From plugins · Yours, split by hairlines; it wraps evenly rather than hiding themes. */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-x-3 gap-y-2 pb-1">
+        {builtIn.map((theme, index) => (
+          <StripCell key={theme.id} group={index ? undefined : t('Built in')}>
             <Tile
-              key={theme.id}
               theme={theme}
               selected={chosen === theme.id}
               onSelect={() => choose(theme.id)}
               actions={builtInActions(theme)}
             />
-          ))}
-        </div>
-      </section>
-      {fromPlugins.length > 0 && (
-        <section aria-label={t('From plugins')} className="flex flex-col gap-2">
-          <h5 className="m-0 flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
-            <Puzzle size={12} />
-            {t('From plugins')}
-          </h5>
-          <div className="grid [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))] gap-x-4 gap-y-3">
-            {fromPlugins.map(({ theme, plugin, pluginId }) => (
-              <Tile
-                key={theme.id}
-                theme={theme}
-                selected={chosen === theme.id}
-                onSelect={() => choose(theme.id)}
-                actions={pluginActions(theme, pluginId)}
-                note={t('From the {0} plugin', { '0': plugin })}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-      <section aria-label={t('Yours')} className="flex flex-col gap-2">
-        <h5 className="m-0 text-caption font-medium text-muted-foreground">{t('Yours')}</h5>
+          </StripCell>
+        ))}
+        {fromPlugins.map(({ theme, plugin, pluginId }, index) => (
+          <StripCell key={theme.id} group={index ? undefined : t('From plugins')} divider={!index}>
+            <Tile
+              theme={theme}
+              selected={chosen === theme.id}
+              onSelect={() => choose(theme.id)}
+              actions={pluginActions(theme, pluginId)}
+              note={t('From the {0} plugin', { '0': plugin })}
+            />
+          </StripCell>
+        ))}
         {saved.length ? (
-          <div className="grid [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))] gap-x-4 gap-y-3">
-            {saved.map((theme) => (
+          saved.map((theme, index) => (
+            <StripCell key={theme.id} group={index ? undefined : t('Yours')} divider={!index}>
               <Tile
-                key={theme.id}
                 theme={theme}
                 selected={chosen === theme.id}
                 onSelect={() => choose(theme.id)}
@@ -358,14 +381,16 @@ export function ThemeGallery({
                   return plugin ? t('Published as the {0} plugin', { '0': plugin }) : undefined
                 })()}
               />
-            ))}
-          </div>
+            </StripCell>
+          ))
         ) : (
-          <p className="m-0 rounded-(--radius-m) bg-fill px-4 py-5 text-center text-caption text-muted-foreground">
-            {t('Themes you keep, import or make appear here. Customize a built-in theme to start.')}
-          </p>
+          <StripCell group={t('Yours')} divider wide>
+            <p className="m-0 flex aspect-[32/10] w-full items-center justify-center rounded-(--radius-row) px-3 text-center text-micro leading-[1.3] text-(--text-3) [background-image:repeating-linear-gradient(135deg,transparent_0_6px,var(--hover)_6px_7px)] shadow-[inset_0_0_0_1px_var(--line-2)]">
+              {t('Themes you keep, import or make appear here')}
+            </p>
+          </StripCell>
         )}
-      </section>
+      </div>
       {renaming && (
         <Dialog
           title={t('Rename theme')}
