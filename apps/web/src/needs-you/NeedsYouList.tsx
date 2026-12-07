@@ -1,13 +1,18 @@
 import { briefRows, type BriefRow } from '@ramu/shared/needsYou'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import {
+  Rocket,
   BellOff,
+  BellRing,
   CircleAlert,
   CircleX,
+  CloudOff,
+  GitBranch,
   GitPullRequest,
   Inbox,
   MemoryStick,
   MessageCircleQuestion,
+  ShieldCheck,
   Sparkles,
   WifiOff,
 } from '@/icons'
@@ -18,7 +23,11 @@ import { useHostThreads, MergedRow, type HostThreads } from '../work/hostThreads
 import { useLearningReviews } from '../learning/learningQueries'
 import { rowRequest } from '../sidebar/projects/NeedsYouAction'
 import { useNeedsYouModel } from './useNeedsYou'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { NEEDS_YOU_ORDER, NEEDS_YOU_PLACE_TITLES, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
+import { useNeedsYouItems } from './useNeedsYouItems'
+import { heldDetail } from '../ramu/briefText'
+import { quietWhy } from './GoneQuiet'
 import { adjacentItem } from '@ramu/shared/navigation'
 import { sectionOf } from '@ramu/shared/sections'
 import { registerSidebarCycle } from '../navigation/sidebarCycle'
@@ -28,41 +37,47 @@ import { saveNeedsYouTab } from './navigation'
 /** Asks the overview in Needs you's center to show one of its tabs. */
 export const NEEDS_YOU_TAB_EVENT = 'ramu:needs-you-tab'
 
-type Group = 'asks' | 'failed' | 'pulls' | 'other' | 'offline'
-
-const groupOf = (row: BriefRow): Group =>
-  row.kind === 'failure'
-    ? 'failed'
-    : row.kind === 'pull-request'
-      ? 'pulls'
-      : row.kind === 'blocker'
-        ? row.blocker.kind === 'approval' || row.blocker.kind === 'connector' || row.blocker.kind === 'question'
-          ? 'asks'
-          : row.blocker.kind === 'verification-failed'
-            ? 'failed'
-            : 'other'
-        : 'other'
+const PLACE_ICONS: Record<NeedsYouPlace, typeof CircleAlert> = {
+  questions: MessageCircleQuestion,
+  approvals: ShieldCheck,
+  held: GitBranch,
+  stranded: CloudOff,
+  incidents: Rocket,
+  failed: CircleX,
+  reviews: GitPullRequest,
+  other: CircleAlert,
+  reminders: BellRing,
+  quiet: BellOff,
+}
 
 /**
- * Needs you's list: every thread waiting on the person across hosts, once each under its most urgent reason, as the
- * thread list's own rows with their one-click answers. Opening one shows the thread in the center on its request; the
- * overview (Brief, reminders, held and stranded threads, what was learned) is the first row.
+ * Needs you's list: everything waiting on the person across hosts, in the page's order and under the page's groups, so
+ * the first row's count, the page's tab and the rail's badge are one number. A thread is listed once under its most
+ * urgent reason, as the thread list's own row with its one-click answers; opening one shows it in the center on its
+ * request. Held, stranded and live-app rows open their thread, and reminders open the page where their actions are.
+ * What has gone quiet, what was learned and what was last seen on offline hosts follow, uncounted.
  */
 export function NeedsYouList() {
   useLanguage()
   const ws = useWorkspace()
-  const { computers: all } = useNeedsYouModel()
-  const computers = all?.computers ?? []
+  const items = useNeedsYouItems()
+  const computers = items.computers?.computers ?? []
   const reviews = useLearningReviews(computers.filter((c) => c.status === 'connected').map((c) => c.id))
   const { model } = useNeedsYouModel({ everyHost: true, reviews })
   const sources = useHostThreads(computers)
-  const rows = briefRows(model)
   const lastSeen = briefRows(model.offline)
   const many = computers.length > 1
+  const hostName = (id: string) => (many ? (computers.find((computer) => computer.id === id)?.name ?? '') : '')
   const overview = () => ws.showSection('needs-you', null)
   const { activeHost, select } = useHostSelection()
+  const openTab = (tab: 'brief' | 'learned') => {
+    saveNeedsYouTab(tab)
+    window.dispatchEvent(new Event(NEEDS_YOU_TAB_EVENT))
+    overview()
+  }
   // The threads in the order drawn, for Next and Previous thread.
   const order: { key: string; open: () => void }[] = []
+  const openThread = (host: string, taskId: string) => select(host, { kind: 'task', taskId, section: 'needs-you' })
 
   const threadRow = (row: Exclude<BriefRow, { kind: 'low-memory' }>) => {
     const source = sources.find((entry) => entry.host === row.chat.computerId)
@@ -101,79 +116,119 @@ export function NeedsYouList() {
       />
     )
   }
-  const groups: { key: Group; title: string; icon: typeof CircleAlert; rows: BriefRow[] }[] = [
-    { key: 'asks', title: t('Approvals and questions'), icon: MessageCircleQuestion, rows },
-    { key: 'failed', title: t('Failed'), icon: CircleX, rows },
-    { key: 'pulls', title: t('Pull requests'), icon: GitPullRequest, rows },
-    { key: 'other', title: t('Other'), icon: CircleAlert, rows },
-    // What this window last saw on hosts it cannot reach: listed apart and left out of the badge.
-    { key: 'offline', title: t('Last seen on offline hosts'), icon: WifiOff, rows: lastSeen },
-  ]
-
-  const groupRows = groups.map((group) => ({
-    group,
-    // Counted from the rows drawn, so a thread whose row cannot be drawn yet is not counted either.
-    items: group.rows
-      .filter((row) => group.key === 'offline' || groupOf(row) === group.key)
-      .map((row) => (row.kind === 'low-memory' ? memoryRow(row) : threadRow(row)))
-      .filter((row) => row !== null),
-  }))
+  const rowsOf = (rows: BriefRow[]) =>
+    rows.map((row) => (row.kind === 'low-memory' ? memoryRow(row) : threadRow(row))).filter((row) => row !== null)
+  const meta = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ')
+  const drawn: Record<NeedsYouPlace, ReactNode[]> = {
+    questions: rowsOf(items.groups.questions),
+    approvals: rowsOf(items.groups.approvals),
+    held: items.held.map(({ host, held }) => (
+      <ListRow
+        key={`held:${host}:${held.taskId}`}
+        icon={<GitBranch />}
+        title={held.title}
+        status={meta(heldDetail(held), hostName(host))}
+        attention
+        selected={ws.ui.activeTaskId === held.taskId && host === activeHost}
+        onClick={() => openThread(host, held.taskId)}
+      />
+    )),
+    stranded: items.stranded.map(({ copy }) => {
+      const home = computers.find((computer) => computer.hostId === copy.hostId)
+      return (
+        <ListRow
+          key={`stranded:${copy.hostId}:${copy.taskId}`}
+          icon={<CloudOff />}
+          title={copy.title}
+          status={t('{0} is offline', { 0: copy.hostName })}
+          attention
+          onClick={() => (home ? openThread(home.id, copy.taskId) : overview())}
+        />
+      )
+    }),
+    incidents: items.incidents.map(({ host, notice }) => (
+      <ListRow
+        key={`incident:${host}:${notice.id}`}
+        icon={<Rocket />}
+        title={notice.title}
+        status={meta(notice.body, hostName(host))}
+        attention
+        onClick={() => (notice.taskId ? openThread(host, notice.taskId) : overview())}
+      />
+    )),
+    failed: rowsOf(items.groups.failed),
+    reviews: rowsOf(items.groups.reviews),
+    other: rowsOf(items.groups.other),
+    reminders: items.reminders.map(({ host, notice }) => (
+      <ListRow
+        key={`reminder:${host}:${notice.id}`}
+        icon={<BellRing />}
+        title={notice.title}
+        status={meta(notice.body, hostName(host))}
+        onClick={overview}
+      />
+    )),
+    // Gone quiet items open where their next step is from the page, which says why each one waits.
+    quiet: model.quiet.map(({ computerId, item }) => (
+      <ListRow
+        key={`quiet:${computerId}:${item.id}`}
+        icon={<BellOff />}
+        title={item.title}
+        status={meta(quietWhy(item), hostName(computerId))}
+        onClick={() => (item.taskId ? openThread(computerId, item.taskId) : openTab('brief'))}
+      />
+    )),
+  }
   const current = ws.ui.activeTaskId ? `${activeHost}:${ws.ui.activeTaskId}` : null
   useListCycle(order, current, sectionOf(ws.ui.sidebar) === 'needs-you')
+  const learned = model.learnedCount
 
   return (
     <SectionList label={t('Needs you')}>
       <ListRow
         icon={<Inbox />}
-        title={t('Overview')}
-        status={many ? t('Brief, reminders and cleanup on every host') : t('Brief, reminders and cleanup')}
+        title={t('Needs you')}
+        status={items.count ? t('{0} waiting on you', { 0: items.count }) : t('Nothing waits on you')}
+        trailing={
+          items.count > 0 && (
+            <span className="flex-none text-caption tabular-nums text-muted-foreground">{items.count}</span>
+          )
+        }
         selected={!ws.ui.activeTaskId}
-        onClick={overview}
+        onClick={() => openTab('brief')}
       />
-      {groupRows.map(({ group, items }) => {
-        const learned = group.key === 'other' ? model.learnedCount : 0
-        // Gone quiet items have no thread row of their own here; one row says how many and opens them.
-        const quiet = group.key === 'other' ? model.quiet.length : 0
-        if (!items.length && !learned && !quiet) return null
-        return (
+      {NEEDS_YOU_ORDER.map((place) =>
+        drawn[place].length ? (
           <ListGroup
-            key={group.key}
-            id={`needs-you:${group.key}`}
-            title={group.title}
-            icon={group.icon}
-            count={items.length + quiet + (learned ? 1 : 0)}
+            key={place}
+            id={`needs-you:${place}`}
+            title={t(NEEDS_YOU_PLACE_TITLES[place])}
+            icon={PLACE_ICONS[place]}
+            count={drawn[place].length}
           >
-            {items}
-            {quiet > 0 && (
-              <ListRow
-                icon={<BellOff />}
-                title={t('Gone quiet')}
-                status={t(quiet === 1 ? '1 waiting for days' : '{0} waiting for days', { 0: quiet })}
-                attention
-                onClick={() => {
-                  saveNeedsYouTab('brief')
-                  window.dispatchEvent(new Event(NEEDS_YOU_TAB_EVENT))
-                  overview()
-                }}
-              />
-            )}
-            {learned > 0 && (
-              <ListRow
-                icon={<Sparkles />}
-                title={t('Learned')}
-                status={t('{0} waiting for Apply', { 0: learned })}
-                onClick={() => {
-                  saveNeedsYouTab('learned')
-                  window.dispatchEvent(new Event(NEEDS_YOU_TAB_EVENT))
-                  overview()
-                }}
-              />
-            )}
+            {drawn[place]}
           </ListGroup>
-        )
-      })}
-      {!rows.length && !lastSeen.length && !model.learnedCount && !model.quiet.length && (
-        <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('Nothing waits on you')}</p>
+        ) : null,
+      )}
+      {learned > 0 && (
+        // Counted on its own tab, not with what waits on the person.
+        <ListRow
+          icon={<Sparkles />}
+          title={t('Learned')}
+          status={t('{0} waiting for Apply', { 0: learned })}
+          onClick={() => openTab('learned')}
+        />
+      )}
+      {lastSeen.length > 0 && (
+        // What this window last saw on hosts it cannot reach: listed apart and left out of the badge.
+        <ListGroup
+          id="needs-you:offline"
+          title={t('Last seen on offline hosts')}
+          icon={WifiOff}
+          count={lastSeen.length}
+        >
+          {rowsOf(lastSeen)}
+        </ListGroup>
       )}
     </SectionList>
   )

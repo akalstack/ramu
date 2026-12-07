@@ -6,7 +6,6 @@ import { Pressable, View } from 'react-native'
 import {
   ChevronRight,
   CircleAlert,
-  CircleCheck,
   GitMerge,
   GitPullRequest,
   KeyRound,
@@ -32,6 +31,7 @@ import {
 } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
+import { placeOfRow, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { useBackgroundWork } from '../runtime/backgroundWork'
@@ -39,7 +39,6 @@ import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { Nothing } from './NeedsYouParts'
 import { InputRequests } from './InputRequests'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
@@ -334,43 +333,47 @@ export function BriefRowView({
   )
 }
 
-/** Needs you's first tab: what needs the person now, most urgent first, across every host, with the usual step one tap away. */
-export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (chat: Chat) => string }) {
+/**
+ * Thread rows of Needs you in the groups given, most urgent first, with the usual step one tap away: the screen draws
+ * questions and approvals first, then stranded threads and live apps down, then this again for failures, pull requests
+ * and the rest. `lead` adds the line of facts the tab's count leaves out (what waits by kind, what finished since the
+ * last visit).
+ */
+export function NeedsYouBrief({
+  model,
+  where,
+  places,
+  lead = false,
+}: {
+  model: NeedsYouModel
+  where: (chat: Chat) => string
+  places: readonly NeedsYouPlace[]
+  lead?: boolean
+}) {
   const say = useSay()
   const auto = useBackgroundWork()
   const [all, setAll] = useState(false)
-  const rows = briefRows(model)
-  const lastSeen = briefRows(model.offline)
+  const rows = briefRows(model).filter((row) => places.includes(placeOfRow(row)))
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
   const finished = finishedSince(model, auto.visit)
-  if (!rows.length && !lastSeen.length && !model.quiet.length)
-    return (
-      <Nothing
-        icon={CircleCheck}
-        title={say('You are all caught up')}
-        detail={
-          finished
-            ? say('{0} finished since your last visit.', { 0: finished })
-            : say('Questions, approvals and failures show up here.')
-        }
-      />
-    )
+  const facts = lead
+    ? [
+        model.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(model.waiting), say) : '',
+        finished ? say('{0} finished since your last visit.', { 0: finished }) : '',
+      ].filter(Boolean)
+    : []
+  if (!rows.length && !facts.length) return null
   return (
     <View style={{ gap: space.s }}>
-      {finished || model.waiting.length >= TALLY_MIN_THREADS ? (
+      {facts.length ? (
         <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
-          {[
-            model.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(model.waiting), say) : '',
-            finished ? say('{0} finished since your last visit.', { 0: finished }) : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          {facts.join(' · ')}
         </T>
       ) : null}
       <View>
         {shown.map((row, index) => (
           <BriefRowView
-            key={JSON.stringify([row.kind, briefRowHost(row), row.kind === 'low-memory' ? '' : row.chat.taskId])}
+            key={rowKey(row)}
             row={row}
             divider={index > 0}
             where={where}
@@ -388,22 +391,26 @@ export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (
           style={{ alignSelf: 'flex-start', marginHorizontal: space.l }}
         />
       ) : null}
-      {lastSeen.length ? (
-        // Not counted anywhere: the host may have dealt with them since this phone last reached it.
-        <View>
-          <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-            {`${say('Last seen on offline hosts')} · ${lastSeen.length}`}
-          </T>
-          {lastSeen.map((row, index) => (
-            <BriefRowView
-              key={JSON.stringify([row.kind, briefRowHost(row), row.kind === 'low-memory' ? '' : row.chat.taskId])}
-              row={row}
-              divider={index > 0}
-              where={where}
-            />
-          ))}
-        </View>
-      ) : null}
     </View>
   )
 }
+
+/** What this phone last saw waiting on hosts it cannot reach; not counted, since the host may have dealt with it since. */
+export function NeedsYouLastSeen({ model, where }: { model: NeedsYouModel; where: (chat: Chat) => string }) {
+  const say = useSay()
+  const lastSeen = briefRows(model.offline)
+  if (!lastSeen.length) return null
+  return (
+    <View>
+      <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+        {`${say('Last seen on offline hosts')} · ${lastSeen.length}`}
+      </T>
+      {lastSeen.map((row, index) => (
+        <BriefRowView key={rowKey(row)} row={row} divider={index > 0} where={where} />
+      ))}
+    </View>
+  )
+}
+
+const rowKey = (row: BriefRow) =>
+  JSON.stringify([row.kind, briefRowHost(row), row.kind === 'low-memory' ? '' : row.chat.taskId])

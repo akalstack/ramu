@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
-import { useBackgroundWork } from '../runtime/backgroundWork'
+import { useNeedsYouCount } from '../runtime/needsYouWaiting'
 import { useStore } from '../runtime/store'
 import { readPushes } from '../runtime/pushTarget'
 
@@ -10,12 +10,11 @@ import { readPushes } from '../runtime/pushTarget'
  * notice is read here or on the desktop. Not available in Expo Go or on the web, and harmless without permission.
  */
 export function NeedsYouBadge() {
-  const { needsYou } = useBackgroundWork()
   const store = useStore()
   const notices = store.notices
   const invoke = useRef(store.invoke)
   invoke.current = store.invoke
-  const count = needsYou.needsYou
+  const count = useNeedsYouCount()
   const listed = useRef(new Map<string, Set<string>>())
   useEffect(() => {
     if (Platform.OS === 'web' || Constants.appOwnership === 'expo') return

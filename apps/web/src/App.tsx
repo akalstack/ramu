@@ -123,7 +123,7 @@ import { setShownRamuChat } from './ramu/shownChat'
 import { StaleTopicNote } from './ramu/TopicTabs'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
-import { useNeedsYouModel } from './needs-you/useNeedsYou'
+import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
 import { LiveView } from './liveView/LiveView'
 import { openComputer } from './chat/openComputer'
 import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
@@ -243,7 +243,7 @@ function Shell() {
   const { activeHost, select } = useHostSelection()
   const { id: shownHost, invoke: hostInvoke, status: shownHostStatus } = useHost()
   const { ui } = ws
-  const { model: needsYouModel } = useNeedsYouModel({ everyHost: true })
+  const { model: needsYouModel, count: needsYouCount } = useNeedsYouItems()
   const openPullRequests = useOpenPullRequestRows()
   const addProject = useAddProject()
   const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
@@ -680,7 +680,7 @@ function Shell() {
   // What the Brief holds, so the badge and the list always agree. Pull requests count those waiting on the person that
   // no thread on Needs you already holds, so the two badges never count one thing twice.
   const badges = railBadges({
-    needsYou: needsYouModel.needsYou,
+    needsYou: needsYouCount,
     pullRequestsWaiting: pullRequestsWaitingElsewhere(openPullRequests, needsYouThreadKeys(needsYouModel)),
   })
   // The threads the sidebar lists: every project's on this host.

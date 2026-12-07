@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import { ChevronRight, CircleCheck } from '@/icons'
+import { ChevronRight } from '@/icons'
 import {
   blockerTally,
   blockerTallyLine,
@@ -18,7 +18,6 @@ import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import { Button } from '@/components/desktop-button'
 import { BriefMarkIcon, NeedsYouList, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { PendingInput } from './PendingInput'
@@ -32,6 +31,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
 import { useNeedsYouModel } from './useNeedsYou'
+import { placeOfRow, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
 import { chatTarget, repoOfUrl } from '@ramu/shared/needsYou'
 import { GoneQuietSection, NotUrgentButton, quietWhy } from './GoneQuiet'
 
@@ -251,7 +251,7 @@ function BriefRowView({
 
 /** The rows that answer "what needs me?", most urgent first, with what each row says and where it lives. */
 function useBriefRows() {
-  const { model, hosts, computers, visit } = useNeedsYouModel()
+  const { model, hosts, computers, visit } = useNeedsYouModel({ everyHost: true })
   const rows = useMemo(() => briefRows(model), [model])
   const lastSeen = useMemo(() => briefRows(model.offline), [model])
   const finished = finishedSince(model, visit)
@@ -331,65 +331,66 @@ function useBriefRows() {
   return { model, rows, lastSeen, finished, view, quietWhere }
 }
 
-/** Needs you's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
-export function Brief() {
+/**
+ * Thread rows of Needs you in the groups given, most urgent first: the page draws questions and approvals first, then
+ * held, stranded and live-app rows, then this again for failures, pull requests and the rest. `lead` adds the line of
+ * facts the tab's count leaves out (what waits by kind, what finished since the last visit).
+ */
+export function Brief({ places, lead = false }: { places: readonly NeedsYouPlace[]; lead?: boolean }) {
   useLanguage()
-  const { model, rows, lastSeen, finished, view, quietWhere } = useBriefRows()
-  const [all, setAll] = useState(false)
-  const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
+  const { model, rows: all, finished, view } = useBriefRows()
+  const rows = all.filter((row) => places.includes(placeOfRow(row)))
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? rows : rows.slice(0, BRIEF_ROWS)
+  const facts = lead
+    ? [
+        model.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(model.waiting), t) : '',
+        finished ? t('{0} finished since your last visit.', { 0: finished }) : '',
+      ].filter(Boolean)
+    : []
+  if (!rows.length && !facts.length) return null
   return (
-    <div className="flex flex-col gap-5">
-      {rows.length > 0 ? (
-        // The tab already counts these, so the list needs no heading; only facts the count leaves out get a line.
-        <section className="flex flex-col gap-2" aria-label={t('Needs you')}>
-          {(finished > 0 || model.waiting.length >= TALLY_MIN_THREADS) && (
-            <p className="m-0 text-caption text-muted-foreground" role="status">
-              {[
-                model.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(model.waiting), t) : '',
-                finished ? t('{0} finished since your last visit.', { 0: finished }) : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          )}
-          <NeedsYouList>{shown.map(view)}</NeedsYouList>
-          {rows.length > shown.length && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="self-start text-caption text-muted-foreground"
-              onClick={() => setAll(true)}
-            >
-              {t('See all')} · {rows.length}
-              <ChevronRight size={12} />
-            </Button>
-          )}
-        </section>
-      ) : lastSeen.length || model.quiet.length ? null : (
-        <Empty className="py-12">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <CircleCheck />
-            </EmptyMedia>
-            <EmptyTitle>{t('You are all caught up')}</EmptyTitle>
-            <EmptyDescription>
-              {finished
-                ? t('{0} finished since your last visit.', { 0: finished })
-                : t('Questions, approvals and failures show up here.')}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+    // The tab already counts these, so the list needs no heading; only facts the count leaves out get a line.
+    <section className="flex flex-col gap-2" aria-label={t('Needs you')}>
+      {facts.length > 0 && (
+        <p className="m-0 text-caption text-muted-foreground" role="status">
+          {facts.join(' · ')}
+        </p>
       )}
-      <GoneQuietSection items={model.quiet} where={quietWhere} />
-      {lastSeen.length > 0 && (
-        // Not counted anywhere: the host may have dealt with them since this window last reached it.
-        <section className="flex flex-col gap-2" aria-label={t('Last seen on offline hosts')}>
-          <h2 className="m-0 text-caption font-medium text-muted-foreground">
-            {t('Last seen on offline hosts')} · {lastSeen.length}
-          </h2>
-          <NeedsYouList>{lastSeen.map(view)}</NeedsYouList>
-        </section>
+      {rows.length > 0 && <NeedsYouList>{shown.map(view)}</NeedsYouList>}
+      {rows.length > shown.length && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start text-caption text-muted-foreground"
+          onClick={() => setExpanded(true)}
+        >
+          {t('See all')} · {rows.length}
+          <ChevronRight size={12} />
+        </Button>
       )}
-    </div>
+    </section>
+  )
+}
+
+/** What has gone quiet: waiting for days, listed under what is urgent and not counted with it. */
+export function BriefGoneQuiet() {
+  useLanguage()
+  const { model, quietWhere } = useBriefRows()
+  return <GoneQuietSection items={model.quiet} where={quietWhere} />
+}
+
+/** What this window last saw waiting on hosts it cannot reach; not counted, since the host may have dealt with it. */
+export function BriefLastSeen() {
+  useLanguage()
+  const { lastSeen, view } = useBriefRows()
+  if (!lastSeen.length) return null
+  return (
+    <section className="flex flex-col gap-2" aria-label={t('Last seen on offline hosts')}>
+      <h2 className="m-0 text-caption font-medium text-muted-foreground">
+        {t('Last seen on offline hosts')} · {lastSeen.length}
+      </h2>
+      <NeedsYouList>{lastSeen.map(view)}</NeedsYouList>
+    </section>
   )
 }

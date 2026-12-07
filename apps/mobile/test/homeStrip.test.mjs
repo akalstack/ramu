@@ -33,15 +33,14 @@ test('Where you left off reopens the saved place, unless a link opened something
 
 test("An empty home chat counts what needs you, what runs besides Ramu's own chats and what finished since the last visit", () => {
   const model = {
-    needsYou: 2,
     running: [chat('ramu'), chat('task')],
     completed: [chat('done', 2000), chat('earlier', 100)],
   }
   assert.deepEqual(
-    homeTodayCounts(model, 1500, (row) => row.id === 'ramu'),
+    homeTodayCounts(model, 2, 1500, (row) => row.id === 'ramu'),
     { needsYou: 2, running: 1, finished: 1 },
   )
-  assert.deepEqual(homeTodayCounts({ needsYou: 0, running: [], completed: [] }, 0, none), {
+  assert.deepEqual(homeTodayCounts({ running: [], completed: [] }, 0, 0, none), {
     needsYou: 0,
     running: 0,
     finished: 0,

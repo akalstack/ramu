@@ -10372,4 +10372,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   '14 days': '14 hari',
   '1 waiting for days': '1 menunggu berhari-hari',
   '{0} waiting for days': '{0} menunggu berhari-hari',
+  'Questions': 'Pertanyaan',
+  'Approvals': 'Persetujuan',
+  'Held by cleanup': 'Ditahan pembersihan',
+  'Reviews waiting': 'Review menunggu',
+  '{0} waiting on you': '{0} menunggumu',
+  'Questions, approvals and anything else that needs you show up here.': 'Pertanyaan, persetujuan, dan apa pun yang butuh kamu muncul di sini.',
+  '{0}, across {1} hosts': '{0}, di {1} host',
+  'All {0} finished in Done': 'Semua {0} yang selesai di Selesai',
+  '{0} running in Threads': '{0} berjalan di Thread',
 }

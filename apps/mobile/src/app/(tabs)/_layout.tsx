@@ -6,6 +6,7 @@ import { ScreenCovered } from '../../components/screenCovered'
 import { HoldStore } from '../../runtime/store'
 import { useTheme } from '../../theme'
 import { useBackgroundWork } from '../../runtime/backgroundWork'
+import { useNeedsYouCount } from '../../runtime/needsYouWaiting'
 import { PullRequestFeed, useOpenPullRequestRows } from '../../runtime/pullRequestsWaiting'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { useSay, useT } from '../../i18n'
@@ -27,7 +28,8 @@ function Tabs() {
   const t = useT()
   const say = useSay()
   const { needsYou } = useBackgroundWork()
-  // Needs you counts the threads waiting on the person and low hosts; Work counts the pull requests waiting on them that
+  const needsYouCount = useNeedsYouCount()
+  // Needs you counts what its screen lists as waiting on the person; Work counts the pull requests waiting on them that
   // no thread on Needs you holds, so one thing is never counted on both tabs (see packages/shared/src/countBadges.ts).
   const workWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
   const waitingLabel = (tab: string, count: number) =>
@@ -71,12 +73,10 @@ function Tabs() {
             <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
             {workWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(workWaiting)}</NativeTabs.Trigger.Badge> : null}
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYou.needsYou)}>
+          <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYouCount)}>
             <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
             <NativeTabs.Trigger.Label>{t.needsYou}</NativeTabs.Trigger.Label>
-            {needsYou.needsYou > 0 ? (
-              <NativeTabs.Trigger.Badge>{badgeText(needsYou.needsYou)}</NativeTabs.Trigger.Badge>
-            ) : null}
+            {needsYouCount > 0 ? <NativeTabs.Trigger.Badge>{badgeText(needsYouCount)}</NativeTabs.Trigger.Badge> : null}
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="settings">
             <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} md="settings" />

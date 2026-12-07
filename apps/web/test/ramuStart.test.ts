@@ -16,9 +16,10 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ tasks: state.tasks, showSection: vi.fn() }) }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac' }) }))
-vi.mock('../src/needs-you/useNeedsYou', () => ({
-  useNeedsYouModel: () => ({
-    model: { needsYou: state.needsYou, waiting: state.waiting, failed: [], pullRequests: [] },
+vi.mock('../src/needs-you/useNeedsYouItems', () => ({
+  useNeedsYouItems: () => ({
+    count: state.needsYou,
+    model: { waiting: state.waiting, failed: [], pullRequests: [] },
   }),
 }))
 vi.mock('../src/ramu/topics', () => ({ useRamuTopics: () => ({ data: state.topics }) }))

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { continuable, type CheckpointCopy } from '@ramu/shared/continuation'
+import type { CheckpointCopy } from '@ramu/shared/continuation'
 import { CloudOff } from '../icons'
 import { useSay } from '../i18n'
+import { useContinuable, useStranded } from '../runtime/needsYouWaiting'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
@@ -10,39 +11,6 @@ import { font, space, useTheme } from '../theme'
 import { Section } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
 import { Divider, ROW_INSET, Row, T, tap } from './ui'
-
-/**
- * Threads whose host is offline that an online host can continue from their last checkpoint, asked of every online
- * host each minute. `stuck` keeps only those that were working when their host went away.
- */
-function useContinuable(options: { taskId?: string; stuck?: boolean }) {
-  const store = useStore()
-  const online = store.computers.filter((pc) => pc.status === 'online').map((pc) => pc.id)
-  const key = online.join(',')
-  const [held, setHeld] = useState<{ host: string; copies: CheckpointCopy[] }[]>([])
-  const [round, setRound] = useState(0)
-  useEffect(() => {
-    let live = true
-    const hosts = key ? key.split(',') : []
-    void Promise.all(
-      hosts.map(async (host) => ({
-        host,
-        copies: await store.invoke(host, 'threads.checkpoints').catch((): CheckpointCopy[] => []),
-      })),
-    ).then((next) => live && setHeld(next))
-    const timer = setTimeout(() => setRound((value) => value + 1), 60_000)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [store, key, round])
-  // Only a host this phone can see is offline is called that.
-  const offline = (hostId: string) => store.computers.some((pc) => pc.hostId === hostId && pc.status !== 'online')
-  return {
-    entries: continuable(held, offline, options),
-    reload: () => setRound((value) => value + 1),
-  }
-}
 
 function useLost() {
   const say = useSay()
@@ -131,7 +99,7 @@ export function StrandedThreads() {
   const store = useStore()
   const openThread = useOpenThread()
   const lost = useLost()
-  const { entries, reload } = useContinuable({ stuck: true })
+  const { entries, reload } = useStranded()
   if (!entries.length) return null
   return (
     <Section title={say('Stuck on an offline host')} count={entries.length}>

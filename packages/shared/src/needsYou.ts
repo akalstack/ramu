@@ -394,12 +394,16 @@ const briefThread = (row: BriefRow): string | null =>
 /** Rows the Brief shows before **See all**, so the first screen always holds what matters most. */
 export const BRIEF_ROWS = 5
 
+// A question first, since the agent stops on it; then approvals and sign-ins.
 const blockerRank = (kind: NeedsYouBlockerKind) =>
-  kind === 'approval' || kind === 'connector' || kind === 'question' ? 0 : 2
+  kind === 'question' ? 0 : kind === 'approval' || kind === 'connector' ? 1 : 3
 const briefRank = (row: BriefRow) =>
-  row.kind === 'blocker' ? blockerRank(row.blocker.kind) : row.kind === 'failure' || row.kind === 'pull-request' ? 1 : 3
+  row.kind === 'blocker' ? blockerRank(row.blocker.kind) : row.kind === 'failure' || row.kind === 'pull-request' ? 2 : 4
 
-/** What needs the person now: requests, then failures and pull requests, then limits and paused goals, then a host low on memory. */
+/**
+ * What needs the person now: questions, then approvals, then failures and pull requests, then limits and paused goals,
+ * then a host low on memory.
+ */
 export function briefRows(model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'>): BriefRow[] {
   const rows: BriefRow[] = [
     ...model.waiting.flatMap((chat): BriefRow[] => {

@@ -35,6 +35,7 @@ import { setHapticsEnabled } from '../components/ui'
 import { StoreProvider, useStore } from '../runtime/store'
 import { usePhoneUsageSharing } from '../runtime/usageSharing'
 import { BackgroundWorkProvider } from '../runtime/backgroundWork'
+import { NeedsYouWaitingProvider } from '../runtime/needsYouWaiting'
 import { WELCOME_DISMISSED, showWelcome } from '../runtime/pairingModel'
 import { ONBOARDING_STEP, resumesOnboarding } from '../runtime/onboardingModel'
 import { OPEN_ON_KEY, openOnOf, placeToKeep, placeToOpen } from '../runtime/openOn'
@@ -185,9 +186,11 @@ export default function RootLayout() {
           <ThemeProvider>
             <StoreProvider>
               <BackgroundWorkProvider>
-                <ComputerUseProvider>
-                  <Navigator />
-                </ComputerUseProvider>
+                <NeedsYouWaitingProvider>
+                  <ComputerUseProvider>
+                    <Navigator />
+                  </ComputerUseProvider>
+                </NeedsYouWaitingProvider>
               </BackgroundWorkProvider>
             </StoreProvider>
           </ThemeProvider>

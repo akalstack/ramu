@@ -1,6 +1,6 @@
 // The morning brief's words, as the desktop's card says them. No React Native in here, so it is unit tested.
 import type { BriefItem } from '@ramu/shared/morningBrief'
-import type { CleanupWeek } from '@ramu/shared/threadCleanup'
+import type { CleanupWeek, HeldThread } from '@ramu/shared/threadCleanup'
 import { formatSize } from '@ramu/shared/formatSize'
 import type { BriefAccountItem } from '@ramu/shared/briefAccounts'
 import { briefAccountWhy, senderName } from '@ramu/shared/briefAccountText'
@@ -56,4 +56,12 @@ export function briefAccountMeta(item: BriefAccountItem, now: number, say: Say, 
   return [briefAccountWhy(item, now, say), item.kind === 'reply' ? senderName(item.from) : '', item.account, hostName]
     .filter(Boolean)
     .join(' · ')
+}
+
+/** Why cleanup held a thread and what it would have done, as the desktop's row says it. */
+export function heldDetail(held: HeldThread, say: Say): string {
+  return [
+    held.reason === 'uncommitted' ? say('Uncommitted changes') : say('Commits not pushed'),
+    held.due === 'archive' ? say('Due to be archived') : say('Due to be deleted'),
+  ].join(' · ')
 }

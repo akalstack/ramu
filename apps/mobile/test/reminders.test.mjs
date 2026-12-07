@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { reminderEntries, snoozeChoices } from '../src/runtime/reminders.ts'
-import { briefItemDetail, cleanupLine } from '../src/runtime/briefText.ts'
+import { briefItemDetail, cleanupLine, heldDetail } from '../src/runtime/briefText.ts'
 import { routineReminder, snoozeUntil } from '../../../packages/shared/src/reminders.ts'
 
 const english = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key]))
@@ -51,4 +51,17 @@ test('the brief says what each thread needs or how it ended, and what cleanup di
   const week = { archived: 3, deleted: 2, worktrees: 4, bytes: 0, undoable: 3, lowDisk: false }
   assert.match(cleanupLine(week, english), /^Cleaned 5 threads, 4 worktrees, /)
   assert.match(cleanupLine({ ...week, lowDisk: true }, english), /cleanup ran sooner\.$/)
+})
+
+test('a held thread says why cleanup held it and what it would have done', () => {
+  const say = (text) => text
+  const held = { taskId: 't', title: 'Fix', projectId: 'p', at: 0 }
+  assert.equal(
+    heldDetail({ ...held, reason: 'uncommitted', due: 'archive' }, say),
+    'Uncommitted changes · Due to be archived',
+  )
+  assert.equal(
+    heldDetail({ ...held, reason: 'unpushed', due: 'delete' }, say),
+    'Commits not pushed · Due to be deleted',
+  )
 })

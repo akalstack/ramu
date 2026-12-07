@@ -6,7 +6,7 @@ import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { Button } from '@/components/desktop-button'
 import { CircleAlert, Eye, LoaderCircle, Sparkles, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
-import { useNeedsYouModel } from '../needs-you/useNeedsYou'
+import { useNeedsYouItems } from '../needs-you/useNeedsYouItems'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { useRamuTopics } from './topics'
@@ -30,7 +30,7 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
   const host = useHost()
   const ws = useWorkspace()
   const topic = useRamuTopics(host.id).data?.find((entry) => entry.taskId === taskId) ?? null
-  const { model } = useNeedsYouModel({ everyHost: true })
+  const { model, count } = useNeedsYouItems()
   const threads = threadsOfTopic(
     ws.tasks.filter((task) => !isRamuChat(task)),
     topic,
@@ -38,7 +38,7 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
   const working = threads.filter((task) => task.status === 'running').length
   const review = threads.filter((task) => task.status === 'ready-for-review').length
   // Counted as Needs you and the topic list count them, so the three never disagree.
-  const waiting = topic ? (topicNeedsYou(model, host.id).topics[topic.id] ?? 0) : model.needsYou
+  const waiting = topic ? (topicNeedsYou(model, host.id).topics[topic.id] ?? 0) : count
   const facts: { key: string; Icon: LucideIcon; label: string; tone?: string; open: () => void }[] = [
     ...(waiting
       ? [

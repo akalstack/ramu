@@ -6,6 +6,7 @@ import { CircleCheck } from '../icons'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { homeTodayCounts } from '../runtime/homeStrip'
+import { useNeedsYouCount } from '../runtime/needsYouWaiting'
 import { useStore } from '../runtime/store'
 import { useThreadPlace } from '../runtime/threadPlace'
 import { font, space } from '../theme'
@@ -23,7 +24,8 @@ export function HomeToday() {
   const store = useStore()
   const { needsYou: model, visit } = useBackgroundWork()
   const rows = briefRows(model)
-  const counts = homeTodayCounts(model, visit, (chat) => {
+  const waiting = useNeedsYouCount()
+  const counts = homeTodayCounts(model, waiting, visit, (chat) => {
     const full = store.chats.find((entry) => entry.id === chat.id)
     return !!full && isRamuChat(full)
   })

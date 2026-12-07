@@ -139,11 +139,23 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
   const [resourcesOpen, setResourcesOpen] = useState(false)
 
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed' | 'archived'
-  const { filter: initialFilter } = useLocalSearchParams<{ filter?: string }>()
-  const [filter, setFilter] = useState<StatusFilter>(initialFilter === 'archived' ? 'archived' : 'all')
+  // A link can ask for a filter: Settings for archived threads, the morning brief for running ones or for Done.
+  const { filter: linked } = useLocalSearchParams<{ filter?: string }>()
+  const linkedFilter = (value: string | undefined): StatusFilter =>
+    value === 'archived' || value === 'running' ? value : 'all'
+  const [filter, setFilter] = useState<StatusFilter>(() => linkedFilter(linked))
   // Folded sections and sections showing all their threads, by key.
   // Done starts folded, as on the desktop: it stays reachable without crowding the threads.
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set([DONE_KEY]))
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(linked === 'done' ? [] : [DONE_KEY]))
+  // The tab stays mounted, so a link followed while it is open is applied here rather than on mount.
+  const [seenLink, setSeenLink] = useState(linked)
+  if (linked !== seenLink) {
+    setSeenLink(linked)
+    if (linked) {
+      setFilter(linkedFilter(linked))
+      if (linked === 'done') setCollapsed((current) => new Set([...current].filter((key) => key !== DONE_KEY)))
+    }
+  }
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (set: typeof setCollapsed, key: string) => {
     tap()

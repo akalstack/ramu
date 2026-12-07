@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Linking, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
-import { Activity, Bell, Sparkles, X } from '../icons'
+import { Activity, Bell, CircleCheck, Sparkles, X } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { quietHosts, useBackgroundWork } from '../runtime/backgroundWork'
@@ -10,17 +10,19 @@ import { quietInput } from '@ramu/shared/goneQuiet'
 import { ShipActivityList } from './ShipActivity'
 import { buildNeedsYou, needsYouTabOf, type NeedsYouChat } from '../runtime/needsYou'
 import { connectionPending } from '../runtime/hostConnection'
+import { useNeedsYouCount } from '../runtime/needsYouWaiting'
 import { STANDALONE } from '../runtime/types'
 import { useSay, useT, type Strings } from '../i18n'
 import { showError } from '../runtime/toast'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
-import { NeedsYouBrief } from './NeedsYouBrief'
+import { NeedsYouBrief, NeedsYouLastSeen } from './NeedsYouBrief'
 import { WaitingReviewRow } from './LearningReviews'
-import { MorningBriefCards, useMorningBriefs } from './MorningBrief'
+import { MorningBriefCard, useMorningBriefs } from './MorningBrief'
 import { Reminders } from './Reminders'
 import { LiveIncidents } from './LiveIncidents'
 import { StrandedThreads } from './ContinueFromCheckpoint'
+import { HeldThreads } from './HeldThreads'
 import { Chips, Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { GoneQuietSection, NotUrgentRules } from './GoneQuiet'
@@ -42,8 +44,11 @@ function tabLabel(tab: PhoneNeedsYouTab, t: Strings) {
 }
 
 /**
- * The Needs you: the morning brief, reminders and what waits on you, and what was learned. As a pane (`pane`) it sits beside a thread opened
- * from it on a wide window, and a thread picked there replaces that one in place.
+ * Needs you, as on the desktop. **Needs you** lists what waits on the person, most urgent first (questions, approvals,
+ * threads held by cleanup, threads stuck on an offline host, live apps down, failures, pull requests waiting, the rest, reminders, what has gone
+ * quiet), then one morning brief card for every host; its count is the tab bar's badge. **Learned** holds learning
+ * reviews waiting for Apply, Not urgent rules and what Ship did on its own. As a pane (`pane`) it sits beside a thread
+ * opened from it on a wide window, and a thread picked there replaces that one in place.
  */
 export function NeedsYouList({ pane }: { pane?: boolean }) {
   const { c } = useTheme()
@@ -65,6 +70,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     lowMemory: auto.needsYou.lowMemory,
     ...quietInput(quietHosts(store.computers, auto.of), Date.now()),
   })
+  const waiting = useNeedsYouCount({ host, model })
   const params = useLocalSearchParams<{ tab?: string }>()
   const [tab, setTab] = useState<PhoneNeedsYouTab>(() => (params.tab ? phoneTabOf(params.tab) : lastTab))
   const choose = (next: PhoneNeedsYouTab) => {
@@ -96,7 +102,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     projectId === STANDALONE
       ? undefined
       : store.projects.find((p) => p.computerId === computerId && p.id === projectId)?.name
-  const where = (computerId: string, projectId: string) =>
+  const place = (computerId: string, projectId: string) =>
     [projectName(computerId, projectId), multi ? computerName(computerId) : undefined].filter(Boolean).join(' · ')
   const onlineHosts = store.computers
     .filter((pc) => pc.status === 'online' && (!host || pc.id === host))
@@ -198,30 +204,42 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const quietRules = quietHosts(store.computers, auto.of).filter(
     (entry) => (!host || entry.computerId === host) && entry.snapshot.rules.length,
   )
+  const where = (chat: { computerId: string; projectId: string }) => place(chat.computerId, chat.projectId)
   const chips = PHONE_TABS.map((key) => ({
     key,
     label: tabLabel(key, t),
-    count: key === 'brief' ? model.needsYou : model.learnedCount,
+    count: key === 'brief' ? waiting : model.learnedCount,
   }))
 
   const body = {
     brief: (
       <>
-        <MorningBriefCards briefs={briefs.briefs} hosts={onlineHosts} onChanged={briefs.reload} />
-        <LiveIncidents host={host} />
-        <Reminders host={host} />
+        {waiting ||
+        model.offline.waiting.length ||
+        model.offline.failed.length ||
+        model.offline.pullRequests.length ? null : (
+          <Nothing
+            icon={CircleCheck}
+            title={say('Nothing waits on you')}
+            detail={say('Questions, approvals and anything else that needs you show up here.')}
+          />
+        )}
+        <NeedsYouBrief model={model} where={where} places={['questions', 'approvals']} lead />
+        <HeldThreads host={host} />
         <StrandedThreads />
-        <NeedsYouBrief model={model} where={(chat) => where(chat.computerId, chat.projectId)} />
+        <LiveIncidents host={host} />
+        <NeedsYouBrief model={model} where={where} places={['failed', 'reviews', 'other']} />
+        <Reminders host={host} />
         <GoneQuietSection
           items={model.quiet}
           where={(computerId, item) =>
             item.projectId
-              ? where(computerId, item.projectId)
+              ? place(computerId, item.projectId)
               : [item.mailbox, multi ? computerName(computerId) : undefined].filter(Boolean).join(' · ')
           }
         />
+        <NeedsYouLastSeen model={model} where={where} />
         {missedSection}
-        <ShipActivityList hostId={host} />
         {background.length ? (
           <Section title={t.onComputer}>
             <View>
@@ -257,31 +275,37 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
             </View>
           </Section>
         ) : null}
+        <MorningBriefCard briefs={briefs.briefs} onChanged={briefs.reload} />
       </>
     ),
-    learned:
-      model.learningReviews.length || quietRules.length ? (
-        <>
-          {model.learningReviews.length ? (
-            <Section title={say('Waiting for you')} count={model.learningReviews.length}>
-              <View>
-                {model.learningReviews.map(({ computerId, job }, index) => (
-                  <WaitingReviewRow
-                    key={`${computerId}:${job.id}`}
-                    computerId={computerId}
-                    job={job}
-                    host={multi ? computerName(computerId) : undefined}
-                    divider={index > 0}
-                  />
-                ))}
-              </View>
-            </Section>
-          ) : null}
-          <NotUrgentRules hosts={quietRules} hostName={(id) => (multi ? computerName(id) : undefined)} />
-        </>
-      ) : (
-        <Nothing icon={Sparkles} title={t.nothingToReview} detail={t.nothingToReviewHint} />
-      ),
+    learned: (
+      <>
+        {model.learningReviews.length || quietRules.length ? (
+          <>
+            {model.learningReviews.length ? (
+              <Section title={say('Waiting for you')} count={model.learningReviews.length}>
+                <View>
+                  {model.learningReviews.map(({ computerId, job }, index) => (
+                    <WaitingReviewRow
+                      key={`${computerId}:${job.id}`}
+                      computerId={computerId}
+                      job={job}
+                      host={multi ? computerName(computerId) : undefined}
+                      divider={index > 0}
+                    />
+                  ))}
+                </View>
+              </Section>
+            ) : null}
+            <NotUrgentRules hosts={quietRules} hostName={(id) => (multi ? computerName(id) : undefined)} />
+          </>
+        ) : (
+          <Nothing icon={Sparkles} title={t.nothingToReview} detail={t.nothingToReviewHint} />
+        )}
+        {/* What Ship did on its own waits on nobody, so it sits with what was learned rather than under Needs you. */}
+        <ShipActivityList hostId={host} />
+      </>
+    ),
   }[tab]
 
   const content = (
