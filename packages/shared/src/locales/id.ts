@@ -10420,4 +10420,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Queued, Running, Waiting, Verified and Delivered, with what each does now': 'Antre, Berjalan, Menunggu, Terverifikasi dan Terkirim, dengan apa yang sedang dikerjakan tiap thread',
   'Stops its turn so you write the next message': 'Menghentikan gilirannya supaya kamu menulis pesan berikutnya',
   'Watch its browser': 'Lihat browsernya',
+  'Used first': 'Dipakai pertama',
+  'Options for {0}': 'Opsi untuk {0}',
+  'Opens the provider’s sign-in in a terminal on the computer.': 'Membuka login penyedia di terminal komputer.',
+  Order: 'Urutan',
+  'New threads use the first login that is on; when it reaches its limit, the next one.':
+    'Thread baru memakai login pertama yang aktif; saat mencapai batasnya, login berikutnya.',
+  'This is the only login turned on. Turn on another first.': 'Ini satu-satunya login yang aktif. Aktifkan yang lain dulu.',
+  'Rename account': 'Ganti nama akun',
+  'Leave it empty to name it by its sign-in email.': 'Kosongkan untuk menamainya dengan email login-nya.',
+  'It is removed from the list and no longer used. Threads on it need another account. The CLI stays signed in on the computer, and you can add it back here.':
+    'Akun ini dihapus dari daftar dan tidak dipakai lagi. Thread yang memakainya perlu akun lain. CLI tetap login di komputer, dan Anda bisa menambahkannya lagi di sini.',
+  'It is removed from the list and no longer used. Threads on it need another account. Its sign-in stays on the computer.':
+    'Akun ini dihapus dari daftar dan tidak dipakai lagi. Thread yang memakainya perlu akun lain. Login-nya tetap ada di komputer.',
 }

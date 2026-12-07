@@ -159,6 +159,88 @@ export function providerAccountRows(config: ProviderConfiguration | undefined, p
   )
 }
 
+/** One change to a provider's logins, as the desktop and the phone make it. */
+export type LoginChange =
+  | { kind: 'add'; id: string }
+  | { kind: 'toggle'; id: string; enabled: boolean }
+  | { kind: 'remove'; id: string }
+  | { kind: 'move'; id: string; by: -1 | 1 }
+  | { kind: 'order'; order: string[] }
+  | { kind: 'rename'; id: string; name: string }
+  | { kind: 'restore-default' }
+
+/**
+ * A provider's logins after one change: their list, the order they are tried in, the default login's state, and the
+ * first one on as the login new threads use. The default login is the CLI's own and cannot be deleted, so removing it
+ * turns it off and takes it off the list until it is added back.
+ */
+export function changeLogins(config: ProviderConfiguration | undefined, provider: AgentProvider, change: LoginChange) {
+  const entry = config?.[provider]
+  let order = providerAccountRows(config, provider)
+  let accounts = entry?.accounts ?? []
+  let defaultOn = entry?.defaultAccountEnabled !== false
+  let defaultRemoved = !defaultOn && !!entry?.defaultAccountRemoved
+  if (change.kind === 'add') {
+    // A new login goes last, so the one in use now stays first.
+    if (!accounts.some((account) => account.id === change.id)) {
+      accounts = [...accounts, { id: change.id }]
+      order = [...order, change.id]
+    }
+  } else if (change.kind === 'toggle') {
+    if (change.id === 'default') defaultOn = change.enabled
+    else
+      accounts = accounts.map((account) =>
+        account.id === change.id ? { ...account, enabled: change.enabled } : account,
+      )
+  } else if (change.kind === 'remove') {
+    order = order.filter((id) => id !== change.id)
+    if (change.id === 'default') [defaultOn, defaultRemoved] = [false, true]
+    else accounts = accounts.filter((account) => account.id !== change.id)
+  } else if (change.kind === 'move') {
+    const from = order.indexOf(change.id)
+    const to = from + change.by
+    if (from >= 0 && to >= 0 && to < order.length) {
+      order = [...order]
+      ;[order[from], order[to]] = [order[to]!, order[from]!]
+    }
+  } else if (change.kind === 'order') {
+    // Only logins the list holds, each once; one left out keeps its place at the end.
+    const known = new Set(order)
+    const given = [...new Set(change.order)].filter((id) => known.has(id))
+    order = [...given, ...order.filter((id) => !given.includes(id))]
+  } else if (change.kind === 'rename') {
+    const name = change.name.trim()
+    accounts = accounts.map((account) => {
+      if (account.id !== change.id) return account
+      const { name: _old, ...rest } = account
+      return name ? { ...rest, name } : rest
+    })
+  } else {
+    order = [...order.filter((id) => id !== 'default'), 'default']
+    ;[defaultOn, defaultRemoved] = [true, false]
+  }
+  return {
+    accounts,
+    accountOrder: order,
+    defaultAccountEnabled: defaultOn,
+    defaultAccountRemoved: defaultRemoved,
+    accountId:
+      order.find((id) => (id === 'default' ? defaultOn : accounts.some((a) => a.id === id && a.enabled !== false))) ??
+      'default',
+  }
+}
+
+/** Whether a login is the only one on, so it can be neither turned off nor removed: a provider keeps one login on. */
+export function onlyLoginOn(config: ProviderConfiguration | undefined, provider: AgentProvider, id: string) {
+  const entry = config?.[provider]
+  const on = (login: string) =>
+    login === 'default'
+      ? entry?.defaultAccountEnabled !== false
+      : !!entry?.accounts?.some((account) => account.id === login && account.enabled !== false)
+  const rows = providerAccountRows(config, provider)
+  return on(id) && rows.filter(on).length <= 1
+}
+
 /** The label if one was given, else the login's email, else a position-based name. */
 export function accountDisplayName(
   config: ProviderConfiguration | undefined,

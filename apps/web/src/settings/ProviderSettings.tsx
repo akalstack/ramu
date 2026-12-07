@@ -11,7 +11,13 @@ import { Download, RefreshCw } from '@/icons'
 import { pendingProviderUpdates } from '@ramu/shared/updates'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
-import { AGENT_PROVIDERS, providerAccountRows, providerEnabled, providerName } from '@ramu/shared/providers/providers'
+import {
+  AGENT_PROVIDERS,
+  changeLogins,
+  providerEnabled,
+  providerName,
+  type LoginChange,
+} from '@ramu/shared/providers/providers'
 import type { AgentProvider, AppPreferences } from '@ramu/shared/types'
 import type { ProviderStatus } from '@ramu/shared/providers/providers'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
@@ -244,30 +250,18 @@ export function ProviderSettings({
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restarted when the set of installing providers changes
   }, [installingKey, updating, viewOnly])
-  /** The top enabled login is the one new threads use. */
-  const arrange = (
-    provider: AgentProvider,
-    order: string[],
-    accounts = config[provider]?.accounts ?? [],
-    defaultOn = config[provider]?.defaultAccountEnabled !== false,
-    defaultRemoved = !defaultOn && !!config[provider]?.defaultAccountRemoved,
-  ) =>
+  /** One change to a provider's logins; the top login on becomes the one new threads use. */
+  const changeLogin = (provider: AgentProvider, login: LoginChange) => {
+    const next = changeLogins(config, provider, login)
     change(provider, {
-      accounts,
-      accountOrder: order,
-      defaultAccountEnabled: defaultOn ? undefined : false,
-      defaultAccountRemoved: defaultRemoved ? true : undefined,
-      accountId:
-        order.find((id) => (id === 'default' ? defaultOn : accounts.some((a) => a.id === id && a.enabled !== false))) ??
-        'default',
+      ...next,
+      defaultAccountEnabled: next.defaultAccountEnabled ? undefined : false,
+      defaultAccountRemoved: next.defaultAccountRemoved ? true : undefined,
     })
+  }
+  const arrange = (provider: AgentProvider, order: string[]) => changeLogin(provider, { kind: 'order', order })
   const toggleAccount = (provider: AgentProvider, id: string, enabled: boolean) =>
-    arrange(
-      provider,
-      providerAccountRows(config, provider),
-      (config[provider]?.accounts ?? []).map((account) => (account.id === id ? { ...account, enabled } : account)),
-      id === 'default' ? enabled : undefined,
-    )
+    changeLogin(provider, { kind: 'toggle', id, enabled })
   const remove = (provider: AgentProvider, id: string) => {
     // A removed login leaves its identity too, so nothing refers to it after Save changes.
     accountIdentities.setOwner(accountKey('provider', provider, id), '')
@@ -276,24 +270,11 @@ export function ProviderSettings({
         () => refetchMcp(),
         () => {},
       )
-    arrange(
-      provider,
-      providerAccountRows(config, provider).filter((item) => item !== id),
-      (config[provider]?.accounts ?? []).filter((account) => account.id !== id),
-      // The default login is the CLI's own, so it cannot be deleted: it is turned off and taken off the list.
-      ...(id === 'default' ? [false, true] : []),
-    )
+    changeLogin(provider, { kind: 'remove', id })
   }
-  const restoreDefault = (provider: AgentProvider) =>
-    arrange(provider, [...providerAccountRows(config, provider), 'default'], undefined, true, false)
+  const restoreDefault = (provider: AgentProvider) => changeLogin(provider, { kind: 'restore-default' })
   const rename = (provider: AgentProvider, id: string, name: string) =>
-    change(provider, {
-      accounts: (config[provider]?.accounts ?? []).map((account) => {
-        if (account.id !== id) return account
-        const { name: _old, ...rest } = account
-        return name ? { ...rest, name } : rest
-      }),
-    })
+    changeLogin(provider, { kind: 'rename', id, name })
   // A sign-in in the setup terminal shows here once the login holds, without returning to the window or refreshing.
   const signing = useRef<{ provider: AgentProvider; accountId: string } | null>(null)
   const watchSignIn = useSignInWatch(
@@ -381,7 +362,7 @@ export function ProviderSettings({
   }
   const add = (provider: AgentProvider, identityId: string) => {
     const id = crypto.randomUUID()
-    arrange(provider, [...providerAccountRows(config, provider), id], [...(config[provider]?.accounts ?? []), { id }])
+    changeLogin(provider, { kind: 'add', id })
     // Its identity is saved with the login itself, on Save changes.
     if (identityId) accountIdentities.setOwner(accountKey('provider', provider, id), identityId)
     // A backup account starts out sharing approved MCP connections; it stays editable in its row.

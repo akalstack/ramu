@@ -165,7 +165,15 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
             return (
               <View key={provider}>
                 {index ? <Divider inset={space.m + 22 + space.m} /> : null}
-                <View style={{ paddingHorizontal: space.m, paddingVertical: space.m, gap: space.s }}>
+                <View
+                  style={{
+                    paddingHorizontal: space.m,
+                    paddingTop: space.m,
+                    // The logins' last row (Add account) is already a tall tap target, so it needs no padding under it.
+                    paddingBottom: status && installed && enabled ? space.xs : space.m,
+                    gap: space.s,
+                  }}
+                >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
                     <View style={{ width: 22, alignItems: 'center', opacity: enabled ? 1 : 0.5 }}>
                       <ProviderIcon provider={provider} size={20} />
@@ -191,7 +199,8 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                   </View>
                   {status && installed && enabled ? (
                     // Each login with how it signs in now (plan or API key), and a switch to stop using it.
-                    <View style={{ paddingLeft: 22 + space.m }}>
+                    // Its dividers run to the card's edge, as the ones between providers do.
+                    <View style={{ paddingLeft: 22 + space.m, marginRight: -space.m }}>
                       <ProviderLogins
                         status={status}
                         settings={settings}
