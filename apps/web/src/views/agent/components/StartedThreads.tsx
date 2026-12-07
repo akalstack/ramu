@@ -102,6 +102,12 @@ export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) 
   )
 }
 
+const ROUTING_SIZE: Record<NonNullable<StartedThread['routing']>['size'], string> = {
+  strong: 'Strongest model for this task',
+  mid: 'Mid-tier model for this task',
+  small: 'Small model for this task',
+}
+
 /**
  * The threads the starting thread's agent started, each one a click away: a quiet heading and one line per thread with
  * how it is doing, like the agents it starts, since this is progress to glance at rather than something to decide.
@@ -145,6 +151,17 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
                     {meta}
                   </span>
                 </span>
+                {thread.routing && (
+                  <span className="block truncate text-caption font-normal text-muted-foreground">
+                    {[
+                      thread.routing.model,
+                      t(ROUTING_SIZE[thread.routing.size]),
+                      thread.routing.why === 'room' ? t('its provider has the most room') : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
                 {thread.error && (
                   <span className="block text-caption font-normal whitespace-normal text-bad">{thread.error}</span>
                 )}

@@ -63,6 +63,26 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         title="Let threads start threads"
         description="Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself."
       />
+      <SettingsRow setting="threadsPerRequest">
+        <SettingsLabel
+          title={t('Threads per request without asking')}
+          help={t(
+            'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
+          )}
+        />
+        <Dropdown
+          label={t('Threads per request without asking')}
+          value={String(draft.threadsPerRequest)}
+          options={[
+            { value: '4', label: '4' },
+            { value: '8', label: '8' },
+            { value: '12', label: '12' },
+            { value: '20', label: '20' },
+            { value: '0', label: t('No limit') },
+          ]}
+          onChange={(value) => onChange({ ...draft, threadsPerRequest: Number(value) })}
+        />
+      </SettingsRow>
       <ToggleRow
         {...toggleProps}
         setting="threadsAnswerQuestions"

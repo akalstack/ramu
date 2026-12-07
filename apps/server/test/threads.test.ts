@@ -10,6 +10,7 @@ import type {
   FallbackStep,
   MessageOrigin,
   ProviderCatalog,
+  UsageReading,
 } from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
@@ -103,6 +104,7 @@ let personTurn: { seq: number; first: boolean } | null = null
 /** Lines saying a waiting thread started by itself, by the session they were written in. */
 let startedLater: { id: string; taskId: string; title: string }[] = []
 let openQuestions: Map<string, unknown[]>
+let usageReadings: UsageReading[]
 let answered: { id: string; requestId: string; answers: Record<string, string>; note?: string }[]
 let remoteStatus: Record<string, unknown> = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
 
@@ -141,6 +143,7 @@ beforeEach(async () => {
   ws = new Workspace(db, '/tmp/ramu-agent-threads-test')
   sessions = new Map()
   openQuestions = new Map()
+  usageReadings = []
   answered = []
   events = new Map()
   approvals = []
@@ -234,6 +237,7 @@ beforeEach(async () => {
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
     catalog: async () => catalogs,
+    usage: { all: () => usageReadings },
     openQuestions: (id: string) => openQuestions.get(id) ?? [],
     replyQuestion: vi.fn((id: string, requestId: string, answers: Record<string, string>, note?: string) =>
       answered.push({ id, requestId, answers, note }),
@@ -667,7 +671,7 @@ describe('thread_start', () => {
 
   it('runs a thread on the model its brief names with @, and leaves an unknown @ as text', async () => {
     await callerIn(api)
-    await tools('caller').call('thread_start', {
+    const out = await tools('caller').call('thread_start', {
       threads: [
         { prompt: `@${modelHandle(opus)}\nReview the dueDate migration`, readOnly: true },
         { prompt: '@nobody please look at the API part' },
@@ -676,7 +680,25 @@ describe('thread_start', () => {
     const settings = [...sessions.values()]
       .filter((entry) => entry.id.startsWith('started-'))
       .map((entry) => entry.settings)
-    expect(settings.map((entry) => entry.model)).toEqual(['opus', DEFAULT_AGENT_SETTINGS.model])
+    // The second names no model it has, so Ramu sizes one for it and says so on the card.
+    expect(settings.map((entry) => entry.model)).toEqual(['opus', 'opus'])
+    expect(out.started[0].routing).toBeUndefined()
+    expect(out.started[1].routing).toMatchObject({ size: 'mid', why: 'size' })
+  })
+
+  it('starts a thread on the provider with clearly more room, unless the person keeps threads on the starter’s', async () => {
+    await callerIn(api)
+    const resetsAt = Date.now() + 2 * 3_600_000
+    usageReadings = [
+      { provider: 'claude-code', window: 'five_hour', usedPercent: 90, resetsAt, status: 'warning', updatedAt: 1 },
+      { provider: 'codex', window: 'five_hour', usedPercent: 5, resetsAt, status: 'ok', updatedAt: 1 },
+    ]
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
+    expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high' })
+    expect(out.started[0].routing).toMatchObject({ model: 'GPT-5.5', why: 'room' })
+    ws.setAppState('app-preferences', { balanceProviders: false })
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate index' }] })
+    expect(sessions.get('started-2')!.settings.provider).toBe('claude-code')
   })
 
   it('lets the starting thread answer a question its thread asked, said to be from it, unless the person turned that off', async () => {
@@ -707,6 +729,22 @@ describe('thread_start', () => {
     ])
     ws.setAppState('app-preferences', { threadsAnswerQuestions: false })
     expect(Object.keys(tools('caller').registered)).not.toContain('thread_answer')
+  })
+
+  it('asks before starting more threads for one request than the person allows, and counts each request apart', async () => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { threadsPerRequest: 2 })
+    personTurn = { seq: 5, first: false }
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }, { prompt: 'Web part' }] })
+    expect(permissionDetails).toEqual([])
+    approvals.push(false)
+    const more = await tools('caller').call('thread_start', { threads: [{ prompt: 'Docs part' }] })
+    expect(more).toMatchObject({ started: [], declined: true })
+    expect(vi.mocked(service['agents'].requestPermission).mock.calls.at(-1)![1]).toContain('already started 2')
+    // The person's next message is a new request.
+    personTurn = { seq: 9, first: false }
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Docs part' }] })
+    expect(permissionDetails).toHaveLength(1)
   })
 
   it('stops the threads it started from their card, and Undo marks them done', async () => {

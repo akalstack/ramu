@@ -880,4 +880,13 @@ export interface StartedThread {
   error?: string
   /** How its start differed from what was asked, such as a model the host did not have and the one it runs instead. */
   note?: string
+  /** The model Ramu picked for it when the agent named none: its name, the task's size and why that provider. */
+  routing?: StartRouting
+}
+
+/** Why a thread runs on the model Ramu picked: sized to the task, and on the provider with the most room. */
+export interface StartRouting {
+  model: string
+  size: 'strong' | 'mid' | 'small'
+  why: 'size' | 'room'
 }

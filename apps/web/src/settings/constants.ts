@@ -29,6 +29,8 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   'agent-setup': ['defaultAccess'],
   browser: ['agentBrowser'],
   models: [
+    'modelPerTask',
+    'balanceProviders',
     'defaultAutoFallback',
     'fallback',
     'abilities',
@@ -49,6 +51,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'includeTabContext',
     'threadsStartThreads',
     'threadsAnswerQuestions',
+    'threadsPerRequest',
     'autonomy',
     'hostDescription',
     'liveViewDesktop',

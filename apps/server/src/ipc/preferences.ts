@@ -203,6 +203,9 @@ export const appPreferences = z.object({
   includeTabContext: z.boolean().default(true),
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
   threadsAnswerQuestions: z.boolean().default(true).meta(personOnly),
+  threadsPerRequest: z.number().int().min(0).max(100).default(12).meta(personOnly),
+  modelPerTask: z.boolean().default(true),
+  balanceProviders: z.boolean().default(true),
   autonomy: z
     .record(id, z.record(z.string().max(40), z.string().max(20)))
     .transform((value) =>

@@ -106,6 +106,12 @@ export interface AppPreferences extends WorkspaceDefaults {
   threadsStartThreads: boolean
   /** The thread or chat that started a thread may answer its questions; approvals still go to the person. */
   threadsAnswerQuestions: boolean
+  /** How many threads agents start for one message of the person's before asking; 0 never asks. */
+  threadsPerRequest: number
+  /** Threads an agent starts without naming a model run on one sized to the task. */
+  modelPerTask: boolean
+  /** That model may come from another signed-in provider with more room before its window resets. */
+  balanceProviders: boolean
   /**
    * A project's changes to the autonomy policy (`autonomy.ts`), by project id: a group may ask more or drop its Undo,
    * never loosen what always asks. Only the person changes it.
@@ -259,6 +265,9 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   includeTabContext: true,
   threadsStartThreads: true,
   threadsAnswerQuestions: true,
+  threadsPerRequest: 12,
+  modelPerTask: true,
+  balanceProviders: true,
   autonomy: {},
   browserControl: true,
   modelCatalogLookups: true,

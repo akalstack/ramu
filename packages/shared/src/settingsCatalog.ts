@@ -263,6 +263,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'models',
+    title: "Pick a model for each thread's task",
+    path: 'modelPerTask',
+    help: 'Threads an agent starts without naming a model run on one sized to their task: the strongest for design, security and debugging, a mid-tier model for routine changes, a small one for renames, docs and lookups. The start card says which.',
+    words: 'model per task size strongest mid small haiku sonnet opus route thread start',
+  },
+  {
+    section: 'models',
+    title: 'Balance across providers',
+    path: 'balanceProviders',
+    help: 'That model may come from another signed-in provider whose plan has clearly more room before its window resets, so one plan does not run out while others sit unused. A thread stays on its provider once started.',
+    words: 'balance providers usage tokens plan headroom limit reset spread codex claude gemini',
+  },
+  {
+    section: 'models',
     title: 'Background model',
     path: 'intelligence.maintenanceModel',
     help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
@@ -780,6 +794,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'answer question orchestrator chat starter thread decide',
     path: 'threadsAnswerQuestions',
     help: "A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
+  },
+  {
+    section: 'threads',
+    title: 'Threads per request without asking',
+    words: 'budget request limit threads start ask many',
+    path: 'threadsPerRequest',
+    help: 'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
   },
   {
     section: 'threads',

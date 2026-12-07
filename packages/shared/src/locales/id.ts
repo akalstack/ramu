@@ -10501,6 +10501,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Done by agents lately': 'Dikerjakan agent baru-baru ini',
   'Updated a thread': 'Thread diperbarui',
   'Answered a thread': 'Menjawab thread',
+  'Threads agents start': 'Thread yang dimulai agen',
+  'Threads per request without asking': 'Thread per permintaan tanpa bertanya',
+  'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.':
+    'Agen memulai thread untuk satu pesan Anda dengan sendirinya hingga sebanyak ini, lalu bertanya sebelum memulai lebih banyak.',
+  "Pick a model for each thread's task": 'Pilih model untuk tugas tiap thread',
+  "Threads an agent starts without naming a model run on one sized to their task: the strongest for design, security and debugging, a mid-tier model for routine changes, a small one for renames, docs and lookups. The start card says which.":
+    'Thread yang dimulai agen tanpa menyebut model berjalan pada model yang sesuai ukuran tugasnya: yang terkuat untuk desain, keamanan, dan debugging, model menengah untuk perubahan rutin, model kecil untuk penggantian nama, dokumentasi, dan pencarian. Kartu mulai menyebutkan model mana.',
+  'Balance across providers': 'Seimbangkan antar penyedia',
+  'That model may come from another signed-in provider whose plan has clearly more room before its window resets, so one plan does not run out while others sit unused. A thread stays on its provider once started.':
+    'Model itu bisa berasal dari penyedia lain yang sudah masuk dan paketnya jelas masih lebih lega sebelum jendelanya direset, agar satu paket tidak habis sementara yang lain tak terpakai. Thread tetap di penyedianya setelah dimulai.',
+  'Strongest model for this task': 'Model terkuat untuk tugas ini',
+  'Mid-tier model for this task': 'Model menengah untuk tugas ini',
+  'Small model for this task': 'Model kecil untuk tugas ini',
+  'its provider has the most room': 'penyedianya paling lega',
   'Answering a thread': 'Menjawab thread',
   'Updating a thread': 'Memperbarui thread',
 }

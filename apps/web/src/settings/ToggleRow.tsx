@@ -13,6 +13,8 @@ export type ToggleKey =
   | 'autoTitles'
   | 'threadsStartThreads'
   | 'threadsAnswerQuestions'
+  | 'modelPerTask'
+  | 'balanceProviders'
   | 'modelCatalogLookups'
   | 'newModelNotices'
   | 'liveViewDesktop'

@@ -53,6 +53,7 @@ import {
   type Project,
   type RepositoryBinding,
   type StartedThread,
+  type StartRouting,
   type Task,
   type ThreadReportOutcome,
 } from '@ramu/shared/types'
@@ -64,6 +65,7 @@ import type { LifecycleFactsService } from './lifecycleFacts'
 import { saveScope, scopeOf } from './threadScopes'
 import type { ShipService } from './ship'
 import { inScope, SCOPE_MAX } from '@ramu/shared/threadScope'
+import { routeModel, taskSize } from '@ramu/shared/modelRouting'
 import { threadLifecycle, type LifecycleState, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import type { WorkCardAnswer, WorkCardClaim } from '@ramu/shared/workCards'
 import { routeProject } from '../workspace/projectRouter'
@@ -160,7 +162,7 @@ const MODEL_CHOICE = {
     .max(80)
     .optional()
     .describe(
-      "A model handle from agent_models, from any provider signed in here (or, with host, from that host's own). Without it a thread here runs this thread's model, and one on another host keeps it when that host has it, or uses its own default.",
+      "A model handle from agent_models, from any provider signed in here (or, with host, from that host's own). Without it a thread here runs a model Ramu sizes to its task (see thread_start), and one on another host keeps this thread's model when that host has it, or uses its own default.",
     ),
   effort: EFFORT.optional().describe('The reasoning effort for that model.'),
 }
@@ -325,8 +327,9 @@ interface Planned extends ThreadRequest {
   openBranch?: { repoId: string; branch: string; fetchRef?: string }
   /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
   unpackCheckpoint?: boolean
-  /** Its own model, named in its brief with @, instead of the one the call starts every thread on. */
+  /** Its own model, named in its brief with @ or picked for its size and room, instead of the call's. */
   settings?: AgentSettings
+  routing?: StartRouting
 }
 
 export interface StartOptions {
@@ -390,6 +393,8 @@ interface HeldMessage {
 
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. thread_message reaches it with its brief; do not start it again or check on it.'
+
+const routed = (entry: Planned) => (entry.routing ? { routing: entry.routing } : {})
 
 /** A model named in a brief: @ and its handle at the start of a line. */
 const BRIEF_MODEL = /(?:^|\n)[ \t]*@([\w.:-]+)/
@@ -631,6 +636,8 @@ export class ThreadService {
   private stopping = false
   private readonly messages = new Map<string, Sent[]>()
   private readonly starts = new Map<string, Sent[]>()
+  /** Threads each starter started for the person's latest request, for the per-request limit. */
+  private readonly requestStarts = new Map<string, { request: string; threads: number }>()
   /** Requests across projects, for Ramu's chat; absent where splits are not followed. */
   private splits?: Pick<
     WorkSplits,
@@ -1369,7 +1376,7 @@ With continue (the default) the work goes on in the new project toward a goal ch
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model, unless its prompt starts a line with @ and a model handle (such as @opus), which runs that thread alone on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
 In Ramu's chat, when one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
 In Ramu's chat, before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell. Outside Ramu's chat an overlap is never held: both threads are told about each other and the files they share.
 ${ORCHESTRATOR_DECISIONS}`,
@@ -3313,6 +3320,38 @@ ${ORCHESTRATOR_DECISIONS}`,
     )
   }
 
+  /**
+   * Threads whose model nobody named run on one sized to their task, on the provider with the most room when the person
+   * balances across providers (Settings → Models). The start card says which and why.
+   */
+  private async routeModels(planned: Planned[], base: AgentSettings, callModel: boolean): Promise<Planned[]> {
+    const prefs = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
+    if (callModel || prefs.modelPerTask === false) return planned
+    const catalogs = await this.agents.catalog()
+    const readings = this.agents.usage?.all?.() ?? []
+    const now = Date.now()
+    return planned.map((entry) => {
+      if (entry.settings) return entry
+      const routed = routeModel(catalogs, readings, taskSize(entry.prompt), base.provider, {
+        balance: prefs.balanceProviders !== false,
+        now,
+      })
+      if (!routed || (routed.model.provider === base.provider && routed.model.id === base.model)) return entry
+      // Another provider signs in with its own login, which the project's identity picks when the thread starts.
+      const { accountId: _accountId, ...rest } = base
+      return {
+        ...entry,
+        settings: {
+          ...(routed.model.provider === base.provider ? base : rest),
+          provider: routed.model.provider,
+          model: routed.model.id,
+          effort: routed.effort,
+        },
+        routing: { model: routed.model.name, size: routed.size, why: routed.why },
+      }
+    })
+  }
+
   private async localModel(
     base: AgentSettings,
     handle?: string,
@@ -3626,7 +3665,11 @@ ${ORCHESTRATOR_DECISIONS}`,
         signal,
         { model, effort },
       )
-    const all = await this.briefModels(await this.plan(threads, callerTask, settings, signal), settings, !!model)
+    const all = await this.routeModels(
+      await this.briefModels(await this.plan(threads, callerTask, settings, signal), settings, !!model),
+      settings,
+      !!model,
+    )
     // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
     const continued: { threadId: string; why: string }[] = []
     const fresh: Planned[] = []
@@ -3667,10 +3710,20 @@ ${ORCHESTRATOR_DECISIONS}`,
           : 'Sent to the thread already working on that subject; it reports back here.',
         next: 'End your turn and do not poll.',
       }
-    if (!this.preApproved(caller, planned)) {
+    const request = this.requestKey(sessionId)
+    const counted = this.requestStarts.get(sessionId)
+    const already = counted?.request === request ? counted.threads : 0
+    const perRequest =
+      this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsPerRequest ?? 12
+    const overBudget = perRequest > 0 && already + planned.length > perRequest
+    if (!this.preApproved(caller, planned) || overBudget) {
       const allowed = await this.agents.requestPermission(
         sessionId,
-        planned.length === 1 ? `starting a thread in ${planned[0]!.projectName}` : `starting ${planned.length} threads`,
+        overBudget
+          ? `starting ${planned.length} more thread${planned.length === 1 ? '' : 's'} for this request, which already started ${already}`
+          : planned.length === 1
+            ? `starting a thread in ${planned[0]!.projectName}`
+            : `starting ${planned.length} threads`,
         planned.map(describe).join('\n\n'),
         signal,
         {
@@ -3691,6 +3744,7 @@ ${ORCHESTRATOR_DECISIONS}`,
           message: 'The person chose not to start these threads. Do not retry.',
         }
     }
+    this.requestStarts.set(sessionId, { request, threads: already + planned.length })
     const started = await this.start(planned, {
       source: { taskId: caller.taskId, sessionId },
       settings,
@@ -3973,7 +4027,13 @@ ${ORCHESTRATOR_DECISIONS}`,
         if (start.after && !this.released(start.after.taskId)) {
           // It has no agent until the other thread's work is delivered; then it starts on that work.
           this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
-          started.push({ taskId: task.id, title, projectName: entry.projectName, note: WAITING_FOR_THREAD })
+          started.push({
+            taskId: task.id,
+            title,
+            projectName: entry.projectName,
+            note: WAITING_FOR_THREAD,
+            ...routed(entry),
+          })
           continue
         }
         const valid = () => this.wantsRoom(task.id)
@@ -3991,11 +4051,12 @@ ${ORCHESTRATOR_DECISIONS}`,
             title,
             projectName: entry.projectName,
             note: `${WAITING_FOR_ROOM} ${this.waitingFor(task.id)?.detail ?? ''}`.trim(),
+            ...routed(entry),
           })
           continue
         }
         await this.launch(task.id, start)
-        started.push({ taskId: task.id, title, projectName: entry.projectName })
+        started.push({ taskId: task.id, title, projectName: entry.projectName, ...routed(entry) })
       } catch (error) {
         started.push({ taskId: task.id, title, projectName: entry.projectName, error: messageOf(error) })
       }
@@ -4133,6 +4194,11 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /** A starter stuck in a loop is held; any number of ordinary starts goes ahead and waits for room in the line. */
+  /** The person's message the caller's turn answers, so threads started for one request are counted together. */
+  private requestKey(sessionId: string): string {
+    return String(this.agents.personMessageThisTurn(sessionId, 0)?.seq ?? 'unattended')
+  }
+
   private guardStarts(starter: string, prompts: readonly string[], who: string, now = Date.now()): void {
     const recent = recentSent(this.starts.get(starter) ?? [], now)
     const keys = prompts.map((prompt) => sentKey(prompt))
