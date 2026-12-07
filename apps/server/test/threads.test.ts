@@ -2292,9 +2292,33 @@ describe('follow-ups in Ramu’s chat', () => {
     expect(ws.getTask(chat.id).followUps).toEqual([])
   })
 
-  it('offers follow-ups only to Ramu’s chat', async () => {
-    await callerIn(api)
-    expect(tools('caller').registered.follow_up).toBeUndefined()
+  it('lets any thread wait on the threads it started, even across a restart, and only on those', async () => {
+    const { task, session: caller } = await callerIn(api)
+    approvals.push(true)
+    const stranger = await ws.createTask({ projectId: web.id, title: 'Someone else’s', mode: 'current' })
+    await expect(tools('caller').call('follow_up', { threadIds: [stranger.id], note: 'x' })).rejects.toThrow(
+      /only the threads you started/,
+    )
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Migrate the API' }, { prompt: 'Migrate the web app' }],
+      followUp: 'Merge both branches, then run the checks.',
+    })
+    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
+    expect(out.followUp.waitingFor).toEqual(ids)
+    expect(ws.getTask(task.id).followUps).toHaveLength(1)
+    // A thread restored after a restart takes the reports it ended its turn to wait for.
+    caller.state = 'restored'
+    finish('started-1', 'API done.')
+    finish('started-2', 'Web done.')
+    await service.tick()
+    const now = Date.now()
+    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 121_000)
+    await service.tick()
+    later.mockRestore()
+    const woken = submitted.filter((entry) => entry.id === 'caller')
+    expect(woken.at(-1)!.text).toContain('Merge both branches, then run the checks.')
+    expect(woken.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
+    expect(ws.getTask(task.id).followUps).toBeUndefined()
   })
 })
 

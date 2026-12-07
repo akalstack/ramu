@@ -10,8 +10,9 @@ import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 
 /**
- * What Ramu's chat (or a topic) waits on: notes it gets back once the threads it named have all sent their final
- * report. A quiet chip in the tray; the person reads each note and the threads it waits for, and can cancel it.
+ * What a thread (Ramu's chat, a topic or any thread that started threads) waits on: notes it gets back once the threads
+ * it named have all sent their final report. A quiet chip in the tray; the person reads each note and the threads it
+ * waits for, and can cancel it.
  */
 export function FollowUpsSection({ followUps, readOnly }: { followUps: ChatFollowUp[]; readOnly: boolean }) {
   useLanguage()

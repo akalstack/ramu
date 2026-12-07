@@ -395,6 +395,9 @@ export class GoalManager {
     if (this.goalDispatching.has(id)) return
     const session = this.host.get(id)
     if (WRITING_STATES.includes(session.state)) return // The next terminal state re-arms the goal.
+    // A thread that left itself a follow-up waits for the threads it named: the report that completes the set wakes it,
+    // and that turn's end re-arms the goal, so a continuation meanwhile would only spend a turn checking on them.
+    if (this.db.prepare('SELECT 1 FROM chat_follow_ups WHERE task_id = ? LIMIT 1').get(session.taskId)) return
     if (
       this.host.queuePaused(id) ||
       this.host.queued(id).length ||

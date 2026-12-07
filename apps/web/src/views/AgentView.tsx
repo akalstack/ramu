@@ -398,9 +398,10 @@ export const AgentView = memo(function AgentView({
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
-  // Ramu's chat and its topics use no goals: a goal one set before shows nowhere, and follow-ups take its place.
+  // Ramu's chat and its topics use no goals: a goal one set before shows nowhere, and follow-ups take its place. Any
+  // thread that waits on threads it started shows its follow-ups the same way.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt && !ramuChat ? goal : null
-  const followUps = ramuChat ? (thread?.followUps ?? []) : []
+  const followUps = thread?.followUps ?? []
   const reportError = useCallback((reason: unknown) => setError(errorText(reason)), [setError])
   const autoResume = useAutoResume(view.sessionId, session?.settings ?? {}, setSession, reportError)
   // Assigned once the pending-settings helpers exist below; a retry sends a just-chosen login before trying.

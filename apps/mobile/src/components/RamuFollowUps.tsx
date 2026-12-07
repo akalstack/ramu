@@ -9,9 +9,9 @@ import { ActivityPill } from './ActivityPill'
 import { Sheet, T, tap } from './ui'
 
 /**
- * What Ramu's chat (or a topic) waits on: notes it gets back once the threads it named have all sent their final
- * report, as the desktop shows them in its tray. One quiet pill beside the chat's threads opens them in a sheet, where
- * the person reads each note and the threads it waits for, and can cancel it.
+ * What a thread (Ramu's chat, a topic or any thread that started threads) waits on: notes it gets back once the threads
+ * it named have all sent their final report, as the desktop shows them in its tray. One quiet pill in the thread's
+ * activity row opens them in a sheet, where the person reads each note and the threads it waits for, and can cancel it.
  */
 export function RamuFollowUps({ computerId, taskId }: { computerId: string; taskId: string | undefined }) {
   const say = useSay()

@@ -108,6 +108,16 @@ const table: {
     state: 'delivered',
     chip: 'Delivered · merged',
   },
+  {
+    name: 'it ended its turn on a follow-up',
+    task: {
+      ...idle,
+      followUps: [{ id: 'f', note: 'Merge them.', threadIds: ['api', 'web'], reported: ['api'], createdAt: 0 }],
+    },
+    facts: pushed,
+    state: 'waiting',
+    chip: 'Waiting on another thread',
+  },
   { name: 'its commits are on the remote', task: idle, facts: pushed, state: 'delivered', chip: 'Delivered · pushed' },
   {
     name: 'it is archived',
@@ -135,6 +145,12 @@ describe('threadLifecycle', () => {
       threadLifecycle({ status: 'needs-input', inputSummary: { count: 2, approvals: 0, connectors: 0, requests: [] } })
         .waiting,
     ).toEqual({ on: 'person', why: 'input', requests: 2 })
+    expect(
+      threadLifecycle({
+        ...idle,
+        followUps: [{ id: 'f', note: 'Merge them.', threadIds: ['api', 'web'], reported: ['api'], createdAt: 0 }],
+      }).waiting,
+    ).toEqual({ on: 'thread', threadId: 'web' })
   })
 
   it('keeps what the host observed whatever the state, so a client recomputing it keeps the link', () => {

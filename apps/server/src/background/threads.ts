@@ -481,7 +481,7 @@ const FOLLOW_UP_NOTE = z
   .max(FOLLOW_UP_NOTE_MAX)
   .optional()
   .describe(
-    'In Ramu\'s chat: a note you wake with once every thread this call starts has sent its final report, such as "verify the commits are on main, then push". Same as follow_up.',
+    'A note you wake with once every thread this call starts has sent its final report, such as "verify the commits are on main, then push". Same as follow_up.',
   )
 
 const thread = z.object({
@@ -920,14 +920,14 @@ export class ThreadService {
         },
         ({ project, state, limit }) => this.result(() => this.listThreads(session.taskId, project, state, limit), true),
       )
-    // Reacting to reports is what Ramu's chat does instead of a goal; without thread_start or thread_message no thread
-    // reports to it, so there is nothing to follow up.
-    if (chat && this.enabled()) {
+    // Waiting on threads is reacting to their reports, in Ramu's chat and in any thread that starts threads: without
+    // thread_start or thread_message no thread reports to it, so there is nothing to follow up.
+    if (this.enabled()) {
       server.registerTool(
         'follow_up',
         {
           description:
-            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main with thread_list, push, summarise for the person. Nothing runs on a timer, and you need not wait or check in meanwhile. The threads must report to this chat: ones it started, or ones it messaged with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups in the chat and can cancel them.',
+            "Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or, in Ramu's chat, ones it messaged with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups and can cancel them.",
           inputSchema: {
             threadIds: z.array(z.string().min(1).max(100)).min(1).max(FOLLOW_UP_THREADS_MAX),
             note: z
@@ -942,12 +942,12 @@ export class ThreadService {
       server.registerTool(
         'follow_up_cancel',
         {
-          description: 'Cancel a follow-up this chat waits on, by the id follow_up or thread_list gave.',
+          description: 'Cancel a follow-up you wait on, by the id follow_up or thread_list gave.',
           inputSchema: { id: z.string().min(1).max(100) },
         },
         ({ id }) =>
           this.result(() => {
-            if (!this.followUps.cancel(id, session.taskId)) throw new Error('This chat has no follow-up with that id.')
+            if (!this.followUps.cancel(id, session.taskId)) throw new Error('You have no follow-up with that id.')
             return { cancelled: true }
           }, true),
       )
@@ -1139,7 +1139,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
           host: z.string().max(100).optional(),
           ...MODEL_CHOICE,
           requestId: REQUEST_ID,
-          ...(chat ? { followUp: FOLLOW_UP_NOTE } : {}),
+          followUp: FOLLOW_UP_NOTE,
         },
       },
       ({ threads, request, access, host, model, effort, requestId, followUp }, extra) =>
@@ -1287,7 +1287,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       'thread_status',
       {
         description:
-          'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report, whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree.',
+          'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report, whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. To wait for threads to finish, do not call this in a loop: use follow_up and end your turn.',
         inputSchema: { threadId: z.string().max(100).optional() },
       },
       ({ threadId }) =>
@@ -3259,7 +3259,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       note: hinted
         ? `${POSSIBLE_MATCH_NOTE} Each thread reports back here when it finishes or needs input.`
         : 'Each thread reports back here when it finishes or needs input.',
-      next: 'End your turn and do not poll; use thread_status only if the person asks.',
+      next: 'End your turn and do not poll, sleep or loop on thread_status. When you must act once several threads are done, call follow_up with their threadIds and a note first: the report that completes the set wakes you once with it.',
     }
   }
 
@@ -4024,14 +4024,17 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
         continue
       }
       // A starting thread the person stopped is not woken up by the threads it started. One restored after a restart is
-      // not either, unless it is Ramu's chat or a topic: keeping track of its threads is what it is for.
+      // not either, unless it is Ramu's chat or a topic, whose job is keeping track of its threads, or it left itself a
+      // follow-up on this thread, which it ended its turn to wait for.
       let chat = false
       try {
         chat = isRamuChat(this.workspace.getTask(source.taskId))
       } catch {
         /* A deleted starting thread takes no report. */
       }
-      if (['stopped', 'failed'].includes(source.state) || (source.state === 'restored' && !chat)) {
+      const awaited = () =>
+        this.followUps.list(source.taskId).some((followUp) => followUp.threadIds.includes(row.targetTaskId))
+      if (['stopped', 'failed'].includes(source.state) || (source.state === 'restored' && !chat && !awaited())) {
         row.save(signature)
         continue
       }
@@ -4216,13 +4219,12 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
   }
 
   /**
-   * A follow-up in the chat or topic of `sessionId` for threads that report to it: ones it started or follows. A thread
-   * that already sent its final report and has not started working again counts as reported.
+   * A follow-up in the thread of `sessionId` (Ramu's chat, a topic or any thread) for threads that report to it: ones it
+   * started or follows. A thread that already sent its final report and has not started working again counts as
+   * reported.
    */
   private addFollowUp(sessionId: string, note: string, threadIds: string[]) {
     const chatTaskId = this.agents.get(sessionId).taskId
-    if (!isRamuChat(this.workspace.getTask(chatTaskId)))
-      throw new Error('Only Ramu’s chat and its topics take follow-ups.')
     const reported: string[] = []
     for (const threadId of new Set(threadIds)) {
       if (this.gone(threadId)) throw new Error(`Thread ${threadId} is archived or deleted, so it will not report.`)
@@ -4234,7 +4236,9 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
           .get(chatTaskId, threadId)) as { reported: string | null } | undefined
       if (!row)
         throw new Error(
-          `Thread ${threadId} does not report to this chat. Message it with thread_message first, so this chat follows it.`,
+          isRamuChat(this.workspace.getTask(chatTaskId))
+            ? `Thread ${threadId} does not report to this chat. Message it with thread_message first, so this chat follows it.`
+            : `Thread ${threadId} does not report to you: only the threads you started do.`,
         )
       const status = /:([a-z-]+):[0-9a-f]+$/.exec(row.reported ?? '')?.[1]
       const target = this.latestSession(threadId)

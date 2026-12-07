@@ -56,7 +56,7 @@ export interface ThreadLifecycle {
 /** The parts of a task the state is read from. */
 export type LifecycleTask = Pick<
   Task,
-  'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold' | 'pullRequest'
+  'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold' | 'pullRequest' | 'followUps'
 >
 
 /** The part of a goal that decides the state; a `ChatGoal` and a list summary both fit. */
@@ -133,6 +133,11 @@ export function threadLifecycle(
   if (unfinished?.status === 'blocked') return waiting({ on: 'person', why: 'goal-blocked' })
   if (unfinished?.status === 'turn-limit') return waiting({ on: 'person', why: 'turn-limit' })
   if (task.executionState === 'stopped') return with_('running', { outcome: 'stopped' })
+  // It ended its turn on a follow-up: the report that completes the set wakes it, so it waits rather than finished.
+  const awaited = task.followUps?.flatMap((followUp) =>
+    followUp.threadIds.filter((threadId) => !followUp.reported.includes(threadId)),
+  )[0]
+  if (awaited) return waiting({ on: 'thread', threadId: awaited })
   if (delivered) return with_('delivered')
   if (facts?.verified) return with_('verified')
   // Nothing has run yet: a thread whose first message has not been sent.

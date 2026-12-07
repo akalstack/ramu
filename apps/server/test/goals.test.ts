@@ -257,6 +257,21 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(4)
   })
 
+  it('spends no continuation while the thread waits on a follow-up, and continues once it fired', async () => {
+    service.setGoal(id, 'Migrate both apps')
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare(
+      "INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at) VALUES ('f', 't', 'Merge them.', '[\"a\"]', '[]', 0)",
+    ).run()
+    done()
+    await tick()
+    expect(prompts).toHaveLength(1)
+    db.prepare("DELETE FROM chat_follow_ups WHERE id = 'f'").run()
+    done()
+    await tick()
+    expect(prompts).toHaveLength(2)
+  })
+
   it('leaves Ramu’s chat and its topics without goals: an old one is ignored, a new one refused', async () => {
     service.setGoal(id, 'Push all to main when every thread is done')
     // The thread becomes Ramu's chat, as a goal set there before this rule would find it.

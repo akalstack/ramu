@@ -77,6 +77,7 @@ import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
+import { RamuFollowUps } from '../../../components/RamuFollowUps'
 import { ThreadActivity } from '../../../components/ThreadActivity'
 import { SyncLine, WorkingLine } from '../../../components/WorkingLine'
 import { LoadingDots } from '../../../components/LoadingDots'
@@ -1911,7 +1912,12 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                             onEditQueued={offline ? undefined : editQueued}
                             leading={
                               <>
-                                {ramu?.pills}
+                                {/* Ramu's chat brings its follow-ups with its pills; any other thread shows its own here. */}
+                                {ramu ? (
+                                  ramu.pills
+                                ) : (
+                                  <RamuFollowUps computerId={chat.computerId} taskId={chat.taskId} />
+                                )}
                                 <AsideNotice
                                   chat={chat}
                                   onOpen={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
