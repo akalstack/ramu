@@ -2,6 +2,7 @@
 // thread, project or view inside it. Framework-free so the rules can be tested without React.
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import type { ComputerStatus } from '@ramu/shared/types'
+import { isRamuChat } from '@ramu/shared/workThreads'
 import type { WorkspaceApi } from './workspace'
 
 /**
@@ -49,13 +50,28 @@ export type DestinationTarget = Pick<
   'tasks' | 'openTask' | 'openView' | 'setSidebar' | 'openProject' | 'newTask' | 'showRamu'
 >
 
-/** Applies a destination to the store that owns it. Returns false when the thread is not on that host. */
-export function applyDestination(ws: DestinationTarget, destination: HostDestination): boolean {
+/**
+ * Applies a destination to the store that owns it. Returns false when the thread is not on that host. Ramu's chat and
+ * its topics are no thread tabs: they open on the Ramu page, through `openRamuChat` with the topic or null for the main
+ * chat, so the page that marks them seen is the one showing them. A link to one of their messages still opens the
+ * thread, which scrolls to it.
+ */
+export function applyDestination(
+  ws: DestinationTarget,
+  destination: HostDestination,
+  openRamuChat?: (topicId: string | null) => void,
+): boolean {
   switch (destination.kind) {
     case 'host':
       return true
-    case 'task':
-      if (!ws.tasks.some((task) => task.id === destination.taskId)) return false
+    case 'task': {
+      const task = ws.tasks.find((entry) => entry.id === destination.taskId)
+      if (!task) return false
+      if (openRamuChat && isRamuChat(task) && destination.sourceSeq === undefined) {
+        openRamuChat(task.topic?.id ?? null)
+        ws.showRamu()
+        return true
+      }
       ws.openTask(destination.taskId)
       if (destination.sessionId)
         ws.openView(destination.taskId, {
@@ -68,6 +84,7 @@ export function applyDestination(ws: DestinationTarget, destination: HostDestina
             : {}),
         })
       return true
+    }
     case 'project':
       ws.setSidebar('projects')
       ws.openProject(destination.projectId)

@@ -17,6 +17,23 @@ export interface HostThread {
 /** Ramu's chat is a thread under the hood, but it is the Ramu page, never a row in a thread list. */
 export const isRamuChat = (task: Pick<Task, 'kind'>) => task.kind === 'ramu-chat'
 
+/** Ramu's main chat: the one Ramu chat that is no topic's. */
+export const isMainChat = (task: Pick<Task, 'kind' | 'topic'>) => isRamuChat(task) && !task.topic
+
+/**
+ * What a chat is called where it is announced: a notification, Needs you, the inbox. Ramu's main chat is `mainChat`
+ * whatever its host titled it (an older host calls it "Ramu"), and a topic's chat is its topic. Both live on one host,
+ * so `host` (given when more than one host is linked) follows their name. Any other thread keeps its title.
+ */
+export function chatLabel(
+  task: Pick<Task, 'kind' | 'topic' | 'title'>,
+  { mainChat, host }: { mainChat: string; host?: string },
+): string {
+  if (!isRamuChat(task)) return task.title
+  const name = task.topic ? task.topic.title || task.title : mainChat
+  return host ? `${name} · ${host}` : name
+}
+
 /** The id of the thread that started `task` on the same host, if any; another host's thread is listed apart. */
 export const parentThreadId = (task: Pick<Task, 'startedFrom'>) =>
   task.startedFrom && !task.startedFrom.host && task.startedFrom.taskId ? task.startedFrom.taskId : undefined

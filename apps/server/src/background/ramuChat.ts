@@ -5,7 +5,8 @@ import type { Workspace } from '../workspace/workspace'
 import { RAMU_CHAT } from '../workspace/ramuFolder'
 
 const BUSY = ['starting', 'running', 'needs-input']
-const TITLE = 'Ramu'
+/** The main chat's name; one an older version titled "Ramu" takes it the next time the chat is opened. */
+const TITLE = 'Main chat'
 
 /**
  * Refuses removing, renaming or archiving Ramu's main chat: it is the one chat that sees every topic and

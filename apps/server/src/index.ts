@@ -1,3 +1,4 @@
+import { chatLabel } from '@ramu/shared/workThreads'
 import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
@@ -1116,7 +1117,7 @@ const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
   (taskId) => {
     try {
-      return workspace.getTask(taskId).title
+      return chatLabel(workspace.getTask(taskId), { mainChat: 'Main chat' })
     } catch {
       return 'Thread'
     }

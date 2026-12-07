@@ -58,6 +58,7 @@ import {
 } from 'react'
 import { Alert, AppState, NativeModules } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
+import { chatLabel } from '@ramu/shared/workThreads'
 import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
 import { shareFields, shareHostRows, shareRows } from './shareRows'
@@ -865,7 +866,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             {
               computerId: id,
               chatId: chat.id,
-              title: chat.title,
+              title: chatLabel(chat, {
+                mainChat: translate(ref.current.language, 'Main chat'),
+                host:
+                  ref.current.computers.length > 1
+                    ? ref.current.computers.find((computer) => computer.id === id)?.name
+                    : undefined,
+              }),
               body:
                 e.kind === 'state' && e.state === 'idle'
                   ? 'Finished'

@@ -108,14 +108,18 @@ describe('Ramu’s chat', () => {
     expect(await chat.ensure()).toEqual(a)
     expect(ws.getTask(a.taskId)).toMatchObject({
       projectId: NO_PROJECT,
-      title: 'Ramu',
+      title: 'Main chat',
       titleSource: 'manual',
       kind: 'ramu-chat',
     })
     // A name automatic titling gave it before is taken back.
     db.prepare("UPDATE tasks SET title = 'Greeting', title_source = 'generated' WHERE id = ?").run(a.taskId)
     await chat.ensure()
-    expect(ws.getTask(a.taskId)).toMatchObject({ title: 'Ramu', titleSource: 'manual' })
+    expect(ws.getTask(a.taskId)).toMatchObject({ title: 'Main chat', titleSource: 'manual' })
+    // The name an older version gave it becomes the main chat's.
+    db.prepare("UPDATE tasks SET title = 'Ramu', title_source = 'manual' WHERE id = ?").run(a.taskId)
+    await chat.ensure()
+    expect(ws.getTask(a.taskId).title).toBe('Main chat')
     expect(choreThread(db, a.taskId)).toBe('chat')
     await ws.deleteTask(a.taskId, false)
     // Deleting the chat never takes the Ramu folder with it.

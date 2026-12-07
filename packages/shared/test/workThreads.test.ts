@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/types'
 import {
+  chatLabel,
   groupByState,
+  isMainChat,
   isRamuChat,
   nestUnderParents,
   oneAgentForAll,
@@ -165,5 +167,22 @@ describe('threadsOfTopic', () => {
   })
   it('lists nothing for a topic with no threads', () => {
     expect(threadsOfTopic(tasks, { threadIds: [] })).toEqual([])
+  })
+})
+
+describe('chatLabel', () => {
+  const main = { kind: 'ramu-chat', title: 'Ramu' } as Task
+  const topic = { kind: 'ramu-chat', title: 'Launch', topic: { id: 'tp', title: 'Launch' } } as Task
+  const thread = { title: 'Fix login' } as Task
+  it('calls the main chat by its name, whatever an older host titled it, and a topic by its topic', () => {
+    expect(chatLabel(main, { mainChat: 'Main chat' })).toBe('Main chat')
+    expect(chatLabel(topic, { mainChat: 'Main chat' })).toBe('Launch')
+    expect(isMainChat(main)).toBe(true)
+    expect(isMainChat(topic)).toBe(false)
+  })
+  it('names the host after a Ramu chat when one is given, and leaves other threads as titled', () => {
+    expect(chatLabel(main, { mainChat: 'Main chat', host: 'Ahmads-mini-m4' })).toBe('Main chat · Ahmads-mini-m4')
+    expect(chatLabel(topic, { mainChat: 'Main chat', host: 'Studio' })).toBe('Launch · Studio')
+    expect(chatLabel(thread, { mainChat: 'Main chat', host: 'Studio' })).toBe('Fix login')
   })
 })

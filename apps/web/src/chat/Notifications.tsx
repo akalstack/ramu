@@ -20,7 +20,8 @@ import { showRoutine } from '../routines/routineLinks'
 import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { type ModelNotice } from '@ramu/shared/types'
 import { showsThread } from '@ramu/shared/sections'
-import { isRamuChat } from '@ramu/shared/workThreads'
+import { chatLabel, isRamuChat } from '@ramu/shared/workThreads'
+import { useComputers } from '../workspace/computers'
 import { shownRamuChat, subscribeShownRamuChat } from '../ramu/shownChat'
 import { selectTopic } from '../ramu/topics'
 import { showUsage } from '../usage/showUsage'
@@ -246,8 +247,11 @@ export function Notifications() {
     void work().catch((reason) => notifyError(errorText(reason), t('Reminders')))
   const loadedNeedsYou = useRef(false)
   // The list arrives through a listener set up once per host, so it reads these as they are now.
-  const latest = useRef({ ws, muted: preferences.notifications.muted })
-  latest.current = { ws, muted: preferences.notifications.muted }
+  // Ramu's chat and its topics live on one host, so with several linked their name says which.
+  const linked = useComputers()?.computers ?? []
+  const hostName = linked.length > 1 ? linked.find((computer) => computer.id === hostId)?.name : undefined
+  const latest = useRef({ ws, muted: preferences.notifications.muted, hostName })
+  latest.current = { ws, muted: preferences.notifications.muted, hostName }
   const publishNeedsYou = (list: NeedsYouNotice[]) => {
     // A notice read on the phone (or cleared anywhere) leaves the host's list, and its toast goes with it.
     const current = new Set(list.map((entry) => entry.id))
@@ -297,8 +301,11 @@ export function Notifications() {
             actionProps: { children: t('Done'), onClick: done },
           })
         const kind = needsYouNoticeKind(entry.kind)
+        const chat = entry.taskId ? latest.current.ws.task(entry.taskId) : undefined
         const title = !pullRequest
-          ? entry.title
+          ? chat && isRamuChat(chat)
+            ? chatLabel(chat, { mainChat: t('Main chat'), host: latest.current.hostName })
+            : entry.title
           : entry.kind === 'check'
             ? t('Checks failed: {0}', { 0: entry.title })
             : t('Review requested: {0}', { 0: entry.title })

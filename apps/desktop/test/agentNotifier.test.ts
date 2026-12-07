@@ -2,11 +2,18 @@ import type { BrowserWindow } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
 
-const system = vi.hoisted(() => ({ supported: false, shown: [] as { close: () => void; closed: boolean }[] }))
+const system = vi.hoisted(() => ({
+  supported: false,
+  shown: [] as { close: () => void; closed: boolean; emit: (event: string) => void }[],
+}))
+const created = vi.hoisted(() => [] as { title: string; body: string }[])
 vi.mock('electron', () => ({
   Notification: class {
     static isSupported = () => system.supported
     closed = false
+    constructor(options: { title: string; body: string }) {
+      created.push(options)
+    }
     private handlers = new Map<string, () => void>()
     on(event: string, handler: () => void) {
       this.handlers.set(event, handler)
@@ -17,6 +24,9 @@ vi.mock('electron', () => ({
     close() {
       this.closed = true
       this.handlers.get('close')?.()
+    }
+    emit(event: string) {
+      this.handlers.get(event)?.()
     }
   },
 }))
@@ -242,4 +252,53 @@ it('raises no system notification while the person is using Ramu on their phone'
   } finally {
     system.supported = false
   }
+})
+
+it("names Ramu's main chat Main chat with its host while several are linked, and its click opens that chat", async () => {
+  system.supported = true
+  system.shown.length = 0
+  const send = vi.fn()
+  const reveal = vi.fn()
+  const invoke = vi.fn(async (method: string) => {
+    if (method === 'notifications.elsewhere') return false
+    if (method === 'agent.get') return { id: 's1', taskId: 'main', title: 'Ramu' }
+    // An older host still titles its main chat "Ramu".
+    if (method === 'tasks.list') return [{ id: 'main', title: 'Ramu', kind: 'ramu-chat' }]
+    return null
+  })
+  const window = {
+    isDestroyed: () => false,
+    isFocused: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+    restore: vi.fn(),
+    show: vi.fn(),
+    focus: vi.fn(),
+  } as unknown as BrowserWindow
+  const notifier = createAgentNotifier({
+    window,
+    send,
+    invoke,
+    label: () => 'Ahmads-mini-m4',
+    hostName: () => 'Ahmads-mini-m4',
+    reveal,
+    preferences: async () => ({ notifications: DEFAULT_NOTIFICATION_PREFERENCES }) as never,
+  })
+  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' } })
+  await flush()
+  await flush()
+  expect(system.shown).toHaveLength(1)
+  expect(created.at(-1)).toMatchObject({ title: 'Main chat · Ahmads-mini-m4' })
+  system.shown[0]!.emit('click')
+  expect(reveal).toHaveBeenCalledWith({ taskId: 'main', sessionId: 's1' })
+  // Shown again for the next turn, then read on any device: the host's list drops the notice and the banner closes.
+  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' } })
+  await flush()
+  await flush()
+  notifier.observe('notices:changed', [{ id: 'agent:s1' }])
+  notifier.observe('notices:changed', [])
+  expect(system.shown[1]!.closed).toBe(true)
+  system.supported = false
 })

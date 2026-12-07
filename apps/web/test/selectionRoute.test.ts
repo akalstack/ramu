@@ -60,3 +60,28 @@ it('opens a destination the store already holds without waiting, and waits only 
   expect(needsRefresh({ kind: 'project', projectId: 'new' }, store)).toBe(true)
   expect(needsRefresh({ kind: 'needs-you' }, store)).toBe(false)
 })
+
+it("opens Ramu's chat and its topics on the Ramu page, where opening them marks them seen", () => {
+  const store = {
+    tasks: [
+      { id: 'main', kind: 'ramu-chat' },
+      { id: 'topic-chat', kind: 'ramu-chat', topic: { id: 'tp', title: 'Launch' } },
+      { id: 'thread' },
+    ],
+    openTask: vi.fn(),
+    openView: vi.fn(),
+    showRamu: vi.fn(),
+  } as unknown as DestinationTarget
+  const openRamuChat = vi.fn()
+  expect(applyDestination(store, { kind: 'task', taskId: 'main', sessionId: 's' }, openRamuChat)).toBe(true)
+  expect(openRamuChat).toHaveBeenLastCalledWith(null)
+  applyDestination(store, { kind: 'task', taskId: 'topic-chat', sessionId: 's' }, openRamuChat)
+  expect(openRamuChat).toHaveBeenLastCalledWith('tp')
+  expect(store.showRamu).toHaveBeenCalledTimes(2)
+  expect(store.openTask).not.toHaveBeenCalled()
+  // Any other thread, or a link to one message of the chat, still opens as a thread.
+  applyDestination(store, { kind: 'task', taskId: 'thread' }, openRamuChat)
+  applyDestination(store, { kind: 'task', taskId: 'main', sessionId: 's', sourceSeq: 4 }, openRamuChat)
+  expect(store.openTask).toHaveBeenCalledTimes(2)
+  expect(openRamuChat).toHaveBeenCalledTimes(2)
+})

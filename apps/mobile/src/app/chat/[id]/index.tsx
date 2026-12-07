@@ -1258,7 +1258,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
         <Header
           align="left"
           back={!ramu || !!ramu.back}
-          title={ramu ? (ramu.title ?? tr('Ramu')) : chat.title}
+          title={ramu ? (ramu.title ?? tr('Main chat')) : chat.title}
           subtitle={
             chat.projectId !== STANDALONE ? (
               // The one line that tells threads apart: the project, then the host when there is more than one, else where

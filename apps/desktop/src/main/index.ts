@@ -922,6 +922,10 @@ async function main() {
         invoke: (method, args) => runtimeInvoke(computers.endpoint(id), method, args),
         preferences: () => runtimeInvoke(runtime, 'settings.app.get'),
         visible: () => true,
+        hostName: () => {
+          const linked = computers.list(LOCAL).computers
+          return linked.length > 1 ? linked.find((computer) => computer.id === id)?.name : undefined
+        },
         ...(local
           ? {}
           : { label: () => computers.list(LOCAL).computers.find((computer) => computer.id === id)?.name ?? '' }),
