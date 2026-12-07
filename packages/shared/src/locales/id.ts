@@ -3722,6 +3722,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Worktree-nya ikut dihapus setelah semua isinya di-commit dan di-push. Branch tetap ada.',
   Cleanup: 'Pembersihan',
   'Held from cleanup': 'Ditahan dari pembersihan',
+  'Last seen on offline hosts': 'Terakhir terlihat di host yang offline',
   'Uncommitted changes': 'Perubahan belum di-commit',
   'Commits not pushed': 'Commit belum di-push',
   'Due to be archived': 'Waktunya diarsipkan',

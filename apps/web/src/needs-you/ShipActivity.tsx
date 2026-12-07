@@ -22,7 +22,9 @@ export function ShipActivityList() {
   const runtime = useHostRuntime()
   const viewOnly = useViewOnly()
   const { select } = useHostSelection()
-  const [entries, setEntries] = useState<ShipActivity[]>([])
+  // Kept with the host it was read from, so switching hosts never shows (or opens and undoes on) another host's list.
+  const [read, setRead] = useState<{ host: string; entries: ShipActivity[] } | null>(null)
+  const entries = !viewOnly && read?.host === hostId ? read.entries : []
   const [undoing, setUndoing] = useState<ShipActivity | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -30,18 +32,18 @@ export function ShipActivityList() {
     if (viewOnly) return
     let current = true
     // A host that cannot be read lists nothing.
-    const read = () =>
+    const load = () =>
       void invoke('ship.activity').then(
-        (next) => current && setEntries(next),
+        (next) => current && setRead({ host: hostId, entries: next }),
         () => {},
       )
-    read()
-    const off = runtime.on('workspace:changed', read)
+    load()
+    const off = runtime.on('workspace:changed', load)
     return () => {
       current = false
       off()
     }
-  }, [invoke, runtime, viewOnly])
+  }, [hostId, invoke, runtime, viewOnly])
   if (!entries.length) return null
   const undo = () => {
     if (!undoing) return
@@ -49,7 +51,7 @@ export function ShipActivityList() {
     setError(null)
     void invoke('ship.undo', undoing.id)
       .then((next) => {
-        setEntries(next)
+        setRead({ host: hostId, entries: next })
         setUndoing(null)
       })
       .catch((reason) => setError(errorText(reason)))
@@ -63,7 +65,8 @@ export function ShipActivityList() {
       <NeedsYouList label={t('Done for you')}>
         {entries.map((entry) => {
           const text = shipActivityText(entry, t)
-          const open = () => select(hostId, { kind: 'task', taskId: entry.taskId, sessionId: entry.sessionId })
+          const open = () =>
+            select(hostId, { kind: 'task', taskId: entry.taskId, sessionId: entry.sessionId, section: 'needs-you' })
           return (
             <NeedsYouRow
               key={entry.id}

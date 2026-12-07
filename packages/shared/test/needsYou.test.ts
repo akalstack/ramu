@@ -23,6 +23,18 @@ const chat = (computerId: string, taskId = 'same'): NeedsYouChat => ({
   sessionId: 'session',
 })
 
+const openPr = (stage: 'ready' | 'conflicts') => ({
+  repoId: 'r',
+  number: 1,
+  title: 'Fix',
+  url: 'u',
+  state: 'open' as const,
+  draft: false,
+  stage,
+})
+const approvalAsked = { count: 1, approvals: 1, connectors: 0, requests: [] }
+const low = { availableBytes: 1, idleThreads: [], idleBytes: 0 }
+
 it('keeps unfinished goals out of Completed between turns and offers held goals in Needs you', () => {
   const states = ['active', 'paused', 'blocked', 'turn-limit', 'completed'] as const
   const chats: NeedsYouChat[] = states.map((status) => ({
@@ -88,6 +100,59 @@ it('filters every Needs you section and badge by the owning host even when resou
   expect(chats).toHaveLength(4)
 })
 
+it('counts only reachable hosts, keeping an offline host’s last known rows apart as stale', () => {
+  const chats = [
+    chat('a'),
+    { ...chat('b'), status: 'failed' as const },
+    { ...chat('b', 'pr'), status: 'idle' as const, pullRequest: openPr('ready') },
+    { ...chat('b', 'running'), status: 'running' as const },
+  ]
+  const lowMemory = [{ computerId: 'b', low }]
+  const model = buildNeedsYou({ chats, lowMemory, online: (id) => id === 'a', now })
+  expect(model.needsYou).toBe(1)
+  expect(briefRows(model).map((row) => (row.kind === 'low-memory' ? 'memory' : row.chat.taskId))).toEqual(['same'])
+  expect(model.lowMemory).toEqual([])
+  expect(briefRows(model.offline).map((row) => (row.kind === 'low-memory' ? '' : row.chat.taskId))).toEqual([
+    'same',
+    'pr',
+  ])
+  expect(topicNeedsYou(model, 'b')).toEqual({ main: 0, topics: {} })
+  // Running threads still list from what was last seen; only what asks for the person must be live.
+  expect(model.running.map((item) => item.taskId)).toEqual(['running'])
+  expect(model.empty).toBe(false)
+})
+
+it('counts exactly the rows the Brief shows, each thread once, and drops another host’s rows once it clears them', () => {
+  const asking = { ...chat('b', 'both'), inputSummary: approvalAsked, pullRequest: openPr('ready') }
+  const chats: NeedsYouChat[] = [
+    chat('a'),
+    asking,
+    { ...chat('b', 'failed'), status: 'failed' },
+    { ...chat('b', 'review'), status: 'idle', pullRequest: openPr('ready') },
+  ]
+  const lowMemory = [{ computerId: 'a', low }]
+  const before = buildNeedsYou({ chats, lowMemory, now })
+  expect(before.needsYou).toBe(briefRows(before).length)
+  expect(before.needsYou).toBe(5)
+  // Host b answered, archived one and marked one done, as its next overview says.
+  const after = buildNeedsYou({
+    chats: [
+      chat('a'),
+      { ...asking, status: 'idle', inputSummary: null },
+      { ...chat('b', 'failed'), status: 'archived' },
+      { ...chat('b', 'review'), status: 'idle', pullRequest: openPr('ready'), doneAt: now },
+    ],
+    lowMemory,
+    now,
+  })
+  expect(briefRows(after).map((row) => (row.kind === 'low-memory' ? 'memory' : row.chat.taskId))).toEqual([
+    'same',
+    'both',
+    'memory',
+  ])
+  expect(after.needsYou).toBe(briefRows(after).length)
+})
+
 it('applies host filtering before completed limits and day grouping', () => {
   const chats = Array.from({ length: 60 }, (_, i) => ({ ...chat('a', `${i}`), status: 'idle' as const }))
   chats.push({ ...chat('b'), status: 'idle', lastActiveAt: now - 1000 })
@@ -130,6 +195,7 @@ it('validates navigation destinations before IPC dispatch', () => {
     { kind: 'new', projectId: 'p' },
     { kind: 'task', taskId: 't' },
     { kind: 'task', taskId: 't', sessionId: 'helper', requestId: 'r' },
+    { kind: 'task', taskId: 't', section: 'needs-you' },
     { kind: 'alert', taskId: 't', sessionId: 's' },
     { kind: 'alert', taskId: 't', sessionId: 'helper', requestId: 'r' },
     { kind: 'project', projectId: 'p' },
@@ -143,6 +209,7 @@ it('validates navigation destinations before IPC dispatch', () => {
     { kind: 'task', taskId: 't', sessionId: 3 },
     // A request is always addressed within its session.
     { kind: 'task', taskId: 't', requestId: 'r' },
+    { kind: 'task', taskId: 't', section: 'settings' },
     { kind: 'alert', taskId: '' },
     { kind: 'alert', taskId: 't', requestId: 'r' },
     { kind: 'shell', command: 'x' },

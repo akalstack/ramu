@@ -5,7 +5,11 @@ import { useHostOverviews } from '../workspace/hostOverview'
 import { useFailureSeen } from './failureSeen'
 import { lastVisit } from './lastVisit'
 
-/** The Needs you model across every connected host, so Needs you and its badge all give the same answer. */
+/**
+ * The Needs you model across every host, so Needs you and its badge all give the same answer. A host the window does
+ * not reach counts nothing: its last known rows sit apart in `model.offline`. One still connecting counts, so a
+ * reconnect does not blink the badge.
+ */
 export function useNeedsYouModel({
   everyHost = false,
   reviews,
@@ -14,10 +18,12 @@ export function useNeedsYouModel({
   const failureSeen = useFailureSeen()
   const hosts = useHostOverviews(computers?.computers.map((computer) => computer.id) ?? [])
   const visit = lastVisit()
+  const status = (id: string) => computers?.computers.find((computer) => computer.id === id)?.status
   const model = buildNeedsYou({
     ...needsYouInput(hosts),
     computerId: everyHost ? null : (computers?.scope ?? null),
     failureSeen,
+    online: (id) => status(id) === 'connected' || status(id) === 'connecting',
     ...(reviews ? { reviews } : {}),
   })
   return { model, hosts, computers, visit }

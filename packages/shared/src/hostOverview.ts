@@ -13,9 +13,17 @@ export interface HostOverview {
 export type HostDestination =
   /**
    * `sessionId` is the session to show (a helper's own, for its request); `requestId` the request to scroll to, or
-   * `sourceSeq` the place in the transcript, such as the turn a learning review is about.
+   * `sourceSeq` the place in the transcript, such as the turn a learning review is about. `section` keeps the thread in
+   * that section on its host, as Needs you does for what it lists, rather than whichever that host showed last.
    */
-  | { kind: 'task'; taskId: string; sessionId?: string; requestId?: string; sourceSeq?: number }
+  | {
+      kind: 'task'
+      taskId: string
+      sessionId?: string
+      requestId?: string
+      sourceSeq?: number
+      section?: 'needs-you'
+    }
   /**
    * What an alert (a notification, its toast, its row in the inbox) is about, opened the one way every alert opens: its
    * conversation on its own screen, at `requestId` when it asks something.
@@ -38,7 +46,8 @@ export function isHostDestination(value: unknown): value is HostDestination {
         (d.sessionId === undefined || id('sessionId')) &&
         (d.requestId === undefined || (id('requestId') && id('sessionId'))) &&
         (d.sourceSeq === undefined ||
-          (typeof d.sourceSeq === 'number' && Number.isInteger(d.sourceSeq) && d.sourceSeq >= 0 && id('sessionId')))
+          (typeof d.sourceSeq === 'number' && Number.isInteger(d.sourceSeq) && d.sourceSeq >= 0 && id('sessionId'))) &&
+        (d.section === undefined || d.section === 'needs-you')
       )
     case 'alert':
       return (

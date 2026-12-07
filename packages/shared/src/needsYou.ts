@@ -167,13 +167,22 @@ export function buildNeedsYou(input: {
   /** A failure the person already opened on this device no longer asks for them. */
   failureSeen?: (chat: NeedsYouChat) => boolean
   lowMemory?: NeedsYouLowMemory[]
+  /**
+   * Whether the device reaches the host now. An unreachable host's threads are only what this device last saw, so they
+   * are left out of every list and count and kept apart in `offline`. Omitted means every host is reachable.
+   */
+  online?: (computerId: string) => boolean
   now?: number
 }) {
   const now = input.now ?? Date.now()
   const inScope = (id: string) => !input.computerId || id === input.computerId
-  const live = input.chats.filter(
+  const online = input.online ?? (() => true)
+  const listed = input.chats.filter(
     (chat) => inScope(chat.computerId) && !chat.pending && !chat.doneAt && chat.status !== 'archived',
   )
+  // Running and finished threads are listed from what was last seen too; only what asks for the person must be live.
+  const live = listed.filter((chat) => online(chat.computerId))
+  const lastSeen = listed.filter((chat) => !online(chat.computerId))
   const goalOf = (chat: NeedsYouChat) => (chat.goal === undefined ? chat.goalState : chat.goal)
   const unfinished = (chat: NeedsYouChat) => {
     const goal = goalOf(chat)
@@ -189,34 +198,41 @@ export function buildNeedsYou(input: {
       (goal?.status === 'paused' && !goalContinues(goal))
     )
   }
-  const waiting = live.filter(needsInput).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt
+  const waitingOf = (chats: NeedsYouChat[]) => chats.filter(needsInput).sort(newestFirst)
+  const waiting = waitingOf(live)
   // Independent helpers keep a thread running after its own turn ends, as the finished-thread gate does for notices.
   const helpersRunning = (chat: NeedsYouChat) => (chat.helperSummary?.active ?? 0) > 0
-  const running = live
+  const running = listed
     .filter(
       (chat) => (chat.status === 'running' || goalContinues(goalOf(chat)) || helpersRunning(chat)) && !needsInput(chat),
     )
-    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+    .sort(newestFirst)
   const failureSeen = input.failureSeen ?? (() => false)
-  const failed = live
-    .filter((chat) => chat.status === 'failed' && !needsInput(chat) && !helpersRunning(chat) && !failureSeen(chat))
-    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  const failedOf = (chats: NeedsYouChat[]) =>
+    chats
+      .filter((chat) => chat.status === 'failed' && !needsInput(chat) && !helpersRunning(chat) && !failureSeen(chat))
+      .sort(newestFirst)
+  const failed = failedOf(live)
   // A pull request whose next step is the person's, on a thread that is not already asking for something else.
-  const pullRequests = live
-    .filter(
-      (chat) =>
-        !!chat.pullRequest &&
-        (stageNeedsYou(chat.pullRequest.stage) || pullRequestNeedsReviewer(chat.pullRequest)) &&
-        !needsInput(chat),
-    )
-    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-  const lowMemory = (input.lowMemory ?? []).filter((entry) => inScope(entry.computerId))
+  const pullRequestsOf = (chats: NeedsYouChat[]) =>
+    chats
+      .filter(
+        (chat) =>
+          !!chat.pullRequest &&
+          (stageNeedsYou(chat.pullRequest.stage) || pullRequestNeedsReviewer(chat.pullRequest)) &&
+          !needsInput(chat),
+      )
+      .sort(newestFirst)
+  const pullRequests = pullRequestsOf(live)
+  // A memory reading is only true while the host answers.
+  const lowMemory = (input.lowMemory ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
   const scopedReviews = (input.reviews ?? []).filter((review) => inScope(review.computerId))
   const waitingJobs = waitingReviews(scopedReviews.map((review) => review.job))
   const learningReviews = waitingJobs.flatMap((job) => scopedReviews.filter((review) => review.job === job))
   const today = startOfDay(now)
   const since = today - (COMPLETED_DAYS - 1) * DAY
-  const completed = live
+  const completed = listed
     .filter(
       (chat) =>
         (chat.status === 'ready-for-review' || chat.status === 'idle' || chat.status === 'failed') &&
@@ -238,6 +254,12 @@ export function buildNeedsYou(input: {
       { label: 'earlier', items: completed.filter((chat) => chat.lastActiveAt < today - DAY) },
     ] as CompletedDay[]
   ).filter((day) => day.items.length)
+  const offline = {
+    waiting: waitingOf(lastSeen),
+    failed: failedOf(lastSeen),
+    pullRequests: pullRequestsOf(lastSeen),
+    lowMemory: [] as NeedsYouLowMemory[],
+  }
   return {
     waiting,
     failed,
@@ -249,6 +271,11 @@ export function buildNeedsYou(input: {
     learnedCount: learningReviews.length,
     completed,
     days,
+    /**
+     * What this device last saw needing the person on hosts it cannot reach, as stale rows: never in `needsYou` or
+     * any other count, since the host may have dealt with them meanwhile.
+     */
+    offline,
     /**
      * What the badge counts: each thread that needs you once, whatever the reasons (waiting, a failure not yet looked
      * at, a pull request), and each low host.
@@ -263,7 +290,10 @@ export function buildNeedsYou(input: {
       !lowMemory.length &&
       !running.length &&
       !learningReviews.length &&
-      !completed.length,
+      !completed.length &&
+      !offline.waiting.length &&
+      !offline.failed.length &&
+      !offline.pullRequests.length,
   }
 }
 export type NeedsYouModel = ReturnType<typeof buildNeedsYou>

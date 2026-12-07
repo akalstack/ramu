@@ -56,6 +56,24 @@ it('opens a destination only in the supplied host store, and a host-only selecti
   expect(store.showRamu).toHaveBeenCalled()
 })
 
+it('opens a Needs you row on another host in Needs you, not in whichever section that host showed last', () => {
+  const calls: string[] = []
+  const store = {
+    tasks: [{ id: 'held' }],
+    openTask: (id: string) => calls.push(`open:${id}`),
+    openView: vi.fn(),
+    setSidebar: (section: string) => calls.push(`section:${section}`),
+    openProject: vi.fn(),
+    newTask: vi.fn(),
+    showRamu: vi.fn(),
+  } as unknown as DestinationTarget
+  expect(applyDestination(store, { kind: 'task', taskId: 'held', section: 'needs-you' })).toBe(true)
+  expect(calls).toEqual(['section:needs-you', 'open:held'])
+  calls.length = 0
+  applyDestination(store, { kind: 'task', taskId: 'held' })
+  expect(calls).toEqual(['open:held'])
+})
+
 it('opens a destination the store already holds without waiting, and waits only for one it has not seen', () => {
   const store = { tasks: [{ id: 'held' }], projects: [{ id: 'kept' }] } as never
   expect(needsRefresh({ kind: 'task', taskId: 'held' }, store)).toBe(false)

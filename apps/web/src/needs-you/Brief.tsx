@@ -105,6 +105,7 @@ function BriefRowView({
         ? select(hostId, {
             kind: 'task',
             taskId: content.taskId,
+            section: 'needs-you',
             ...(content.sessionId ? { sessionId: content.sessionId } : {}),
             ...(content.sessionId && content.requestId ? { requestId: content.requestId } : {}),
             ...(content.sessionId && content.sourceSeq !== undefined && !content.requestId
@@ -224,6 +225,7 @@ function BriefRowView({
 function useBriefRows() {
   const { model, hosts, computers, visit } = useNeedsYouModel()
   const rows = useMemo(() => briefRows(model), [model])
+  const lastSeen = useMemo(() => briefRows(model.offline), [model])
   const finished = finishedSince(model, visit)
   const pc = (id: string) => computers?.computers.find((computer) => computer.id === id)
   const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
@@ -283,13 +285,13 @@ function useBriefRows() {
       </HostProvider>
     )
   }
-  return { model, rows, finished, view }
+  return { model, rows, lastSeen, finished, view }
 }
 
 /** Needs you's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
 export function Brief() {
   useLanguage()
-  const { model, rows, finished, view } = useBriefRows()
+  const { model, rows, lastSeen, finished, view } = useBriefRows()
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
   return (
@@ -320,7 +322,7 @@ export function Brief() {
             </Button>
           )}
         </section>
-      ) : (
+      ) : lastSeen.length ? null : (
         <Empty className="py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -334,6 +336,15 @@ export function Brief() {
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
+      )}
+      {lastSeen.length > 0 && (
+        // Not counted anywhere: the host may have dealt with them since this window last reached it.
+        <section className="flex flex-col gap-2" aria-label={t('Last seen on offline hosts')}>
+          <h2 className="m-0 text-caption font-medium text-muted-foreground">
+            {t('Last seen on offline hosts')} · {lastSeen.length}
+          </h2>
+          <NeedsYouList>{lastSeen.map(view)}</NeedsYouList>
+        </section>
       )}
     </div>
   )

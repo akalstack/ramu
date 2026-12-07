@@ -6,6 +6,7 @@ import type { HostResources } from '@ramu/shared/resources'
 import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from '../storage'
 import { useStore } from './store'
 import { buildNeedsYou, type NeedsYouModel } from './needsYou'
+import { connectionPending } from './hostConnection'
 
 // What the computers keep beyond threads: what Ramu learned (learning reviews), and routines. Every online computer is read
 // at once (Needs you shows what needs you on all of them) and refreshed when the computer says its background work changed.
@@ -167,6 +168,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
         }),
       needsYou: buildNeedsYou({
         chats: store.chats,
+        online: (id) => connectionPending(store.computers.find((c) => c.id === id)?.status),
         reviews: store.computers.flatMap((c) =>
           (state[c.id]?.learning?.jobs ?? []).map((job) => ({ computerId: c.id, job })),
         ),

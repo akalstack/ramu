@@ -8,6 +8,7 @@ import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ShipActivityList } from './ShipActivity'
 import { buildNeedsYou, needsYouTabOf, type NeedsYouChat } from '../runtime/needsYou'
+import { connectionPending } from '../runtime/hostConnection'
 import { STANDALONE } from '../runtime/types'
 import { useSay, useT, type Strings } from '../i18n'
 import { showError } from '../runtime/toast'
@@ -54,6 +55,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const model = buildNeedsYou({
     computerId: host,
     chats: store.chats,
+    online: (id) => connectionPending(store.computers.find((pc) => pc.id === id)?.status),
     reviews: store.computers.flatMap((pc) =>
       (auto.of(pc.id).learning?.jobs ?? []).map((job) => ({ computerId: pc.id, job })),
     ),

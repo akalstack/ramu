@@ -1,6 +1,15 @@
 import { briefRows, type BriefRow } from '@ramu/shared/needsYou'
 import { lowMemoryDetail } from '@ramu/shared/resources'
-import { CircleAlert, CircleX, GitPullRequest, Inbox, MemoryStick, MessageCircleQuestion, Sparkles } from '@/icons'
+import {
+  CircleAlert,
+  CircleX,
+  GitPullRequest,
+  Inbox,
+  MemoryStick,
+  MessageCircleQuestion,
+  Sparkles,
+  WifiOff,
+} from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { ListGroup, ListRow, SectionList } from '../navigation/SectionLayout'
 import { useWorkspace } from '../workspace/workspace'
@@ -13,7 +22,7 @@ import { saveNeedsYouTab } from './navigation'
 /** Asks the overview in Needs you's center to show one of its tabs. */
 export const NEEDS_YOU_TAB_EVENT = 'ramu:needs-you-tab'
 
-type Group = 'asks' | 'failed' | 'pulls' | 'other'
+type Group = 'asks' | 'failed' | 'pulls' | 'other' | 'offline'
 
 const groupOf = (row: BriefRow): Group =>
   row.kind === 'failure'
@@ -42,6 +51,7 @@ export function NeedsYouList() {
   const { model } = useNeedsYouModel({ everyHost: true, reviews })
   const sources = useHostThreads(computers)
   const rows = briefRows(model)
+  const lastSeen = briefRows(model.offline)
   const many = computers.length > 1
   const overview = () => ws.showSection('needs-you', null)
 
@@ -74,11 +84,13 @@ export function NeedsYouList() {
       />
     )
   }
-  const groups: { key: Group; title: string; icon: typeof CircleAlert }[] = [
-    { key: 'asks', title: t('Approvals and questions'), icon: MessageCircleQuestion },
-    { key: 'failed', title: t('Failed'), icon: CircleX },
-    { key: 'pulls', title: t('Pull requests'), icon: GitPullRequest },
-    { key: 'other', title: t('Other'), icon: CircleAlert },
+  const groups: { key: Group; title: string; icon: typeof CircleAlert; rows: BriefRow[] }[] = [
+    { key: 'asks', title: t('Approvals and questions'), icon: MessageCircleQuestion, rows },
+    { key: 'failed', title: t('Failed'), icon: CircleX, rows },
+    { key: 'pulls', title: t('Pull requests'), icon: GitPullRequest, rows },
+    { key: 'other', title: t('Other'), icon: CircleAlert, rows },
+    // What this window last saw on hosts it cannot reach: listed apart and left out of the badge.
+    { key: 'offline', title: t('Last seen on offline hosts'), icon: WifiOff, rows: lastSeen },
   ]
 
   return (
@@ -91,7 +103,11 @@ export function NeedsYouList() {
         onClick={overview}
       />
       {groups.map((group) => {
-        const items = rows.filter((row) => groupOf(row) === group.key)
+        // Counted from the rows drawn, so a thread whose row cannot be drawn yet is not counted either.
+        const items = group.rows
+          .filter((row) => group.key === 'offline' || groupOf(row) === group.key)
+          .map((row) => (row.kind === 'low-memory' ? memoryRow(row) : threadRow(row)))
+          .filter((row) => row !== null)
         const learned = group.key === 'other' ? model.learnedCount : 0
         if (!items.length && !learned) return null
         return (
@@ -102,7 +118,7 @@ export function NeedsYouList() {
             icon={group.icon}
             count={items.length + (learned ? 1 : 0)}
           >
-            {items.map((row) => (row.kind === 'low-memory' ? memoryRow(row) : threadRow(row)))}
+            {items}
             {learned > 0 && (
               <ListRow
                 icon={<Sparkles />}
@@ -118,7 +134,7 @@ export function NeedsYouList() {
           </ListGroup>
         )
       })}
-      {!rows.length && !model.learnedCount && (
+      {!rows.length && !lastSeen.length && !model.learnedCount && (
         <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('Nothing waits on you')}</p>
       )}
     </SectionList>

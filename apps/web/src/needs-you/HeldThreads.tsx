@@ -68,7 +68,7 @@ export function HeldThreads() {
               title={entry.title}
               meta={[heldDetail(entry), hostName(host)].filter(Boolean).join(' · ')}
               at={entry.at}
-              onOpen={() => select(host, { kind: 'task', taskId: entry.taskId })}
+              onOpen={() => select(host, { kind: 'task', taskId: entry.taskId, section: 'needs-you' })}
               actions={
                 <>
                   <Button

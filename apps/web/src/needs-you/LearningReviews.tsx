@@ -73,7 +73,8 @@ function ReviewRow({
       at={job.createdAt}
       disabled={!online || !taskId}
       onOpen={() =>
-        taskId && select(computerId, { kind: 'task', taskId, sessionId: job.sessionId, sourceSeq: job.seq })
+        taskId &&
+        select(computerId, { kind: 'task', taskId, sessionId: job.sessionId, sourceSeq: job.seq, section: 'needs-you' })
       }
       actions={<LearningReviewActions host={computerId} job={job} line={line} readOnly={viewOnly || !online} />}
     />

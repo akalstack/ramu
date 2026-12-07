@@ -136,11 +136,14 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
 }
 
 /**
- * The open pull requests on the listed hosts, one row each, from the same reads the Pull requests page makes: the
- * counts on Work's rail button and its Pull requests tab add no reads of their own.
+ * The open pull requests on the listed hosts the window reaches, one row each, from the same reads the Pull requests
+ * page makes, for the rail's count: it adds no reads of its own, and counts nothing from a host's last known list while
+ * that host is offline, as Needs you's count does not.
  */
 export function useOpenPullRequestRows(): MergedPullRequestRow[] {
-  const lists = useHostsPullRequests(false)
+  const lists = useHostsPullRequests(false).filter(
+    ({ host }) => host.status === 'connected' || host.status === 'connecting',
+  )
   return mergedPullRequestRows(lists.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })))
 }
 

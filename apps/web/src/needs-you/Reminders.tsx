@@ -14,7 +14,7 @@ import { showRoutine } from '../routines/routineLinks'
 import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
-import { useHostRuntime, useWorkspace } from '../workspace/workspace'
+import { onHostEvent, useWorkspace } from '../workspace/workspace'
 import { NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 import { finishReminder, snoozeChoices, snoozeReminder } from './reminderActions'
 
@@ -25,21 +25,27 @@ export function Reminders() {
   const hosts = computers.filter((computer) => computer.status === 'connected').map((computer) => computer.id)
   const queries = useQueryClient()
   const { activeHost, select } = useHostSelection()
-  const { on } = useHostRuntime()
   const ws = useWorkspace()
   const viewOnly = useViewOnly()
   const lists = useQueries({
     queries: hosts.map((host) => ({
       queryKey: ipcQueryKeyOn(host, 'notices.list'),
       queryFn: () => queryInvokerFor(host)('notices.list'),
-      // The host on screen says when its notices change; others are read again now and then.
-      refetchInterval: host === activeHost ? false : 30_000,
+      // Each host says when its notices change; reading again now and then covers an event missed in a reconnect.
+      refetchInterval: 60_000,
     })),
   })
-  useEffect(
-    () => on('notices:changed', (list) => queries.setQueryData(ipcQueryKeyOn(activeHost, 'notices.list'), list)),
-    [on, queries, activeHost],
-  )
+  const hostKey = hosts.join('\0')
+  useEffect(() => {
+    // Each list lands under the host that sent it, whichever host the window shows.
+    const offs = hostKey
+      .split('\0')
+      .filter(Boolean)
+      .map((host) =>
+        onHostEvent(host, 'notices:changed', (list) => queries.setQueryData(ipcQueryKeyOn(host, 'notices.list'), list)),
+      )
+    return () => offs.forEach((off) => off())
+  }, [hostKey, queries])
   const [busy, setBusy] = useState<string | null>(null)
   const reminders = hosts
     .flatMap((host, index) =>
@@ -55,7 +61,7 @@ export function Reminders() {
       .finally(() => setBusy(null))
   }
   const open = (host: string, notice: NeedsYouNotice) => {
-    if (notice.taskId) select(host, { kind: 'task', taskId: notice.taskId })
+    if (notice.taskId) select(host, { kind: 'task', taskId: notice.taskId, section: 'needs-you' })
     else if (host === activeHost && notice.routineId) showRoutine(ws, notice.routineId)
     else select(host, { kind: 'host' })
   }

@@ -312,9 +312,10 @@ export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (
   const auto = useBackgroundWork()
   const [all, setAll] = useState(false)
   const rows = briefRows(model)
+  const lastSeen = briefRows(model.offline)
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
   const finished = finishedSince(model, auto.visit)
-  if (!rows.length)
+  if (!rows.length && !lastSeen.length)
     return (
       <Nothing
         icon={CircleCheck}
@@ -355,6 +356,22 @@ export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (
           onPress={() => setAll(true)}
           style={{ alignSelf: 'flex-start', marginHorizontal: space.l }}
         />
+      ) : null}
+      {lastSeen.length ? (
+        // Not counted anywhere: the host may have dealt with them since this phone last reached it.
+        <View>
+          <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+            {`${say('Last seen on offline hosts')} · ${lastSeen.length}`}
+          </T>
+          {lastSeen.map((row, index) => (
+            <BriefRowView
+              key={JSON.stringify([row.kind, briefRowHost(row), row.kind === 'low-memory' ? '' : row.chat.taskId])}
+              row={row}
+              divider={index > 0}
+              where={where}
+            />
+          ))}
+        </View>
       ) : null}
     </View>
   )

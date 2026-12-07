@@ -30,7 +30,7 @@ export function StrandedThreads() {
               title={copy.title}
               meta={[t('{0} is offline', { 0: copy.hostName }), copy.projectName, lostText(copy)].join(' · ')}
               at={copy.recordedAt}
-              onOpen={() => home && select(home.id, { kind: 'task', taskId: copy.taskId })}
+              onOpen={() => home && select(home.id, { kind: 'task', taskId: copy.taskId, section: 'needs-you' })}
               actions={<ContinueButtons copy={copy} hosts={hosts} computers={computers} />}
             />
           )

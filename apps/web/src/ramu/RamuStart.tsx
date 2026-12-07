@@ -1,4 +1,5 @@
 import type { RamuTopic } from '@ramu/shared/types'
+import { topicNeedsYou } from '@ramu/shared/needsYou'
 import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { Button } from '@/components/desktop-button'
 import { CircleAlert, Eye, LoaderCircle, Hash, Sparkles, type LucideIcon } from '@/icons'
@@ -34,9 +35,8 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
   )
   const working = threads.filter((task) => task.status === 'running').length
   const review = threads.filter((task) => task.status === 'ready-for-review').length
-  const waiting = topic
-    ? threads.filter((task) => task.status === 'needs-input' || task.status === 'failed').length
-    : model.needsYou
+  // Counted as Needs you and the topic list count them, so the three never disagree.
+  const waiting = topic ? (topicNeedsYou(model, host.id).topics[topic.id] ?? 0) : model.needsYou
   const facts: { key: string; Icon: LucideIcon; label: string; tone?: string; open: () => void }[] = [
     ...(waiting
       ? [

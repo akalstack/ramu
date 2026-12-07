@@ -55,7 +55,8 @@ export type DestinationTarget = Pick<
  * Applies a destination to the store that owns it. Returns false when the thread is not on that host. Ramu's chat and
  * its topics are no thread tabs: they open on the Ramu page, through `openRamuChat` with the topic or null for the main
  * chat, with no thread in front of them, so the page that marks them seen is the one showing them. An alert's thread
- * opens in Threads, whichever section was on screen, so only the thread's own header shows above it.
+ * opens in Threads, whichever section was on screen, so only the thread's own header shows above it; a thread with a
+ * `section` opens in that one.
  */
 export function applyDestination(
   ws: DestinationTarget,
@@ -75,6 +76,7 @@ export function applyDestination(
         ws.showRamu()
       } else {
         if (destination.kind === 'alert') ws.setSidebar('projects')
+        else if (destination.section) ws.setSidebar(destination.section)
         ws.openTask(destination.taskId)
       }
       const sourceSeq = destination.kind === 'task' ? destination.sourceSeq : undefined

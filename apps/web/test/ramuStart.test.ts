@@ -6,6 +6,7 @@ import type { Task } from '@ramu/shared/types'
 const state = vi.hoisted(() => ({
   tasks: [] as Partial<Task>[],
   needsYou: 0,
+  waiting: [] as { computerId: string; taskId: string; topic?: { id: string; title: string } }[],
   topics: [] as { id: string; taskId: string; title: string; threadIds: string[]; instructions?: string }[],
 }))
 vi.mock('../src/i18n', () => ({
@@ -15,7 +16,11 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ tasks: state.tasks, showSection: vi.fn() }) }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac' }) }))
-vi.mock('../src/needs-you/useNeedsYou', () => ({ useNeedsYouModel: () => ({ model: { needsYou: state.needsYou } }) }))
+vi.mock('../src/needs-you/useNeedsYou', () => ({
+  useNeedsYouModel: () => ({
+    model: { needsYou: state.needsYou, waiting: state.waiting, failed: [], pullRequests: [] },
+  }),
+}))
 vi.mock('../src/ramu/topics', () => ({ useRamuTopics: () => ({ data: state.topics }) }))
 const { RamuStart } = await import('../src/ramu/RamuStart')
 
@@ -52,4 +57,17 @@ it('opens a topic on its own instructions, threads and prompts', () => {
   expect(html).toContain('1 working')
   expect(html).not.toContain('need you')
   expect(html).toContain('Where does Billing stand?')
+})
+
+it('counts a topic’s threads that need you as Needs you and the topic list do', () => {
+  state.needsYou = 3
+  state.tasks = [{ id: 'a', status: 'idle' }] as Partial<Task>[]
+  state.topics = [{ id: 't', taskId: 'topic-chat', title: 'Billing', threadIds: ['a'] }]
+  // A goal blocked on the person counts, though the thread itself is idle; another host's thread does not.
+  state.waiting = [
+    { computerId: 'mac', taskId: 'a', topic: { id: 't', title: 'Billing' } },
+    { computerId: 'studio', taskId: 'b', topic: { id: 't', title: 'Billing' } },
+  ]
+  expect(render('topic-chat')).toContain('1 need you')
+  state.waiting = []
 })
