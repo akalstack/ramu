@@ -33,7 +33,8 @@ export function pushHref(route: Exclude<PushRoute, { kind: 'thread' }>) {
     case 'routines':
       return { pathname: '/work' as const, params: { tab: 'routines' } }
     case 'needs-you':
-      return { pathname: '/needs-you' as const, params: {} }
+      // Whatever the chip was left on, a push is about what waits on the person.
+      return { pathname: '/needs-you' as const, params: { tab: 'brief' } }
     case 'artifact':
       return {
         pathname: '/artifact/[computer]/[id]' as const,

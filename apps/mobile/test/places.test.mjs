@@ -45,7 +45,7 @@ test('a notification opens the new place for what it is about', () => {
   // Merged notices and pull request alerts open Needs you.
   assert.deepEqual(open({ computerId: 'a', kind: 'check', target: 'needs-you' }), {
     pathname: '/needs-you',
-    params: {},
+    params: { tab: 'brief' },
   })
   assert.deepEqual(open({ computerId: 'a', kind: 'artifacts', target: 'artifact', artifactId: 'page-1' }), {
     pathname: '/artifact/[computer]/[id]',

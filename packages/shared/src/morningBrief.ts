@@ -236,11 +236,19 @@ export function briefLine(brief: MorningBrief): string {
   return parts.length ? parts.join(' · ') : 'Nothing waits on you'
 }
 
-/** Whether the card has anything to show. */
+/**
+ * The alerts the card shows. A live address that stopped answering has its own section on Needs you, with its own
+ * actions, so the card leaves it there.
+ */
+export const briefAlerts = (brief: MorningBrief) => brief.alerts.filter((alert) => alert.kind !== 'incident')
+
+/**
+ * Whether the card has anything to show. What waits on the person is listed live right below the card on Needs you,
+ * so the card leaves it out and does not count it.
+ */
 export const briefEmpty = (brief: MorningBrief) =>
   !brief.finished.count &&
-  !brief.alerts.length &&
-  !brief.waiting.count &&
+  !briefAlerts(brief).length &&
   !brief.running.count &&
   !brief.routines.length &&
   !brief.cleanup

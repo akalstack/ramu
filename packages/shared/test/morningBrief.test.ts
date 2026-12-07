@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { assembleBrief, briefDue, briefLine, briefMinutes, dayKey } from '../src/morningBrief'
+import {
+  assembleBrief,
+  briefAlerts,
+  briefDue,
+  briefEmpty,
+  briefLine,
+  briefMinutes,
+  dayKey,
+  type MorningBrief,
+} from '../src/morningBrief'
 import type { Task } from '../src/types'
 
 const at = (day: number, hours: number, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime()
@@ -108,5 +117,29 @@ describe('what the brief holds', () => {
       cleanup: null,
     })
     expect([many.running.items.length, many.running.count]).toEqual([5, 8])
+  })
+})
+
+describe('what the card shows', () => {
+  const none = { items: [], count: 0 }
+  const brief = (fields: Partial<MorningBrief>): MorningBrief => ({
+    day: '2026-12-07',
+    at: 0,
+    since: 0,
+    finished: none,
+    alerts: [],
+    waiting: none,
+    running: none,
+    routines: [],
+    cleanup: null,
+    ...fields,
+  })
+  it('leaves out what Needs you already lists below it: waiting threads and live apps that stopped answering', () => {
+    const waiting = { items: [{ taskId: 't', title: 'T', project: null, at: 0, kind: 'waiting' as const }], count: 1 }
+    const incident = { id: 'incident:p', kind: 'incident' as const, title: 'Down', body: '', at: 0, action: null }
+    const check = { id: 'check:1', kind: 'check' as const, title: 'CI', body: '', at: 0, action: 'fix' as const }
+    expect(briefEmpty(brief({ waiting, alerts: [incident] }))).toBe(true)
+    expect(briefAlerts(brief({ alerts: [incident, check] }))).toEqual([check])
+    expect(briefEmpty(brief({ alerts: [check] }))).toBe(false)
   })
 })

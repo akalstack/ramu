@@ -211,6 +211,7 @@ import {
   StarHalf as BaseStarHalf,
   StarOff as BaseStarOff,
   SunMoon as BaseSunMoon,
+  Sunrise as BaseSunrise,
   Tablet as BaseTablet,
   Tag as BaseTag,
   Target as BaseTarget,
@@ -452,6 +453,7 @@ export const Star = themed('Star', BaseStar)
 export const StarHalf = themed('StarHalf', BaseStarHalf)
 export const StarOff = themed('StarOff', BaseStarOff)
 export const SunMoon = themed('SunMoon', BaseSunMoon)
+export const Sunrise = themed('Sunrise', BaseSunrise)
 export const Tablet = themed('Tablet', BaseTablet)
 export const Tag = themed('Tag', BaseTag)
 export const Target = themed('Target', BaseTarget)

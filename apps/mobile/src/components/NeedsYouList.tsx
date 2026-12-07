@@ -15,7 +15,7 @@ import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from 
 import { TopFade } from './Glass'
 import { NeedsYouBrief } from './NeedsYouBrief'
 import { WaitingReviewRow } from './LearningReviews'
-import { MorningBriefCards } from './MorningBrief'
+import { MorningBriefCards, useMorningBriefs } from './MorningBrief'
 import { Reminders } from './Reminders'
 import { LiveIncidents } from './LiveIncidents'
 import { StrandedThreads } from './ContinueFromCheckpoint'
@@ -93,13 +93,27 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       : store.projects.find((p) => p.computerId === computerId && p.id === projectId)?.name
   const where = (computerId: string, projectId: string) =>
     [projectName(computerId, projectId), multi ? computerName(computerId) : undefined].filter(Boolean).join(' · ')
+  const onlineHosts = store.computers
+    .filter((pc) => pc.status === 'online' && (!host || pc.id === host))
+    .map((pc) => pc.id)
+  const briefs = useMorningBriefs(onlineHosts)
+  // What a brief card already shows is not listed again below it.
+  const onBrief = new Set(
+    briefs.briefs.flatMap(({ host: id, brief }) => brief.alerts.map((alert) => `${id}:${alert.id}`)),
+  )
   // Notices a computer keeps for every device until the thread is looked at, as the old activity sheet listed them.
   const missed = store.computers
     .filter((pc) => !host || pc.id === host)
-    // Reminders and live apps that went down have their own sections, with their own actions.
+    // Reminders, live apps that went down and the morning brief have their own sections, with their own actions.
     .flatMap((pc) =>
       (store.notices[pc.id] ?? [])
-        .filter((notice) => notice.kind !== 'reminder' && notice.kind !== 'incident')
+        .filter(
+          (notice) =>
+            notice.kind !== 'reminder' &&
+            notice.kind !== 'incident' &&
+            notice.kind !== 'brief' &&
+            !onBrief.has(`${pc.id}:${notice.id}`),
+        )
         .map((notice) => ({ pc, notice })),
     )
   const missedSection = missed.length ? (
@@ -181,14 +195,11 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     label: tabLabel(key, t),
     count: key === 'brief' ? model.needsYou : model.learnedCount,
   }))
-  const onlineHosts = store.computers
-    .filter((pc) => pc.status === 'online' && (!host || pc.id === host))
-    .map((pc) => pc.id)
 
   const body = {
     brief: (
       <>
-        <MorningBriefCards hosts={onlineHosts} />
+        <MorningBriefCards briefs={briefs.briefs} hosts={onlineHosts} onChanged={briefs.reload} />
         <LiveIncidents host={host} />
         <Reminders host={host} />
         <StrandedThreads />

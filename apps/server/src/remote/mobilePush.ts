@@ -319,6 +319,21 @@ export class MobilePush {
       ...(reminder.at === undefined ? {} : { chosenAt: reminder.at }),
     })
   }
+  /**
+   * The morning brief. It is shown as a card on Needs you, so the tap opens there; putting it away clears its notice
+   * (`key`), which ends the push too.
+   */
+  async deliverBrief(brief: { id: string; key: string; title: string; body: string }) {
+    await this.route({
+      id: brief.id,
+      kind: 'scheduled',
+      key: brief.key,
+      title: brief.title,
+      body: brief.body,
+      data: { kind: 'scheduled', target: 'needs-you' satisfies PushTarget },
+      present: this.present(),
+    })
+  }
   async deliverRoutineFailure(runId: string) {
     await this.route({
       id: `routine-run:${runId}`,

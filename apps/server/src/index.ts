@@ -947,6 +947,8 @@ const terminals = new TerminalService(
   (id, code) => {
     send('term:exit', { id, code })
     commandWakes.exited(id, code)
+    // A command a thread waited on ended: if nothing picks the work up again, the Live Activity says it is done.
+    mobileLiveActivities.observe()
   },
   (taskId) => send('term:changed', { taskId }),
   new SqliteBackgroundTerminalHistory(db),
@@ -2467,7 +2469,7 @@ const dispatcher = createDispatcher(
     noticeFixes,
     // Each host's brief is its own event, so linked hosts' briefs on the same day are not taken for one.
     notifyBrief: (id, title, body) =>
-      void mobilePush.deliverReminder({ id: `${id}:${hostId}`, title, body }).catch(() => {}),
+      void mobilePush.deliverBrief({ id: `${id}:${hostId}`, key: id, title, body }).catch(() => {}),
     threads,
     ramuChat,
     ramuTopics,

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import {
+  briefAlerts,
   briefEmpty,
   type BriefAlert,
   type BriefItem,
@@ -29,8 +30,8 @@ import { showUsage } from '../usage/showUsage'
 const BRIEF_REFRESH_MS = 60_000
 
 /**
- * Today's morning brief from each of `hosts`, as cards: what finished since the brief before, what waits on the
- * person, what is running, today's routines and, once a week, what cleanup did. Every fact is the host's; nothing is
+ * Today's morning brief from each of `hosts`, as cards: what needs a fix, what finished since the brief before, what is
+ * running, today's routines and, once a week, what cleanup did. Every fact is the host's; nothing is
  * written by a model. Absent before the brief goes out and once the person puts it away.
  */
 export function MorningBriefCards({ hosts, className }: { hosts: string[]; className?: string }) {
@@ -102,6 +103,7 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
         {alert.action === 'usage' ? t('Open Usage') : alert.action === 'review' ? t('Review') : t('Open')}
       </Button>
     )
+  const alerts = briefAlerts(brief)
   const part = (label: string, entry: BriefPart) =>
     entry.count > 0 && (
       <div className="flex flex-col gap-1.5">
@@ -158,13 +160,13 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
           </Button>
         )}
       </header>
-      {brief.alerts.length > 0 && (
+      {alerts.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <h3 className="m-0 text-caption font-medium text-muted-foreground">
-            {t('Needs a fix')} · {brief.alerts.length}
+            {t('Needs a fix')} · {alerts.length}
           </h3>
           <NeedsYouList>
-            {brief.alerts.map((alert) => (
+            {alerts.map((alert) => (
               <NeedsYouRow
                 key={alert.id}
                 mark={
@@ -182,7 +184,6 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
           </NeedsYouList>
         </div>
       )}
-      {part(t('Waiting on you'), brief.waiting)}
       {part(t('Finished since the last brief'), brief.finished)}
       {part(t('Running now'), brief.running)}
       {brief.routines.length > 0 && (
