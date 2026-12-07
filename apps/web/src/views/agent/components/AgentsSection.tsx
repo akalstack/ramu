@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Bot, ChevronRight, List } from '@/icons'
 import { RowButton } from '@/components/row-button'
 import { ComposerTraySection } from '../../../composer/ComposerTraySection'
@@ -9,6 +9,7 @@ import { helperActive, helperRoster, helperStatusLabel } from '@ramu/shared/chat
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../../i18n'
 import { RoleTag } from './TaskStatus'
+import { ThreadProvider } from '../lib/threadAgents'
 
 /**
  * The thread's sub-agents, in the composer tray while any is at work, listed as the phone lists them (see
@@ -30,12 +31,13 @@ export function AgentsSection({
 }) {
   useLanguage()
   const [showEarlier, setShowEarlier] = useState(false)
+  const threadProvider = useContext(ThreadProvider)
   const roster = helperRoster(agents)
   const row = (task: AgentTask) => (
     <li key={task.agentId} className="flex min-h-8 flex-none items-center gap-2 text-control">
       <RowButton size="sm" stacked className="w-auto flex-1 min-w-0 px-1.5 py-1" onClick={() => onOpen(task.agentId)}>
         <span className="flex w-full min-w-0 items-center gap-1.5">
-          {task.provider ? <ProviderIcon provider={task.provider} size={13} /> : <Bot size={13} />}
+          <HelperLogo provider={task.provider ?? threadProvider} />
           <span className="truncate text-foreground">{task.name}</span>
           <RoleTag task={task} />
         </span>
@@ -97,4 +99,9 @@ export function AgentsSection({
       </ul>
     </ComposerTraySection>
   )
+}
+
+/** A native helper runs on its thread's provider, so it shows that logo; the robot is for when neither is known. */
+function HelperLogo({ provider }: { provider: AgentTask['provider'] }) {
+  return provider ? <ProviderIcon provider={provider} size={13} /> : <Bot size={13} />
 }

@@ -1,3 +1,4 @@
+import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { HostNotes } from '../chat/HostNotes'
 import { startingThreads, useStartingThread } from './startingThreads'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
@@ -348,40 +349,42 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   style={{ display: chatView?.id === v.id ? 'flex' : 'none' }}
                 >
                   <ErrorBoundary resetKey={v.id}>
-                    <AgentView
-                      view={v}
-                      ramuChat={!!ws.task(taskId) && isRamuChat(ws.task(taskId)!)}
-                      visible={visible && chatView?.id === v.id}
-                      opening={startingThread}
-                      onOpeningLanded={openingLanded}
-                      history={
-                        sessions.length > 1 ? (
-                          <Menu
-                            label={t('Earlier conversations')}
-                            icon={<History size={14} />}
-                            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
-                            align="end"
-                            items={[...sessions]
-                              .sort((a, b) => b.createdAt - a.createdAt)
-                              .map((session) => ({
-                                key: session.id,
-                                selected: session.id === v.sessionId,
-                                label: (
-                                  <>
-                                    <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis grow flex-1 min-w-0 text-left">
-                                      {session.title}
-                                    </span>
-                                    <span className="muted text-muted-foreground small text-caption">
-                                      {new Date(session.createdAt).toLocaleDateString(formatLocale())}
-                                    </span>
-                                  </>
-                                ),
-                                onSelect: () => openSession(session),
-                              }))}
-                          />
-                        ) : undefined
-                      }
-                    />
+                    <ThreadProvider.Provider value={sessions.find((session) => session.id === v.sessionId)?.provider}>
+                      <AgentView
+                        view={v}
+                        ramuChat={!!ws.task(taskId) && isRamuChat(ws.task(taskId)!)}
+                        visible={visible && chatView?.id === v.id}
+                        opening={startingThread}
+                        onOpeningLanded={openingLanded}
+                        history={
+                          sessions.length > 1 ? (
+                            <Menu
+                              label={t('Earlier conversations')}
+                              icon={<History size={14} />}
+                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                              align="end"
+                              items={[...sessions]
+                                .sort((a, b) => b.createdAt - a.createdAt)
+                                .map((session) => ({
+                                  key: session.id,
+                                  selected: session.id === v.sessionId,
+                                  label: (
+                                    <>
+                                      <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis grow flex-1 min-w-0 text-left">
+                                        {session.title}
+                                      </span>
+                                      <span className="muted text-muted-foreground small text-caption">
+                                        {new Date(session.createdAt).toLocaleDateString(formatLocale())}
+                                      </span>
+                                    </>
+                                  ),
+                                  onSelect: () => openSession(session),
+                                }))}
+                            />
+                          ) : undefined
+                        }
+                      />
+                    </ThreadProvider.Provider>
                   </ErrorBoundary>
                 </div>
               ) : null,

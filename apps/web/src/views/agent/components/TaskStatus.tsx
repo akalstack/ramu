@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { t, useLanguage } from '../../../i18n'
 import { Bot, CircleCheck, CircleSlash, CircleX, Clock, SquareTerminal } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
@@ -6,6 +7,7 @@ import type { AgentTask } from '@ramu/shared/types'
 import { helperRole } from '@ramu/shared/chat/helperPresentation'
 import { effortDisplayName, modelDisplayName } from '../../../models/ModelSets'
 import { formatDuration } from '../lib/format'
+import { ThreadProvider } from '../lib/threadAgents'
 
 /** Display name of each sub-agent status. */
 export const TASK_STATUS: Record<AgentTask['status'], string> = {
@@ -43,6 +45,8 @@ export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentTyp
 
 /** A helper's tile: its model's logo, a terminal for a background command, or a generic agent. */
 export function HelperIcon({ task }: { task?: Pick<AgentTask, 'taskType' | 'provider'> }) {
+  const threadProvider = useContext(ThreadProvider)
+  const provider = task?.provider ?? threadProvider
   return (
     <span
       className="grid size-7 flex-none place-items-center rounded-(--radius-s) bg-accent text-soft"
@@ -50,8 +54,8 @@ export function HelperIcon({ task }: { task?: Pick<AgentTask, 'taskType' | 'prov
     >
       {task?.taskType === 'local_bash' ? (
         <SquareTerminal size={15} />
-      ) : task?.provider ? (
-        <ProviderIcon provider={task.provider} size={14} />
+      ) : provider ? (
+        <ProviderIcon provider={provider} size={14} />
       ) : (
         <Bot size={15} />
       )}

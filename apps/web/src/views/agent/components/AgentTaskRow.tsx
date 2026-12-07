@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import {
   helperActions,
   helperActive,
@@ -21,6 +22,7 @@ import { modelDisplayName } from '../../../models/ModelSets'
 import { formatDuration } from '../lib/format'
 import { useElapsed } from '../hooks/useElapsed'
 import { taskMeta } from './TaskStatus'
+import { ThreadProvider } from '../lib/threadAgents'
 import { ICON_BUTTON_CLASS } from '../styles'
 
 /** The dot on a helper's avatar: pulsing while it works, amber while it waits on the person, then how it ended. */
@@ -43,6 +45,8 @@ export function HelperAvatar({
   status?: AgentTask['status']
   className?: string
 }) {
+  const threadProvider = useContext(ThreadProvider)
+  const provider = task.provider ?? threadProvider
   return (
     // No ring painted in a guessed colour: the fill is see-through, so the status dot gets a circle cut out under it
     // (its radius plus a 1.5px gap) and the gap shows whatever is behind the row, a hover included.
@@ -56,8 +60,8 @@ export function HelperAvatar({
     >
       {task.taskType === 'local_bash' ? (
         <SquareTerminal size={11} />
-      ) : task.provider ? (
-        <ProviderIcon provider={task.provider} size={11} />
+      ) : provider ? (
+        <ProviderIcon provider={provider} size={11} />
       ) : (
         <Bot size={11} />
       )}

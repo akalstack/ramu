@@ -120,7 +120,7 @@ function UserShell({
     <Message align="end" className="mt-3.5" {...props}>
       <MessageContent ref={rise} className="max-w-[86%] origin-bottom-right items-end gap-2">
         {header && <MessageHeader className="gap-1 px-0">{header}</MessageHeader>}
-        {attachments?.length ? <Attachments files={attachments} names className="justify-end" /> : null}
+        {attachments?.length ? <Attachments files={attachments} className="justify-end" /> : null}
         {children}
       </MessageContent>
     </Message>

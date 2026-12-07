@@ -18,6 +18,8 @@ vi.mock('react', async (original) => ({
     if (state.runEffects) state.effects.push(run)
   },
   useMemo: (compute: () => unknown) => compute(),
+  // Drawn outside a render, so a context reads its default value.
+  useContext: (context: { _currentValue?: unknown }) => context._currentValue,
   useCallback: (run: unknown) => run,
   useRef: () => ({ current: null }),
   useState: (initial: unknown) => {
