@@ -451,6 +451,37 @@ it('recalls original visible evidence by sequence without transferring provider 
   expect(JSON.stringify(result)).not.toContain('Hidden provider reasoning')
 })
 
+it('recalls only the kinds asked for, the last few events, and cuts long text', async () => {
+  trace.push({ kind: 'text', text: 'y'.repeat(500) })
+  const handlers = new Map<string, (args: unknown) => { content: { text: string }[] }>()
+  service.register(
+    { registerTool: (name: string, _config: unknown, handler: never) => handlers.set(name, handler) } as never,
+    's',
+  )
+  const recall = (args: object) =>
+    JSON.parse(handlers.get('session_recall')!({ startSeq: 1, limit: 5, ...args }).content[0]!.text) as {
+      events: { seq: number; event: { kind: string; text?: string } }[]
+      nextSeq?: number | null
+    }
+  const seqs = (args: object) => recall(args).events.map((row) => row.seq)
+  expect(seqs({})).toEqual([1, 2, 3, 4, 5])
+  expect(seqs({ kinds: ['user', 'text'] })).toEqual([1, 4, 6])
+  expect(seqs({ kinds: ['text'], startSeq: 5 })).toEqual([6])
+  expect(seqs({ last: 2 })).toEqual([5, 6])
+  expect(seqs({ last: 1, kinds: ['tool-use'] })).toEqual([2])
+  expect(recall({ last: 1, maxChars: 100 }).events[0]!.event.text).toBe(`${'y'.repeat(100)}… [400 more characters]`)
+  expect(recall({ last: 1 }).events[0]!.event.text).toHaveLength(500)
+
+  // Another thread's events are read the same way from the log.
+  const insert = db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+  trace.forEach((event, i) => insert.run('other', i + 1, JSON.stringify(event)))
+  expect(seqs({ threadId: 'other', kinds: ['user', 'text'] })).toEqual([1, 4, 6])
+  expect(recall({ threadId: 'other', kinds: ['tool-use', 'tool-result'], limit: 1 }).nextSeq).toBe(3)
+  expect(seqs({ threadId: 'other', last: 2 })).toEqual([5, 6])
+  expect(recall({ threadId: 'other', last: 2 }).nextSeq).toBeNull()
+  expect(recall({ threadId: 'other', last: 1, maxChars: 100 }).events[0]!.event.text).toMatch(/… \[400 more/)
+})
+
 it('discovers cross-thread recall and skill selection through real deferred MCP with validated defaults', async () => {
   db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
     'other',

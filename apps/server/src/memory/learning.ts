@@ -5,7 +5,7 @@ import { isAbsolute, join, sep } from 'node:path'
 import { z } from 'zod'
 import { toolResultLimit } from '../toolInputs'
 import { copySharedSkill, learnedSkill, skillExportName, usedSkills, writeBundledSkill } from './skillFiles'
-import { historyScope, SessionSearch, visibleRecallEvent } from './sessionSearch'
+import { historyScope, ownRecall, recallKinds, SessionSearch } from './sessionSearch'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import {
   DEFAULT_AGENT_SETTINGS,
@@ -1263,19 +1263,25 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
           scope: historyScope,
           startSeq: z.number().int().min(1).default(1),
           limit: toolResultLimit.default(5),
+          kinds: recallKinds.optional().describe('Only these event kinds.'),
+          last: z
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .optional()
+            .describe('Read the last N events instead of from startSeq.'),
+          maxChars: z.number().int().min(100).max(20_000).optional().describe('Cut longer text in each event.'),
         },
       },
-      ({ threadId: reference, scope, startSeq, limit }) => {
+      ({ threadId: reference, scope, startSeq, limit, ...narrow }) => {
         const own = !reference || history.resolve(reference).sessionId === sessionId
         const result = own
           ? {
               checkpoint: this.checkpoint(sessionId),
-              events: this.agents
-                .events(sessionId)
-                .slice(startSeq - 1, startSeq - 1 + limit)
-                .map((event, i) => ({ seq: startSeq + i, event: visibleRecallEvent(event) })),
+              events: ownRecall(this.agents.events(sessionId), startSeq, limit, narrow),
             }
-          : history.recall(sessionId, reference, scope, startSeq, limit)
+          : history.recall(sessionId, reference, scope, startSeq, limit, narrow)
         return { content: [{ type: 'text', text: JSON.stringify(result) }] }
       },
     )

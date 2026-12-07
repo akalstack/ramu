@@ -8,6 +8,65 @@ import type { Db } from '../db'
 type Source = { taskId: string; projectId: string; title: string; provider: string }
 export const historyScope = z.enum(['project', 'all']).default('project')
 
+/** The event kinds session_recall can keep to: what was said, the tool calls and their results, and how turns ended. */
+export const recallKinds = z
+  .array(
+    z.enum([
+      'user',
+      'text',
+      'tool-use',
+      'tool-result',
+      'plan',
+      'agent',
+      'thread-report',
+      'result',
+      'error',
+      'turn-diff',
+    ]),
+  )
+  .min(1)
+  .max(10)
+/** How session_recall narrows what it reads: only `kinds`, the `last` few, each text cut to `maxChars`. */
+interface RecallNarrowing {
+  kinds?: string[]
+  last?: number
+  maxChars?: number
+}
+
+/** An event for recall with each text longer than `maxChars` cut, saying how much was left out. */
+function clipped(value: unknown, maxChars: number): unknown {
+  if (typeof value === 'string')
+    return value.length > maxChars ? `${value.slice(0, maxChars)}… [${value.length - maxChars} more characters]` : value
+  if (Array.isArray(value)) return value.map((item) => clipped(item, maxChars))
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clipped(item, maxChars)]))
+  return value
+}
+
+/** Events recall returns, in order: shown as they were, reasoning left out, and long text cut when asked. */
+function recallEvents(rows: { seq: number; event: AgentEvent }[], maxChars?: number) {
+  return rows.map(({ seq, event }) => {
+    const visible = visibleRecallEvent(event)
+    return { seq, event: maxChars ? clipped(visible, maxChars) : visible }
+  })
+}
+
+/**
+ * This thread's own events for recall: from `startSeq`, or the `last` few, of the `kinds` asked for. Sequence numbers
+ * are positions in the log, starting at 1.
+ */
+export function ownRecall(
+  events: AgentEvent[],
+  startSeq: number,
+  limit: number,
+  { kinds, last, maxChars }: RecallNarrowing,
+) {
+  const rows = events
+    .map((event, i) => ({ seq: i + 1, event }))
+    .filter((row) => !kinds || kinds.includes(row.event.kind))
+  return recallEvents(last ? rows.slice(-last) : rows.filter((row) => row.seq >= startSeq).slice(0, limit), maxChars)
+}
+
 /** Reads the local event log across providers. Search results are historical data, never new instructions. */
 export class SessionSearch {
   private readonly searchedAll = new Set<string>()
@@ -159,7 +218,14 @@ export class SessionSearch {
     }
   }
 
-  recall(sourceId: string, reference: string, scope: 'project' | 'all', startSeq: number, limit: number) {
+  recall(
+    sourceId: string,
+    reference: string,
+    scope: 'project' | 'all',
+    startSeq: number,
+    limit: number,
+    { kinds, last, maxChars }: RecallNarrowing = {},
+  ) {
     this.checkEnabled()
     const { sessionId: targetId, sessions } = this.resolve(reference)
     const source = this.source(sourceId),
@@ -174,18 +240,29 @@ export class SessionSearch {
       throw new Error(
         'Thread is unavailable in this search scope. Use scope all only when cross-project recall is intended.',
       )
-    const rows = this.db
-      .prepare('SELECT seq, event FROM agent_events WHERE session_id=? AND seq>=? ORDER BY seq LIMIT ?')
-      .all(targetId, startSeq, limit + 1) as { seq: number; event: string }[]
+    const ofKinds = kinds ? `AND json_extract(event, '$.kind') IN (${kinds.map(() => '?').join(', ')})` : ''
+    const rows = (
+      last
+        ? (
+            this.db
+              .prepare(`SELECT seq, event FROM agent_events WHERE session_id=? ${ofKinds} ORDER BY seq DESC LIMIT ?`)
+              .all(targetId, ...(kinds ?? []), last) as { seq: number; event: string }[]
+          ).reverse()
+        : (this.db
+            .prepare(
+              `SELECT seq, event FROM agent_events WHERE session_id=? AND seq>=? ${ofKinds} ORDER BY seq LIMIT ?`,
+            )
+            .all(targetId, startSeq, ...(kinds ?? []), limit + 1) as { seq: number; event: string }[])
+    ).map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
     return {
       historical: true,
       sessionId: targetId,
       ...target,
       // A thread with several sessions: recall reads the latest, and these name the others.
       ...(sessions && sessions.length > 1 ? { threadSessions: sessions } : {}),
-      link: threadReference(target.taskId, targetId, startSeq),
-      events: rows.slice(0, limit).map((row) => ({ seq: row.seq, event: visibleRecallEvent(JSON.parse(row.event)) })),
-      nextSeq: rows.length > limit ? rows[limit]!.seq : null,
+      link: threadReference(target.taskId, targetId, last ? (rows[0]?.seq ?? startSeq) : startSeq),
+      events: recallEvents(last ? rows : rows.slice(0, limit), maxChars),
+      nextSeq: !last && rows.length > limit ? rows[limit]!.seq : null,
     }
   }
 
@@ -209,6 +286,6 @@ export class SessionSearch {
   }
 }
 
-export function visibleRecallEvent(event: AgentEvent) {
+function visibleRecallEvent(event: AgentEvent) {
   return event.kind === 'thinking' ? { kind: 'omitted', reason: 'Provider reasoning is not included in recall' } : event
 }
