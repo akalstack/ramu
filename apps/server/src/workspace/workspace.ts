@@ -5,13 +5,13 @@ import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
 import { channelThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
-import { allocateFolder, RAMU_CHAT, ramuFolder, threadFolderKey } from './ramuFolder'
+import { allocateFolder, RAMU_CHAT, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
 import { randomUUID } from 'node:crypto'
 import { clipText, cleanLabel } from '@ramu/shared/text'
 import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { mkdir, readdir, realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import type { Db } from '../db'
 import type { SettingsStore } from '../settings/settingsStore'
@@ -1312,9 +1312,35 @@ export class Workspace {
     const legacy = join(this.worktreesRoot, '..', 'chats', task.id)
     if (existsSync(legacy)) return legacy
     if (!allocate) return null
-    const folder = allocateFolder(ramuFolder(), task.title)
+    const claimed = this.db
+      .prepare("SELECT value FROM app_state WHERE key LIKE 'thread-folder:%' AND key != ?")
+      .all(threadFolderKey(task.id)) as { value: string }[]
+    const folder = allocateFolder(
+      ramuFolder(),
+      task.title,
+      new Set(claimed.map((row) => resolve(JSON.parse(row.value) as string))),
+    )
     this.setAppState(threadFolderKey(task.id), folder)
     return folder
+  }
+
+  /** Every finished project-free thread's empty folder, for the start-up sweep. Returns how many were removed. */
+  removeEmptyFinishedThreadFolders(): number {
+    const rows = this.db
+      .prepare(`SELECT id FROM tasks WHERE project_id = ? AND (done_at IS NOT NULL OR status = 'archived')`)
+      .all(NO_PROJECT) as { id: string }[]
+    return rows.filter((row) => this.removeEmptyThreadFolder(row.id)).length
+  }
+
+  /**
+   * A project-free thread that is done or archived gives back its folder in the Ramu folder when it never put anything
+   * there, so threads that wrote nothing (or wrote elsewhere) leave no empty folders behind. The folder stays claimed:
+   * opening the thread again makes it at the same place. A folder with anything in it is never touched.
+   */
+  removeEmptyThreadFolder(taskId: string): boolean {
+    if (this.sharesRamuFolder(taskId)) return false
+    const saved = this.getAppState<string | null>(threadFolderKey(taskId), null)
+    return !!saved && removeIfEmpty(saved)
   }
 
   /** Ramu's chat or one of its topics: they share the Ramu folder itself, and what they remove goes to Ramu's trash. */

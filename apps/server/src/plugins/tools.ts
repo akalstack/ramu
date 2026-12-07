@@ -2,16 +2,17 @@
 // person to install one. The install is the same review as in Settings, shown as a card the agent cannot answer, on
 // the desktop or a phone; a credential is never pasted through the agent.
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { PLUGIN_NAME, RAMU_EXTENSION, UNUSED_PART_NAMES, type PluginReview } from '@ramu/shared/plugins'
+import { ramuFolder } from '../workspace/ramuFolder'
 import { checkPlugin, newPlugin } from './authoring'
 import type { PluginService } from './service'
 
 /** Where plugins an agent drafts are kept, one folder each, outside any project. */
-export const draftPluginsFolder = () => join(homedir(), 'Ramu Plugins')
+/** `~/Ramu Plugins`, beside the Ramu folder, so a sandbox profile's drafts stay inside that profile too. */
+export const draftPluginsFolder = () => join(dirname(ramuFolder()), 'Ramu Plugins')
 
 /** The review in plain words, as the approval card names it. */
 export function reviewText(review: PluginReview): string {

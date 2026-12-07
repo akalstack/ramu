@@ -242,11 +242,15 @@ export function threadOps({
       agents.holdThread(taskId)
       afterAnswer(() => {
         if (!stillDone(taskId)) return
+        const stopping: Promise<unknown>[] = []
         if (stopTurn)
           for (const session of agents.list(taskId))
             if (!session.parentId && WRITING_STATES.includes(session.state))
-              void agents.stopAndWait(session.id).catch(() => {})
+              stopping.push(agents.stopAndWait(session.id).catch(() => {}))
         releaseThread(taskId)
+        void Promise.all(stopping).then(() => {
+          if (stillDone(taskId)) dropEmptyFolder(taskId)
+        })
       })
     }
     return task
@@ -276,9 +280,19 @@ export function threadOps({
         watchers.release(taskId)
         void testDevices?.releaseThread(taskId)
         void servers?.release(taskId).catch(() => 0)
+        dropEmptyFolder(taskId)
       })
     }
     return task
+  }
+  /** A turn still running may yet write into the folder it works in, so its folder waits for the next sweep. */
+  const dropEmptyFolder = (taskId: string) => {
+    if (agents.list(taskId).some((session) => WRITING_STATES.includes(session.state))) return
+    try {
+      workspace.removeEmptyThreadFolder(taskId)
+    } catch {
+      // Deleted meanwhile: deleting already moved its folder to the trash.
+    }
   }
   return { releaseThread, deleteThread, threadSummaries, setDone, setArchived }
 }

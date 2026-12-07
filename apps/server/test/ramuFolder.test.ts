@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NO_PROJECT, type AgentEvent, type AgentSessionInfo } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { choreThread, threadFolderName } from '../src/workspace/ramuFolder'
+import { choreThread, profileRamuFolder, threadFolderName } from '../src/workspace/ramuFolder'
 import { RamuChat } from '../src/background/ramuChat'
 import { administratorAskHooks, projectFolderHooks } from '../src/agent/permissions'
 import { administratorCommand } from '../src/agent/dangerousCommands'
@@ -34,7 +34,20 @@ describe('threads with no project', () => {
     expect(threadFolderName('  ..hidden. ')).toBe('hidden')
     expect(threadFolderName('CON')).toBe('Thread CON')
     expect(threadFolderName('***')).toBe('Thread')
-    expect(threadFolderName('x'.repeat(200))).toHaveLength(60)
+    expect(threadFolderName('x'.repeat(200))).toHaveLength(40)
+  })
+
+  it('keeps names short, cut at a word, and never splits an emoji', () => {
+    expect(threadFolderName('Ramu redesign competitor research and sample mockups (desktop)')).toBe(
+      'Ramu redesign competitor research and',
+    )
+    expect(threadFolderName('feature/very-long-branch-name-that-goes-on-and-on-forever')).toBe(
+      'feature very-long-branch-name-that-goes',
+    )
+    const rocket = threadFolderName(`${'a'.repeat(39)}🚀🚀 more`)
+    expect(rocket).toBe(`${'a'.repeat(39)}🚀`)
+    expect(threadFolderName('🚀 Rilis alpha.7')).toBe('🚀 Rilis alpha.7')
+    expect(threadFolderName('リリースノートを書く')).toBe('リリースノートを書く')
   })
 
   it('works in a folder named after its title, deduplicated and kept across a rename', async () => {
@@ -58,6 +71,36 @@ describe('threads with no project', () => {
     const fresh = await thread('Not started')
     expect(ws.explorerBindings(fresh.id)).toEqual([])
     expect(existsSync(join(ramu, 'Not started'))).toBe(false)
+  })
+
+  it('removes an empty folder when the thread is finished, keeps one with files, and makes it again in place', async () => {
+    const empty = await thread('Research')
+    const folder = ws.agentScope(empty.id).cwd
+    const used = await thread('Receipts')
+    const kept = ws.agentScope(used.id).cwd
+    writeFileSync(join(kept, 'list.txt'), 'kept')
+    expect(ws.removeEmptyThreadFolder(empty.id)).toBe(true)
+    expect(ws.removeEmptyThreadFolder(used.id)).toBe(false)
+    expect(existsSync(folder)).toBe(false)
+    expect(readFileSync(join(kept, 'list.txt'), 'utf8')).toBe('kept')
+    // Its name stays its own while it is gone, so a new thread with the same title does not take it.
+    expect(ws.agentScope((await thread('Research')).id).cwd).toBe(real(join(ramu, 'Research 2')))
+    expect(ws.agentScope(empty.id).cwd).toBe(folder)
+    expect(existsSync(folder)).toBe(true)
+  })
+
+  it('sweeps empty folders of done and archived threads, never of open ones or the chat', async () => {
+    const done = await thread('Done chore')
+    const archived = await thread('Archived chore')
+    const open = await thread('Open chore')
+    for (const task of [done, archived, open]) ws.agentScope(task.id)
+    ws.setDone(done.id, true)
+    ws.setArchived(archived.id, true)
+    expect(ws.removeEmptyFinishedThreadFolders()).toBe(2)
+    expect(existsSync(join(ramu, 'Done chore'))).toBe(false)
+    expect(existsSync(join(ramu, 'Archived chore'))).toBe(false)
+    expect(existsSync(join(ramu, 'Open chore'))).toBe(true)
+    expect(existsSync(ramu)).toBe(true)
   })
 
   it('uses the Ramu folder itself for the No project view', () => {
@@ -189,5 +232,21 @@ describe('chore guards', () => {
     for (const command of ['ls ~/Downloads', 'echo pseudo', 'grep sudoers notes.txt', 'brew install ffmpeg'])
       expect(administratorCommand(command), command).toBeNull()
     expect(await decide(hooks, 'Bash', { command: 'ls' })).toEqual({})
+  })
+})
+
+describe('the Ramu folder of a profile', () => {
+  const installed = '/Users/me/Library/Application Support/Ramu'
+  it('is ~/Ramu only for the installed profile', () => {
+    expect(profileRamuFolder(installed, installed, {})).toBeNull()
+    expect(profileRamuFolder(`${installed}/`, installed, {})).toBeNull()
+  })
+  it('stays inside any other profile, and in fake-agent or e2e runs', () => {
+    expect(profileRamuFolder('/tmp/x/profile', installed, {})).toBe(join('/tmp/x/profile', 'Ramu'))
+    expect(profileRamuFolder(installed, installed, { RAMU_FAKE_AGENT: '1' })).toBe(join(installed, 'Ramu'))
+    expect(profileRamuFolder(installed, installed, { RAMU_E2E_HEADLESS: '1' })).toBe(join(installed, 'Ramu'))
+  })
+  it('gives way to an explicit RAMU_FOLDER', () => {
+    expect(profileRamuFolder('/tmp/x/profile', installed, { RAMU_FOLDER: '/tmp/elsewhere' })).toBeNull()
   })
 })

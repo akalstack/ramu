@@ -179,7 +179,7 @@ import {
   type Capability,
   type InvokeRequest,
 } from '@ramu/contracts'
-import { developmentProfileRefusal, loadConfig } from './config'
+import { defaultUserData, developmentProfileRefusal, loadConfig } from './config'
 import {
   describeOwner,
   developmentCheckout,
@@ -275,7 +275,7 @@ import { DiscordTransport } from './connectors/channels/discord'
 import { SlackTransport } from './connectors/channels/slack'
 import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
-import { choreThread, projectRoots, ramuFolder } from './workspace/ramuFolder'
+import { choreThread, profileRamuFolder, projectRoots, ramuFolder } from './workspace/ramuFolder'
 import { StorageService } from './background/storage'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
@@ -352,6 +352,11 @@ const { userData, socketPath } = config
 }
 // What this service starts (agents, the `ramu` command, tools that find the profile) uses the profile it chose.
 process.env.RAMU_USER_DATA = userData
+{
+  // A sandbox, test or development profile keeps its own Ramu folder, so it never fills the person's real ~/Ramu.
+  const own = profileRamuFolder(userData, defaultUserData(), process.env)
+  if (own) process.env.RAMU_FOLDER = own
+}
 mkdirSync(userData, { recursive: true })
 // Network clients present their own device token (see `ramu pair`).
 const devices = new DeviceStore(config.devicesPath, config.deviceLifetimeMs)
@@ -685,6 +690,12 @@ const db = (() => {
 const root = process.env.RAMU_WORKTREES ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
 const workspace = new Workspace(db, root)
+// Finished threads whose turn was still running when they were marked done or archived left their empty folder.
+try {
+  workspace.removeEmptyFinishedThreadFolders()
+} catch (error) {
+  console.warn('Could not tidy empty thread folders:', error)
+}
 const places = new ProjectPlaces(workspace, join(root, '..', 'chats'))
 const identities = new IdentityService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
