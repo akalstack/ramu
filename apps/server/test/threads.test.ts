@@ -355,7 +355,7 @@ describe('waiting for room', () => {
     restarted.stop()
   })
 
-  it('tells the asking agent a waiting thread starts by itself, and starts only one agent however often Start now is pressed', async () => {
+  it('tells the asking agent a waiting thread starts by itself, keeps a message for its brief, and starts only one agent however often Start now is pressed', async () => {
     const admission = new AdmissionQueue({
       pressure: () => ({ memory: true, cpu: false }),
       running: () => 0,
@@ -366,11 +366,13 @@ describe('waiting for room', () => {
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Wait for room' }] })
     const id = out.started[0].threadId as string
     expect(out.started[0].note).toContain('starts by itself')
-    await expect(tools('caller').call('thread_message', { threadId: id, text: 'Any news?' })).rejects.toThrow(
-      /starts by itself/,
-    )
+    // A message meanwhile waits with its brief.
+    expect(await tools('caller').call('thread_message', { threadId: id, text: 'Any news?' })).toMatchObject({
+      queued: true,
+    })
     expect(admission.startNow(id)).toBe(true)
     await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    expect((events.get('started-1')![0] as { text: string }).text).toMatch(/Wait for room[\s\S]*Any news\?/)
     // Pressed again, from a card read before it started: the thread already has its agent.
     expect(admission.startNow(id)).toBe(false)
     expect(admission.waiting(id)).toBe(false)

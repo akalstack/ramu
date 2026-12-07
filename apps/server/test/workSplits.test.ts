@@ -445,6 +445,40 @@ describe('requests across projects', () => {
     )
   })
 
+  it('takes a message for a thread still waiting to start, and gives it with the brief when it starts', async () => {
+    await ramuChat()
+    const first = await tools('chat')('thread_start', {
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+    })
+    const header = first.started[0].threadId as string
+    const out = await tools('chat')('thread_start', {
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+    })
+    const footer = out.started[0].threadId as string
+    const sent = await tools('chat')('thread_message', { threadId: footer, text: 'Use the new spacing tokens too.' })
+    expect(sent).toMatchObject({ sent: true, queued: true })
+    expect(starts).toBe(1)
+
+    sessions.get('started-1')!.state = 'idle'
+    await service.tick()
+    await vi.waitFor(() => expect(starts).toBe(2))
+    const brief = (events.get('started-2')![0] as { text: string }).text
+    expect(brief).toContain('Add a footer below the header.')
+    expect(brief).toContain('Use the new spacing tokens too.')
+    expect(brief).toContain('not from the person')
+  })
+
+  it('adds a message for a part of a pending card to that part’s brief', async () => {
+    await ramuChat()
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
+    await tools('chat')('thread_message', { threadId: `card:${splitId}:web`, text: 'Show it in the header as well.' })
+    expect(partOf(splitId, 'web').prompt).toBe('Show deliveryEta on the order page.\n\nShow it in the header as well.')
+    await splits.act(splitId, { kind: 'start' })
+    await expect(
+      tools('chat')('thread_message', { threadId: `card:${splitId}:web`, text: 'Too late.' }),
+    ).rejects.toThrow(/already acted/)
+  })
+
   it('starts after a thread that already stopped at once, and refuses one in another project', async () => {
     await ramuChat()
     const first = await tools('chat')('thread_start', {

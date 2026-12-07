@@ -400,6 +400,18 @@ export class WorkSplits {
     )
   }
 
+  /** A message for a part not started yet, from the chat that put its card up: its thread reads it with the brief. */
+  addToBrief(chatTaskId: string, id: string, partId: string, text: string): WorkSplit {
+    const split = this.pending(chatTaskId, id)
+    if (!split.parts.some((part) => part.id === partId)) throw new Error('That part is no longer on the card.')
+    return this.card(
+      this.update(id, (stored) => {
+        const part = stored.parts.find((entry) => entry.id === partId)!
+        part.prompt = `${part.prompt}\n\n${text.trim()}`
+      }),
+    )
+  }
+
   /** Withdraws a card its chat put up before the person acted on it; the card stays in the chat, saying why. */
   cancel(chatTaskId: string, id: string, reason: string): WorkSplit {
     this.pending(chatTaskId, id)
