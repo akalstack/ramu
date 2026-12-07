@@ -3,6 +3,9 @@ import {
   DATA_SOURCE_ID,
   DATA_SOURCE_ROWS_MAX,
   DOC_MAX_SOURCE,
+  pageCalendarQuery,
+  pageMailQuery,
+  pageMailRead,
   pageServiceQuery,
   parseDocSource,
 } from '@ramu/shared/artifactSource'
@@ -17,7 +20,9 @@ import {
 } from '@ramu/shared/interactive'
 import {
   ARTIFACT_KINDS,
+  PINNED_LIMIT,
   type ArtifactGrants,
+  type ArtifactStat,
   type ArtifactKind,
   type ArtifactRecordQuery,
   type RamuDataSource,
@@ -36,6 +41,15 @@ import type { AnswerShape, PageFunction } from '../../interactive/pageAi'
 import { makePageProject } from '../../interactive/pageProject'
 import { openHeadlessPage } from '../../interactive/pageHeadless'
 import { PagePublisher } from '../../interactive/pagePublish'
+import {
+  grantedParts,
+  pageAccounts,
+  pageEvents,
+  pageMail,
+  pageMailMessage,
+  type PageAccountPart,
+} from '../../interactive/pageMail'
+import { CALENDAR_SERVERS, MAIL_SERVERS } from '../../connectors/suites/watch'
 
 const projectDestination = z.discriminatedUnion('kind', [
   z
@@ -121,6 +135,16 @@ const grants = z
     folder: z.boolean().optional(),
     ramu: z.union([z.array(z.enum(['activity', 'threads', 'pullRequests'])).max(3), z.literal(false)]).optional(),
     services: z.union([z.array(dataSourceId).max(8), z.literal(false)]).optional(),
+    mail: z.union([z.array(z.string().min(1).max(120)).max(20), z.literal(false)]).optional(),
+    calendar: z.union([z.array(z.string().min(1).max(120)).max(20), z.literal(false)]).optional(),
+  })
+  .strict()
+const statTile = z
+  .object({
+    label: z.string().trim().min(1).max(60),
+    value: z.string().max(40),
+    delta: z.string().max(40).optional(),
+    tone: z.enum(['primary', 'success', 'warning', 'danger']).optional(),
   })
   .strict()
 
@@ -150,6 +174,9 @@ const frameCall = z.discriminatedUnion('method', [
   z.object({ method: z.literal('folder.read'), args: z.tuple([z.string().min(1).max(400)]) }),
   z.object({ method: z.literal('ramu.read'), args: z.tuple([z.enum(['activity', 'threads', 'pullRequests'])]) }),
   z.object({ method: z.literal('services.query'), args: z.tuple([pageServiceQuery]) }),
+  z.object({ method: z.literal('mail.list'), args: z.tuple([pageMailQuery]) }),
+  z.object({ method: z.literal('mail.read'), args: z.tuple([pageMailRead]) }),
+  z.object({ method: z.literal('calendar.events'), args: z.tuple([pageCalendarQuery]) }),
 ])
 type FrameCall = z.infer<typeof frameCall>
 
@@ -198,9 +225,33 @@ function runFrameCall(ctx: HandlerContext, artifactId: string, call: FrameCall):
       return readRamuData(ctx, artifactId, call.args[0])
     case 'services.query':
       return queryDataSource(ctx, artifactId, call.args[0])
+    case 'mail.list':
+      return accountParts(ctx).then((parts) =>
+        pageMail(grantedParts(ctx.pages!.get(artifactId), 'mail', parts, call.args[0].account), call.args[0]),
+      )
+    case 'mail.read':
+      return accountParts(ctx).then((parts) =>
+        pageMailMessage(grantedParts(ctx.pages!.get(artifactId), 'mail', parts, call.args[0].account), call.args[0]),
+      )
+    case 'calendar.events':
+      return accountParts(ctx).then((parts) =>
+        pageEvents(grantedParts(ctx.pages!.get(artifactId), 'calendar', parts, call.args[0].account), call.args[0]),
+      )
     case 'notify': {
       const page = pages.requireGrant(artifactId, 'notify')
       pages.spend(artifactId, 'notify')
+      // A pinned page's notice also waits in Needs you as one row, until the page is opened or it is put away.
+      if (page.pinned)
+        ctx.notices?.raise({
+          id: `artifact:${artifactId}`,
+          taskId: '',
+          sessionId: '',
+          kind: 'artifact',
+          artifactId,
+          title: call.args[0] || page.title,
+          body: call.args[1],
+          at: Date.now(),
+        })
       ctx.notifyPage?.(page, call.args[0], call.args[1])
       return null
     }
@@ -233,6 +284,24 @@ async function readPageFolder(ctx: HandlerContext, artifactId: string, path: str
   if (!info.isFile()) throw new Error('That is not a file.')
   if (info.size > 200_000) throw new Error('That file is larger than 200 KB.')
   return readFile(target, 'utf8')
+}
+
+/** Every signed-in Google or Microsoft mail and calendar part, each with its connector id and account address. */
+async function accountParts(ctx: HandlerContext): Promise<PageAccountPart[]> {
+  const plugins = ctx.plugins
+  if (!plugins) throw new Error('Update this host for artifacts that read mail or calendar.')
+  const installed = plugins.list()
+  const parts = await plugins.suiteParts([...MAIL_SERVERS, ...CALENDAR_SERVERS], null)
+  return parts.map((entry) => {
+    const id = entry.source.split(':')[0]!
+    const plugin = installed.find((item) => item.id === id)
+    return {
+      id,
+      account: plugin?.credentials.find((slot) => slot.account)?.account ?? entry.part.label,
+      part: entry.part,
+      api: entry.api,
+    }
+  })
 }
 
 /**
@@ -395,14 +464,48 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
     'artifacts.list': { args: z.tuple([]), run: () => ctx.pages?.list() ?? [] },
     'artifacts.page': {
       args: z.tuple([
-        z.object({ query: z.string().max(200).optional(), kind: z.enum(ARTIFACT_KINDS).optional() }).strict(),
+        z
+          .object({
+            query: z.string().max(200).optional(),
+            kind: z.enum(ARTIFACT_KINDS).optional(),
+            pinned: z.boolean().optional(),
+          })
+          .strict(),
         cursorArg,
         limitArg,
       ]),
-      run: (filter: { query?: string; kind?: ArtifactKind }, cursor: string | null, limit: number) =>
+      run: (filter: { query?: string; kind?: ArtifactKind; pinned?: boolean }, cursor: string | null, limit: number) =>
         ctx.pages?.page(filter, cursor, limit) ?? { items: [], next: null, kinds: [] },
     },
     'artifacts.get': { args: z.tuple([id]), run: (artifactId: string) => need().pages.get(artifactId) },
+    /** Pinned artifacts in the person's order, for the Pinned row. */
+    'artifacts.pinned': { args: z.tuple([]), run: () => ctx.pages?.pinned() ?? [] },
+    'artifacts.reorderPinned': {
+      args: z.tuple([z.array(id).max(PINNED_LIMIT)]),
+      run: (ids: string[]) => need().pages.reorderPinned(ids),
+    },
+    /** What a pinned page shows on its card, read from its stat tiles while it runs. */
+    'artifacts.saveSummary': {
+      args: z.tuple([id, z.array(statTile).max(8)]),
+      run: (artifactId: string, stats: ArtifactStat[]) => {
+        need().pages.saveSummary(artifactId, stats)
+        return null
+      },
+    },
+    /** Puts away the notification a page raised in Needs you. */
+    'artifacts.dismissNotice': {
+      args: z.tuple([id]),
+      run: (artifactId: string) => {
+        if (ctx.notices?.list().some((notice) => notice.id === `artifact:${artifactId}`))
+          ctx.notices.dismiss(`artifact:${artifactId}`)
+        return null
+      },
+    },
+    /** The Google and Microsoft accounts a page may be granted for mail or calendar. */
+    'artifacts.accounts': {
+      args: z.tuple([]),
+      run: async () => (ctx.plugins ? pageAccounts(await accountParts(ctx)) : []),
+    },
     'artifacts.exists': { args: z.tuple([id]), run: (artifactId: string) => need().pages.has(artifactId) },
     'artifacts.versions': { args: z.tuple([id]), run: (artifactId: string) => need().pages.versions(artifactId) },
     'artifacts.document': {

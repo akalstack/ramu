@@ -1,3 +1,4 @@
+import { ArtifactNotices } from './ArtifactNotices'
 import { useCallback, useState } from 'react'
 import { Linking, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -228,6 +229,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         <HeldThreads host={host} />
         <StrandedThreads />
         <LiveIncidents host={host} />
+        <ArtifactNotices host={host} />
         <NeedsYouBrief model={model} where={where} places={['failed', 'reviews', 'other']} />
         <Reminders host={host} />
         <GoneQuietSection

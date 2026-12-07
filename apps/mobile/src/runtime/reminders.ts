@@ -21,3 +21,15 @@ export const snoozeChoices = (say: Say): { choice: SnoozeChoice; label: string }
   { choice: 'tomorrow', label: say('Tomorrow at 9:00') },
   { choice: 'next-week', label: say('Next week') },
 ]
+
+/** What pinned artifacts raised with their notify capability, newest first, each with its host. */
+export const artifactNoticeEntries = (
+  notices: Readonly<Record<string, readonly NeedsYouNotice[] | undefined>>,
+): ReminderEntry[] =>
+  Object.entries(notices)
+    .flatMap(([host, list]) =>
+      (list ?? [])
+        .filter((notice) => notice.kind === 'artifact' && notice.artifactId)
+        .map((notice) => ({ host, notice })),
+    )
+    .sort((a, b) => b.notice.at - a.notice.at)

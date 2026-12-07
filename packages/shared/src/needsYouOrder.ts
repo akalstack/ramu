@@ -4,7 +4,17 @@ import type { BriefRow } from './needsYou'
 
 /** A group of Needs you, in the order the list and the page draw them. */
 export type NeedsYouPlace =
-  'questions' | 'approvals' | 'held' | 'stranded' | 'incidents' | 'failed' | 'reviews' | 'other' | 'reminders' | 'quiet'
+  | 'questions'
+  | 'approvals'
+  | 'held'
+  | 'stranded'
+  | 'incidents'
+  | 'pages'
+  | 'failed'
+  | 'reviews'
+  | 'other'
+  | 'reminders'
+  | 'quiet'
 
 export const NEEDS_YOU_ORDER: readonly NeedsYouPlace[] = [
   'questions',
@@ -12,6 +22,7 @@ export const NEEDS_YOU_ORDER: readonly NeedsYouPlace[] = [
   'held',
   'stranded',
   'incidents',
+  'pages',
   'failed',
   'reviews',
   'other',
@@ -26,6 +37,7 @@ export const NEEDS_YOU_PLACE_TITLES: Record<NeedsYouPlace, string> = {
   held: 'Held by cleanup',
   stranded: 'Stuck on an offline host',
   incidents: 'Live apps down',
+  pages: 'Pinned pages',
   failed: 'Failed',
   reviews: 'Reviews waiting',
   other: 'Other',
@@ -53,7 +65,7 @@ export function placeOfRow(row: BriefRow): NeedsYouPlace {
 
 /**
  * What waits on the person, each item once, as the badge counts it: thread rows plus held threads, stranded threads,
- * live incidents, due reminders and what has gone quiet. What Learned holds is counted on its own tab.
+ * live incidents, what pinned pages raised, due reminders and what has gone quiet. What Learned holds is counted on its own tab.
  */
 export function needsYouCount(counts: Partial<Record<NeedsYouPlace, number>>): number {
   return NEEDS_YOU_ORDER.reduce((total, place) => total + (counts[place] ?? 0), 0)

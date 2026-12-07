@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   interactiveFollowup,
   interactiveHtml,
@@ -133,5 +133,78 @@ it('ships a bootstrap that parses in both page bridge modes', () => {
   for (const mode of ['host', 'fake'] as const) {
     const html = interactiveHtml('<p>x</p>', 'i', null, undefined, undefined, mode)
     expect(() => new Function(/<script>([\s\S]*?)<\/script>/.exec(html)![1]!)).not.toThrow()
+  }
+})
+
+/** Runs a page's bootstrap against just enough of a window to call ramuContent and send it messages. */
+function bootPage(mode: 'host' | 'fake') {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(
+    interactiveHtml('<p>x</p>', 'i', null, undefined, undefined, mode),
+  )![1]!
+  const sent: { type: string; value?: unknown; requestId?: string }[] = []
+  const listeners: Record<string, (event: unknown) => void> = {}
+  const parent = { postMessage: (message: { type: string }) => sent.push(message) }
+  const window = {} as { ramuContent: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> }
+  const document = { hidden: false, addEventListener() {}, querySelectorAll: () => [] }
+  new Function('window', 'document', 'parent', 'addEventListener', script)(
+    window,
+    document,
+    parent,
+    (type: string, f: () => void) => {
+      listeners[type] = f
+    },
+  )
+  const receive = (type: string, value?: unknown) =>
+    listeners.message!({ source: parent, data: { ramuInteractive: 1, instance: 'i', type, value } })
+  return { page: window.ramuContent, sent, receive, document }
+}
+
+it('answers mail and calendar reads with sample data in preview', async () => {
+  const { page } = bootPage('fake')
+  const unread = (await page.mail!.list!({ unread: true })) as { unread: boolean; snippet: string }[]
+  expect(unread.length).toBeGreaterThan(0)
+  expect(unread.every((message) => message.unread && message.snippet)).toBe(true)
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const events = (await page.calendar!.events!({
+    from: start.toISOString(),
+    to: new Date(start.getTime() + 86_400_000).toISOString(),
+  })) as { title: string }[]
+  expect(events.map((event) => event.title)).toContain('Standup')
+})
+
+it('refreshes at most every minute, only while shown, and never calls a model from a refresh', async () => {
+  vi.useFakeTimers()
+  try {
+    const { page, sent, receive } = bootPage('fake')
+    let asked: Promise<unknown> | null = null
+    const read = vi.fn(async () => {
+      asked = page.ai!.ask!('Summarize') as Promise<unknown>
+      asked.catch(() => {})
+    })
+    page.refresh!.every!(1000, read)
+    expect(sent.at(-1)).toMatchObject({ type: 'refresh', value: { every: 60_000, running: false } })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(read).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(read).toHaveBeenCalledTimes(1)
+    await expect(asked).rejects.toThrow('never runs on a timer')
+    // Offscreen, it waits; back on screen and overdue, it reads at once.
+    receive('active', false)
+    await vi.advanceTimersByTimeAsync(180_000)
+    expect(read).toHaveBeenCalledTimes(1)
+    receive('active', true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read).toHaveBeenCalledTimes(2)
+    // The card's refresh button reads now.
+    receive('refresh-now')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read).toHaveBeenCalledTimes(3)
+    // Outside a refresh the model is reached as before.
+    const answer = page.ai!.ask!('Summarize')
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(answer).resolves.toBe('Example answer')
+  } finally {
+    vi.useRealTimers()
   }
 })

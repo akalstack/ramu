@@ -57,26 +57,52 @@ const outlook = [
     name: 'outlook_search',
     title: 'Search Outlook mail',
     description:
-      'Lists Outlook messages, newest first, with sender, subject, date, a preview and whether each is unread. With words, searches all mail; without, lists the inbox, only unread ones when unread is true.',
+      'Lists Outlook messages, newest first, with sender, subject, date, a preview and whether each is unread. With words, searches all mail; without, lists the inbox (or the folder named), only unread ones when unread is true, received within since and before when given.',
     input: {
       query: z.string().max(300).optional(),
       unread: z.boolean().default(false),
       max: z.number().int().min(1).max(50).default(20),
+      folder: z
+        .string()
+        .max(100)
+        .optional()
+        .describe('A folder id or well-known name, such as inbox, sentitems, archive or drafts. Inbox by default.'),
+      since: when.optional().describe('Only mail received at or after this time.'),
+      before: when.optional().describe('Only mail received before this time.'),
     },
     readOnly: true,
     untrusted: true,
-    async run({ query, unread, max }, api) {
+    async run({ query, unread, max, folder, since, before }, api) {
+      const box = `${GRAPH}/me/mailFolders/${segment(folder?.trim() || 'inbox')}/messages`
+      const day = (value: string) => new Date(value).toISOString().slice(0, 10)
       const answer = query?.trim()
-        ? await api.json(`${GRAPH}/me/messages`, {
-            query: { $search: `"${query.replace(/"/g, '')}"`, $top: max, $select: MESSAGE_FIELDS },
+        ? await api.json(folder?.trim() ? box : `${GRAPH}/me/messages`, {
+            query: {
+              // Graph takes no filter beside a search, so the dates go into the search itself.
+              $search: `"${[
+                query.replace(/"/g, ''),
+                ...(since ? [`received>=${day(since)}`] : []),
+                ...(before ? [`received<${day(before)}`] : []),
+              ].join(' ')}"`,
+              $top: max,
+              $select: MESSAGE_FIELDS,
+            },
           })
-        : await api.json(`${GRAPH}/me/mailFolders/inbox/messages`, {
+        : await api.json(box, {
             query: {
               $top: max,
               $select: MESSAGE_FIELDS,
               $orderby: 'receivedDateTime desc',
               // Graph sorts a filtered list only when the sort field is filtered on first.
-              ...(unread ? { $filter: 'receivedDateTime ge 1900-01-01T00:00:00Z and isRead eq false' } : {}),
+              ...(unread || since || before
+                ? {
+                    $filter: [
+                      `receivedDateTime ge ${since ? new Date(since).toISOString() : '1900-01-01T00:00:00Z'}`,
+                      ...(before ? [`receivedDateTime lt ${new Date(before).toISOString()}`] : []),
+                      ...(unread ? ['isRead eq false'] : []),
+                    ].join(' and '),
+                  }
+                : {}),
             },
           })
       return {

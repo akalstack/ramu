@@ -52,7 +52,8 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
   const [pages, setPages] = useState<Record<string, HostArtifacts>>({})
   const [query, setQuery] = useState('')
   // The kind filter appears once the host holds more than one kind to tell apart.
-  const [kind, setKind] = useState<ArtifactKind | 'all'>('all')
+  // Pinned narrows the list as a kind does, so the two are one choice.
+  const [kind, setKind] = useState<ArtifactKind | 'all' | 'pinned'>('all')
   const [choosingKind, setChoosingKind] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   // The search goes to each host as typing pauses, so one word is one request.
@@ -62,7 +63,10 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
     return () => clearTimeout(timer)
   }, [query])
   const filter = useMemo(
-    () => ({ ...(searched ? { query: searched } : {}), ...(kind === 'all' ? {} : { kind }) }),
+    () => ({
+      ...(searched ? { query: searched } : {}),
+      ...(kind === 'all' ? {} : kind === 'pinned' ? { pinned: true } : { kind }),
+    }),
     [searched, kind],
   )
   const filterKey = JSON.stringify(filter)
@@ -130,7 +134,13 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
       next: pages[host.id]?.next ?? null,
     })),
     (a, b) => byListOrder(a.page, b.page),
-  ).filter(({ page }) => (kind === 'all' || page.kind === kind) && page.title.toLowerCase().includes(needle))
+  ).filter(
+    ({ page }) =>
+      (kind === 'all' || (kind === 'pinned' ? page.pinned : page.kind === kind)) &&
+      page.title.toLowerCase().includes(needle),
+  )
+  // The list holds pinned ones first, so a host's first row says whether any is pinned.
+  const anyPinned = kind === 'pinned' || hosts.some((host) => pages[host.id]?.items[0]?.pinned)
   const more = hosts.some((host) => pages[host.id]?.next)
   const loadMore = () => {
     for (const host of hosts) if (pages[host.id]?.next && host.status === 'online') void load(host.id, true)
@@ -209,9 +219,9 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
             <ListSearch value={query} onChangeText={setQuery} label={say('Search artifacts')} />
             <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l, paddingVertical: space.m }}>
               <HostChip all={multi && allHosts} onAll={multi ? setAllHosts : undefined} />
-              {kinds.length > 1 ? (
+              {kinds.length > 1 || anyPinned ? (
                 <Chip
-                  label={kind === 'all' ? say('All kinds') : say(kindLabel(kind))}
+                  label={kind === 'all' ? say('All kinds') : kind === 'pinned' ? say('Pinned') : say(kindLabel(kind))}
                   accessibilityLabel={say('Kind')}
                   chevron
                   onPress={() => setChoosingKind(true)}
@@ -237,18 +247,20 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
       />
       <Sheet open={choosingKind} onClose={() => setChoosingKind(false)} title={say('Kind')}>
         <SheetGroup>
-          {(['all', ...kinds] as const).map((entry) => (
-            <SheetOption
-              key={entry}
-              icon={entry === 'all' ? undefined : kindIcon(entry)}
-              title={entry === 'all' ? say('All kinds') : say(kindLabel(entry))}
-              selected={kind === entry}
-              onPress={() => {
-                setKind(entry)
-                setChoosingKind(false)
-              }}
-            />
-          ))}
+          {(['all', ...(anyPinned ? (['pinned'] as const) : []), ...(kinds.length > 1 ? kinds : [])] as const).map(
+            (entry) => (
+              <SheetOption
+                key={entry}
+                icon={entry === 'all' ? undefined : entry === 'pinned' ? Pin : kindIcon(entry)}
+                title={entry === 'all' ? say('All kinds') : entry === 'pinned' ? say('Pinned') : say(kindLabel(entry))}
+                selected={kind === entry}
+                onPress={() => {
+                  setKind(entry)
+                  setChoosingKind(false)
+                }}
+              />
+            ),
+          )}
         </SheetGroup>
       </Sheet>
     </Screen>

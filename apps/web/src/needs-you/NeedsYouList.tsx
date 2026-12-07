@@ -1,6 +1,7 @@
 import { briefRows, type BriefRow } from '@ramu/shared/needsYou'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import {
+  Pin,
   Rocket,
   BellOff,
   BellRing,
@@ -33,6 +34,7 @@ import { sectionOf } from '@ramu/shared/sections'
 import { registerSidebarCycle } from '../navigation/sidebarCycle'
 import { useHostSelection } from '../workspace/HostSelection'
 import { saveNeedsYouTab } from './navigation'
+import { openPage } from '../pages/openPage'
 
 /** Asks the overview in Needs you's center to show one of its tabs. */
 export const NEEDS_YOU_TAB_EVENT = 'ramu:needs-you-tab'
@@ -43,6 +45,7 @@ const PLACE_ICONS: Record<NeedsYouPlace, typeof CircleAlert> = {
   held: GitBranch,
   stranded: CloudOff,
   incidents: Rocket,
+  pages: Pin,
   failed: CircleX,
   reviews: GitPullRequest,
   other: CircleAlert,
@@ -154,6 +157,16 @@ export function NeedsYouList() {
         status={meta(notice.body, hostName(host))}
         attention
         onClick={() => (notice.taskId ? openThread(host, notice.taskId) : overview())}
+      />
+    )),
+    pages: items.pages.map(({ host, notice }) => (
+      <ListRow
+        key={`page:${host}:${notice.id}`}
+        icon={<Pin />}
+        title={notice.title}
+        status={meta(notice.body, hostName(host))}
+        attention
+        onClick={() => (notice.artifactId ? openPage(notice.artifactId, host) : overview())}
       />
     )),
     failed: rowsOf(items.groups.failed),

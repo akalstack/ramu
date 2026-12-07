@@ -43,12 +43,25 @@ export interface ArtifactCapabilities {
    * for those plugins, read-only, each granted on its own.
    */
   services?: { purpose: string; services: string[] }
+  /**
+   * Mail of the person's Google and Microsoft accounts, read-only: headers and snippets of a search, and one message's
+   * text when the page asks for it. Each account is granted on its own.
+   */
+  mail?: { purpose: string }
+  /** Calendar events of the person's Google and Microsoft accounts in a date range, read-only, each account granted. */
+  calendar?: { purpose: string }
+  /**
+   * What a pinned card shows: the page's stat tiles (`.stat`) with these labels, in this order. Without it the card
+   * shows the first three.
+   */
+  summary?: { stats: string[] }
 }
 
 /** Ramu's own figures an artifact may read: token activity by day, thread titles and states, and pull requests. */
 export type RamuDataSource = 'activity' | 'threads' | 'pullRequests'
 
-export type ArtifactCapability = 'records' | 'ai' | 'camera' | 'notify' | 'folder' | 'ramu' | 'services'
+export type ArtifactCapability =
+  'records' | 'ai' | 'camera' | 'notify' | 'folder' | 'ramu' | 'services' | 'mail' | 'calendar'
 
 /** What the person allowed. A capability the artifact declares and is not granted fails with a clear error. */
 export interface ArtifactGrants {
@@ -63,6 +76,51 @@ export interface ArtifactGrants {
   ramu?: RamuDataSource[] | false
   /** The data sources allowed, by id, or false when the person said no. */
   services?: string[] | false
+  /** The mail accounts allowed, by connector id, or false when the person said no. */
+  mail?: string[] | false
+  /** The calendar accounts allowed, by connector id, or false when the person said no. */
+  calendar?: string[] | false
+}
+
+/** A Google or Microsoft account a page may be granted for mail or calendar: its connector id and address. */
+export interface ArtifactAccount {
+  id: string
+  /** The sign-in's address, or the connector's name when it has none. */
+  label: string
+  service: string
+  mail: boolean
+  calendar: boolean
+}
+
+/** One stat tile of a page as a pinned card shows it. */
+export interface ArtifactStat {
+  label: string
+  value: string
+  delta?: string
+  tone?: 'primary' | 'success' | 'warning' | 'danger'
+}
+
+/** What a pinned page last showed, read from its stat tiles while it ran on any device. */
+export interface ArtifactSummary {
+  stats: ArtifactStat[]
+  at: number
+}
+
+/** How many artifacts may be pinned at once on a host: the Pinned row stays one glance wide. */
+export const PINNED_LIMIT = 6
+
+/** Shortest time between two refreshes of a page while it is open. */
+export const REFRESH_MIN_MS = 60_000
+
+/** Stat tiles a pinned card shows: the declared labels in order, else the first three. */
+export function summaryStats(capabilities: ArtifactCapabilities, stats: ArtifactStat[]): ArtifactStat[] {
+  const wanted = capabilities.summary?.stats
+  if (!wanted?.length) return stats.slice(0, 3)
+  const key = (text: string) => text.trim().toLowerCase()
+  return wanted.flatMap((label) => {
+    const found = stats.find((stat) => key(stat.label) === key(label))
+    return found ? [found] : []
+  })
 }
 
 export interface ArtifactError {
@@ -123,6 +181,8 @@ export interface ArtifactInfo {
   projectId: string | null
   pinned: boolean
   version: number
+  /** What it showed when it last ran, kept while it is pinned. */
+  summary?: ArtifactSummary
   createdAt: number
   changedAt: number
   /** The thread that published the current version. */
@@ -225,6 +285,8 @@ export function declaredCapabilities(capabilities: ArtifactCapabilities): Artifa
   if (capabilities.folder) list.push('folder')
   if (capabilities.ramu?.sources.length) list.push('ramu')
   if (capabilities.services?.services.length) list.push('services')
+  if (capabilities.mail) list.push('mail')
+  if (capabilities.calendar) list.push('calendar')
   return list
 }
 

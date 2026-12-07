@@ -6,7 +6,9 @@ import type { InteractiveDocument, InteractiveFile, InteractiveReference, JsonVa
 import { interactiveOrigin, readInteractiveState } from '@ramu/shared/interactive'
 import {
   ARTIFACT_LIMITS,
+  PINNED_LIMIT,
   artifactKind,
+  summaryStats,
   type ArtifactKind,
   declaredCapabilities,
   migrateRecord,
@@ -20,6 +22,8 @@ import {
   type ArtifactRecordQuery,
   type ArtifactRun,
   type ArtifactShare,
+  type ArtifactStat,
+  type ArtifactSummary,
   type ArtifactState,
   type ArtifactUsage,
   type ArtifactVersion,
@@ -42,7 +46,9 @@ interface PageData {
   usage?: ArtifactUsage
   /** When the person set a picture as its app icon; the picture is the `app-icon` row of artifact_files. */
   appIcon?: number
+  summary?: ArtifactSummary
 }
+/** `pinned` is 0 for an artifact that is not pinned, else its place in the Pinned row: the highest comes first. */
 interface PageRow {
   id: string
   kind: string
@@ -53,6 +59,8 @@ interface PageRow {
   changed_at: number
 }
 
+/** How old a pinned card's time may get before the same numbers are written again, so it still says when it was read. */
+const SUMMARY_STALE_MS = 10 * 60_000
 const today = () => new Date().toISOString().slice(0, 10)
 /** The artifact_files id of the picture an artifact's installed app shows. */
 const APP_ICON = 'app-icon'
@@ -109,6 +117,7 @@ export class PageStore {
       ...(data.published ? { published: data.published } : {}),
       ...(data.duplicatedFrom ? { duplicatedFrom: data.duplicatedFrom } : {}),
       ...(data.appIcon ? { appIcon: data.appIcon } : {}),
+      ...(row.pinned && data.summary ? { summary: data.summary } : {}),
     }
   }
   /** The artifact's own folder, a Git repository a thread builds its next version in. */
@@ -152,7 +161,7 @@ export class PageStore {
   list(): ArtifactInfo[] {
     return (
       this.db
-        .prepare('SELECT * FROM artifacts ORDER BY pinned DESC, changed_at DESC LIMIT 500')
+        .prepare('SELECT * FROM artifacts ORDER BY pinned > 0 DESC, changed_at DESC LIMIT 500')
         .all() as unknown as PageRow[]
     ).map((row) => this.info(row))
   }
@@ -161,7 +170,7 @@ export class PageStore {
    * applied here so each page holds only what the reader asked for. `kinds` are every kind the host has, for the filter.
    */
   page(
-    filter: { query?: string; kind?: ArtifactKind },
+    filter: { query?: string; kind?: ArtifactKind; pinned?: boolean },
     cursor: string | null,
     limit: number,
   ): Page<ArtifactInfo> & { kinds: ArtifactKind[] } {
@@ -177,14 +186,15 @@ export class PageStore {
       where.push('kind = ?')
       values.push(filter.kind)
     }
+    if (filter.pinned) where.push('pinned > 0')
     if (after) {
-      where.push('(pinned < ? OR (pinned = ? AND (changed_at < ? OR (changed_at = ? AND id < ?))))')
+      where.push('((pinned > 0) < ? OR ((pinned > 0) = ? AND (changed_at < ? OR (changed_at = ? AND id < ?))))')
       const [pinned, changed, id] = [Number(after[0]), Number(after[1]), after[2]!]
       values.push(pinned, pinned, changed, changed, id)
     }
     const rows = this.db
       .prepare(
-        `SELECT * FROM artifacts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY pinned DESC, changed_at DESC, id DESC LIMIT ?`,
+        `SELECT * FROM artifacts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY pinned > 0 DESC, changed_at DESC, id DESC LIMIT ?`,
       )
       .all(...values, limit + 1) as unknown as PageRow[]
     const kinds = (this.db.prepare('SELECT DISTINCT kind FROM artifacts').all() as { kind: string }[]).map((row) =>
@@ -194,7 +204,7 @@ export class PageStore {
       ...pageOf(
         rows,
         limit,
-        (row) => [row.pinned, row.changed_at, row.id],
+        (row) => [row.pinned ? 1 : 0, row.changed_at, row.id],
         (row) => this.info(row),
       ),
       kinds: [...new Set(kinds)],
@@ -391,8 +401,7 @@ export class PageStore {
   }
 
   update(id: string, patch: { title?: string; icon?: string; pinned?: boolean; projectId?: string | null }) {
-    if (patch.pinned !== undefined)
-      this.db.prepare('UPDATE artifacts SET pinned=? WHERE id=?').run(patch.pinned ? 1 : 0, id)
+    if (patch.pinned !== undefined) this.pin(id, patch.pinned)
     this.write(
       id,
       (data) => ({
@@ -404,6 +413,55 @@ export class PageStore {
       patch.pinned === undefined,
     )
     return this.get(id)
+  }
+  /** Pinned artifacts in the Pinned row's order. */
+  pinned(): ArtifactInfo[] {
+    return (
+      this.db
+        .prepare('SELECT * FROM artifacts WHERE pinned > 0 ORDER BY pinned DESC, changed_at DESC')
+        .all() as unknown as PageRow[]
+    ).map((row) => this.info(row))
+  }
+  /** Pins an artifact first in the row, refusing a pin past the limit; unpinning drops what its card showed. */
+  private pin(id: string, on: boolean) {
+    const row = this.row(id)
+    if (!on) {
+      if (!row.pinned) return
+      this.db.prepare('UPDATE artifacts SET pinned=0 WHERE id=?').run(id)
+      this.write(id, ({ summary: _summary, ...data }) => data, false)
+      return
+    }
+    if (row.pinned) return
+    const { count, top } = this.db
+      .prepare('SELECT COUNT(*) AS count, COALESCE(MAX(pinned), 0) AS top FROM artifacts WHERE pinned > 0')
+      .get() as { count: number; top: number }
+    if (count >= PINNED_LIMIT) throw new Error(`At most ${PINNED_LIMIT} artifacts can be pinned. Unpin one first.`)
+    this.db.prepare('UPDATE artifacts SET pinned=? WHERE id=?').run(top + 1, id)
+  }
+  /** Puts pinned artifacts in the order given, first to last; any left out keep their place after them. */
+  reorderPinned(ids: string[]): ArtifactInfo[] {
+    const current = this.pinned().map((page) => page.id)
+    const order = [...ids.filter((id) => current.includes(id)), ...current.filter((id) => !ids.includes(id))]
+    const set = this.db.prepare('UPDATE artifacts SET pinned=? WHERE id=?')
+    order.forEach((id, index) => set.run(order.length - index, id))
+    if (order.length) this.changed(order[0]!)
+    return this.pinned()
+  }
+  /**
+   * Keeps what a pinned page's stat tiles show, for its card on every device: only the tiles its summary names, and
+   * only when they changed or the card's time is getting old, so a page refreshing every minute rarely writes.
+   */
+  saveSummary(artifactId: string, stats: ArtifactStat[], now = Date.now()) {
+    const row = this.row(artifactId)
+    if (!row.pinned) return
+    const data = this.data(artifactId)
+    const shown = summaryStats(data.capabilities, stats)
+    if (
+      JSON.stringify(shown) === JSON.stringify(data.summary?.stats ?? null) &&
+      now - (data.summary?.at ?? 0) < SUMMARY_STALE_MS
+    )
+      return
+    this.write(artifactId, (current) => ({ ...current, summary: { stats: shown, at: now } }), false)
   }
   /** The person's action only: records, files, runs and shares go with it; thread cards say the page was deleted. */
   delete(id: string) {

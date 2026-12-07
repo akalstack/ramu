@@ -274,11 +274,21 @@ interface ArtifactMethods {
    * has, for the filter. `cursor` is the previous page's `next`.
    */
   'artifacts.page'(
-    filter: { query?: string; kind?: import('./artifacts').ArtifactKind },
+    filter: { query?: string; kind?: import('./artifacts').ArtifactKind; pinned?: boolean },
     cursor: string | null,
     limit: number,
   ): import('./paging').Page<import('./artifacts').ArtifactInfo> & { kinds: import('./artifacts').ArtifactKind[] }
   'artifacts.get'(artifactId: string): import('./artifacts').ArtifactInfo
+  /** Pinned artifacts in the Pinned row's order, at most six. */
+  'artifacts.pinned'(): import('./artifacts').ArtifactInfo[]
+  /** Puts pinned artifacts in this order, first to last. */
+  'artifacts.reorderPinned'(ids: string[]): import('./artifacts').ArtifactInfo[]
+  /** The stat tiles a page shows, kept for its pinned card when it is pinned. */
+  'artifacts.saveSummary'(artifactId: string, stats: import('./artifacts').ArtifactStat[]): null
+  /** Puts away the notification a pinned page raised in Needs you. */
+  'artifacts.dismissNotice'(artifactId: string): null
+  /** The Google and Microsoft accounts a page may be allowed to read mail or calendar from. */
+  'artifacts.accounts'(): import('./artifacts').ArtifactAccount[]
   'artifacts.exists'(artifactId: string): boolean
   'artifacts.versions'(artifactId: string): import('./artifacts').ArtifactVersion[]
   'artifacts.document'(artifactId: string, version?: number): import('./interactive').InteractiveDocument

@@ -10383,4 +10383,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0}, across {1} hosts': '{0}, di {1} host',
   'All {0} finished in Done': 'Semua {0} yang selesai di Selesai',
   '{0} running in Threads': '{0} berjalan di Thread',
+  'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.':
+    'Membaca emailmu, hanya baca: {purpose}. Ia melihat pengirim, subjek dan cuplikan, serta isi pesan saat membukanya; ia tidak pernah mengirim.',
+  'Reads your calendar events, read-only: {purpose}': 'Membaca acara kalendermu, hanya baca: {purpose}',
+  'No Google or Microsoft account is signed in with this on. Add one in Settings → Work and tools → Connectors.':
+    'Belum ada akun Google atau Microsoft yang masuk dengan fitur ini aktif. Tambahkan di Pengaturan → Kerja dan alat → Konektor.',
+  'Updated just now': 'Baru diperbarui',
+  'Updated {time} ago': 'Diperbarui {time} lalu',
+  'Refresh now': 'Muat ulang sekarang',
+  'Open it to allow what it reads.': 'Buka untuk mengizinkan apa yang dibacanya.',
+  'Its numbers show here once it has run.': 'Angkanya tampil di sini setelah ia berjalan.',
+  'Drag {title} to reorder': 'Seret {title} untuk mengubah urutan',
+  'Pinned pages': 'Halaman yang disematkan',
 }

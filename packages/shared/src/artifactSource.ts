@@ -34,3 +34,40 @@ export const pageServiceQuery = z
   .catchall(queryValue)
   .extend({ columns: z.array(columnName).min(1).max(30) })
   .refine(fewFields, `A data source query has at most ${FIELDS_MAX} fields.`)
+
+/** The most messages one mail search of a page returns. */
+export const PAGE_MAIL_MAX = 50
+/** The most events one calendar read of a page returns. */
+export const PAGE_EVENTS_MAX = 250
+/** A day or a moment a page names, such as 2026-12-01 or 2026-12-01T09:00:00Z. */
+const pageWhen = z
+  .string()
+  .trim()
+  .max(40)
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'Give a date such as 2026-12-01 or an ISO date-time.')
+/** Which granted account a call reads, by connector id; every granted one when absent. */
+const pageAccount = z.string().min(1).max(120).optional()
+/** A page's mail search: headers and snippets, newest first. */
+export const pageMailQuery = z
+  .object({
+    query: z.string().max(300).optional(),
+    label: z.string().max(100).optional(),
+    folder: z.string().max(100).optional(),
+    from: pageWhen.optional(),
+    to: pageWhen.optional(),
+    unread: z.boolean().optional(),
+    max: z.number().int().min(1).max(PAGE_MAIL_MAX).optional(),
+    account: pageAccount,
+  })
+  .strict()
+/** One message a page opens to show its text. */
+export const pageMailRead = z.object({ id: z.string().min(1).max(400), account: z.string().min(1).max(120) }).strict()
+/** A page's calendar read: events between two times. */
+export const pageCalendarQuery = z
+  .object({
+    from: pageWhen,
+    to: pageWhen,
+    max: z.number().int().min(1).max(PAGE_EVENTS_MAX).optional(),
+    account: pageAccount,
+  })
+  .strict()

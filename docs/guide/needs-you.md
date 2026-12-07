@@ -133,6 +133,7 @@ Each host decides what waits on you from its own state; a row goes as soon as th
 | **Stuck on an offline host** | A thread was working when its host went offline | The host is back, or you continue the thread on another host |
 | **Reminders** | A routine's reminder time comes | **Done** or **Snooze** |
 | **Live apps down** | A live address stops answering | It answers again |
+| **Pinned pages** | A [pinned page](artifacts.md#pinned-pages) sends a notification | You open the page or press **Done**; a newer one from the same page replaces it |
 | Morning brief | The brief's time comes | **×**, or the next day; what it lists is read again each time you look |
 | **Done for you** | Ship pushes a fix without asking | A week passes |
 | **Gone quiet** | A pull request or sent mail waits past **Gone quiet after**, or a thread waits on you for a day | The pull request or mail moves, the thread is answered, archived, marked done or deleted, or you mark it **Not urgent** |

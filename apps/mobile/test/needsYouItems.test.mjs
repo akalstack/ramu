@@ -17,7 +17,7 @@ const chat = (over = {}) => ({
 const notice = (kind, over = {}) => ({ id: `n${++n}`, kind, title: kind, body: '', at: NOW, ...over })
 const quietItem = (over = {}) => ({ id: `q${++n}`, kind: 'mail', title: 'Reply', since: NOW - 4 * 86_400_000, ...over })
 
-test('Needs you counts thread rows, held and stranded threads, live apps down, reminders and gone quiet items once each', () => {
+test('Needs you counts thread rows, held and stranded threads, live apps down, pinned pages, reminders and gone quiet items once each', () => {
   const model = buildNeedsYou({
     now: NOW,
     chats: [chat({ status: 'needs-input' }), chat({ status: 'failed' }), chat({ status: 'running' })],
@@ -25,11 +25,11 @@ test('Needs you counts thread rows, held and stranded threads, live apps down, r
   })
   const notices = {
     mac: [notice('incident'), notice('reminder'), notice('brief'), notice('pull-request')],
-    mini: [notice('reminder')],
+    mini: [notice('reminder'), notice('artifact', { artifactId: 'p1' })],
   }
-  // One waiting, one failed, two held, one stranded, one incident, two reminders and one gone quiet item; the brief and
-  // other notices are not counted.
-  assert.equal(needsYouItemCount({ model, notices, host: null, held: 2, stranded: 1 }), 9)
+  // One waiting, one failed, two held, one stranded, one incident, one pinned page, two reminders and one gone quiet
+  // item; the brief and other notices are not counted.
+  assert.equal(needsYouItemCount({ model, notices, host: null, held: 2, stranded: 1 }), 10)
 })
 
 test('A host picked on the screen counts only its own notices', () => {

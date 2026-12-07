@@ -1,3 +1,4 @@
+import { openPage } from '../pages/openPage'
 import { NO_ORIGIN, openThread } from '../navigation/openThread'
 import { t, useLanguage } from '../i18n'
 import { providerName } from '@ramu/shared/providers/providers'
@@ -272,6 +273,7 @@ export function Notifications() {
             )
           else if (entry.kind === 'brief') select(hostId, { kind: 'needs-you' })
           else if (entry.kind === 'usage') showUsage()
+          else if (entry.kind === 'artifact' && entry.artifactId) openPage(entry.artifactId, hostId)
           else if (entry.kind !== 'reminder')
             openFromAlert({ host: hostId, taskId: entry.taskId, sessionId: entry.sessionId, noticeId: entry.id })
           else if (entry.taskId) openThread(current, hostId, entry.taskId, NO_ORIGIN)
@@ -324,7 +326,7 @@ export function Notifications() {
               ? t('Open Usage')
               : pullRequest
                 ? t('Open pull request')
-                : entry.kind === 'reminder' || entry.kind === 'brief'
+                : entry.kind === 'reminder' || entry.kind === 'brief' || entry.kind === 'artifact'
                   ? t('Open')
                   : t('Open thread')
         const onAction = action === 'fix' ? fix : open

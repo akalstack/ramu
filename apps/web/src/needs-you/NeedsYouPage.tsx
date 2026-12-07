@@ -13,6 +13,7 @@ import { useLearningReviews } from '../learning/learningQueries'
 import { useComputers } from '../workspace/computers'
 import { Reminders } from './Reminders'
 import { LiveIncidents } from './LiveIncidents'
+import { ArtifactNotices } from './ArtifactNotices'
 import { HeldThreads } from './HeldThreads'
 import { StrandedThreads } from './StrandedThreads'
 import { MorningBriefCard } from '../ramu/MorningBriefCard'
@@ -99,6 +100,7 @@ export function NeedsYouPage() {
                 <HeldThreads />
                 <StrandedThreads />
                 <LiveIncidents />
+                <ArtifactNotices />
                 <Brief places={['failed', 'reviews', 'other']} />
                 <Reminders />
                 <BriefGoneQuiet />

@@ -13,6 +13,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { useHostThreads, type HostThreads } from './hostThreads'
 import { WorkLive } from '../live/WorkLive'
+import { PinnedArtifacts } from './PinnedArtifacts'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage'
@@ -30,7 +31,7 @@ function Heading({ children }: { children: ReactNode }) {
 
 /**
  * The Threads section's center with no thread open: what is going on rather than another list of threads, which
- * stays in the sidebar. Live apps, pull requests waiting on the person that no thread on Needs you holds, and per host
+ * stays in the sidebar. Pinned pages as small live cards, live apps, pull requests waiting on the person that no thread on Needs you holds, and per host
  * (or per project, with one host) how many threads are working, waiting or failed, each opening the list filtered to
  * it. Opening a thread replaces it.
  */
@@ -86,6 +87,7 @@ export function WorkOverview() {
       />
       <div className="flex min-h-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-6 pt-5 pb-10">
+          <PinnedArtifacts />
           {/* Threads started here while a host was away; each starts there once it is back. */}
           {sources.map((source) => (
             <PendingThreadsSection key={source.host} hostId={source.host} />

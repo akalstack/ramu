@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type {
+  ArtifactAccount,
   ArtifactCapability,
   ArtifactGrants,
   ArtifactInfo,
@@ -45,8 +46,41 @@ export function capabilityLine(name: ArtifactCapability, page: Pick<ArtifactInfo
         services: (c.services?.services ?? []).join(', '),
         purpose: c.services?.purpose ?? '',
       })
+    case 'mail':
+      return t(
+        'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.',
+        { purpose: c.mail?.purpose ?? '' },
+      )
+    case 'calendar':
+      return t('Reads your calendar events, read-only: {purpose}', { purpose: c.calendar?.purpose ?? '' })
   }
 }
+
+/** The Google and Microsoft accounts a page that reads mail or calendar may be allowed, from its host. */
+function usePageAccounts(page: ArtifactInfo): ArtifactAccount[] {
+  const { invoke } = useHost()
+  const [accounts, setAccounts] = useState<ArtifactAccount[]>([])
+  const wanted = !!(page.capabilities.mail || page.capabilities.calendar)
+  useEffect(() => {
+    if (!wanted) return
+    let current = true
+    void invoke('artifacts.accounts')
+      .then((found) => current && setAccounts(found))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [invoke, wanted])
+  return accounts
+}
+
+/** The accounts of one kind allowed by these choices; an account not chosen either way is allowed when `fresh`. */
+const chosenAccounts = (
+  kind: 'mail' | 'calendar',
+  chosen: Record<string, boolean>,
+  accounts: ArtifactAccount[],
+  fresh: boolean,
+) => accounts.filter((account) => account[kind] && (chosen[`${kind}:${account.id}`] ?? fresh)).map(({ id }) => id)
 
 export const runStatusLabel = (status: ArtifactRun['status']) =>
   ({
@@ -63,6 +97,8 @@ function grantsOf(
   model: 'fast' | 'smart',
   daily: number,
   page: ArtifactInfo,
+  accounts: ArtifactAccount[],
+  fresh: boolean,
 ): ArtifactGrants {
   const grants: ArtifactGrants = {}
   for (const name of declaredCapabilities(page.capabilities)) {
@@ -90,7 +126,10 @@ function grantsOf(
       grants.services = on
         ? (page.capabilities.services?.services ?? []).filter((service) => chosen[`services:${service}`] !== false)
         : false
-    else grants[name] = on
+    else if (name === 'mail' || name === 'calendar') {
+      const allowed = on ? chosenAccounts(name, chosen, accounts, fresh) : []
+      grants[name] = allowed.length ? allowed : false
+    } else grants[name] = on
   }
   return grants
 }
@@ -104,8 +143,13 @@ function GrantChoices({
   setModel,
   daily,
   setDaily,
+  accounts,
+  fresh,
 }: {
   page: ArtifactInfo
+  accounts: ArtifactAccount[]
+  /** Accounts nobody chose either way start allowed, as in the first ask. */
+  fresh: boolean
   names: ArtifactCapability[]
   chosen: Record<string, boolean>
   setChosen(next: Record<string, boolean>): void
@@ -196,6 +240,34 @@ function GrantChoices({
           ))}
         </div>
       )}
+      {(['mail', 'calendar'] as const)
+        .filter((kind) => names.includes(kind) && chosen[kind])
+        .map((kind) => {
+          const usable = accounts.filter((account) => account[kind])
+          return (
+            <div key={kind} className="ml-6 flex flex-col gap-1 text-caption">
+              {usable.length ? (
+                usable.map((account) => (
+                  <label key={account.id} className="flex items-center gap-2">
+                    <Checkbox
+                      checked={chosen[`${kind}:${account.id}`] ?? fresh}
+                      onCheckedChange={(checked) =>
+                        setChosen({ ...chosen, [`${kind}:${account.id}`]: checked === true })
+                      }
+                    />
+                    {account.label === account.service ? account.label : `${account.label} · ${account.service}`}
+                  </label>
+                ))
+              ) : (
+                <span className="text-muted-foreground">
+                  {t(
+                    'No Google or Microsoft account is signed in with this on. Add one in Settings → Work and tools → Connectors.',
+                  )}
+                </span>
+              )}
+            </div>
+          )
+        })}
       {names.includes('ramu') && chosen.ramu && (
         <div className="ml-6 flex flex-col gap-1 text-caption">
           {(page.capabilities.ramu?.sources ?? []).map((source) => (
@@ -228,10 +300,11 @@ export function GrantSheet({ page, onDone }: { page: ArtifactInfo; onDone(): voi
   const [model, setModel] = useState<'fast' | 'smart'>(page.capabilities.ai?.quality ?? 'fast')
   const [daily, setDaily] = useState(page.capabilities.ai?.daily ?? 200)
   const [busy, setBusy] = useState(false)
+  const accounts = usePageAccounts(page)
   const save = async (all: Record<string, boolean>) => {
     setBusy(true)
     try {
-      const grants = grantsOf(all, model, daily, page)
+      const grants = grantsOf(all, model, daily, page, accounts, true)
       await invoke(
         'artifacts.grant',
         page.id,
@@ -263,6 +336,8 @@ export function GrantSheet({ page, onDone }: { page: ArtifactInfo; onDone(): voi
         setModel={setModel}
         daily={daily}
         setDaily={setDaily}
+        accounts={accounts}
+        fresh
       />
       <p className="mt-3 text-caption text-muted-foreground">
         {t('The artifact never sees your keys or other artifacts. Change this later in Artifact settings.')}
@@ -290,7 +365,14 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
         !!(page.grants.services && page.grants.services.includes(service)),
       ]),
     ),
+    ...Object.fromEntries(
+      (['mail', 'calendar'] as const).flatMap((kind) => {
+        const granted = page.grants[kind]
+        return (granted || []).map((id) => [`${kind}:${id}`, true])
+      }),
+    ),
   }))
+  const accounts = usePageAccounts(page)
   const [model, setModel] = useState<'fast' | 'smart'>((page.grants.ai && page.grants.ai.model) || 'fast')
   const [daily, setDaily] = useState((page.grants.ai && page.grants.ai.daily) || 200)
   const [usage, setUsage] = useState<ArtifactUsage | null>(null)
@@ -340,7 +422,9 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
       onCancel={onClose}
       onConfirm={() => {
         setBusy(true)
-        void act(() => invoke('artifacts.grant', page.id, grantsOf(chosen, model, daily, page))).finally(() => {
+        void act(() =>
+          invoke('artifacts.grant', page.id, grantsOf(chosen, model, daily, page, accounts, false)),
+        ).finally(() => {
           setBusy(false)
           onClose()
         })
@@ -359,6 +443,8 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
               setModel={setModel}
               daily={daily}
               setDaily={setDaily}
+              accounts={accounts}
+              fresh={false}
             />
             {usage && (
               <p className="mt-2 mb-0 text-caption text-muted-foreground">

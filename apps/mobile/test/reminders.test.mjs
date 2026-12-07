@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { reminderEntries, snoozeChoices } from '../src/runtime/reminders.ts'
+import { artifactNoticeEntries, reminderEntries, snoozeChoices } from '../src/runtime/reminders.ts'
 import { briefItemDetail, cleanupLine, heldDetail } from '../src/runtime/briefText.ts'
 import { routineReminder, snoozeUntil } from '../../../packages/shared/src/reminders.ts'
 
@@ -63,5 +63,22 @@ test('a held thread says why cleanup held it and what it would have done', () =>
   assert.equal(
     heldDetail({ ...held, reason: 'unpushed', due: 'delete' }, say),
     'Commits not pushed · Due to be deleted',
+  )
+})
+
+test('Needs you lists one row per pinned page that raised something, newest first', () => {
+  const entries = artifactNoticeEntries({
+    a: [
+      notice('artifact:p1', 'artifact', 10, { artifactId: 'p1' }),
+      notice('reminder:r1', 'reminder', 40, { routineId: 'r1' }),
+    ],
+    b: [notice('artifact:p2', 'artifact', 20, { artifactId: 'p2' }), notice('artifact:x', 'artifact', 50)],
+  })
+  assert.deepEqual(
+    entries.map(({ host, notice }) => [host, notice.artifactId]),
+    [
+      ['b', 'p2'],
+      ['a', 'p1'],
+    ],
   )
 })

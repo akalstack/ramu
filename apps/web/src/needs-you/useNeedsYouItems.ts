@@ -11,7 +11,7 @@ import { useNeedsYouModel } from './useNeedsYou'
 
 /**
  * Everything that waits on the person across every host, in Needs you's one order: thread rows (questions, approvals,
- * failures, pull requests), held threads, stranded threads, live apps down, reminders and what has gone quiet, and
+ * failures, pull requests), held threads, stranded threads, live apps down, what pinned pages raised, reminders and what has gone quiet, and
  * their one count. The
  * rail's badge, the list beside the page and the page's tab all read it, so they always agree. Each read is the one its
  * section makes, so nothing is asked twice.
@@ -46,6 +46,7 @@ export function useNeedsYouItems() {
       )
       .sort((a, b) => b.notice.at - a.notice.at)
   const incidents = notices('incident')
+  const pages = notices('artifact')
   const reminders = notices('reminder')
   const counts: Record<NeedsYouPlace, number> = {
     questions: groups.questions.length,
@@ -53,6 +54,7 @@ export function useNeedsYouItems() {
     held: held.length,
     stranded: stranded.length,
     incidents: incidents.length,
+    pages: pages.length,
     failed: groups.failed.length,
     reviews: groups.reviews.length,
     other: groups.other.length,
@@ -70,6 +72,7 @@ export function useNeedsYouItems() {
     held,
     stranded,
     incidents,
+    pages,
     reminders,
     counts,
     count: needsYouCount(counts),

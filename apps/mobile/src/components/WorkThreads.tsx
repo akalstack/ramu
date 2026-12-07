@@ -37,6 +37,7 @@ import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLege
 
 import { HostResources } from './HostResources'
 import { WorkLive } from './LiveCard'
+import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure, animateLayout } from './Motion'
@@ -588,6 +589,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
           <>
             <LargeTitle>{say('Work')}</LargeTitle>
             {tabs}
+            <WorkPinned />
             {!merged && pc?.status === 'offline' ? (
               <View
                 style={{

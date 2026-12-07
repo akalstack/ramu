@@ -76,6 +76,18 @@ export const pageCapabilitiesSchema = z
         services: z.array(z.string().regex(DATA_SOURCE_ID, 'Name a data source such as grafana.')).min(1).max(8),
       })
       .optional(),
+    mail: z
+      .object({ purpose: z.string().trim().min(3).max(200) })
+      .strict()
+      .optional(),
+    calendar: z
+      .object({ purpose: z.string().trim().min(3).max(200) })
+      .strict()
+      .optional(),
+    summary: z
+      .object({ stats: z.array(z.string().trim().min(1).max(60)).min(1).max(4) })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((value, ctx) => {

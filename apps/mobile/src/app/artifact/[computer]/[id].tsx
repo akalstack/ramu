@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { MoreHorizontal } from '../../../icons'
+import { Alert, AppState, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { MoreHorizontal, RefreshCw } from '../../../icons'
 import { docBlocks, withDocBlocks, type DocBlock } from '@ramu/shared/docBlocks'
 import { inlineRuns } from '@ramu/shared/inlineMarks'
 import { shareContent } from '../../../runtime/feedback'
@@ -16,14 +16,16 @@ import {
   artifactLink,
   editableSource,
   declaredCapabilities,
+  type ArtifactAccount,
   type ArtifactCapability,
   type ArtifactInfo,
+  type ArtifactStat,
   type ArtifactRun,
   type ArtifactVersion,
 } from '@ramu/shared/artifacts'
 import { font, space, useTheme } from '../../../theme'
 import { useStore } from '../../../runtime/store'
-import { useSay } from '../../../i18n'
+import { ago, useSay } from '../../../i18n'
 import { contentStorage } from '../../../storage'
 import { Header, HeaderButton, Screen } from '../../../components/Screen'
 import { Button, Card, Row, SHEET_SETTLE_MS, Sheet, SheetScrollView, T } from '../../../components/ui'
@@ -94,6 +96,10 @@ export default function PageScreen() {
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState<ArtifactRun | null>(null)
   const [conflicts, setConflicts] = useState<string[]>([])
+  // The page's refresh, once it set one: when it last read its data, how often, and whether it is reading now.
+  const [refresh, setRefresh] = useState<{ at: number; every: number; running: boolean } | null>(null)
+  const [, setTick] = useState(0)
+  const [accounts, setAccounts] = useState<ArtifactAccount[]>([])
   // A Doc's Markdown while the person edits it, its blocks when edited as formatted text, and the version it started
   // from: the host merges a save with edits made since then, or refuses it when they overlap.
   const [editing, setEditing] = useState<{ base: number; text: string; blocks?: DocBlock[] } | null>(null)
@@ -256,6 +262,37 @@ export default function PageScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [document, instance],
   )
+  // A page out of sight (another screen on top, or the app in the background) pauses its refresh and onActive.
+  const [focused, setFocused] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, []),
+  )
+  const [foreground, setForeground] = useState(AppState.currentState === 'active')
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => setForeground(next === 'active'))
+    return () => subscription.remove()
+  }, [])
+  const visible = focused && foreground
+  useEffect(() => post({ type: 'active', value: visible }), [visible, instance, post])
+  useEffect(() => setRefresh(null), [instance])
+  // "Updated 2m ago" keeps telling the truth while the page stays open.
+  useEffect(() => {
+    if (!refresh || !visible) return
+    const timer = setInterval(() => setTick((n) => n + 1), 30_000)
+    return () => clearInterval(timer)
+  }, [refresh, visible])
+  const asksAccounts = !!page?.pendingGrants.some((name) => name === 'mail' || name === 'calendar')
+  useEffect(() => {
+    if (!asksAccounts || !online) return
+    void invoke(computerId, 'artifacts.accounts').then(setAccounts, () => {})
+  }, [asksAccounts, online, invoke, computerId])
+  // Opening a page is seeing what it raised in Needs you.
+  useEffect(() => {
+    if (online && !shareToken && !viewer) void invoke(computerId, 'artifacts.dismissNotice', artifactId).catch(() => {})
+  }, [online, shareToken, viewer, invoke, computerId, artifactId])
   const startThread = async (prompt: string, selector?: string) => {
     try {
       const started = await invoke(computerId, 'artifacts.startThread', artifactId, prompt, selector)
@@ -297,6 +334,16 @@ export default function PageScreen() {
       void invoke(computerId, 'artifacts.runReply', result.id, result.value ?? null, result.error).catch(() => {})
     }
     if (m.type === 'picked' && m.value && typeof m.value === 'object') setPicked(m.value as never)
+    if (m.type === 'refresh' && m.value && typeof m.value === 'object') {
+      const value = m.value as { at?: unknown; every?: unknown; running?: unknown }
+      if (typeof value.at === 'number' && typeof value.every === 'number')
+        setRefresh({ at: value.at, every: value.every, running: !!value.running })
+    }
+    // A pinned page's stat tiles are its card in Work, on every device.
+    if (m.type === 'summary' && Array.isArray(m.value) && page?.pinned && !shared && online && !viewer)
+      void invoke(computerId, 'artifacts.saveSummary', artifactId, (m.value as ArtifactStat[]).slice(0, 8)).catch(
+        () => {},
+      )
     if (m.type === 'error') {
       const value = (typeof m.value === 'string' ? { message: m.value } : (m.value ?? {})) as {
         message?: string
@@ -377,11 +424,29 @@ export default function PageScreen() {
         subtitle={
           saved
             ? say('Saved copy · reconnect to see the current version')
-            : document
-              ? `v${document.reference.version}`
-              : undefined
+            : refresh
+              ? refresh.running
+                ? say('Updating…')
+                : Date.now() - refresh.at < 60_000
+                  ? say('Updated just now')
+                  : say('Updated {time} ago', { time: ago(refresh.at) })
+              : document
+                ? `v${document.reference.version}`
+                : undefined
         }
-        right={<HeaderButton icon={MoreHorizontal} label={say('Artifact actions')} onPress={() => setMenu(true)} />}
+        right={
+          <View style={{ flexDirection: 'row' }}>
+            {refresh ? (
+              <HeaderButton
+                icon={RefreshCw}
+                label={say('Refresh now')}
+                disabled={refresh.running}
+                onPress={() => post({ type: 'refresh-now', value: null })}
+              />
+            ) : null}
+            <HeaderButton icon={MoreHorizontal} label={say('Artifact actions')} onPress={() => setMenu(true)} />
+          </View>
+        }
       />
       <View style={{ flex: 1 }}>
         {error && !document ? (
@@ -646,6 +711,19 @@ export default function PageScreen() {
                 }
               >
                 <T>{say('Ask about this')}</T>
+              </Row>
+            ) : null}
+            {page && online && !shared && !viewer ? (
+              <Row
+                onPress={() => {
+                  setMenu(false)
+                  void invoke(computerId, 'artifacts.update', artifactId, { pinned: !page.pinned }).then(
+                    (next) => setPage(next),
+                    (failure) => Alert.alert(say('That didn’t work'), reason(failure)),
+                  )
+                }}
+              >
+                <T>{page.pinned ? say('Unpin') : say('Pin to top')}</T>
               </Row>
             ) : null}
             {!shared ? (
@@ -916,14 +994,30 @@ export default function PageScreen() {
         >
           <View style={{ padding: space.l, gap: space.m }}>
             {pending.map((name) => (
-              <T key={name}>• {grantText(say, name, page)}</T>
+              <View key={name} style={{ gap: 2 }}>
+                <T>• {grantText(say, name, page)}</T>
+                {name === 'mail' || name === 'calendar' ? (
+                  <T size={font.caption} tone="muted" style={{ paddingLeft: space.m }}>
+                    {accounts.filter((account) => account[name]).length
+                      ? accounts
+                          .filter((account) => account[name])
+                          .map((account) => account.label)
+                          .join(', ')
+                      : say(
+                          'No Google or Microsoft account is signed in with this on. Add one in Settings → Work and tools → Connectors.',
+                        )}
+                  </T>
+                ) : null}
+              </View>
             ))}
             <T size={font.caption} tone="muted">
               {say('The artifact never sees your keys or other artifacts. Change this later in Artifact settings.')}
             </T>
             <Button
               title={say('Allow')}
-              onPress={() => void invoke(computerId, 'artifacts.grant', artifactId, allowAll(page)).then(() => load())}
+              onPress={() =>
+                void invoke(computerId, 'artifacts.grant', artifactId, allowAll(page, accounts)).then(() => load())
+              }
             />
             <Button
               kind="ghost"
@@ -982,10 +1076,21 @@ function grantText(say: ReturnType<typeof useSay>, name: ArtifactCapability, pag
         services: (c.services?.services ?? []).join(', '),
         purpose: c.services?.purpose ?? '',
       })
+    case 'mail':
+      return say(
+        'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.',
+        { purpose: c.mail?.purpose ?? '' },
+      )
+    case 'calendar':
+      return say('Reads your calendar events, read-only: {purpose}', { purpose: c.calendar?.purpose ?? '' })
   }
 }
 
-function allowAll(page: ArtifactInfo) {
+function allowAll(page: ArtifactInfo, accounts: ArtifactAccount[]) {
+  const allowed = (kind: 'mail' | 'calendar') => {
+    const ids = accounts.filter((account) => account[kind]).map((account) => account.id)
+    return ids.length ? ids : false
+  }
   return Object.fromEntries(
     page.pendingGrants.map((name) => [
       name,
@@ -1000,7 +1105,9 @@ function allowAll(page: ArtifactInfo) {
           ? (page.capabilities.ramu?.sources ?? [])
           : name === 'services'
             ? (page.capabilities.services?.services ?? [])
-            : true,
+            : name === 'mail' || name === 'calendar'
+              ? allowed(name)
+              : true,
     ]),
   )
 }

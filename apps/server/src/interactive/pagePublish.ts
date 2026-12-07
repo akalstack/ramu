@@ -30,6 +30,9 @@ export class PagePublisher {
       throw new Error(
         'This artifact keeps records or uses a model on this host, so it cannot go on the web as it is. Make it a project instead.',
       )
+    // Its saved values could hold what it read, and the web has no host to read from.
+    if (page.capabilities.mail || page.capabilities.calendar)
+      throw new Error('This artifact reads your mail or calendar on this host, so it cannot go on the web.')
     const account = await this.forge()?.resolve('https://github.com')
     if (account?.kind !== 'saved') throw new Error('Connect a GitHub account in Settings → Git hosting first.')
     const document = this.pages.document(artifactId)

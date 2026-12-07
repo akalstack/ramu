@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react'
+import { RefreshCw } from '@/icons'
+import { Button } from '../components/desktop-button'
+import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
+import { t, useLanguage } from '../i18n'
+import { timeAgo } from '../Menu'
+
+/** When a page or card last read its data, kept current while it is on screen. */
+export function updatedText(at: number): string {
+  const ago = timeAgo(at)
+  return Date.now() - at < 60_000 ? t('Updated just now') : t('Updated {time} ago', { time: ago })
+}
+
+/** Re-renders every half minute, so "Updated 2m ago" keeps telling the truth. */
+export function useMinuteTick() {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setTick((n) => n + 1), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+}
+
+/** "Updated 2m ago" and a button that reads the page's data again now, for a page that refreshes while open. */
+export function RefreshStatus({ at, running, onRefresh }: { at: number; running: boolean; onRefresh(): void }) {
+  useLanguage()
+  useMinuteTick()
+  return (
+    <span className="flex flex-none items-center gap-0.5">
+      <span className="text-caption text-muted-foreground tabular-nums" aria-live="polite">
+        {running ? t('Updating…') : updatedText(at)}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className={GHOST_ICON_BUTTON_CLASS}
+        aria-label={t('Refresh now')}
+        title={t('Refresh now')}
+        disabled={running}
+        onClick={onRefresh}
+      >
+        <RefreshCw size={13} className={running ? 'motion-safe:animate-spin' : undefined} />
+      </Button>
+    </span>
+  )
+}

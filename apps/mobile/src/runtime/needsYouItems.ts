@@ -5,7 +5,7 @@ import { briefRows, type NeedsYouModel } from '@ramu/shared/needsYou'
 import { needsYouCount, rowsByPlace, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
 
 /**
- * How many things wait on the person: thread rows by group, live apps down, due reminders and gone quiet items on `host`
+ * How many things wait on the person: thread rows by group, live apps down, what pinned pages raised, due reminders and gone quiet items on `host`
  * (every host when null), and the threads held by cleanup and stranded on an offline host.
  */
 export function needsYouItemCount(input: {
@@ -29,6 +29,7 @@ export function needsYouItemCount(input: {
     held: input.held,
     stranded: input.stranded,
     incidents: notices('incident'),
+    pages: notices('artifact'),
     failed: groups.failed.length,
     reviews: groups.reviews.length,
     other: groups.other.length,

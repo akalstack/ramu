@@ -30,7 +30,7 @@ export type NoticeKind = (typeof NOTICE_KINDS)[number]
  * the brief has its own time setting.
  */
 export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
-  return kind === 'reminder' || kind === 'brief' ? null : kind
+  return kind === 'reminder' || kind === 'brief' ? null : kind === 'artifact' ? 'artifacts' : kind
 }
 
 /**

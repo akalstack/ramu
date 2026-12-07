@@ -34,7 +34,7 @@ const shownKey = ({ page, host }: ShownArtifact) => `${host}\n${page.id}`
 const byListOrder = (a: ArtifactInfo, b: ArtifactInfo) =>
   Number(b.pinned) - Number(a.pinned) || b.changedAt - a.changedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-type ArtifactFilter = { query?: string; kind?: ArtifactKind }
+type ArtifactFilter = { query?: string; kind?: ArtifactKind; pinned?: boolean }
 
 /**
  * This host's artifacts for a search and kind, a page at a time in the list's order. A host too old to page gives its
@@ -63,7 +63,10 @@ function useArtifactPages(filter: ArtifactFilter) {
         const needle = parsed.query?.toLowerCase() ?? ''
         return {
           items: all.filter(
-            (page) => (!parsed.kind || page.kind === parsed.kind) && page.title.toLowerCase().includes(needle),
+            (page) =>
+              (!parsed.kind || page.kind === parsed.kind) &&
+              (!parsed.pinned || page.pinned) &&
+              page.title.toLowerCase().includes(needle),
           ),
           next: null,
           kinds: [...new Set(all.map((page) => page.kind))],
@@ -153,7 +156,8 @@ export function PagesPage() {
     [],
   )
   const [query, setQuery] = useState('')
-  const [kind, setKind] = useState<ArtifactKind | 'all'>('all')
+  // Pinned narrows the list as a kind does, so the two are one choice.
+  const [kind, setKind] = useState<ArtifactKind | 'all' | 'pinned'>('all')
   // The search goes to each host as typing pauses, so one word is one request.
   const [searched, setSearched] = useState('')
   useEffect(() => {
@@ -161,7 +165,10 @@ export function PagesPage() {
     return () => clearTimeout(timer)
   }, [query])
   const filter = useMemo(
-    () => ({ ...(searched ? { query: searched } : {}), ...(kind === 'all' ? {} : { kind }) }),
+    () => ({
+      ...(searched ? { query: searched } : {}),
+      ...(kind === 'all' ? {} : kind === 'pinned' ? { pinned: true } : { kind }),
+    }),
     [searched, kind],
   )
   const [importing, setImporting] = useState(false)
@@ -195,12 +202,19 @@ export function PagesPage() {
       next: lists[entry.id]?.next ?? null,
     })),
     (a, b) => byListOrder(a.page, b.page),
-  ).filter(({ page }) => (kind === 'all' || page.kind === kind) && page.title.toLowerCase().includes(needle))
+  ).filter(
+    ({ page }) =>
+      (kind === 'all' || (kind === 'pinned' ? page.pinned : page.kind === kind)) &&
+      page.title.toLowerCase().includes(needle),
+  )
   // Whether any artifact is kept at all, beyond what this search and kind show.
   const any = connected.some((entry) => lists[entry.id]?.kinds.length)
   const offline = hosts.filter((entry) => entry.status !== 'connected')
   // The kind filter appears once there is more than one kind to tell apart.
   const kinds = ARTIFACT_KINDS.filter((entry) => connected.some((host) => lists[host.id]?.kinds.includes(entry)))
+  // The list holds pinned ones first, so its first row says whether any is pinned.
+  const anyPinned = kind === 'pinned' || connected.some((host) => lists[host.id]?.pages?.[0]?.pinned)
+  const chips = kinds.length > 1 || anyPinned
   const loadMore = () => {
     for (const entry of connected) if (lists[entry.id]?.next) lists[entry.id]!.loadMore()
   }
@@ -223,7 +237,7 @@ export function PagesPage() {
           </Button>
         }
         toolbar={
-          (any || kinds.length > 1) && (
+          (any || chips) && (
             <div className="flex flex-col gap-1.5">
               {any && (
                 <SearchInput
@@ -233,23 +247,30 @@ export function PagesPage() {
                   aria-label={t('Search artifacts')}
                 />
               )}
-              {kinds.length > 1 && (
+              {chips && (
                 <ChoiceChips
                   size="sm"
                   className="flex-wrap gap-1"
                   aria-label={t('Kind')}
                   value={[kind]}
-                  onValueChange={(values) => values[0] && setKind(values[0] as ArtifactKind | 'all')}
+                  onValueChange={(values) => values[0] && setKind(values[0] as ArtifactKind | 'all' | 'pinned')}
                 >
                   <ChoiceChip value="all" className="px-2">
                     {t('All')}
                   </ChoiceChip>
-                  {kinds.map((entry) => (
-                    <ChoiceChip key={entry} value={entry} className="gap-1.5 px-2">
-                      <ArtifactKindMark kind={entry} size={13} named={false} />
-                      {artifactKindLabel(entry)}
+                  {anyPinned && (
+                    <ChoiceChip value="pinned" className="gap-1.5 px-2">
+                      <Pin size={12} aria-hidden />
+                      {t('Pinned')}
                     </ChoiceChip>
-                  ))}
+                  )}
+                  {kinds.length > 1 &&
+                    kinds.map((entry) => (
+                      <ChoiceChip key={entry} value={entry} className="gap-1.5 px-2">
+                        <ArtifactKindMark kind={entry} size={13} named={false} />
+                        {artifactKindLabel(entry)}
+                      </ChoiceChip>
+                    ))}
                 </ChoiceChips>
               )}
             </div>

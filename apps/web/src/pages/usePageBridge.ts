@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { readInteractiveState, type InteractiveState } from '@ramu/shared/interactive'
-import type { ArtifactRun } from '@ramu/shared/artifacts'
+import type { ArtifactRun, ArtifactStat } from '@ramu/shared/artifacts'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 
@@ -14,6 +14,13 @@ interface FrameFunction {
   name: string
   description: string
   input: Record<string, string>
+}
+
+/** A page's refresh as its frame reports it: when it last read its data, how often, and whether it is reading now. */
+export interface PageRefresh {
+  at: number
+  every: number
+  running: boolean
 }
 
 /** A run the page started, followed on pages:changed until it ends. */
@@ -38,6 +45,8 @@ export function usePageBridge({
   onPicked,
   onError,
   onStartThread,
+  onSummary,
+  quiet = false,
 }: {
   artifactId: string
   share?: string
@@ -49,6 +58,10 @@ export function usePageBridge({
   onError(message: string): void
   /** Asks the person before a page hands work to a thread; resolves to whether they agreed. */
   onStartThread(prompt: string): Promise<boolean>
+  /** The page's stat tiles changed, for its pinned card. */
+  onSummary?(stats: ArtifactStat[]): void
+  /** A frame nobody looks at, such as a pinned card's: its errors are not reported for Fix this. */
+  quiet?: boolean
 }) {
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -56,6 +69,7 @@ export function usePageBridge({
   const following = useRef(new Map<string, Following>())
   const [confirm, setConfirm] = useState<{ id: string; text: string } | null>(null)
   const [running, setRunning] = useState<ArtifactRun | null>(null)
+  const [refresh, setRefresh] = useState<PageRefresh | null>(null)
   const post = useCallback(
     (type: string, value: unknown, requestId?: string) =>
       frame.current?.contentWindow?.postMessage({ ramuInteractive: 1, instance, type, value, requestId }, '*'),
@@ -104,6 +118,13 @@ export function usePageBridge({
         void invoke('artifacts.runReply', result.id, result.value ?? null, result.error).catch(() => {})
       }
       if (m.type === 'picked' && m.value && typeof m.value === 'object') onPicked(m.value as PickedElement)
+      if (m.type === 'refresh' && m.value && typeof m.value === 'object') {
+        const value = m.value as Partial<PageRefresh>
+        if (Number.isFinite(value.at) && Number.isFinite(value.every))
+          setRefresh({ at: Number(value.at), every: Number(value.every), running: !!value.running })
+      }
+      if (m.type === 'summary' && Array.isArray(m.value)) onSummary?.((m.value as ArtifactStat[]).slice(0, 8))
+      if (m.type === 'error' && quiet) return
       if (m.type === 'error') {
         const error = (typeof m.value === 'string' ? { message: m.value } : (m.value ?? {})) as {
           message?: string
@@ -119,7 +140,7 @@ export function usePageBridge({
             steps: Array.isArray(error.steps) ? error.steps.map(String).slice(-20) : undefined,
           }).catch(() => {})
       }
-      if (m.type === 'state' && !share) {
+      if (m.type === 'state' && !share && !quiet) {
         const next = readInteractiveState(m.value)
         if (!next) return
         clearTimeout(saving.current)
@@ -187,6 +208,8 @@ export function usePageBridge({
     onPicked,
     onError,
     onStartThread,
+    onSummary,
+    quiet,
   ])
   useEffect(
     () =>
@@ -221,6 +244,8 @@ export function usePageBridge({
     [on, artifactId, post],
   )
   useEffect(() => () => clearTimeout(saving.current), [])
+  // A new frame sets its own refresh again.
+  useEffect(() => setRefresh(null), [instance])
   return {
     /** Starts pick mode in the frame for Edit; the next click reports its element instead of acting. */
     pick: (active: boolean) => post('pick', active),
@@ -228,6 +253,10 @@ export function usePageBridge({
     restore: (state: InteractiveState | null) => post('restore', state),
     confirm,
     running,
+    /** The page's refresh, once it set one with ramuContent.refresh.every. */
+    refresh,
+    /** Reads the page's data again now. */
+    refreshNow: () => post('refresh-now', null),
     answerConfirm: (allowed: boolean) => {
       if (!confirm) return
       setConfirm(null)

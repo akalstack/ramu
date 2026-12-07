@@ -39,6 +39,8 @@ import { AppIconDialog } from './AppIconDialog'
 import { ArtifactKindMark, hostExportEntries, kindExportEntries } from './ArtifactKindMark'
 import { DocOutline, docOutline } from './DocOutline'
 import { DocRichEditor, richTextFits } from './DocRichEditor'
+import { RefreshStatus } from './RefreshStatus'
+import { observeContentVisibility } from '../interactive/contentVisibility'
 
 const VIEWPORTS = [
   { id: 'fit', label: 'Fit to width', width: undefined, Icon: Monitor },
@@ -100,6 +102,9 @@ export function PageView({
   const state = useRef<InteractiveState | null>(null)
   const revision = useRef(0)
   const frame = useRef<HTMLIFrameElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const pinned = useRef(false)
+  pinned.current = !!page?.pinned
   const load = useCallback(async () => {
     try {
       const [info, saved] = await Promise.all([
@@ -154,8 +159,28 @@ export function PageView({
     },
     onError: setFrameError,
     onStartThread: (prompt) => askThread(prompt, t('The artifact asks to start a thread')),
+    onSummary: useCallback(
+      (stats) => {
+        if (pinned.current) void invoke('artifacts.saveSummary', artifactId, stats).catch(() => {})
+      },
+      [invoke, artifactId],
+    ),
   })
   bridgeRestore.current = bridge.restore
+  // Opening a page is seeing what it raised in Needs you.
+  useEffect(() => {
+    if (!viewOnly) void invoke('artifacts.dismissNotice', artifactId).catch(() => {})
+  }, [viewOnly, invoke, artifactId])
+  // A page behind another tab, scrolled away or in a hidden window pauses: its refresh and onActive wait.
+  useEffect(() => {
+    if (!ready || !stage.current) return
+    return observeContentVisibility(stage.current, window.document, {
+      visible: () => {},
+      hidden: () => {},
+      active: (value) =>
+        frame.current?.contentWindow?.postMessage({ ramuInteractive: 1, instance, type: 'active', value }, '*'),
+    })
+  }, [ready, instance])
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return
@@ -166,12 +191,29 @@ export function PageView({
           { ramuInteractive: 1, instance, type: 'theme', value: appThemeVariables() },
           '*',
         )
-        frame.current?.contentWindow?.postMessage({ ramuInteractive: 1, instance, type: 'active', value: true }, '*')
+        frame.current?.contentWindow?.postMessage(
+          { ramuInteractive: 1, instance, type: 'active', value: !window.document.hidden },
+          '*',
+        )
         setReady(true)
       }
     }
+    // A theme or light/dark change reaches the open page as it happens, as it does a card in a thread.
+    const observer = new MutationObserver(() =>
+      frame.current?.contentWindow?.postMessage(
+        { ramuInteractive: 1, instance, type: 'theme', value: appThemeVariables() },
+        '*',
+      ),
+    )
+    observer.observe(window.document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'data-appearance'],
+    })
     window.addEventListener('message', receive)
-    return () => window.removeEventListener('message', receive)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('message', receive)
+    }
   }, [instance])
   const startThread = async (prompt: string, selector?: string) => {
     try {
@@ -212,7 +254,10 @@ export function PageView({
       key: 'pin',
       label: page.pinned ? t('Unpin') : t('Pin to top'),
       disabled: viewOnly,
-      onSelect: () => void invoke('artifacts.update', artifactId, { pinned: !page.pinned }).catch(() => {}),
+      onSelect: () =>
+        void invoke('artifacts.update', artifactId, { pinned: !page.pinned }).catch((e) =>
+          notifyError(message(e), page.title),
+        ),
     },
     { key: 'sep1', separator: true },
     ...(page.kind === 'page'
@@ -323,6 +368,9 @@ export function PageView({
           </a>
         )}
         <div className="ml-auto flex flex-none items-center gap-0.5">
+          {bridge.refresh && (
+            <RefreshStatus at={bridge.refresh.at} running={bridge.refresh.running} onRefresh={bridge.refreshNow} />
+          )}
           {outline.length > 1 && <DocOutline frame={frame} instance={instance} headings={outline} disabled={!ready} />}
           {page.kind === 'doc' && !editing && document && editableSource(document) !== null && (
             <Button
@@ -625,6 +673,7 @@ export function PageView({
         </form>
       )}
       <div
+        ref={stage}
         hidden={stageHidden}
         className={`relative min-h-0 flex-1 overflow-auto ${width ? 'flex justify-center bg-fill px-3 py-4' : ''}`}
       >
