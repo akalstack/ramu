@@ -81,14 +81,49 @@ it('lists every part with its project and what it needs, with Start all and Edit
 it('offers Reply and Start anyway for a part a running thread already does, and holds Start all until chosen', () => {
   const html = render(
     split({
+      parts: [
+        part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } }),
+        part({ id: 'web', job: 'Show the ETA', needs: ['api'] }),
+      ],
+    }),
+  )
+  expect(html).toContain('A running thread already does this: Add deliveryEta to orders')
+  expect(html).toContain('>Reply<')
+  expect(html).toContain('>Start anyway<')
+  expect(html).toContain('Choose Reply or Start anyway first.')
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Start all/)
+})
+
+it('shows a one-part card’s thread once, with Start beside Edit instead of Start all', () => {
+  const html = render(split({ parts: [part({ id: 'api', job: 'Add deliveryEta to orders' })] }))
+  expect(html.match(/>Add deliveryEta to orders</g)).toHaveLength(1)
+  expect(html.match(/Not started/g)).toHaveLength(1)
+  expect(html).not.toContain('<li')
+  expect(html).toContain('>Start<')
+  expect(html).not.toContain('Start all')
+  expect(html).toMatch(/>Edit<.*>Start</)
+})
+
+it('lets Reply or Start anyway settle a one-part card that matched a running thread', () => {
+  const html = render(
+    split({
       parts: [part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } })],
     }),
   )
   expect(html).toContain('A running thread already does this: Add deliveryEta to orders')
-  expect(html).toContain('Reply')
-  expect(html).toContain('Start anyway')
-  expect(html).toContain('Choose Reply or Start anyway first.')
-  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Start all/)
+  expect(html).toMatch(/>Edit<.*>Start anyway<.*>Reply</)
+  expect(html).not.toContain('Start all')
+  expect(html).not.toContain('>Start<')
+  expect(html).not.toContain('Choose Reply or Start anyway first.')
+  expect(html).not.toContain('disabled=""')
+})
+
+it('stops a running one-part card from its own row', () => {
+  const html = render(
+    split({ state: 'running', parts: [part({ id: 'api', job: 'API', state: 'running', taskId: 't1' })] }),
+  )
+  expect(html).toContain('>Stop<')
+  expect(html).not.toContain('Stop all')
 })
 
 it('shows each part’s state while running, a conflict between parallel parts, and Stop all', () => {
