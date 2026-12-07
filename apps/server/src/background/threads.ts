@@ -362,10 +362,6 @@ const TOUCHED_FILES = 30
 interface CheckoutFacts {
   head?: string
   pushed?: boolean
-  /** The remote branch its base tracks (such as `origin/main`) when that already holds its head commit. */
-  landed?: string
-  /** In words, so the chat need not check with Git: "landed on origin/main as <sha>" or "pushed, not on origin/main". */
-  delivered?: string
   files?: string[]
   moreFiles?: number
 }
@@ -1093,7 +1089,7 @@ export class ThreadService {
         'thread_list',
         {
           description:
-            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, delivered ("landed on origin/main as <sha>" or "pushed, not on origin/main", so you need not check with Git), and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only: to change a thread, the person opens it.',
+            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only: to change a thread, the person opens it.',
           inputSchema: {
             project: z.string().min(1).max(200).optional(),
             state: z.enum(['active', 'done']).optional(),
@@ -1504,7 +1500,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       'thread_status',
       {
         description:
-          'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report, whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree, with head, pushed and delivered ("landed on origin/main as <sha>" or "pushed, not on origin/main"), so you need not check with Git. To wait for threads to finish, do not call this in a loop: use follow_up and end your turn.',
+          'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report, whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. To wait for threads to finish, do not call this in a loop: use follow_up and end your turn.',
         inputSchema: { threadId: z.string().max(100).optional() },
       },
       ({ threadId }) =>
@@ -1633,7 +1629,7 @@ ${ORCHESTRATOR_DECISIONS}`,
           if (target && after && !this.released(after)) {
             if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
               throw new Error('That thread has more access than this one, so only the person can message it.')
-            this.countMessage(sessionId)
+            this.countMessage(sessionId, text, threadId)
             this.saveHeld(threadId, [
               ...this.heldMessages(threadId),
               {
@@ -4253,11 +4249,9 @@ ${ORCHESTRATOR_DECISIONS}`,
       const out: CheckoutFacts = { head, pushed: facts.pushed && facts.unpushed === 0 }
       // A shared checkout's changes are not this thread's alone.
       if (!binding.taskBranch || !binding.baseRef) return out
-      const [files, place] = await Promise.all([this.changedAgainstBase(binding), this.landedOn(taskId)])
+      const files = await this.changedAgainstBase(binding)
       return {
         ...out,
-        ...(place?.landed ? { landed: place.base } : {}),
-        ...(place ? { delivered: deliveredText(head, out.pushed, place) } : {}),
         files: files.slice(0, TOUCHED_FILES),
         ...(files.length > TOUCHED_FILES ? { moreFiles: files.length - TOUCHED_FILES } : {}),
       }
@@ -4694,7 +4688,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       .filter((session) => !session.parentId)
       .flatMap((session) => this.agents.events(session.id))
     const checks = observedChecks(events)
-    const landed = facts.landed ?? null
+    const landed = facts.head ? await this.landedOn(taskId) : null
     return {
       ...('branch' in place && place.branch ? { branch: place.branch } : {}),
       ...(facts.head ? { commit: facts.head } : {}),
@@ -4708,23 +4702,24 @@ ${ORCHESTRATOR_DECISIONS}`,
    * The remote branch the thread's base tracks (such as `origin/main`) when it already holds the thread's head commit,
    * read from the remote-tracking ref a push updates, with no fetch. Saves Ramu's chat checking for itself on every report.
    */
-  private async landedOn(taskId: string): Promise<{ base: string; landed: boolean } | null> {
+  private async landedOn(taskId: string): Promise<string | null> {
     const binding = this.workspace
       .listBindings(taskId)
       .find((entry) => entry.taskBranch && entry.baseRef && !entry.notGit && existsSync(entry.cwd))
     if (!binding) return null
     // A base is a remote-tracking ref (refs/remotes/origin/main) or a local branch, read through its upstream.
     const base = binding.baseRef!
-    const upstream = base.startsWith('refs/remotes/')
-      ? base.slice('refs/remotes/'.length)
-      : (
-          await git(binding.cwd, ['rev-parse', '--abbrev-ref', `${base}@{upstream}`]).catch(() => `origin/${base}`)
-        ).trim()
-    const landed = await git(binding.cwd, ['merge-base', '--is-ancestor', 'HEAD', `refs/remotes/${upstream}`]).then(
-      () => true,
-      () => false,
-    )
-    return { base: upstream, landed }
+    try {
+      const upstream = base.startsWith('refs/remotes/')
+        ? base.slice('refs/remotes/'.length)
+        : (
+            await git(binding.cwd, ['rev-parse', '--abbrev-ref', `${base}@{upstream}`]).catch(() => `origin/${base}`)
+          ).trim()
+      await git(binding.cwd, ['merge-base', '--is-ancestor', 'HEAD', `refs/remotes/${upstream}`])
+      return upstream
+    } catch {
+      return null
+    }
   }
 
   /**
@@ -4824,12 +4819,6 @@ function lifecycleLine(lifecycle: ThreadLifecycle | undefined): string {
   if (lifecycle.state === 'verified')
     return `Ramu saw its checks pass after the last change: ${lifecycle.verified?.checks.join(', ')}.`
   return ''
-}
-
-/** Whether a thread's head reached the branch its base tracks, in the words thread_list and thread_status give. */
-function deliveredText(head: string, pushed: boolean | undefined, place: { base: string; landed: boolean }): string {
-  if (place.landed) return `landed on ${place.base} as ${head}`
-  return pushed ? `pushed, not on ${place.base}` : `not pushed, not on ${place.base}`
 }
 
 /** The report line an agent reads about what the thread delivered. */
