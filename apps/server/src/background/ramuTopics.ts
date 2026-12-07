@@ -404,6 +404,16 @@ export class RamuTopics {
     return this.get(id)
   }
 
+  /** Undoes `close`: the topic lists again with its chat, its threads and its place as they were. */
+  reopen(id: string): RamuTopic {
+    const topic = this.get(id)
+    if (!topic.closedAt) return topic
+    this.db.prepare('UPDATE ramu_topics SET closed_at = NULL WHERE id = ?').run(id)
+    this.workspace.setArchived(topic.taskId, false)
+    this.changed()
+    return this.get(id)
+  }
+
   /** The threads a topic lists and reports on: those it started and those moved into it. */
   threadIds(topicId: string): string[] {
     return (

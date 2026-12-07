@@ -48,7 +48,6 @@ import {
   Monitor,
   Search,
   Copy,
-  Blocks,
 } from '@/icons'
 import {
   Fragment,
@@ -107,7 +106,7 @@ import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
 import { RamuChatTools } from './ramu/RamuChatTools'
 import type { WorkspaceTool } from './workspace/WorkspaceTools'
 import { RamuList } from './ramu/RamuList'
-import { TopicHeader } from './ramu/TopicSettings'
+import { TopicHeader } from './ramu/TopicHeader'
 import { ListColumnProvider, SectionList, SectionMount } from './navigation/SectionLayout'
 import {
   newActionOf,
@@ -688,11 +687,10 @@ function Shell() {
   const attentionChats = ws.tasks.filter(
     (task) => task.status !== 'archived' && (ws.unread.has(task.id) || task.status === 'needs-input'),
   ).length
-  // `waiting` marks a count of things that wait on the person, in the theme's red.
-  const badge = (count: number, compact = false, waiting = false) =>
+  const badge = (count: number, compact = false) =>
     count > 0 && (
       <span
-        className={`activity-badge absolute grid place-items-center rounded-(--radius-row) ${waiting ? '[background:var(--bad)] [color:var(--bad-ink)]' : '[background:var(--primary)] [color:var(--primary-ink)]'} font-semibold leading-[1] tabular-nums pointer-events-none ${compact ? 'right-[-4px] bottom-[-3px] min-w-3 h-3 px-0.5 [box-shadow:0_0_0_1px_var(--window)] text-[length:8px]' : 'right-[-3px] bottom-[-2px] min-w-4 h-4 p-[0_4px] [box-shadow:0_0_0_2px_var(--window)] text-[length:10px]'}`}
+        className={`activity-badge absolute grid place-items-center rounded-(--radius-row) [background:var(--primary)] [color:var(--primary-ink)] font-semibold leading-[1] tabular-nums pointer-events-none ${compact ? 'right-[-4px] bottom-[-3px] min-w-3 h-3 px-0.5 [box-shadow:0_0_0_1px_var(--window)] text-[length:8px]' : 'right-[-3px] bottom-[-2px] min-w-4 h-4 p-[0_4px] [box-shadow:0_0_0_2px_var(--window)] text-[length:10px]'}`}
         aria-hidden="true"
       >
         {badgeText(count)}
@@ -841,6 +839,11 @@ function Shell() {
       </Button>
     </nav>
   )
+  // Customize (Connectors, Plugins and Skills) has no button of its own on the rail; its right-click menu, Settings and
+  // the command palette open it.
+  const railMenu = useContextMenu(t('Pages'), [
+    { key: 'customize', label: t('Customize…'), onSelect: () => showSection('customize') },
+  ])
   /** One section on the rail beside its list; the active one is marked by a bar on its edge. */
   const railButton = (page: Section, Icon: ComponentType<{ size: number }>, label: string, waiting: number) => {
     const active = section === page
@@ -864,7 +867,16 @@ function Shell() {
           />
         )}
         <Icon size={18} />
-        {badge(waiting, true, true)}
+        {waiting > 0 && (
+          // Over the icon's top-right corner and inside the button, so the sidebar beside the rail never covers it at
+          // any width ("1", "12", "99+"); the ring in the rail's colour separates it from the icon.
+          <span
+            className="activity-badge pointer-events-none absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full px-1 text-[length:9px] leading-[1] font-semibold tabular-nums [background:var(--bad)] [color:var(--bad-ink)] [box-shadow:0_0_0_2px_var(--window)]"
+            aria-hidden="true"
+          >
+            {badgeText(waiting)}
+          </span>
+        )}
       </Button>
     )
   }
@@ -937,10 +949,15 @@ function Shell() {
           <nav
             className="flex w-(--rail-width) flex-none flex-col items-center gap-1 mt-[var(--titlebar-h)] pt-0.5 pb-2"
             aria-label={t('Pages')}
+            onContextMenu={railMenu.onContextMenu}
+            onKeyDown={railMenu.onKeyDown}
           >
+            {railMenu.menu}
             {/* The work sections on top; account status and controls at the foot. Only what waits on the person is
               counted, once: threads and hosts on Needs you, pull requests no thread there holds on Pull requests. */}
             {railButton('ramu', RamuGlyph, t('Chat'), badges.ramu)}
+            {/* Ramu's own mark is home; the line sets it apart from the pages under it. */}
+            <span className="my-0.5 h-px w-5 flex-none bg-(--line)" aria-hidden="true" />
             {railButton('threads', Briefcase, t('Threads'), badges.threads)}
             {railButton('needs-you', Inbox, t('Needs you'), badges['needs-you'])}
             {railButton('pulls', GitPullRequest, t('Pull requests'), badges.pulls)}
@@ -948,7 +965,6 @@ function Shell() {
             {railButton('routines', CalendarClock, t('Routines'), badges.routines)}
             {railButton('artifacts', FileText, t('Artifacts'), badges.artifacts)}
             <span className="flex-1" />
-            {railButton('customize', Blocks, t('Customize'), badges.customize)}
             <UsageRailButton active={section === 'usage'} onClick={() => showSection('usage')} />
             <ConnectPhoneButton />
             <AccountMenuButton

@@ -85,11 +85,14 @@ export function TaskEnd({
   task,
   unread,
   done,
+  timeOnly = false,
   children,
 }: {
   task: Task
   unread: boolean
   done: boolean
+  /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
+  timeOnly?: boolean
   children?: ReactNode
 }) {
   useLanguage()
@@ -110,7 +113,7 @@ export function TaskEnd({
       {children}
       <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
         {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
-        {status?.kind === 'waiting' || status?.kind === 'checks' ? (
+        {!timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
           // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
           <span
             className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.accent : 'text-muted-foreground'}`}

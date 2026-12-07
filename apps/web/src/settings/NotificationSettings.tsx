@@ -235,6 +235,16 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           title={t('Muted notifications')}
           help={t('Kinds you asked not to be told about. They still show in Ramu.')}
         />
+        {/* One switch for every kind: off mutes them all, on brings them all back; on while any kind still reaches you. */}
+        <label className="flex w-full flex-row! items-center justify-between gap-4 border-b border-(--line) pb-2 font-medium">
+          <span>{t('All notifications')}</span>
+          <Switch
+            aria-label={t('All notifications')}
+            checked={notifications.muted.length < NOTICE_KINDS.length}
+            disabled={busy}
+            onCheckedChange={(on) => set({ muted: on ? [] : [...NOTICE_KINDS] })}
+          />
+        </label>
         {NOTICE_KINDS.map((kind) => (
           <label key={kind} className="flex w-full flex-row! items-center justify-between gap-4">
             <span>{t(KIND_LABELS[kind])}</span>

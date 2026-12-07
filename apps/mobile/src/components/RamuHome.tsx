@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { RamuChatInfo, RamuTopic, TopicFolder } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { threadStatus } from '@ramu/shared/chat/threadStatus'
+import { chatRowStatus } from '@ramu/shared/chat/threadStatus'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
 import { Hash, Layers, MessagesSquare, Plus } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
@@ -209,8 +209,8 @@ function HostChats({
     const id = taskId ? store.resolveChat(computerId, taskId) : null
     const chat = id ? store.chats.find((entry) => entry.id === id) : undefined
     if (!chat) return online ? say('Loading…') : say('Offline')
-    const state = threadStatus(chat, false)
-    return state ? say(state.short) : ago(chat.lastActiveAt)
+    const state = chatRowStatus(chat, chat.goalState)
+    return state ? say(state.short, state.values) : ago(chat.lastActiveAt)
   }
   const layout = listLayout(topics, folders)
   const byId = new Map(topics.map((topic) => [topic.id, topic]))

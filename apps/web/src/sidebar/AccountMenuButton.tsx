@@ -6,7 +6,7 @@ import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
 import type { SettingsSection } from '../settings/SettingsPage'
 
 /**
- * The foot of the rail: one click opens Settings (Connectors, Plugins and Skills are Customize, on the rail above).
+ * The foot of the rail: one click opens Settings (Connectors, Plugins and Skills are Customize, which Settings links to).
  * Signed in, it is the account's picture with a small gear on its corner, so who is signed in stays visible and the
  * account lives at the top of Settings; signed out it is the gear, since the account is optional.
  */

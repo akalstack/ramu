@@ -270,6 +270,10 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: (topicId: string) => topics().close(topicId),
     },
+    'ramuChat.topicReopen': {
+      args: z.tuple([id]),
+      run: (topicId: string) => topics().reopen(topicId),
+    },
     'ramuChat.topicMove': {
       args: z.tuple([z.array(id).min(1).max(200), id.nullable()]),
       run: (taskIds: string[], topicId: string | null) => topics().move(taskIds, topicId),

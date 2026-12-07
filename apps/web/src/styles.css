@@ -20,6 +20,9 @@
   --field: var(--fill);
   --hover: rgb(var(--ink) / 0.055);
   --pressed: rgb(var(--ink) / 0.09);
+  /* A list row under the pointer, and the open one: hover stays well below the open row, so only one reads as chosen. */
+  --row-hover: rgb(var(--ink) / 0.035);
+  --row-selected: rgb(var(--ink) / 0.1);
   --line: rgb(var(--ink) / 0.075);
   --pane-border-width: 1px;
   --pane-border-color: var(--line);
@@ -92,6 +95,8 @@
   --fill-hover: rgb(var(--ink) / 0.09);
   --hover: rgb(var(--ink) / 0.06);
   --pressed: rgb(var(--ink) / 0.1);
+  --row-hover: rgb(var(--ink) / 0.04);
+  --row-selected: rgb(var(--ink) / 0.1);
   --line: rgb(var(--ink) / 0.085);
   --line-strong: rgb(var(--ink) / 0.14);
   --edge: rgb(var(--ink) / 0.1);

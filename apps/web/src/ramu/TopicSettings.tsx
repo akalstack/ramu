@@ -9,11 +9,8 @@ import {
   type TopicProject,
 } from '@ramu/shared/types'
 import type { WorkModelChoice } from '@ramu/shared/providers/workModel'
-import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Textarea } from '@/components/ui/textarea'
-import { Hash, MessagesSquare, Settings2 } from '@/icons'
-import { isChannelTopic } from '@ramu/shared/topicList'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { t, useLanguage } from '../i18n'
@@ -55,47 +52,19 @@ export function topicSettingsChange(
   return change
 }
 
-/** A topic's own row above its chat: its icon and name, its default project, and its settings. */
-export function TopicHeader({ topic }: { topic: RamuTopic }) {
-  useLanguage()
-  const { viewOnly } = useHostWriteAccess()
-  const [editing, setEditing] = useState(false)
-  const project = topic.projects[0]
-  return (
-    <div className="flex h-11 flex-none items-center gap-2 border-b border-(--line) px-4">
-      <span className="flex size-5 flex-none items-center justify-center text-control" aria-hidden="true">
-        {topic.icon ||
-          (isChannelTopic(topic) ? (
-            <MessagesSquare size={15} className="text-muted-foreground" />
-          ) : (
-            <Hash size={15} className="text-muted-foreground" />
-          ))}
-      </span>
-      <h2 className="m-0 min-w-0 truncate text-control font-medium text-foreground">{topic.title}</h2>
-      {project && (
-        <span className="min-w-0 truncate text-caption text-muted-foreground" title={t('Default project')}>
-          {project.name}
-        </span>
-      )}
-      <span className="flex-1" />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground hover:text-foreground"
-        aria-label={t('Topic settings')}
-        title={t('Topic settings')}
-        disabled={viewOnly}
-        onClick={() => setEditing(true)}
-      >
-        <Settings2 />
-      </Button>
-      {editing && <TopicSettingsSheet topic={topic} onClose={() => setEditing(false)} />}
-    </div>
-  )
-}
+/** A field of Topic settings a menu action opens it on. */
+export type TopicSettingsField = 'title' | 'icon' | 'instructions'
 
-/** A topic's settings: name, icon, instructions, default project and model. */
-export function TopicSettingsSheet({ topic, onClose }: { topic: RamuTopic; onClose: () => void }) {
+/** A topic's settings: name, icon, instructions, default project and model, opened on `focus`. */
+export function TopicSettingsSheet({
+  topic,
+  focus = 'title',
+  onClose,
+}: {
+  topic: RamuTopic
+  focus?: TopicSettingsField
+  onClose: () => void
+}) {
   useLanguage()
   const host = useHost()
   const ws = useWorkspace()
@@ -140,6 +109,7 @@ export function TopicSettingsSheet({ topic, onClose }: { topic: RamuTopic; onClo
         <label className={`${label} w-16 flex-none`}>
           {t('Icon')}
           <Input
+            autoFocus={focus === 'icon'}
             value={icon}
             maxLength={TOPIC_ICON_MAX}
             placeholder="💬"
@@ -150,7 +120,7 @@ export function TopicSettingsSheet({ topic, onClose }: { topic: RamuTopic; onClo
         <label className={`${label} min-w-0 flex-1`}>
           {t('Name')}
           <Input
-            autoFocus
+            autoFocus={focus === 'title'}
             value={title}
             maxLength={80}
             aria-label={t('Name')}
@@ -161,6 +131,7 @@ export function TopicSettingsSheet({ topic, onClose }: { topic: RamuTopic; onClo
       <label className={label}>
         {t('Instructions')}
         <Textarea
+          autoFocus={focus === 'instructions'}
           value={instructions}
           maxLength={TOPIC_INSTRUCTIONS_MAX}
           rows={5}
@@ -187,6 +158,7 @@ export function TopicSettingsSheet({ topic, onClose }: { topic: RamuTopic; onClo
         {t('Model')}
         <ModelChoice
           label={t('Model')}
+          fullWidth
           withoutThread
           value={choice}
           onChange={(value) =>

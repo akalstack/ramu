@@ -10585,4 +10585,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'its provider has the most room': 'penyedianya paling lega',
   'Answering a thread': 'Menjawab thread',
   'Updating a thread': 'Memperbarui thread',
+  'Finished · {0}': 'Selesai · {0}',
+  'On {0} · {1}': 'Di {0} · {1}',
+  'Customize…': 'Sesuaikan…',
+  'All notifications': 'Semua notifikasi',
+  'New topic in {0}': 'Topik baru di {0}',
+  'Closed {0}': '{0} ditutup',
+  'Topic closed': 'Topik ditutup',
+  'Change icon…': 'Ganti ikon…',
+  'Instructions…': 'Instruksi…',
 }

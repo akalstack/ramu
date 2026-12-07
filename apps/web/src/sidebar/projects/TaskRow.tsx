@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { finishThreads } from '../../chat/FinishThreadDialog'
@@ -73,10 +74,19 @@ export function TaskRow({
   depth = 0,
   hideAgents = false,
   subthreads,
+  line,
+  hideHost = false,
   onOpen,
 }: {
   task: Task
   projectName?: string
+  /**
+   * What the second line says in place of the branch, such as a thread's live line or its outcome; `tone` `bad` for a
+   * failure. Null says nothing there, and no branch either.
+   */
+  line?: { text: string; tone?: 'bad' } | null
+  /** Every row in the list is on the same host, which the list already names. */
+  hideHost?: boolean
   hidePin?: boolean
   /** Older quiet runs of the same routine folded into this row. */
   earlierRuns?: number
@@ -102,7 +112,9 @@ export function TaskRow({
   const computers = useComputers()
   // With one host its name would be the same on every row.
   const hostName =
-    computers && computers.computers.length > 1 ? computers.computers.find((c) => c.id === host.id)?.name : undefined
+    !hideHost && computers && computers.computers.length > 1
+      ? computers.computers.find((c) => c.id === host.id)?.name
+      : undefined
   const place = [hostName, projectName].filter(Boolean).join(' · ')
   // Threads of the host on screen can be picked together for a bulk action, where the list offers one.
   const bulk = useBulkActionsContext()
@@ -133,10 +145,10 @@ export function TaskRow({
   const workspace = task.workspaceId ? ws?.workspaces?.find((entry) => entry.id === task.workspaceId) : undefined
   // The list names every thread's branch; an open thread's bindings cover a host whose list does not yet.
   const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
-  const branch = task.branch ?? binding?.taskBranch ?? binding?.checkedOut ?? null
+  const branch = line !== undefined ? null : (task.branch ?? binding?.taskBranch ?? binding?.checkedOut ?? null)
   // A thread waiting on the person says what for on its second line, in place of where its work lands.
   const request = rowRequest(task)
-  const context = !!place || !!branch || !!request
+  const context = !!place || !!branch || !!request || !!line
   const [deleting, setDeleting] = useState(false)
   const sharedWorktree =
     !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId)
@@ -513,7 +525,7 @@ export function TaskRow({
                   contextMenu.onContextMenu(e)
                 }
           }
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-accent [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-soft cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-soft cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
           style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
           tabIndex={0}
@@ -569,7 +581,7 @@ export function TaskRow({
                   aria-label={t('Naming thread')}
                 />
               )}
-              <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done}>
+              <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly={line !== undefined}>
                 <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
                   {roomAction(task) && (
                     <Button
@@ -638,7 +650,15 @@ export function TaskRow({
                     </span>
                   )}
                   {!request && place && <span className="task-project max-w-[60%] flex-none truncate">{place}</span>}
-                  {!request && place && branch && <span aria-hidden>·</span>}
+                  {!request && place && (branch || line) && <span aria-hidden>·</span>}
+                  {!request && line && (
+                    <span
+                      className={cn('task-line min-w-0 truncate', line.tone === 'bad' && 'text-bad')}
+                      title={line.text}
+                    >
+                      {line.text}
+                    </span>
+                  )}
                   {!request && branch && (
                     <span
                       className="task-branch flex min-w-0 items-center gap-0.5"

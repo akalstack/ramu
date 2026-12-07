@@ -1,21 +1,25 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
+import { Pressable } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { RamuTopic } from '@ramu/shared/types'
 import { isRamuChat } from '@ramu/shared/workThreads'
-import { attentionRank } from '@ramu/shared/chat/threadStatus'
+import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
 import { Layers } from '../icons'
+import { font, space, useTheme } from '../theme'
+import { Disclosure } from './Motion'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { threadRoute } from '../runtime/splitLayout'
 import { ActivityPill } from './ActivityPill'
 import { ChatRow } from './ChatRow'
 import { ThreadPicker } from './paneContext'
-import { Sheet, SHEET_SETTLE_MS } from './ui'
+import { SectionLabel, Sheet, SHEET_SETTLE_MS, T } from './ui'
 
 /**
  * The threads the chat on screen looks after, as the desktop lists them beside it: a topic's own threads, or for the main
  * chat the ones no topic holds. One pill with their count sits with the chat's other activity, so it adds no row, and
- * opens them in a sheet; picking one opens that thread.
+ * opens them in a sheet, grouped as on the desktop: Needs you, Running, then Finished folded into one line. Picking one
+ * opens that thread.
  */
 export function RamuThreads({
   computerId,
@@ -30,19 +34,19 @@ export function RamuThreads({
   const say = useSay()
   const router = useRouter()
   const store = useStore()
+  const { c } = useTheme()
   const [open, setOpen] = useState(false)
-  const threads = useMemo(() => {
-    const own = store.chats.filter(
-      (chat) => chat.computerId === computerId && !isRamuChat(chat) && !chat.doneAt && chat.status !== 'archived',
-    )
+  const [finishedOpen, setFinishedOpen] = useState(false)
+  const groups = useMemo(() => {
+    const own = store.chats.filter((chat) => chat.computerId === computerId && !isRamuChat(chat))
     const held = new Set(topics.flatMap((entry) => entry.threadIds))
     // A topic names its threads by the host's task id; the phone's own chat ids differ.
     const mine = topic
       ? own.filter((chat) => topic.threadIds.includes(chat.taskId))
       : own.filter((chat) => !held.has(chat.taskId))
-    // As on the desktop: what needs the person first, then work under way, then threads that only finished.
-    return mine.sort((a, b) => attentionRank(a) - attentionRank(b) || b.lastActiveAt - a.lastActiveAt)
+    return chatThreadGroups(mine, Date.now())
   }, [store.chats, computerId, topic, topics])
+  const count = groups.reduce((sum, group) => sum + group.threads.length, 0)
   // The sheet closes before the thread opens, so the thread is not drawn under a sheet on its way out.
   const picker = useMemo(
     () => ({
@@ -54,8 +58,8 @@ export function RamuThreads({
     }),
     [router],
   )
-  if (!threads.length) return null
-  const label = threads.length === 1 ? say('1 thread') : say('{0} threads', { 0: threads.length })
+  if (!count) return null
+  const label = count === 1 ? say('1 thread') : say('{0} threads', { 0: count })
   return (
     <>
       <ActivityPill icon={Layers} label={label} onPress={() => setOpen(true)} />
@@ -65,8 +69,39 @@ export function RamuThreads({
         title={topic ? say('Threads in this topic') : say('Threads it looks after')}
       >
         <ThreadPicker.Provider value={picker}>
-          {threads.map((chat, index) => (
-            <ChatRow key={chat.id} chat={chat} divider={index > 0} />
+          {groups.map((group) => (
+            <Fragment key={group.key}>
+              {group.key === 'finished' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: finishedOpen }}
+                  onPress={() => setFinishedOpen(!finishedOpen)}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: space.xs,
+                    paddingHorizontal: space.l,
+                    paddingTop: space.l,
+                    paddingBottom: space.s,
+                    backgroundColor: pressed ? c.pressed : 'transparent',
+                  })}
+                >
+                  <T
+                    size={font.caption}
+                    weight="600"
+                    tone="muted"
+                    style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}
+                  >
+                    {say('Finished · {0}', { 0: group.threads.length })}
+                  </T>
+                  <Disclosure open={finishedOpen} size={13} color={c.muted} />
+                </Pressable>
+              ) : (
+                <SectionLabel>{say(group.label)}</SectionLabel>
+              )}
+              {(group.key !== 'finished' || finishedOpen) &&
+                group.threads.map((chat, index) => <ChatRow key={chat.id} chat={chat} divider={index > 0} />)}
+            </Fragment>
           ))}
         </ThreadPicker.Provider>
       </Sheet>

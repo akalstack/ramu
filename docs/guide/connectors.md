@@ -1,6 +1,6 @@
 # Connectors
 
-A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Customize** on the rail (⌘8), as **Connectors** and **MCP servers** in its list, and on the phone in **Settings → Work and tools → Connectors**:
+A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Customize** (⌘8, or **Customize…** when you right-click the rail or in **Settings → Work and tools**), as **Connectors** and **MCP servers** in its list, and on the phone in **Settings → Work and tools → Connectors**:
 
 - **Connectors** (**Services** on the phone): the services built into Ramu. A row opens a short card about the service; **Sign in** on it is the only step. There is nothing to install or review, and a sign-in you leave unfinished leaves nothing behind.
 - **MCP servers:** servers you added, recommended hosted servers, and servers a [plugin](plugins.md) added. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.

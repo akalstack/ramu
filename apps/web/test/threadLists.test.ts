@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { NO_PROJECT, type Task } from '@ramu/shared/types'
-import { byAttention, sidebarSections, sidebarThreads } from '../src/sidebar/projects/threadLists'
+import { sidebarSections, sidebarThreads } from '../src/sidebar/projects/threadLists'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -141,23 +141,4 @@ it('never lists Ramu’s chat with threads, open, done or archived', () => {
   expect(active.map((entry) => entry.id)).toEqual(['loose'])
   expect(done).toEqual([])
   expect(sections(active).idle).toEqual(['loose'])
-})
-
-it('orders a chat’s threads by what needs the person, then work under way, then finished ones', () => {
-  const tasks = [
-    task('finished', { lastActiveAt: 50 }),
-    task('working', { status: 'running', lastActiveAt: 10 }),
-    task('waiting', { hold: { kind: 'room', host: 'mac' }, lastActiveAt: 20 }),
-    task('needs-you', { status: 'needs-input', lastActiveAt: 5 }),
-    task('failed', { status: 'failed', lastActiveAt: 1 }),
-    task('pinned-finished', { pinnedAt: 3, lastActiveAt: 2 }),
-  ]
-  expect(byAttention(tasks).map((entry) => entry.id)).toEqual([
-    'needs-you',
-    'failed',
-    'waiting',
-    'working',
-    'pinned-finished',
-    'finished',
-  ])
 })

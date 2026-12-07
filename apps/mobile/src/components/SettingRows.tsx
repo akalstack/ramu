@@ -25,6 +25,7 @@ import {
   rowDefaultEdits,
   sectionLabel,
   splitAdvanced,
+  switchAllMuted,
   switchMuted,
   visibleGroups,
   type RowGroup,
@@ -388,6 +389,13 @@ function MutedRow({
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
         <RowLabel title={say(row.title)} help={row.help && say(row.help)} />
       </View>
+      {/* One switch for every kind: off mutes them all, on brings them all back; on while any kind still reaches you. */}
+      <ToggleRow
+        title={say('All notifications')}
+        value={row.options.some((option) => !muted.includes(option.value))}
+        disabled={disabled}
+        onChange={(on) => host.set(row.path, switchAllMuted(row, value, on))}
+      />
       {row.options.map((option) => (
         <ToggleRow
           key={String(option.value)}

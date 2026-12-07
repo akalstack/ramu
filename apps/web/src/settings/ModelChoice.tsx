@@ -37,6 +37,7 @@ export function ModelChoice({
   onChange,
   withoutThread = false,
   onlyModels = false,
+  fullWidth = false,
 }: {
   label: string
   value: ModelChoiceValue
@@ -45,6 +46,8 @@ export function ModelChoice({
   withoutThread?: boolean
   /** Only a model: no Same as thread or Default model, as when choosing the default itself. */
   onlyModels?: boolean
+  /** Under its label in a form, as wide as the fields around it, rather than at the end of a settings row. */
+  fullWidth?: boolean
 }) {
   const { catalogs } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
@@ -61,7 +64,7 @@ export function ModelChoice({
     : undefined
   const logins = useLoginChoices({ ...DEFAULT_AGENT_SETTINGS, ...(explicit ?? {}) })
   return (
-    <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+    <span className={`flex min-w-0 flex-wrap items-center gap-1.5 ${fullWidth ? 'justify-start' : 'justify-end'}`}>
       <Combobox
         label={label}
         value={
@@ -75,7 +78,7 @@ export function ModelChoice({
         }
         searchPlaceholder={t('Search models')}
         emptyText={t('No matching models')}
-        className="min-w-0 max-w-[230px]"
+        className={fullWidth ? 'min-w-0 flex-1' : 'min-w-0 max-w-[230px]'}
         options={[
           ...(withoutThread || onlyModels ? [] : [{ value: THREAD, label: t('Same as thread') }]),
           ...(onlyModels ? [] : [{ value: DEFAULT, label: t('Default model') }]),

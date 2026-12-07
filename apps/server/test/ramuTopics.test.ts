@@ -193,6 +193,20 @@ describe('topics', () => {
     expect(topics.named('Billing revamp')).toBeNull()
   })
 
+  it('reopens a closed topic as it was, for Undo', async () => {
+    const { topics, billing } = await setup()
+    const invoice = await ws.createTask({ projectId: billing.id, title: 'Invoice PDFs', mode: 'current' })
+    const topic = await topics.create({ title: 'Billing revamp', threadIds: [invoice.id] })
+    await topics.close(topic.id, 1234)
+    const back = topics.reopen(topic.id)
+    expect(back).toMatchObject({ id: topic.id, closedAt: null, threadIds: [invoice.id] })
+    expect(topics.list().map((entry) => entry.id)).toEqual([topic.id])
+    expect(ws.getTask(topic.taskId).status).not.toBe('archived')
+    expect(topics.named('Billing revamp')?.id).toBe(topic.id)
+    // Reopening an open topic changes nothing.
+    expect(topics.reopen(topic.id).closedAt).toBeNull()
+  })
+
   it('gives a group its own topic once, and keeps a group sent to the main chat there', async () => {
     const { topics } = await setup()
     let announced = 0

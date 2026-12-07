@@ -18,6 +18,7 @@ import {
   sectionById,
   setHostSetting,
   splitAdvanced,
+  switchAllMuted,
   switchMuted,
   visibleGroups,
 } from '../src/runtime/settingsModel.ts'
@@ -553,4 +554,9 @@ test('a muted kind switched back on leaves the list, and one switched off joins 
   // Nothing saved yet reads as nothing muted, and a kind this phone does not know stays muted.
   assert.deepEqual(switchMuted(row, undefined, 'input', false), ['input'])
   assert.deepEqual(switchMuted(row, ['later-kind'], 'input', false), ['input', 'later-kind'])
+  // All notifications mutes every kind offered, or none, keeping a kind this phone does not know as it was.
+  const offered = row.options.map((option) => option.value)
+  assert.deepEqual(switchAllMuted(row, ['review', 'later-kind'], false), [...offered, 'later-kind'])
+  assert.deepEqual(switchAllMuted(row, [...offered, 'later-kind'], true), ['later-kind'])
+  assert.deepEqual(switchAllMuted(row, undefined, false), offered)
 })

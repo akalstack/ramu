@@ -1913,6 +1913,8 @@ export interface RamuMethods extends ArtifactMethods {
   'ramuChat.topicFromMessage'(sessionId: string, seq: number, title: string): import('./types/workspace').RamuTopic
   /** Closes a topic: its chat is archived, its threads keep running, and the main chat gets one line about it. */
   'ramuChat.topicClose'(topicId: string): import('./types/workspace').RamuTopic
+  /** Undoes `ramuChat.topicClose`: the topic lists again as it was. */
+  'ramuChat.topicReopen'(topicId: string): import('./types/workspace').RamuTopic
   /** Moves threads into a topic, or back to the main chat with null. */
   'ramuChat.topicMove'(taskIds: string[], topicId: string | null): import('./types/workspace').RamuTopic | null
   /** The folders of Ramu's list on this host, in order. */

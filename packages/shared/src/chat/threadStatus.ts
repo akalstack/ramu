@@ -264,6 +264,16 @@ export function threadStatus(task: LifecycleTask, unread: boolean, goal?: GoalLi
 }
 
 /**
+ * What the row of a chat (the main chat or a topic) says under its name: a short live state while it works, waits its
+ * turn or needs the person, or null so the row shows when it was last active. A chat is an ongoing conversation, so
+ * it never reads Finished or Stopped; its unseen replies show as the row's unread dot instead.
+ */
+export function chatRowStatus(task: LifecycleTask, goal?: GoalLike | null): ThreadStatus | null {
+  const status = threadStatus(task, false, goal)
+  return !status || status.kind === 'finished' || status.kind === 'stopped' ? null : status
+}
+
+/**
  * Whether a status mark takes a goal's shape (a target) rather than the dot. Every status sits in the same place and
  * keeps its colour; only the shape says a goal is behind it. A finished run is a dot, since its goal is over.
  */
@@ -289,10 +299,11 @@ export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
 
 /**
  * Where a thread goes in a list of the threads a chat looks after: 0 when it needs the person (input, approval, a limit,
- * a failure), 1 while it works or waits its turn, 2 once it only finished or stopped and waits to be marked done.
+ * a failure), 1 while it works or waits its turn, 2 once it only finished or stopped and waits to be marked done. An
+ * unfinished goal counts, so a thread between a goal's turns still works.
  */
-export function attentionRank(task: LifecycleTask): 0 | 1 | 2 {
-  const status = threadStatus(task, false)
+export function attentionRank(task: LifecycleTask, goal?: GoalLike | null): 0 | 1 | 2 {
+  const status = threadStatus(task, false, goal)
   if (!status) return 2
   if (statusTone(status) !== 'neutral') return 0
   return status.kind === 'stopped' || status.kind === 'finished' ? 2 : 1

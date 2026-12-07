@@ -17,19 +17,22 @@ import { useQuery } from '@tanstack/react-query'
 import type { Computer, RamuTopic, Task, TopicFolder } from '@ramu/shared/types'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { threadStatus } from '@ramu/shared/chat/threadStatus'
+import { chatRowStatus } from '@ramu/shared/chat/threadStatus'
 import { BrandIcon } from '@/components/brand-icon'
 import { DeviceIcon } from '@/components/device-icon'
+import { Button } from '@/components/desktop-button'
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
-import { ChevronDown, Ellipsis, Folder, Hash, Layers, MessagesSquare, Plus } from '@/icons'
+import { ChevronDown, ChevronRight, Ellipsis, Folder, Hash, Layers, MessagesSquare, Plus } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { ListGroup, ListRow, SectionList } from '../navigation/SectionLayout'
 import { TaskRow } from '../sidebar/projects/TaskRow'
-import { byAttention, sidebarThreads, threadProjectName } from '../sidebar/projects/threadLists'
-import { threadsOfTopic } from '@ramu/shared/workThreads'
+import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
+import { threadProjectName } from '../sidebar/projects/threadLists'
+import { chatThreadGroups, chatThreadLine } from '@ramu/shared/chat/chatThreads'
+import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
 import { topicUnread } from './channelTopics'
@@ -193,23 +196,23 @@ function HostChats({
   }
   const main = useRamuChat(host.status !== 'offline')
   const kinds = useChannelKinds(host.id, host.status !== 'offline' && topics.some(isChannelTopic))
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<{ folderId: string | null } | null>(null)
   useEffect(() => {
     if (!shown) return
-    const open = () => setCreating(true)
+    const open = () => setCreating({ folderId: null })
     window.addEventListener('ramu:new-topic', open)
     return () => window.removeEventListener('ramu:new-topic', open)
   }, [shown])
   // Every chat row keeps its second line, so rows don't change height while a host loads or switches.
   const waiting = host.status === 'offline' ? t('Offline') : t('Loading…')
-  const status = (task: Task | undefined, unread = task ? ws.unread.has(task.id) : false) => {
+  // A chat is ongoing: its line says what it does while it works or needs the person, otherwise when it was last
+  // active. Replies not seen yet show as the row's dot.
+  const status = (task: Task | undefined) => {
     if (!task) return waiting
-    const state = threadStatus(task, unread)
-    return state ? t(state.short) : timeAgo(task.lastActiveAt)
+    const state = chatRowStatus(task, task.goalState)
+    return state ? t(state.short, state.values) : timeAgo(task.lastActiveAt)
   }
-  // A channel topic's answers already reached the chat app, so its line doesn't call them unseen.
-  const topicStatus = (entry: RamuTopic) =>
-    status(ws.task(entry.taskId), !isChannelTopic(entry) && ws.unread.has(entry.taskId))
+  const topicStatus = (entry: RamuTopic) => status(ws.task(entry.taskId))
   const unread = (entry: RamuTopic) => topicUnread(entry, ws.unread, (taskId) => ws.task(taskId))
   const folders = useTopicFolders(host.id, host.status !== 'offline').data ?? []
   const calls = useTopicCalls()
@@ -236,27 +239,15 @@ function HostChats({
           )
     if (next) void calls.arrange(next)
   }
-  const row = (id: string) => {
+  const row = (id: string, depth = 0) => {
     const entry = byId.get(id)!
     const kind = entry.channels.map((binding) => kinds.get(binding.channelId)).find(Boolean)
     return (
       <TopicRow
         key={entry.id}
         topic={entry}
-        topics={topics}
-        folders={{
-          list: folders,
-          move: (folderId) => {
-            const next = dropTopic(
-              layout,
-              entry.id,
-              folderId ? { kind: 'folder', id: folderId } : { kind: 'top' },
-              () => isChannelTopic(entry),
-            )
-            if (next) void calls.arrange(next)
-          },
-        }}
         draggable={!viewOnly}
+        depth={depth}
         icon={
           kind ? (
             <BrandIcon brand={kind} size={13} />
@@ -298,39 +289,58 @@ function HostChats({
         onDragCancel={dragDone}
         onDragEnd={drop}
       >
-        <DropArea id="top">
-          <SortableContext items={layout.top.map(topicKey)} strategy={verticalListSortingStrategy}>
-            {layout.top.map(row)}
-          </SortableContext>
-        </DropArea>
-        <ListRow
-          icon={<Plus />}
-          title={t('New topic')}
-          className="text-muted-foreground"
-          onClick={() => setCreating(true)}
-        />
-        <SortableContext
-          items={layout.folders.map((entry) => folderKey(entry.id))}
-          strategy={verticalListSortingStrategy}
-        >
-          {layout.folders.map((entry, index) => (
-            <FolderGroup
-              key={entry.id}
-              folder={folders.find((folder) => folder.id === entry.id)!}
-              count={entry.topicIds.length}
-              place={{ index, of: layout.folders.length }}
-              moveTo={(to) => {
-                const target = layout.folders[to]
-                const next = target && dropFolder(layout, entry.id, target.id)
-                if (next) void calls.arrange(next)
-              }}
-            >
-              <SortableContext items={entry.topicIds.map(topicKey)} strategy={verticalListSortingStrategy}>
-                {entry.topicIds.map(row)}
+        {/* One Topics block: topics in no folder first, then folders with their topics indented under them. With
+          nothing in it yet, one quiet New topic row stands in for the whole block. */}
+        {layout.top.length || layout.folders.length ? (
+          <ListGroup
+            id={groupId('ramu-topics')}
+            title={t('Topics')}
+            count={layout.top.length + layout.folders.reduce((sum, entry) => sum + entry.topicIds.length, 0)}
+            actions={
+              !viewOnly && <NewTopicButton label={t('New topic')} onClick={() => setCreating({ folderId: null })} />
+            }
+          >
+            <DropArea id="top">
+              <SortableContext items={layout.top.map(topicKey)} strategy={verticalListSortingStrategy}>
+                {layout.top.map((id) => row(id))}
               </SortableContext>
-            </FolderGroup>
-          ))}
-        </SortableContext>
+            </DropArea>
+            <SortableContext
+              items={layout.folders.map((entry) => folderKey(entry.id))}
+              strategy={verticalListSortingStrategy}
+            >
+              {layout.folders.map((entry, index) => (
+                <FolderGroup
+                  key={entry.id}
+                  folder={folders.find((folder) => folder.id === entry.id)!}
+                  count={entry.topicIds.length}
+                  place={{ index, of: layout.folders.length }}
+                  moveTo={(to) => {
+                    const target = layout.folders[to]
+                    const next = target && dropFolder(layout, entry.id, target.id)
+                    if (next) void calls.arrange(next)
+                  }}
+                  onNewTopic={() => setCreating({ folderId: entry.id })}
+                >
+                  <SortableContext items={entry.topicIds.map(topicKey)} strategy={verticalListSortingStrategy}>
+                    {entry.topicIds.map((id) => row(id, 1))}
+                  </SortableContext>
+                </FolderGroup>
+              ))}
+            </SortableContext>
+          </ListGroup>
+        ) : (
+          <>
+            <ListRow
+              icon={<Plus />}
+              title={t('New topic')}
+              className="text-muted-foreground"
+              onClick={() => setCreating({ folderId: null })}
+            />
+            {/* A topic dragged out of a channel group still has somewhere to land. */}
+            <DropArea id="top">{null}</DropArea>
+          </>
+        )}
         {layout.channels.length > 0 && (
           <ListGroup id={groupId('ramu-channel-topics')} title={t('Channels')} count={layout.channels.length}>
             <SortableContext items={layout.channels.map(topicKey)} strategy={verticalListSortingStrategy}>
@@ -341,50 +351,136 @@ function HostChats({
       </DndContext>
       {creating && (
         <NewTopicDialog
-          onClose={() => setCreating(false)}
-          // A topic made on another host opens there, so that host comes on screen with it.
-          onCreated={shown ? undefined : () => select(host.id, { kind: 'ramu' })}
+          onClose={() => setCreating(null)}
+          onCreated={(created) => {
+            // A topic made from a folder's + goes into that folder.
+            const into = creating.folderId
+            const next =
+              into &&
+              dropTopic(
+                { ...layout, top: [...layout.top, created.id] },
+                created.id,
+                { kind: 'folder', id: into },
+                () => false,
+              )
+            if (next) void calls.arrange(next)
+            // A topic made on another host opens there, so that host comes on screen with it.
+            if (!shown) select(host.id, { kind: 'ramu' })
+          }}
         />
       )}
     </>
   )
 }
 
-/** How many of the chat's threads the shortcut list shows; the rest are in Threads. */
-const CHAT_THREAD_LIMIT = 6
+/** How many finished threads the chat's list opens to; the rest are in Threads. */
+const CHAT_FINISHED_LIMIT = 6
 
 /**
  * Shortcuts to the threads the chat on screen looks after: a topic's own threads, or for the main chat the ones no topic
  * holds. Each is the thread list's own row, so opening one moves to Threads with it open, and its one-click answer works
  * here too. A thread belongs to one chat, so its reports go to one place; the main chat still sees them all.
+ *
+ * What needs the person leads, then what runs; finished threads fold into one line, and a thread that delivered its
+ * work leaves a day later. Rows say what each thread does now or how it ended rather than its branch, and name their
+ * project only when the rows' projects differ, since the section is already this host's.
  */
 function ChatThreads({ topic, topics }: { topic: RamuTopic | null; topics: RamuTopic[] }) {
   useLanguage()
   const ws = useWorkspace()
+  const [finishedOpen, setFinishedOpen] = useState(false)
   const inTopics = new Set(topics.flatMap((entry) => entry.threadIds))
   const own = topic ? threadsOfTopic(ws.tasks, topic) : ws.tasks.filter((task) => !inTopics.has(task.id))
-  // What needs the person leads; threads that only finished come last, behind All in Threads once there are many.
-  const threads = byAttention(sidebarThreads(own).active)
-  if (!threads.length) return null
-  const shown = threads.slice(0, CHAT_THREAD_LIMIT)
+  const groups = chatThreadGroups(
+    own.filter((task) => !isRamuChat(task)),
+    Date.now(),
+  )
+  const total = groups.reduce((sum, group) => sum + group.threads.length, 0)
+  if (!total) return null
+  const listed = groups.flatMap((group) => group.threads)
+  const oneProject = listed.every((task) => task.projectId === listed[0]!.projectId)
+  const row = (task: Task) => {
+    const line = chatThreadLine(task)
+    return (
+      <TaskRow
+        key={task.id}
+        task={task}
+        hideHost
+        projectName={oneProject ? undefined : threadProjectName(ws.projects, task.projectId)}
+        line={
+          line && {
+            text: [t(line.label, line.values), line.detail].filter(Boolean).join(' '),
+            ...(line.tone === 'bad' ? { tone: 'bad' as const } : {}),
+          }
+        }
+      />
+    )
+  }
+  let shown = 0
   return (
     <ListGroup
       id="ramu-chat-threads"
       title={topic ? t('Threads in this topic') : t('Threads it looks after')}
-      count={threads.length}
+      count={total}
     >
-      {shown.map((task) => (
-        <TaskRow key={task.id} task={task} projectName={threadProjectName(ws.projects, task.projectId)} />
-      ))}
-      {threads.length > shown.length && (
+      {groups.map((group) => {
+        if (group.key !== 'finished') {
+          shown += group.threads.length
+          return (
+            <div key={group.key} role="group" aria-label={t(group.label)} className="flex flex-col gap-0.5">
+              <div className="px-2 pt-1 text-caption text-muted-foreground">{t(group.label)}</div>
+              {group.threads.map(row)}
+            </div>
+          )
+        }
+        const rows = finishedOpen ? group.threads.slice(0, CHAT_FINISHED_LIMIT) : []
+        shown += rows.length
+        return (
+          <div key={group.key} className="flex flex-col gap-0.5">
+            <Button
+              variant="tree"
+              aria-expanded={finishedOpen}
+              aria-controls="ramu-chat-finished"
+              onClick={() => setFinishedOpen(!finishedOpen)}
+              className="h-[30px] min-h-[30px] gap-1 pr-2 pl-2 text-caption leading-5 text-muted-foreground hover:bg-accent"
+            >
+              {t('Finished · {0}', { 0: group.threads.length })}
+              <ChevronRight
+                aria-hidden
+                className={cn('size-3.5 flex-none transition-transform', finishedOpen && 'rotate-90')}
+              />
+            </Button>
+            <div id="ramu-chat-finished" className="flex flex-col gap-0.5" hidden={!finishedOpen}>
+              {rows.map(row)}
+            </div>
+          </div>
+        )
+      })}
+      {total > shown && (
         <ListRow
-          title={t('All {0} in Threads', { 0: threads.length })}
+          title={t('All {0} in Threads', { 0: total })}
           className="text-muted-foreground"
           // The Threads list follows the chat chosen here, so it opens on exactly these threads.
           onClick={() => ws.showSection('projects')}
         />
       )}
     </ListGroup>
+  )
+}
+
+/** The + on the Topics header and on a folder's header, shown while the header is pointed at or focused. */
+function NewTopicButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className={cn(ICON_BUTTON_CLASS, 'opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100')}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <Plus size={14} />
+    </Button>
   )
 }
 
@@ -428,12 +524,15 @@ function FolderGroup({
   count,
   place,
   moveTo,
+  onNewTopic,
   children,
 }: {
   folder: TopicFolder
   count: number
   place: { index: number; of: number }
   moveTo: (index: number) => void
+  /** Starts a topic that goes into this folder. */
+  onNewTopic: () => void
   children: ReactNode
 }) {
   useLanguage()
@@ -470,7 +569,11 @@ function FolderGroup({
         count={count}
         actions={
           items.length > 0 && (
-            <Menu label={t('Folder options')} icon={<Ellipsis size={14} />} align="end" items={items} />
+            // As on the Topics header: its + and ⋯ show while the pointer or focus is on the header.
+            <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/head:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+              <NewTopicButton label={t('New topic in {0}', { 0: folder.title })} onClick={onNewTopic} />
+              <Menu label={t('Folder options')} icon={<Ellipsis size={14} />} align="end" items={items} />
+            </span>
           )
         }
       >
@@ -492,9 +595,8 @@ function FolderGroup({
 /** A topic's row, with its actions in a menu on hover and on right-click; dragged to reorder or move it. */
 function TopicRow({
   topic,
-  topics,
-  folders,
   draggable,
+  depth,
   icon,
   status,
   attention,
@@ -503,9 +605,9 @@ function TopicRow({
   onOpen,
 }: {
   topic: RamuTopic
-  topics: RamuTopic[]
-  folders: { list: TopicFolder[]; move: (folderId: string | null) => void }
   draggable: boolean
+  /** 1 for a topic in a folder, so it sits indented under the folder's header. */
+  depth: number
   icon: React.ReactNode
   status: string | undefined
   attention: boolean
@@ -513,7 +615,7 @@ function TopicRow({
   selected: boolean
   onOpen: () => void
 }) {
-  const { items, dialogs } = useTopicMenu(topic, topics, folders)
+  const { items, dialogs } = useTopicMenu(topic)
   const context = useContextMenu(t('Topic options'), items)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: topicKey(topic.id),
@@ -528,6 +630,7 @@ function TopicRow({
     >
       <ListRow
         icon={icon}
+        depth={depth}
         title={topic.title}
         status={status}
         attention={attention}

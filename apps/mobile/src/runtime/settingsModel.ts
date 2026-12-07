@@ -1000,6 +1000,14 @@ export function switchMuted(row: { options: Option[] }, muted: unknown, kind: Op
   return [...offered.filter((entry) => (entry === kind ? !on : current.includes(entry))), ...kept]
 }
 
+/** Every offered kind muted, or none; kinds this phone does not offer (from a newer host) stay as they were. */
+export function switchAllMuted(row: { options: Option[] }, muted: unknown, on: boolean): Value[] {
+  const current: unknown[] = Array.isArray(muted) ? muted : []
+  const offered = row.options.map((option) => option.value)
+  const kept = current.filter((entry) => !offered.includes(entry as Value)) as Value[]
+  return on ? kept : [...offered, ...kept]
+}
+
 export function applyValue(snapshot: SettingsSnapshot, path: string, value: unknown): SettingsSnapshot {
   return {
     ...snapshot,

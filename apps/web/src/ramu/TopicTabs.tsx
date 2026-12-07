@@ -9,12 +9,20 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { Dialog, type MenuEntry } from '../Menu'
+import { afterMenuCloses, Dialog, type MenuEntry } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
-import { TOPIC_STALE_MS, topicLastActive, selectTopic } from './topics'
-import { arrangedTopics, arrangement } from './topicLayout'
-import { isChannelTopic, type ListLayout } from '@ramu/shared/topicList'
+import { TOPIC_STALE_MS, topicLastActive, selectTopic, selectedTopic, useRamuTopics, useTopicFolders } from './topics'
+import { arrangedTopics, arrangement, dropTopic } from './topicLayout'
+import { TopicSettingsSheet, type TopicSettingsChange, type TopicSettingsField } from './TopicSettings'
+import { notify } from '@/components/app-toaster'
+import { TOAST_MS } from '../chat/notificationCenter'
+import { NO_PROJECT } from '@ramu/shared/types'
+import { isModelListed } from '@ramu/shared/providers/modelVisibility'
+import { useModelSets } from '../models/ModelSets'
+import { modelOption } from '../models/modelOptions'
+import { useAppSettings } from '../settings/AppSettings'
+import { isChannelTopic, listLayout, type ListLayout } from '@ramu/shared/topicList'
 
 /** Calls on the topics of the host on screen, reading the list again after each change. */
 export function useTopicCalls() {
@@ -47,19 +55,44 @@ export function useTopicCalls() {
       ws.showRamu()
       return topic
     },
-    update: async (topicId: string, change: { title?: string; projectIds?: string[] }) => {
+    update: async (topicId: string, change: TopicSettingsChange) => {
       await host.invoke('ramuChat.topicUpdate', topicId, change)
       await refresh()
     },
+    /**
+     * Closes a topic. Only the topic on screen hands its place to the main chat; closing another leaves the open chat
+     * where it is. Its row leaves at once, and Undo brings it back, open again if it was.
+     */
     close: async (topicId: string) => {
       if (!canWrite()) return
+      const key = ipcQueryKeyOn(host.id, 'ramuChat.topics')
+      const before = queries.getQueryData<RamuTopic[]>(key)
+      const title = before?.find((entry) => entry.id === topicId)?.title
+      const wasOpen = selectedTopic(host.id) === topicId
       try {
         await host.invoke('ramuChat.topicClose', topicId)
-        selectTopic(host.id, null)
-        await refresh()
       } catch (error) {
         notifyError(errorText(error), t('Close topic'))
+        return
       }
+      if (wasOpen) selectTopic(host.id, null)
+      queries.setQueryData<RamuTopic[]>(key, (current) => current?.filter((entry) => entry.id !== topicId))
+      void refresh()
+      notify.add({
+        timeout: TOAST_MS.info,
+        title: title ? t('Closed {0}', { 0: title }) : t('Topic closed'),
+        actionProps: {
+          children: t('Undo'),
+          onClick: () =>
+            void host
+              .invoke('ramuChat.topicReopen', topicId)
+              .then(async () => {
+                await refresh()
+                if (wasOpen) selectTopic(host.id, topicId)
+              })
+              .catch((error: unknown) => notifyError(errorText(error), t('Undo'))),
+        },
+      })
     },
     createFolder: (title: string, topicIds: string[]) =>
       folderCall(() => host.invoke('ramuChat.folderCreate', title, topicIds)),
@@ -207,40 +240,100 @@ function TopicProjectsDialog({ topic, onClose }: { topic: RamuTopic; onClose: ()
 }
 
 /**
- * A topic's actions, for its row in Ramu's list: renaming, its projects, where its chat-app groups go, and closing it.
- * `dialogs` holds the rename or projects dialog while one is open.
+ * A topic's actions, one list for its row's ⋯ and right-click menu in Ramu's list and for the title menu over its chat:
+ * what Topic settings holds (name, icon, instructions, default project, model), then its projects, its folder, where
+ * its chat-app groups go, and closing it. `dialogs` holds the dialog one of them opened.
  */
-export function useTopicMenu(
-  topic: RamuTopic,
-  topics: RamuTopic[],
-  /** The list's folders and how to move a topic between them; absent where the topic has no place in a list. */
-  folders?: { list: TopicFolder[]; move: (folderId: string | null) => void },
-): { items: MenuEntry[]; dialogs: ReactNode } {
+export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: ReactNode } {
+  const host = useHost()
+  const ws = useWorkspace()
   const calls = useTopicCalls()
   const { viewOnly } = useHostWriteAccess()
-  const [dialog, setDialog] = useState<'rename' | 'projects' | 'folder' | null>(null)
-  const folderItems: MenuEntry[] = folders
-    ? [
-        {
-          key: 'folder',
-          label: t('Move to folder'),
-          submenu: [
-            ...folders.list
-              .filter((folder) => folder.id !== topic.folderId)
-              .map((folder) => ({ key: folder.id, label: folder.title, onSelect: () => folders.move(folder.id) })),
-            ...(topic.folderId ? [{ key: 'out', label: t('Out of folder'), onSelect: () => folders.move(null) }] : []),
-            { key: 'new', label: t('New folder…'), onSelect: () => setDialog('folder') },
-          ],
-        },
-      ]
-    : []
+  const connected = host.status !== 'offline'
+  const topics = useRamuTopics(host.id, connected).data ?? []
+  const folders = useTopicFolders(host.id, connected).data ?? []
+  const { catalogs } = useModelSets()
+  const { visibleModels } = useAppSettings().preferences
+  const [dialog, setDialog] = useState<'projects' | 'folder' | TopicSettingsField | null>(null)
+  const update = (change: TopicSettingsChange) =>
+    void calls.update(topic.id, change).catch((error: unknown) => notifyError(errorText(error), t('Topic')))
+  const local = topic.projects.filter((project) => !project.host).map((project) => project.id)
+  const projects = ws.projects.filter((project) => project.id !== NO_PROJECT)
+  const model = topic.model ?? null
+  const models = catalogs
+    .flatMap((catalog) => catalog.models)
+    .filter(
+      (entry) =>
+        (!entry.isLegacy && isModelListed(visibleModels, entry)) ||
+        (model?.provider === entry.provider && model.model === entry.id),
+    )
+  const moveTo = (folderId: string | null) => {
+    const next = dropTopic(
+      listLayout(topics, folders),
+      topic.id,
+      folderId ? { kind: 'folder', id: folderId } : { kind: 'top' },
+      () => isChannelTopic(topic),
+    )
+    if (next) void calls.arrange(next)
+  }
   const groups = topic.channels.filter((binding) => !binding.thread)
   const items: MenuEntry[] = viewOnly
     ? []
     : [
-        { key: 'rename', label: t('Rename…'), onSelect: () => setDialog('rename') },
-        { key: 'projects', label: t('Projects…'), onSelect: () => setDialog('projects') },
-        ...folderItems,
+        { key: 'rename', label: t('Rename…'), onSelect: () => afterMenuCloses(() => setDialog('title')) },
+        { key: 'icon', label: t('Change icon…'), onSelect: () => afterMenuCloses(() => setDialog('icon')) },
+        {
+          key: 'instructions',
+          label: t('Instructions…'),
+          onSelect: () => afterMenuCloses(() => setDialog('instructions')),
+        },
+        ...(projects.length
+          ? [
+              {
+                key: 'default-project',
+                label: t('Default project'),
+                submenu: projects.map((project) => ({
+                  key: project.id,
+                  label: project.name,
+                  selected: local[0] === project.id,
+                  onSelect: () => update({ projectIds: [project.id, ...local.filter((id) => id !== project.id)] }),
+                })),
+              },
+            ]
+          : []),
+        {
+          key: 'model',
+          label: t('Model'),
+          submenu: [
+            { key: 'default', label: t('Default model'), selected: !model, onSelect: () => update({ model: null }) },
+            ...models.map((entry) => ({
+              key: `${entry.provider}:${entry.id}`,
+              label: modelOption(entry, entry.id).label,
+              selected: model?.provider === entry.provider && model.model === entry.id,
+              onSelect: () => update({ model: { provider: entry.provider, model: entry.id } }),
+            })),
+          ],
+        },
+        { key: 'projects', label: t('Projects…'), onSelect: () => afterMenuCloses(() => setDialog('projects')) },
+        ...(isChannelTopic(topic)
+          ? []
+          : [
+              {
+                key: 'folder',
+                label: t('Move to folder'),
+                submenu: [
+                  ...folders
+                    .filter((folder) => folder.id !== topic.folderId)
+                    .map((folder) => ({ key: folder.id, label: folder.title, onSelect: () => moveTo(folder.id) })),
+                  ...(topic.folderId ? [{ key: 'out', label: t('Out of folder'), onSelect: () => moveTo(null) }] : []),
+                  {
+                    key: 'new',
+                    label: t('New folder…'),
+                    onSelect: () => afterMenuCloses(() => setDialog('folder')),
+                  },
+                ],
+              },
+            ]),
         ...groups.flatMap((binding): MenuEntry[] => [
           { key: `sep:${binding.conversationId}`, separator: true },
           {
@@ -263,14 +356,8 @@ export function useTopicMenu(
       ]
   const dialogs = (
     <>
-      {dialog === 'rename' && (
-        <TopicNameDialog
-          title={t('Rename topic')}
-          confirmLabel={t('Rename')}
-          name={topic.title}
-          onSave={(title) => calls.update(topic.id, { title })}
-          onClose={() => setDialog(null)}
-        />
+      {(dialog === 'title' || dialog === 'icon' || dialog === 'instructions') && (
+        <TopicSettingsSheet topic={topic} focus={dialog} onClose={() => setDialog(null)} />
       )}
       {dialog === 'projects' && <TopicProjectsDialog topic={topic} onClose={() => setDialog(null)} />}
       {dialog === 'folder' && (
@@ -288,7 +375,13 @@ export function useTopicMenu(
 }
 
 /** **New topic**: names a topic of Ramu's chat on the host of the `HostProvider` above and opens it. */
-export function NewTopicDialog({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
+export function NewTopicDialog({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated?: (topic: RamuTopic) => void
+}) {
   useLanguage()
   const calls = useTopicCalls()
   return (
@@ -297,8 +390,7 @@ export function NewTopicDialog({ onClose, onCreated }: { onClose: () => void; on
       confirmLabel={t('Start topic')}
       name=""
       onSave={async (title) => {
-        await calls.create(title)
-        onCreated?.()
+        onCreated?.(await calls.create(title))
       }}
       onClose={onClose}
     />

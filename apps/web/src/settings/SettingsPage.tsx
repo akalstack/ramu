@@ -1,5 +1,5 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
-import { CUSTOMIZE_PAGES } from '../connectors/openToolSettings'
+import { CUSTOMIZE_PAGES, openToolSettings } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
 import { SettingsScopeContext } from './SettingsScope'
@@ -11,6 +11,7 @@ import { openFoldAround } from '@/components/settings-row'
 import {
   Archive,
   Bell,
+  Blocks,
   BookOpen,
   MessageSquare,
   MessagesSquare,
@@ -41,7 +42,7 @@ import {
 } from '@/icons'
 import { SearchInput } from '../SearchInput'
 import { pageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useComputers } from '../workspace/computers'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
@@ -80,8 +81,9 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
 }
 
 /**
- * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits,
- * and Connectors, Plugins and Skills (Customize), are sections on the desktop's rail, so they are not pages here.
+ * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits
+ * is a section on the desktop's rail, and Connectors, Plugins and Skills are the Customize section, which the menu
+ * opens from a row of its own, so they are not pages here.
  */
 export const SETTINGS_SECTIONS = SETTINGS_MENU.filter(
   (entry) => entry.id !== 'usage' && !CUSTOMIZE_PAGES.includes(entry.id),
@@ -308,17 +310,30 @@ export function SettingsPage({
                 >
                   <h4 className="m-0 px-3 pt-3 pb-1.5 text-caption font-medium text-muted-foreground">{t(group)}</h4>
                   {SETTINGS_SECTIONS.filter((entry) => entry.group === group).map((entry) => (
-                    <Button
-                      variant="secondary"
-                      key={entry.id}
-                      aria-current={entry.id === section ? 'page' : undefined}
-                      className={cn('settings-nav-button', entry.id === section && 'on')}
-                      disabled={busy || navigationLocked}
-                      onClick={() => onSection(entry.id)}
-                    >
-                      <entry.Icon size={15} />
-                      {t(entry.label)}
-                    </Button>
+                    <Fragment key={entry.id}>
+                      <Button
+                        variant="secondary"
+                        aria-current={entry.id === section ? 'page' : undefined}
+                        className={cn('settings-nav-button', entry.id === section && 'on')}
+                        disabled={busy || navigationLocked}
+                        onClick={() => onSection(entry.id)}
+                      >
+                        <entry.Icon size={15} />
+                        {t(entry.label)}
+                      </Button>
+                      {/* Connectors, Plugins and Skills are their own section, Customize, opened from where they were. */}
+                      {entry.id === 'models' && (
+                        <Button
+                          variant="secondary"
+                          className="settings-nav-button"
+                          disabled={busy || navigationLocked}
+                          onClick={() => openToolSettings('connectors')}
+                        >
+                          <Blocks size={15} />
+                          {t('Customize…')}
+                        </Button>
+                      )}
+                    </Fragment>
                   ))}
                 </div>
               ))
