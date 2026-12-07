@@ -1,3 +1,4 @@
+import { NO_ORIGIN, openThread } from '../navigation/openThread'
 import { t, useLanguage } from '../i18n'
 import { providerName } from '@ramu/shared/providers/providers'
 import { UpdateNotices } from './UpdateNotices'
@@ -273,7 +274,7 @@ export function Notifications() {
           else if (entry.kind === 'usage') showUsage()
           else if (entry.kind !== 'reminder')
             openFromAlert({ host: hostId, taskId: entry.taskId, sessionId: entry.sessionId, noticeId: entry.id })
-          else if (entry.taskId) current.openTask(entry.taskId)
+          else if (entry.taskId) openThread(current, hostId, entry.taskId, NO_ORIGIN)
           else if (entry.routineId) showRoutine(current, entry.routineId)
           notify.close(entry.id)
           dismissHost(entry.id)
@@ -312,7 +313,7 @@ export function Notifications() {
           notify.close(entry.id)
           void invoke('notices.fix', entry.id)
             .then(({ taskId }) => {
-              if (taskId) latest.current.ws.openTask(taskId)
+              if (taskId) openThread(latest.current.ws, hostId, taskId, NO_ORIGIN)
             })
             .catch((reason) => notifyError(errorText(reason), t('Fix it')))
         }

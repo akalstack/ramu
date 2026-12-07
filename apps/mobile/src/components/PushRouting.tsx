@@ -3,6 +3,8 @@ import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { useStore } from '../runtime/store'
+import { homeRoute } from '../runtime/ramuHosts'
+import { EVERYTHING } from '../runtime/ramuTopics'
 import { pushHref, pushTarget } from '../runtime/pushTarget'
 import { focusedStack, threadOpening } from '../runtime/threadOpening'
 import { useAppPresence } from '../runtime/threadViewing'
@@ -60,6 +62,9 @@ export function PushRouting() {
           if (!alive) return
           const id = store.resolveChat(target.computerId, target.taskId)
           // The thread already on screen stays as it is rather than stacking another copy of itself.
+          const chat = store.chats.find((entry) => entry.id === id)
+          // A Ramu conversation opens as its chat in Ramu rather than as a thread screen.
+          if (chat?.kind === 'ramu-chat') return router.push(homeRoute(chat, EVERYTHING))
           const opening = threadOpening(focusedStack(navigation.isReady() ? navigation.getRootState() : undefined), id)
           if (opening === 'back') router.back()
           else if (opening === 'open') router.push({ pathname: '/chat/[id]', params: { id } })

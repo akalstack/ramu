@@ -10192,4 +10192,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Follow-up due: {0}': 'Saatnya tindak lanjut: {0}',
   '1 follow-up': '1 tindak lanjut',
   '{0} follow-ups': '{0} tindak lanjut',
+  'Show in chat': 'Tampilkan di chat',
+  'Show in Threads': 'Tampilkan di Thread',
+  'Back to {0}': 'Kembali ke {0}',
+  'Breadcrumb': 'Jejak navigasi',
+  'Go back': 'Kembali',
+  'Go forward': 'Maju',
 }

@@ -654,6 +654,12 @@ async function main() {
       backgroundThrottling: !e2eHeadless,
     },
   })
+  // A three-finger swipe (macOS) goes back and forward through what was opened, as a browser's does; mouse buttons
+  // and keys are handled in the page.
+  win.on('swipe', (_event, direction) => {
+    if (direction === 'left' || direction === 'right')
+      sendTo(LOCAL, 'navigate:history', { direction: direction === 'left' ? 'back' : 'forward' })
+  })
   if (!e2eHeadless) {
     // Showing a window only for a pairing request should not also pop it to full size.
     if (lastBounds?.maximized && !launchedForPairing) win.maximize()

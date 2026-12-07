@@ -2446,6 +2446,8 @@ export type PushEvents = {
   'settings:models': ModelPreferences
   'activity:changed': BackgroundActivity[]
   'menu:action': { action: 'settings' | 'check-updates' }
+  /** A swipe asked to go back or forward through what was opened in this window. */
+  'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
   /** A `ramu://plugin/install` link from getramu.dev: Customize → Plugins opens its review. */

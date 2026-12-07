@@ -146,6 +146,8 @@ import { ThreadSidebar } from './sidebar/ThreadSidebar'
 import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
+import { useNavHistory } from './navigation/useNavHistory'
+import { ChatBreadcrumb, ShowInLink } from './navigation/NavHeader'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
@@ -252,6 +254,17 @@ function Shell() {
   const ramuPage = section === 'ramu'
   const threadShown = showsThread(ui, !!ws.composing)
   const pageShown = !threadShown
+  const topicId = useSelectedTopic(shownHost)
+  const navHistory = useNavHistory({
+    ws,
+    location: {
+      host: shownHost,
+      sidebar: ui.sidebar,
+      taskId: threadShown && !ws.composing ? ui.activeTaskId : null,
+      topicId: ramuPage ? topicId : null,
+    },
+    select,
+  })
   // In a narrow window the list column folds away and the sidebar toggle brings it back over the same space.
   const narrow = useNarrowWindow()
   const [narrowOpen, setNarrowOpen] = useState(false)
@@ -462,6 +475,23 @@ function Shell() {
         run: () => setSearchingChats(true),
         when: () => !document.activeElement?.closest('.monaco-editor'),
       },
+      {
+        id: 'view.back',
+        title: t('Go back'),
+        category: t('View'),
+        keys: 'mod+[',
+        run: navHistory.back,
+        // The editor outdents with these keys.
+        when: () => !document.activeElement?.closest('.monaco-editor'),
+      },
+      {
+        id: 'view.forward',
+        title: t('Go forward'),
+        category: t('View'),
+        keys: 'mod+]',
+        run: navHistory.forward,
+        when: () => !document.activeElement?.closest('.monaco-editor'),
+      },
       ...(actionContext
         ? projectActions.map((action) => ({
             id: `action.${action.id}`,
@@ -570,7 +600,6 @@ function Shell() {
   const ramuChat = useRamuChat(ramuPage)
   // A topic tab shows that topic's own chat in the same place; the main chat is the first tab.
   const ramuTopics = useRamuTopics(shownHost, ramuPage && shownHostStatus !== 'offline')
-  const topicId = useSelectedTopic(shownHost)
   const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
   // A thread opened from Ramu's list or chat takes the center until a chat in the list is chosen again.
   const ramuChatId = ramuPage && !threadShown ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
@@ -1246,6 +1275,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
       onContextMenu={task ? contextMenu.onContextMenu : undefined}
     >
       <div className="header-center">
+        {task && <ChatBreadcrumb task={task} />}
         {(starting || task) && (
           <MessageCircle size={16} className="relative -top-px text-muted-foreground" aria-hidden="true" />
         )}
@@ -1299,6 +1329,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
           <DeliveryChip place={task.delivery} className="no-drag [-webkit-app-region:no-drag]" />
         )}
         {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
+        {task && !renaming && <ShowInLink task={task} />}
         {computers && computers.computers.length > 1 && host && (
           <span className="max-w-40 truncate text-caption text-muted-foreground" title={host.name}>
             {host.name}

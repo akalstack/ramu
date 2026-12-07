@@ -1,3 +1,4 @@
+import { NO_ORIGIN, openThread } from '../navigation/openThread'
 import { searchableChats } from './chatSearch'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -39,7 +40,7 @@ const LOAD_AHEAD = 200
 export function SearchChats({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
-  const { invoke } = useHost()
+  const { invoke, id: host } = useHost()
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<ChatSearchHit[]>([])
   const [loading, setLoading] = useState(false)
@@ -140,7 +141,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
 
   const open = (result: Result) => {
     onClose()
-    ws.openTask(result.task.id)
+    openThread(ws, host, result.task.id, NO_ORIGIN)
     if (!result.hit) return
     ws.openView(result.task.id, { kind: 'agent', sessionId: result.hit.sessionId })
     const query = needle

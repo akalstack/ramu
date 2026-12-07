@@ -1,3 +1,4 @@
+import { cycleSidebar } from './navigation/sidebarCycle'
 import { openToolSettings } from './connectors/openToolSettings'
 import { openComputer } from './chat/openComputer'
 import { NEW_TAB, openBrowser } from './views/browserPane'
@@ -104,8 +105,10 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     const i = editorTabs.findIndex((v) => v.id === active?.id || v.id === activeGroup?.terminalIds[0])
     ws.activateView(taskId, editorTabs[(i + delta + editorTabs.length) % editorTabs.length]!.id)
   }
-  // Next and Previous thread move through the threads the sidebar lists: every project's on this host.
-  const cycleTask = (delta: number) => {
+  // Next and Previous thread move through the list beside the open thread: Needs you's while it is shown, else the
+  // threads the sidebar lists, every project's on this host.
+  const cycleTask = (delta: 1 | -1) => {
+    if (cycleSidebar(delta)) return
     const { active, done } = sidebarThreads(ws.tasks)
     const ids = [...active, ...done].sort((a, b) => b.lastActiveAt - a.lastActiveAt).map((task) => task.id)
     if (!ids.length) return
@@ -200,8 +203,23 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
         !document.activeElement?.closest('.monaco-editor, .xterm, .md-preview-pane') &&
         [...document.querySelectorAll('.agent-view')].some((el) => el.checkVisibility()),
     },
-    { id: 'task.next', title: t('Next thread'), category: t('Thread'), run: () => cycleTask(1) },
-    { id: 'task.prev', title: t('Previous thread'), category: t('Thread'), run: () => cycleTask(-1) },
+    {
+      id: 'task.next',
+      title: t('Next thread'),
+      category: t('Thread'),
+      keys: 'mod+alt+down',
+      run: () => cycleTask(1),
+      // The editor adds a cursor below with these keys.
+      when: () => !document.activeElement?.closest('.monaco-editor'),
+    },
+    {
+      id: 'task.prev',
+      title: t('Previous thread'),
+      category: t('Thread'),
+      keys: 'mod+alt+up',
+      run: () => cycleTask(-1),
+      when: () => !document.activeElement?.closest('.monaco-editor'),
+    },
     {
       id: 'agent.interrupt',
       title: t('Interrupt agent'),
@@ -612,7 +630,13 @@ function matches(e: KeyboardEvent, keys: string): boolean {
   if (e.ctrlKey !== ctrlWanted || e.metaKey !== metaWanted) return false
   if (want.has('shift') !== e.shiftKey) return false
   if (want.has('alt') !== e.altKey) return false
-  const named: Record<string, string> = { right: 'ArrowRight', left: 'ArrowLeft', tab: 'Tab' }
+  const named: Record<string, string> = {
+    right: 'ArrowRight',
+    left: 'ArrowLeft',
+    up: 'ArrowUp',
+    down: 'ArrowDown',
+    tab: 'Tab',
+  }
   if (named[key]) return e.key === named[key]
   // Use the physical key for symbols so shift and keyboard layouts don't change the binding.
   const code: Record<string, string> = { '`': 'Backquote', '[': 'BracketLeft', ']': 'BracketRight', '.': 'Period' }
@@ -658,8 +682,19 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
 
 export function formatKeys(keys: string): string {
   const sym: Record<string, string> = isMac
-    ? { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', right: '→', left: '←', tab: '⇥', enter: '↩' }
-    : { mod: 'Ctrl+', shift: 'Shift+', alt: 'Alt+', ctrl: 'Ctrl+', right: '→', left: '←', tab: 'Tab', enter: 'Enter' }
+    ? { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', right: '→', left: '←', up: '↑', down: '↓', tab: '⇥', enter: '↩' }
+    : {
+        mod: 'Ctrl+',
+        shift: 'Shift+',
+        alt: 'Alt+',
+        ctrl: 'Ctrl+',
+        right: '→',
+        left: '←',
+        up: '↑',
+        down: '↓',
+        tab: 'Tab',
+        enter: 'Enter',
+      }
   return keys
     .split('+')
     .map((k) => sym[k] ?? k.toUpperCase())

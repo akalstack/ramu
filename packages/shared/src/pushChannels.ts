@@ -61,6 +61,7 @@ export const STREAMING_KINDS: readonly string[] = ['text', 'thinking', 'tool-use
  */
 export const WINDOW_PUSH_CHANNELS = [
   'menu:action',
+  'navigate:history',
   'pair:link',
   'plugin:link',
   'updates:changed',

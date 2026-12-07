@@ -17,6 +17,11 @@ import { useHostThreads, MergedRow, type HostThreads } from '../work/hostThreads
 import { useLearningReviews } from '../learning/learningQueries'
 import { rowRequest } from '../sidebar/projects/NeedsYouAction'
 import { useNeedsYouModel } from './useNeedsYou'
+import { useEffect, useRef } from 'react'
+import { adjacentItem } from '@ramu/shared/navigation'
+import { sectionOf } from '@ramu/shared/sections'
+import { registerSidebarCycle } from '../navigation/sidebarCycle'
+import { useHostSelection } from '../workspace/HostSelection'
 import { saveNeedsYouTab } from './navigation'
 
 /** Asks the overview in Needs you's center to show one of its tabs. */
@@ -54,14 +59,25 @@ export function NeedsYouList() {
   const lastSeen = briefRows(model.offline)
   const many = computers.length > 1
   const overview = () => ws.showSection('needs-you', null)
+  const { activeHost, select } = useHostSelection()
+  // The threads in the order drawn, for Next and Previous thread.
+  const order: { key: string; open: () => void }[] = []
 
   const threadRow = (row: Exclude<BriefRow, { kind: 'low-memory' }>) => {
     const source = sources.find((entry) => entry.host === row.chat.computerId)
     const task = source?.tasks.find((entry) => entry.id === row.chat.taskId)
     if (!source || !task) return null
+    const key = `${source.host}:${task.id}`
+    order.push({
+      key,
+      open: () => {
+        if (source.host !== activeHost) select(source.host, { kind: 'task', taskId: task.id, section: 'needs-you' })
+        focusRequest(source, task.id, row.chat.sessionId)
+      },
+    })
     return (
       <MergedRow
-        key={`${source.host}:${task.id}`}
+        key={key}
         task={task}
         source={source}
         onOpen={() => focusRequest(source, task.id, row.chat.sessionId)}
@@ -93,6 +109,17 @@ export function NeedsYouList() {
     { key: 'offline', title: t('Last seen on offline hosts'), icon: WifiOff, rows: lastSeen },
   ]
 
+  const groupRows = groups.map((group) => ({
+    group,
+    // Counted from the rows drawn, so a thread whose row cannot be drawn yet is not counted either.
+    items: group.rows
+      .filter((row) => group.key === 'offline' || groupOf(row) === group.key)
+      .map((row) => (row.kind === 'low-memory' ? memoryRow(row) : threadRow(row)))
+      .filter((row) => row !== null),
+  }))
+  const current = ws.ui.activeTaskId ? `${activeHost}:${ws.ui.activeTaskId}` : null
+  useListCycle(order, current, sectionOf(ws.ui.sidebar) === 'needs-you')
+
   return (
     <SectionList label={t('Needs you')}>
       <ListRow
@@ -102,12 +129,7 @@ export function NeedsYouList() {
         selected={!ws.ui.activeTaskId}
         onClick={overview}
       />
-      {groups.map((group) => {
-        // Counted from the rows drawn, so a thread whose row cannot be drawn yet is not counted either.
-        const items = group.rows
-          .filter((row) => group.key === 'offline' || groupOf(row) === group.key)
-          .map((row) => (row.kind === 'low-memory' ? memoryRow(row) : threadRow(row)))
-          .filter((row) => row !== null)
+      {groupRows.map(({ group, items }) => {
         const learned = group.key === 'other' ? model.learnedCount : 0
         if (!items.length && !learned) return null
         return (
@@ -139,6 +161,29 @@ export function NeedsYouList() {
       )}
     </SectionList>
   )
+}
+
+/**
+ * Registers Next and Previous thread for the list while it is shown. Once the thread on screen leaves the list (it was
+ * answered), Next is the one that moved up into its place.
+ */
+function useListCycle(order: { key: string; open: () => void }[], current: string | null, shown: boolean) {
+  const latest = useRef({ order, current, lastIndex: null as number | null })
+  const at = current ? order.findIndex((entry) => entry.key === current) : -1
+  latest.current = { order, current, lastIndex: at >= 0 ? at : latest.current.lastIndex }
+  useEffect(() => {
+    if (!shown) return
+    return registerSidebarCycle((delta) => {
+      const { order: rows, current: key, lastIndex } = latest.current
+      const next = adjacentItem(
+        rows.map((entry) => entry.key),
+        key,
+        delta,
+        lastIndex,
+      )
+      if (next && next !== key) rows.find((entry) => entry.key === next)?.open()
+    })
+  }, [shown])
 }
 
 /**

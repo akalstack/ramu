@@ -17,13 +17,16 @@ export function selectTopic(hostId: string, topicId: string | null): void {
   for (const listener of listeners) listener()
 }
 
+/** The chat chosen on a host's Ramu page, read outside React (when a thread is opened from it). */
+export const selectedTopic = (hostId: string): string | null => chosen.get(hostId) ?? null
+
 export function useSelectedTopic(hostId: string): string | null {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    () => chosen.get(hostId) ?? null,
+    () => selectedTopic(hostId),
   )
 }
 

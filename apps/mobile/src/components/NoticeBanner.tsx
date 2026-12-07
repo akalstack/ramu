@@ -14,6 +14,8 @@ import { useGlobalSearchParams, useRouter } from 'expo-router'
 import { Bell, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
+import { homeRoute } from '../runtime/ramuHosts'
+import { EVERYTHING } from '../runtime/ramuTopics'
 import { isThreadViewed } from '../runtime/threadViewing'
 import { Glass } from './Glass'
 import { T, tap } from './ui'
@@ -78,7 +80,8 @@ export function NoticeBanner() {
     store.select(shown.computerId)
     store.acknowledge(shown.chatId)
     store.dismissNotification(store.notifications.findIndex((n) => keyOf(n) === keyOf(shown)))
-    router.push({ pathname: '/chat/[id]', params: { id: shown.chatId } })
+    const chat = store.chats.find((entry) => entry.id === shown.chatId)
+    router.push(chat ? homeRoute(chat, EVERYTHING) : { pathname: '/chat/[id]', params: { id: shown.chatId } })
   }
   const computer = store.computers.find((pc) => pc.id === shown.computerId)?.name
   return (

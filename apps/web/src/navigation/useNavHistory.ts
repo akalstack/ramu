@@ -1,0 +1,74 @@
+// Back and Forward through what this window showed: the mouse's side buttons, ⌘[ and ⌘], and a three-finger swipe.
+import { useEffect, useRef } from 'react'
+import type { HostDestination } from '@ramu/shared/hostOverview'
+import { sectionOf } from '@ramu/shared/sections'
+import { ramu } from '../ipc'
+import { selectTopic } from '../ramu/topics'
+import { publishedStore, type WorkspaceApi } from '../workspace/workspace'
+import { createNavHistory, type NavLocation } from './history'
+
+/** One window, one history: every host's places in the order they were shown. */
+const history = createNavHistory()
+
+/** Where another host's store opens a location; the section is set on it as well once it is there. */
+function destinationOf(location: NavLocation): HostDestination {
+  if (location.taskId)
+    return {
+      kind: 'task',
+      taskId: location.taskId,
+      ...(location.sidebar === 'needs-you' ? { section: 'needs-you' as const } : {}),
+    }
+  if (location.sidebar === 'needs-you') return { kind: 'needs-you' }
+  return sectionOf(location.sidebar) === 'ramu' ? { kind: 'ramu' } : { kind: 'host' }
+}
+
+/** Records `location` whenever it changes, and returns Back and Forward. */
+export function useNavHistory({
+  ws,
+  location,
+  select,
+}: {
+  ws: WorkspaceApi
+  location: NavLocation
+  select: (host: string, destination: HostDestination) => void
+}): { back(): void; forward(): void } {
+  const { host, sidebar, taskId, topicId } = location
+  useEffect(() => history.record({ host, sidebar, taskId, topicId }), [host, sidebar, taskId, topicId])
+
+  const latest = useRef({ ws, host, select })
+  latest.current = { ws, host, select }
+  const travel = useRef({
+    // A thread deleted or archived since is skipped; another host's is checked once that host is on screen.
+    usable: (entry: NavLocation) => {
+      const { ws: store, host: shown } = latest.current
+      if (entry.host !== shown || !entry.taskId) return true
+      return store.ui.openTaskIds.includes(entry.taskId) || store.tasks.some((task) => task.id === entry.taskId)
+    },
+    go: (entry: NavLocation | null) => {
+      if (!entry) return
+      const { ws: store, host: shown, select: open } = latest.current
+      if (sectionOf(entry.sidebar) === 'ramu') selectTopic(entry.host, entry.topicId)
+      if (entry.host === shown) return store.showSection(entry.sidebar, entry.taskId)
+      open(entry.host, destinationOf(entry))
+      publishedStore(entry.host)?.setSidebar(entry.sidebar)
+    },
+    back: () => travel.current.go(history.back(travel.current.usable)),
+    forward: () => travel.current.go(history.forward(travel.current.usable)),
+  })
+
+  useEffect(() => {
+    const { back, forward } = travel.current
+    // Buttons 3 and 4 are a mouse's side buttons: Back and Forward, as in a browser.
+    const onMouse = (event: MouseEvent) => {
+      if (event.button === 3) back()
+      else if (event.button === 4) forward()
+    }
+    window.addEventListener('mouseup', onMouse)
+    const off = ramu.on('navigate:history', ({ direction }) => (direction === 'back' ? back() : forward()))
+    return () => {
+      window.removeEventListener('mouseup', onMouse)
+      off()
+    }
+  }, [])
+  return { back: () => travel.current.back(), forward: () => travel.current.forward() }
+}

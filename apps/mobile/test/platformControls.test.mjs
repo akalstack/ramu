@@ -9514,6 +9514,7 @@ for (const os of ['ios', 'android']) {
     const store = {
       ready: false,
       computers: [],
+      chats: [],
       select: (id) => selected.push(id),
       refresh: async () => {},
       resolveChat: (host, task) => `${host}:${task}`,
@@ -9553,6 +9554,8 @@ for (const os of ['ios', 'android']) {
           pushTarget: (data, known) => (known.includes(data.computerId) ? { kind: 'thread', ...data } : null),
         },
         '../runtime/threadViewing': { useAppPresence() {} },
+        '../runtime/ramuHosts': { homeRoute: () => assert.fail('a thread is no Ramu conversation') },
+        '../runtime/ramuTopics': { EVERYTHING: 'everything' },
       },
       { Date: { now: () => now } },
     )

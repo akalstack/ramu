@@ -1,3 +1,4 @@
+import { NO_ORIGIN, openThread } from '../navigation/openThread'
 import { FolderTree, Sparkles, SquareChevronRight } from '@/icons'
 import { searchableChats } from '../chat/chatSearch'
 import type { Command } from '../commands'
@@ -152,7 +153,7 @@ export function projectsSource(ws: WorkspaceApi): PaletteSource {
 }
 
 /** Chat titles; live chats outrank archived ones at equal score because they come first. */
-export function chatsSource(ws: WorkspaceApi): PaletteSource {
+export function chatsSource(ws: WorkspaceApi, host: string): PaletteSource {
   return {
     id: 'chats',
     label: t('Threads'),
@@ -188,7 +189,7 @@ export function chatsSource(ws: WorkspaceApi): PaletteSource {
             ]
               .filter(Boolean)
               .join(' · ') || undefined,
-          run: () => ws.openTask(chat.id),
+          run: () => openThread(ws, host, chat.id, NO_ORIGIN),
         })),
       }
     },

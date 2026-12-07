@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ramuChatHost, ramuChatRoute, ramuHostGroups, savedHostsOpen, withHostOpen } from '../src/runtime/ramuHosts.ts'
+import {
+  homeRoute,
+  ramuChatHost,
+  ramuChatRoute,
+  ramuHostGroups,
+  savedHostsOpen,
+  withHostOpen,
+} from '../src/runtime/ramuHosts.ts'
 
 const host = (id, status = 'online') => ({ id, name: id.toUpperCase(), status })
 const groups = (computers, { selected = 'a', needs = {}, saved = {} } = {}) =>
@@ -74,4 +81,17 @@ test('another host’s chat opens on that host, not the selected one', () => {
   // A host that was unpaired meanwhile never falls back to another host's chat.
   assert.equal(ramuChatHost('gone', computers, 'a'), null)
   assert.equal(ramuChatHost(undefined, [], 'a'), null)
+})
+
+test('a thread from a notification or search opens as a thread, and a Ramu conversation as its chat', () => {
+  const thread = { id: 'h:t1', kind: 'thread', computerId: 'h' }
+  assert.deepEqual(homeRoute(thread, 'everything'), { pathname: '/chat/[id]', params: { id: 'h:t1' } })
+  assert.deepEqual(homeRoute({ ...thread, kind: 'ramu-chat', topic: { id: 'topic' } }, 'everything'), {
+    pathname: '/topic/[key]',
+    params: { key: 'topic', host: 'h' },
+  })
+  assert.deepEqual(homeRoute({ ...thread, kind: 'ramu-chat' }, 'everything'), {
+    pathname: '/topic/[key]',
+    params: { key: 'everything', host: 'h' },
+  })
 })

@@ -1,5 +1,6 @@
 // Ramu's list across every paired host. No React Native in here, so it is unit tested.
-import type { Computer } from './types'
+import { placeThread } from '@ramu/shared/navigation'
+import type { Chat, Computer } from './types'
 
 /** The device setting (kept in drafts) that remembers which hosts' groups the person opened or closed in Ramu's list. */
 export const RAMU_HOSTS_OPEN_KEY = 'ramu-hosts-open'
@@ -66,6 +67,21 @@ export const ramuChatRoute = (key: string, computerId: string) => ({
   pathname: '/topic/[key]' as const,
   params: { key, host: computerId },
 })
+
+/**
+ * Where a thread with no place of its own opens (a notification, a banner, search): over the tab on screen, so Back
+ * returns there. A Ramu conversation is never a thread screen; it opens as its chat in Ramu, where `mainChat` is the
+ * main chat's key.
+ */
+export function homeRoute(chat: Pick<Chat, 'id' | 'kind' | 'topic' | 'computerId'>, mainChat: string) {
+  const conversation = chat.kind === 'ramu-chat' ? { topicId: chat.topic?.id ?? null } : undefined
+  const placement = placeThread({
+    thread: { taskId: chat.id, ...(conversation ? { conversation } : {}) },
+    origin: { kind: 'none' },
+  })
+  if (placement.center === 'ramu-chat') return ramuChatRoute(placement.topicId ?? mainChat, chat.computerId)
+  return { pathname: '/chat/[id]' as const, params: { id: chat.id } }
+}
 
 /** The host a Ramu chat route opens on: the one it names, else the selected one; null once neither is paired. */
 export function ramuChatHost(

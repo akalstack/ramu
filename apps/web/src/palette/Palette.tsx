@@ -99,7 +99,7 @@ export function Palette({
       commandsSource(commands, recent, remember),
       filesSource(ws, taskId, files),
       projectsSource(ws),
-      chatsSource(ws),
+      chatsSource(ws, hostId),
     ]
     if (taskId) {
       list.push(
