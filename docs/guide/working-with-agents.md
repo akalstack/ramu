@@ -134,6 +134,10 @@ Its buttons:
 
 `@` in Ramu's message box lists running threads on every reachable host by job, project and host. A message naming one goes straight into that thread's session on its own host, linked hosts included, with no turn of Ramu's chat. When that host is offline, the message box says so and keeps the message instead of queueing it. Files can't go with a message sent this way, since they stay on the device's host: the message box says so and keeps the message and its files, so you can remove them or open the thread. To start work in a project, tell Ramu in the chat; it starts the thread there. This works the same in Ramu's chat on the phone, a topic's tab included, where `@` lists threads before files.
 
+### Follow-ups
+
+Ramu's chat and its topics act on what their threads report instead of keeping a goal. When something has to happen once several threads are done, such as checking that each commit reached main and pushing, the chat leaves itself a follow-up: a note and the threads it waits for. The thread's final report that completes the set (finished, failed or stopped; a thread waiting for you hasn't finished) carries the note, so the chat wakes once with every outcome in and acts on it. Nothing runs on a timer. A thread that's archived or deleted meanwhile no longer counts. Pending follow-ups show in the chat, as **Follow-ups** in the tray above the message box on the desktop and as a pill beside the chat's threads on the phone, each with its note, the threads it still waits for and × to cancel it. The report that fires one says **Follow-up due**.
+
 ### Requests across projects
 
 A request that needs changes in several projects, such as "show the delivery ETA on the order page, web and app, open PRs", shows as one card listing the parts: each part's job, its project and the parts it needs (`web` and `mobile` after `api`). Nothing runs until you press **Start all**. Before that, **Edit** on a part changes its project, job or brief, or removes it. Each part works on its own branch.

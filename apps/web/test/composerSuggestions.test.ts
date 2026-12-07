@@ -146,3 +146,18 @@ it('offers files after @', async () => {
   const all = await load('@')
   expect(all.choices.map((choice) => [choice.label, choice.kind])).toEqual([['project/codex.ts', 'File']])
 })
+
+it('offers /goal in a thread but not in Ramu’s chat or its topics', async () => {
+  state.invoke.mockResolvedValue([])
+  const thread = await load('/goal')
+  expect(thread.choices.map((choice) => choice.label)).toContain('/goal')
+  state.values = []
+  state.effects = []
+  state.index = 0
+  useComposerSuggestions('/goal', 5, 'task', true, undefined, undefined, undefined, false)
+  state.effects.splice(0).forEach((run) => run())
+  for (let i = 0; i < 8; i++) await Promise.resolve()
+  state.index = 0
+  const chat = useComposerSuggestions('/goal', 5, 'task', true, undefined, undefined, undefined, false)
+  expect(chat.choices.map((choice) => choice.label).filter((label) => label.startsWith('/goal'))).toEqual([])
+})

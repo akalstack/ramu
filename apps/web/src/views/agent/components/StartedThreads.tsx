@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, Eye, GitFork, MessageCircle, MessageSquareShare, X } from '@/icons'
+import { ChevronRight, Eye, GitFork, Hourglass, MessageCircle, MessageSquareShare, X } from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import { REPORT_STATUS, reportFacts, type ReportTone } from '@ramu/shared/chat/threadReport'
 import type { MessageOrigin, StartedThread, TaskStatus, ThreadReportOutcome } from '@ramu/shared/types'
@@ -259,6 +259,12 @@ function ThreadReportRow({ report, at }: { report: Extract<MessageOrigin, { kind
             ))}
           </ul>
         )}
+        {report.followUps?.map((note, index) => (
+          <div key={index} className="flex min-w-0 items-start gap-1.5 text-caption text-soft">
+            <Hourglass size={12} className="mt-0.5 flex-none text-muted-foreground" aria-hidden="true" />
+            <span className="min-w-0">{t('Follow-up due: {0}', { '0': note })}</span>
+          </div>
+        ))}
         {(review || report.detail) && (
           <Collapsible>
             <div className="-ml-2 flex flex-wrap items-center gap-1">

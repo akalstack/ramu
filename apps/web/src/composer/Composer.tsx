@@ -81,6 +81,7 @@ export function Composer({
   helpers,
   onShowQuote,
   threadMentions = false,
+  goals = true,
 }: {
   value: string
   scopeId?: string
@@ -123,6 +124,8 @@ export function Composer({
   onShowQuote?: (quote: string) => void
   /** Ramu's message box: `@` also lists running threads, and a message naming one goes straight into it. */
   threadMentions?: boolean
+  /** Offers /goal; Ramu's chat and its topics work without goals. */
+  goals?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -144,6 +147,7 @@ export function Composer({
     helpers,
     viewOnly ? undefined : openSecretEntry,
     useRamuMentions(threadMentions),
+    goals,
   )
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
   const [dismissed, setDismissed] = useState<string[] | null>(null)

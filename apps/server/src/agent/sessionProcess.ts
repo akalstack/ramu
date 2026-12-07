@@ -50,7 +50,7 @@ import { accountEnvironment } from './projectSetup'
 import type { AdvisorService } from './advisorService'
 import type { ContextUsageTracker } from './contextUsage'
 import type { MessageDispatcher } from './messageDispatcher'
-import type { GoalManager } from './goalManager'
+import { takesGoals, type GoalManager } from './goalManager'
 import type { ProviderWaits } from './providerWait'
 import type { ClaudeStreamPump } from './claudeStreamPump'
 import type { SessionRecorder } from './sessionRecorder'
@@ -184,7 +184,7 @@ export class SessionProcess {
     this.guidanceLost.delete(id)
     const goal = this.host.getGoal(id)
     const policy =
-      !this.host.get(id).parentId && (this.launchSettings(id).goalMode !== 'manual' || goal)
+      takesGoals(this.db, this.host.get(id)) && (this.launchSettings(id).goalMode !== 'manual' || goal)
         ? goalInstructions({ ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode }, goal)
         : null
     if (policy) this.goalPolicySent.add(id)
@@ -412,7 +412,8 @@ export class SessionProcess {
     from?: MessageOrigin,
   ): void {
     const s = this.host.get(id)
-    const explicitGoal = !s.parentId && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
+    const explicitGoal =
+      takesGoals(this.db, s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.host.toolConnection()?.(s)
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
@@ -448,7 +449,7 @@ export class SessionProcess {
     const pins = this.currentSettings(id)
     if (connection) this.launchPins.set(id, pins)
     const goalPolicy =
-      !s.parentId && (pins.goalMode !== 'manual' || this.host.getGoal(id))
+      takesGoals(this.db, s) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
         ? goalInstructions({ ...this.host.goalPreferences(), mode: pins.goalMode }, this.host.getGoal(id))
         : null
     if (connection && goalPolicy) this.goalPolicySent.add(id)

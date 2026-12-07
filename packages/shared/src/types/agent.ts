@@ -361,6 +361,8 @@ export type MessageOrigin =
       pushed?: boolean
       /** The checks it ran, newest run of each, as the host observed their exit codes. */
       checks?: WorkCheck[]
+      /** The follow-up notes this report completed: every thread they waited for has now reported. */
+      followUps?: string[]
     }
   | {
       kind: 'thread-message'

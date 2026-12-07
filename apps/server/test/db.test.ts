@@ -29,7 +29,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2006)
+  expect(versionOf(path)).toBe(2007)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })

@@ -16,6 +16,7 @@ import { ramuChatRoute } from '../runtime/ramuHosts'
 import { OpenTopic } from './Transcript'
 import { TopicSettingsSheet } from './TopicSheets'
 import { RamuThreads } from './RamuThreads'
+import { RamuFollowUps } from './RamuFollowUps'
 import { ConversationState } from './ConversationState'
 import { ramuChatLoad } from '../runtime/conversationOpen'
 
@@ -180,7 +181,12 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
             ramu={{
               right,
               back: true,
-              pills: <RamuThreads computerId={computerId} topic={topic} topics={topics ?? []} />,
+              pills: (
+                <>
+                  <RamuThreads computerId={computerId} topic={topic} topics={topics ?? []} />
+                  <RamuFollowUps computerId={computerId} taskId={shownTask} />
+                </>
+              ),
               title: topic
                 ? topic.icon?.trim()
                   ? `${topic.icon.trim()} ${topic.title}`

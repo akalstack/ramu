@@ -42,6 +42,13 @@ const TOPIC_FOLDERS = `CREATE TABLE IF NOT EXISTS ramu_topic_folders (id TEXT PR
 ALTER TABLE ramu_topics ADD COLUMN position INTEGER;
 ALTER TABLE ramu_topics ADD COLUMN folder_id TEXT REFERENCES ramu_topic_folders(id) ON DELETE SET NULL;`
 
+/**
+ * Follow-ups Ramu's chat (or a topic) waits on: a note it gets back once each named thread has sent its final report.
+ * `reported` lists the threads that already have.
+ */
+const CHAT_FOLLOW_UPS = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -79,6 +86,8 @@ const MIGRATIONS: Migration[] = [
     for (const statement of TOPIC_FOLDERS.split(';').map((entry) => entry.trim()))
       if (statement && !(statement.startsWith('ALTER') && has.has(statement.split(' ')[5]!))) db.exec(statement)
   },
+  // Follow-ups in Ramu's chat and its topics.
+  (db) => db.exec(CHAT_FOLLOW_UPS),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
@@ -187,6 +196,7 @@ ${TOPIC_TABLES}
 ${TOPIC_SETTINGS}
 ${TOPIC_FOLDERS}
 ${THREAD_FOLLOWERS}
+${CHAT_FOLLOW_UPS}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

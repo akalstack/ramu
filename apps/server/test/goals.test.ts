@@ -257,6 +257,30 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(4)
   })
 
+  it('leaves Ramu’s chat and its topics without goals: an old one is ignored, a new one refused', async () => {
+    service.setGoal(id, 'Push all to main when every thread is done')
+    // The thread becomes Ramu's chat, as a goal set there before this rule would find it.
+    db.prepare("INSERT INTO app_state (key, value) VALUES ('ramu-chat', ?)").run(JSON.stringify('t'))
+    expect(service.getGoal(id)).toBeNull()
+    done()
+    await tick(5000)
+    expect(prompts).toHaveLength(1)
+    expect(() => service.setGoal(id, 'Another goal')).toThrow(/do not use goals/)
+    const connection: { url: string; token: string; instructions?: string } = {
+      url: 'http://127.0.0.1:9/mcp',
+      token: 't',
+    }
+    service.toolConnection = () => connection
+    service.start('t', { cwd: '/tmp', covers: [], additionalDirs: [] }, 'What runs?', {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'codex',
+      autoFallback: false,
+    })
+    await tick(0)
+    expect(connection.instructions).not.toContain('Ramu owns goals')
+    expect(connection.instructions).toContain('You do not set goals')
+  })
+
   it('gives lists the latest goal and keeps it current as the goal changes', async () => {
     expect(service.goalOf(id)).toBeNull()
     service.setGoal(id, 'Ship the login change')

@@ -79,6 +79,9 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id) AS startedFrom,
   (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
     FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
+  (SELECT json_group_array(json_object('id', u.id, 'note', u.note, 'threadIds', json(u.thread_ids),
+      'reported', json(u.reported), 'createdAt', u.created_at))
+    FROM (SELECT * FROM chat_follow_ups WHERE task_id = t.id ORDER BY created_at, rowid) u) AS followUps,
   COALESCE(
     (SELECT l.source_task_id FROM thread_links l JOIN agent_sessions ls ON ls.id = l.source_session_id
       WHERE l.target_task_id = t.id AND l.target_session_id IS NOT NULL
@@ -96,13 +99,24 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
  * origin names no host, only a channel's Can ask threads name a channel, and only a topic and its threads name a topic.
  */
 function taskOf(
-  row: Task & { startedFrom?: unknown; channel?: unknown; topic?: unknown; followedBy?: unknown; reportsTo?: unknown },
+  row: Task & {
+    startedFrom?: unknown
+    channel?: unknown
+    topic?: unknown
+    followedBy?: unknown
+    followUps?: unknown
+    reportsTo?: unknown
+  },
 ): Task {
-  const { startedFrom, channel, topic, followedBy, reportsTo, ...rest } = row
+  const { startedFrom, channel, topic, followedBy, followUps, reportsTo, ...rest } = row
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
+  const waiting = typeof followUps === 'string' ? (JSON.parse(followUps) as Task['followUps']) : undefined
   const task: Task = {
     ...rest,
     ...(followers?.length ? { followedBy: followers } : {}),
+    // A chat's list is always sent, empty too: a client that merges a newer read over the one it has would otherwise keep
+    // a follow-up that was cancelled or fired.
+    ...(rest.kind === 'ramu-chat' ? { followUps: waiting ?? [] } : waiting?.length ? { followUps: waiting } : {}),
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
     ...(typeof channel === 'string' ? { channel: JSON.parse(channel) as TaskChannel } : {}),
     ...(typeof topic === 'string' ? { topic: JSON.parse(topic) as TaskTopic } : {}),

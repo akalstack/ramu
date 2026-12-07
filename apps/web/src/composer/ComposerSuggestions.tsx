@@ -50,6 +50,8 @@ export function useComposerSuggestions(
    * Running threads `@` lists before files, in Ramu's message box: a message naming one goes straight to it.
    */
   targets: { threads: readonly MentionThread[] } = NO_TARGETS,
+  /** Offers /goal and its controls; off in Ramu's chat and its topics, which work without goals. */
+  goals = true,
 ) {
   const { threads } = targets
   const language = useLanguage()
@@ -132,14 +134,18 @@ export function useComposerSuggestions(
             kind: 'Command',
             action: () => ws.newTask(),
           },
-      {
-        id: 'goal',
-        label: '/goal',
-        description: t('Keep working until a goal is complete'),
-        kind: 'Command',
-        insertion: '/goal ',
-      },
-      ...(chat
+      ...(goals
+        ? [
+            {
+              id: 'goal',
+              label: '/goal',
+              description: t('Keep working until a goal is complete'),
+              kind: 'Command' as const,
+              insertion: '/goal ',
+            },
+          ]
+        : []),
+      ...(chat && goals
         ? [
             {
               id: 'goal-pause',
@@ -331,6 +337,7 @@ export function useComposerSuggestions(
     invoke,
     language,
     chat,
+    goals,
     preferences.memory.enabled,
     preferences.intelligence.learning,
     helpers,

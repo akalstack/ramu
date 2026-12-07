@@ -194,6 +194,8 @@ export interface Task {
    * them too. Absent when none follows it.
    */
   followedBy?: { taskId: string; title: string }[]
+  /** Ramu's chat or a topic: the follow-ups it waits on, oldest first; empty when it waits on none. */
+  followUps?: ChatFollowUp[]
   /**
    * The thread this one reports its outcome to (the chat or thread that started or follows it), while that one is still
    * live to take the report. Its finish and failure reach the person through that chat, not on their own. Absent
@@ -207,6 +209,18 @@ export interface Task {
    * list sets it; null when there is none (no project, a plain folder, detached).
    */
   branch?: string | null
+}
+
+/**
+ * A note Ramu's chat (or a topic) left itself for when each of `threadIds` has sent its final report; the report that
+ * completes the set carries it, waking the chat once. `reported` lists the threads that already have.
+ */
+export interface ChatFollowUp {
+  id: string
+  note: string
+  threadIds: string[]
+  reported: string[]
+  createdAt: number
 }
 
 /** A topic by its id on the thread's host and its title. */

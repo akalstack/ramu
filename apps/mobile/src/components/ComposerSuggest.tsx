@@ -129,13 +129,18 @@ export function useComposerSuggest({
     const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
     const commands: Choice[] = [
       { id: 'new', label: '/new', description: say('Start a new thread'), kind: 'Command', run: go('/new') },
-      {
-        id: 'goal',
-        label: '/goal',
-        description: say('Keep working until a goal is complete'),
-        kind: 'Command',
-        insertion: '/goal ',
-      },
+      // Ramu's chat and its topics work without goals.
+      ...(ramuMentions
+        ? []
+        : [
+            {
+              id: 'goal',
+              label: '/goal',
+              description: say('Keep working until a goal is complete'),
+              kind: 'Command' as const,
+              insertion: '/goal ',
+            },
+          ]),
       ...(onSecret
         ? [
             {
@@ -148,7 +153,7 @@ export function useComposerSuggest({
             },
           ]
         : []),
-      ...(chatId
+      ...(chatId && !ramuMentions
         ? [
             {
               id: 'goal-pause',
@@ -171,6 +176,10 @@ export function useComposerSuggest({
               kind: 'Command' as const,
               insertion: '/goal clear',
             },
+          ]
+        : []),
+      ...(chatId
+        ? [
             {
               id: 'mcp',
               label: '/mcp',
@@ -307,8 +316,8 @@ export function useComposerSuggest({
     return options
       .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
       .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered, the threads offered] by design; the values it reads beyond these are current as of that run
-  }, [mode, query, data, chatId, compact, computerId, store.language, offersSecret, targets])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered, the threads offered, Ramu's message box] by design; the values it reads beyond these are current as of that run
+  }, [mode, query, data, chatId, compact, computerId, store.language, offersSecret, targets, ramuMentions])
 
   return {
     // `$` is ordinary text unless a skill matches, so it never shows an empty picker.

@@ -10184,4 +10184,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop it so this Ramu can listen.': 'Hentikan agar Ramu ini bisa listen.',
   'Quit it, or choose another port under Advanced.': 'Tutup, atau pilih port lain di Lanjutan.',
   'Stop it': 'Hentikan',
+  'a thread': 'sebuah thread',
+  'Follow-ups': 'Tindak lanjut',
+  'Cancel follow-up': 'Batalkan tindak lanjut',
+  '{0} of {1} reported': '{0} dari {1} sudah melapor',
+  'Follow-up due: {0}': 'Saatnya tindak lanjut: {0}',
+  '1 follow-up': '1 tindak lanjut',
+  '{0} follow-ups': '{0} tindak lanjut',
 }

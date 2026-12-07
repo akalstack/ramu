@@ -1221,6 +1221,13 @@ function ThreadMessageCard({
           ))}
         </View>
       ) : null}
+      {report
+        ? from.followUps?.map((note, index) => (
+            <T key={index} size={font.caption} tone="soft">
+              {say('Follow-up due: {0}', { '0': note })}
+            </T>
+          ))
+        : null}
       {from.detail ? (
         <View>
           <Pressable

@@ -1297,6 +1297,8 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.continueFromCheckpoint'(taskId: string): StartedThread
   /** Stops Ramu's chat (or one topic, when named) following a thread it messaged; its reports no longer go there. */
   'threads.unfollow'(threadId: string, followerTaskId?: string): void
+  /** Cancels a follow-up Ramu's chat or a topic waits on. */
+  'threads.cancelFollowUp'(followUpId: string): { cancelled: boolean }
   /** Labels the original thread once its continuation has started. */
   'threads.noteContinued'(taskId: string, event: import('./continuation').ContinuedEvent): void
   /** Where the folder picker starts: home, the computer's root, each mounted drive, then project folders. */

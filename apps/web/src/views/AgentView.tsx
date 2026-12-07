@@ -42,6 +42,7 @@ import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { GoalBar, GoalLimitNote } from '../chat/GoalBar'
+import { FollowUpsSection } from '../ramu/FollowUps'
 import { goalChanges } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
@@ -397,7 +398,9 @@ export const AgentView = memo(function AgentView({
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
-  const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
+  // Ramu's chat and its topics use no goals: a goal one set before shows nowhere, and follow-ups take its place.
+  const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt && !ramuChat ? goal : null
+  const followUps = ramuChat ? (thread?.followUps ?? []) : []
   const reportError = useCallback((reason: unknown) => setError(errorText(reason)), [setError])
   const autoResume = useAutoResume(view.sessionId, session?.settings ?? {}, setSession, reportError)
   // Assigned once the pending-settings helpers exist below; a retry sends a just-chosen login before trying.
@@ -1444,6 +1447,7 @@ export const AgentView = memo(function AgentView({
                   !!computerActivity.device ||
                   providerWait ||
                   liveGoal ||
+                  followUps.length > 0 ||
                   trayQueued.length > 0 ||
                   pending.length > 0 ||
                   (!!session && trayAgents.length > 0) ||
@@ -1497,6 +1501,7 @@ export const AgentView = memo(function AgentView({
                             }}
                           />
                         )}
+                        {followUps.length > 0 && <FollowUpsSection followUps={followUps} readOnly={viewOnly} />}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection
                             agents={tasks}
@@ -1671,6 +1676,7 @@ export const AgentView = memo(function AgentView({
                         onShowQuote={showQuote}
                         onArrowUpEmpty={editing || viewOnly ? undefined : editLast}
                         chat
+                        goals={!ramuChat}
                         threadMentions={ramuChat}
                         helpers={composerHelpers}
                         onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}

@@ -1989,6 +1989,106 @@ describe('work cards in Ramu’s chat', () => {
   })
 })
 
+describe('follow-ups in Ramu’s chat', () => {
+  const finish = (sessionId: string, text: string) => {
+    sessions.get(sessionId)!.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      sessionId,
+      JSON.stringify({ kind: 'text', text }),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+  const chatIn = async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id, { access: 'full' })
+    // Starting threads from the chat asks the person; these tests start a few, each approved.
+    approvals.push(true, true, true)
+    return chat
+  }
+
+  it('wakes the chat once, with the note, on the report that completes the set', async () => {
+    const chat = await chatIn()
+    const out = await tools('chat').call('thread_start', {
+      threads: [
+        { prompt: 'API part', project: api.id },
+        { prompt: 'Web part', project: web.id },
+      ],
+      followUp: 'Verify both commits are on main, then push.',
+    })
+    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
+    expect(out.followUp).toMatchObject({ waitingFor: ids })
+    // The chat shows what it waits on, and thread_list names it.
+    expect(ws.getTask(chat.id).followUps).toEqual([
+      expect.objectContaining({ note: 'Verify both commits are on main, then push.', threadIds: ids, reported: [] }),
+    ])
+    expect((await tools('chat').call('thread_list', {})).followUps).toEqual([
+      { id: out.followUp.id, note: 'Verify both commits are on main, then push.', waitingFor: ids },
+    ])
+    finish('started-1', 'API done.')
+    await service.tick()
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
+    expect(submitted.at(-1)!.text).not.toContain('follow-up is due')
+    expect(submitted.at(-1)!.from).not.toHaveProperty('followUps')
+    expect(ws.getTask(chat.id).followUps![0]!.reported).toEqual([ids[0]])
+    finish('started-2', 'Web done.')
+    await service.tick()
+    const last = submitted.at(-1)!
+    expect(last).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: ids[1] } })
+    expect(last.text).toContain('Your follow-up is due')
+    expect(last.text).toContain('Verify both commits are on main, then push.')
+    expect(last.from).toMatchObject({ followUps: ['Verify both commits are on main, then push.'] })
+    // It fires once and is gone.
+    expect(ws.getTask(chat.id).followUps).toEqual([])
+    await service.tick()
+    expect(submitted.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
+  })
+
+  it('waits past a thread that asks the person, and counts archived threads as done', async () => {
+    const chat = await chatIn()
+    const out = await tools('chat').call('thread_start', {
+      threads: [
+        { prompt: 'API part', project: api.id },
+        { prompt: 'Web part', project: web.id },
+      ],
+    })
+    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
+    const followUp = await tools('chat').call('follow_up', { threadIds: ids, note: 'Sum up for the person.' })
+    expect(followUp.waitingFor).toEqual(ids)
+    ws.setTaskStatus(ids[1], 'archived')
+    finish('started-1', 'API done.')
+    await service.tick()
+    expect(submitted.at(-1)!.text).toContain('Sum up for the person.')
+    expect(ws.getTask(chat.id).followUps).toEqual([])
+  })
+
+  it('refuses threads that do not report here or have all reported, and cancels by id', async () => {
+    const chat = await chatIn()
+    const stranger = await ws.createTask({ projectId: web.id, title: 'Someone else’s', mode: 'current' })
+    await expect(tools('chat').call('follow_up', { threadIds: [stranger.id], note: 'x' })).rejects.toThrow(
+      /does not report to this chat/,
+    )
+    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'API part', project: api.id }] })
+    const id = out.started[0].threadId
+    finish('started-1', 'API done.')
+    await service.tick()
+    await expect(tools('chat').call('follow_up', { threadIds: [id], note: 'x' })).rejects.toThrow(
+      /already sent its final report/,
+    )
+    sessions.get('started-1')!.state = 'running'
+    const followUp = await tools('chat').call('follow_up', { threadIds: [id], note: 'Push it.' })
+    await expect(tools('chat').call('follow_up_cancel', { id: 'nope' })).rejects.toThrow(/no follow-up/)
+    expect(await tools('chat').call('follow_up_cancel', { id: followUp.id })).toEqual({ cancelled: true })
+    expect(ws.getTask(chat.id).followUps).toEqual([])
+  })
+
+  it('offers follow-ups only to Ramu’s chat', async () => {
+    await callerIn(api)
+    expect(tools('caller').registered.follow_up).toBeUndefined()
+  })
+})
+
 describe('thread_list', () => {
   it("lists the host's threads for Ramu's chat, newest first, by project and done state, and only there", async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })

@@ -1878,8 +1878,9 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                           <ThreadActivity
                             inlineStatus
                             onShowRequest={showRequest}
-                            // A done thread's goal is paused with it; it shows again when the thread is reopened.
-                            chat={chat.doneAt ? { ...chat, goal: null } : chat}
+                            // A done thread's goal is paused with it; it shows again when the thread is reopened. Ramu's
+                            // chat and its topics use no goals, so one set there before never shows.
+                            chat={chat.doneAt || ramu ? { ...chat, goal: null } : chat}
                             onEditQueued={offline ? undefined : editQueued}
                             leading={
                               <>
@@ -2000,7 +2001,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                       draftKey={queuedEdit.draftKey}
                       nextMessages={nextMessages}
                       onStop={() => store.stop(chat.id)}
-                      goal={chat.doneAt ? null : chat.goal}
+                      goal={chat.doneAt || ramu ? null : chat.goal}
                       queue={chat.queue?.filter((message) => message.mode !== 'steer')}
                       queuePaused={chat.queuePaused}
                       onResumeQueue={

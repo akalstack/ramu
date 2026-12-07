@@ -108,6 +108,11 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, id.optional()]),
       run: (threadId: string, followerTaskId?: string) => ramuThreads().unfollow(threadId, followerTaskId),
     },
+    // The person cancels a follow-up their chat or topic waits on.
+    'threads.cancelFollowUp': {
+      args: z.tuple([z.string().uuid()]),
+      run: (followUpId: string) => ({ cancelled: ramuThreads().followUps.cancel(followUpId) }),
+    },
     'threads.changeCard': {
       args: z.tuple([id, z.object({ projectId: id.optional(), settings: agentSettings.optional() }).strict()]),
       run: (threadId: string, change: { projectId?: string; settings?: AgentSettings }) =>
