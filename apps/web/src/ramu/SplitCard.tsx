@@ -1,17 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import {
-  WORK_SPLIT_PART_LABELS,
-  threadCardAction,
-  type WorkSplit,
-  type WorkSplitAction,
-  type WorkSplitPart,
-  type WorkSplitPartState,
-} from '@ramu/shared/workCards'
+import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Textarea } from '@/components/ui/textarea'
+import { Pill } from '@/components/tone'
 import {
   ChevronRight,
   CircleAlert,
@@ -36,17 +30,6 @@ import { Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
 
-const PART_TONE: Record<WorkSplitPartState, string> = {
-  proposed: 'text-muted-foreground',
-  waiting: 'text-muted-foreground',
-  running: 'text-foreground',
-  checkpoint: 'text-good',
-  finished: 'text-warn',
-  failed: 'text-bad',
-  stopped: 'text-muted-foreground',
-  replied: 'text-muted-foreground',
-}
-
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   proposed: 'Not started',
   running: 'Working',
@@ -55,20 +38,41 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
 }
 
 /**
- * A part's state, following its thread live on this host: a part whose thread waits for room to start (or its turn on
- * the screen) says Waiting, and one whose thread runs again says Working, without waiting for the card's next read.
+ * A part's state as a chip, following its thread live on this host with its sidebar row's words: Waiting for room with
+ * its place in line and Start now, Starting, Running, Done, Failed, and Held only while the person decides on a match.
  */
-function PartState({ part }: { part: WorkSplitPart }) {
+function PartState({ part, readOnly }: { part: WorkSplitPart; readOnly: boolean }) {
   const host = useHost()
   const live = useWorkspaceTask(host.id, part.taskId && !part.host ? part.taskId : '')
-  const action = live ? threadCardAction(live) : null
-  const state: WorkSplitPartState =
-    part.state === 'running' && (action === 'start' || action === 'waiting')
-      ? 'waiting'
-      : part.state === 'finished' && action === 'running'
-        ? 'running'
-        : part.state
-  return <span className={`flex-none text-caption ${PART_TONE[state]}`}>{t(WORK_SPLIT_PART_LABELS[state])}</span>
+  const chip = splitPartChip(part, live)
+  const title = chip.title ? t(chip.title.text, chip.title.values) : undefined
+  return (
+    <span className="flex max-w-[60%] min-w-0 flex-none items-center gap-1">
+      <Pill
+        tone={chip.tone}
+        className="min-w-0 truncate"
+        title={title}
+        aria-label={title ?? t(chip.label, chip.values)}
+      >
+        <span className="min-w-0 truncate">{t(chip.label, chip.values)}</span>
+      </Pill>
+      {chip.startNow && !readOnly && part.taskId && (
+        <Button
+          variant="ghost"
+          size="xs"
+          title={t('Starts it now, even though this host is busy.')}
+          onClick={() =>
+            void host
+              .invoke('threads.startNow', part.taskId!)
+              .catch((error: unknown) => notifyError(errorText(error), t('Start now')))
+          }
+        >
+          <Play data-icon="inline-start" />
+          {chip.startNow === 'continue' ? t('Continue now') : t('Start now')}
+        </Button>
+      )}
+    </span>
+  )
 }
 
 /** A request Ramu's chat split across projects, read from the host that holds it and acted on there. */
@@ -125,6 +129,9 @@ export function SplitCardView({
 }) {
   useLanguage()
   const [editing, setEditing] = useState<string | null>(null)
+  // A withdrawn card folds to its title and reason; what it proposed opens on request.
+  const [unfolded, setUnfolded] = useState(false)
+  const folded = !!split.withdrawn && !unfolded
   const jobOf = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
   const single = split.parts.length === 1 ? split.parts[0] : null
   const unresolved = split.parts.some((part) => part.match && part.state === 'proposed')
@@ -158,20 +165,29 @@ export function SplitCardView({
           {single ? single.job : split.request}
         </strong>
         {split.withdrawn ? (
-          <span className="flex-none text-caption text-muted-foreground">{t('Withdrawn')}</span>
+          <Pill>{t('Withdrawn')}</Pill>
         ) : single ? (
-          <PartState part={single} />
+          <PartState part={single} readOnly={readOnly} />
         ) : (
           <span className="flex-none text-caption text-muted-foreground">{t(SPLIT_STATE[split.state])}</span>
         )}
       </div>
       {split.withdrawn && (
-        <div className="text-caption break-words text-muted-foreground">
-          {t('Withdrawn: {0}', { 0: split.withdrawn })}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+          <span className="min-w-0 break-words">{t('Withdrawn: {0}', { 0: split.withdrawn })}</span>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="-ml-2 font-normal text-muted-foreground"
+            aria-expanded={unfolded}
+            onClick={() => setUnfolded(!unfolded)}
+          >
+            {unfolded ? t('Hide parts') : t('Show parts')}
+            <ChevronRight data-icon="inline-end" className={unfolded ? 'rotate-90' : undefined} />
+          </Button>
         </div>
       )}
-
-      {single ? (
+      {folded ? null : single ? (
         details(single)
       ) : (
         <ol className="m-0 mt-0.5 flex list-none flex-col gap-2 p-0">
@@ -179,7 +195,7 @@ export function SplitCardView({
             <li key={part.id} className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) border border-(--line) p-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{part.job}</span>
-                <PartState part={part} />
+                <PartState part={part} readOnly={readOnly} />
               </div>
               {details(part)}
             </li>
@@ -187,59 +203,61 @@ export function SplitCardView({
         </ol>
       )}
 
-      {split.conflicts.map((conflict) => (
-        <div
-          key={conflict.parts.join(':')}
-          className="flex min-w-0 items-start gap-2 text-caption text-bad"
-          role="status"
-        >
-          <CircleAlert size={13} className="mt-0.5 flex-none" aria-hidden="true" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="min-w-0">
-              {t('{0} and {1} conflict in {2}: {3}', {
-                0: jobOf(conflict.parts[0]),
-                1: jobOf(conflict.parts[1]),
-                2: conflict.project,
-                3: conflict.files.join(', '),
-              })}
-            </span>
-            {conflict.choice ? (
-              <span className="text-muted-foreground">
-                {conflict.choice === 'rebase'
-                  ? t('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
-                  : t('Kept as separate pull requests')}
+      {!folded &&
+        split.conflicts.map((conflict) => (
+          <div
+            key={conflict.parts.join(':')}
+            className="flex min-w-0 items-start gap-2 text-caption text-bad"
+            role="status"
+          >
+            <CircleAlert size={13} className="mt-0.5 flex-none" aria-hidden="true" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="min-w-0">
+                {t('{0} and {1} conflict in {2}: {3}', {
+                  0: jobOf(conflict.parts[0]),
+                  1: jobOf(conflict.parts[1]),
+                  2: conflict.project,
+                  3: conflict.files.join(', '),
+                })}
               </span>
-            ) : (
-              !readOnly && (
-                <div className="-ml-2 flex flex-wrap items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy}
-                    onClick={() => void onAct({ kind: 'rebase', parts: conflict.parts })}
-                  >
-                    {t('Rebase on the other')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy}
-                    onClick={() => void onAct({ kind: 'keep-both', parts: conflict.parts })}
-                  >
-                    {t('Keep both as separate pull requests')}
-                  </Button>
-                </div>
-              )
-            )}
+              {conflict.choice ? (
+                <span className="text-muted-foreground">
+                  {conflict.choice === 'rebase'
+                    ? t('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
+                    : t('Kept as separate pull requests')}
+                </span>
+              ) : (
+                !readOnly && (
+                  <div className="-ml-2 flex flex-wrap items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => void onAct({ kind: 'rebase', parts: conflict.parts })}
+                    >
+                      {t('Rebase on the other')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => void onAct({ kind: 'keep-both', parts: conflict.parts })}
+                    >
+                      {t('Keep both as separate pull requests')}
+                    </Button>
+                  </div>
+                )
+              )}
+            </div>
           </div>
-        </div>
-      ))}
-      {split.clean.map((project) => (
-        <div key={project} className="flex items-center gap-2 text-caption text-good">
-          <CircleCheck size={13} aria-hidden="true" />
-          {t('Parallel parts in {0} merge without conflicts', { 0: project })}
-        </div>
-      ))}
+        ))}
+      {!folded &&
+        split.clean.map((project) => (
+          <div key={project} className="flex items-center gap-2 text-caption text-good">
+            <CircleCheck size={13} aria-hidden="true" />
+            {t('Parallel parts in {0} merge without conflicts', { 0: project })}
+          </div>
+        ))}
 
       {/* One pull request needs no order; the part's own row links it. */}
       {pulls && pulls.length > 1 && (

@@ -2,6 +2,7 @@
 // here is read from host state (the thread's Changes, its tool calls' exit codes, its pull request) with no model call,
 // and a claim in the thread's report that the host did not observe is marked beside it.
 import { toolKind } from './chat/agentTools'
+import { holdStatus, roomAction } from './chat/threadStatus'
 import type {
   AgentEvent,
   AgentSettings,
@@ -512,16 +513,71 @@ export type WorkSplitPartState =
   /** Sent to the running thread it matched instead of starting. */
   | 'replied'
 
-/** Each part state's words, as English translation keys. */
-export const WORK_SPLIT_PART_LABELS: Record<WorkSplitPartState, string> = {
-  proposed: 'Not started',
-  waiting: 'Waiting',
-  running: 'Working',
-  checkpoint: 'Pushed, checks passed',
-  finished: 'Finished, not pushed with passing checks',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  replied: 'Sent to the running thread',
+/** A part's chip on the card: its words (a translation key with values), a longer title and its tone. */
+export interface WorkSplitPartChip {
+  label: string
+  values?: Record<string, string | number>
+  /** The longer reason, for a hover and a screen reader. */
+  title?: { text: string; values?: Record<string, string | number> }
+  tone: 'neutral' | 'accent' | 'ok' | 'warn' | 'bad'
+  /** Start now while its thread waits for room, the same control its sidebar row and card offer. */
+  startNow?: 'start' | 'continue'
+}
+
+/**
+ * What a part's chip says, with the same words its thread's sidebar row uses: Held only when a running thread may
+ * already do it and the person decides, Waiting for room with its place in line and Start now, Starting, Running, Done
+ * once pushed with passing checks, and Failed. `live` is the part's thread as this device's store has it, which hears
+ * of a start or a wait before the card's own read does.
+ */
+export function splitPartChip(
+  part: Pick<WorkSplitPart, 'state' | 'match' | 'taskId'>,
+  live?: Pick<Task, 'status' | 'hold' | 'executionState'>,
+): WorkSplitPartChip {
+  if (part.state === 'proposed')
+    return part.match
+      ? {
+          label: 'Held',
+          title: { text: 'A running thread may already do this: {0}', values: { 0: part.match.job } },
+          tone: 'warn',
+        }
+      : { label: 'Not started', tone: 'neutral' }
+  const working = part.state === 'running' || (part.state === 'finished' && live?.status === 'running')
+  if (working && live?.hold) {
+    const startNow = roomAction(live)
+    if (live.hold.kind !== 'room' || startNow) {
+      const status = holdStatus(live.hold)
+      return {
+        label: status.short,
+        values: status.values,
+        title: { text: status.full, values: status.values },
+        tone: 'neutral',
+        ...(startNow ? { startNow } : {}),
+      }
+    }
+  }
+  if (working)
+    return !part.taskId || live?.executionState === 'starting'
+      ? { label: 'Starting', tone: 'neutral' }
+      : { label: 'Running', tone: 'accent' }
+  switch (part.state) {
+    case 'waiting':
+      return {
+        label: 'Waiting',
+        title: { text: 'Starts once the parts it needs are pushed with passing checks' },
+        tone: 'neutral',
+      }
+    case 'checkpoint':
+      return { label: 'Done', title: { text: 'Pushed, checks passed' }, tone: 'ok' }
+    case 'finished':
+      return { label: 'Not pushed', title: { text: 'Finished, not pushed with passing checks' }, tone: 'warn' }
+    case 'failed':
+      return { label: 'Failed', tone: 'bad' }
+    case 'stopped':
+      return { label: 'Stopped', tone: 'neutral' }
+    default:
+      return { label: 'Sent to the running thread', tone: 'neutral' }
+  }
 }
 
 /** One part of a request across projects: a thread in one project, and the parts whose result it builds on. */

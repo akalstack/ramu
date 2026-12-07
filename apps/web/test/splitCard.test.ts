@@ -11,9 +11,10 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
+const live = vi.hoisted(() => ({ tasks: {} as Record<string, unknown> }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({ tasks: [], projects: [], openTask: vi.fn(), task: () => undefined }),
-  useWorkspaceTask: () => undefined,
+  useWorkspaceTask: (_host: string, taskId: string) => live.tasks[taskId],
 }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ id: 'local', isLocal: true, status: 'connected', invoke: vi.fn() }),
@@ -98,7 +99,7 @@ it('offers Reply and Start anyway for a part a running thread already does, and 
 it('shows a one-part card’s thread once, with Start beside Edit instead of Start all', () => {
   const html = render(split({ parts: [part({ id: 'api', job: 'Add deliveryEta to orders' })] }))
   expect(html.match(/>Add deliveryEta to orders</g)).toHaveLength(1)
-  expect(html.match(/Not started/g)).toHaveLength(1)
+  expect(html.match(/>Not started</g)).toHaveLength(1)
   expect(html).not.toContain('<li')
   expect(html).toContain('>Start<')
   expect(html).not.toContain('Start all')
@@ -140,9 +141,12 @@ it('shows each part’s state while running, a conflict between parallel parts, 
       conflicts: [{ parts: ['web', 'footer'], project: 'web', files: ['src/order-page.tsx'], choice: null }],
     }),
   )
-  expect(html).toContain('Pushed, checks passed')
+  // The same words as the thread rows: Done once pushed with passing checks, Running, and Waiting for its needs.
+  expect(html).toContain('title="Pushed, checks passed"')
+  expect(html).toContain('>Done<')
+  expect(html.match(/>Running</g)).toHaveLength(2)
   expect(html).toContain('ramu/add-eta')
-  expect(html).toContain('Waiting')
+  expect(html).toContain('>Waiting<')
   expect(html).toContain('Header and Footer conflict in web: src/order-page.tsx')
   expect(html).toContain('Rebase on the other')
   expect(html).toContain('Keep both as separate pull requests')
@@ -191,6 +195,52 @@ it('shows a card its agent withdrew with the reason and no actions', () => {
   expect(html).toContain('Withdrawn: The person asked for one thread instead')
   expect(html).not.toContain('>Edit<')
   expect(html).not.toContain('>Start<')
+})
+
+it('folds a withdrawn card with several parts to its reason, with Show parts', () => {
+  const html = render(split({ state: 'stopped', withdrawn: 'Wrong project' }))
+  expect(html).toContain('Withdrawn: Wrong project')
+  expect(html).toMatch(/aria-expanded="false"[^>]*>Show parts/)
+  expect(html).not.toContain('<li')
+  expect(html).not.toContain('Start all')
+})
+
+it('marks a part held for the person as Held, with the running thread it may duplicate', () => {
+  const html = render(
+    split({
+      parts: [
+        part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } }),
+        part({ id: 'web', job: 'Show the ETA', needs: ['api'] }),
+      ],
+    }),
+  )
+  expect(html).toContain('title="A running thread may already do this: Add deliveryEta to orders"')
+  expect(html).toContain('>Held<')
+})
+
+it('says a part waits for room with its place in line, the sidebar’s words, and offers Start now', () => {
+  live.tasks.t2 = {
+    status: 'idle',
+    executionState: 'idle',
+    hold: { kind: 'room', why: 'agents', position: 2, running: 4, limit: 4 },
+  }
+  live.tasks.t3 = { status: 'failed', executionState: 'failed' }
+  const html = render(
+    split({
+      state: 'running',
+      parts: [
+        part({ id: 'web', job: 'Header', state: 'running', taskId: 't2' }),
+        part({ id: 'api', job: 'API', state: 'failed', taskId: 't3' }),
+        part({ id: 'mobile', job: 'App', state: 'running', taskId: null }),
+      ],
+    }),
+  )
+  live.tasks = {}
+  expect(html).toContain('title="Waiting for room · 4 of 4 agents running · number 2 in line"')
+  expect(html).toContain('>Waiting for room<')
+  expect(html).toContain('Start now')
+  expect(html).toContain('>Failed<')
+  expect(html).toContain('>Starting<')
 })
 
 it('shows a viewer the card without its actions', () => {

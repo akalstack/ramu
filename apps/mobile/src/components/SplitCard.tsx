@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Linking, TextInput, View } from 'react-native'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import {
-  WORK_SPLIT_PART_LABELS,
-  type WorkSplit,
-  type WorkSplitAction,
-  type WorkSplitPart,
-} from '@ramu/shared/workCards'
+import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { CircleAlert, CircleCheck, GitPullRequest } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -22,6 +17,23 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   done: 'Done',
   stopped: 'Stopped',
 }
+const CHIP_TONE = { neutral: 'muted', accent: 'accent', ok: 'ok', warn: 'warn', bad: 'bad' } as const
+
+/** A part's state in the desktop's words: Held, Starting, Running, Done, Failed and the rest. */
+function PartChip({ part }: { part: WorkSplitPart }) {
+  const say = useSay()
+  const chip = splitPartChip(part)
+  return (
+    <T
+      size={font.caption}
+      tone={CHIP_TONE[chip.tone]}
+      accessibilityLabel={chip.title ? say(chip.title.text, chip.title.values) : undefined}
+    >
+      {say(chip.label, chip.values)}
+    </T>
+  )
+}
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
@@ -38,6 +50,8 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<WorkSplitPart | null>(null)
+  // A withdrawn card folds to its title and reason, as on the desktop.
+  const [unfolded, setUnfolded] = useState(false)
   const online = store.isOnline(computerId)
   const writable = online && store.computers.find((pc) => pc.id === computerId)?.access !== 'viewer'
   const load = useCallback(() => {
@@ -77,6 +91,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       </Card>
     )
   const jobOf = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
+  const folded = !!split.withdrawn && !unfolded
   const unresolved = split.parts.some((part) => part.match && part.state === 'proposed')
   const working = split.parts.some((part) => part.state === 'running')
   const pulls = (split.mergeOrder ?? [])
@@ -93,11 +108,18 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
         </T>
       </View>
       {split.withdrawn ? (
-        <T size={font.caption} tone="muted">
-          {say('Withdrawn: {0}', { 0: split.withdrawn })}
-        </T>
+        <View style={{ gap: space.xs }}>
+          <T size={font.caption} tone="muted">
+            {say('Withdrawn: {0}', { 0: split.withdrawn })}
+          </T>
+          <Button
+            kind="ghost"
+            title={unfolded ? say('Hide parts') : say('Show parts')}
+            onPress={() => setUnfolded((value) => !value)}
+          />
+        </View>
       ) : null}
-      {split.parts.map((part) => (
+      {(folded ? [] : split.parts).map((part) => (
         <View
           key={part.id}
           style={{ gap: space.xs, borderRadius: radius.m, backgroundColor: c.raised2, padding: space.s }}
@@ -106,12 +128,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
             <T numberOfLines={2} style={{ flex: 1 }}>
               {part.job}
             </T>
-            <T
-              size={font.caption}
-              tone={part.state === 'failed' ? 'bad' : part.state === 'finished' ? 'warn' : 'muted'}
-            >
-              {say(WORK_SPLIT_PART_LABELS[part.state])}
-            </T>
+            <PartChip part={part} />
           </View>
           <T size={font.caption} tone="muted">
             {[
@@ -184,7 +201,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           </View>
         </View>
       ))}
-      {split.conflicts.map((conflict) => (
+      {(folded ? [] : split.conflicts).map((conflict) => (
         <View key={conflict.parts.join(':')} style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <CircleAlert size={14} color={c.bad} />
@@ -221,7 +238,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           ) : null}
         </View>
       ))}
-      {split.clean.map((project) => (
+      {(folded ? [] : split.clean).map((project) => (
         <View key={project} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <CircleCheck size={14} color={c.ok} />
           <T size={font.caption} tone="muted">

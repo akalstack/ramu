@@ -7240,6 +7240,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Message from {0}': 'Pesan dari {0}',
   'Message from Ramu’s chat': 'Pesan dari chat Ramu',
   'From Ramu’s chat': 'Dari chat Ramu',
+  'Hide parts': 'Sembunyikan bagian',
+  'Show parts': 'Tampilkan bagian',
+  'A running thread may already do this: {0}': 'Thread yang sedang berjalan mungkin sudah mengerjakan ini: {0}',
+  'Not pushed': 'Belum di-push',
+  'Starts once the parts it needs are pushed with passing checks':
+    'Dimulai setelah bagian yang dibutuhkannya di-push dengan pemeriksaan lolos',
   'Branch {0}': 'Branch {0}',
   'Open diff': 'Buka diff',
   Interrupted: 'Terhenti',
