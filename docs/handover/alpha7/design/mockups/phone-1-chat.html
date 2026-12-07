@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script><script src="phone.js"></script>
+<style>
+  .av { position: relative; }
+  .av .st { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; border-radius: 50%; background: var(--window); }
+  .psearch { margin: 4px 16px 4px; height: 38px; border-radius: 11px; background: var(--hover); display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-3); font-size: 16px; }
+  .host { display: flex; align-items: center; gap: 6px; }
+  .host .g { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  .l2 b { font-weight: 500; color: var(--need); }
+  .l2 .run { color: var(--run); font-weight: 500; }
+</style></head>
+<body>
+<div class="phone" id="p">
+  <div id="sb"></div>
+  <div class="nav"><h1>Chat</h1><span class="grow"></span><span class="btn icon" style="width:36px;height:36px"><i data-i="compose" class="lg" style="color:var(--accent-text)"></i></span></div>
+  <div class="psearch"><i data-i="search"></i>Search chats and threads</div>
+
+  <div class="prow" style="margin-top:6px"><span class="av"><i data-i="mark" class="lg"></i></span><div class="txt"><div class="l1"><span class="title">Main chat</span><span class="meta">09:42</span></div><div class="l2">Channels is on its last failing test.</div></div></div>
+
+  <div class="psec host"><span class="g"></span>MacBook<span class="grow"></span><span style="font-weight:400">4</span></div>
+  <div class="prow"><span class="av">🧭<span class="st need"></span></span><div class="txt"><div class="l1"><span class="title">Orchestration and autonomy</span><span class="meta">now</span></div><div class="l2"><b>Wants to run</b> pnpm db:migrate</div></div></div>
+  <div class="prow"><span class="av">💬<span class="st run"></span></span><div class="txt"><div class="l1"><span class="title">Channels: People and group profiles</span><span class="meta">12m</span></div><div class="l2"><span class="run">Running</span> tests · 3 of 5</div></div></div>
+  <div class="prow"><span class="av">🚀</span><div class="txt"><div class="l1"><span class="title">Release notes</span><span class="meta">4m</span></div><div class="l2">Draft for v0.42 is ready to read.</div></div></div>
+  <div class="prow"><span class="av">🚚</span><div class="txt"><div class="l1"><span class="title">Northwind Freight</span><span class="meta">12m</span></div><div class="l2">Worklog added for Dec 7.</div></div></div>
+
+  <div class="psec host"><span class="g"></span>ramu-cloud<span class="grow"></span><span style="font-weight:400">2</span></div>
+  <div class="prow"><span class="av">🛬<span class="st need"></span></span><div class="txt"><div class="l1"><span class="title">Landing: one lander per repo</span><span class="meta">3m</span></div><div class="l2"><b>Asks</b> One Astro app per repo, or shared?</div></div></div>
+  <div class="prow"><span class="av">📊<span class="st run"></span></span><div class="txt"><div class="l1"><span class="title">Usage: per-host budget</span><span class="meta">41m</span></div><div class="l2"><span class="run">Running</span> pnpm build</div></div></div>
+  <div id="tb"></div>
+</div>
+<script>sb.outerHTML = statusBar(); tb.outerHTML = tabBar('chat')</script>
+</body></html>

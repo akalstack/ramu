@@ -1,0 +1,113 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script><script src="side.js"></script>
+<style>
+  .body { flex: 1; display: flex; min-height: 0; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .goal { height: 38px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--sunken); }
+  .goal .pips { display: flex; gap: 3px; } .goal .pips i { width: 14px; height: 4px; border-radius: 2px; background: var(--line-2); } .goal .pips i.on { background: var(--run); }
+  .transcript { flex: 1; overflow: hidden; padding: 24px 32px 0; }
+  .transcript .col { width: 680px; display: flex; flex-direction: column; gap: 16px; }
+  .gitem { display: flex; align-items: center; gap: 8px; height: 28px; }
+  .gitem .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .file { height: 26px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .file .p { font-family: var(--mono); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style></head>
+<body>
+<div class="win">
+  <aside class="side" id="side"></aside>
+  <main class="pane">
+    <div class="bar">
+      <span class="crumb">🧭 Orchestration <i data-i="right" class="sm"></i></span>
+      <h1>Orchestration and autonomy</h1>
+      <span class="chip" style="color:var(--need);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--need) 35%,transparent)"><span class="st need" style="width:10px"></span>Waiting on you</span>
+      <span class="grow"></span>
+      <span class="chip"><i data-i="laptop" class="sm"></i>MacBook</span>
+      <span class="chip"><i data-i="branch" class="sm"></i><span class="mono">ramu/orchestration-autonomy</span></span>
+      <span class="chip fill"><span class="add mono">+214</span><span class="del mono">−38</span></span>
+      <button class="btn icon"><i data-i="panelr"></i></button>
+      <button class="btn icon"><i data-i="more"></i></button>
+    </div>
+    <div class="body">
+      <div class="main">
+        <div class="goal">
+          <i data-i="target" class="sm" style="color:var(--run)"></i>
+          <span style="font-weight:600">Goal</span>
+          <span class="ell grow t2">Threads keep going on their own until checks pass, and only stop for real decisions</span>
+          <span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
+          <span class="t3 num" style="font-size:12px">3 of 5 · turn 4</span>
+        </div>
+        <div class="transcript">
+          <div class="col">
+            <div class="msg-me">Add the auto-continue loop to the orchestrator. Stop only when a check fails twice or it needs a decision.</div>
+            <div class="msg-ai">
+              <div class="who"><span class="st run" style="width:12px"></span><b>Claude</b><span>opus 5.5 · 11:08</span></div>
+              <p>I've added a continuation loop that re-checks the goal after each turn. It counts failures per check, so one flaky test won't stop the thread.</p>
+              <div class="tools" style="margin-top:8px">
+                <div class="tool group"><i data-i="right"></i><span class="verb">Read 6 files, searched 2 times</span><span class="meta">4s</span></div>
+                <div class="tool"><i data-i="edit"></i><span class="verb">Edited</span><span class="arg">apps/server/src/orchestrator/autonomy.ts</span><span class="meta"><span class="d add">+84</span> <span class="d del">−12</span></span></div>
+                <div class="tool"><i data-i="edit"></i><span class="verb">Edited</span><span class="arg">apps/server/src/orchestrator/goal.ts</span><span class="meta"><span class="d add">+31</span> <span class="d del">−6</span></span></div>
+                <div class="tool"><i data-i="edit"></i><span class="verb">Edited</span><span class="arg">apps/web/src/work/WorkCard.tsx</span><span class="meta"><span class="d add">+41</span> <span class="d del">−9</span></span></div>
+                <div class="tool"><i data-i="term"></i><span class="verb">Ran</span><span class="arg">pnpm typecheck</span><span class="meta"><span style="color:var(--ok)">passed</span> · 8.2s</span></div>
+                <div class="tool"><i data-i="term"></i><span class="verb">Ran</span><span class="arg">pnpm test orchestrator</span><span class="meta"><span style="color:var(--bad)">1 failed</span> · 14.1s</span></div>
+              </div>
+              <p style="margin-top:8px"><code>autonomy.test.ts</code> fails because the local database is missing the new <code>continuations</code> table. I need to run the migration to go on.</p>
+            </div>
+            <div class="ask">
+              <div class="q"><span class="st need"></span>Run a database migration?<span class="grow"></span><span class="t3" style="font-weight:400;font-size:12px">MacBook · outside Auto access</span></div>
+              <pre>pnpm --filter server db:migrate</pre>
+              <div class="acts">
+                <button class="btn primary">Allow once <span class="kbd">⏎</span></button>
+                <button class="btn quiet">Always in this thread</button>
+                <button class="btn ghost">Deny <span class="kbd">esc</span></button>
+                <span class="grow"></span>
+                <span class="t3" style="font-size:12px">or type below to tell it something else</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="padding:12px 32px 18px"><div class="col" style="width:680px">
+          <div class="composer">
+            <div class="ph" style="height:32px">Reply to Claude…</div>
+            <div class="tools-row">
+              <button class="btn icon"><i data-i="plus"></i></button>
+              <span class="chip"><i data-i="laptop" class="sm"></i>MacBook</span>
+              <span class="grow"></span>
+              <span class="chip fill"><i data-i="sparkle" class="sm"></i>Opus 5.5<i data-i="down" class="sm"></i></span>
+              <span class="chip fill"><i data-i="shield" class="sm"></i>Auto<i data-i="down" class="sm"></i></span>
+              <button class="btn icon"><i data-i="stop"></i></button>
+              <span class="send off"><i data-i="up"></i></span>
+            </div>
+          </div>
+        </div></div>
+      </div>
+      <aside class="insp">
+        <div class="blk">
+          <h3><i data-i="target" class="sm"></i>Goal<span class="grow"></span><span class="num">3 of 5</span></h3>
+          <div class="gitem"><span class="st ok"></span><span class="t t2">Continuation loop after each turn</span></div>
+          <div class="gitem"><span class="st ok"></span><span class="t t2">Count failures per check</span></div>
+          <div class="gitem"><span class="st ok"></span><span class="t t2">Stop on a decision, notify phone</span></div>
+          <div class="gitem"><span class="st run"></span><span class="t">Tests pass for orchestrator</span></div>
+          <div class="gitem"><span class="st idle"></span><span class="t t3">Work card shows turn count</span></div>
+        </div>
+        <div class="blk">
+          <h3><i data-i="check" class="sm"></i>Checks</h3>
+          <div class="ckrow"><span class="st ok"></span>Typecheck<span class="meta">8.2s</span></div>
+          <div class="ckrow"><span class="st bad"></span>Unit tests<span class="meta" style="color:var(--bad)">1 of 212 failed</span></div>
+          <div class="ckrow"><span class="st ok"></span>Lint<span class="meta">3.1s</span></div>
+          <div class="ckrow"><span class="st idle"></span><span class="t3">E2E</span><span class="meta">queued</span></div>
+        </div>
+        <div class="blk" style="border:0">
+          <h3><i data-i="diff" class="sm"></i>Changes<span class="grow"></span><span class="add mono">+214</span>&nbsp;<span class="del mono">−38</span></h3>
+          <div class="file"><span class="p">orchestrator/autonomy.ts</span><span class="add mono">+84</span><span class="del mono">−12</span></div>
+          <div class="file"><span class="p">orchestrator/goal.ts</span><span class="add mono">+31</span><span class="del mono">−6</span></div>
+          <div class="file"><span class="p">db/0042_continuations.sql</span><span class="add mono">+18</span><span class="del mono">−0</span></div>
+          <div class="file"><span class="p">work/WorkCard.tsx</span><span class="add mono">+41</span><span class="del mono">−9</span></div>
+          <div class="file"><span class="p">test/autonomy.test.ts</span><span class="add mono">+40</span><span class="del mono">−11</span></div>
+          <button class="btn quiet sm" style="margin-top:10px">Review changes <span class="kbd">⌘D</span></button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+<script>document.getElementById('side').innerHTML = sidebar(null, 'orch')</script>
+</body></html>

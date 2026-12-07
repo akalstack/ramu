@@ -19,6 +19,7 @@ export default tseslint.config(
       'apps/web/src/assets/**',
       'assets/**',
       'patches/**',
+      'docs/handover/**',
     ],
   },
   js.configs.recommended,

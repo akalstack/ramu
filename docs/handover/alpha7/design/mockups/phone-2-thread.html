@@ -1,0 +1,52 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script><script src="phone.js"></script>
+<style>
+  .tnav { height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+  .tnav .c { flex: 1; min-width: 0; text-align: center; }
+  .tnav .c b { display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tnav .c span { font-size: 12.5px; color: var(--text-3); display: inline-flex; align-items: center; gap: 5px; }
+  .goal { margin: 10px 14px 0; height: 40px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-1); display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 14px; }
+  .goal .pips { display: flex; gap: 3px; } .goal .pips i { width: 10px; height: 4px; border-radius: 2px; background: var(--line-2); } .goal .pips i.on { background: var(--run); }
+  .tr { flex: 1; padding: 16px 16px 0; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .msg-ai, .msg-me { font-size: 15.5px; }
+  .tool { height: 30px; font-size: 14px; } .tool .arg { font-size: 13px; }
+  .pcomp { margin: 8px 10px 30px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-1); padding: 10px 8px 8px 14px; }
+  .pcomp .ph { color: var(--text-3); font-size: 16px; height: 30px; }
+</style></head>
+<body>
+<div class="phone">
+  <div id="sb"></div>
+  <div class="tnav">
+    <span class="btn icon" style="width:40px;height:40px;color:var(--accent-text)"><i data-i="left" class="lg"></i></span>
+    <div class="c"><b>Channels: People and group profiles</b><span><span class="st run" style="width:10px;height:10px"></span>Running · MacBook · 12m</span></div>
+    <span class="btn icon" style="width:40px;height:40px"><i data-i="more" class="lg"></i></span>
+  </div>
+  <div class="goal"><i data-i="target" class="sm" style="color:var(--run)"></i><span style="font-weight:600">Goal</span><span class="ell grow t2">Profiles for people and groups</span><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span></div>
+  <div class="tr">
+    <div class="msg-me">Show the group's members on its profile, newest first.</div>
+    <div class="msg-ai">
+      <div class="who"><b>Claude</b><span>opus 5.5</span></div>
+      <p>Done for people. Groups now list members newest first, with their role.</p>
+      <div class="tools" style="margin-top:6px">
+        <div class="tool group"><i data-i="right"></i><span class="verb">Read 4 files</span><span class="meta">2s</span></div>
+        <div class="tool"><i data-i="edit"></i><span class="verb">Edited</span><span class="arg">channels/people.ts</span><span class="meta"><span class="d add">+52</span> <span class="d del">−4</span></span></div>
+        <div class="tool"><i data-i="edit"></i><span class="verb">Edited</span><span class="arg">Profiles.tsx</span><span class="meta"><span class="d add">+38</span> <span class="d del">−11</span></span></div>
+        <div class="tool"><i data-i="term"></i><span class="verb">Ran</span><span class="arg">pnpm typecheck</span><span class="meta" style="color:var(--ok)">passed</span></div>
+        <div class="tool"><span class="st run" style="width:14px"></span><span class="verb">Running</span><span class="arg">pnpm test threads</span><span class="meta">0:41</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="pcomp">
+    <div class="ph">Reply to Claude…</div>
+    <div class="tools-row" style="display:flex;align-items:center;gap:6px">
+      <span class="btn icon"><i data-i="plus" class="lg"></i></span>
+      <span class="chip fill" style="height:30px;font-size:13px"><i data-i="sparkle" class="sm"></i>Opus 5.5</span>
+      <span class="chip fill" style="height:30px;font-size:13px"><i data-i="shield" class="sm"></i>Auto</span>
+      <span class="grow"></span>
+      <span class="btn icon"><i data-i="stop" class="lg"></i></span>
+      <span class="send off" style="width:34px;height:34px"><i data-i="mic"></i></span>
+    </div>
+  </div>
+</div>
+<script>sb.outerHTML = statusBar()</script>
+</body></html>

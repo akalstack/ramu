@@ -12,6 +12,8 @@ apps/web/src/assets/
 packages/shared/src/locales/
 packages/shared/src/rpcResults.generated.ts
 releases/
+# Handover copies of design mockups and briefs, kept as they were written.
+docs/handover/
 *.min.js
 *.md
 .astro/

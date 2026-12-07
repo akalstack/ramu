@@ -1,0 +1,87 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="ramu.css"><script src="kit.js"></script><script src="side.js"></script>
+<style>
+  .transcript { flex: 1; overflow: hidden; padding: 28px 0 0; }
+  .transcript .col { display: flex; flex-direction: column; gap: 18px; }
+  .ask-row { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px 0 12px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--need-wash) 60%, transparent); }
+</style></head>
+<body>
+<div class="win">
+  <aside class="side" id="side"></aside>
+  <main class="pane">
+    <div class="bar">
+      <span class="crumb"><i data-i="mark"></i></span>
+      <h1>Main chat</h1>
+      <span class="t3" style="margin-left:4px">Ramu looks after 5 threads on 2 hosts</span>
+      <span class="grow"></span>
+      <span class="chip"><span class="st ok" style="width:10px"></span>MacBook</span>
+      <span class="chip"><span class="st ok" style="width:10px"></span>ramu-cloud</span>
+      <button class="btn icon"><i data-i="history"></i></button>
+      <button class="btn icon"><i data-i="more"></i></button>
+    </div>
+    <div class="transcript">
+      <div class="col">
+        <div class="msg-me">Ship the channels work today, and keep the landing pages moving while I'm in meetings.</div>
+
+        <div class="msg-ai">
+          <div class="who"><i data-i="mark" class="sm"></i><b>Ramu</b><span>09:42</span></div>
+          <p>On it. I started two threads and I'll keep both going until their checks pass. I'll only stop you for decisions.</p>
+          <div class="tools" style="margin-top:8px">
+            <div class="tool"><i data-i="plus"></i><span class="verb">Started</span><span class="arg" style="font-family:var(--sans);font-size:13px">Channels: People and group profiles</span><span class="meta">MacBook · ramu</span></div>
+            <div class="tool"><i data-i="plus"></i><span class="verb">Started</span><span class="arg" style="font-family:var(--sans);font-size:13px">Landing: one lander per repo</span><span class="meta">ramu-cloud · akalstack</span></div>
+            <div class="tool"><i data-i="target"></i><span class="verb">Set goal</span><span class="arg" style="font-family:var(--sans);font-size:13px">Profiles for people and groups, with tests</span><span class="meta">Channels</span></div>
+          </div>
+        </div>
+
+        <div class="live">
+          <div class="head">
+            <span class="st run"></span>
+            <span class="name">Channels: People and group profiles</span>
+            <span class="t3">MacBook · ramu</span>
+            <span class="grow"></span>
+            <span class="t3 num" style="font-size:12px">12m</span>
+            <button class="btn sm ghost">Reply</button>
+            <button class="btn sm ghost"><i data-i="stop" class="sm"></i>Stop</button>
+            <button class="btn sm quiet">Open<i data-i="right" class="sm"></i></button>
+          </div>
+          <div class="bar-prog"><i style="width:62%"></i></div>
+          <div class="line"><i data-i="target"></i><span style="color:var(--text)">Goal</span><span class="ell grow">Profiles for people and groups, with tests</span><span class="t3 num">3 of 5</span></div>
+          <div class="line"><i data-i="term"></i><span>Running</span><span class="mono ell grow" style="color:var(--text)">pnpm test apps/server/test/threads.test.ts</span><span class="t3 num">0:41</span></div>
+          <div class="line"><i data-i="check"></i><span>Checks</span><span style="color:var(--ok)">3 passed</span><span style="color:var(--bad)">1 failed</span><span class="t3">1 queued</span><span class="grow"></span><span class="t3">opus 5.5 · auto</span></div>
+        </div>
+
+        <div class="live">
+          <div class="head">
+            <span class="st need"></span>
+            <span class="name">Landing: one lander per repo</span>
+            <span class="t3">ramu-cloud · akalstack</span>
+            <span class="grow"></span>
+            <span class="t3 num" style="font-size:12px">3m</span>
+            <button class="btn sm quiet">Open<i data-i="right" class="sm"></i></button>
+          </div>
+          <div class="ask-row"><span style="color:var(--need);font-weight:600">Asks</span><span class="ell grow">One Astro app per repo, or one shared app with a page per repo?</span><button class="btn sm">Per repo</button><button class="btn sm">Shared</button><button class="btn sm ghost">Reply</button></div>
+        </div>
+
+        <div class="msg-ai">
+          <p>Channels is on its last failing test. I'll tell you when it's ready for review. Landing needs one answer from you before it can go on.</p>
+        </div>
+      </div>
+    </div>
+    <div class="col" style="padding:12px 0 18px">
+      <div class="composer">
+        <div class="ph">Ask Ramu, or start a thread…</div>
+        <div class="tools-row">
+          <button class="btn icon"><i data-i="plus"></i></button>
+          <span class="chip"><i data-i="layers" class="sm"></i>Main chat</span>
+          <span class="grow"></span>
+          <span class="chip fill"><i data-i="sparkle" class="sm"></i>Opus 5.5<i data-i="down" class="sm"></i></span>
+          <span class="chip fill"><i data-i="shield" class="sm"></i>Auto<i data-i="down" class="sm"></i></span>
+          <button class="btn icon"><i data-i="mic"></i></button>
+          <span class="send off"><i data-i="up"></i></span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>document.getElementById('side').innerHTML = sidebar('ramu')</script>
+</body></html>
