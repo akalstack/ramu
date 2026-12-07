@@ -220,6 +220,7 @@ export function AgentTaskPanel({
       stopped: status === 'stopped',
       helpersWorking: false,
       latestAssistant: own.findLast((block) => block.kind === 'event' && block.event.kind === 'text'),
+      latestReport: undefined,
       hasSourceSeq: false,
       onBackground: undefined,
       onOpenAgent: onSelect,

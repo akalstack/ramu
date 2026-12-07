@@ -339,6 +339,9 @@ export const AgentView = memo(function AgentView({
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, hydrating)
   const goalNotes = useMemo(() => goalChanges(events), [events])
   const latestAssistant = blocks.findLast((block) => block.kind === 'event' && block.event.kind === 'text')
+  const latestReport = blocks.findLast(
+    (block) => block.kind === 'event' && block.event.kind === 'user' && block.event.from?.kind === 'thread-report',
+  )
   const live = session ? LIVE.includes(session.state) : false
   const pendingQuestions = events.filter(
     (e): e is Extract<AgentEvent, { kind: 'question' | 'elicitation' | 'secret-request' }> =>
@@ -1043,6 +1046,7 @@ export const AgentView = memo(function AgentView({
     stopped,
     helpersWorking: allTasks.some(holdsTurn),
     latestAssistant,
+    latestReport,
     hasSourceSeq: !!view.sourceSeq,
     eventSequences,
     onBackground: session?.provider === 'claude-code' && live ? onBackground : undefined,

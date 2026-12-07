@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shortReport } from '../src/chat/threadReport'
+import { reportNeedsYou, reportPictures, reportShow, shortReport } from '../src/chat/threadReport'
 import type { ThreadReportOrigin } from '../src/types'
 import type { TranslationValues } from '../src/i18n'
 
@@ -71,7 +71,10 @@ describe('shortReport', () => {
       { ...base, branch: 'ramu/header', commit: 'abcdef1234567', pushed: true, landed: 'origin/main' },
       say,
     )
-    expect(short.points).toEqual([{ text: 'On origin/main', tone: 'good' }])
+    expect(short.points).toEqual([
+      { text: 'Landed on origin/main as abcdef1', tone: 'good', label: 'Commit abcdef1234567' },
+    ])
+    expect(short.link).toBeUndefined()
   })
 
   it('folds every warning into notes and keeps at most three points', () => {
@@ -101,5 +104,39 @@ describe('shortReport', () => {
 
   it('reads a finished report from before lifecycles as finished, with no link or points', () => {
     expect(shortReport(base, say)).toEqual({ result: { text: 'Finished', tone: 'good' }, points: [], notes: [] })
+  })
+})
+
+describe('how much of a report shows', () => {
+  it('opens a report that needs the person, and keeps routine success short', () => {
+    expect(reportNeedsYou({ ...base, outcome: 'failed' })).toBe(true)
+    expect(reportNeedsYou({ ...base, outcome: 'cancelled' })).toBe(true)
+    expect(reportNeedsYou({ ...base, outcome: 'needs-input' })).toBe(true)
+    expect(reportNeedsYou({ ...base, checks: [{ command: 'pnpm test', verdict: 'failed' }] })).toBe(true)
+    expect(
+      reportNeedsYou({ ...base, lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'approval' } } }),
+    ).toBe(true)
+    expect(reportNeedsYou({ ...base, outcome: 'interrupted' })).toBe(false)
+    expect(reportNeedsYou(base)).toBe(false)
+    expect(reportShow({ ...base, outcome: 'failed' }, { answered: false, grouped: true })).toBe('open')
+    expect(reportShow(base, { answered: false, grouped: false })).toBe('short')
+    expect(reportShow(base, { answered: false, grouped: true })).toBe('line')
+    // Once the chat answered it, even a failure folds to its result line.
+    expect(reportShow({ ...base, outcome: 'failed' }, { answered: true, grouped: false })).toBe('line')
+  })
+
+  it('finds the screenshots a report links, each once and at most four', () => {
+    const detail = [
+      'Before: ![Header before](/tmp/shots/before.png) and after: [after](</tmp/my shots/after.png>).',
+      'Also /Users/me/Ramu/out/phone-dark.png, the same /tmp/shots/before.png, and a [log](/tmp/run.log).',
+      'More: https://example.test/a.jpg ![web](https://example.test/b.webp) /tmp/c.gif /tmp/d.jpeg',
+    ].join('\n')
+    expect(reportPictures({ detail })).toEqual([
+      { src: '/tmp/shots/before.png', alt: 'Header before' },
+      { src: '/tmp/my shots/after.png', alt: 'after' },
+      { src: '/Users/me/Ramu/out/phone-dark.png', alt: 'phone-dark.png' },
+      { src: 'https://example.test/b.webp', alt: 'web' },
+    ])
+    expect(reportPictures({})).toEqual([])
   })
 })

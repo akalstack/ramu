@@ -234,7 +234,18 @@ export function ChatImage({
 }
 
 /** A Markdown image in a reply: the workspace file it names is fetched from the host, and it opens larger on click. */
-export function ChatMarkdownImage({ src, alt, taskId }: { src?: string; alt?: string; taskId?: string }) {
+export function ChatMarkdownImage({
+  src,
+  alt,
+  taskId,
+  className,
+}: {
+  src?: string
+  alt?: string
+  taskId?: string
+  /** The picture's own classes, such as a thumbnail's size; a chat image's otherwise. */
+  className?: string
+}) {
   useLanguage()
   const resolved = useChatImage(src, taskId)
   const [failed, setFailed] = useState(false)
@@ -247,5 +258,5 @@ export function ChatMarkdownImage({ src, alt, taskId }: { src?: string; alt?: st
         {alt || t('Image preview unavailable')}
       </span>
     )
-  return <ChatImage src={resolved} alt={alt} onError={() => setFailed(true)} />
+  return <ChatImage src={resolved} alt={alt} className={className} onError={() => setFailed(true)} />
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
-import { endedOnError, foldTurns, formatDuration, groupTools } from '../src/runtime/turns.ts'
+import { endedOnError, foldTurns, formatDuration, groupTools, reportAnswered } from '../src/runtime/turns.ts'
 
 const tool = (id, at, isError = false) => [
   { kind: 'tool-use', toolUseId: id, name: 'Bash', title: `run ${id}`, summary: id, toolKind: 'execute', at },
@@ -766,4 +766,25 @@ test('a drafted review leaves a card that opens the pull request, in view after 
     { url: rows[2].url, repoId: rows[2].repoId, number: rows[2].number },
     { url: 'https://x/pr/7', repoId: 'repo', number: 7 },
   )
+})
+
+test('a report the agent answered folds once a newer report came, and the newest stays open', () => {
+  const report = (taskId, at) => ({
+    kind: 'user',
+    text: 'Report',
+    at,
+    from: { kind: 'thread-report', taskId, title: taskId, outcome: 'completed' },
+  })
+  const rows = transcript([
+    report('first', 1_000),
+    { kind: 'text', text: 'Noted, pushing.', at: 2_000 },
+    report('unanswered', 3_000),
+    { kind: 'user', text: 'and?', at: 4_000 },
+    report('newest', 5_000),
+    { kind: 'text', text: 'All done.', at: 6_000 },
+  ])
+  const id = (taskId) => rows.find((row) => row.from?.taskId === taskId).id
+  assert.equal(reportAnswered(rows, id('first')), true)
+  assert.equal(reportAnswered(rows, id('unanswered')), false)
+  assert.equal(reportAnswered(rows, id('newest')), false)
 })

@@ -66,6 +66,7 @@ export function EventRow({
   live,
   generating = false,
   fresh = false,
+  answered = false,
   assistantActions = false,
   outcomes,
   questionStates,
@@ -93,6 +94,8 @@ export function EventRow({
   generating?: boolean
   /** Arrived while the chat was open: a reply writes out from its first word, however much came at once. */
   fresh?: boolean
+  /** A report from another thread that the agent answered since, shown folded to its result. */
+  answered?: boolean
   assistantActions?: boolean
   outcomes: Map<string, string>
   questionStates: Map<string, QuestionState>
@@ -257,7 +260,7 @@ export function EventRow({
       )
     case 'user':
       if (e.from?.kind === 'ramu') return <RamuEventRow from={e.from} />
-      if (e.from) return <ThreadMessageCard from={e.from} at={e.at} />
+      if (e.from) return <ThreadMessageCard from={e.from} at={e.at} answered={answered} />
       return (
         <UserMessage
           event={e}

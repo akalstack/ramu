@@ -32,11 +32,20 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
   TurnRunning: ({ label }: { label: string }) => createElement('div', {}, label),
 }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
-  EventRow: ({ event, assistantActions }: { event: AgentEvent; assistantActions: boolean }) =>
+  EventRow: ({
+    event,
+    assistantActions,
+    answered,
+  }: {
+    event: AgentEvent
+    assistantActions: boolean
+    answered?: boolean
+  }) =>
     createElement(
       'div',
       {},
       event.kind === 'text' || event.kind === 'user' ? event.text : null,
+      answered ? createElement('mark', {}, 'Answered') : null,
       event.kind === 'text' && assistantActions ? createElement('footer', {}, `Actions: ${event.text}`) : null,
       event.kind === 'user' ? createElement('footer', {}, 'User actions') : null,
     ),
@@ -58,13 +67,15 @@ const render = ({
   stopped = false,
   offline = false,
   clock = {} as Partial<Turn>,
+  opening = user,
+  latestReport = undefined as ChatBlock | undefined,
 } = {}) => {
-  const turn: Turn = { key: 0, user, items: [progress, tools, answer], ended, ...clock }
+  const turn: Turn = { key: 0, user: opening, items: [progress, tools, answer], ended, ...clock }
   const ctx: TranscriptContext = {
     sessionId: 'session',
     cwd: '/project',
     taskId: 'task',
-    blocks: [user, ...turn.items],
+    blocks: [opening, ...turn.items],
     results: new Map(),
     outcomes: new Map(),
     questionStates: new Map(),
@@ -81,6 +92,7 @@ const render = ({
     stopped,
     helpersWorking,
     latestAssistant: answer,
+    latestReport,
     hasSourceSeq: false,
     eventSequences: new Map(),
     onBackground: undefined,
@@ -189,6 +201,7 @@ it('keeps a changes card where its work ended, before a message steered in after
         stopped: false,
         helpersWorking: false,
         latestAssistant: answer,
+        latestReport: undefined,
         hasSourceSeq: false,
         eventSequences: new Map([[steer.kind === 'event' ? steer.event : null!, 10]]),
         onBackground: undefined,
@@ -214,4 +227,19 @@ it('counts a running turn at its top, where its Worked-for line will be, with th
   expect(html.indexOf('Working for {0}')).toBeLessThan(html.indexOf('I will check the files.'))
   // A turn that has ended folds under "Worked for" instead.
   expect(render({ ended: true, working: false, clock: { startedAt: 1, endedAt: 3000 } })).not.toContain('Working for')
+})
+
+it('folds a report the agent replied to, but keeps the newest report and a running turn open', () => {
+  const report: ChatBlock = {
+    kind: 'event',
+    event: {
+      kind: 'user',
+      text: 'Report',
+      from: { kind: 'thread-report', taskId: 't', title: 'Docs', outcome: 'completed' },
+    },
+  }
+  const newer: ChatBlock = { kind: 'event', event: { kind: 'user', text: 'Newer report' } }
+  expect(render({ ended: true, opening: report, latestReport: newer })).toContain('Answered')
+  expect(render({ ended: true, opening: report, latestReport: report })).not.toContain('Answered')
+  expect(render({ opening: report, latestReport: newer })).not.toContain('Answered')
 })

@@ -1,7 +1,14 @@
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
-import { reportFacts, shortReport, type ReportFact, type ReportTone } from '@ramu/shared/chat/threadReport'
+import {
+  reportFacts,
+  reportPictures,
+  reportShow,
+  shortReport,
+  type ReportFact,
+  type ReportTone,
+} from '@ramu/shared/chat/threadReport'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
@@ -128,14 +135,14 @@ import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { toolFailure } from '@ramu/shared/chat/toolFailure'
-import { endedOnError, formatDuration } from '../runtime/turns'
+import { endedOnError, formatDuration, reportAnswered } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
 import { accountName } from '@ramu/shared/providers/providers'
 import { providerNames, type Chat, type NoteIcon, type ToolKind, type TranscriptItem } from '../runtime/types'
 import { useAppLanguage, useLatestStore, useStore, useStoreValue } from '../runtime/store'
-import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
+import { Markdown, MarkdownThumbnail, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
@@ -910,7 +917,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
   switch (item.kind) {
     case 'user':
       if (item.from?.kind === 'ramu') return <RamuEventRow from={item.from} />
-      if (item.from) return <ThreadMessageCards from={item.from} chat={chat} />
+      if (item.from)
+        return <ThreadMessageCards from={item.from} chat={chat} answered={reportAnswered(chat.items, item.id)} />
       {
         const answers = parseAnswerMessage(item.text)
         if (answers) return <AnsweredNote requestId={answers.requestId} body={answers.body} />
@@ -1128,6 +1136,14 @@ const REPORT_TONE: Record<ReportTone, 'ok' | 'warn' | 'bad' | 'muted'> = {
   muted: 'muted',
 }
 
+/** The tint behind a result that needs the person, from the theme's tone washes. */
+const REPORT_WASH: Record<ReportTone, (c: ReturnType<typeof useTheme>['c']) => string> = {
+  good: (c) => c.okWash,
+  warn: (c) => c.warnWash,
+  bad: (c) => c.badWash,
+  muted: (c) => c.fill,
+}
+
 const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, string> = {
   completed: '{0} finished',
   'needs-input': '{0} is waiting for you',
@@ -1140,12 +1156,16 @@ const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, st
 function ThreadMessageCards({
   from,
   chat,
+  answered,
 }: {
   from: Exclude<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }>
   chat: Chat
+  /** A report the agent answered since, folded to its result line. */
+  answered: boolean
 }) {
   const say = useSay()
-  if (from.kind !== 'thread-report' || !from.also?.length) return <ThreadMessageCard from={from} chat={chat} />
+  if (from.kind !== 'thread-report' || !from.also?.length)
+    return <ThreadMessageCard from={from} chat={chat} answered={answered} />
   const { also, ...first } = from
   return (
     <View style={{ marginVertical: space.s, gap: space.xs }}>
@@ -1153,7 +1173,7 @@ function ThreadMessageCards({
         {say('Updates from {0} threads', { '0': also.length + 1 })}
       </T>
       {[first, ...also].map((report) => (
-        <ThreadMessageCard key={report.taskId} from={report} chat={chat} grouped />
+        <ThreadMessageCard key={report.taskId} from={report} chat={chat} answered={answered} grouped />
       ))}
     </View>
   )
@@ -1180,17 +1200,20 @@ function ReportFacts({ facts }: { facts: ReportFact[] }) {
 }
 
 /**
- * A report or note another thread sent this one, as on the desktop: who sent it and a way there. A report reads short:
- * the result line, the pull request or commit, at most three points, its warnings folded into one line, and its full
- * facts and words behind Show more.
+ * A report or note another thread sent this one, as on the desktop: who sent it and a way there. How much of a report
+ * shows follows `reportShow`: one that needs the person opens with the thread's words and a way to act; routine success
+ * shows the pull request or commit and at most three points; a batched routine report, or one already answered, is its
+ * result line. Screenshots it links show as thumbnails; its full facts and words are behind Show more.
  */
 function ThreadMessageCard({
   from,
   chat,
+  answered,
   grouped = false,
 }: {
   from: Exclude<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }>
   chat: Chat
+  answered: boolean
   grouped?: boolean
 }) {
   const say = useSay()
@@ -1199,12 +1222,15 @@ function ThreadMessageCard({
   const latestStore = useLatestStore()
   const router = useRouter()
   const report = from.kind === 'thread-report'
-  // A message opens unless it is long; a report's words stay folded behind its facts, as on the desktop.
-  const [open, setOpen] = useState(!report && (from.detail?.length ?? 0) <= LONG_MESSAGE)
+  const show = report ? reportShow(from, { answered, grouped }) : null
+  // A message opens unless it is long; a report's words open only when it needs the person, as on the desktop.
+  const [open, setOpen] = useState(show ? show === 'open' : (from.detail?.length ?? 0) <= LONG_MESSAGE)
   const thread = from.kind === 'channel-message' ? null : from
   const short = report ? shortReport(from, say) : null
   const link = short?.link
   const facts = report ? reportFacts(from, say) : []
+  const pictures = report && show !== 'line' ? reportPictures(from) : []
+  const line = show === 'line'
   const title =
     from.kind === 'channel-message'
       ? channelOriginTitle(from, say)
@@ -1230,7 +1256,6 @@ function ThreadMessageCard({
         marginVertical: grouped ? 0 : space.s,
         padding: space.m,
         gap: space.s,
-        ...(report && from.outcome === 'failed' ? { borderLeftWidth: 2, borderLeftColor: c.bad } : {}),
       }}
     >
       <Pressable
@@ -1252,13 +1277,29 @@ function ThreadMessageCard({
           ) : null}
         </View>
         {short ? (
-          <T size={font.caption} tone={REPORT_TONE[short.result.tone]}>
+          // A report that needs the person says so in a tinted pill, as on the desktop.
+          <T
+            size={font.caption}
+            weight={show === 'open' ? '600' : undefined}
+            tone={REPORT_TONE[short.result.tone]}
+            style={
+              show === 'open'
+                ? {
+                    paddingHorizontal: space.s,
+                    paddingVertical: 2,
+                    borderRadius: radius.full,
+                    overflow: 'hidden',
+                    backgroundColor: REPORT_WASH[short.result.tone](c),
+                  }
+                : undefined
+            }
+          >
             {short.result.text}
           </T>
         ) : null}
         {go ? <ChevronRight size={16} color={c.muted} /> : null}
       </Pressable>
-      {link?.kind === 'url' ? (
+      {link?.kind === 'url' && !line ? (
         <Pressable
           onPress={() => void openLink(link.url)}
           accessibilityRole="link"
@@ -1268,13 +1309,38 @@ function ThreadMessageCard({
             {link.text}
           </T>
         </Pressable>
-      ) : link?.kind === 'commit' ? (
+      ) : link?.kind === 'commit' && !line ? (
         <T size={font.caption} tone="muted" mono accessibilityLabel={link.label}>
           {link.text}
         </T>
       ) : null}
-      {short?.points.length ? <ReportFacts facts={short.points} /> : null}
-      {short?.notes.length ? (
+      {short?.points.length && !line ? <ReportFacts facts={short.points} /> : null}
+      {pictures.length ? (
+        <View accessibilityLabel={say('Screenshots')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+          {pictures.map((picture) => (
+            <MarkdownThumbnail key={picture.src} src={picture.src} alt={picture.alt} />
+          ))}
+        </View>
+      ) : null}
+      {show === 'open' && go ? (
+        <Pressable
+          onPress={go}
+          accessibilityRole="button"
+          style={{
+            alignSelf: 'flex-start',
+            minHeight: 36,
+            justifyContent: 'center',
+            paddingHorizontal: space.m,
+            borderRadius: radius.s,
+            backgroundColor: c.fill,
+          }}
+        >
+          <T size={font.control} weight="600">
+            {from.kind === 'thread-report' && from.outcome === 'needs-input' ? say('Answer') : say('Open thread')}
+          </T>
+        </Pressable>
+      ) : null}
+      {short?.notes.length && !line ? (
         <View>
           <Pressable
             onPress={() => {
@@ -1306,7 +1372,7 @@ function ThreadMessageCard({
             </T>
           ))
         : null}
-      {from.detail || facts.length > (short?.points.length ?? 0) ? (
+      {from.detail || facts.length > (line ? 0 : (short?.points.length ?? 0)) || (line && short?.notes.length) ? (
         <View>
           <Pressable
             onPress={() => {
@@ -1318,12 +1384,19 @@ function ThreadMessageCard({
             style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
           >
             <T size={font.caption} tone="muted">
-              {report ? say('Show more') : say('Message')}
+              {report ? say(open ? 'Show less' : 'Show more') : say('Message')}
             </T>
             <Disclosure open={open} size={12} color={c.muted} />
           </Pressable>
           <Collapse open={open}>
             {facts.length ? <ReportFacts facts={facts} /> : null}
+            {line
+              ? short?.notes.map((note) => (
+                  <T key={note} size={font.caption} tone="warn">
+                    {note}
+                  </T>
+                ))
+              : null}
             {from.detail ? <Markdown text={from.detail} density="compact" /> : null}
           </Collapse>
         </View>

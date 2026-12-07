@@ -199,7 +199,15 @@ function Inline({ text, style }: { text: string; style?: TextStyle }) {
   )
 }
 
-function MarkdownImage({ src, alt }: { src: string; alt: string }) {
+/** A picture a message links, by its address or a workspace path, as a small square thumbnail that opens larger. */
+export function MarkdownThumbnail({ src, alt }: { src: string; alt: string }) {
+  return <MarkdownImage src={src} alt={alt} thumbnail />
+}
+
+/** The side of a thumbnail, as on the desktop. */
+const THUMBNAIL = 64
+
+function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: string; thumbnail?: boolean }) {
   const { c } = useTheme()
   const actions = useContext(ReferenceContext)
   const remote = /^(https?:|data:image\/)/i.test(src)
@@ -229,7 +237,31 @@ function MarkdownImage({ src, alt }: { src: string; alt: string }) {
         () => {},
       )
   }, [uri])
-  if (!uri) return <Text style={{ color: c.muted, fontSize: font.control }}>{alt || src}</Text>
+  if (!uri)
+    return thumbnail ? (
+      <View
+        accessibilityLabel={alt}
+        style={{ width: THUMBNAIL, height: THUMBNAIL, borderRadius: radius.s, backgroundColor: c.fill }}
+      />
+    ) : (
+      <Text style={{ color: c.muted, fontSize: font.control }}>{alt || src}</Text>
+    )
+  if (thumbnail)
+    return (
+      <ImagePreview uri={uri} alt={alt}>
+        <Image
+          source={{ uri }}
+          accessibilityLabel={alt}
+          resizeMode="cover"
+          style={{
+            width: THUMBNAIL * Math.min(1.75, Math.max(1, ratio)),
+            height: THUMBNAIL,
+            borderRadius: radius.s,
+            backgroundColor: c.fill,
+          }}
+        />
+      </ImagePreview>
+    )
   return (
     <ImagePreview uri={uri} alt={alt}>
       <Image

@@ -32,6 +32,19 @@ export function endedOnError(items: TranscriptItem[], id: string): boolean {
 }
 
 /**
+ * A report from another thread that the agent answered since: a reply follows it before the next message. The newest
+ * report stays open even then, so only a report with a newer one after it counts.
+ */
+export function reportAnswered(items: TranscriptItem[], id: string): boolean {
+  const index = items.findIndex((item) => item.id === id)
+  if (index < 0) return false
+  const later = items.slice(index + 1)
+  if (!later.some((item) => item.kind === 'user' && item.from?.kind === 'thread-report')) return false
+  const next = later.findIndex((item) => item.kind === 'user')
+  return (next < 0 ? later : later.slice(0, next)).some((item) => item.kind === 'text')
+}
+
+/**
  * Whether the rows drawn show the thread's running turn. A message sent from here that the host has not echoed yet
  * makes the thread busy before its turn has rows: until then the turn above it is over, so its answer is not streaming
  * and keeps its time and Copy, instead of dropping them for a moment and moving the chat.

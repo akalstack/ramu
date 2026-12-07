@@ -71,6 +71,8 @@ export interface TranscriptContext {
   helpersWorking: boolean
   /** The newest assistant message, which keeps its hover actions visible. */
   latestAssistant: Block | undefined
+  /** The newest report from another thread, which stays open after the agent answered it. */
+  latestReport: Block | undefined
   /** Whether a source message was requested, so folded work keeps its block indexes for navigation. */
   hasSourceSeq: boolean
   eventSequences: Map<AgentEvent, number>

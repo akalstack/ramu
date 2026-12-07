@@ -32,6 +32,7 @@ function TranscriptBlock({
   finished,
   assistantActions,
   latest = false,
+  answered = false,
   toolEntries,
   children,
 }: {
@@ -42,6 +43,8 @@ function TranscriptBlock({
   finished: boolean
   assistantActions: boolean
   latest?: boolean
+  /** A report the agent has answered since, which folds to its result line. */
+  answered?: boolean
   toolEntries?: ToolEntry[]
   children?: React.ReactNode
 }) {
@@ -98,6 +101,7 @@ function TranscriptBlock({
             askedQuestions={ctx.askedQuestions}
             interactive={ctx.interactive}
             latest={latest}
+            answered={answered}
             onEdit={
               ctx.onEditMessage && ctx.eventSequences.has(b.event)
                 ? (text, files) => ctx.onEditMessage?.(text, files, ctx.eventSequences.get(b.event))
@@ -172,6 +176,17 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const folded = parts.flatMap((part) => part.folded)
   const kept = parts.flatMap((part) => part.kept)
   const answer = parts.at(-1)!.answer
+  // A report the agent replied to after it (the turn's opening message or one steered in) folds to its result line once
+  // the turn is done, unless it is the newest report.
+  const replies = turn.items
+    .filter((block) => block.kind === 'event' && block.event.kind === 'text')
+    .map((block) => blockIndex(block, blocks))
+  const answered = (b: Block) =>
+    finished &&
+    b !== ctx.latestReport &&
+    b.kind === 'event' &&
+    b.event.kind === 'user' &&
+    replies.some((index) => index > blockIndex(b, blocks))
   const renderBlock = (b: Block, latest = false, toolEntries?: ToolEntry[], first: Block = b) => (
     <TranscriptBlock
       key={blockIndex(first, blocks)}
@@ -182,6 +197,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       finished={finished}
       assistantActions={finished && answer.includes(b)}
       latest={latest}
+      answered={answered(b)}
     />
   )
   // Several sub-agents in a row read as one line with a summary, expanding to a line per agent.

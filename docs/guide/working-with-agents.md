@@ -88,7 +88,14 @@ Turn on **Settings → Review before pull requests** to have another model check
 
 ## Threads started by agents
 
-An agent can start separate threads you own: a follow-up, the matching change in another project, or several parts in parallel. They appear in **Threads** under the thread that started them, report back when they finish or need you, and keep running if the starting thread stops. Nothing an agent or Ramu wrote shows as a message from you. A report is one row: the thread's title (it opens the thread), how it ended, its branch and commit, whether that commit is pushed, each check it ran with its result, **Open diff** for its latest changes, and **Report** to read what it said. A message from another thread or from Ramu's chat, the brief a started thread opens with, and what a card's **Reply** sends show as a quieter block headed **From** the sending thread (a link to it) or **From Ramu's chat**, with long text folded behind **Show more**. A thread a routine starts opens with the routine's message, named after it. The receiving agent reads each in full, marked as not from you.
+An agent can start separate threads you own: a follow-up, the matching change in another project, or several parts in parallel. They appear in **Threads** under the thread that started them, report back when they finish or need you, and keep running if the starting thread stops. Nothing an agent or Ramu wrote shows as a message from you. A report starts with the thread's title (it opens the thread) and its result: delivered, verified, finished, failed, stopped or waiting on you, with the pull request or commit. How much follows depends on what it asks of you:
+
+- **Needs you:** a thread that failed, was stopped or waits on you (a decision or a question), or a check that failed, opens with what the thread said, **Answer** or **Open thread**, and **Open diff**.
+- **Routine success:** where the work went, such as **Landed on origin/main as 4d7899f** or the branch it was pushed from, and at most three points, such as the checks that passed.
+- **Several at once:** reports that arrive within two minutes of each other come as one update, a line per thread with its result; one that needs you still opens.
+- **Answered:** once the agent replied to a report and a newer one came, it folds to its result line. The newest stays as it was.
+
+Screenshots a report links show as small thumbnails that open larger. **Show more** has every fact (branch, commit, pushed, each check with its result) and what the thread said. A message from another thread or from Ramu's chat, the brief a started thread opens with, and what a card's **Reply** sends show as a quieter block headed **From** the sending thread (a link to it) or **From Ramu's chat**, with long text folded behind **Show more**. A thread a routine starts opens with the routine's message, named after it. The receiving agent reads each in full, marked as not from you.
 
 - In Full access, one thread in the same project starts at once. Anything wider shows one approval card.
 - Started threads can start one more level, and a thread can start 8 an hour.

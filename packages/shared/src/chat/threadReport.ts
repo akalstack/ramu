@@ -89,13 +89,21 @@ export function shortReport(report: Report, say: Say): ShortReport {
       ? { text: say(chip.label, chip.values), tone: 'good' as const }
       : { text: say(REPORT_STATUS[report.outcome].label), tone: REPORT_STATUS[report.outcome].tone }
   const delivered = lifecycle?.delivered
+  // Work already on the base branch says so with its commit in one point, so the commit needs no link of its own.
+  const landedAs = !delivered?.url && report.landed && report.commit
   const link: ShortReport['link'] = delivered?.url
     ? { kind: 'url', url: delivered.url, text: delivered.number ? `#${delivered.number}` : say('Pull request') }
-    : report.commit
+    : report.commit && !landedAs
       ? { kind: 'commit', text: report.commit.slice(0, 7), label: say('Commit {0}', { 0: report.commit }) }
       : undefined
   const points: ReportFact[] = []
-  if (report.landed && !delivered?.url) points.push({ text: say('On {0}', { 0: report.landed }), tone: 'good' })
+  if (landedAs)
+    points.push({
+      text: say('Landed on {0} as {1}', { 0: report.landed!, 1: report.commit!.slice(0, 7) }),
+      tone: 'good',
+      label: say('Commit {0}', { 0: report.commit! }),
+    })
+  else if (report.landed && !delivered?.url) points.push({ text: say('On {0}', { 0: report.landed }), tone: 'good' })
   else if (report.pushed === false) points.push({ text: say('Not pushed yet'), tone: 'warn' })
   else if (report.pushed && report.branch && !delivered?.url)
     points.push({ text: say('Pushed from {0}', { 0: report.branch }), tone: 'good' })
@@ -121,4 +129,57 @@ export function shortReport(report: Report, say: Say): ShortReport {
     ...(report.unobserved ?? []).map((claim) => say(claimLine(claim), { 0: claim.text })),
   ]
   return { result, ...(link ? { link } : {}), points: points.slice(0, 3), notes }
+}
+
+/**
+ * Whether a report asks something of the person: a thread that failed, was stopped or waits on them (a decision or a
+ * question), or a check that failed. Such a report shows open, with why and what to do, wherever it appears.
+ */
+export function reportNeedsYou(report: Report): boolean {
+  if (report.outcome === 'failed' || report.outcome === 'cancelled' || report.outcome === 'needs-input') return true
+  if (report.lifecycle?.state === 'waiting' && report.lifecycle.waiting?.on === 'person') return true
+  return (report.checks ?? []).some((check) => check.verdict === 'failed')
+}
+
+/**
+ * How much of a report shows before a click: `open` (the result, why, the thread's words and its actions), `short` (the
+ * result, where the work went and at most three points) or `line` (the result alone). A report the chat already
+ * answered folds to its line unless it is the newest; in a batch, each routine report is one line so all read at once.
+ */
+export type ReportShow = 'open' | 'short' | 'line'
+
+export function reportShow(report: Report, place: { answered: boolean; grouped: boolean }): ReportShow {
+  if (place.answered) return 'line'
+  if (reportNeedsYou(report)) return 'open'
+  return place.grouped ? 'line' : 'short'
+}
+
+/** The most pictures a report shows as thumbnails. */
+const REPORT_PICTURES_MAX = 4
+const PICTURE = /\.(?:png|jpe?g|gif|webp)$/i
+/** A Markdown image or link, its address plain or in angle brackets (which allows spaces). */
+const MARKDOWN_TARGET = /!?\[([^\]]*)\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
+/** A bare absolute path, as agents often write a screenshot's location. */
+const BARE_PATH = /(?:^|[\s(])(\/[^\s)<>"'`]+\.(?:png|jpe?g|gif|webp))(?=$|[\s),.;:])/gim
+
+/**
+ * The screenshots a report's words link, in order and each once: Markdown images, links to picture files and bare paths
+ * to them. Each shows as a small thumbnail that opens larger.
+ */
+export function reportPictures(report: Pick<Report, 'detail'>): { src: string; alt: string }[] {
+  const text = report.detail ?? ''
+  const found: { at: number; src: string; alt: string }[] = []
+  for (const match of text.matchAll(MARKDOWN_TARGET)) {
+    const src = (match[2] ?? match[3] ?? '').trim()
+    if (PICTURE.test(src) || (match[0].startsWith('!') && /^(?:https?:|\/|\.)/.test(src)))
+      found.push({ at: match.index, src, alt: match[1] ?? '' })
+  }
+  const linked = text.replace(MARKDOWN_TARGET, (whole) => ' '.repeat(whole.length))
+  for (const match of linked.matchAll(BARE_PATH)) found.push({ at: match.index, src: match[1]!, alt: '' })
+  const seen = new Set<string>()
+  return found
+    .sort((a, b) => a.at - b.at)
+    .filter((entry) => !seen.has(entry.src) && seen.add(entry.src))
+    .slice(0, REPORT_PICTURES_MAX)
+    .map(({ src, alt }) => ({ src, alt: alt || src.split('/').at(-1)! }))
 }
