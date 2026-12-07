@@ -24,6 +24,12 @@ export const questionInputSchema = z.object({
           .describe(
             'Optional suggested choices. Omit or use [] for a free-text-only question requiring the user’s own answer.',
           ),
+        recommended: z
+          .string()
+          .min(1)
+          .max(1000)
+          .optional()
+          .describe('The label of the option you recommend. The card marks it.'),
       }),
     )
     .min(1)
@@ -31,6 +37,15 @@ export const questionInputSchema = z.object({
   grouping: z.enum(['together', 'independent']).default('together'),
   dependsOn: z.string().max(2000).optional(),
   blocking: z.boolean().default(false),
+  goAheadAfterMinutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(1440)
+    .optional()
+    .describe(
+      'Only for a reversible choice where every question has a recommended option: if the person has not answered after this many minutes, Ramu answers with the recommended options and tells you so. Never for messages to people, merges, publishing, payments, deletions or secrets.',
+    ),
 })
 
 const placeSchema = z.discriminatedUnion('kind', [

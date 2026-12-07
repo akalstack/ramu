@@ -3743,6 +3743,44 @@ describe('questions while work continues', () => {
     svc.stopAll()
   })
 
+  it('goes ahead with the recommended answer when nobody answers in time, and says so', async () => {
+    const { svc, start, steers } = fixture(),
+      chat = start()
+    const choice = {
+      id: 'layout',
+      question: 'Which layout?',
+      header: 'Layout',
+      multiSelect: false,
+      options: [
+        { label: 'Tabs', description: '' },
+        { label: 'List', description: '' },
+      ],
+    }
+    await expect(svc.askQuestion(chat.id, { questions: [{ ...choice, recommended: 'Grid' }] })).rejects.toThrow(
+      'not one of',
+    )
+    await expect(svc.askQuestion(chat.id, { questions: [choice], goAheadAfterMinutes: 5 })).rejects.toThrow(
+      'recommended',
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+    try {
+      const asked = await svc.askQuestion(chat.id, {
+        questions: [{ ...choice, recommended: 'List' }],
+        goAheadAfterMinutes: 5,
+      })
+      expect(asked.request.goAheadAt).toBe(Date.now() + 5 * 60_000)
+      vi.advanceTimersByTime(4 * 60_000)
+      expect(svc.questionStatus(chat.id, asked.request.requestId).outcome).toBeUndefined()
+      vi.advanceTimersByTime(60_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await until(() => steers.length === 1)
+    expect(steers[0]).toContain('List')
+    expect(steers[0]).toContain('went ahead with the recommended answer')
+    svc.stopAll()
+  })
+
   it('cancels a dependency wait on Stop while leaving the async question answerable', async () => {
     const { svc, start } = fixture(),
       chat = start()

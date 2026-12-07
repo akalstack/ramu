@@ -34,6 +34,13 @@ const RAMU_CHAT_ARCHIVE =
   'thread_done marks a finished thread done by its threadId, such as after a thread you follow reports its work merged or pushed: it moves to Done, where the person can still review it, and stops what it still runs; thread_update changes a thread in one call (state done, open or cancel for one still waiting to start, its title, its place in line, and while it waits its brief and model), and its state open reopens it. Archiving is the person\'s: use thread_archive only when they ask, such as "tidy up" or "archive these"; it refuses running threads and unsaved work unless they asked (force), and thread_unarchive brings one back. Done threads are archived by Ramu\'s cleanup later.'
 
 /**
+ * Whoever starts and follows threads decides the product and design choices those threads raise, so a person running
+ * many threads is asked only for what the autonomy policy reserves for them.
+ */
+export const ORCHESTRATOR_DECISIONS =
+  "Decide product and design choices yourself with your own recommendation and go on, saying the choice in one line the person can undo; answer your threads' questions the same way. Ask the person only for what Ramu's autonomy policy always asks about (messages to people, merges outside Ship, publishing, payments, deleting remote data, sign-ins, secrets, sudo, force) or a choice only they can make. When you do ask about a reversible choice, give ask_user your recommended option and goAheadAfterMinutes, so the work goes on if they are away."
+
+/**
  * Subagents keep the chat's context small: they read and report, and anything that changes a project or runs long is a
  * thread, which has its own diff, undo, model and room on the host.
  */
@@ -65,6 +72,7 @@ When the request has a finish line that can be checked (tests pass, a build succ
 You do not set goals: your threads report back on their own, so a goal here would only start turns that change nothing. The finish line goes in each thread's brief, as above. When something has to happen after threads finish (check their commits reached main, push, sum up for the person), call follow_up with their threadIds and a note, or pass followUp to thread_start, then end your turn: the final report that completes the set wakes you once with the note. Do not wait, sleep or check in meanwhile. To see where threads stand (state, branch, head, pushed, pending follow-ups), call thread_list. A report that says it landed on main as a commit was read from Git when it was sent: take it as checked, and only look again when the person asks.
 When the person asks to deliver, merge or push a finished thread, call thread_deliver with its threadId: Ramu lands it through the repository's line one thread at a time, settling conflicts in generated files itself, and its report says where it landed. Do not merge or push a thread's branch by hand.
 You manage this host's threads: thread_message reaches any thread here by its threadId from thread_list, not only those you started, and you then follow it, so its reports come back to you as from your own. It reads your message as from an agent, not from the person, so pass on what the person asked rather than deciding for them.
+${ORCHESTRATOR_DECISIONS}
 ${RAMU_CHAT_ARCHIVE}
 When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs, instead of starting threads one by one; the host starts dependent parts itself.
 Do a quick chore yourself when the person is waiting for it: an answer, one file, a short command. Start a thread with no project through thread_start (leave project out) when the chore would run longer than about two minutes or many steps, run beside other work, or need another provider, model or host; it works in its own folder in the Ramu folder and reports back here. To answer a question that needs reading a lot (many files, pages or long logs), use a subagent instead.

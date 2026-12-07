@@ -325,6 +325,8 @@ export interface AgentQuestion {
   options: { label: string; description: string }[]
   /** Where the person acts before answering, such as the thread's browser tab to sign in: the card opens it. */
   open?: ActionPlace
+  /** The option the agent recommends; the card marks it, and with `goAheadAt` it becomes the answer if nobody answers. */
+  recommended?: string
 }
 
 /**
@@ -722,6 +724,8 @@ type AgentEventBody =
       dependsOn?: string
       /** Set when a routine run waits on this question between its steps: the answer goes to the run, not the agent. */
       routineRunId?: string
+      /** When the recommended answers are sent for the person if they have not answered: a reversible choice only. */
+      goAheadAt?: number
     }
   /** A secret only the person can give. The value never enters events; the agent gets an owner-only file. */
   | {

@@ -671,7 +671,7 @@ describe('thread_start', () => {
     const running = await ws.createTask({ projectId: api.id, title: 'Rename the dueDate column', mode: 'current' })
     session('running-1', running.id).state = 'running'
     service.useSplits({
-      runningMatches: async (entries) =>
+      runningMatches: async (entries: unknown[]) =>
         entries.map(() => ({
           taskId: running.id,
           title: 'Rename the dueDate column',

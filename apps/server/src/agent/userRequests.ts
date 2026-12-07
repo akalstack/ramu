@@ -10,6 +10,7 @@ import type {
 } from '@ramu/shared/types'
 import {
   answerMessage,
+  GO_AHEAD_REASON,
   questionKey,
   questionAnswer,
   questionState,
@@ -396,7 +397,56 @@ export class UserRequests {
     const events = this.host.requestEvents(id)
     const request = events.find((e): e is QuestionRequest => e.kind === 'question' && e.requestId === requestId)
     if (!request) throw new Error('This question does not belong to this thread.')
-    return { request, ...questionState(events, requestId) }
+    const state = questionState(events, requestId)
+    // A wait that ran out while Ramu was closed is applied when anyone next reads the question.
+    if (request.goAheadAt && request.goAheadAt <= Date.now() && !state.outcome && this.goAhead(id, request))
+      return this.questionStatus(id, requestId)
+    return { request, ...state }
+  }
+
+  private readonly goingAhead = new Set<string>()
+  private readonly goAheadTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+  /** Sends the recommended answers for a question the person left unanswered past its wait. True when it did. */
+  private goAhead(id: string, request: QuestionRequest): boolean {
+    const key = `${id}:${request.requestId}`
+    if (this.goingAhead.has(key) || !request.goAheadAt) return false
+    this.goingAhead.add(key)
+    try {
+      const state = questionState(this.host.requestEvents(id), request.requestId)
+      if (state.outcome) return false
+      const answers = Object.fromEntries(
+        request.questions
+          .filter((question) => !state.answers[questionKey(question)] && question.recommended)
+          .map((question) => [questionKey(question), question.recommended!]),
+      )
+      if (!Object.keys(answers).length) return false
+      this.host.record(id, { kind: 'question-state', requestId: request.requestId, reason: GO_AHEAD_REASON })
+      this.replyQuestion(id, request.requestId, answers, GO_AHEAD_REASON)
+      return true
+    } catch {
+      return false
+    } finally {
+      this.goingAhead.delete(key)
+    }
+  }
+
+  private armGoAhead(id: string, requestId: string, at: number): void {
+    const key = `${id}:${requestId}`
+    clearTimeout(this.goAheadTimers.get(key))
+    const timer = setTimeout(
+      () => {
+        this.goAheadTimers.delete(key)
+        try {
+          this.questionStatus(id, requestId)
+        } catch {
+          /* The thread or its question is gone. */
+        }
+      },
+      Math.max(0, at - Date.now()),
+    )
+    timer.unref?.()
+    this.goAheadTimers.set(key, timer)
   }
 
   /**
@@ -451,8 +501,14 @@ export class UserRequests {
     const questions = input.questions.map((q, i) => ({ ...q, id: q.id ?? String(i) }))
     if (!questions.length || new Set(questions.map(questionKey)).size !== questions.length)
       throw new Error('Questions need unique IDs.')
+    for (const question of questions)
+      if (question.recommended && !question.options.some((option) => option.label === question.recommended))
+        throw new Error(`The recommended answer "${question.recommended}" is not one of the question's options.`)
+    if (input.goAheadAfterMinutes && questions.some((question) => !question.recommended))
+      throw new Error('Going ahead after a wait needs a recommended option on every question.')
     const requestId = randomUUID()
     const blocking = input.blocking || !this.host.launchSettings(id).asyncQuestions
+    const goAheadAt = input.goAheadAfterMinutes ? Date.now() + input.goAheadAfterMinutes * 60_000 : undefined
     this.host.record(id, {
       kind: 'question',
       requestId,
@@ -460,7 +516,9 @@ export class UserRequests {
       responseMode: blocking ? 'ramu' : 'message',
       grouping: input.grouping ?? 'together',
       dependsOn: input.dependsOn,
+      ...(goAheadAt ? { goAheadAt } : {}),
     })
+    if (goAheadAt) this.armGoAhead(id, requestId, goAheadAt)
     return blocking ? this.waitForAnswer(id, requestId, signal) : this.questionStatus(id, requestId)
   }
 
@@ -815,9 +873,9 @@ export class UserRequests {
     if (action === 'accept') this.host.record(id, { kind: 'question-state', requestId, answers })
   }
 
-  replyQuestion(id: string, requestId: string, answers: Record<string, string>): void {
+  replyQuestion(id: string, requestId: string, answers: Record<string, string>, note?: string): void {
     const child = this.forwarded(id, requestId)
-    if (child && child.childId !== id) return this.replyQuestion(child.childId, child.requestId, answers)
+    if (child && child.childId !== id) return this.replyQuestion(child.childId, child.requestId, answers, note)
     const status = this.questionStatus(id, requestId)
     if (status.outcome) throw new Error('This question is already closed.')
     if (status.request.responseMode) {
@@ -843,12 +901,13 @@ export class UserRequests {
       this.db.exec('SAVEPOINT question_answer')
       try {
         if (deliverMessage) {
-          const text = answerMessage(
-            requestId,
-            available
-              .filter((q) => submitted[questionKey(q)])
-              .map((q) => ({ question: q.question, answer: submitted[questionKey(q)]! })),
-          )
+          const text =
+            answerMessage(
+              requestId,
+              available
+                .filter((q) => submitted[questionKey(q)])
+                .map((q) => ({ question: q.question, answer: submitted[questionKey(q)]! })),
+            ) + (note ? `\n\n${note}` : '')
           this.host.updateQueue(
             id,
             [

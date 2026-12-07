@@ -7,6 +7,7 @@ export interface QuestionInput {
   grouping?: 'together' | 'independent'
   dependsOn?: string
   blocking?: boolean
+  goAheadAfterMinutes?: number
 }
 export interface QuestionState {
   answers: Record<string, string>
@@ -111,6 +112,10 @@ export function answerChoices(
 /** The answers a request to act offers, kept in English for the agent; the card shows them translated. */
 export const ACTION_DONE = 'Done'
 export const ACTION_CANT = "I can't"
+
+/** Why a question closed without the person: Ramu sent the recommended answers when the wait ran out. */
+export const GO_AHEAD_REASON =
+  'Nobody answered in time, so Ramu went ahead with the recommended answer. The person can still answer differently; if they do, follow that and undo what the recommended answer changed.'
 
 export const QUESTION_INPUT_GUIDANCE =
   'For an open-ended question that needs the user’s own words, omit options or pass options=[]; the user must type and submit an explicit non-empty answer. Do not invent choices or a default answer for these questions.'

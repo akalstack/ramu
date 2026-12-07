@@ -3699,6 +3699,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'These questions are related. Send their answers together.':
     'Pertanyaan ini saling terkait. Kirim jawabannya sekaligus.',
   'Each answer can be sent separately.': 'Setiap jawaban bisa dikirim terpisah.',
+  'Goes ahead with the recommended answer at {0} if nobody answers.':
+    'Lanjut dengan jawaban yang disarankan pukul {0} jika tidak ada yang menjawab.',
   Back: 'Kembali',
   Next: 'Lanjut',
   'Answer every question first': 'Jawab semua pertanyaan dulu',

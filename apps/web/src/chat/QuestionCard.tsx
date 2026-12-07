@@ -260,6 +260,13 @@ function QuestionForm({
             {request.dependsOn}
           </p>
         )}
+        {request.goAheadAt && !answered && (
+          <p className="muted text-muted-foreground small text-caption question-dock-note m-0">
+            {t('Goes ahead with the recommended answer at {0} if nobody answers.', {
+              '0': new Date(request.goAheadAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            })}
+          </p>
+        )}
         {questions.length > 1 && (
           <p className="muted text-muted-foreground small text-caption question-dock-note m-0">
             {together
@@ -302,6 +309,9 @@ function QuestionForm({
                   )}
                   <span>
                     {q.open ? actionAnswerLabel(option.label) : option.label}
+                    {q.recommended === option.label && (
+                      <span className="muted text-muted-foreground small text-caption"> · {t('Recommended')}</span>
+                    )}
                     {option.description && (
                       <span className="muted text-muted-foreground block small text-caption">{option.description}</span>
                     )}
