@@ -31,6 +31,7 @@ import type {
   PullRequestThreadStatus,
   PullRequestUpdate,
   PullRequestCandidates,
+  PullRequestPerson,
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
@@ -1162,21 +1163,80 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
   const pr = await readPullRequest(a, url)
   const named = (entry: RawIdentity, name: string) =>
     [entry.displayName, entry.uniqueName].some((value) => value?.toLowerCase() === name.toLowerCase())
-  // Someone not yet on it is found in the project's team, the people the reviewer picker lists.
+  // Someone not yet on it is found in the project's team, the people the reviewer picker lists, then in the
+  // organization's directory, the people its search finds.
   const team = reviewers.some((name) => !(pr.reviewers ?? []).some((entry) => named(entry, name)))
     ? await teamMembers(a)
     : []
-  const found = reviewers.map((name) => {
+  const found: (RawIdentity & { isRequired?: boolean })[] = []
+  for (const name of reviewers) {
     const reviewer: (RawIdentity & { isRequired?: boolean }) | undefined =
-      (pr.reviewers ?? []).find((entry) => named(entry, name)) ?? team.find((entry) => named(entry, name))
-    if (!reviewer?.id) throw new Error(`${name} is neither a reviewer of this pull request nor on its project's team.`)
-    return reviewer
-  })
+      (pr.reviewers ?? []).find((entry) => named(entry, name)) ??
+      team.find((entry) => named(entry, name)) ??
+      (await directoryPeople(a, name).catch(() => [])).find((entry) => named(entry, name))
+    if (!reviewer?.id) throw new Error(`Azure DevOps has no one in this organization named ${name}.`)
+    found.push(reviewer)
+  }
   for (const reviewer of found)
     await repoApi(a, `/pullrequests/${pr.pullRequestId}/reviewers/${q(reviewer.id!)}`, {
       method: 'PUT',
       body: { vote: 0, ...(reviewer.isRequired ? { isRequired: true } : {}) },
     })
+}
+
+interface RawPickedIdentity {
+  localId?: string
+  displayName?: string
+  signInAddress?: string
+  mail?: string
+  entityType?: string
+}
+
+/**
+ * People of the organization's directory whose name or address matches `query`, as the reviewer box on Azure DevOps
+ * finds them. Someone the directory knows but who never joined the organization has no id here and is left out.
+ */
+async function directoryPeople(a: Access, query: string): Promise<RawIdentity[]> {
+  const found = await azureApi<{ results?: { identities?: RawPickedIdentity[] }[] }>(
+    a.credential,
+    `/${q(a.repo.organization)}/_apis/IdentityPicker/Identities`,
+    {
+      method: 'POST',
+      preview: true,
+      body: {
+        query,
+        identityTypes: ['user'],
+        operationScopes: ['ims', 'source'],
+        options: { MinResults: 5, MaxResults: 20 },
+        properties: ['DisplayName', 'Mail', 'SignInAddress'],
+      },
+    },
+  )
+  return (found.results ?? []).flatMap((result) =>
+    (result.identities ?? []).flatMap((identity) =>
+      identity.localId && identity.displayName && (identity.entityType ?? 'User') === 'User'
+        ? [
+            {
+              id: identity.localId,
+              displayName: identity.displayName,
+              ...((identity.signInAddress ?? identity.mail)
+                ? { uniqueName: identity.signInAddress ?? identity.mail }
+                : {}),
+            },
+          ]
+        : [],
+    ),
+  )
+}
+
+/** People of the organization whose name or address matches `query`; never the pull request's author. */
+export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
+  const a = await access(cwd)
+  const [people, pr] = await Promise.all([
+    directoryPeople(a, query),
+    url ? readPullRequest(a, url) : Promise.resolve(null),
+  ])
+  return parseCandidates(people, pr ? { ...pr, reviewers: [] } : null, []).reviewers
 }
 
 /** The people of the project's default team; none where the token may not read teams. */
@@ -1442,6 +1502,7 @@ registerForgeAdapter({
   // Threads on no file are among those `reviewThreads` already returns.
   conversation: async () => [],
   pullRequestCandidates,
+  searchPeople,
   comment,
   lineComment,
   editComment,

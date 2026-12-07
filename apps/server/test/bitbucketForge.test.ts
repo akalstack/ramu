@@ -716,9 +716,18 @@ it('offers the workspace’s members after those who took part, and asks one who
                 { user: { uuid: '{eve}', nickname: 'eve', display_name: 'Eve Park' } },
                 { user: { uuid: '{ci}', nickname: 'ci-runner', type: 'app_user' } },
               ],
+              next: 'https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=100&page=2',
             }),
           )
         : new Response('', { status: 403 })
+    // The second hundred, past what the list shows at first.
+    if (path === 'https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=100&page=2')
+      return new Response(
+        JSON.stringify({
+          values: [{ user: { uuid: '{zed}', nickname: 'zed', display_name: 'Zed Ng' } }],
+          next: 'https://elsewhere.example/members?page=3',
+        }),
+      )
     if (path === '/effective-default-reviewers?pagelen=100') return new Response(JSON.stringify({ values: [] }))
     if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow))
     if (path.startsWith('/pullrequests/3/comments')) return new Response(JSON.stringify({ values: [] }))
@@ -733,6 +742,18 @@ it('offers the workspace’s members after those who took part, and asks one who
       'PUT',
       '/pullrequests/3',
       { title: 'Add search', reviewers: [{ uuid: '{bo}' }, { uuid: '{eve}' }] },
+    ])
+    // Typing searches every member, page after page on the API and never a next page elsewhere.
+    expect(await forgeAdapter('bitbucket').searchPeople!(fake.dir, prUrl, 'zed')).toEqual([
+      { login: 'zed', name: 'Zed Ng' },
+    ])
+    expect(fake.calls.some((call) => call[1].includes('elsewhere'))).toBe(false)
+    expect(await forgeAdapter('bitbucket').searchPeople!(fake.dir, prUrl, 'ana')).toEqual([])
+    await forgeAdapter('bitbucket').requestReviews(fake.dir, prUrl, ['Zed Ng'])
+    expect(fake.calls.at(-1)).toEqual([
+      'PUT',
+      '/pullrequests/3',
+      { title: 'Add search', reviewers: [{ uuid: '{bo}' }, { uuid: '{zed}' }] },
     ])
     // A credential that may not list members still offers who took part, and names whom it cannot find.
     listable = false

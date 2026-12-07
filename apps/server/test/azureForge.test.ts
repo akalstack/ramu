@@ -764,6 +764,18 @@ it('sets auto-complete as the viewer and queues only failed build validations ag
 it('offers the reviewers and the project team, reads the labels, and asks a team member not yet reviewing', async () => {
   const fake = fakeAzure((method, path) => {
     if (path === '/_apis/projects/Web%20App') return json({ defaultTeam: { id: 'team-1' } })
+    if (method === 'POST' && path === '/_apis/IdentityPicker/Identities')
+      return json({
+        results: [
+          {
+            identities: [
+              { localId: 'u-zed', displayName: 'Zed Ng', signInAddress: 'zed@acme.dev', entityType: 'User' },
+              { displayName: 'Never Joined', mail: 'nj@acme.dev', entityType: 'User' },
+              { localId: 'u-ana', displayName: 'Ana', entityType: 'User' },
+            ],
+          },
+        ],
+      })
     if (path === '/_apis/projects/Web%20App/teams/team-1/members?$top=200')
       return json({
         value: [
@@ -803,7 +815,22 @@ it('offers the reviewers and the project team, reads the labels, and asks a team
     expect(found.current).toEqual({ reviewers: ['Bo'], assignees: [], labels: ['ui'], milestone: null })
     await forgeAdapter('azure').requestReviews(fake.dir, prUrl, ['dee@acme.dev'])
     expect(fake.calls.at(-1)?.slice(0, 3)).toEqual(['PUT', `${pr}/reviewers/u-dee?api-version=7.1`, { vote: 0 }])
-    await expect(forgeAdapter('azure').requestReviews(fake.dir, prUrl, ['Nobody'])).rejects.toThrow("project's team")
+    // Typing searches the organization's directory, as Azure DevOps's own reviewer box does: someone who never joined
+    // the organization has no id to ask, and the author cannot review.
+    expect(await forgeAdapter('azure').searchPeople!(fake.dir, prUrl, 'ze')).toEqual([
+      { login: 'Zed Ng', name: 'zed@acme.dev' },
+    ])
+    expect(fake.calls.at(-2)?.slice(0, 3)).toMatchObject([
+      'POST',
+      expect.stringContaining('IdentityPicker'),
+      { query: 'ze' },
+    ])
+    // Someone found there, outside the project's team, can be asked.
+    await forgeAdapter('azure').requestReviews(fake.dir, prUrl, ['Zed Ng'])
+    expect(fake.calls.at(-1)?.slice(0, 3)).toEqual(['PUT', `${pr}/reviewers/u-zed?api-version=7.1`, { vote: 0 }])
+    await expect(forgeAdapter('azure').requestReviews(fake.dir, prUrl, ['Nobody'])).rejects.toThrow(
+      'no one in this organization named Nobody',
+    )
     await expect(forgeAdapter('azure').updatePullRequest(fake.dir, prUrl, { milestone: '1' })).rejects.toThrow(
       'Azure DevOps has no milestones.',
     )

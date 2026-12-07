@@ -28,10 +28,12 @@ import type {
   PullRequestThreadStatus,
   PullRequestUpdate,
   PullRequestCandidates,
+  PullRequestPerson,
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
+import { matchesWords } from '@ramu/shared/search/matchWords'
 import { currentBranch, git, publishRemote } from '../git'
 import { FILES_PAGE, TIMELINE_LENGTH, boundedPatch, opening, registerForgeAdapter } from './adapter'
 import { enrichOpen } from './enrich'
@@ -1041,9 +1043,9 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
     [user.username, user.nickname, user.display_name, user.uuid, user.account_id].some(
       (value) => value?.toLowerCase() === name.toLowerCase(),
     )
-  // Someone new to the pull request is found among the workspace's members, the rest of the people the picker lists.
+  // Someone new to the pull request is found among all of the workspace's members, the people the picker searches.
   const members = reviewers.some((name) => !people.some((person) => matches(person, name)))
-    ? await workspaceUsers(a)
+    ? await workspaceUsers(a, MEMBER_PAGES)
     : []
   const wanted = reviewers.map((name) => {
     const user = people.find((person) => matches(person, name)) ?? members.find((person) => matches(person, name))
@@ -1073,12 +1075,41 @@ async function defaultReviewers(a: Access): Promise<RawUser[]> {
  * The first members of the repository's workspace; none where the credential may not list them, as a repository
  * access token may not.
  */
-async function workspaceUsers(a: Access): Promise<RawUser[]> {
-  const page = await bitbucketApi<{ values?: { user?: RawUser }[] } | null>(
-    a.credential,
-    `/workspaces/${q(a.repo.workspace)}/members?pagelen=100`,
-  ).catch(() => null)
-  return (page?.values ?? []).flatMap((entry) => (entry.user ? [entry.user] : []))
+async function workspaceUsers(a: Access, pages = 1): Promise<RawUser[]> {
+  const users: RawUser[] = []
+  let path: string | null = `/workspaces/${q(a.repo.workspace)}/members?pagelen=100`
+  for (let page = 0; path && page < pages; page++) {
+    const found: { values?: { user?: RawUser }[]; next?: string } | null = await bitbucketApi<{
+      values?: { user?: RawUser }[]
+      next?: string
+    } | null>(a.credential, path).catch(() => null)
+    users.push(...(found?.values ?? []).flatMap((entry) => (entry.user ? [entry.user] : [])))
+    // Only a next page on the same API is followed, so the credential never goes elsewhere.
+    path = found?.next?.startsWith(`${API}/`) ? found.next.slice(API.length) : null
+  }
+  return users
+}
+
+/** How many pages of 100 a search reads, so a workspace of a thousand people is searched whole and no more. */
+const MEMBER_PAGES = 10
+
+/**
+ * Workspace members whose name matches `query`: Bitbucket's API cannot filter members, so all of them are read (up to
+ * a thousand) and matched here. Never the pull request's author or an app.
+ */
+export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
+  const a = await access(cwd)
+  const [members, pr] = await Promise.all([
+    workspaceUsers(a, MEMBER_PAGES),
+    url ? readPullRequest(a, url) : Promise.resolve(null),
+  ])
+  const matching = members.filter((user) =>
+    matchesWords(`${userName(user) ?? ''} ${user.display_name ?? ''} ${user.nickname ?? ''}`, query),
+  )
+  return parseCandidates([], pr ? { ...pr, reviewers: [], participants: [] } : null, [], matching).reviewers.slice(
+    0,
+    20,
+  )
 }
 
 /**
@@ -1316,6 +1347,7 @@ registerForgeAdapter({
   // Every top-level comment, on a file or not, is a thread that `reviewThreads` already returns.
   conversation: async () => [],
   pullRequestCandidates,
+  searchPeople,
   comment,
   lineComment,
   editComment,
