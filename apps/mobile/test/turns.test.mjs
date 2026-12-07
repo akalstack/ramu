@@ -629,6 +629,23 @@ test('work the agent picked up by itself soon after continues its turn; long aft
   })
 })
 
+test('several wakes in a row read as one "Continued for", and what the agent said while it waited folds into it', () => {
+  const wake = (at) => [
+    { kind: 'thinking', text: 'A command finished', at },
+    ...tool(`w${at}`, at + 1_000),
+    { kind: 'text', text: `Update at ${at}`, at: at + 2_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: at + 3_000 },
+  ]
+  const rows = foldTurns(transcript([...finished, ...wake(70_000), ...wake(80_000), ...wake(90_000)]), false, false)
+  assert.deepEqual(
+    summaries(rows).map((r) => r.label),
+    ['Worked for 1m 32s', 'Continued for 23s'],
+  )
+  const texts = rows.filter((r) => r.kind === 'text').map((r) => r.text)
+  assert.ok(texts.includes('Update at 90000'))
+  assert.ok(!texts.includes('Update at 70000'))
+})
+
 test('status lines carry the mark of what they are about, as the desktop rows do', () => {
   const notes = transcript([
     { kind: 'compaction', state: 'completed', beforeTokens: 969_878, afterTokens: 23_487, at: 1_000 },

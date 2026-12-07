@@ -149,17 +149,26 @@ export interface TurnPart {
 }
 
 /**
- * A turn's items split at each steered message and wherever the agent carried the turn on by itself (`resumes`): the
- * work before the first, then each of them and what followed.
+ * A turn's items split at each steered message and where the agent first carried the turn on by itself (`resumes`): the
+ * work before the first, then each of them and what followed. Carrying on again before the person steers (several
+ * commands ending one after another) stays in that one "Continued for" part, so what the agent said while it waited
+ * folds into it and only its last word shows.
  */
 export function turnParts(items: Block[], resumes: readonly Block[] = []): TurnPart[] {
   const parts: TurnPart[] = [{ steer: null, items: [] }]
+  let carryingOn = false
   for (const block of items)
-    if (steerBlock(block) || (resumes.includes(block) && block.kind === 'event' && block.event.kind === 'user'))
+    if (steerBlock(block)) {
+      carryingOn = false
       parts.push({ steer: block, items: [] })
+    } else if (resumes.includes(block) && carryingOn) parts.at(-1)!.items.push(block)
     else if (resumes.includes(block)) {
-      const at = blockAt(block)
-      parts.push({ steer: null, ...(at !== undefined ? { resumedAt: at } : {}), items: [block] })
+      carryingOn = true
+      if (block.kind === 'event' && block.event.kind === 'user') parts.push({ steer: block, items: [] })
+      else {
+        const at = blockAt(block)
+        parts.push({ steer: null, ...(at !== undefined ? { resumedAt: at } : {}), items: [block] })
+      }
     } else parts.at(-1)!.items.push(block)
   return parts
 }

@@ -324,3 +324,25 @@ it('says only of a command that ran in the background that it finished, in threa
   ).toEqual(['background', 'moved', 'unsaid', 'unknown'])
   expect(blocks).toHaveLength(4)
 })
+
+it('keeps several wakes in a row in one "Continued for" part, until the person steers', () => {
+  const block = (event: AgentEvent) => ({ kind: 'event' as const, event })
+  const ended = (text: string, at: number) =>
+    block({ kind: 'user', text, at, from: { kind: 'ramu', continues: true } } as AgentEvent)
+  const first = ended('Commands ended', 5000)
+  const second = ended('Commands ended', 7000)
+  const steer = block({ kind: 'user', text: 'and the docs', steered: true, at: 9000 } as AgentEvent)
+  const third = ended('Commands ended', 11000)
+  const items = [
+    block({ kind: 'text', text: 'Waiting for the build.', at: 2000 }),
+    first,
+    block({ kind: 'text', text: 'Still waiting on the tests.', at: 6000 }),
+    second,
+    block({ kind: 'text', text: 'All green.', at: 8000 }),
+    steer,
+    third,
+  ]
+  const parts = turnParts(items, [first, second, third])
+  expect(parts.map((part) => part.steer)).toEqual([null, first, steer, third])
+  expect(parts[1]!.items).toContain(second)
+})

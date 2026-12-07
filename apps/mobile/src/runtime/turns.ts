@@ -188,13 +188,20 @@ export function foldTurns(
       // Each steered message starts a part. Only the last part ends in the answer; earlier ones fold whole, since what the
       // agent said there was overtaken by the steer. The first fold carries the turn's whole time, later ones how long
       // the work went on after their steer.
+      // Carrying on again before the person steers (several commands ending one after another) stays in the first
+      // "Continued for" part, as on the desktop, so what the agent said while it waited folds into it.
       const parts: { steer?: TranscriptItem; resumedAt?: number; items: TranscriptItem[] }[] = [{ items: [] }]
+      let carryingOn = false
       for (const item of body)
-        if ((item.kind === 'user' && item.steered) || (resumes.has(item) && automatic(item)))
+        if (item.kind === 'user' && item.steered) {
+          carryingOn = false
           parts.push({ steer: item, items: [] })
-        else if (resumes.has(item))
-          parts.push({ ...('at' in item && item.at !== undefined ? { resumedAt: item.at } : {}), items: [item] })
-        else parts.at(-1)!.items.push(item)
+        } else if (resumes.has(item) && carryingOn) parts.at(-1)!.items.push(item)
+        else if (resumes.has(item)) {
+          carryingOn = true
+          if (automatic(item)) parts.push({ steer: item, items: [] })
+          else parts.push({ ...('at' in item && item.at !== undefined ? { resumedAt: item.at } : {}), items: [item] })
+        } else parts.at(-1)!.items.push(item)
       let first = true
       const shown = parts.flatMap((part, p) => {
         const last = p === parts.length - 1
