@@ -39,6 +39,24 @@ it('ignores helpers, and clears a deleted thread', () => {
   expect(notices.list()).toHaveLength(0)
 })
 
+it('settles what an archived or done thread said about itself on every device, keeping its reminders', () => {
+  const read: string[][] = []
+  const notices = new NeedsYouNotices(
+    () => {},
+    () => 'Fix login',
+    (ids) => read.push(ids),
+  )
+  notices.observe(session, { kind: 'state', state: 'needs-input' })
+  notices.raise({ id: 'reminder:r1', taskId: 't1', sessionId: '', kind: 'reminder', title: 'Standup', body: '', at: 1 })
+  notices.raise({ id: 'usage:x', taskId: '', sessionId: '', kind: 'usage', title: 'Plan', body: '', at: 1 })
+  notices.settleTask('t1')
+  expect(notices.list().map((item) => item.id)).toEqual(['usage:x', 'reminder:r1'])
+  // Read, so the phone's push for it clears too.
+  expect(read).toEqual([['agent:s1']])
+  notices.settleTask('t1')
+  expect(read).toHaveLength(1)
+})
+
 it('leaves a thread that reports to a chat to that chat, unless it stops on the person', () => {
   const notices = new NeedsYouNotices(
     () => {},

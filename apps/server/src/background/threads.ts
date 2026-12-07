@@ -599,12 +599,15 @@ export class ThreadService {
   }
 
   /**
-   * A waiting start is still wanted while its thread exists, is not done and has no agent yet: a person who sends the
-   * thread a message meanwhile starts it themselves.
+   * A waiting start is still wanted while its thread exists, is neither done nor archived and has no agent yet: a person
+   * who sends the thread a message meanwhile starts it themselves.
    */
   private wantsRoom(taskId: string): boolean {
     try {
-      return !this.workspace.getTask(taskId).doneAt && !this.agents.list(taskId).some((session) => !session.parentId)
+      const task = this.workspace.getTask(taskId)
+      return (
+        !task.doneAt && task.status !== 'archived' && !this.agents.list(taskId).some((session) => !session.parentId)
+      )
     } catch {
       return false
     }

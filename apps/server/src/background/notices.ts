@@ -87,6 +87,18 @@ export class NeedsYouNotices {
     this.set([])
     this.read(ids)
   }
+  /**
+   * A thread archived or marked done was dealt with: what it said about itself (finished, failed, needs input) goes on
+   * every device. Notices the host raised about it for other reasons, such as a reminder, stay.
+   */
+  settleTask(taskId: string): void {
+    const ids = this.items
+      .filter((item) => item.taskId === taskId && item.id.startsWith('agent:'))
+      .map((item) => item.id)
+    if (!ids.length) return
+    this.set(this.items.filter((item) => !ids.includes(item.id)))
+    this.read(ids)
+  }
   /** A deleted chat leaves no notice behind. */
   forgetTask(taskId: string): void {
     if (this.items.some((item) => item.taskId === taskId)) this.set(this.items.filter((item) => item.taskId !== taskId))

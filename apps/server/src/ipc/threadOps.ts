@@ -214,6 +214,7 @@ export function threadOps({
   const setDone = (taskId: string, done: boolean, stopTurn = false) => {
     const task = workspace.setDone(taskId, done)
     if (done) {
+      notices?.settleTask(taskId)
       // Holds the queue first, so the turn that stops is not followed by the next queued message.
       agents.holdThread(taskId)
       afterAnswer(() => {
@@ -243,11 +244,13 @@ export function threadOps({
     if (!archived && workspace.getTask(taskId).status !== 'archived') return workspace.getTask(taskId)
     if (archived) guardMainChat(workspace, taskId, 'archive')
     const task = workspace.setArchived(taskId, archived)
-    if (archived)
+    if (archived) {
+      notices?.settleTask(taskId)
       afterAnswer(() => {
         watchers.release(taskId)
         void testDevices?.releaseThread(taskId)
       })
+    }
     return task
   }
   return { releaseThread, deleteThread, threadSummaries, setDone, setArchived }
