@@ -10,6 +10,7 @@ import { removalCommands, type TaskRemovalReview } from '@ramu/shared/chat/taskR
 
 import type { TerminalInfo, BackgroundTerminalInfo, BackgroundTerminalState } from '@ramu/shared/api'
 import { userEnvironment } from '../userEnvironment'
+import { agentEnvironment } from '../agent/secretGuard'
 import { OWNER_ENV } from '@ramu/shared/servers'
 export type { TerminalInfo, BackgroundTerminalInfo } from '@ramu/shared/api'
 
@@ -139,6 +140,8 @@ export class TerminalService {
     command?: string,
     id = randomUUID(),
     startedBy?: 'helper',
+    /** An agent asked for it: credential-looking variables stay out, as they do for the agent itself. */
+    agent = false,
   ): Entry {
     const shell = process.env.SHELL || (process.platform === 'win32' ? 'powershell.exe' : '/bin/zsh')
     const win = process.platform === 'win32'
@@ -150,7 +153,9 @@ export class TerminalService {
       cols,
       rows,
       // Names the terminal, so a server it starts and detaches still shows under its thread.
-      env: userEnvironment({ TERM_PROGRAM: 'Ramu', [OWNER_ENV]: id }, cwd) as Record<string, string>,
+      env: (agent
+        ? agentEnvironment(userEnvironment({ TERM_PROGRAM: 'Ramu', [OWNER_ENV]: id }, cwd), [], cwd)
+        : userEnvironment({ TERM_PROGRAM: 'Ramu', [OWNER_ENV]: id }, cwd)) as Record<string, string>,
     })
     const entry: Entry = {
       id,
@@ -217,6 +222,7 @@ export class TerminalService {
     cwd: string,
     command: string,
     startedBy?: 'helper',
+    agent = false,
   ): BackgroundTerminalInfo {
     this.assertTaskAvailable(taskId)
     const text = command.trim()
@@ -245,7 +251,7 @@ export class TerminalService {
     this.storage?.save(prepared)
     this.history.set(id, prepared)
     try {
-      const entry = this.start(taskId, repoId, cwd, 80, 24, text, id, startedBy)
+      const entry = this.start(taskId, repoId, cwd, 80, 24, text, id, startedBy, agent)
       this.checkpoint(entry, true)
       return backgroundInfo(entry)
     } catch (error) {

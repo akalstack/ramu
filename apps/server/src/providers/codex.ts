@@ -11,7 +11,7 @@ import { codexMcpConfig, sessionMcpServers, configuredMcpStatus } from './discov
 import { classifyLimit } from './limitClassifier'
 import { elicitationRequest, elicitationContent } from '../agent/elicitation'
 import { attachmentPrompt } from '../attachments'
-import { productionDeploy } from '../agent/dangerousCommands'
+import { alwaysAskCommand, gitOutgoingReason } from '../agent/secretGuard'
 import { agentContent } from '@ramu/shared/chat/agentContent'
 import { toolDescription, toolInput } from './acpEvents'
 // Codex's local app-server protocol, using the user's existing CLI login.
@@ -747,8 +747,7 @@ class CodexSession implements AgentRunner {
           m.method === 'item/permissions/requestApproval')
       ) {
         const command = Array.isArray(p.command) ? p.command.join(' ') : p.command
-        const danger = typeof command === 'string' ? productionDeploy(command) : null
-        if (!danger) {
+        const accept = () =>
           this.rpc.write({
             id: m.id,
             result:
@@ -756,20 +755,29 @@ class CodexSession implements AgentRunner {
                 ? { permissions: p.permissions, scope: 'turn' }
                 : { decision: 'accept' },
           })
-          return
+        const ask = (danger: string) => {
+          this.pending.set(id, { id: m.id })
+          this.emit({
+            kind: 'permission-request',
+            requestId: id,
+            toolName: 'Bash',
+            title: 'Allow command?',
+            detail: command,
+            approvalOnceOnly: true,
+            approvalFullAccess: { reason: danger },
+            approvalCommand: command,
+          })
+          this.emit({ kind: 'state', state: 'needs-input' })
         }
-        this.pending.set(id, { id: m.id })
-        this.emit({
-          kind: 'permission-request',
-          requestId: id,
-          toolName: 'Bash',
-          title: 'Allow command?',
-          detail: command,
-          approvalOnceOnly: true,
-          approvalFullAccess: { reason: danger },
-          approvalCommand: command,
-        })
-        this.emit({ kind: 'state', state: 'needs-input' })
+        const danger = typeof command === 'string' ? alwaysAskCommand(command, this.scope.cwd) : null
+        if (danger) ask(danger)
+        else if (typeof command === 'string' && /\bgit\b/.test(command))
+          // A commit or push that would send sensitive data asks too; reading the diff takes a moment.
+          void gitOutgoingReason(command, this.scope.cwd).then(
+            (reason) => (this.stopped ? undefined : reason ? ask(reason) : accept()),
+            () => accept(),
+          )
+        else accept()
       } else if (
         m.method === 'item/commandExecution/requestApproval' ||
         m.method === 'item/fileChange/requestApproval'

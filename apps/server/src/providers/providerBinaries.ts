@@ -19,6 +19,9 @@ import { managedAntigravityAt } from './adapters/antigravity'
 import { providerAdapter } from './adapters'
 import { userEnvironment } from '../userEnvironment'
 import { launcherTarget } from './windowsCommand'
+import { PROVIDER_KEY_VARIABLES } from '@ramu/shared/providers/apiKeys'
+import { redactableValue } from '@ramu/shared/agentSecrets'
+import { agentEnvironment, setKnownSecrets } from '../agent/secretGuard'
 
 let configuration: ProviderConfiguration = {}
 let accountsRoot = join(homedir(), '.ramu', 'provider-accounts')
@@ -140,12 +143,22 @@ export const providerVariable = (provider: AgentProvider, key: string): string |
 
 export function configureProviderEnvironment(value: ProviderEnvironmentValues) {
   customEnvironment = value
+  setKnownSecrets(
+    'provider-environment',
+    Object.values(value).flatMap((entries) =>
+      (entries ?? []).flatMap((entry) => (redactableValue(entry.key, entry.value) ? [entry.value] : [])),
+    ),
+  )
 }
 /** API keys saved for single logins: provider → account → the variable and the key. */
 export type ProviderApiKeys = Partial<Record<AgentProvider, Record<string, { variable: string; value: string }>>>
 let apiKeys: ProviderApiKeys = {}
 export function configureProviderApiKeys(value: ProviderApiKeys) {
   apiKeys = value
+  setKnownSecrets(
+    'provider-api-keys',
+    Object.values(value).flatMap((logins) => Object.values(logins ?? {}).map((key) => key.value)),
+  )
 }
 /** Whether this login runs on a key Ramu saved for it. */
 export const providerApiKey = (provider: AgentProvider, accountId: string) => apiKeys[provider]?.[accountId]
@@ -400,11 +413,26 @@ export function providerEnvironment(
   // A key saved for this login wins over the same variable set for the whole provider.
   const saved = apiKeys[provider]?.[accountId]
   if (saved) env[saved.variable] = saved.value
-  return (
+  const extended =
     providerAdapter(provider).extendEnvironment?.(env, {
       overrides,
       binary: () => providerBinary(provider, overrides),
       expand,
     }) ?? env
-  )
+  // The provider keeps its own sign-in and what the person set for agents in Ramu; every other credential-looking
+  // variable stays out of the agent and every shell, hook and MCP server it starts.
+  const keep = new Set([
+    ...Object.keys(accountEnv),
+    ...Object.keys(scopedEnvironment(customEnvironment, provider)),
+    ...(saved ? [saved.variable] : []),
+    ...providerAccountClearedEnv(provider),
+    ...PROVIDER_KEY_VARIABLES[provider],
+  ])
+  // Claude Code on Bedrock signs in with the AWS variables; it then scrubs them from its own shells itself.
+  if (provider === 'claude-code' && /^(?:1|true)$/i.test(extended.CLAUDE_CODE_USE_BEDROCK ?? ''))
+    for (const key of Object.keys(extended)) if (key.startsWith('AWS_')) keep.add(key)
+  const scrubbed = agentEnvironment(extended, keep, cwd)
+  // Claude Code's own scrub keeps its sign-in out of the shells, hooks and MCP servers it starts.
+  if (provider === 'claude-code') scrubbed.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
+  return scrubbed
 }

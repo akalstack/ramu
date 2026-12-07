@@ -4,6 +4,7 @@ import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { commandDeploy } from '@ramu/shared/deployActions'
 import { describeOutward, maskSensitive } from '@ramu/shared/outwardActions'
 import { checkedOutward } from './outwardScope'
+import { grantGuard, guardTool, redactKnownDeep } from './secretGuard'
 import { isStaleProgress } from '@ramu/shared/chat/agentTasks'
 import { EMPTY_BLOCK_SCAN, scanBlocks, settledLength, type BlockScan } from '@ramu/shared/chat/settledText'
 import type { AppPreferences, AgentEvent, AgentSessionState, AgentTask } from '@ramu/shared/types'
@@ -60,6 +61,9 @@ export class SessionRecorder {
   ) {}
 
   readonly activeTools = new Map<string, Set<string>>()
+
+  /** What allowing each guarded request lets through for its thread, by request id, until it is answered. */
+  private readonly guardGrants = new Map<string, { cwd: string; grants: string[] }>()
 
   /** Timers that move a long foreground command to the background, by session and tool use id. */
   private readonly autoBackground = new Map<string, Map<string, NodeJS.Timeout>>()
@@ -277,6 +281,23 @@ export class SessionRecorder {
             : {}),
         }
       }
+      // Ramu's guard: a secret read, a send of secrets, an unknown host or a changed script asks in every mode, never
+      // through a saved rule, and allowing it lets the same secret file or host through for the rest of the thread.
+      const guarded = input
+        ? guardTool(pending?.kind === 'permission' ? recorded.toolName : 'Bash', input, this.host.get(id).cwd)
+        : null
+      if (guarded) {
+        this.guardGrants.set(recorded.requestId, { cwd: this.host.get(id).cwd, grants: guarded.grants })
+        const shown = `${recorded.detail}\n${recorded.approvalFullAccess?.reason ?? ''}`
+        const reasons = guarded.reasons.filter((reason) => !shown.includes(reason))
+        recorded = {
+          ...recorded,
+          ...(reasons.length ? { detail: `${reasons.join('. ')}.\n${recorded.detail}` } : {}),
+          approvalOnceOnly: true,
+          approvalKey: undefined,
+          approvalPatterns: undefined,
+        }
+      }
       const key = recorded.approvalOnceOnly
         ? undefined
         : (recorded.approvalKey ??
@@ -318,6 +339,15 @@ export class SessionRecorder {
           approvalPatterns: undefined,
         }
     }
+    if (recorded.kind === 'request-resolved') {
+      const guard = this.guardGrants.get(recorded.requestId)
+      this.guardGrants.delete(recorded.requestId)
+      if (guard && recorded.outcome.startsWith('allowed')) grantGuard(guard.cwd, guard.grants)
+    }
+    // Values Ramu knows are secrets (saved variables and keys, answered secrets, variables kept from agents) never
+    // reach the transcript, whichever provider ran the tool.
+    if (recorded.kind === 'tool-use' || recorded.kind === 'tool-result' || recorded.kind === 'permission-request')
+      recorded = redactKnownDeep(recorded)
     if (recorded.agentId && recorded.kind !== 'agent') {
       /* a sub-agent's tools do not hold up steering of the main agent */
     } else if (recorded.kind === 'tool-use') {

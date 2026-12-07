@@ -89,6 +89,8 @@ import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUp
 import { agentSettings } from '../ipc/schemas'
 import { autonomyTier, cleanOverrides } from '@ramu/shared/autonomy'
 import { RUNAWAY_MESSAGES, RUNAWAY_STARTS, recentSent, runaway, sentKey, type Sent } from './loopGuard'
+import { outgoingFindings, redactKnownSecrets } from '../agent/secretGuard'
+import { maskSensitive } from '@ramu/shared/outwardActions'
 
 /** Threads one call may start. There is no hourly quota: extra starts wait for room, and the loop guard holds runaways. */
 export const MAX_THREADS_PER_CALL = 8
@@ -1607,6 +1609,21 @@ ${ORCHESTRATOR_DECISIONS}`,
           const caller = this.agents.get(sessionId)
           const remote = this.remote?.ownedBy(caller.taskId, threadId)
           if (remote) {
+            // A message to another host leaves this one: sensitive data in it asks first, in every access mode.
+            const found = [...new Set(outgoingFindings(text))]
+            if (
+              found.length &&
+              !(await this.agents.requestPermission(
+                sessionId,
+                'sending a message to another host',
+                `It sends ${found.join(', ')}.\n\n${maskSensitive(redactKnownSecrets(text))}`,
+                undefined,
+                {
+                  brief: { question: { text: 'Send this to another host?' }, summary: `It holds ${found.join(', ')}.` },
+                },
+              ))
+            )
+              return { sent: false, message: 'The person chose not to send it. Do not send it another way.' }
             this.countMessage(sessionId, text, threadId)
             const from = this.workspace.getTask(caller.taskId).title
             await this.remote!.message(remote, `Message from the thread "${from}" on another host:\n\n${text}`, mode)
@@ -2151,9 +2168,13 @@ ${ORCHESTRATOR_DECISIONS}`,
       [
         ...warnings,
         ...(modelLine ? [modelLine] : []),
+        ...threads.flatMap((entry) => {
+          const found = [...new Set(outgoingFindings(entry.prompt))]
+          return found.length ? [`The brief sends ${found.join(', ')} to ${host.name}.`] : []
+        }),
         ...threads.map(
           (entry) =>
-            `${entry.title?.trim() || titleOf(entry.prompt)} · ${entry.project} on ${host.name}\n${clipText(entry.prompt, 600)}`,
+            `${entry.title?.trim() || titleOf(entry.prompt)} · ${entry.project} on ${host.name}\n${clipText(maskSensitive(redactKnownSecrets(entry.prompt)), 600)}`,
         ),
       ].join('\n\n'),
       signal,

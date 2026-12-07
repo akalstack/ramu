@@ -10047,6 +10047,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Move files to the trash?': 'Pindahkan file ke tempat sampah?',
   'Open a pull request?': 'Buka pull request?',
   'Open a draft pull request?': 'Buka draft pull request?',
+  'Send this to another host?': 'Kirim ini ke host lain?',
+  'Allow the project’s hooks and MCP servers?': 'Izinkan hook dan server MCP proyek ini?',
   'Choose an artifact': 'Pilih artefak',
   'Refresh issues': 'Muat ulang issue',
   'Choose an issue': 'Pilih issue',

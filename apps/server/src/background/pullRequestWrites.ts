@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { scanValue } from '@ramu/shared/outwardActions'
+import { containsKnownSecret } from '../agent/secretGuard'
 import type {
   ForgeService,
   PullRequestCapability,
@@ -401,8 +402,14 @@ export class PullRequestWrites {
     // The one decision Ship may make: the Git host's own auto-merge, which still waits for its reviews and checks.
     const shipped =
       write.kind === 'action' && write.action.kind === 'auto-merge' && this.mayDecide(sessionId, 'auto-merge')
-    // A comment carrying a card number, an ID number or a credential waits on its card even in Full access.
-    if (shipped || (session.settings.access === 'full' && !item.decision && !scanValue(write).length)) {
+    // A comment carrying a card number, an ID number, a credential or a saved secret waits on its card even in Full access.
+    if (
+      shipped ||
+      (session.settings.access === 'full' &&
+        !item.decision &&
+        !scanValue(write).length &&
+        !containsKnownSecret(JSON.stringify(write)))
+    ) {
       const posted = await this.post(card.id, [item.id])
       const after = posted.items.find((entry) => entry.id === item.id)!
       return {

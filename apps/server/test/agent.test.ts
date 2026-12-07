@@ -1191,13 +1191,27 @@ describe('AgentService', () => {
     svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 'test' })
     const config = join(cwd, '.mcp.json')
     writeFileSync(config, JSON.stringify({ mcpServers: { docs: { type: 'http', url: 'https://one.example/mcp' } } }))
+    // The project's own MCP server is shown before its first run, and again once it changes.
+    const allowServers = async () => {
+      await until(() => svc.get(chat.id).state === 'needs-input')
+      const card = svc
+        .events(chat.id)
+        .findLast((e) => e.kind === 'permission-request' && e.toolName.includes('MCP servers'))
+      expect(card && card.kind === 'permission-request' && card.detail).toContain('one.example')
+      svc.replyPermission(chat.id, (card as { requestId: string }).requestId, true)
+    }
     const chat = svc.start('t', scopeOf(cwd), 'first', { ...full, provider: 'opencode' })
+    await allowServers()
     await until(() => svc.get(chat.id).state === 'idle')
     await svc.send(chat.id, 'second')
     await until(() => svc.get(chat.id).state === 'idle')
     expect(launches).toBe(1)
     writeFileSync(config, JSON.stringify({ mcpServers: { docs: { type: 'http', url: 'https://two.example/mcp' } } }))
     await svc.send(chat.id, 'third')
+    await until(() => svc.get(chat.id).state === 'needs-input')
+    const changed = svc.events(chat.id).findLast((e) => e.kind === 'permission-request')
+    expect(changed && changed.kind === 'permission-request' && changed.detail).toContain('two.example')
+    svc.replyPermission(chat.id, (changed as { requestId: string }).requestId, true)
     await until(() => launches === 2 && svc.get(chat.id).state === 'idle')
     expect(svc.get(chat.id).providerSessionId).toBe('native-1')
     svc.stopAll()

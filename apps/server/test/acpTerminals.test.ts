@@ -24,7 +24,8 @@ it('creates a managed command in the checkout and quotes arguments', async () =>
   expect(await host.handle('terminal/create', { command: 'npm', args: ['run', "it's"], cwd: 'app' })).toEqual({
     terminalId: 't1',
   })
-  expect(calls[0]).toEqual(['launch', 'a', null, '/work/repo/app', `'npm' 'run' 'it'\\''s'`])
+  // Started for an agent, so it runs with the agent's scrubbed environment.
+  expect(calls[0]).toEqual(['launch', 'a', null, '/work/repo/app', `'npm' 'run' 'it'\\''s'`, undefined, true])
 })
 
 it('refuses a directory outside the checkout and unknown terminals', async () => {

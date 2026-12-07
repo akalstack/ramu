@@ -17,6 +17,7 @@ import * as forge from '../workspace/forge'
 import type { PullRequestWrites } from './pullRequestWrites'
 import type { PullRequestIndex } from './pullRequestIndex'
 import type { PullRequestWatchService } from './pullRequestWatches'
+import { gitOutgoing, outgoingFindings } from '../agent/secretGuard'
 
 const GUIDE =
   'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. In Full access comments, replies, line comments, resolving, reactions, reviewers and edits post at once and the card offers Undo; otherwise they wait for the person to press Post. Approving, requesting changes, withdrawing a review, merging, closing and changing the base branch always wait for the person, in every mode: say it is waiting, never claim it was done. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
@@ -175,11 +176,14 @@ export function registerPullRequestTools(
           const suggested = await opener.draft(session.taskId, binding.repoId)
           const target = base ?? suggested.base
           const newBranch = suggested.branch && target === suggested.base ? (branch ?? suggested.branch) : undefined
-          if (session.settings.access !== 'full') {
+          // What the pull request and its push send: sensitive data asks in every access mode, naming what was found.
+          const pushed = await gitOutgoing('git push', binding.cwd)
+          const found = [...new Set([...outgoingFindings(`${title}\n${body}`), ...(pushed?.found ?? [])])]
+          if (session.settings.access !== 'full' || found.length) {
             const allowed = await agents.requestPermission(
               sessionId,
               'opening a pull request',
-              `${title}\n\n${newBranch ? `Commits move to the new branch ${newBranch}, which` : 'This branch'} is pushed and opened as a${draft ? ' draft' : ''} pull request into ${target} in ${binding.repoName}.`,
+              `${found.length ? `It sends ${found.join(', ')}.\n\n` : ''}${title}\n\n${newBranch ? `Commits move to the new branch ${newBranch}, which` : 'This branch'} is pushed and opened as a${draft ? ' draft' : ''} pull request into ${target} in ${binding.repoName}.`,
               extra.signal,
               {
                 brief: {

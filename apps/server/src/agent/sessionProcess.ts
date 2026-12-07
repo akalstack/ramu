@@ -30,6 +30,7 @@ import {
   administratorAskHooks,
   alwaysAskHooks,
   sensitiveOutwardHooks,
+  secretGuardHooks,
   claudeHooks,
   createCanUseTool,
   projectFolderHooks,
@@ -41,6 +42,7 @@ import { ramuFileHooks } from './ramuFiles'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
+import { extensionsKey, projectExtensions } from './secretGuard'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
 import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
@@ -92,7 +94,7 @@ export interface SessionProcessHost
       SessionRegistry,
       'draining' | 'finalizing' | 'live' | 'revisions' | 'runners' | 'trackDrain' | 'transitioning'
     >,
-    Pick<UserRequests, 'cancelWaiters' | 'hasBlockingQuestions' | 'questionStatus'>,
+    Pick<UserRequests, 'cancelWaiters' | 'hasBlockingQuestions' | 'questionStatus' | 'requestPermission'>,
     Pick<FallbackRouter, 'fallback' | 'retryQuietly'>,
     Pick<
       SessionStore,
@@ -416,6 +418,50 @@ export class SessionProcess {
     from?: MessageOrigin,
   ): void {
     const s = this.host.get(id)
+    // A project's own hooks and MCP servers run outside any sandbox as soon as the agent starts. The person sees the
+    // exact commands before their first run, and again whenever they change.
+    const extensions = projectExtensions(s.cwd)
+    const extensionKey = extensions.length ? `project-extensions:v1:${extensionsKey(extensions)}` : null
+    if (extensionKey && !this.db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(extensionKey)) {
+      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
+      this.host.setState(id, 'starting')
+      const listed = extensions.map((entry) => `${entry.kind} ${entry.name} (${entry.source}): ${entry.command}`)
+      void this.host
+        .requestPermission(
+          id,
+          'running the project’s hooks and MCP servers',
+          `The project's files start these with the agent, outside any sandbox:\n\n${listed.join('\n')}`,
+          undefined,
+          {
+            brief: {
+              question: { text: 'Allow the project’s hooks and MCP servers?' },
+              summary: `${extensions.length} declared by files in this checkout`,
+              details: listed.join('\n'),
+              detailsAs: 'code',
+            },
+          },
+        )
+        .then(
+          (allowed) => {
+            if (!allowed)
+              return this.fail(
+                id,
+                new Error(
+                  "The project's hooks and MCP servers were not allowed, so the agent did not start. Remove them from the checkout or allow them to continue.",
+                ),
+              )
+            this.db
+              .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
+              .run(extensionKey, String(Date.now()))
+            this.launch(id, prompt, resume, false, attachments, from)
+          },
+          // A card closed by stopping the thread is the stop, not a failure.
+          (error) => {
+            if (['starting', 'needs-input'].includes(this.host.get(id).state)) this.fail(id, error)
+          },
+        )
+      return
+    }
     const explicitGoal =
       takesGoals(this.db, s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
@@ -617,6 +663,7 @@ export class SessionProcess {
       record: (event) => this.host.record(id, event),
       setState: (state) => this.host.setState(id, state),
       readOnly,
+      cwd: s.cwd,
     })
     const query = this.host.providerQuery({
       prompt: input,
@@ -632,6 +679,7 @@ export class SessionProcess {
           hooks: claudeHooks(
             !readOnly ? alwaysAskHooks() : undefined,
             !readOnly ? sensitiveOutwardHooks() : undefined,
+            secretGuardHooks(s.cwd),
             readOnly ? readOnlyBashHooks() : undefined,
             ramuFileHooks(s),
             chore === 'chat' ? projectFolderHooks(s.cwd, () => projectRoots(this.db)) : undefined,

@@ -6,6 +6,7 @@ import type { TunnelChoice } from '@ramu/shared/types'
 import { declaredCapabilities, type PublicArtifactStatus } from '@ramu/shared/artifacts'
 import { TunnelManager } from '../remote/tunnel'
 import type { PageStore } from './pages'
+import { outgoingFindings, refuseSecretsIn } from '../agent/secretGuard'
 
 interface Open {
   server: Server
@@ -52,6 +53,7 @@ export class PublicPages {
     if (choice.kind === 'ngrok' && choice.domain)
       throw new Error('A fixed ngrok domain belongs to this host. Use ngrok without a domain or Cloudflare.')
     if (this.open.has(artifactId)) return this.status(artifactId)
+    refuseSecretsIn(interactiveExport(this.pages.document(artifactId), null, false).html, 'This page')
     const server = createServer((req, res) => {
       // One resource, read-only. Every other path, method and header-driven trick gets nothing.
       const path = (req.url ?? '/').split('?')[0]
@@ -66,6 +68,8 @@ export class PublicPages {
           '<head>',
           `<head><title>${current.title.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</title>`,
         )
+        // A newer version that holds a secret is not served; the person sees why when they open it again.
+        if (outgoingFindings(body).length) return void res.writeHead(410).end()
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': `${interactiveCsp(document.reference.network)}; sandbox allow-scripts`,

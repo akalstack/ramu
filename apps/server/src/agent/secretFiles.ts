@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { addKnownSecrets } from './secretGuard'
 
 export const SECRET_FILE_TTL_MS = 24 * 60 * 60 * 1000
 const NAME = /^[0-9a-f]{32}(\.partial)?$/
@@ -14,6 +15,8 @@ export class SecretFiles {
 
   async write(value: string): Promise<string> {
     if (!value || Buffer.byteLength(value) > 64 * 1024) throw new Error('Enter a secret of at most 64 KB')
+    // The agent's commands read the value from the file; wherever it shows up in their output, it is redacted.
+    addKnownSecrets('requested', [value])
     await mkdir(this.directory, { recursive: true, mode: 0o700 })
     await chmod(this.directory, 0o700)
     const file = join(this.directory, randomBytes(16).toString('hex'))

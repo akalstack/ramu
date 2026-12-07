@@ -27,7 +27,7 @@ import type {
 } from '@ramu/shared/types'
 import { ResumeUnavailable, type AgentRunner, type AgentRunnerFactory } from '../agent/agentRunner'
 import { providerAdapter } from './adapters'
-import { productionDeploy } from '../agent/dangerousCommands'
+import { alwaysAskCommand } from '../agent/secretGuard'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { classifyLimit, limitSignal } from './limitClassifier'
 import { limitedReading } from './usageLimit'
@@ -674,7 +674,8 @@ export class OpenCodeSession implements AgentRunner {
         // Forms/questions remain interactive. Auto and full access approve too, except a command that always asks.
         const danger =
           !this.readOnly && ['bash', 'shell'].includes(d.action)
-            ? ((d.resources ?? []).map((command: string) => productionDeploy(command)).find(Boolean) ?? null)
+            ? ((d.resources ?? []).map((command: string) => alwaysAskCommand(command, this.scope.cwd)).find(Boolean) ??
+              null)
             : null
         if (
           !danger &&

@@ -67,7 +67,7 @@ An artifact you allow to use AI calls the host's signed-in providers, never a ke
 
 ## Environment variables
 
-**Settings → Rules and environment → Environment variables** adds variables to every provider process on the host, for all providers or one. Paste `.env` text to fill several rows. Values stay in the host's OS credential store, and paired devices see only names. `RAMU_*` names are reserved.
+**Settings → Rules and environment → Environment variables** adds variables to every provider process on the host, for all providers or one. Paste `.env` text to fill several rows. Values stay in the host's OS credential store, and paired devices see only names. `RAMU_*` names are reserved. Other variables of the host's environment whose name or value looks like a credential are left out of provider processes, unless the project passes them through ([Agent secrets](../security-model.md#agent-secrets-and-exfiltration)); variables set here are kept.
 
 ## Access modes
 

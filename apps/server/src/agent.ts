@@ -206,6 +206,7 @@ export class AgentService {
       },
       canSteer: (...a) => parts.dispatcher.canSteer(...a),
       cancelWaiters: (...a) => parts.requests.cancelWaiters(...a),
+      requestPermission: (...a) => parts.requests.requestPermission(...a),
       get capturing() {
         return parts.dispatcher.capturing
       },

@@ -5,6 +5,7 @@ import { abilityChoices, appPreferences } from '../ipc/preferences'
 import { STACK_IDS } from '@ramu/shared/stacks'
 import { FINISH_LINES, MAX_SHIP_ROUNDS } from '@ramu/shared/ship'
 import { commitBranchInfo, git } from './git'
+import { projectSecuritySchema } from '../agent/projectSecurity'
 
 export const projectActionSchema = z.object({
   id: z.string().min(1).max(64),
@@ -106,6 +107,7 @@ export const projectConfigSchema = z.object({
     .optional(),
   ship: shipConfigSchema.optional(),
   deliver: deliverConfigSchema.optional(),
+  security: projectSecuritySchema,
   commit: z
     .object({
       commitStyle: appPreferences.shape.commitStyle.removeDefault().optional(),

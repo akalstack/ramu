@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { z } from 'zod'
 import type { TerminalService } from '../workspace/pty'
-import { productionDeploy } from './dangerousCommands'
+import { alwaysAskCommand } from './secretGuard'
 import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { launchWhenRoom, type CommandQueue } from '../background/commandQueue'
 
@@ -49,7 +49,7 @@ export function registerBackgroundTerminalTools(
       // approval of this exact command. The approval is single-use and bound to the access mode it was asked under.
       // Full access still asks before a production deploy.
       const trusted = full(session) || projectOwn(session, command)
-      const danger = trusted ? productionDeploy(command) : null
+      const danger = trusted ? alwaysAskCommand(command, session.cwd) : null
       if (!trusted || danger) {
         if (!requestApproval)
           throw new Error(
@@ -75,7 +75,14 @@ export function registerBackgroundTerminalTools(
         extra.signal,
         () => {
           const now = scope()
-          return terminals.launchBackground(now.taskId, null, now.cwd, command, source.parentId ? 'helper' : undefined)
+          return terminals.launchBackground(
+            now.taskId,
+            null,
+            now.cwd,
+            command,
+            source.parentId ? 'helper' : undefined,
+            true,
+          )
         },
       )
       return result(launched.note ? { ...launched.info, waitedForRoom: launched.note } : launched.info)

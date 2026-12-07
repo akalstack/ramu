@@ -11,6 +11,7 @@ import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
 import type { PendingRequest } from './types'
 import { mcpCallSkipsCard } from './toolApprovals'
 import { describeOutward } from '@ramu/shared/outwardActions'
+import { containsKnownSecret, gitOutgoingReason, guardTool, redactKnownDeep } from './secretGuard'
 
 /** What the permission callback needs from the service. */
 export interface PermissionHost {
@@ -21,6 +22,8 @@ export interface PermissionHost {
   setState(state: AgentSessionState): void
   /** A read-only helper: it may read, never write. */
   readOnly?: boolean
+  /** The folder the session works in, for Ramu's secret guard. */
+  cwd?: string
 }
 
 /**
@@ -77,6 +80,56 @@ export function sensitiveOutwardHooks(): NonNullable<Options['hooks']> {
                   },
                 }
               : {}
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/**
+ * Ramu's guard against a prompt-injected agent taking the person's secrets, at every access level: reading a secret
+ * file or the keychain, sending secrets or the environment out, reaching a host the project does not list, running a
+ * script that changed since it was approved, committing or pushing sensitive data, or a fetch, search or connector call
+ * that carries a saved secret asks first. Bypass mode and saved allow rules never call `canUseTool`, so the hook turns
+ * the call into an ask. Tool output then has every value Ramu knows is a secret redacted before the model reads it.
+ */
+export function secretGuardHooks(cwd: string): NonNullable<Options['hooks']> {
+  return {
+    PreToolUse: [
+      {
+        hooks: [
+          async (input) => {
+            if (input.hook_event_name !== 'PreToolUse' || /^mcp__(ramu|shared_mcp)__/.test(input.tool_name)) return {}
+            const toolInput = (input.tool_input ?? {}) as Record<string, unknown>
+            const reasons = [...(guardTool(input.tool_name, toolInput, cwd)?.reasons ?? [])]
+            if (input.tool_name === 'Bash' && typeof toolInput.command === 'string') {
+              const git = await gitOutgoingReason(toolInput.command, cwd)
+              if (git) reasons.push(git)
+            } else if (describeOutward(input.tool_name, toolInput) && containsKnownSecret(JSON.stringify(toolInput)))
+              reasons.push('It sends a saved secret')
+            return reasons.length
+              ? {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'ask' as const,
+                    permissionDecisionReason: `${reasons.join('. ')}.`,
+                  },
+                }
+              : {}
+          },
+        ],
+      },
+    ],
+    PostToolUse: [
+      {
+        hooks: [
+          async (input) => {
+            if (input.hook_event_name !== 'PostToolUse') return {}
+            const redacted = redactKnownDeep(input.tool_response)
+            return redacted === input.tool_response
+              ? {}
+              : { hookSpecificOutput: { hookEventName: 'PostToolUse' as const, updatedToolOutput: redacted } }
           },
         ],
       },
@@ -199,11 +252,18 @@ export function readOnlyBashHooks(): NonNullable<Options['hooks']> {
 }
 
 /** Claude's `canUseTool` hook: auto-allows Ramu's own tools, otherwise asks the user. */
-export function createCanUseTool({ settings, pending, record, setState, readOnly }: PermissionHost): CanUseTool {
+export function createCanUseTool({ settings, pending, record, setState, readOnly, cwd }: PermissionHost): CanUseTool {
   return (toolName, toolInput, { signal, title, decisionReason, suggestions, suppressAlwaysAllowRule, blockedPath }) =>
     new Promise<PermissionResult>((resolve) => {
       if (readOnly && READ_ONLY_DENIED.includes(toolName))
         return resolve({ behavior: 'deny', message: 'You are a read-only reviewer. Read files and report findings.' })
+      // A read-only reviewer never gets to secrets: the guard's asks are the lead's to make, with the person.
+      const guarded = readOnly && cwd ? guardTool(toolName, toolInput, cwd) : null
+      if (guarded)
+        return resolve({
+          behavior: 'deny',
+          message: `${guarded.reasons.join('. ')}. A read-only reviewer does not read or send secrets; name it in your findings instead.`,
+        })
       if (readOnly && toolName === 'Bash')
         return resolve(
           typeof toolInput.command === 'string' && readsOnly(toolInput.command)

@@ -3,6 +3,7 @@ import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import type { ForgeAccountStore } from '../workspace/forgeAccounts'
 import { githubPages } from '../hosting/staticSite'
 import type { PageStore } from './pages'
+import { refuseSecretsIn } from '../agent/secretGuard'
 
 /** What a page published from Ramu records as its target, so Update live site deploys to the same repository. */
 const GITHUB_PAGES = 'github-pages'
@@ -42,6 +43,7 @@ export class PagePublisher {
       '<head>',
       `<head><title>${page.title.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</title>`,
     )
+    refuseSecretsIn(html, 'This page')
     const site = {
       name: page.title,
       ...(page.published?.target === GITHUB_PAGES && page.published.siteId ? { siteId: page.published.siteId } : {}),
