@@ -1,50 +1,70 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, ScrollView, View } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { Alert, Pressable, View } from 'react-native'
+import { useFocusEffect, useRouter } from 'expo-router'
 import type { ChoreStep, RamuChatInfo, RamuTopic } from '@ramu/shared/types'
-import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { MessagesSquare, Plus, Server, Settings2, Undo2 } from '../icons'
-import { useBackgroundWork } from '../runtime/backgroundWork'
+import { Settings2, Undo2 } from '../icons'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ChatView } from '../app/chat/[id]/index'
-import { HostChipButton, HostSheet } from './HostChip'
 import { HomeDecision } from './HomeDecision'
 import { Header, HeaderButton, Screen } from './Screen'
-import { Chip, T, tap } from './ui'
-import { EVERYTHING, topicChips } from '../runtime/ramuTopics'
+import { T, tap } from './ui'
+import { EVERYTHING } from '../runtime/ramuTopics'
 import { OpenTopic } from './Transcript'
-import { NewTopicSheet, TopicSettingsSheet } from './TopicSheets'
+import { TopicSettingsSheet } from './TopicSheets'
+import { RamuThreads } from './RamuThreads'
 
 /** Undo offers the newest few steps; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
 /** The host does not announce new chore steps, so one the chat just took shows within a few seconds. */
 const STEPS_REFRESH_MS = 5_000
-/** The host announces no new topic to the phone, so the tabs are read again this often while Ramu is on screen. */
+/** The host announces no topic change to the phone, so a topic's settings are read again this often while it is open. */
 const TOPIC_REFRESH_MS = 15_000
 const CHAT_RETRY_MS = 5_000
 
+type Say = ReturnType<typeof useSay>
+
+/** Asks before closing a topic, then closes it with `close`; its threads keep running and the main chat gets a summary. */
+export function closeTopicAsk(say: Say, close: () => Promise<unknown>) {
+  return (open: RamuTopic) => {
+    tap()
+    Alert.alert(
+      say('Close {title}?', { title: open.title }),
+      say('Its threads keep running; the main chat gets a summary.'),
+      [
+        { text: say('Cancel'), style: 'cancel' },
+        {
+          text: say('Close topic'),
+          style: 'destructive',
+          onPress: () =>
+            void close().catch((reason: unknown) =>
+              showError(reason instanceof Error ? reason.message : String(reason)),
+            ),
+        },
+      ],
+    )
+  }
+}
+
 /**
- * Ramu's chat on one host, as the desktop's Ramu page: the host makes it on first ask (and again if it was deleted), and
- * it is a thread like any other, drawn by the thread screen with Ramu's header and what is running and chore steps
- * above its message box.
+ * One of Ramu's chats on one host, opened from Ramu's list: the main chat (the host makes it on first ask, and again if
+ * it was deleted) or a topic. It is a thread like any other, drawn by the thread screen with Ramu's header, and what is
+ * running and chore steps above its message box.
  */
-export function RamuChat({ computerId }: { computerId: string }) {
+export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey: string }) {
   const say = useSay()
+  const router = useRouter()
   const store = useStore()
   const runtime = useRef(store)
   runtime.current = store
   const online = store.isOnline(computerId)
   const [info, setInfo] = useState<RamuChatInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [hostsOpen, setHostsOpen] = useState(false)
-  const [topics, setTopics] = useState<RamuTopic[]>([])
-  const [topicId, setTopicId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [topics, setTopics] = useState<RamuTopic[] | null>(null)
+  const topicId = chatKey === EVERYTHING ? null : chatKey
   const [editingId, setEditingId] = useState<string | null>(null)
-  const needsYou = useBackgroundWork().needsYou
   const readTopics = useCallback(
     () =>
       runtime.current
@@ -61,7 +81,7 @@ export function RamuChat({ computerId }: { computerId: string }) {
       return () => clearInterval(timer)
     }, [online, readTopics]),
   )
-  const topic = topics.find((entry) => entry.id === topicId) ?? null
+  const topic = topics?.find((entry) => entry.id === topicId) ?? null
   // A topic's chat streams in with the host's threads once it is read, like the main chat.
   useEffect(() => {
     if (topic) void runtime.current.refresh(computerId, new Set([topic.taskId])).catch(() => {})
@@ -87,102 +107,34 @@ export function RamuChat({ computerId }: { computerId: string }) {
     }
   }, [computerId, online, take])
   const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
-  const hostName = store.computers.find((pc) => pc.id === computerId)?.name
-  const closeTopic = (open: RamuTopic) => {
-    tap()
-    Alert.alert(
-      say('Close {title}?', { title: open.title }),
-      say('Its threads keep running; the main chat gets a summary.'),
-      [
-        { text: say('Cancel'), style: 'cancel' },
-        {
-          text: say('Close topic'),
-          style: 'destructive',
-          onPress: () =>
-            void store
-              .invoke(computerId, 'ramuChat.topicClose', open.id)
-              .then(() => {
-                setEditingId(null)
-                setTopicId(null)
-                return readTopics()
-              })
-              .catch((reason: unknown) => showError(reason instanceof Error ? reason.message : String(reason))),
-        },
-      ],
-    )
-  }
-  const reachable = store.computers.filter((pc) => pc.status === 'online').length
-  const right = (
-    <>
-      {topic && !viewer ? (
-        <HeaderButton
-          actionId="ramu-topic-settings"
-          icon={Settings2}
-          label={say('Topic settings')}
-          systemIcon="slider.horizontal.3"
-          onPress={() => setEditingId(topic.id)}
-        />
-      ) : null}
-      {/* A host picker only when there is a choice, as on the desktop. With topic tabs the title already names the host,
-          so the picker is a button rather than a second name. */}
-      {reachable <= 1 ? null : hostName ? (
-        <HeaderButton
-          actionId="ramu-choose-host"
-          icon={Server}
-          label={say('Choose host')}
-          systemIcon="server.rack"
-          onPress={() => setHostsOpen(true)}
-        />
-      ) : (
-        <HostChipButton compact onOpen={() => setHostsOpen(true)} />
-      )}
-    </>
+  const closeTopic = closeTopicAsk(say, () =>
+    store.invoke(computerId, 'ramuChat.topicClose', topicId ?? '').then(() => {
+      setEditingId(null)
+      router.back()
+    }),
   )
-  const counts = topicNeedsYou(needsYou, computerId)
-  // Everything, then each topic with its icon and what needs you there, then New topic: the row of Ramu's chats.
-  const tabs = (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      accessibilityLabel={say('Topics')}
-      contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: space.xs, gap: space.s }}
-    >
-      {topicChips(topics, counts).map((chip) => (
-        <Chip
-          key={chip.key}
-          small
-          selected={(topic?.id ?? EVERYTHING) === chip.key}
-          label={chip.emoji ? `${chip.emoji} ${chip.label}` : chip.copy ? say(chip.label) : chip.label}
-          maxLabelWidth={180}
-          {...(!chip.emoji && chip.channel ? { icon: MessagesSquare } : {})}
-          badge={chip.badge}
-          onPress={() => setTopicId(chip.key === EVERYTHING ? null : chip.key)}
-          {...(chip.editable && !viewer
-            ? { onLongPress: () => setEditingId(chip.key), accessibilityHint: say('Touch and hold for its settings') }
-            : {})}
-        />
-      ))}
-      {viewer || !online ? null : <Chip small icon={Plus} label={say('New topic')} onPress={() => setCreating(true)} />}
-    </ScrollView>
-  )
-  const createTopic = async (title: string) => {
-    const made = await store.invoke(computerId, 'ramuChat.topicCreate', { title })
-    setTopics((was) => (was.some((entry) => entry.id === made.id) ? was : [...was, made]))
-    setTopicId(made.id)
-    setCreating(false)
-    void readTopics()
-  }
+  const right =
+    topic && !viewer ? (
+      <HeaderButton
+        actionId="ramu-topic-settings"
+        icon={Settings2}
+        label={say('Topic settings')}
+        systemIcon="slider.horizontal.3"
+        onPress={() => setEditingId(topic.id)}
+      />
+    ) : null
   // A "Moved to the topic" line opens that topic, once the host still lists it.
   const openTopic = useCallback(
     (id: string) => {
-      if (!topics.some((entry) => entry.id === id)) return false
-      setTopicId(id)
+      if (!topics?.some((entry) => entry.id === id)) return false
+      if (id !== topicId) router.push({ pathname: '/topic/[key]', params: { key: id } })
       return true
     },
-    [topics],
+    [router, topicId, topics],
   )
-  const editing = topics.find((entry) => entry.id === editingId) ?? null
-  const shownTask = topic?.taskId ?? info?.taskId
+  const editing = topics?.find((entry) => entry.id === editingId) ?? null
+  // A topic waits for the host's list rather than showing the main chat meanwhile.
+  const shownTask = topicId ? topic?.taskId : info?.taskId
   const id = info && shownTask ? store.resolveChat(computerId, shownTask) : null
   const known = !!id && store.chats.some((chat) => chat.id === id)
   // An empty chat lists what needs you in full; once it has a conversation, one card above the message box does.
@@ -217,11 +169,15 @@ export function RamuChat({ computerId }: { computerId: string }) {
             id={id}
             ramu={{
               right,
-              // The row of chats already says which chat this is; the header names the host instead.
-              ...(hostName ? { title: hostName } : {}),
+              back: true,
+              pills: <RamuThreads computerId={computerId} topic={topic} topics={topics ?? []} />,
+              title: topic
+                ? topic.icon?.trim()
+                  ? `${topic.icon.trim()} ${topic.title}`
+                  : topic.title
+                : say('Main chat'),
               above: (
                 <>
-                  {tabs}
                   {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
                   {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
                 </>
@@ -231,16 +187,20 @@ export function RamuChat({ computerId }: { computerId: string }) {
         </OpenTopic.Provider>
       ) : (
         <Screen>
-          <Header back={false} align="left" title={say('Ramu')} right={right} />
+          <Header align="left" title={topic?.title ?? (topicId ? '' : say('Main chat'))} right={right} />
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
             <T tone="muted" accessibilityRole="text" style={{ textAlign: 'center' }}>
-              {!online ? say('Host is offline') : error ? error : say('Loading…')}
+              {!online
+                ? say('Host is offline')
+                : error
+                  ? error
+                  : topicId && topics && !topic
+                    ? say('This topic was closed.')
+                    : say('Loading…')}
             </T>
           </View>
         </Screen>
       )}
-      <HostSheet open={hostsOpen} onClose={() => setHostsOpen(false)} />
-      <NewTopicSheet open={creating} onClose={() => setCreating(false)} onCreate={createTopic} />
       <TopicSettingsSheet
         topic={editing}
         computerId={computerId}

@@ -42,6 +42,7 @@ import {
   Check,
   ChevronDown,
   CircleDot,
+  Ellipsis,
   ChevronLeft,
   X,
   Folder,
@@ -56,7 +57,7 @@ import {
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { STANDALONE } from '../runtime/types'
+import { STANDALONE, type MobileProject } from '../runtime/types'
 import { useT, useSay } from '../i18n'
 import { Header, HeaderButton, PageScrollView, Screen } from '../components/Screen'
 import { KeyboardPadding } from '../components/Keyboard'
@@ -67,7 +68,8 @@ import { attachmentsOf } from '../runtime/attachmentPreviews'
 import { ChatDateLabel } from '../components/Transcript'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { Composer, type ModelChoice } from '../components/Composer'
-import { Row, Sheet, T, tap } from '../components/ui'
+import { IconButton, Row, Sheet, T, tap } from '../components/ui'
+import { ProjectActionsSheet } from '../components/ChatActions'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { otherHostTargets } from '../runtime/otherHostTargets'
 import { BranchNameControls } from '../components/BranchNameControls'
@@ -311,6 +313,8 @@ export default function NewChat() {
   const reviewKey = JSON.stringify([selected, projectId, branchTitle, namingIntent, branchPrefix, branchChoice])
   const [reviewed, setReviewed] = useState<{ key: string; plan: WorktreePlanEntry[] } | null>(null)
   type Picker = 'project' | 'mode' | 'host' | 'choice' | 'issue' | null
+  // A project's menu, opened from its row in the picker: new thread, files, terminal, rename and the rest.
+  const [projectMenu, setProjectMenu] = useState<MobileProject | null>(null)
   const [picker, setPickerState] = useState<Picker>(() =>
     opensOnComposer({ project: params.project, auto, offline, projects: list.length }) ? null : 'project',
   )
@@ -684,6 +688,16 @@ export default function NewChat() {
             </T>
           </View>
           {p.id === projectId ? <Check size={16} color={c.accent} /> : null}
+          <IconButton
+            icon={Ellipsis}
+            label={`${t.projectActions} · ${p.name}`}
+            size={32}
+            tone="muted"
+            onPress={() => {
+              tap()
+              setProjectMenu(p)
+            }}
+          />
         </Row>
       ))}
       <Row
@@ -785,6 +799,7 @@ export default function NewChat() {
           {projectPicker}
         </PageScrollView>
       ) : null}
+      {projectMenu ? <ProjectActionsSheet project={projectMenu} open onClose={() => setProjectMenu(null)} /> : null}
       <KeyboardPadding style={{ flex: 1, display: picker === 'project' ? 'none' : 'flex' }}>
         {/* Nothing here scrolls: the hero simply centers in the space above the composer. */}
         {routing ? (

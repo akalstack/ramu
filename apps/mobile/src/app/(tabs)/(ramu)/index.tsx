@@ -5,18 +5,18 @@ import { useStore } from '../../../runtime/store'
 import { useSay, useT } from '../../../i18n'
 import { Header, Screen } from '../../../components/Screen'
 import { Nothing } from '../../../components/NeedsYouParts'
-import { RamuChat } from '../../../components/RamuChat'
+import { RamuHome } from '../../../components/RamuHome'
 import { Button } from '../../../components/ui'
 import { space } from '../../../theme'
 
-/** Where the app opens: Ramu's chat on the chosen host, or the way to pair one. */
+/** Where the app opens: Ramu's list of chats on the chosen host, or the way to pair one. */
 export default function RamuScreen() {
   const store = useStore()
   const t = useT()
   const say = useSay()
   const router = useRouter()
   const host = store.computers.find((pc) => pc.id === store.selected)
-  if (host && host.status !== 'revoked') return <RamuChat key={host.id} computerId={host.id} />
+  if (host && host.status !== 'revoked') return <RamuHome key={host.id} computerId={host.id} />
   return (
     <Screen>
       <Header title={say('Ramu')} back={false} />

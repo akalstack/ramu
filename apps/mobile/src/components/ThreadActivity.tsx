@@ -99,10 +99,7 @@ export function ThreadActivity({
     if (emptied) setOpened(null)
   }, [emptied])
   const primary = activity.model.primary
-  // On the thread screen the row's height stays reserved while it is empty, so a pill appearing or going never moves the
-  // conversation above the message box.
-  if (!primary && !actions.length && !children && !leading)
-    return inlineStatus ? <View style={{ height: 32, marginTop: space.xs }} /> : null
+  if (!primary && !actions.length && !children && !leading) return null
   const label = (kind: ActivityKind | 'more'): string =>
     ({
       connection: connecting ? say('Connecting…') : say('Offline'),
@@ -167,8 +164,7 @@ export function ThreadActivity({
       <OverflowRow
         contentContainerStyle={{ alignItems: 'center', paddingHorizontal: space.s }}
         accessibilityLabel={say('Thread activity')}
-        // The thread screen always passes its notices, so the reserved height above must hold here too, empty or not.
-        style={{ flexGrow: 0, marginTop: space.xs, ...(inlineStatus ? { minHeight: 32 } : {}) }}
+        style={{ flexGrow: 0, marginTop: space.xs }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           {inlineStatus ? null : <WorkingLine chat={chat} onPress={() => setOpened('working')} />}

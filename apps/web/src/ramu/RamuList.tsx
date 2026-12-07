@@ -31,7 +31,8 @@ import { sidebarThreads, threadProjectName } from '../sidebar/projects/threadLis
 import { pinnedFirst } from '../sidebar/projects/constants'
 import { threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
-import { isChannelTopic, topicUnread } from './channelTopics'
+import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
+import { topicUnread } from './channelTopics'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
@@ -39,7 +40,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { useRamuChat } from './RamuPage'
 import { NewTopicDialog, TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
 import { selectTopic, useTopicFolders } from './topics'
-import { dropFolder, dropTopic, listLayout } from './topicLayout'
+import { dropFolder, dropTopic } from './topicLayout'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 
 /** Each linked channel's app on this host, so a topic a chat-app group talks to shows that app's mark. */

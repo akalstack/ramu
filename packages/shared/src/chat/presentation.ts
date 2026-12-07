@@ -6,16 +6,16 @@ export const CHAT_MOTION = {
 }
 
 /**
- * A message you just sent rises from the composer into its place: it starts lower and a little smaller, grows from its
- * bottom-right corner and settles with a slight overshoot. The host's copy that replaces it mid-way finishes the rise.
+ * A message you just sent slides up a little into its place and fades in. The host's copy that replaces it mid-way
+ * finishes the slide.
  */
 export const SENT_MOTION = {
-  durationMs: 340,
-  rise: 56,
-  scale: 0.92,
+  durationMs: 240,
+  /** A short slide with no scale or overshoot, so the words never change size or bounce as the bubble settles. */
+  rise: 16,
   /** The share of the rise by which it is fully opaque. */
-  opaqueAt: 0.3,
-  easing: [0.2, 0.9, 0.3, 1.08] as const,
+  opaqueAt: 0.4,
+  easing: [0.2, 0.8, 0.2, 1] as const,
 }
 
 /** Used by desktop CSS and native animation adapters; keep platform widgets outside shared. */

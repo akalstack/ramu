@@ -1,31 +1,8 @@
-import type { RamuTopic, TopicFolder, TopicLayout } from '@ramu/shared/types'
-import { isChannelTopic } from './channelTopics'
-
-/**
- * Ramu's list as the person sees it: their own topics at the top level, each folder's topics, and Channels, the
- * chat-app groups' topics no folder holds. Each list keeps the host's order.
- */
-export interface ListLayout {
-  top: string[]
-  folders: { id: string; topicIds: string[] }[]
-  channels: string[]
-}
+import type { RamuTopic, TopicLayout } from '@ramu/shared/types'
+import type { ListLayout } from '@ramu/shared/topicList'
 
 /** Where a dragged topic was let go: on another topic, on a folder, or on the top level's empty space. */
 export type TopicDrop = { kind: 'topic'; id: string } | { kind: 'folder'; id: string } | { kind: 'top' }
-
-export function listLayout(topics: RamuTopic[], folders: TopicFolder[]): ListLayout {
-  const known = new Set(folders.map((folder) => folder.id))
-  const inFolder = (topic: RamuTopic) => (topic.folderId && known.has(topic.folderId) ? topic.folderId : null)
-  return {
-    top: topics.filter((topic) => !inFolder(topic) && !isChannelTopic(topic)).map((topic) => topic.id),
-    folders: folders.map((folder) => ({
-      id: folder.id,
-      topicIds: topics.filter((topic) => inFolder(topic) === folder.id).map((topic) => topic.id),
-    })),
-    channels: topics.filter((topic) => !inFolder(topic) && isChannelTopic(topic)).map((topic) => topic.id),
-  }
-}
 
 /** The order and folders the host keeps for a layout: every topic, in the order the list shows them. */
 export function arrangement(layout: ListLayout): TopicLayout {

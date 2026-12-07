@@ -1,44 +1,8 @@
-// Ramu's chats on the phone, as the desktop lists them: the main chat first, then each open topic. No React Native in here,
-// so it is unit tested.
+// Ramu's topics on the phone. No React Native in here, so it is unit tested.
 import type { RamuTopic, TopicModel } from '@ramu/shared/types'
 
-/** The key of Ramu's main chat in the row of chats; topics use their ids. */
+/** The key of Ramu's main chat in Ramu's list and its chat route; topics use their ids. */
 export const EVERYTHING = 'everything'
-
-/** One chat in the row above Ramu's chat. */
-export interface TopicChip {
-  key: string
-  /** Untranslated for the main chat (`copy`), else the topic's own title. */
-  label: string
-  copy: boolean
-  /** The topic's emoji, drawn before its title. */
-  emoji?: string
-  /** A topic a chat-app group or thread is bound to, drawn with a chat mark when it has no emoji. */
-  channel: boolean
-  /** What needs the person in that chat. */
-  badge: number
-  /** Topics have settings and can be closed; the main chat never is. */
-  editable: boolean
-}
-
-/** The main chat pinned first, then the open topics in the host's order (oldest first), each with what needs you there. */
-export function topicChips(
-  topics: readonly Pick<RamuTopic, 'id' | 'title' | 'icon' | 'channels'>[],
-  counts: { main: number; topics: Record<string, number> },
-): TopicChip[] {
-  return [
-    { key: EVERYTHING, label: 'Main chat', copy: true, channel: false, badge: counts.main, editable: false },
-    ...topics.map((topic) => ({
-      key: topic.id,
-      label: topic.title,
-      copy: false,
-      ...(topic.icon?.trim() ? { emoji: topic.icon.trim() } : {}),
-      channel: topic.channels.length > 0,
-      badge: counts.topics[topic.id] ?? 0,
-      editable: true,
-    })),
-  ]
-}
 
 /** What the settings sheet saves, as `ramuChat.topicUpdate` takes it. */
 export type TopicSettingsChange = {

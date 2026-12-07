@@ -180,8 +180,8 @@ const sentHeights = new Map<string, number>()
 const SENT_HOLD_MS = 250
 
 /**
- * A message you just sent rises from the composer into its place, as in WhatsApp: it starts lower and a little smaller,
- * grows from its bottom-right corner, and settles. Only the drawing moves, never the layout, so the list's measured
+ * A message you just sent slides up a little into its place and fades in, with no scale or bounce, so its words keep
+ * their size throughout. Only the drawing moves, never the layout, so the list's measured
  * sizes and its scroll position are untouched. `start` begins the rise; a row with the same `identity` mounted while it
  * runs (the host's copy of the message) continues it.
  */
@@ -218,11 +218,7 @@ export function SentArrive({ identity, start, children }: { identity: string; st
   )
   const style = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, SENT_MOTION.opaqueAt], [0, 1], Extrapolation.CLAMP),
-    transformOrigin: 'right bottom',
-    transform: [
-      { translateY: (1 - progress.value) * SENT_MOTION.rise },
-      { scale: interpolate(progress.value, [0, 1], [SENT_MOTION.scale, 1], Extrapolation.CLAMP) },
-    ],
+    transform: [{ translateY: (1 - progress.value) * SENT_MOTION.rise }],
   }))
   return (
     <Reanimated.View style={[style, held ? { minHeight: held } : null]}>
@@ -239,40 +235,58 @@ export function SentArrive({ identity, start, children }: { identity: string; st
   )
 }
 
+const COLLAPSE_MS = 220
+
 /**
- * Height and opacity disclosure motion, shared by every expandable transcript block. Only opening and closing move:
- * once open, the block takes its content's own height, so work that arrives in it simply appears.
+ * Height and opacity disclosure motion, shared by every expandable transcript block. The content's height and the motion
+ * are shared values, so opening and closing run on the UI thread from the measured height without waiting on React,
+ * even while a long transcript keeps JavaScript busy. Once open, the block takes its content's own height, so work that
+ * arrives in it simply appears. Content is mounted on first open and kept, so opening it again starts at once.
  */
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
   const reduced = useReducedMotion()
   const [mounted, setMounted] = useState(open)
-  const [height, setHeight] = useState(0)
-  const [settled, setSettled] = useState(false)
-  // On the UI thread, so a block opens smoothly even while a long transcript keeps JavaScript busy.
-  const size = useSharedValue(0)
-  const opacity = useSharedValue(0)
-  useEffect(() => {
-    if (open) setMounted(true)
-    else setSettled(false)
-    const done = (finished?: boolean) => {
-      if (!finished) return
-      if (!open) setMounted(false)
-      else if (height) setSettled(true)
-    }
-    size.value = withTiming(
-      open ? height : 0,
-      // Already open: only kept in step with the content, for closing to start from.
-      { duration: reduced || (open && settled) ? 0 : 200, easing: ReEasing.out(ReEasing.cubic) },
-      (finished) => scheduleOnRN(done, finished),
+  // Open and at rest: the content's own height, so it can grow.
+  const [natural, setNatural] = useState(open)
+  const measured = useSharedValue(0)
+  const progress = useSharedValue(open ? 1 : 0)
+  // Opening waits for the first measure, so it never starts from a guess and jumps.
+  const waiting = useRef(false)
+  const run = (to: 0 | 1) => {
+    progress.value = withTiming(
+      to,
+      { duration: reduced ? 0 : COLLAPSE_MS, easing: ReEasing.out(ReEasing.cubic) },
+      (finished) => {
+        if (finished && to === 1) scheduleOnRN(setNatural, true)
+      },
     )
-    opacity.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : 160 })
-  }, [open, height, settled, reduced, size, opacity])
-  const natural = open && settled
+  }
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    if (open) {
+      setMounted(true)
+      if (measured.value > 0) run(1)
+      else waiting.current = true
+    } else {
+      waiting.current = false
+      setNatural(false)
+      run(0)
+    }
+    // `run` reads only shared values and `reduced`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
   const style = useAnimatedStyle(
-    () => ({ height: natural ? ('auto' as const) : size.value, opacity: opacity.value }),
+    () => ({
+      height: natural ? ('auto' as const) : measured.value * progress.value,
+      opacity: interpolate(progress.value, [0, 0.6], [0, 1], Extrapolation.CLAMP),
+    }),
     [natural],
   )
-  if (!open && !mounted) return null
+  if (!mounted) return null
   return (
     <Reanimated.View
       pointerEvents={open ? 'auto' : 'none'}
@@ -281,7 +295,13 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
       style={[{ overflow: 'hidden' }, style]}
     >
       <View
-        onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+        onLayout={(event) => {
+          measured.value = event.nativeEvent.layout.height
+          if (waiting.current && measured.value > 0) {
+            waiting.current = false
+            run(1)
+          }
+        }}
         style={natural ? undefined : { position: 'absolute', top: 0, left: 0, right: 0 }}
       >
         {children}

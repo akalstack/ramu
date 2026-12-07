@@ -343,23 +343,7 @@ export function Chip({
       >
         {label}
       </T>
-      {badge ? (
-        <View
-          style={{
-            minWidth: 18,
-            height: 18,
-            paddingHorizontal: 5,
-            borderRadius: radius.full,
-            backgroundColor: c.bad,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <T size={font.caption} weight="600" style={{ color: '#ffffff' }}>
-            {badgeText(badge)}
-          </T>
-        </View>
-      ) : null}
+      {badge ? <CountBadge count={badge} /> : null}
       {count ? (
         <T size={font.caption} tone={tone} style={{ opacity: 0.7 }}>
           {badgeText(count)}
@@ -367,6 +351,28 @@ export function Chip({
       ) : null}
       {chevron ? <ChevronDown size={13} color={c.muted} /> : null}
     </Pressable>
+  )
+}
+
+/** How many things wait on the person, as the red count on a chip or a list row. */
+export function CountBadge({ count }: { count: number }) {
+  const { c } = useTheme()
+  return (
+    <View
+      style={{
+        minWidth: 18,
+        height: 18,
+        paddingHorizontal: 5,
+        borderRadius: radius.full,
+        backgroundColor: c.bad,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <T size={font.caption} weight="600" style={{ color: '#ffffff' }}>
+        {badgeText(count)}
+      </T>
+    </View>
   )
 }
 

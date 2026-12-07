@@ -26,6 +26,7 @@ import { FileIcon } from './FileIcon'
 import { isModelFile, ModelTile } from './ModelViewer'
 import { translate, type Language } from '@ramu/shared/i18n'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
+import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { DiffLines } from './DiffLines'
 import { changedFile } from '../runtime/diff'
 import { Helpers, ReportCard } from './Helpers'
@@ -88,6 +89,8 @@ import {
   AppWindow,
   FolderOpen,
   ListTree,
+  ArrowUp,
+  CornerDownRight,
   MessageCircleQuestion,
   Pencil,
   Minimize2,
@@ -905,6 +908,10 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'user':
       if (item.from?.kind === 'ramu') return <RamuEventRow from={item.from} />
       if (item.from) return <ThreadMessageCard from={item.from} chat={chat} />
+      {
+        const answers = parseAnswerMessage(item.text)
+        if (answers) return <AnsweredNote requestId={answers.requestId} body={answers.body} />
+      }
       return (
         <MessageActions text={item.text} from="user" seq={item.seq} files={item.attachments}>
           <UserBubble text={item.text} attachments={item.attachments} chat={chat} />
@@ -2220,6 +2227,54 @@ function ToolRow({
 
 function AgentsGroup({ item, chat }: { item: Extract<TranscriptItem, { kind: 'agents' }>; chat: Chat }) {
   return <Helpers item={item} chat={chat} />
+}
+
+/**
+ * A sent answer, read like the agent's other activity as on the desktop: one line that leads back to the question's
+ * card, then each question with the answer given under it, so the thread reads what was decided without scrolling up.
+ */
+function AnsweredNote({ requestId, body }: { requestId: string; body: string }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const menu = useContext(MessageMenu)
+  const pairs = answerPairs(body)
+  return (
+    <View style={{ gap: space.xs, maxWidth: '100%' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={say('Show the question')}
+        hitSlop={6}
+        onPress={() => {
+          tap()
+          menu?.goTo(requestId)
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 }}
+      >
+        <MessageCircleQuestion size={14} color={c.muted} />
+        <T size={font.control} tone="muted">
+          {pairs.length === 1 ? say('Answered 1 question') : say('Answered {0} questions', { 0: pairs.length })}
+        </T>
+        <ArrowUp size={13} color={c.muted} />
+      </Pressable>
+      <View style={{ gap: space.s, paddingLeft: 20 }}>
+        {pairs.map((pair, index) => (
+          <View key={index} style={{ gap: 2, minWidth: 0 }}>
+            {pair.question ? (
+              <T size={font.caption} tone="muted" numberOfLines={2}>
+                {pair.question.replace(/\*\*|__|`/g, '')}
+              </T>
+            ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, minWidth: 0 }}>
+              <CornerDownRight size={12} color={c.muted} style={{ marginTop: 3 }} />
+              <T size={font.caption} numberOfLines={3} copyable={pair.answer} style={{ flex: 1 }}>
+                {pair.answer}
+              </T>
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  )
 }
 
 function QuestionHistory({ item }: { item: QuestionItem }) {

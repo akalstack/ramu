@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TopicChannelBinding } from '@ramu/shared/types'
-import { isChannelTopic, topicUnread } from '../src/ramu/channelTopics'
+import { isChannelTopic } from '@ramu/shared/topicList'
+import { topicUnread } from '../src/ramu/channelTopics'
 
 const binding: TopicChannelBinding = { channelId: 'telegram-1', conversationId: 'group-1', thread: '', name: 'Team' }
 const plain = { taskId: 'chat', threadIds: ['t1', 't2'], channels: [] }

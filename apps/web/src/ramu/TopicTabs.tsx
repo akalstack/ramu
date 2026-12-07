@@ -13,8 +13,8 @@ import { Dialog, type MenuEntry } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { TOPIC_STALE_MS, topicLastActive, selectTopic } from './topics'
-import { isChannelTopic } from './channelTopics'
-import { arrangedTopics, arrangement, type ListLayout } from './topicLayout'
+import { arrangedTopics, arrangement } from './topicLayout'
+import { isChannelTopic, type ListLayout } from '@ramu/shared/topicList'
 
 /** Calls on the topics of the host on screen, reading the list again after each change. */
 export function useTopicCalls() {

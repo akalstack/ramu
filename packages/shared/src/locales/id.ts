@@ -8392,6 +8392,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tidak dapat membaca data ponsel. Salinan yang tersimpan disimpan untuk pemulihan.',
   'App closed during delivery. Check the host before retrying.':
     'Aplikasi tertutup saat pengiriman. Cek host sebelum mencoba lagi.',
+  'The host did not answer in time. Check the host before retrying.':
+    'Host tidak menjawab tepat waktu. Cek host sebelum mencoba lagi.',
   'The host did not answer in time. Check that it is running.':
     'Host tidak menjawab tepat waktu. Pastikan host sedang berjalan.',
   '1 message waiting to send': '1 pesan menunggu dikirim',
@@ -9845,6 +9847,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its threads keep running; the main chat gets a summary.': 'Thread-nya tetap berjalan; chat utama mendapat ringkasannya.',
   'Main chat': 'Chat utama',
   'New topic': 'Topik baru',
+  'This topic was closed.': 'Topik ini sudah ditutup.',
   'Nothing has happened here for a week. Close this topic?': 'Seminggu tidak ada kegiatan di sini. Tutup topik ini?',
   'Projects of “{0}”': 'Proyek “{0}”',
   'Projects…': 'Proyek…',

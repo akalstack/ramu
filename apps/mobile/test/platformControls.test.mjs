@@ -4,6 +4,7 @@ import * as hostConnection from '../src/runtime/hostConnection.ts'
 import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts'
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
+import * as questions from '../../../packages/shared/src/chat/questions.ts'
 import * as rowSharing from '../src/runtime/shareRows.ts'
 import * as threadCopyStorage from '../src/storage/threadCopies.ts'
 import * as recentThreads from '../src/runtime/recentThreads.ts'
@@ -156,6 +157,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
+    '@ramu/shared/chat/questions': questions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
     '../../../runtime/sentRow': sentRow,
@@ -7859,6 +7861,38 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('a late answer shows as a note naming each question and its answer, and leads back to the question', () => {
+  const calls = [],
+    hooks = hookHarness()
+  const menu = { readOnly: false, goTo: (id) => calls.push(`goTo:${id}`) }
+  const component = load('components/Transcript.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => menu },
+    './ui': new Proxy({ tap() {} }, { get: (ui, key) => (key in ui ? ui[key] : String(key)) }),
+  })
+  const root = component.TranscriptItemView({
+    item: {
+      kind: 'user',
+      seq: 9,
+      text: 'Answer to your earlier question (request q-1). Apply these answers if still relevant; if work is already complete, explain any changes needed.\n\nWhich **plan**?\nStarter',
+    },
+    chat: { id: 'chat' },
+  })
+  const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
+  const note = block.type(block.props)
+  assert.equal(note.type.name, 'AnsweredNote')
+  const drawn = hooks.render(() => note.type(note.props))
+  const texts = nodes(drawn)
+    .filter((node) => node.type === 'T')
+    .map((node) => [node.props.children].flat().join(''))
+  assert.ok(texts.includes('Answered 1 question'))
+  assert.ok(texts.includes('Which plan?'))
+  assert.ok(texts.includes('Starter'))
+  assert.ok(!nodes(drawn).some((node) => node.type?.name === 'UserBubble'))
+  find(drawn, 'Pressable').props.onPress()
+  assert.deepEqual(calls, ['goTo:q-1'])
+  hooks.dispose()
+})
+
 for (const os of ['ios', 'android']) {
   test(`${os} selecting message text uses the native menu, whose More opens the message's actions`, () => {
     const calls = [],
@@ -10456,18 +10490,18 @@ test('the top toolbar Search action opens the root search screen', () => {
 })
 
 for (const status of ['online', 'offline', 'revoked', null]) {
-  test(`Ramu tab ${status ?? 'unpaired'} opens the host's chat or provides pairing`, () => {
+  test(`Ramu tab ${status ?? 'unpaired'} opens the host's list of chats or provides pairing`, () => {
     const pushed = []
-    const RamuChat = () => null
+    const RamuHome = () => null
     const { default: RamuTab } = load('app/(tabs)/(ramu)/index.tsx', 'ios', {
-      '../../../components/RamuChat': { RamuChat },
+      '../../../components/RamuHome': { RamuHome },
       '../../../runtime/store': { useStore: () => ({ selected: 'a', computers: status ? [{ id: 'a', status }] : [] }) },
       '../../../i18n': { useT: () => ({ pair: 'Pair host' }), useSay: () => (text) => text },
       'expo-router': { useRouter: () => ({ push: (path) => pushed.push(path) }) },
     })
     const tree = RamuTab()
     if (status === 'online' || status === 'offline') {
-      assert.equal(tree.type, RamuChat)
+      assert.equal(tree.type, RamuHome)
       assert.equal(tree.props.computerId, 'a')
       assert.equal(tree.key, 'a')
     } else {
@@ -10766,26 +10800,11 @@ test('Work → Threads lists open threads by state whatever their project, and n
   const rows = (tree) => [
     ...tree
       .find((node) => node.props?.data && node.props?.ListHeaderComponent)
-      .props.data.map((row) =>
-        row.kind === 'chat'
-          ? row.chat.taskId
-          : row.kind === 'projects'
-            ? `projects:${row.count}`
-            : `${row.kind}:${row.text}`,
-      ),
+      .props.data.map((row) => (row.kind === 'chat' ? row.chat.taskId : `${row.kind}:${row.text}`)),
   ]
   const tree = render()
-  // Each state is one section across projects and hosts; the projects themselves stay folded at the end.
-  assert.deepEqual(rows(tree), [
-    'label:Needs you',
-    'mine',
-    'label:Working',
-    'busy',
-    'label:Idle',
-    'asked',
-    'home',
-    'projects:2',
-  ])
+  // Each state is one section across projects and hosts; projects are picked in New thread, as on the desktop.
+  assert.deepEqual(rows(tree), ['label:Needs you', 'mine', 'label:Working', 'busy', 'label:Idle', 'asked', 'home'])
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
     nodes(header)
@@ -10795,7 +10814,7 @@ test('Work → Threads lists open threads by state whatever their project, and n
     ['Only Work', 'Only Home'],
   )
   drafts = { 'pref-device:identityView': 'only:w' }
-  assert.deepEqual(rows(render()), ['label:Needs you', 'mine', 'label:Idle', 'asked', 'projects:1'])
+  assert.deepEqual(rows(render()), ['label:Needs you', 'mine', 'label:Idle', 'asked'])
   hooks.dispose()
 })
 

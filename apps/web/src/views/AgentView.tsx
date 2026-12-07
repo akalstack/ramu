@@ -1533,15 +1533,7 @@ export const AgentView = memo(function AgentView({
                         )}
                       </TrayStack>
                     </ComposerTray>
-                  ) : doneNote ? null : (
-                    // The tray's row stays reserved while it is empty, so a chip appearing or going never moves the
-                    // conversation above. A done thread has no work to show there, and its note stands in that room.
-                    <ComposerTray className="chat-tray invisible" aria-hidden>
-                      <div className="composer-tray-stack">
-                        <span className="h-7" />
-                      </div>
-                    </ComposerTray>
-                  )}
+                  ) : null}
                   {threadArchived && !viewOnly ? (
                     // An archived thread takes no messages; it is unarchived first, which is offered here.
                     <div className="mx-auto mb-3 flex w-full max-w-(--chat-column-width) items-center gap-3 rounded-(--radius-l) bg-card px-4 py-3 text-control">

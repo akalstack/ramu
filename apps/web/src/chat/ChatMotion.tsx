@@ -69,7 +69,7 @@ export function useSentRise<T extends HTMLElement>(start: boolean) {
     if (elapsed >= SENT_MOTION.durationMs) return
     const animation = node.current?.animate(
       [
-        { opacity: 0, transform: `translateY(${SENT_MOTION.rise}px) scale(${SENT_MOTION.scale})` },
+        { opacity: 0, transform: `translateY(${SENT_MOTION.rise}px)` },
         { opacity: 1, offset: SENT_MOTION.opaqueAt },
         { opacity: 1, transform: 'none' },
       ],

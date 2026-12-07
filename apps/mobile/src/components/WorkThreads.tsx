@@ -1,5 +1,5 @@
 import { translate } from '@ramu/shared/i18n'
-import { projectIdentity, useHostsIdentities } from '../runtime/identities'
+import { useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
 import { identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
@@ -17,8 +17,6 @@ import {
 } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
-  Folder,
-  FolderGit2,
   MessagesSquare,
   Search,
   MemoryStick,
@@ -33,7 +31,7 @@ import {
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import type { Chat, MobileProject } from '../runtime/types'
+import type { Chat } from '../runtime/types'
 import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
@@ -41,9 +39,8 @@ import { HostResources } from './HostResources'
 import { WorkLive } from './LiveCard'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
-import { ProjectActionsSheet } from './ChatActions'
 import { Disclosure, animateLayout } from './Motion'
-import { Chip, IconButton, Row, SectionLabel, Sheet, T, tap } from './ui'
+import { Chip, Row, SectionLabel, Sheet, T, tap } from './ui'
 import { TopFade } from './Glass'
 import { useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
@@ -59,8 +56,6 @@ type HomeRow = { key: string } & Position &
     | { kind: 'label'; text: string; right?: string }
     | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number }
     | { kind: 'done'; count: number; closed: boolean }
-    | { kind: 'projects'; count: number; closed: boolean }
-    | { kind: 'project'; project: MobileProject; divider?: boolean }
     // `group` set: show the rest of one section (or fewer again); unset: more of the flat filtered list.
     | { kind: 'more'; group?: string; hidden?: number }
     // Finished threads the hosts hold back, read a page at a time.
@@ -72,14 +67,14 @@ const PER_SECTION = 5
 /** Done threads shown once the Done section is opened, before "Show more". */
 const DONE_PAGE = 10
 const DONE_KEY = 'section:done'
-const PROJECTS_KEY = 'section:projects'
 
 /** Which identity's threads this phone shows: all (default) or `only:<id>`. */
 const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 
 /**
  * Work → Threads: open threads by what they need (Needs you, Working, Ready for review, Idle) across projects, each row
- * naming its project, then Done and the projects themselves, with Work's tabs under the title.
+ * naming its project, then Done, with Work's tabs under the title. Projects and their menus are in New thread's
+ * project picker, as on the desktop.
  */
 export function WorkThreads({ tabs }: { tabs: ReactNode }) {
   const { c } = useTheme()
@@ -146,10 +141,9 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed' | 'archived'
   const { filter: initialFilter } = useLocalSearchParams<{ filter?: string }>()
   const [filter, setFilter] = useState<StatusFilter>(initialFilter === 'archived' ? 'archived' : 'all')
-  const [projectMenu, setProjectMenu] = useState<MobileProject | null>(null)
   // Folded sections and sections showing all their threads, by key.
-  // Done and Projects start folded, as on the desktop: they stay reachable without crowding the threads.
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set([DONE_KEY, PROJECTS_KEY]))
+  // Done starts folded, as on the desktop: it stays reachable without crowding the threads.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set([DONE_KEY]))
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (set: typeof setCollapsed, key: string) => {
     tap()
@@ -160,14 +154,6 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
       return next
     })
   }
-  // In each host's own order, the one the desktop shows, with hosts in the order this phone lists them: a host read
-  // again moves to the end of the store's list, which must not move its projects here.
-  const projectList = useMemo(() => {
-    const hostRank = new Map(computers.map((computer, index) => [computer.id, index]))
-    return projects
-      .filter((p) => merged || p.computerId === selected)
-      .sort((a, b) => (hostRank.get(a.computerId) ?? 0) - (hostRank.get(b.computerId) ?? 0))
-  }, [computers, projects, merged, selected])
   const scoped = useMemo(() => chats.filter((x) => merged || x.computerId === selected), [chats, selected, merged])
   const mine = useMemo(() => {
     return scoped
@@ -183,7 +169,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
     computers
       .filter((host) => merged || host.id === selected)
       .map((host) => ({ status: host.status, read: store.threadReads?.[host.id] })),
-    mine.length > 0 || projectList.length > 0,
+    mine.length > 0,
   )
   // A re-read that finishes at once stays silent, so returning to the app does not flash a line above the list.
   const refreshing = useDelayedStatus('threads', sync === 'refreshing' ? sync : null)
@@ -233,7 +219,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
     { key: 'archived', label: t.homeArchived, count: scoped.filter((x) => x.status === 'archived').length },
   ]
 
-  // One flat, virtualized list: labels, chats, section heads and projects are each a row, drawn full width.
+  // One flat, virtualized list: labels, chats and section heads are each a row, drawn full width.
   const rows = useMemo(() => {
     const out: HomeRow[] = []
     const group = (key: string, items: HomeRow[], gap = 0) =>
@@ -347,21 +333,6 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
       ])
     }
     pushDone(sections.length ? space.m : 0)
-    // The projects stay one tap away, empty ones too, for their menu: new thread, files, terminal, rename and the rest.
-    const shownProjects = projectList.filter((project) => ofIdentity(project.computerId, project.id))
-    if (shownProjects.length) {
-      const closed = collapsed.has(PROJECTS_KEY)
-      group(
-        'projects',
-        [
-          { key: 'head', kind: 'projects', count: shownProjects.length, closed } as HomeRow,
-          ...(closed ? [] : shownProjects).map(
-            (project, i) => ({ key: project.id, kind: 'project', project, divider: i > 0 }) as HomeRow,
-          ),
-        ],
-        sections.length || done.length ? space.m : 0,
-      )
-    }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
@@ -369,7 +340,6 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
     unpinned,
     done,
     olderDone,
-    projectList,
     historyLimit,
     filtering,
     filter,
@@ -386,7 +356,6 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
     store.notices,
     store.chats,
   ])
-  const newChat = (projectId: string) => router.push({ pathname: '/new', params: { project: projectId } })
   // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.
   const firstLabel = rows.find((row) => row.kind === 'label')?.key
   const renderRow = (row: HomeRow) => {
@@ -484,90 +453,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
               : translate(store.language, 'Show more threads')}
           </T>
         </Row>
-      ) : row.kind === 'projects' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.projects}
-          accessibilityState={{ expanded: !row.closed }}
-          onPress={() => toggle(setCollapsed, PROJECTS_KEY)}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.m,
-            paddingHorizontal: space.l,
-            minHeight: 52,
-            backgroundColor: pressed ? c.pressed : 'transparent',
-          })}
-        >
-          <Folder size={16} color={c.soft} strokeWidth={1.8} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-              <T weight="600">{t.projects}</T>
-              <Disclosure open={!row.closed} size={13} color={c.muted} />
-            </View>
-            {row.closed ? (
-              <T size={font.caption} tone="muted">
-                {String(row.count)}
-              </T>
-            ) : null}
-          </View>
-        </Pressable>
-      ) : (
-        (() => {
-          const p = row.project
-          const identity = projectIdentity(identities.get(p.computerId) ?? null, p.id)
-          const hostName = merged ? computers.find((computer) => computer.id === p.computerId)?.name : undefined
-          const detail = [
-            hostName,
-            identity?.name,
-            p.kind === 'workspace' ? translate(store.language, '{count} repos', { count: p.repos.length }) : undefined,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${t.projectActions} · ${p.name}`}
-              onPress={() => {
-                tap()
-                setProjectMenu(p)
-              }}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.m,
-                paddingLeft: space.l,
-                paddingRight: space.s,
-                minHeight: 52,
-                borderTopWidth: row.divider ? StyleSheet.hairlineWidth : 0,
-                borderTopColor: c.line,
-                backgroundColor: pressed ? c.pressed : 'transparent',
-              })}
-            >
-              {p.kind === 'workspace' ? (
-                <Folder size={16} color={c.soft} strokeWidth={1.8} />
-              ) : (
-                <FolderGit2 size={16} color={c.soft} strokeWidth={1.8} />
-              )}
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T numberOfLines={1}>{p.name}</T>
-                {detail ? (
-                  <T size={font.caption} tone="muted" numberOfLines={1}>
-                    {detail}
-                  </T>
-                ) : null}
-              </View>
-              <IconButton
-                icon={SquarePen}
-                label={translate(store.language, 'New thread in {project}', { project: p.name })}
-                size={32}
-                tone="muted"
-                onPress={() => newChat(p.id)}
-              />
-            </Pressable>
-          )
-        })()
-      )
+      ) : null
     // Full width, as a phone list: a project's header starts its section, and a hairline closes off the one above.
     return (
       <View
@@ -801,7 +687,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
                 </Pressable>
               </View>
             ) : null}
-            {filtering || mine.length || projectList.length ? null : sync === 'loading' ? (
+            {filtering || mine.length ? null : sync === 'loading' ? (
               <View style={{ alignItems: 'center', padding: space.xl * 2 }}>
                 <SyncLine what="threads" />
               </View>
@@ -820,7 +706,6 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
       />
 
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      {projectMenu ? <ProjectActionsSheet project={projectMenu} open onClose={() => setProjectMenu(null)} /> : null}
       <Sheet open={resourcesOpen} onClose={() => setResourcesOpen(false)} title={say('Resources')}>
         {resourcesOpen ? (
           <HostResources host={merged ? null : selected} onClose={() => setResourcesOpen(false)} />

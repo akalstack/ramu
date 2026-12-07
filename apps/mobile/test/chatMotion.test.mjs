@@ -158,49 +158,44 @@ function harness(reduced = false) {
   }
 }
 
-test('a disclosure measures content, animates its height and retains closing content until completion', () => {
-  const h = harness()
-  assert.equal(h.render(h.Collapse, { open: false, children: 'Details' }), null)
-  const open = h.render(h.Collapse, { open: true, children: 'Details' })
-  open.props.children.props.onLayout({ nativeEvent: { layout: { height: 96 } } })
-  h.render(h.Collapse, { open: true, children: 'Details' })
-  assert.ok(h.timings.some((timing) => timing.toValue === 96 && timing.duration === 200))
-  const closing = h.render(h.Collapse, { open: false, children: 'Details' })
-  assert.equal(closing.props.pointerEvents, 'none')
-  assert.equal(closing.props.accessibilityElementsHidden, true)
-  assert.equal(closing.props.children.props.children, 'Details')
-  h.finish()
-  assert.equal(h.render(h.Collapse, { open: false, children: 'Details' }), null)
-})
-
-test('content that arrives in an open disclosure appears at once, and closing still starts from its full height', () => {
+test('a disclosure opens from its measured height on the UI thread, settles to its own height and closes', () => {
   const h = harness()
   const draw = (open) => h.render(h.Collapse, { open, children: 'Details' })
   const measure = (tree, height) => tree.props.children.props.onLayout({ nativeEvent: { layout: { height } } })
-  measure(draw(true), 96)
+  assert.equal(draw(false), null)
   draw(true)
+  const opening = draw(true)
+  // Nothing moves until the content has a height to open to.
+  assert.ok(!h.timings.some((timing) => timing.toValue === 1))
+  measure(opening, 96)
+  assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 220))
   h.finish()
   const open = draw(true)
   assert.equal(open.props.style[1].height, 'auto')
   assert.equal(open.props.children.props.style, undefined)
   h.timings.length = 0
-  measure(open, 160)
-  draw(true)
-  assert.ok(h.timings.some((timing) => timing.toValue === 160))
-  assert.ok(h.timings.filter((timing) => timing.toValue === 160).every((timing) => timing.duration === 0))
+  draw(false)
   const closing = draw(false)
+  assert.equal(closing.props.pointerEvents, 'none')
+  assert.equal(closing.props.accessibilityElementsHidden, true)
   assert.equal(closing.props.children.props.style.position, 'absolute')
-  assert.ok(h.timings.some((timing) => timing.toValue === 0 && timing.duration === 200))
+  assert.equal(closing.props.children.props.children, 'Details')
+  assert.ok(h.timings.some((timing) => timing.toValue === 0 && timing.duration === 220))
+  h.finish()
+  // Kept mounted and measured, so opening again starts at once.
+  h.timings.length = 0
+  assert.notEqual(draw(false), null)
+  draw(true)
+  assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 220))
 })
 
 test('reduced motion reveals disclosures immediately instead of animating', async () => {
   const h = harness(true)
-  h.render(h.Collapse, { open: true, children: 'Details' })
+  h.render(h.Collapse, { open: false, children: 'Details' })
   await Promise.resolve()
-  h.timings.length = 0
+  h.render(h.Collapse, { open: true, children: 'Details' })
   const tree = h.render(h.Collapse, { open: true, children: 'Details' })
   tree.props.children.props.onLayout({ nativeEvent: { layout: { height: 48 } } })
-  h.render(h.Collapse, { open: true, children: 'Details' })
   assert.ok(h.timings.length > 0)
   assert.ok(h.timings.every((timing) => timing.duration === 0))
 })

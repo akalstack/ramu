@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RamuTopic, TopicChannelBinding } from '@ramu/shared/types'
-import { arrangedTopics, arrangement, dropFolder, dropTopic, listLayout } from '../src/ramu/topicLayout'
+import { listLayout } from '@ramu/shared/topicList'
+import { arrangedTopics, arrangement, dropFolder, dropTopic } from '../src/ramu/topicLayout'
 
 const binding: TopicChannelBinding = { channelId: 'tg', conversationId: 'g', thread: '', name: 'Team' }
 const topic = (id: string, extra: Partial<RamuTopic> = {}): RamuTopic => ({

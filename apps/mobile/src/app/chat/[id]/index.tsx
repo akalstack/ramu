@@ -189,8 +189,12 @@ export default function ChatScreen() {
 export interface RamuChrome {
   right: ReactNode
   above: ReactNode
-  /** The header's title in place of "Ramu", such as the host's name once topic tabs say where this is. */
+  /** The header's title in place of "Ramu": the chat's own name once it is opened from Ramu's list. */
   title?: string
+  /** Opened from Ramu's list, so the header leads back to it. */
+  back?: boolean
+  /** Pills that join the chat's activity row, such as the threads it looks after, so they add no row of their own. */
+  pills?: ReactNode
 }
 
 export function ChatView({ id, started, ramu }: { id: string; started?: ThreadArrival; ramu?: RamuChrome }) {
@@ -1253,7 +1257,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
       <Screen covered={!contentScreenFocused}>
         <Header
           align="left"
-          back={!ramu}
+          back={!ramu || !!ramu.back}
           title={ramu ? (ramu.title ?? tr('Ramu')) : chat.title}
           subtitle={
             chat.projectId !== STANDALONE ? (
@@ -1828,6 +1832,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                             onEditQueued={offline ? undefined : editQueued}
                             leading={
                               <>
+                                {ramu?.pills}
                                 <AsideNotice
                                   chat={chat}
                                   onOpen={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}

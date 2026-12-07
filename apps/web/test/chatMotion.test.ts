@@ -99,7 +99,7 @@ it('lets a sent message rise from the composer and has the host copy finish the 
   expect(sent.sentAnimate).toHaveBeenCalledTimes(1)
   expect(sent.sentAnimate.mock.calls[0]).toEqual([
     [
-      { opacity: 0, transform: `translateY(${SENT_MOTION.rise}px) scale(${SENT_MOTION.scale})` },
+      { opacity: 0, transform: `translateY(${SENT_MOTION.rise}px)` },
       { opacity: 1, offset: SENT_MOTION.opaqueAt },
       { opacity: 1, transform: 'none' },
     ],

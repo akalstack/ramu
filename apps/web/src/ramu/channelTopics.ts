@@ -1,9 +1,5 @@
 import type { RamuTopic, Task } from '@ramu/shared/types'
-
-/** A topic a chat-app conversation talks to; Ramu's list keeps these under Channels, apart from the person's own topics. */
-export function isChannelTopic(topic: Pick<RamuTopic, 'channels'>): boolean {
-  return topic.channels.length > 0
-}
+import { isChannelTopic } from '@ramu/shared/topicList'
 
 /**
  * Whether a topic has news the person hasn't seen. A channel topic's own answers were already delivered in the chat
