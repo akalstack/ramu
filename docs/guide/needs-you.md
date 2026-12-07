@@ -61,11 +61,11 @@ Choosing an issue shows it in the center: its key, status, project, description,
 
 ## Needs you
 
-**Needs you** (⌘3) shows what needs you across every connected host. On the desktop its list groups what waits on you: **Approvals and questions**, **Failed**, **Pull requests** and **Other** (blocked or paused goals, a turn limit, hosts low on memory, and **Learned** reviews), each heading with its number. A thread's row carries its one-click step, such as **Allow once** and **Deny**. Choosing it shows the thread in the center, scrolled to what it asks, without leaving **Needs you**. **Overview** at the top of the list shows the full page below in the center, with its **Needs you** and **Learned** tabs, as the phone does; running and finished threads are in **Threads**. Its badge counts the threads **Needs you** lists, each once, and hosts low on memory. **Pull requests** has a badge too, on the rail and on the phone's **Work** tab: the pull requests whose next step is yours (a review asked of you, or one of yours that is ready to merge, has failing checks or requested changes, or is blocked) that no thread on **Needs you** already holds, so nothing is counted on both. Both badges are red, since both wait on you, and show 99+ past 99. Totals that wait on nobody get no badge.
+**Needs you** (⌘3) shows what needs you across every connected host. On the desktop its list groups what waits on you: **Approvals and questions**, **Failed**, **Pull requests** and **Other** (blocked or paused goals, a turn limit, hosts low on memory, and **Learned** reviews), each heading with its number. A thread's row carries its one-click step, such as **Allow once** and **Deny**. Choosing it shows the thread in the center, scrolled to what it asks, without leaving **Needs you**. **Overview** at the top of the list shows the full page below in the center, with its **Needs you** and **Learned** tabs, as the phone does; running and finished threads are in **Threads**. Its badge counts the threads **Needs you** lists, each once, and hosts low on memory, on the hosts this device reaches now. What it last saw on a host that is offline is listed apart under **Last seen on offline hosts**, with its buttons off, and counted nowhere, since the host may have dealt with it meanwhile. **Pull requests** has a badge too, on the rail and on the phone's **Work** tab: the pull requests whose next step is yours (a review asked of you, or one of yours that is ready to merge, has failing checks or requested changes, or is blocked) that no thread on **Needs you** already holds, so nothing is counted on both. Both badges are red, since both wait on you, and show 99+ past 99. Totals that wait on nobody get no badge.
 
 The day's [morning brief](#morning-brief) comes first. **Reminders** from your routines follow, each with **Done** (the routine moves on to its next time), **Snooze** (in 1 hour, tomorrow at 9:00 or next week) and **Open**. A reminder also shows as a notification with **Done** and **Snooze 1 hour**.
 
-**Held from cleanup** lists threads that cleanup would have archived or deleted but left alone because their worktree has changes that aren't committed, or commits that aren't pushed. Each is listed once, with **Keep** (cleanup never touches it again), **Push** (for unpushed commits) and **Discard** (deletes the thread, its worktree and the changes in it, after asking).
+**Held from cleanup** lists threads that cleanup would have archived or deleted but left alone because their worktree has changes that aren't committed, or commits that no remote branch (and no other branch) holds. Each is listed once, with **Keep** (cleanup never touches it again), **Push** (for unpushed commits) and **Discard** (deletes the thread, its worktree and the changes in it, after asking). The host checks each one again whenever the list is read, after a push, an archive or **Mark done** anywhere, and every minute, so a thread that was archived, reopened, marked done or deleted, or whose work is now committed and pushed (by its agent, a terminal or **Push**), leaves the list within a minute at most.
 
 ### Needs you
 
@@ -86,7 +86,29 @@ On an iPhone, one **Live Activity** follows the work on the host you follow. In 
 
 It starts when a thread starts working or needs you while Ramu is open, or when you next open Ramu during that work. Only the app starts it, never the host, so it always has what it needs to keep updating and to leave when the work is over; there is only ever one. It changes with every thread of that stretch of work and stays while any of them works or waits for you. When none has for a few seconds (a moment between turns, or while a message you steered in is taken up, does not count), it shows the finished threads as done, or as failed, and leaves the Lock Screen about four minutes later, or at once when you open a thread it reported finished. Opening Ramu ends one left over from work that is already over. While Ramu is closed it keeps up through Ramu Link when the host is signed in to your Ramu account; those updates carry counts only, so thread names show only when Ramu updated it itself. Without them it keeps the last state it knew, and after ten minutes without an update turns grey and says **Open Ramu to update**. Swiping it away hides it until the next work. **Settings → Notifications → Live Activities** in Ramu turns it off, and **Settings → Apps → Ramu → Live Activities** on the iPhone offers **More Frequent Updates**.
 
-Deployed apps reach you as notifications, not **Needs you** rows. A live address that stops answering opens a **Down:** thread in the project and notifies you ([Live address and uptime](deploy.md#live-address-and-uptime)).
+A live address that stops answering opens a **Down:** thread in the project, notifies you and is listed under **Live apps down** at the top of the overview, with **Open** and **Fix it**, until it answers again ([Live address and uptime](deploy.md#live-address-and-uptime)).
+
+### When a row appears and goes
+
+Each host decides what waits on you from its own state; a row goes as soon as that state changes on any device, and another host's rows change as quickly as the host's own, from its events rather than a timer.
+
+| Row | Appears when | Goes when |
+| --- | --- | --- |
+| Approval, sign-in or question | An agent asks and waits for you | You answer it anywhere, the turn is stopped, or the thread is archived, marked done or deleted |
+| Failed | A thread's turn stops with an error you haven't opened on this device | You open it, retry it, or the thread is archived, marked done or deleted |
+| Pull request (on a thread) | The thread's pull request has replies to send, is ready to merge, has conflicts or has nobody asked to review | Its next step is no longer yours, it is merged or closed, or the thread is archived, marked done or deleted |
+| Goal blocked, paused, at its turn limit or failing its check | The thread's goal stops on you | The goal goes on or ends, or the thread is archived, marked done or deleted |
+| Host low on memory | The host reports too little free memory | It has room again, or this device no longer reaches it |
+| **Learned** | A thread's lessons wait for **Apply** | You apply or dismiss them |
+| **Held from cleanup** | Cleanup's hourly pass finds a thread past its time with work not committed or pushed | The thread is archived, reopened, marked done, kept or deleted, or its work is committed and pushed |
+| **Stuck on an offline host** | A thread was working when its host went offline | The host is back, or you continue the thread on another host |
+| **Reminders** | A routine's reminder time comes | **Done** or **Snooze** |
+| **Live apps down** | A live address stops answering | It answers again |
+| Morning brief | The brief's time comes | **×**, or the next day; what it lists is read again each time you look |
+| **Done for you** | Ship pushes a fix without asking | A week passes |
+| Notice in the notification list or the phone's **Missed** | A thread finishes, fails or needs you, or the host sees checks fail or a review asked of you | You read or clear it, the thread starts working again, or it is archived, marked done or deleted; a pull request's once its checks pass or the review is no longer asked |
+
+The rail and tab badges count only the first four kinds of row and a host low on memory, each thread once, the same on the desktop, the phone and in Ramu's topic counts. A thread waiting for room to start shows on its own row in **Threads**, not here, and gives up its place when it is archived or marked done. App and provider updates show in the notification list only.
 
 ### How notices reach you
 
