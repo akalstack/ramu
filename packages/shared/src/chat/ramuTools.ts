@@ -166,7 +166,9 @@ const KNOWN = new Set([
   'test_device_tap',
   'test_device_type',
   'thread_archive',
+  'thread_board',
   'thread_continue_in_worktree',
+  'thread_deliver',
   'thread_done',
   'thread_list',
   'thread_message',
@@ -325,6 +327,10 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Opened pull request', 'Opening pull request', 'review', quote(text(args.title)))
     case 'thread_list':
       return reply('Listed threads', 'Listing threads', 'message', text(args.project))
+    case 'thread_board':
+      return reply('Read the board', 'Reading the board', 'message', text(args.project))
+    case 'thread_deliver':
+      return reply('Delivered a thread', 'Delivering a thread', 'message', text(data.mode))
     case 'thread_archive':
       return reply(
         data.archiving ? 'Archives this thread after this turn' : 'Archived a thread',

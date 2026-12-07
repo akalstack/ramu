@@ -27,6 +27,7 @@ const SELF_GATED = new Set([
   'session_recall',
   'session_search',
   'thread_list',
+  'thread_board',
   'thread_status',
   // Linking an unknown host it names asks the person on Ramu's own card.
   'project_list',

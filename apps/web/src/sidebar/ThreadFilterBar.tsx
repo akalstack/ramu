@@ -108,6 +108,27 @@ export function ThreadFilterBar() {
         />
       )}
       <ComputerSwitcher chip={CHIP} chosen={CHOSEN} />
+      <FilterChip
+        label={t('Group')}
+        value={filters.grouping === 'board' ? t('Board') : t('By what it needs')}
+        chosen={filters.grouping === 'board'}
+        clear={() => setThreadFilters({ grouping: 'needs' })}
+        items={[
+          {
+            key: 'needs',
+            label: t('By what it needs'),
+            selected: filters.grouping === 'needs',
+            onSelect: () => setThreadFilters({ grouping: 'needs' }),
+          },
+          {
+            key: 'board',
+            label: t('Board'),
+            title: t('Queued, Running, Waiting, Verified and Delivered, with what each does now'),
+            selected: filters.grouping === 'board',
+            onSelect: () => setThreadFilters({ grouping: 'board' }),
+          },
+        ]}
+      />
     </div>
   )
 }

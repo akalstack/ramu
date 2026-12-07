@@ -106,3 +106,43 @@ export function ownLines(lines: readonly string[], other: readonly string[]): bo
     return false
   })
 }
+
+/** One `key: value,` entry of an object literal on a line of its own, with its key. */
+const KEYED_ENTRY = /^\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|([A-Za-z_$][\w$]*))\s*:\s*\S.*,\s*$/
+
+/**
+ * A file of one-line `key: value,` entries (a translation catalog) with its conflicts merged by key: each hunk keeps
+ * the current side's entries, then the incoming side's entries for keys the current side lacks. Null when a hunk holds
+ * anything else, or when both sides give one key different values, which only a person or the thread can settle.
+ */
+export function mergeKeyedConflicts(text: string): string | null {
+  const hunks = parseConflicts(text)
+  if (!hunks.length) return null
+  const merged = new Map<number, string[]>()
+  for (const hunk of hunks) {
+    const entries = new Map<string, string>()
+    const out: string[] = []
+    for (const line of [...hunk.current, ...hunk.incoming]) {
+      if (!line.trim()) continue
+      const match = KEYED_ENTRY.exec(line)
+      if (!match) return null
+      const key = match[1] ?? match[2] ?? match[3]!
+      const known = entries.get(key)
+      if (known === undefined) {
+        entries.set(key, line.trim())
+        out.push(line)
+      } else if (known !== line.trim()) return null
+    }
+    merged.set(hunk.index, out)
+  }
+  const all = lines(text)
+  const result: string[] = []
+  let at = 0
+  for (const hunk of hunks) {
+    const length = 1 + hunk.current.length + (hunk.base ? hunk.base.length + 1 : 0) + 1 + hunk.incoming.length + 1
+    result.push(...all.slice(at, hunk.line), ...merged.get(hunk.index)!)
+    at = hunk.line + length
+  }
+  result.push(...all.slice(at))
+  return result.join(eol(text))
+}

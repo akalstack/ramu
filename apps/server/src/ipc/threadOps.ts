@@ -7,6 +7,7 @@ import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
 import { guardMainChat } from '../background/ramuChat'
+import { landedDelivery } from '../background/lifecycleFacts'
 import type { HandlerContext } from './types'
 
 type HostTask = ReturnType<Workspace['listTasks']>[number]
@@ -195,12 +196,19 @@ export function threadOps({
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
         delivery: ship?.deliveryPlace(task.id) ?? null,
+        deliveryReturn: ship?.deliveryReturn(task.id) ?? null,
+        waitsOn: threads?.waitsOn(task.id) ?? null,
+        // What it does now, for the board's live rows: read from the newest events of a working main agent only.
+        step: main && WORKING_STATES.has(main.state) ? agents.currentStep(main.id, main.state) : null,
         ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,
         snapshotAt,
       }
-      const facts = lifecycleFacts?.read(task.id)
+      const read = lifecycleFacts?.read(task.id)
+      // Landing is known the moment it happens; Git facts catch up on the next refresh.
+      const landed = landedDelivery(ship?.landedWork(task.id))
+      const facts = landed ? { ...read, delivered: landed } : read
       if (!goal || goal.status === 'completed')
         return { ...base, goalState: null, lifecycle: threadLifecycle(base, null, facts) }
       return {

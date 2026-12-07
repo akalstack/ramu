@@ -32,6 +32,28 @@ export const shipConfigSchema = z.object({
 })
 export type ShipConfig = z.infer<typeof shipConfigSchema>
 
+/**
+ * How **Deliver** carries a thread's work: `pr` opens a pull request, `merge` lands it on the default branch here, `push`
+ * lands it and pushes. `checks` run before it lands (the stack's test and build when absent). A conflict only in
+ * `generated` files is settled by taking the default branch's copy and running `run`; one in `keyed` files (translation
+ * catalogs, one `key: value,` per line) merges by key.
+ */
+export const deliverConfigSchema = z.object({
+  mode: z.enum(['pr', 'merge', 'push']).optional(),
+  checks: z.array(z.string().trim().min(1).max(1000)).max(10).optional(),
+  generated: z
+    .array(
+      z.object({
+        files: z.array(z.string().trim().min(1).max(300)).min(1).max(20),
+        run: z.string().trim().min(1).max(1000),
+      }),
+    )
+    .max(20)
+    .optional(),
+  keyed: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
+})
+export type DeliverConfig = z.infer<typeof deliverConfigSchema>
+
 /** Repository configuration deliberately excludes credentials, binaries and permission escalation. */
 export const projectConfigSchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -83,6 +105,7 @@ export const projectConfigSchema = z.object({
     })
     .optional(),
   ship: shipConfigSchema.optional(),
+  deliver: deliverConfigSchema.optional(),
   commit: z
     .object({
       commitStyle: appPreferences.shape.commitStyle.removeDefault().optional(),
@@ -205,4 +228,25 @@ export async function committedShipConfig(root: string, options: { fetch?: boole
     }
   }
   return null
+}
+
+/**
+ * The `deliver` settings as committed on the default branch: Ramu runs its checks and generators itself, so a copy an
+ * agent edited in its checkout is never read. Empty when there is none or it cannot be read.
+ */
+export async function committedDeliverConfig(root: string): Promise<DeliverConfig> {
+  const ref = await committedConfigRef(root, false)
+  if (!ref) return {}
+  for (const source of ['ramu.json', '.ramu/config.json']) {
+    const text = await git(root, ['show', `${ref}:${source}`]).catch(() => null)
+    if (text === null) continue
+    if (text.length > 256 * 1024) return {}
+    try {
+      const parsed = deliverConfigSchema.safeParse((JSON.parse(text) as { deliver?: unknown }).deliver ?? {})
+      return parsed.success ? parsed.data : {}
+    } catch {
+      return {}
+    }
+  }
+  return {}
 }

@@ -1457,7 +1457,13 @@ const mediaAccounts = new MediaAccounts(
 )
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
-const lifecycleFacts = new LifecycleFactsService({ workspace, agents, changed: () => send('workspace:changed', {}) })
+const lifecycleFacts = new LifecycleFactsService({
+  workspace,
+  agents,
+  changed: () => send('workspace:changed', {}),
+  // Read only once lists are answered, after Ship exists.
+  landed: (taskId) => ship.landedWork(taskId),
+})
 const pullRequestAlerts = new PullRequestAlerts({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
@@ -2193,6 +2199,19 @@ const threads = new ThreadService(
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 threads.admission = admission
 threads.lifecycleFacts = lifecycleFacts
+threads.deliveries = {
+  delivered: (taskId) => {
+    if (ship.landedWork(taskId) || lifecycleFacts.read(taskId)?.delivered) return true
+    try {
+      const pullRequest = pullRequestIndex.forTask(workspace.getTask(taskId))
+      return !!pullRequest && pullRequest.state !== 'closed'
+    } catch {
+      return false
+    }
+  },
+  landedOn: (taskId) => ship.landedWork(taskId),
+}
+threads.ship = ship
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.

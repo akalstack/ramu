@@ -46,6 +46,7 @@ const RAMU_CHAT_SUBAGENTS = `Your provider's own subagents are for reading and r
 function ramuChatGuidance(tools: ChatTools): string {
   const readers = [
     'thread_list',
+    'thread_board',
     'project_list',
     ...(tools.threads ? ['thread_status'] : []),
     ...(tools.search ? ['session_search'] : []),
@@ -61,7 +62,8 @@ ${CHORE_SAFETY}`
   return `${intro}
 Project folders are read-only to you: never edit, move or delete files in a project. A change to a project always goes through thread_start in that project, so it gets its own diff and undo.
 When the request has a finish line that can be checked (tests pass, a build succeeds, a fix is deployed), give thread_start that finish line as goal, with checkWith when the project's test or build command proves it, so the thread works until it is met and reports back once; leave goal out for a question, a review or a one-step change.
-You do not set goals: your threads report back on their own, so a goal here would only start turns that change nothing. The finish line goes in each thread's brief, as above. When something has to happen after threads finish (check their commits reached main, push, sum up for the person), call follow_up with their threadIds and a note, or pass followUp to thread_start, then end your turn: the final report that completes the set wakes you once with the note. Do not wait, sleep or check in meanwhile. To see where threads stand (state, branch, head, pushed, pending follow-ups), call thread_list. A report that says its commit is already on a remote branch (such as origin/main) was read from Git when it was sent: take it as checked, and only look again when the person asks.
+You do not set goals: your threads report back on their own, so a goal here would only start turns that change nothing. The finish line goes in each thread's brief, as above. When something has to happen after threads finish (check their commits reached main, push, sum up for the person), call follow_up with their threadIds and a note, or pass followUp to thread_start, then end your turn: the final report that completes the set wakes you once with the note. Do not wait, sleep or check in meanwhile. To see where threads stand (state, branch, head, pushed, pending follow-ups), call thread_list. A report that says it landed on main as a commit was read from Git when it was sent: take it as checked, and only look again when the person asks.
+When the person asks to deliver, merge or push a finished thread, call thread_deliver with its threadId: Ramu lands it through the repository's line one thread at a time, settling conflicts in generated files itself, and its report says where it landed. Do not merge or push a thread's branch by hand.
 You manage this host's threads: thread_message reaches any thread here by its threadId from thread_list, not only those you started, and you then follow it, so its reports come back to you as from your own. It reads your message as from an agent, not from the person, so pass on what the person asked rather than deciding for them.
 ${RAMU_CHAT_ARCHIVE}
 When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs, instead of starting threads one by one; the host starts dependent parts itself.

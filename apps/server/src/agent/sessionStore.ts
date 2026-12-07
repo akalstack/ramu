@@ -1,4 +1,4 @@
-import { TURN_OUTPUT_KINDS } from '@ramu/shared/chat/agentActivity'
+import { TURN_OUTPUT_KINDS, currentStep, type AgentStep } from '@ramu/shared/chat/agentActivity'
 import { CONTINUE_GAP_MS } from '@ramu/shared/chat/turnResult'
 import { coversPath } from './covers'
 import { providerAccountId } from '../providers/providerBinaries'
@@ -314,6 +314,24 @@ export class SessionStore {
         this.db.prepare('SELECT parent_session_id AS p FROM agent_sessions WHERE id = ?').get(id) as
           { p: string | null } | undefined
       )?.p ?? id
+    )
+  }
+
+  /**
+   * What a working session does now, as `currentStep` reads it, from only the main agent's newest tool calls and turn
+   * edges, so a thread list can show it without loading the transcript.
+   */
+  currentStep(id: string, state: AgentSessionState): AgentStep | null {
+    if (state !== 'running') return currentStep(state, [])
+    const rows = this.db
+      .prepare(
+        `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.agentId') IS NULL
+         AND json_extract(event, '$.kind') IN ('tool-use', 'tool-result', 'user', 'result') ORDER BY seq DESC LIMIT 40`,
+      )
+      .all(id) as { event: string }[]
+    return currentStep(
+      state,
+      rows.reverse().map((row) => JSON.parse(row.event) as AgentEvent),
     )
   }
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
+import { ordinal } from '@ramu/shared/i18n'
 import { deliveryChoices, type DeliveryChoice, type DeliveryPlace } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
-import { GitMerge } from '@/icons'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { invokerFor } from '../ipc'
@@ -20,24 +21,11 @@ export const askDelivery = (host: string, projectId: string) => show({ kind: 'ch
 export const openDelivery = (host: string, projectId: string, name?: string) =>
   show({ kind: 'settings', host, projectId, ...(name ? { name } : {}) })
 
-/** The thread's place in its project's line to land on main, in a few words. */
+/** The thread's place in its repository's line to deliver, or the step under way, in the lifecycle chip's words. */
 export const deliveryLabel = (place: DeliveryPlace) =>
-  place.state === 'landing' ? t('Landing on main') : t('In line to merge: {0}', { 0: place.position })
-
-/** A thread waiting to land on main, beside its branch in the header. */
-export function DeliveryChip({ place, className = '' }: { place: DeliveryPlace; className?: string }) {
-  useLanguage()
-  const label = deliveryLabel(place)
-  return (
-    <span
-      className={`inline-flex flex-none items-center gap-1 text-caption text-muted-foreground ${className}`}
-      title={label}
-    >
-      <GitMerge size={12} aria-hidden="true" />
-      {label}
-    </span>
-  )
-}
+  place.state === 'landing'
+    ? t(place.step ? DELIVERY_STEP_LABELS[place.step] : 'Delivering')
+    : t('In line to deliver · {2}', { 2: ordinal(place.position) })
 
 /** Mounted once: shows whichever delivery dialog was asked for last. */
 export function DeliveryDialogHost() {

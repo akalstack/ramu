@@ -182,8 +182,14 @@ export interface Task {
   waitingUntil?: number | null
   /** What the thread waits for on its host right now; absent or null when nothing holds it. */
   hold?: ThreadHold | null
-  /** Its place in the project's line to land on main; absent or null when it is not in line. */
+  /** Its place in the repository's line to deliver; absent or null when it is not in line. */
   delivery?: import('../ship').DeliveryPlace | null
+  /** Its last delivery went back to it on a conflict or a failing check; cleared when it joins the line again. */
+  deliveryReturn?: import('../ship').DeliveryReturn | null
+  /** What its main agent does right now ("Running" + "pnpm test"), while it works; only the task list sets it. */
+  step?: import('../chat/agentActivity').AgentStep | null
+  /** Another thread it waits to see delivered before it starts or reads a message, with that thread's title. */
+  waitsOn?: { threadId: string; title?: string } | null
   /**
    * Where the thread is in its run (queued, running, waiting on something, verified, delivered, archived), as its host
    * read it with what only the host observes: checks it saw pass after the last change and work on the remote. Only the

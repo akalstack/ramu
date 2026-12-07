@@ -1833,6 +1833,16 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.splitAction'(splitId: string, action: import('./workCards').WorkSplitAction): import('./workCards').WorkSplit
   /** Start now: a start waiting for room on a host under pressure goes ahead at once; false when it was not waiting. */
   'threads.startNow'(threadId: string): { started: boolean }
+  /**
+   * **Deliver**: takes a thread's finished work along the project's committed `deliver.mode` (or `mode`): `merge` and
+   * `push` join the repository's line to land on main, `pr` tells the thread the steps to a pull request.
+   */
+  'threads.deliver'(
+    threadId: string,
+    mode?: 'pr' | 'merge' | 'push',
+  ): { mode: 'pr' | 'merge' | 'push'; place: import('./ship').DeliveryPlace | null }
+  /** **Take over** from the board: stops the thread's running turn so the person writes next; false when none ran. */
+  'threads.takeOver'(threadId: string): { stopped: boolean }
   /** A thread whose agent has not started yet, waiting for room or for the thread it starts after; null otherwise. */
   'threads.parked'(threadId: string): import('./types').ParkedThread | null
   /** Changes a parked thread's brief, or the model, effort and access its agent starts with. */

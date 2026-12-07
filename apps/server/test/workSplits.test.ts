@@ -182,6 +182,7 @@ beforeEach(async () => {
     if (method === 'tasks.create') return space.createTask(args[0] as Parameters<Workspace['createTask']>[0])
     if (method === 'tasks.setup') return space.setupTask(args[0] as string)
     if (method === 'tasks.rename') return space.renameTask(args[0] as string, args[1] as string)
+    if (method === 'tasks.list') return space.listTasks()
     if (method === 'agent.start') {
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
       const info = session(`started-${++starts}`, taskId, settings)
@@ -445,6 +446,110 @@ describe('requests across projects', () => {
     expect(gitIn(checkoutOf(footer), 'rev-parse', '--abbrev-ref', 'HEAD')).not.toBe(
       gitIn(checkoutOf(header), 'rev-parse', '--abbrev-ref', 'HEAD'),
     )
+  })
+
+  it('with the delivery line, waits until the earlier thread is delivered, not only stopped, and says so', async () => {
+    const delivered = new Set<string>()
+    service.deliveries = { delivered: (taskId) => delivered.has(taskId), landedOn: () => null }
+    await ramuChat()
+    const first = await tools('chat')('thread_start', {
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+    })
+    const header = first.started[0].threadId as string
+    commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
+    const out = await tools('chat')('thread_start', {
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+    })
+    const footer = out.started[0].threadId as string
+    sessions.get('started-1')!.state = 'idle'
+    await service.tick()
+    expect(starts).toBe(1)
+    expect(service.waitsOn(footer)).toEqual({ threadId: header, title: 'Header' })
+
+    delivered.add(header)
+    await service.tick()
+    await vi.waitFor(() => expect(starts).toBe(2))
+    expect(service.waitsOn(footer)).toBeNull()
+    expect(gitIn(checkoutOf(footer), 'rev-parse', 'HEAD')).toBe(gitIn(checkoutOf(header), 'rev-parse', 'HEAD'))
+  })
+
+  it('holds a message until the thread it waits for is delivered, then moves the receiving branch up to that work', async () => {
+    const delivered = new Set<string>()
+    service.deliveries = { delivered: (taskId) => delivered.has(taskId), landedOn: () => null }
+    await ramuChat()
+    const started = await tools('chat')('thread_start', {
+      threads: [
+        { title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' },
+        { title: 'Footer', prompt: 'Add a footer.', project: 'web', checkout: 'worktree' },
+      ],
+    })
+    const [header, footer] = started.started.map((entry: { threadId: string }) => entry.threadId) as [string, string]
+    commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
+    const sent = await tools('chat')('thread_message', {
+      threadId: footer,
+      text: 'Use the header’s new spacing.',
+      after: header,
+    })
+    expect(sent).toMatchObject({ held: true })
+    expect(service.waitsOn(footer)).toEqual({ threadId: header, title: 'Header' })
+    const before = submitted.length
+    sessions.get('started-1')!.state = 'idle'
+    await service.tick()
+    expect(submitted.length).toBe(before)
+
+    delivered.add(header)
+    await service.tick()
+    const message = submitted.at(-1)!
+    expect(message.text).toContain('Use the header’s new spacing.')
+    expect(message.text).toContain('Ramu moved your branch up to it')
+    expect(gitIn(checkoutOf(footer), 'rev-parse', 'HEAD')).toBe(gitIn(checkoutOf(header), 'rev-parse', 'HEAD'))
+    expect(service.waitsOn(footer)).toBeNull()
+  })
+
+  it('shows a project’s threads as a board with scope and branch, and delivers one through the host’s line', async () => {
+    const deliver = vi.fn(async () => ({ mode: 'merge' as const, place: { position: 1, state: 'queued' as const } }))
+    service.ship = { deliver, deliveryLine: () => [] }
+    await ramuChat()
+    const out = await tools('chat')('thread_start', {
+      threads: [
+        {
+          title: 'Header',
+          prompt: 'Restyle the header.',
+          project: 'web',
+          checkout: 'worktree',
+          scope: ['src/header/**'],
+        },
+        { title: 'Docs', prompt: 'Document the ETA.', project: 'api' },
+      ],
+    })
+    const header = out.started[0].threadId as string
+    const board = await tools('chat')('thread_board', { project: 'web' })
+    expect(Object.keys(board.columns)).toEqual(['queued', 'running', 'waiting', 'verified', 'delivered'])
+    expect(Object.values(board.columns).flat()).toEqual([
+      expect.objectContaining({ threadId: header, title: 'Header', project: 'web', scope: ['src/header/**'] }),
+    ])
+    await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No project named/)
+
+    expect(await tools('chat')('thread_deliver', { threadId: header })).toMatchObject({ mode: 'merge', position: 1 })
+    expect(deliver).toHaveBeenCalledWith(header, undefined)
+  })
+
+  it('lets threads of one project message each other, labelled with the sender, but not threads of another', async () => {
+    await ramuChat()
+    const started = await tools('chat')('thread_start', {
+      threads: [
+        { title: 'Header', prompt: 'Restyle the header.', project: 'web' },
+        { title: 'Footer', prompt: 'Add a footer.', project: 'web' },
+        { title: 'Docs', prompt: 'Document the ETA.', project: 'api' },
+      ],
+    })
+    const [, footer, docs] = started.started.map((entry: { threadId: string }) => entry.threadId) as string[]
+    await tools('started-1')('thread_message', { threadId: footer, text: 'I renamed --gap to --space.' })
+    expect(submitted.at(-1)).toMatchObject({
+      text: expect.stringContaining('Message from the thread "Header"'),
+      from: { kind: 'thread-message', title: 'Header' },
+    })
+    await expect(tools('started-1')('thread_message', { threadId: docs, text: 'hi' })).rejects.toThrow(/not related/)
   })
 
   it('takes a message for a thread still waiting to start, and gives it with the brief when it starts', async () => {

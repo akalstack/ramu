@@ -16,6 +16,15 @@ export interface LifecycleFactsHost {
   agents: Pick<AgentService, 'list' | 'eventsOfKinds' | 'eventCount' | 'goalOf'>
   /** Told once facts changed after a list was answered, so clients read the list again. */
   changed: () => void
+  /** Where Ramu itself landed a thread's work on the default branch, if it did. */
+  landed?: (taskId: string) => { branch: string; commit: string } | null
+}
+
+/** Work Ramu landed on the default branch, as the lifecycle names it. */
+export function landedDelivery(
+  landed: { branch: string; commit: string } | null | undefined,
+): LifecycleFacts['delivered'] {
+  return landed ? { via: 'merged', commit: landed.commit.slice(0, 12), branch: landed.branch } : undefined
 }
 
 /**
@@ -71,7 +80,7 @@ export class LifecycleFactsService {
   /** Reads the facts now, for one thread. */
   async observe(task: Pick<Task, 'id'>, mains: readonly AgentSessionInfo[]): Promise<LifecycleFacts> {
     const verified = this.verified(mains)
-    const delivered = await this.pushed(task.id)
+    const delivered = landedDelivery(this.host.landed?.(task.id)) ?? (await this.pushed(task.id))
     return { ...(verified ? { verified } : {}), ...(delivered ? { delivered } : {}) }
   }
 

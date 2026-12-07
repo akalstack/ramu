@@ -1,6 +1,11 @@
 // Landing a thread's work on the default branch without a pull request: the "Merged to main (no PR)" finish line.
 // Ramu does every step itself, outside the thread's access, so an agent never merges or pushes main by hand.
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { mergeKeyedConflicts } from '@ramu/shared/conflicts'
+import type { DeliveryStep } from '@ramu/shared/ship'
 import { clipText } from '@ramu/shared/text'
+import { inScope } from '@ramu/shared/threadScope'
 import { commitBranchInfo, currentBranch, git, headOid, operation, publishRemote } from '../workspace/git'
 
 /** How a check run went: the project's test or build command, as committed on the default branch. */
@@ -20,10 +25,31 @@ export interface LandInput {
   /** The project's checks in this checkout, in order; an empty list runs none. */
   checks: string[]
   run(cwd: string, command: string): Promise<CheckRun>
+  /** Files a conflict in which Ramu settles itself: rebuilt by a command, or merged by key. */
+  settle?: ConflictSettling
+  /** Told as each step starts, for the thread's row and the line's view. */
+  onStep?(step: DeliveryStep): void
+}
+
+export interface ConflictSettling {
+  /** Generated files: the default branch's copy is taken, then `run` rebuilds them from the merged sources. */
+  generated: { files: string[]; run: string }[]
+  /** One `key: value,` entry per line, such as translation catalogs: both sides' keys are kept. */
+  keyed: string[]
 }
 
 export type LandResult =
-  | { kind: 'landed'; branch: string; defaultBranch: string; oid: string; pushed: boolean }
+  | {
+      kind: 'landed'
+      branch: string
+      defaultBranch: string
+      oid: string
+      pushed: boolean
+      /** The files the landing changed on the default branch. */
+      files: string[]
+      /** Conflicted files Ramu settled itself: rebuilt, or merged by key. */
+      settled: string[]
+    }
   /** Nothing on the thread's branch that main lacks. */
   | { kind: 'nothing' }
   /** Merging main in stopped on these files; the thread's branch is as it was. */
@@ -82,6 +108,7 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
   }
   const { remote } = await publishRemote(root, defaultBranch)
   const pushing = input.push && remote !== null
+  const settled: string[] = []
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const remoteRef = remote ? `refs/remotes/${remote}/${defaultBranch}` : null
     if (pushing)
@@ -97,14 +124,19 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
     if (branch !== defaultBranch) {
       for (const base of bases) {
         if (!(await ahead(cwd, 'HEAD', base))) continue
+        input.onStep?.('merging')
         try {
           await git(cwd, ['merge', '--no-edit', '--no-autostash', base])
         } catch (error) {
           if (!(await operation(cwd))) return { kind: 'blocked', reason: clip(error) }
-          const files = (await git(cwd, ['diff', '--name-only', '--diff-filter=U']).catch(() => ''))
-            .split('\n')
-            .filter(Boolean)
+          const files = await unmerged(cwd)
+          const done = await settleConflicts(input, files)
+          if (done === true) {
+            settled.push(...files)
+            continue
+          }
           await git(cwd, ['merge', '--abort']).catch(() => {})
+          if (typeof done === 'object') return done
           return { kind: 'conflict', branch, defaultBranch, files }
         }
       }
@@ -115,30 +147,37 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
         await git(cwd, ['merge', '--no-edit', '--no-autostash', remoteRef!])
       } catch (error) {
         if (!(await operation(cwd))) return { kind: 'blocked', reason: clip(error) }
-        const files = (await git(cwd, ['diff', '--name-only', '--diff-filter=U']).catch(() => ''))
-          .split('\n')
-          .filter(Boolean)
+        const files = await unmerged(cwd)
         await git(cwd, ['merge', '--abort']).catch(() => {})
         return { kind: 'conflict', branch, defaultBranch, files }
       }
     }
+    if (input.checks.length) input.onStep?.('checking')
     for (const command of input.checks) {
       const result = await input.run(cwd, command)
       if (!result.ok) return { kind: 'checks', command, output: clipText(result.output.trim(), CHECK_OUTPUT) }
     }
     const oid = await headOid(cwd)
     if (!oid) return { kind: 'blocked', reason: 'The thread’s branch has no commits.' }
+    input.onStep?.('landing')
+    const before = (
+      await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${defaultBranch}`]).catch(() => '')
+    ).trim()
+    const files = before
+      ? (await git(root, ['diff', '--name-only', before, oid]).catch(() => '')).split('\n').filter(Boolean)
+      : []
     if (branch !== defaultBranch) {
       const moved = await fastForward(root, defaultBranch, oid)
       if (moved === 'moved') continue
       if (moved !== 'done') return { kind: 'blocked', reason: moved }
     }
-    if (!pushing) return { kind: 'landed', branch, defaultBranch, oid, pushed: false }
+    const landed = { kind: 'landed' as const, branch, defaultBranch, oid, files, settled: [...new Set(settled)] }
+    if (!pushing) return { ...landed, pushed: false }
     try {
       await git(root, ['push', '--quiet', remote, `${oid}:refs/heads/${defaultBranch}`])
       // The remote-tracking ref follows, so the next landing and Source Control see main as pushed.
       await git(root, ['update-ref', remoteRef!, oid]).catch(() => {})
-      return { kind: 'landed', branch, defaultBranch, oid, pushed: true }
+      return { ...landed, pushed: true }
     } catch (error) {
       // Rejected because the host's main moved: merge it in and try again. Anything else is the person's to fix.
       if (/\b(rejected|non-fast-forward|fetch first)\b/i.test(String(error))) continue
@@ -149,6 +188,55 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
     }
   }
   return { kind: 'blocked', reason: `${defaultBranch} kept moving while Ramu landed this work. Try again shortly.` }
+}
+
+const unmerged = async (cwd: string) =>
+  (await git(cwd, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).split('\n').filter(Boolean)
+
+/**
+ * Settles a merge that stopped on conflicts when every conflicted file is one Ramu can settle: a generated file takes
+ * the default branch's copy and is rebuilt by its command once all are settled, and a keyed file keeps both sides'
+ * keys. Then the merge is committed. False when any file needs a person or the thread; a failing generator is a check.
+ */
+async function settleConflicts(input: LandInput, files: string[]): Promise<true | false | LandResult> {
+  const settle = input.settle
+  if (!settle || !files.length) return false
+  const generators = settle.generated.filter((entry) => files.some((file) => inScope(file, entry.files)))
+  const plan = files.map((file) =>
+    settle.keyed.length && inScope(file, settle.keyed)
+      ? ('keyed' as const)
+      : generators.some((entry) => inScope(file, entry.files))
+        ? ('generated' as const)
+        : null,
+  )
+  if (plan.some((kind) => kind === null)) return false
+  const { cwd } = input
+  for (const [index, file] of files.entries()) {
+    if (plan[index] === 'keyed') {
+      const text = await readFile(join(cwd, file), 'utf8').catch(() => null)
+      const merged = text === null ? null : mergeKeyedConflicts(text)
+      if (merged === null) return false
+      await writeFile(join(cwd, file), merged)
+    } else
+      // In a merge of the default branch into the thread's branch, "theirs" is the default branch.
+      await git(cwd, ['checkout', '--theirs', '--', file])
+    await git(cwd, ['add', '--', file])
+  }
+  if (generators.length) {
+    input.onStep?.('regenerating')
+    for (const generator of generators) {
+      const result = await input.run(cwd, generator.run)
+      if (!result.ok)
+        return { kind: 'checks', command: generator.run, output: clipText(result.output.trim(), CHECK_OUTPUT) }
+    }
+    await git(cwd, ['add', '-A'])
+  }
+  try {
+    await git(cwd, ['commit', '--no-edit', '--quiet'])
+  } catch (error) {
+    return { kind: 'checks', command: 'git commit', output: clip(error) }
+  }
+  return true
 }
 
 /**

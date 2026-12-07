@@ -1215,7 +1215,7 @@ describe('related threads', () => {
     expect(submitted).toHaveLength(1)
     // The report says the commit is on the remote's main already, so the chat need not check it with Git.
     expect(submitted[0]!.from).toMatchObject({ landed: 'origin/main' })
-    expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{12}, already on origin\/main/)
+    expect(submitted[0]!.text).toMatch(/landed on main as [0-9a-f]{7}/)
     expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
     expect(ws.getTask(threadId).status).not.toBe('archived')
     expect(doneCards).toEqual([{ id: 'caller', taskId: threadId, title: 'Write the migration', reason: 'delivered' }])

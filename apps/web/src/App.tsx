@@ -138,7 +138,8 @@ import { useGitChangeCount } from './git/useGitChangeCount'
 import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
-import { DeliveryChip, DeliveryDialogHost, openDelivery } from './live/DeliveryDialogs'
+import { DeliveryDialogHost, openDelivery } from './live/DeliveryDialogs'
+import { ThreadProgress } from './workspace/ThreadProgress'
 import { NewThread } from './NewThread'
 import { BootScreen, RamuGlyph, Wordmark } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
@@ -1327,9 +1328,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
           />
         )}
         {task && !renaming && <LifecycleChip task={task} className="no-drag [-webkit-app-region:no-drag]" />}
-        {task?.delivery && !renaming && (
-          <DeliveryChip place={task.delivery} className="no-drag [-webkit-app-region:no-drag]" />
-        )}
+        {task && !renaming && <ThreadProgress task={task} readOnly={viewOnly} />}
         {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
         {task && !renaming && <ShowInLink task={task} />}
         {computers && computers.computers.length > 1 && host && (

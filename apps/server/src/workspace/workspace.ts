@@ -782,16 +782,18 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db
-        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?)')
-        .run(
-          `branch-fallback:${id}`,
-          `thread-subject:${id}`,
-          scopeKey(id),
-          `pull-request-review:${id}`,
-          threadFolderKey(id),
-          channelThreadKey(id),
-        )
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        `branch-fallback:${id}`,
+        `thread-subject:${id}`,
+        scopeKey(id),
+        `pull-request-review:${id}`,
+        threadFolderKey(id),
+        channelThreadKey(id),
+        // Its delivery's return, where it landed, and messages held for another thread's delivery.
+        `delivery-return:${id}`,
+        `delivery-landed:${id}`,
+        `message-after:${id}`,
+      )
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)

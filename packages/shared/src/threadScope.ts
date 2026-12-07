@@ -45,6 +45,12 @@ function covers(entry: string, file: string): boolean {
   return file === entry || file.startsWith(`${entry}/`)
 }
 
+/** Whether any of a scope's entries (paths, folders or globs) covers a file. */
+export function inScope(file: string, entries: readonly string[]): boolean {
+  const path = clean(file)
+  return normalizeScope(entries).some((entry) => covers(entry, path))
+}
+
 /** The part of an entry before its first wildcard: the folder it can reach at most. */
 const fixedPart = (entry: string) => {
   const at = entry.search(WILDCARD)

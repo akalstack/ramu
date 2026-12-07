@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  boardColumns,
+  landedLine,
   lifecycleChip,
+  nextAction,
+  progressStep,
   threadLifecycle,
   type LifecycleFacts,
   type LifecycleGoal,
@@ -166,6 +170,78 @@ describe('threadLifecycle', () => {
 
   it('never reads checks the agent only claimed as verified: only the facts the host observed', () => {
     expect(threadLifecycle(idle, { status: 'completed' }).state).toBe('running')
+  })
+})
+
+describe('delivery and waiting on another thread', () => {
+  it('waits in its repository line to deliver, then names the step under way', () => {
+    const queued = threadLifecycle({ ...idle, delivery: { position: 2, state: 'queued' } }, null, verified)
+    expect(queued.waiting).toEqual({ on: 'delivery', position: 2 })
+    expect(lifecycleChip(queued).label).toBe('In line to deliver · {2}')
+    const landing = threadLifecycle({ ...idle, delivery: { position: 1, state: 'landing', step: 'regenerating' } })
+    expect(lifecycleChip(landing)).toEqual({ label: 'Delivering · regenerating files', tone: 'running' })
+    expect(progressStep(landing)).toBe('verified')
+    expect(threadStatus({ ...idle, delivery: { position: 2, state: 'queued' } }, false)?.short).toBe(
+      'In line to deliver · {2}',
+    )
+  })
+
+  it('waits on the thread it waits to see delivered, by its title', () => {
+    const lifecycle = threadLifecycle({ status: 'idle', waitsOn: { threadId: 'api', title: 'API' } })
+    expect(lifecycle).toMatchObject({ state: 'waiting', waiting: { on: 'thread', threadId: 'api', title: 'API' } })
+    expect(lifecycleChip(lifecycle).values).toEqual({ 0: 'API' })
+  })
+
+  it('says where work landed without a pull request', () => {
+    const landed = threadLifecycle(idle, null, {
+      delivered: { via: 'merged', commit: 'abcdef1234567', branch: 'main' },
+    })
+    expect(landed.state).toBe('delivered')
+    expect(landedLine(landed.delivered)).toEqual({ label: 'Landed on {0} as {1}', values: { 0: 'main', 1: 'abcdef1' } })
+    expect(landedLine(pushed.delivered)).toBeNull()
+  })
+})
+
+describe('progress line and next action', () => {
+  const finished = threadLifecycle(idle)
+  it('offers the one next step for each state', () => {
+    expect(
+      nextAction(
+        threadLifecycle({ ...idle, inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] } }),
+        true,
+      ),
+    ).toBe('answer')
+    expect(nextAction(finished, true)).toBe('review')
+    expect(nextAction(finished, false)).toBeNull()
+    expect(nextAction(threadLifecycle(idle, null, verified), true)).toBe('deliver')
+    expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('open') }), true)).toBe('open-pr')
+    expect(nextAction(threadLifecycle(idle, null, pushed), true)).toBe('archive')
+    expect(nextAction(threadLifecycle({ ...idle, delivery: { position: 1, state: 'queued' } }), true)).toBeNull()
+    expect(nextAction(threadLifecycle({ status: 'running', executionState: 'running' }), true)).toBeNull()
+  })
+
+  it('stands on running, verified or delivered', () => {
+    expect(progressStep(finished)).toBe('running')
+    expect(progressStep(threadLifecycle(idle, null, verified))).toBe('verified')
+    expect(progressStep(threadLifecycle(idle, null, pushed))).toBe('delivered')
+    expect(progressStep(threadLifecycle({ status: 'idle' }))).toBeNull()
+  })
+})
+
+describe('board', () => {
+  it('groups threads by state in the order work moves, leaving out empty columns and archived threads', () => {
+    const tasks = [
+      { id: 'a', status: 'running', executionState: 'running' },
+      { id: 'b', ...idle, lifecycle: { state: 'verified', verified: { checks: ['pnpm test'] } } },
+      { id: 'c', status: 'idle', delivery: { position: 2, state: 'queued' } },
+      { id: 'd', status: 'archived' },
+      { id: 'e', status: 'running', executionState: 'running' },
+    ] as (LifecycleTask & { id: string; lifecycle?: ReturnType<typeof threadLifecycle> })[]
+    expect(boardColumns(tasks).map((column) => [column.key, column.tasks.map((task) => task.id)])).toEqual([
+      ['running', ['a', 'e']],
+      ['waiting', ['c']],
+      ['verified', ['b']],
+    ])
   })
 })
 

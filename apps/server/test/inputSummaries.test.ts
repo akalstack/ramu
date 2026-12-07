@@ -87,6 +87,7 @@ it('returns bounded identity/origin summaries through agent lists and task RPC w
       listByTask: () => store.listByTask(),
       providerUses: () => new Map(),
       turnStartedAt: () => null,
+      currentStep: () => null,
       goalOf: () => null,
       stoppedByPerson: () => false,
     },
@@ -134,6 +135,7 @@ it('exposes bounded verification context without leaking command output into tas
       listByTask: () => store.listByTask(),
       providerUses: () => new Map(),
       turnStartedAt: () => null,
+      currentStep: () => null,
       goalOf: () => goal,
       stoppedByPerson: () => false,
     },
@@ -211,4 +213,18 @@ it('keeps Ramu-answered questions from a restored thread and drops the agent’s
   add('second', approval('stale'))
   const requests = store.list('t').flatMap((s) => s.inputSummary?.requests.map((r) => r.requestId) ?? [])
   expect(requests.sort()).toEqual(['step'])
+})
+
+it("reads a working thread's current step from its main agent's newest tool calls alone", () => {
+  const use = (id: string, summary: string, agentId?: string) =>
+    ({ kind: 'tool-use', toolUseId: id, name: 'Bash', summary, ...(agentId ? { agentId } : {}) }) as AgentEvent
+  add('main', { kind: 'user', text: 'Go' } as AgentEvent)
+  add('main', use('a', 'pnpm build'))
+  add('main', { kind: 'tool-result', toolUseId: 'a' } as AgentEvent)
+  add('main', use('b', 'pnpm test'))
+  for (let i = 0; i < 50; i++) add('main', { kind: 'text', text: 'x' } as AgentEvent)
+  add('main', use('c', 'ls', 'helper'))
+  expect(store.currentStep('main', 'running')).toMatchObject({ detail: 'pnpm test' })
+  expect(store.currentStep('main', 'starting')).toEqual({ label: 'Starting…' })
+  expect(store.currentStep('elsewhere', 'running')).toEqual({ label: 'Working' })
 })

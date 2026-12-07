@@ -1,7 +1,7 @@
 import type { ThreadReportOrigin, ThreadReportOutcome } from '../types'
 import type { TranslationValues } from '../i18n'
 import { claimLine, WORK_CHECK_LABELS, type WorkCheck } from '../workCards'
-import { lifecycleChip } from './threadLifecycle'
+import { landedLine, lifecycleChip } from './threadLifecycle'
 
 type Report = ThreadReportOrigin
 type Say = (text: string, values?: TranslationValues) => string
@@ -73,6 +73,9 @@ export interface ShortReport {
   notes: string[]
 }
 
+const landedPoint = (commit: string, line: ReturnType<typeof landedLine>, say: Say) =>
+  line ? { line: say(line.label, line.values), commit } : null
+
 /** A report's checks that say nothing either way, with why. */
 const DOUBTFUL_CHECKS: ReadonlySet<WorkCheck['verdict']> = new Set(['masked', 'no-tests', 'stale', 'running'])
 
@@ -89,20 +92,23 @@ export function shortReport(report: Report, say: Say): ShortReport {
       ? { text: say(chip.label, chip.values), tone: 'good' as const }
       : { text: say(REPORT_STATUS[report.outcome].label), tone: REPORT_STATUS[report.outcome].tone }
   const delivered = lifecycle?.delivered
-  // Work already on the base branch says so with its commit in one point, so the commit needs no link of its own.
-  const landedAs = !delivered?.url && report.landed && report.commit
+  // Work already on the base branch, whether its commit reached it or Ramu's line landed it, says so with its commit in
+  // one point, so the commit needs no link of its own.
+  const landedCommit = delivered?.url
+    ? null
+    : report.landed && report.commit
+      ? { line: say('Landed on {0} as {1}', { 0: report.landed, 1: report.commit.slice(0, 7) }), commit: report.commit }
+      : lifecycle?.state === 'delivered' && lifecycle.delivered?.commit
+        ? landedPoint(lifecycle.delivered.commit, landedLine(lifecycle.delivered), say)
+        : null
   const link: ShortReport['link'] = delivered?.url
     ? { kind: 'url', url: delivered.url, text: delivered.number ? `#${delivered.number}` : say('Pull request') }
-    : report.commit && !landedAs
+    : report.commit && !landedCommit
       ? { kind: 'commit', text: report.commit.slice(0, 7), label: say('Commit {0}', { 0: report.commit }) }
       : undefined
   const points: ReportFact[] = []
-  if (landedAs)
-    points.push({
-      text: say('Landed on {0} as {1}', { 0: report.landed!, 1: report.commit!.slice(0, 7) }),
-      tone: 'good',
-      label: say('Commit {0}', { 0: report.commit! }),
-    })
+  if (landedCommit)
+    points.push({ text: landedCommit.line, tone: 'good', label: say('Commit {0}', { 0: landedCommit.commit }) })
   else if (report.landed && !delivered?.url) points.push({ text: say('On {0}', { 0: report.landed }), tone: 'good' })
   else if (report.pushed === false) points.push({ text: say('Not pushed yet'), tone: 'warn' })
   else if (report.pushed && report.branch && !delivered?.url)

@@ -21,6 +21,7 @@ import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
+import { DeliveryReturnNotice } from '../workspace/ThreadProgress'
 import { RamuStart } from '../ramu/RamuStart'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { revealFound, revealQuote } from '../lib/revealFound'
@@ -1411,6 +1412,7 @@ export const AgentView = memo(function AgentView({
                     }}
                   />
                   {!doneNote && <HostNotes task={thread} readOnly={viewOnly} />}
+                  {!doneNote && <DeliveryReturnNotice task={thread} />}
                   {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                   {doneNote && (
                     // A done thread holds automatic turns; sending a message or Reopen continues it.

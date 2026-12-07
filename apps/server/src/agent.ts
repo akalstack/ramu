@@ -936,6 +936,10 @@ export class AgentService {
     return !!result && reportedStop(result)
   }
 
+  currentStep(...args: Parameters<SessionStore['currentStep']>) {
+    return this.parts.store.currentStep(...args)
+  }
+
   tail(...args: Parameters<SessionStore['tail']>) {
     return this.parts.store.tail(...args)
   }

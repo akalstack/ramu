@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ownLines, parseConflicts, resolveConflicts } from '../src/conflicts'
+import { mergeKeyedConflicts, ownLines, parseConflicts, resolveConflicts } from '../src/conflicts'
 
 const file = [
   'keep 1',
@@ -56,5 +56,34 @@ describe('ownLines', () => {
     expect(ownLines(['}', '}'], ['}'])).toEqual([false, true])
     expect(ownLines([], ['a'])).toEqual([])
     expect(ownLines(['a'], [])).toEqual([true])
+  })
+})
+
+describe('mergeKeyedConflicts', () => {
+  const catalog = (current: string[], incoming: string[]) =>
+    [
+      'export const id = {',
+      "  'A': 'a',",
+      '<<<<<<< HEAD',
+      ...current,
+      '=======',
+      ...incoming,
+      '>>>>>>> main',
+      '}',
+    ].join('\n')
+
+  it('keeps the keys both sides added, current first', () => {
+    expect(mergeKeyedConflicts(catalog(["  'B': 'b',"], ["  'C': 'c',", "  'B': 'b',"]))).toBe(
+      ['export const id = {', "  'A': 'a',", "  'B': 'b',", "  'C': 'c',", '}'].join('\n'),
+    )
+  })
+
+  it('leaves a key both sides gave different values to', () => {
+    expect(mergeKeyedConflicts(catalog(["  'B': 'b',"], ["  'B': 'beh',"]))).toBeNull()
+  })
+
+  it('leaves anything that is not one entry per line', () => {
+    expect(mergeKeyedConflicts(catalog(['  call(),'], ["  'B': 'b',"]))).toBeNull()
+    expect(mergeKeyedConflicts('no conflicts')).toBeNull()
   })
 })

@@ -7,7 +7,12 @@ const state = vi.hoisted(() => ({
   ws: {} as Record<string, unknown>,
   hosts: ['mac'],
   tasks: {} as Record<string, Task[]>,
-  filters: { status: 'active', project: null as string | null, identity: null as string | null },
+  filters: {
+    status: 'active',
+    project: null as string | null,
+    identity: null as string | null,
+    grouping: 'needs' as 'needs' | 'board',
+  },
   topic: null as { id: string; title: string; threadIds: string[] } | null,
 }))
 vi.mock('../src/i18n', () => ({
@@ -63,6 +68,10 @@ vi.mock('../src/work/hostThreads', () => ({
       task.title,
     ),
 }))
+vi.mock('../src/sidebar/ThreadBoard', () => ({
+  BoardRow: ({ task }: { task: Task }) =>
+    createElement('span', { 'data-thread': task.id, 'data-board': '' }, task.title),
+}))
 vi.mock('../src/sidebar/projects/OlderDoneRow', () => ({
   DoneThreadList: ({ rows }: { rows: { key: string; render: () => ReactNode }[] }) =>
     rows.map((row) => createElement('div', { key: row.key }, row.render())),
@@ -99,6 +108,26 @@ it('lists every project’s threads by state, naming each one’s project, with 
   for (const heading of ['Pinned', 'Needs you', 'Working', 'Idle', 'Done']) expect(html).toContain(heading)
   expect(html).toContain('data-project="Blog"')
   expect(html).toContain('data-project="No project"')
+})
+
+it('groups the open threads as a board by lifecycle state when asked, with Done still last', () => {
+  state.filters.grouping = 'board'
+  try {
+    const { html, listed } = render([
+      thread('cart', 'shop', { status: 'running', executionState: 'running' }),
+      thread('post', 'blog', { status: 'needs-input', executionState: 'needs-input' }),
+      thread('eta', 'shop', {
+        executionState: 'idle',
+        lifecycle: { state: 'verified', verified: { checks: ['pnpm test'] } },
+      }),
+      thread('shipped', 'shop', { doneAt: 3 }),
+    ])
+    expect(listed).toEqual(['cart', 'post', 'eta', 'shipped'])
+    for (const heading of ['Running', 'Waiting', 'Verified', 'Done']) expect(html).toContain(heading)
+    expect(html).not.toContain('Needs you')
+  } finally {
+    state.filters.grouping = 'needs'
+  }
 })
 
 it('nests a thread under the thread that started it', () => {
@@ -144,7 +173,7 @@ it('lists every host’s threads, with or without a project, and counts each one
 
 describe('filters', () => {
   afterEach(() => {
-    state.filters = { status: 'active', project: null, identity: null }
+    state.filters = { status: 'active', project: null, identity: null, grouping: 'needs' }
   })
   const tasks = () => [
     thread('cart', 'shop'),

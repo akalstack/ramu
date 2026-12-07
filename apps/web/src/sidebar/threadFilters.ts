@@ -11,9 +11,11 @@ import { setHostScope } from '../workspace/computers'
 /** `identity` is an identity's id, alike across hosts since copying settings keeps it; null lists every identity. */
 export interface ThreadFilters extends SharedFilters {
   identity: string | null
+  /** How the open threads are grouped: by what they need from the person, or as a board by lifecycle state. */
+  grouping: 'needs' | 'board'
 }
 
-const DEFAULTS: ThreadFilters = { ...DEFAULT_THREAD_FILTERS, identity: null }
+const DEFAULTS: ThreadFilters = { ...DEFAULT_THREAD_FILTERS, identity: null, grouping: 'needs' }
 const KEY = 'ramu:thread-filters'
 const STATUSES: readonly ThreadStatusFilter[] = ['active', 'done', 'archived', 'all']
 const listeners = new Set<() => void>()
@@ -27,6 +29,7 @@ function read(): ThreadFilters {
         : DEFAULTS.status,
       project: typeof saved?.project === 'string' && saved.project ? saved.project : null,
       identity: typeof saved?.identity === 'string' && saved.identity ? saved.identity : null,
+      grouping: saved?.grouping === 'board' ? 'board' : 'needs',
     }
   } catch {
     return DEFAULTS
@@ -35,8 +38,8 @@ function read(): ThreadFilters {
 
 let current = typeof sessionStorage === 'undefined' ? DEFAULTS : read()
 
-/** Every filter back to its default: Active, all projects, all identities. The host filter is left as it is. */
-export const clearThreadFilters = () => setThreadFilters(DEFAULTS)
+/** Every filter back to its default: Active, all projects, all identities. The host filter and grouping stay. */
+export const clearThreadFilters = () => setThreadFilters({ ...DEFAULTS, grouping: current.grouping })
 
 /** Whether any filter other than the host's narrows the list. */
 export const isFiltered = (filters: ThreadFilters) =>
@@ -67,7 +70,11 @@ export function useThreadFilters(): ThreadFilters {
  * command menu and Settings search open archived ones. Filters not named are cleared, so the list shows what was asked.
  */
 export function showThreads(request: { status?: ThreadStatusFilter; project?: string; host?: string }): void {
-  setThreadFilters({ status: request.status ?? 'active', project: request.project ?? null, identity: null })
+  setThreadFilters({
+    status: request.status ?? 'active',
+    project: request.project ?? null,
+    identity: null,
+  })
   if (request.host !== undefined) setHostScope(request.host)
   window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'threads' }))
 }

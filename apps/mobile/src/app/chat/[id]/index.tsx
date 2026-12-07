@@ -2313,6 +2313,11 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
             branch={branch}
             worktree={!!live?.isolated}
             onRename={viewOnly ? undefined : () => setActions('rename')}
+            viewOnly={viewOnly}
+            onReview={openChanges}
+            onThread={(taskId) =>
+              router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+            }
             onOrigin={
               chat.startedFrom?.taskId
                 ? () =>

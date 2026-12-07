@@ -3,7 +3,13 @@ import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/work
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
-import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
+import {
+  DELIVERY_STEP_LABELS,
+  threadLifecycle,
+  type LifecycleGoal,
+  type LifecycleTask,
+  type LifecycleWait,
+} from './threadLifecycle'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
 export interface ThreadStatus {
@@ -205,6 +211,16 @@ function waitStatus(wait: LifecycleWait): ThreadStatus | null {
         next: 'It continues by itself when they finish.',
       }
     }
+    case 'delivery':
+      return wait.position === 1 && wait.step
+        ? { kind: 'working', short: DELIVERY_STEP_LABELS[wait.step], full: DELIVERY_STEP_LABELS[wait.step] }
+        : {
+            kind: 'waiting',
+            short: 'In line to deliver · {2}',
+            full: 'In line to deliver · {2}',
+            values: { 2: ordinal(wait.position) },
+            next: 'Ramu delivers it when the threads ahead of it are done.',
+          }
     case 'thread':
       return wait.title
         ? { kind: 'waiting', short: 'Waiting on "{0}"', full: 'Waiting on "{0}"', values: { 0: wait.title } }

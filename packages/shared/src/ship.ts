@@ -244,11 +244,30 @@ export function recommendDelivery(facts: DeliveryFacts): DeliveryRecommendation 
   }
 }
 
-/** Where a thread waits in its project's line to land on main, as the thread shows it. */
+/** What a delivery does now: merging the default branch in, rebuilding generated files, running checks, landing. */
+export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'landing'
+
+/** Where a thread waits in its repository's line to deliver, as the thread shows it. */
 export interface DeliveryPlace {
-  /** 1 is landing now. */
+  /** 1 is delivering now. */
   position: number
   state: 'queued' | 'landing'
+  /** The step of the delivery under way, while `state` is `landing`; an older host leaves it out. */
+  step?: DeliveryStep
+}
+
+/**
+ * A delivery that stopped on a conflict or a failing check and went back to its thread: the files, and the thread
+ * whose landed work is on the other side when Ramu knows it.
+ */
+export interface DeliveryReturn {
+  reason: 'conflict' | 'checks'
+  repo: string
+  files: string[]
+  /** The failing check, for `checks`. */
+  command?: string
+  owner?: { taskId: string; title: string }
+  at: number
 }
 
 /**

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -99,5 +99,69 @@ describe('landing a thread on main', () => {
     await removeDelivered(root, tree, 'booking')
     expect(existsSync(tree)).toBe(false)
     expect((await git(root, ['branch', '--list', 'booking'])).trim()).toBe('')
+  })
+})
+
+describe('landing two threads that both change generated files', () => {
+  const generate = (cwd: string) => {
+    const sources = ['src/a.ts', 'src/b.ts'].filter((file) => existsSync(join(cwd, file)))
+    writeFileSync(
+      join(cwd, 'gen.ts'),
+      sources.map((file) => `${file}: ${readFileSync(join(cwd, file), 'utf8')}`).join(''),
+    )
+  }
+  const catalog = (entries: string[]) => `export const id = {\n  'Hello': 'Halo',\n${entries.join('')}}\n`
+  const settle = { generated: [{ files: ['gen.ts'], run: 'pnpm gen' }], keyed: ['locales/*.ts'] }
+  const run = async (cwd: string, command: string) => {
+    if (command === 'pnpm gen') generate(cwd)
+    return { ok: true, output: '' }
+  }
+  let other: string
+
+  beforeEach(async () => {
+    mkdirSync(join(root, 'src'))
+    mkdirSync(join(root, 'locales'))
+    writeFileSync(join(root, 'src/a.ts'), 'a\n')
+    writeFileSync(join(root, 'locales/id.ts'), catalog([]))
+    generate(root)
+    await commit(root, 'readme.md', 'base\n')
+    await git(root, ['push', '-q', 'origin', 'main'])
+    await git(tree, ['merge', '-q', '--ff-only', 'main'])
+    other = join(dir, 'other')
+    await git(root, ['worktree', 'add', '-q', '-b', 'web', other])
+  })
+
+  it('settles the generated file and the catalog by rebuilding and merging keys, then lands both', async () => {
+    writeFileSync(join(tree, 'src/a.ts'), 'a changed\n')
+    writeFileSync(join(tree, 'locales/id.ts'), catalog(["  'One': 'Satu',\n"]))
+    generate(tree)
+    expect(await land({ settle, run })).toMatchObject({ kind: 'landed', settled: [] })
+
+    writeFileSync(join(other, 'src/b.ts'), 'b\n')
+    writeFileSync(join(other, 'locales/id.ts'), catalog(["  'Two': 'Dua',\n"]))
+    generate(other)
+    const steps: string[] = []
+    const result = await land({ cwd: other, settle, run, onStep: (step) => steps.push(step) })
+    expect(result).toMatchObject({ kind: 'landed', branch: 'web' })
+    expect(result.kind === 'landed' && result.settled.sort()).toEqual(['gen.ts', 'locales/id.ts'])
+    expect(steps).toContain('regenerating')
+    expect(readFileSync(join(root, 'gen.ts'), 'utf8')).toBe('src/a.ts: a changed\nsrc/b.ts: b\n')
+    expect(readFileSync(join(root, 'locales/id.ts'), 'utf8')).toContain("'One': 'Satu'")
+    expect(readFileSync(join(root, 'locales/id.ts'), 'utf8')).toContain("'Two': 'Dua'")
+  })
+
+  it('hands back a conflict in a source line both changed, leaving the branch as it was', async () => {
+    writeFileSync(join(tree, 'src/a.ts'), 'a from booking\n')
+    generate(tree)
+    expect(await land({ settle, run })).toMatchObject({ kind: 'landed' })
+    writeFileSync(join(other, 'src/a.ts'), 'a from web\n')
+    generate(other)
+    await git(other, ['add', '-A'])
+    await git(other, ['commit', '-q', '-m', 'web'])
+    const head = await rev(other, 'HEAD')
+    const result = await land({ cwd: other, settle, run })
+    expect(result).toMatchObject({ kind: 'conflict', branch: 'web' })
+    expect(result.kind === 'conflict' && result.files.sort()).toEqual(['gen.ts', 'src/a.ts'])
+    expect(await rev(other, 'HEAD')).toBe(head)
   })
 })

@@ -1,14 +1,45 @@
-import { Bot, CalendarClock, Copy, Folder, GitBranch, GitFork, IdCard, Pencil, Server, type LucideIcon } from '../icons'
-import { View } from 'react-native'
+import {
+  Archive,
+  ArrowRight,
+  Bot,
+  CalendarClock,
+  Copy,
+  FileDiff,
+  Folder,
+  GitBranch,
+  GitFork,
+  GitMerge,
+  GitPullRequest,
+  IdCard,
+  MessageCircle,
+  Pencil,
+  Server,
+  type LucideIcon,
+} from '../icons'
+import { Linking, View } from 'react-native'
 import { copyText } from '../runtime/feedback'
+import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
+import {
+  DELIVERY_STEP_LABELS,
+  NEXT_ACTION_LABELS,
+  PROGRESS_STEPS,
+  nextAction,
+  progressStep,
+  threadLifecycle,
+  type NextAction,
+} from '@ramu/shared/chat/threadLifecycle'
+import { ordinal } from '@ramu/shared/i18n'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
+import { useChatCommands } from './ChatActions'
 import { useStore } from '../runtime/store'
 import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { font, space } from '../theme'
 import { LifecycleChip } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Sheet, T } from './ui'
+
+const STEP_LABELS = { running: 'Running', verified: 'Verified', delivered: 'Delivered' } as const
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -25,6 +56,9 @@ export function ThreadInfoSheet({
   worktree,
   onRename,
   onOrigin,
+  onReview,
+  onThread,
+  viewOnly,
 }: {
   chat: Chat
   open: boolean
@@ -38,6 +72,11 @@ export function ThreadInfoSheet({
   onRename?: () => void
   /** Opens the thread an agent started this one from, when it is on this phone. */
   onOrigin?: () => void
+  /** Opens the thread's changes, for **Review changes**. */
+  onReview?: () => void
+  /** Opens another thread on this host, such as one in the line to deliver. */
+  onThread?: (taskId: string) => void
+  viewOnly?: boolean
 }) {
   const say = useSay()
   const store = useStore()
@@ -59,6 +98,42 @@ export function ThreadInfoSheet({
           setTimeout(act, 300)
         }
       : undefined
+  const commands = useChatCommands(chat)
+  const lifecycle = threadLifecycle(
+    chat,
+    chat.goal ? { ...chat.goal, verifying: !!chat.goal.claim } : chat.goalState,
+    chat.lifecycle,
+  )
+  const step = progressStep(lifecycle)
+  const next = viewOnly
+    ? null
+    : nextAction(lifecycle, !!chat.branch || !!chat.lifecycle?.verified || !!chat.pullRequest)
+  const NEXT_ICONS: Record<NextAction, LucideIcon> = {
+    answer: MessageCircle,
+    review: FileDiff,
+    deliver: GitMerge,
+    'open-pr': GitPullRequest,
+    archive: Archive,
+  }
+  const act = (action: NextAction) => {
+    if (action === 'review') return onReview?.()
+    if (action === 'open-pr' && lifecycle.delivered?.url) return void Linking.openURL(lifecycle.delivered.url)
+    if (action === 'archive') return void commands.toggleArchive()
+    if (action === 'deliver')
+      void store
+        .invoke(chat.computerId, 'threads.deliver', chat.taskId)
+        .catch((error: unknown) => showError(error as string, { again: true }))
+    // Answer: the sheet closes onto the thread, where the question waits.
+  }
+  const line = chat.delivery
+    ? store.chats
+        .filter((other) => other.computerId === chat.computerId && other.projectId === chat.projectId && other.delivery)
+        .sort((a, b) => a.delivery!.position - b.delivery!.position)
+    : []
+  const stepOf = (other: typeof chat) =>
+    other.delivery!.state === 'landing' && other.delivery!.step
+      ? say(DELIVERY_STEP_LABELS[other.delivery!.step])
+      : say('In line to deliver · {2}', { 2: ordinal(other.delivery!.position) })
   const row = (icon: LucideIcon, value: string, label: string, onPress?: () => void) => (
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
   )
@@ -71,12 +146,80 @@ export function ThreadInfoSheet({
         <View style={{ flexDirection: 'row' }}>
           <LifecycleChip chat={chat} />
         </View>
+        {step ? (
+          <T size={font.caption} tone="muted" accessibilityLabel={say('Progress: {0}', { 0: say(STEP_LABELS[step]) })}>
+            {PROGRESS_STEPS.map((entry, index) => (
+              <T
+                key={entry}
+                size={font.caption}
+                tone={entry === step ? undefined : 'muted'}
+                weight={entry === step ? '600' : undefined}
+              >
+                {index ? ' → ' : ''}
+                {say(STEP_LABELS[entry])}
+              </T>
+            ))}
+          </T>
+        ) : null}
         {status ? (
           <T size={font.caption} tone="muted">
             {[say(status.full, status.values), status.next ? say(status.next) : null].filter(Boolean).join(' · ')}
           </T>
         ) : null}
+        {chat.deliveryReturn && !chat.delivery ? (
+          <T size={font.caption} tone="warn">
+            {chat.deliveryReturn.reason === 'conflict'
+              ? chat.deliveryReturn.owner
+                ? say('Delivering conflicts with "{0}"', { 0: chat.deliveryReturn.owner.title })
+                : say('Delivering conflicts with main')
+              : say('A check failed while delivering')}
+            {' · '}
+            {chat.deliveryReturn.reason === 'conflict'
+              ? say('In {0}: {1}. The thread is fixing it and joins the line again by itself.', {
+                  0: chat.deliveryReturn.repo,
+                  1: chat.deliveryReturn.files.slice(0, 5).join(', '),
+                })
+              : say('{0} failed in {1}. The thread is fixing it and joins the line again by itself.', {
+                  0: chat.deliveryReturn.command ?? '',
+                  1: chat.deliveryReturn.repo,
+                })}
+          </T>
+        ) : null}
       </View>
+      {next ? (
+        <SheetGroup>
+          <SheetOption
+            key="next"
+            icon={NEXT_ICONS[next]}
+            title={say(NEXT_ACTION_LABELS[next])}
+            onPress={then(() => act(next))}
+          />
+        </SheetGroup>
+      ) : null}
+      {line.length ? (
+        <SheetGroup title={say('Line to deliver')}>
+          {line.map((other) => (
+            <SheetOption
+              key={other.id}
+              icon={other.id === chat.id ? GitMerge : ArrowRight}
+              title={`${other.delivery!.position}. ${other.title}`}
+              help={stepOf(other)}
+              onPress={other.id === chat.id || !onThread ? undefined : then(() => onThread(other.taskId))}
+            />
+          ))}
+        </SheetGroup>
+      ) : null}
+      {chat.deliveryReturn?.owner && !chat.delivery && onThread ? (
+        <SheetGroup>
+          <SheetOption
+            key="owner"
+            icon={GitFork}
+            title={say('Open thread')}
+            help={chat.deliveryReturn.owner.title}
+            onPress={then(() => onThread(chat.deliveryReturn!.owner!.taskId))}
+          />
+        </SheetGroup>
+      ) : null}
       <SheetGroup>
         {row(Server, `${host.name} · ${host.status}`, say('Host'))}
         {chat.projectId !== STANDALONE && project

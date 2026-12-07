@@ -5,12 +5,16 @@ import {
   ChevronDown,
   Circle,
   CircleAlert,
+  CircleCheck,
+  Clock,
   Eye,
+  GitMerge,
   LoaderCircle,
   Pin,
   X,
   type LucideIcon,
 } from '@/icons'
+import { BOARD_LABELS, boardColumns, type BoardColumn } from '@ramu/shared/chat/threadLifecycle'
 import { listedThreads } from '@ramu/shared/threadList'
 import { oneAgentForAll, THREAD_STATE_LABELS, type HostThread, type ThreadStateKey } from '@ramu/shared/workThreads'
 import type { Task } from '@ramu/shared/types'
@@ -32,6 +36,7 @@ import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebar
 import { selectTopic, useRamuTopics, useSelectedTopic } from '../ramu/topics'
 import { clearThreadFilters, isFiltered, useThreadFilters } from './threadFilters'
 import { useHostsIdentities } from '../workspace/identities'
+import { BoardRow } from './ThreadBoard'
 
 /** How many threads Ready for review and Idle list before Show more. */
 const SIDEBAR_THREAD_LIMIT = 10
@@ -42,6 +47,13 @@ const ICONS: Record<SidebarSection['key'], LucideIcon> = {
   working: LoaderCircle,
   review: Eye,
   idle: Circle,
+}
+const BOARD_ICONS: Record<BoardColumn, LucideIcon> = {
+  queued: Circle,
+  running: LoaderCircle,
+  waiting: Clock,
+  verified: CircleCheck,
+  delivered: GitMerge,
 }
 const LABELS: Record<SidebarSection['key'], string> = { pinned: 'Pinned', ...THREAD_STATE_LABELS }
 // Pinned keeps the key it had when it was the sidebar's only shared section, so a closed Pinned stays closed.
@@ -144,6 +156,34 @@ export function ThreadSidebar() {
           </div>
         )}
         {showActive &&
+          filters.grouping === 'board' &&
+          boardColumns(tasks(listed.active)).map((column) => {
+            const key = `section:board:${column.key}`
+            const open = tree.isExpanded(key)
+            const id = `threads-board-${column.key}`
+            return (
+              <div key={column.key}>
+                <SectionHead
+                  title={t(BOARD_LABELS[column.key])}
+                  icon={BOARD_ICONS[column.key]}
+                  count={column.tasks.length}
+                  open={open}
+                  onToggle={() => tree.setExpanded(key, !open)}
+                  controls={id}
+                />
+                <Collapse open={open} id={id} className="task-list flex flex-col gap-0.5">
+                  {column.tasks.map((task) => {
+                    const source = sourceOf.get(task.id)
+                    return source ? (
+                      <BoardRow key={task.id} task={task} source={source} hideAgents={hideAgents} />
+                    ) : null
+                  })}
+                </Collapse>
+              </div>
+            )
+          })}
+        {showActive &&
+          filters.grouping !== 'board' &&
           sections.map((section) => {
             const open = tree.isExpanded(sectionKey(section.key))
             const id = `threads-${section.key}`

@@ -108,6 +108,29 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
         return { started: (ctx.admission?.startNow(threadId) ?? false) || commands }
       },
     },
+    // Deliver in the thread's header: along the project's committed deliver mode, or the one the person picked.
+    'threads.deliver': {
+      args: z.tuple([id, z.enum(['pr', 'merge', 'push']).optional()]),
+      run: async (threadId: string, mode?: 'pr' | 'merge' | 'push') => {
+        if (!ctx.ship) throw new Error('This host cannot deliver threads.')
+        return ctx.ship.deliver(threadId, mode)
+      },
+    },
+    // Take over from the board: the thread's own turn stops, so the person writes the next message.
+    'threads.takeOver': {
+      args: z.tuple([id]),
+      run: async (threadId: string) => {
+        ctx.workspace.getTask(threadId)
+        const main = ctx.agents
+          .list(threadId)
+          .filter((session) => !session.parentId)
+          .at(-1)
+        if (!main || !['starting', 'running'].includes(main.state)) return { stopped: false }
+        ctx.pullRequestWatches?.stopForSession(main.id)
+        await ctx.agents.interrupt(main.id)
+        return { stopped: true }
+      },
+    },
     // A parked thread (waiting for room or for the thread it starts after): its brief, settings and messages.
     'threads.parked': {
       args: z.tuple([id]),

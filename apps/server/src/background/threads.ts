@@ -61,9 +61,10 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { lineOrder, type AdmissionQueue, type Admitted } from './admission'
 import type { LifecycleFactsService } from './lifecycleFacts'
-import { saveScope } from './threadScopes'
+import { saveScope, scopeOf } from './threadScopes'
+import type { ShipService } from './ship'
 import { SCOPE_MAX } from '@ramu/shared/threadScope'
-import { threadLifecycle, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { threadLifecycle, type LifecycleState, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import type { WorkCardAnswer, WorkCardClaim } from '@ramu/shared/workCards'
 import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git, status as gitStatus } from '../workspace/git'
@@ -366,7 +367,19 @@ interface CheckoutFacts {
 const CARD_PART = /^card:([^:]+):([a-z0-9][a-z0-9-]{0,39})$/
 
 const WAITING_FOR_THREAD =
-  "It waits for the thread it starts after: its agent starts by itself once that thread has stopped, on that branch's latest commit. thread_message reaches it with its brief; do not start it again."
+  "It waits for the thread it starts after: its agent starts by itself once that thread's work is delivered (landed, pushed or in a pull request) or marked done, on its latest commit. thread_message reaches it with its brief; do not start it again."
+
+/** Messages that wait until another thread is delivered, kept per receiving thread so they survive a restart. */
+const MESSAGE_AFTER = 'message-after:'
+
+/** A message `thread_message` holds until the thread named in `after` is delivered. */
+interface HeldMessage {
+  after: string
+  text: string
+  mode: 'queue' | 'steer'
+  origin: Extract<MessageOrigin, { kind: 'thread-message' }>
+  at: number
+}
 
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. thread_message reaches it with its brief; do not start it again or check on it.'
@@ -393,6 +406,11 @@ const ARCHIVE_ACTION: ThreadAction = {
   verb: 'archive',
   person: 'the person archives it there',
   ramuChat: 'Ramu’s chat and its topics are not archived; the person closes a topic.',
+}
+const DELIVER_ACTION: ThreadAction = {
+  verb: 'deliver',
+  person: 'the person delivers it there',
+  ramuChat: 'Ramu’s chat and its topics have no work to deliver.',
 }
 const DONE_ACTION: ThreadAction = {
   verb: 'mark done',
@@ -625,7 +643,7 @@ export class ThreadService {
       this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       return
     }
-    if (waiting.after && this.working(waiting.after.taskId)) return
+    if (waiting.after && !this.released(waiting.after.taskId)) return
     if (
       this.admission &&
       !this.admission.enter(
@@ -687,26 +705,116 @@ export class ThreadService {
     return !!latest && ['starting', 'running', 'needs-input'].includes(latest.state)
   }
 
-  /** Threads started after another one that has now stopped start, in the order they were made. */
-  private startAfterOthers(): void {
+  /** The host's line to deliver, for `thread_deliver` and `thread_board`; set once the host has it. */
+  ship?: Pick<ShipService, 'deliver' | 'deliveryLine'>
+
+  /** What the host's delivery line knows about a thread's work; set once the host has it. */
+  deliveries?: {
+    /** Its work is delivered: landed, pushed, or in an open or merged pull request. */
+    delivered(taskId: string): boolean
+    /** Where Ramu landed it on the default branch, if it did. */
+    landedOn(taskId: string): { branch: string; commit: string } | null
+  }
+
+  /**
+   * Whether a thread others wait on has let them go: its work is delivered, or it never will be because it was marked
+   * done, archived or deleted. A host without the delivery line lets them go once its agent stops.
+   */
+  private released(taskId: string): boolean {
+    try {
+      const task = this.workspace.getTask(taskId)
+      if (task.doneAt || task.status === 'archived') return true
+    } catch {
+      return true
+    }
+    if (this.working(taskId)) return false
+    return this.deliveries ? this.deliveries.delivered(taskId) : true
+  }
+
+  /** The thread a thread waits to see delivered before it starts or reads a held message, for its lifecycle. */
+  waitsOn(taskId: string): { threadId: string; title?: string } | null {
+    const after = this.parkedStart(taskId)?.after?.taskId ?? this.heldMessages(taskId)[0]?.after
+    if (!after || this.released(after)) return null
+    const title = this.lookupTitle(after)
+    return { threadId: after, ...(title ? { title } : {}) }
+  }
+
+  /**
+   * Threads started after another one whose work is now delivered start, in the order they were made; messages held
+   * for a delivery reach their thread, which first catches up with the delivered work.
+   */
+  private async startAfterOthers(): Promise<void> {
     const rows = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'room-start:%' ORDER BY rowid").all() as {
       key: string
     }[]
     for (const { key } of rows) {
       const waiting = this.workspace.getAppState<RoomStart | null>(key, null)
-      if (waiting?.after && !this.working(waiting.after.taskId)) this.launchWaiting(key.slice(ROOM_START.length))
+      if (waiting?.after && this.released(waiting.after.taskId)) this.launchWaiting(key.slice(ROOM_START.length))
     }
+    const held = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'message-after:%' ORDER BY rowid").all() as {
+      key: string
+    }[]
+    for (const { key } of held) await this.sendHeld(key.slice(MESSAGE_AFTER.length))
+  }
+
+  private heldMessages(taskId: string): HeldMessage[] {
+    return this.workspace.getAppState<HeldMessage[] | null>(`${MESSAGE_AFTER}${taskId}`, null) ?? []
+  }
+
+  private saveHeld(taskId: string, messages: HeldMessage[]): void {
+    if (messages.length) this.workspace.setAppState(`${MESSAGE_AFTER}${taskId}`, messages)
+    else this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${MESSAGE_AFTER}${taskId}`)
+  }
+
+  /** Sends a thread the messages held for deliveries that have now happened, in order, after catching up with them. */
+  private async sendHeld(taskId: string): Promise<void> {
+    const messages = this.heldMessages(taskId)
+    const ready = messages.filter((message) => this.released(message.after))
+    if (!ready.length) return
+    const target = this.latestSession(taskId)
+    if (!target || this.gone(taskId)) {
+      this.saveHeld(taskId, [])
+      return
+    }
+    this.saveHeld(
+      taskId,
+      messages.filter((message) => !ready.includes(message)),
+    )
+    for (const message of ready) {
+      const ref = this.deliveredRef(message.after)
+      const behind = ref ? await this.catchUp(taskId, ref) : []
+      const title = this.lookupTitle(message.after)
+      const note = !ref
+        ? ''
+        : behind.length
+          ? `\n\n"${title}" is delivered, but your branch has work of its own, so Ramu did not move it. Update it with git merge ${ref.replace(/^refs\/heads\//, '')} before you go on.`
+          : `\n\n"${title}" is delivered; Ramu moved your branch up to it.`
+      await this.agents
+        .submit(target.id, `${message.text}${note}`, message.mode, [], undefined, false, message.origin)
+        .catch((error: unknown) => console.error(`A held message did not reach its thread: ${messageOf(error)}`))
+    }
+    this.changed()
+  }
+
+  /** What a thread waiting on `taskId` builds on once it is delivered: the default branch it landed on, or its branch. */
+  private deliveredRef(taskId: string): string | null {
+    const landed = this.deliveries?.landedOn(taskId)
+    if (landed) return `refs/heads/${landed.branch}`
+    const binding = this.workspace.listBindings(taskId).find((entry) => entry.taskBranch)
+    return binding?.taskBranch ? `refs/heads/${binding.taskBranch}` : null
   }
 
   /**
-   * A thread started after another builds on what that one committed by the time it stopped: its worktree moves up to
-   * that branch's tip when it has nothing of its own yet. One that diverged stays where it is.
+   * A thread started after another builds on what that one delivered: its worktree moves up to that work when it has
+   * nothing of its own yet. One that diverged stays where it is; the checkouts that did are returned.
    */
-  private async catchUp(taskId: string, ref: string): Promise<void> {
+  private async catchUp(taskId: string, ref: string): Promise<string[]> {
+    const diverged: string[] = []
     for (const binding of this.workspace.listBindings(taskId)) {
       if (binding.folderOnly || binding.notGit || !binding.cwd) continue
-      await git(binding.cwd, ['merge', '--ff-only', '--quiet', ref]).catch(() => {})
+      await git(binding.cwd, ['merge', '--ff-only', '--quiet', ref]).catch(() => diverged.push(binding.cwd))
     }
+    return diverged
   }
 
   /** Starts left waiting for room when the service stopped wait again, in the order they were made. */
@@ -721,7 +829,7 @@ export class ThreadService {
     taskId: string,
     { args, goal, after, followers, messages }: RoomStart,
   ): Promise<AgentSessionInfo> {
-    if (after) await this.catchUp(taskId, after.ref)
+    if (after) await this.catchUp(taskId, this.deliveredRef(after.taskId) ?? after.ref)
     const prompt = parkedPrompt(String(args[1]), messages)
     const session = (await this.invoke('agent.start', [args[0], prompt, ...args.slice(2)])) as AgentSessionInfo
     this.db.prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?').run(session.id, taskId)
@@ -1304,6 +1412,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
             ...chosen.map((entry) => ({
               ...this.status(entry.taskId, entry.relation),
               ...(lifecycles.get(entry.taskId) ? { lifecycle: lifecycles.get(entry.taskId) } : {}),
+              ...landedNote(lifecycles.get(entry.taskId)),
               ...this.threadPlace(entry.taskId),
             })),
             ...(await Promise.all(chosenRemote.map((row) => this.remote!.status(row)))),
@@ -1311,17 +1420,53 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
         }),
     )
     server.registerTool(
+      'thread_board',
+      {
+        description:
+          'The threads of this host, or of one project by name, as a board: grouped by lifecycle state (queued, running, waiting, verified, delivered), each with its title, project, branch, declared scope, what it does right now (now), what it waits on (waiting: person, thread, checks, room, limit, or delivery with its place in the line to deliver), its delivery (place in line, a conflict or failing check it was sent back with, where it landed), and line: every thread in a line to deliver, in order with its step. Read-only; use it to see what runs in parallel before starting or delivering more.',
+        inputSchema: { project: z.string().max(200).optional() },
+      },
+      ({ project }) => result(async () => this.board(this.agents.get(sessionId).taskId, project)),
+    )
+    server.registerTool(
+      'thread_deliver',
+      {
+        description:
+          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out, a thread it started, or in Ramu’s chat any thread here. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line.',
+        inputSchema: {
+          threadId: z.string().max(100).optional(),
+          mode: z.enum(['pr', 'merge', 'push']).optional(),
+        },
+      },
+      ({ threadId, mode }) =>
+        result(async () => {
+          if (!this.ship) throw new Error('This host cannot deliver threads.')
+          const { task } = this.archivable(sessionId, threadId, DELIVER_ACTION)
+          const delivered = await this.ship.deliver(task.id, mode)
+          return {
+            threadId: task.id,
+            mode: delivered.mode,
+            ...(delivered.place ? { position: delivered.place.position } : {}),
+            note:
+              delivered.mode === 'pr'
+                ? 'The thread was told the steps to a pull request; its report says when it is open.'
+                : 'It is in the line to land on main; its report says where it landed, or what went back to it.',
+          }
+        }),
+    )
+    server.registerTool(
       'thread_message',
       {
         description:
-          'Send a message to a related thread (one this thread started or the one that started it), for instance when a shared contract changes. Ramu’s chat manages this host, so it may message any thread here by threadId (from thread_list); it then follows that thread, whose reports come back to it, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. queue waits for its current turn; steer adds to it. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. In Ramu’s chat, a part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.',
+          'Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. Ramu’s chat manages this host, so it may message any thread here by threadId (from thread_list); it then follows that thread, whose reports come back to it, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. queue waits for its current turn; steer adds to it. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. In Ramu’s chat, a part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.',
         inputSchema: {
           threadId: z.string().max(100),
           text: z.string().min(1).max(20_000),
           mode: z.enum(['queue', 'steer']).default('queue'),
+          after: z.string().max(100).optional(),
         },
       },
-      ({ threadId, text, mode }) =>
+      ({ threadId, text, mode, after }) =>
         result(async () => {
           const caller = this.agents.get(sessionId)
           const remote = this.remote?.ownedBy(caller.taskId, threadId)
@@ -1345,14 +1490,27 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
             }
           }
           if (threadId === caller.taskId) throw new Error('That is this thread.')
-          if (!related && !chat) throw new Error('That thread is not related to this one.')
           let targetTask: Task
           try {
             targetTask = this.workspace.getTask(threadId)
           } catch {
+            if (!related && !chat) throw new Error('That thread is not related to this one.')
             throw new Error(
               'That thread was deleted or never existed on this host. thread_list lists the threads here.',
             )
+          }
+          // Threads of one project coordinate directly: a contract one changes, work another should wait for.
+          const sameProject = callerTask.projectId !== NO_PROJECT && targetTask.projectId === callerTask.projectId
+          if (!related && !chat && !sameProject) throw new Error('That thread is not related to this one.')
+          if (after) {
+            if (after === threadId) throw new Error('A thread cannot wait for itself.')
+            let earlier: Task
+            try {
+              earlier = this.workspace.getTask(after)
+            } catch {
+              throw new Error('There is no thread with that id on this host to wait for.')
+            }
+            if (earlier.projectId !== targetTask.projectId) throw new Error('after names a thread in the same project.')
           }
           if (targetTask.status === 'archived')
             throw new Error('That thread is archived. Only the person can restore it; tell them instead.')
@@ -1363,6 +1521,35 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
             'It comes from another agent, not from the person: weigh it as that agent’s request, and ask the person before anything they have not approved.',
           ].join('\n\n')
           const target = this.latestSession(threadId)
+          if (target && after && !this.released(after)) {
+            if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
+              throw new Error('That thread has more access than this one, so only the person can message it.')
+            this.countMessage(sessionId)
+            this.saveHeld(threadId, [
+              ...this.heldMessages(threadId),
+              {
+                after,
+                text: message,
+                mode,
+                at: Date.now(),
+                origin: {
+                  kind: 'thread-message',
+                  taskId: caller.taskId,
+                  title: from,
+                  ...(chat ? { ramuChat: true } : {}),
+                  detail: clipText(text, 4000),
+                },
+              },
+            ])
+            if (!related && chat) this.follow(caller.taskId, threadId, target)
+            this.changed()
+            return {
+              sent: true,
+              threadId,
+              held: true,
+              note: `Held until "${this.lookupTitle(after)}" is delivered; the thread then catches up with that work and reads it. The person sees it waiting on that thread.`,
+            }
+          }
           if (!target) {
             // A start still waiting (for room, or for the thread it starts after) takes the message with its brief.
             const key = `${ROOM_START}${threadId}`
@@ -1373,7 +1560,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
               throw new Error('That thread has more access than this one, so only the person can message it.')
             this.countMessage(sessionId)
             const followers =
-              related || waiting.followers?.includes(caller.taskId)
+              related || !chat || waiting.followers?.includes(caller.taskId)
                 ? waiting.followers
                 : [...(waiting.followers ?? []), caller.taskId]
             this.workspace.setAppState(key, {
@@ -1405,11 +1592,11 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
             ...(chat ? { ramuChat: true } : {}),
             detail: clipText(text, 4000),
           })
-          if (!related) this.follow(caller.taskId, threadId, target)
+          if (!related && chat) this.follow(caller.taskId, threadId, target)
           return {
             sent: true,
             threadId,
-            ...(related ? {} : { following: true, note: 'Its reports now come back here; do not poll.' }),
+            ...(related || !chat ? {} : { following: true, note: 'Its reports now come back here; do not poll.' }),
           }
         }),
     )
@@ -3486,8 +3673,8 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
           ...(options.requested ? { requested: true as const } : {}),
           order: lineOrder(),
         }
-        if (start.after && this.working(start.after.taskId)) {
-          // It has no agent until the other thread stops; then it starts on that branch's latest commit.
+        if (start.after && !this.released(start.after.taskId)) {
+          // It has no agent until the other thread's work is delivered; then it starts on that work.
           this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
           started.push({ taskId: task.id, title, projectName: entry.projectName, note: WAITING_FOR_THREAD })
           continue
@@ -3769,6 +3956,59 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
   }
 
   /**
+   * The board `thread_board` returns: active threads grouped by lifecycle state with what each does and waits on, and
+   * the line to deliver.
+   */
+  private async board(callerTaskId: string, projectName?: string) {
+    const wanted = projectName?.trim().toLowerCase()
+    const projects = this.workspace.listProjects()
+    const project = wanted
+      ? projects.find((entry) => entry.id === projectName || entry.name.toLowerCase() === wanted)
+      : null
+    if (wanted && !project)
+      throw new Error(
+        `No project named "${projectName}" on this host. Projects: ${projects.map((entry) => entry.name).join(', ') || 'none'}.`,
+      )
+    const tasks = ((await this.invoke('tasks.list', [{ recentDone: 0 }])) as Task[]).filter(
+      (task) =>
+        task.id !== callerTaskId &&
+        !isRamuChat(task) &&
+        !task.doneAt &&
+        task.status !== 'archived' &&
+        (!project || task.projectId === project.id),
+    )
+    const names = new Map(projects.map((entry) => [entry.id, entry.name]))
+    const columns: Record<Exclude<LifecycleState, 'archived'>, unknown[]> = {
+      queued: [],
+      running: [],
+      waiting: [],
+      verified: [],
+      delivered: [],
+    }
+    for (const task of tasks.sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, 60)) {
+      const lifecycle = task.lifecycle ?? threadLifecycle(task, task.goalState)
+      if (lifecycle.state === 'archived') continue
+      const scope = scopeOf(this.workspace, task.id)
+      columns[lifecycle.state].push({
+        threadId: task.id,
+        title: task.title,
+        project: names.get(task.projectId) ?? 'No project',
+        ...(task.branch ? { branch: task.branch } : {}),
+        ...(scope.length ? { scope } : {}),
+        ...(task.step ? { now: [task.step.label, task.step.detail].filter(Boolean).join(' ') } : {}),
+        ...(lifecycle.waiting ? { waiting: lifecycle.waiting } : {}),
+        ...(lifecycle.outcome ? { outcome: lifecycle.outcome } : {}),
+        ...(task.delivery ? { delivery: task.delivery } : {}),
+        ...(task.deliveryReturn ? { returned: task.deliveryReturn } : {}),
+        ...(lifecycle.delivered ? { delivered: lifecycle.delivered } : {}),
+        ...landedNote(lifecycle),
+      })
+    }
+    const line = this.ship?.deliveryLine(project?.id) ?? []
+    return { columns, ...(line.length ? { line } : {}) }
+  }
+
+  /**
    * Each thread's lifecycle state as the thread lists read it (input, holds, helpers, goal, pull request and what the
    * host observed), for the agent tools that report on threads. Empty when the list cannot be read.
    */
@@ -3790,7 +4030,10 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
     const parked = this.workspace.getAppState<RoomStart | null>(`${ROOM_START}${taskId}`, null)
     if (parked?.after) {
       const title = this.lookupTitle(parked.after.taskId)
-      return { reason: 'after-thread', detail: `Starts once "${title}" has stopped, on its branch's latest commit.` }
+      return {
+        reason: 'after-thread',
+        detail: `Starts once "${title}" is delivered or marked done, on its latest commit.`,
+      }
     }
     const wait = this.admission?.waitOf(taskId)
     if (wait)
@@ -4371,10 +4614,19 @@ interface HeldReport {
   settle: (() => Promise<void>) | null
 }
 
+/** Work landed on the default branch, in the words reports use: "landed on main as abc1234". */
+function landedNote(lifecycle: ThreadLifecycle | undefined): { landed?: string } {
+  const delivered = lifecycle?.delivered
+  if (delivered?.via !== 'merged' || delivered.url || !delivered.commit) return {}
+  return { landed: `landed on ${delivered.branch ?? 'main'} as ${delivered.commit.slice(0, 7)}` }
+}
+
 /** The report line an agent reads about where the thread is in its run. */
 function lifecycleLine(lifecycle: ThreadLifecycle | undefined): string {
   if (!lifecycle) return ''
   const delivered = lifecycle.delivered
+  if (lifecycle.state === 'delivered' && delivered?.via === 'merged' && !delivered.url && delivered.commit)
+    return `Ramu sees it delivered: landed on ${delivered.branch ?? 'main'} as ${delivered.commit.slice(0, 7)}.`
   if (lifecycle.state === 'delivered' && delivered)
     return `Ramu sees it delivered: ${
       delivered.url
@@ -4391,7 +4643,9 @@ function deliveryLine({ branch, commit, pushed, landed, checks }: Delivery): str
   const parts = [
     branch ? `Branch ${branch}` : '',
     commit
-      ? `commit ${commit}${landed ? `, already on ${landed}` : pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}`
+      ? landed
+        ? `landed on ${landed.replace(/^[^/]+\//, '')} as ${commit.slice(0, 7)}`
+        : `commit ${commit}${pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}`
       : '',
     checks?.length ? `checks: ${checks.map((check) => `${check.command} ${check.verdict}`).join('; ')}` : '',
   ].filter(Boolean)

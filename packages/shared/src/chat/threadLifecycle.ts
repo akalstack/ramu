@@ -1,5 +1,6 @@
 import type { ChatGoal } from '../types/goal'
 import type { Task, ThreadHold } from '../types/workspace'
+import type { DeliveryStep } from '../ship'
 import { ordinal, type Ordinal } from '../i18n'
 import { goalHold } from './goalHold'
 
@@ -22,6 +23,8 @@ export type LifecycleWait =
   | { on: 'room'; hold: ThreadHold }
   /** Every provider is at its usage limit; Ramu continues by itself at `until` when known. */
   | { on: 'limit'; until?: number }
+  /** Its place in its repository's line to deliver, and the step under way once it is first. */
+  | { on: 'delivery'; position: number; step?: DeliveryStep }
 
 /** How a run that no longer works ended. */
 export type LifecycleOutcome = 'finished' | 'failed' | 'stopped'
@@ -32,8 +35,9 @@ export interface LifecycleDelivery {
   /** The pull request's page, for a pull request. */
   url?: string
   number?: number
-  /** The delivered commit, short, for pushed work. */
+  /** The delivered commit, short, for pushed or landed work. */
   commit?: string
+  /** The thread's branch for pushed work; the default branch it landed on for merged work without a pull request. */
   branch?: string
 }
 
@@ -56,7 +60,16 @@ export interface ThreadLifecycle {
 /** The parts of a task the state is read from. */
 export type LifecycleTask = Pick<
   Task,
-  'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold' | 'pullRequest' | 'followUps'
+  | 'status'
+  | 'waitingUntil'
+  | 'inputSummary'
+  | 'executionState'
+  | 'helperSummary'
+  | 'hold'
+  | 'pullRequest'
+  | 'followUps'
+  | 'delivery'
+  | 'waitsOn'
 >
 
 /** The part of a goal that decides the state; a `ChatGoal` and a list summary both fit. */
@@ -126,6 +139,19 @@ export function threadLifecycle(
       : with_('running')
   }
   if (task.status === 'needs-input') return waiting({ on: 'person', why: 'input' })
+  // Held until another thread is delivered: a start parked after it, or a message that waits for it.
+  if (task.waitsOn)
+    return waiting({
+      on: 'thread',
+      threadId: task.waitsOn.threadId,
+      ...(task.waitsOn.title ? { title: task.waitsOn.title } : {}),
+    })
+  if (task.delivery)
+    return waiting({
+      on: 'delivery',
+      position: task.delivery.position,
+      ...(task.delivery.state === 'landing' && task.delivery.step ? { step: task.delivery.step } : {}),
+    })
   if (task.waitingUntil || limitHold) return limit()
   if (task.status === 'failed') return with_('running', { outcome: 'failed' })
   if (unfinished?.status === 'active') return with_('running', { goal: unfinished.verifying ? 'verifying' : 'active' })
@@ -161,6 +187,14 @@ const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], str
   'goal-paused': 'Goal paused',
   'goal-blocked': 'Goal needs input',
   'turn-limit': 'Goal turn limit reached',
+}
+
+/** A delivery under way, by its step. */
+export const DELIVERY_STEP_LABELS: Record<DeliveryStep, string> = {
+  merging: 'Delivering · merging main',
+  regenerating: 'Delivering · regenerating files',
+  checking: 'Delivering · running checks',
+  landing: 'Delivering · landing',
 }
 
 /** A hold's own words: its place in line for room, or the screen or app it waits for. */
@@ -211,6 +245,10 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
           : { label: 'Waiting on another thread', tone: 'quiet' }
       if (wait.on === 'checks') return { label: 'Checks running · {0}', values: { 0: wait.commands }, tone: 'running' }
       if (wait.on === 'limit') return { label: 'Limit reached', tone: 'person' }
+      if (wait.on === 'delivery')
+        return wait.position === 1 && wait.step
+          ? { label: DELIVERY_STEP_LABELS[wait.step], tone: 'running' }
+          : { label: 'In line to deliver · {2}', values: { 2: ordinal(wait.position) }, tone: 'quiet' }
       return holdChip(wait.hold)
     case 'running':
       if (lifecycle.outcome === 'failed') return { label: 'Failed', tone: 'bad' }
@@ -220,4 +258,78 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
         ? { label: 'Verifying', tone: 'running' }
         : { label: 'Running', tone: 'running' }
   }
+}
+
+/** Where work landed without a pull request, in words: "Landed on main as abc1234"; null for anything else. */
+export function landedLine(
+  delivery: LifecycleDelivery | undefined,
+): { label: string; values: Record<string, string> } | null {
+  if (delivery?.via !== 'merged' || delivery.url || !delivery.commit || !delivery.branch) return null
+  return { label: 'Landed on {0} as {1}', values: { 0: delivery.branch, 1: delivery.commit.slice(0, 7) } }
+}
+
+/** The three steps of the header's progress line. */
+export const PROGRESS_STEPS = ['running', 'verified', 'delivered'] as const
+export type ProgressStep = (typeof PROGRESS_STEPS)[number]
+
+/** The step of the progress line a state stands on; null for a thread nothing was sent to, or archived. */
+export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
+  if (lifecycle.state === 'archived') return lifecycle.delivered ? 'delivered' : null
+  if (lifecycle.state === 'queued' && !lifecycle.waiting) return null
+  if (lifecycle.state === 'delivered') return 'delivered'
+  if (lifecycle.state === 'verified' || lifecycle.waiting?.on === 'delivery') return 'verified'
+  return 'running'
+}
+
+/** The one next action a thread's header offers, the same on the desktop and the phone. */
+export type NextAction = 'answer' | 'review' | 'deliver' | 'open-pr' | 'archive'
+
+/**
+ * What the person does next: answer what the thread asks, review a finished change, deliver verified work, open the
+ * pull request it delivered to, or archive work that landed. Null while it works or waits on something else.
+ * `hasChanges` says whether the thread has work of its own to review or deliver.
+ */
+export function nextAction(lifecycle: ThreadLifecycle, hasChanges: boolean): NextAction | null {
+  if (lifecycle.waiting?.on === 'person' && lifecycle.waiting.why !== 'turn-limit') return 'answer'
+  if (lifecycle.state === 'delivered')
+    return lifecycle.delivered?.via === 'pull-request' && lifecycle.delivered.url ? 'open-pr' : 'archive'
+  if (!hasChanges) return null
+  if (lifecycle.state === 'verified') return 'deliver'
+  if (lifecycle.state === 'running' && lifecycle.outcome === 'finished') return 'review'
+  return null
+}
+
+/** The next action's button words. */
+export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
+  answer: 'Answer',
+  review: 'Review changes',
+  deliver: 'Deliver',
+  'open-pr': 'Open PR',
+  archive: 'Archive',
+}
+
+/** The board's columns, in the order work moves through them; archived threads are not on it. */
+export const BOARD_COLUMNS = ['queued', 'running', 'waiting', 'verified', 'delivered'] as const
+export type BoardColumn = (typeof BOARD_COLUMNS)[number]
+export const BOARD_LABELS: Record<BoardColumn, string> = {
+  queued: 'Queued',
+  running: 'Running',
+  waiting: 'Waiting',
+  verified: 'Verified',
+  delivered: 'Delivered',
+}
+
+/**
+ * Threads grouped by lifecycle state for the board, each column in the order given; empty columns are left out.
+ * Each thread's state is recomputed from its live parts with the facts its host observed.
+ */
+export function boardColumns<
+  T extends LifecycleTask & { goalState?: LifecycleGoal | null; lifecycle?: ThreadLifecycle },
+>(tasks: readonly T[]): { key: BoardColumn; tasks: T[] }[] {
+  const columns = new Map<BoardColumn, T[]>(BOARD_COLUMNS.map((key) => [key, []]))
+  for (const task of tasks) {
+    const state = threadLifecycle(task, task.goalState, task.lifecycle).state
+    if (state !== 'archived') columns.get(state)!.push(task)
+  }
+  return BOARD_COLUMNS.flatMap((key) => (columns.get(key)!.length ? [{ key, tasks: columns.get(key)! }] : []))
 }

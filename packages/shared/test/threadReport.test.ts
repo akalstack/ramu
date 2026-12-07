@@ -77,6 +77,19 @@ describe('shortReport', () => {
     expect(short.link).toBeUndefined()
   })
 
+  it('says where Ramu landed work without a pull request', () => {
+    const short = shortReport(
+      {
+        ...base,
+        commit: 'abcdef1234567',
+        lifecycle: { state: 'delivered', delivered: { via: 'merged', commit: 'abcdef1234567', branch: 'main' } },
+      },
+      say,
+    )
+    expect(short.points[0]).toEqual({ text: 'Landed on main as abcdef1', tone: 'good', label: 'Commit abcdef1234567' })
+    expect(short.link).toBeUndefined()
+  })
+
   it('folds every warning into notes and keeps at most three points', () => {
     const short = shortReport(
       {
