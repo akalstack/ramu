@@ -62,6 +62,13 @@ export function openResources(hostId: string) {
 
 const useResourcesRequest = () => useSyncExternalStore(subscribeRequests, () => request)
 
+/** One host's resource figures, under the key every reader of them shares, so two views never read `ps` twice. */
+export const resourcesQuery = (hostId: string) => ({
+  queryKey: ['resources', hostId],
+  queryFn: () => invokeOn(hostId, 'resources.snapshot'),
+  retry: false,
+})
+
 /**
  * Figures for every connected owner host, read only while this hook is mounted, so a closed panel runs no `ps`. The
  * browsing filter only puts its host first: what a machine holds matters whichever host's threads are being browsed.
@@ -74,12 +81,7 @@ function useResources() {
     .map((computer) => computer.id)
     .sort((a, b) => Number(b === scope) - Number(a === scope))
   const queries = useQueries({
-    queries: ids.map((id) => ({
-      queryKey: ['resources', id],
-      queryFn: () => invokeOn(id, 'resources.snapshot'),
-      refetchInterval: POLL_MS,
-      retry: false,
-    })),
+    queries: ids.map((id) => ({ ...resourcesQuery(id), refetchInterval: POLL_MS })),
   })
   const servers = useQueries({
     queries: ids.map((id) => ({

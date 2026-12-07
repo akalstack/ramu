@@ -1,12 +1,6 @@
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import {
-  groupByState,
-  isRamuChat,
-  nestUnderParents,
-  parentThreadId,
-  type NestedThread,
-  type ThreadStateKey,
-} from '@ramu/shared/workThreads'
+import { isRamuChat, nestUnderParents, parentThreadId, type NestedThread } from '@ramu/shared/workThreads'
+import { groupByWork, type WorkGroupKey } from '@ramu/shared/workGroups'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { pinnedFirst } from './constants'
@@ -34,9 +28,9 @@ export const sidebarTreeKey = (host: string, own: string, key: string) => (host 
 export const sharedSectionKeys = (collapsed: readonly string[], key: string) =>
   collapsed.filter((entry) => entry === key || (entry.startsWith('host:') && entry.endsWith(`:${key}`)))
 
-/** One section of the sidebar's open threads: Pinned, or a state the threads are in. */
-export interface SidebarSection {
-  key: 'pinned' | ThreadStateKey
+/** One section of Work's open threads: Pinned, or a group of what the threads need. */
+export interface WorkSection {
+  key: 'pinned' | WorkGroupKey
   rows: NestedThread<Task>[]
   /** Threads in the section, nested ones included. */
   total: number
@@ -45,21 +39,21 @@ export interface SidebarSection {
 }
 
 /**
- * A host's open threads as the sidebar lists them, across every project: pinned threads first, then the rest by what
- * they need (Needs you, Working, Ready for review, Idle), newest first in each. A thread sits under the thread that
- * started it when both are in one section. Quiet routine runs fold into their newest run. Ready for review and Idle show
+ * Open threads as Work lists them, across every project: pinned threads first, then the rest by what they need (Needs
+ * you, Running, Waiting for room, Ready to land, Idle), newest first in each. A thread sits under the thread that
+ * started it when both are in one section. Quiet routine runs fold into their newest run. Ready to land and Idle show
  * their first `limit` rows until `expanded` names them, always keeping the open thread in view.
  */
-export function sidebarSections(
+export function workSections(
   active: Task[],
   options: {
     limit: number
-    expanded: (key: ThreadStateKey) => boolean
+    expanded: (key: WorkGroupKey) => boolean
     folded: (taskId: string) => boolean
     activeId?: string | null
     unread?: ReadonlySet<string>
   },
-): { sections: SidebarSection[]; earlierRuns: Record<string, number> } {
+): { sections: WorkSection[]; earlierRuns: Record<string, number> } {
   const pinned = active.filter((task) => task.pinnedAt).sort(pinnedFirst)
   const rest = active.filter((task) => !task.pinnedAt).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const { visible, earlierRuns } = collapseRoutineRuns(
@@ -73,9 +67,9 @@ export function sidebarSections(
       (task) => parentThreadId(task),
       options.folded,
     )
-  const section = (key: SidebarSection['key'], tasks: Task[]): SidebarSection => {
+  const section = (key: WorkSection['key'], tasks: Task[]): WorkSection => {
     const rows = nest(tasks)
-    const capped = (key === 'review' || key === 'idle') && !options.expanded(key)
+    const capped = (key === 'landing' || key === 'idle') && !options.expanded(key)
     // A cap counts top-level rows, so a thread never shows without the threads under it.
     let roots = 0
     const shown = capped
@@ -90,7 +84,7 @@ export function sidebarSections(
   return {
     sections: [
       ...(pinned.length ? [section('pinned', pinned)] : []),
-      ...groupByState(visible).map((group) => section(group.key, group.threads)),
+      ...groupByWork(visible, { goalOf: (task) => task.goalState }).map((group) => section(group.key, group.threads)),
     ],
     earlierRuns,
   }

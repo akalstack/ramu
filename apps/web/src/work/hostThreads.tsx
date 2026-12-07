@@ -44,7 +44,7 @@ export function MergedRow({
   ...row
 }: { task: Task; source: HostThreads } & Pick<
   ComponentProps<typeof TaskRow>,
-  'depth' | 'hideAgents' | 'subthreads' | 'onOpen' | 'hidePin' | 'earlierRuns'
+  'depth' | 'hideAgents' | 'subthreads' | 'onOpen' | 'hidePin' | 'earlierRuns' | 'wide'
 >) {
   return (
     <HostScope host={source.host} store={source.store}>

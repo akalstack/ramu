@@ -22,7 +22,7 @@ import {
 } from '../icons'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { TEXT_SCALE, font, space, useTheme } from '../theme'
+import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import type { AgentProvider } from '@ramu/shared/types'
 import { providerStack } from '@ramu/shared/chat/threadProviders'
@@ -30,6 +30,7 @@ import { markXml, stackedMarkXml } from './Logos'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import type { StatusKind } from '@ramu/shared/tokens'
 import { StatusGlyph } from './StatusGlyph'
 import { needsYouBlocker } from '@ramu/shared/needsYou'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
@@ -84,6 +85,11 @@ type ChatRowProps = {
   selectable?: boolean
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
+  /**
+   * Work's lead mark: the thread's topic emoji, or its project's initial, with the state as a badge on its corner in
+   * place of the glyph beside the time.
+   */
+  avatar?: string
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -91,6 +97,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.divider === b.divider &&
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
+  a.avatar === b.avatar &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -100,7 +107,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
  * otherwise the opening of its latest reply; then where it runs (host, project, branch), with its small marks and
  * agents at the end. `divider` draws the inset hairline above it.
  */
-export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued }: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued, avatar }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
@@ -276,6 +283,8 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                 {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
               </View>
             </View>
+          ) : avatar ? (
+            <Avatar mark={avatar} status={chat.pending || !status ? null : statusKind(status)} label={fullText} />
           ) : null}
           <View style={{ flex: 1, gap: 3 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -310,7 +319,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
               {/* The thread's state beside its time, in one colour, where the desktop has it. */}
               {chat.pending ? (
                 <Clock size={13} color={c.text2} />
-              ) : status ? (
+              ) : status && !avatar ? (
                 <StatusGlyph status={statusKind(status)} label={fullText!} />
               ) : null}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
@@ -517,5 +526,43 @@ function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need'
     >
       {text}
     </T>
+  )
+}
+
+/** Work's lead mark on a row: a rounded tile holding the emoji or initial, with the thread's state on its corner. */
+function Avatar({ mark, status, label }: { mark: string; status: StatusKind | null; label?: string }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ width: 36, height: 36, marginTop: 2 }}>
+      <View
+        style={{
+          flex: 1,
+          borderRadius: radius.m,
+          backgroundColor: c.raised2,
+          borderWidth: 0.5,
+          borderColor: c.line,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <T size={18} weight="600" tone="text2" accessible={false}>
+          {mark}
+        </T>
+      </View>
+      {status ? (
+        <View
+          style={{
+            position: 'absolute',
+            right: -4,
+            bottom: -4,
+            padding: 2,
+            borderRadius: 10,
+            backgroundColor: c.window,
+          }}
+        >
+          <StatusGlyph status={status} size={11} label={label} />
+        </View>
+      ) : null}
+    </View>
   )
 }

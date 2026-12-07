@@ -80,8 +80,7 @@ import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { NeedsYouList } from './needs-you/NeedsYouList'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
-import { WorkOverview } from './work/WorkOverview'
-import { ThreadFilterBar } from './sidebar/ThreadFilterBar'
+import { WorkPage } from './work/WorkPage'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
@@ -91,7 +90,7 @@ import { RamuChatTools } from './ramu/RamuChatTools'
 import type { WorkspaceTool } from './workspace/WorkspaceTools'
 import { RamuList } from './ramu/RamuList'
 import { TopicHeader } from './ramu/TopicHeader'
-import { ListColumnProvider, SectionList, SectionMount } from './navigation/SectionLayout'
+import { ListColumnProvider, SectionMount } from './navigation/SectionLayout'
 import {
   newActionOf,
   railBadges,
@@ -128,13 +127,11 @@ import { BootScreen } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
 import { useComputers } from './workspace/computers'
 import { useAddProject } from './workspace/addProject'
-import { ThreadSidebar } from './sidebar/ThreadSidebar'
 import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
 import { useNavHistory } from './navigation/useNavHistory'
 import { useEscapeLeavesThread } from './navigation/leaveThread'
-import { cn } from 'cn'
 import { ChatBreadcrumb, ShowInLink } from './navigation/NavHeader'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
@@ -970,14 +967,11 @@ function Shell() {
                 {openTopic && ramuChatId && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
                 {openTopic && ramuChatId && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
                 <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
-                  {/* Each place's own list (Work's threads, pull requests, routines…) draws into this column at the
-                    page's start; it shows only while the place on screen has one, so the sidebar never changes. */}
+                  {/* Each place's own list (pull requests, routines…) draws into this column at the page's start; it
+                    shows only while the place on screen has one, so the sidebar never changes. */}
                   <div
                     ref={setListColumn}
-                    className={cn(
-                      'section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2',
-                      !threadFillsPane && 'has-[>section:not([hidden])]:flex',
-                    )}
+                    className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
                   />
                   <SectionMount section="ramu" active={ramuPage}>
                     {!threadShown && !ramuChatId && (
@@ -985,15 +979,13 @@ function Shell() {
                     )}
                   </SectionMount>
                   <SectionMount section="threads" active={section === 'threads'}>
-                    <SectionList label={t('Work')} toolbar={<ThreadFilterBar />}>
-                      <ThreadSidebar />
-                    </SectionList>
-                    {/* New thread fills the center while one is being started. With no thread open the center is an
-                        overview that never repeats the list beside it; `work`, the overview's old name, opens it too. */}
+                    {/* New thread fills the center while one is being started. With no thread open the center is Work's
+                        page, which stays mounted under an open thread so its filters and scroll are kept; `work`, the
+                        page's old name, opens it too. */}
                     {landing && ws.composing && (
                       <NewThread projectId={ws.composing} onProjectChange={(id) => ws.newTask(id)} />
                     )}
-                    {((landing && !ws.composing) || ui.sidebar === 'work') && <WorkOverview />}
+                    <WorkPage shown={(landing && !ws.composing) || ui.sidebar === 'work'} />
                   </SectionMount>
                   <SectionMount section="needs-you" active={section === 'needs-you'}>
                     {/* The inbox holds its own list; a thread opened from it keeps that list beside it. */}

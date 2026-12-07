@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MORE_PAGES, workHref, workTabOf, workTabsShown } from '../src/runtime/places.ts'
+import { MORE_PAGES, workHref, workSegmentOf, workSegmentsShown, workTabOf } from '../src/runtime/places.ts'
 import { pushHref, pushTarget } from '../src/runtime/pushTarget.ts'
 
-test('Work keeps Threads, and Issues once a tracker is connected; the rest is under More', () => {
-  assert.deepEqual(workTabsShown(false, 'work'), ['work'])
-  assert.deepEqual(workTabsShown(true, 'work'), ['work', 'issues'])
+test('Work keeps Threads and Hosts, and Issues once a tracker is connected; the rest is under More', () => {
+  assert.deepEqual(workSegmentsShown(false, 'work'), ['work', 'hosts'])
+  assert.deepEqual(workSegmentsShown(true, 'hosts'), ['work', 'hosts', 'issues'])
   // A link that opened Issues keeps its segment while it is on screen.
-  assert.deepEqual(workTabsShown(false, 'issues'), ['work', 'issues'])
+  assert.deepEqual(workSegmentsShown(false, 'issues'), ['work', 'hosts', 'issues'])
+  assert.deepEqual(['hosts', 'issues', 'pulls', undefined].map(workSegmentOf), ['hosts', 'issues', 'work', 'work'])
   assert.deepEqual(
     MORE_PAGES.map((page) => [page.label, page.pathname]),
     [

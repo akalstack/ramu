@@ -48,6 +48,7 @@ export function TaskEnd({
   unread,
   done,
   timeOnly = false,
+  idleMark = false,
   children,
 }: {
   task: Task
@@ -55,6 +56,8 @@ export function TaskEnd({
   done: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
+  /** Work's columns keep their titles in line, so a thread with no state there shows the quiet idle mark. */
+  idleMark?: boolean
   children?: ReactNode
 }) {
   useLanguage()
@@ -67,6 +70,8 @@ export function TaskEnd({
     <StatusMark task={task} status={status} />
   ) : done ? (
     <StatusGlyph status="done" label={t('Done')} className="task-state" />
+  ) : idleMark ? (
+    <StatusGlyph status="idle" label={null} className="task-state" />
   ) : null
   const tone = held ? 'run' : status ? toneOf(status) : 'quiet'
   return (

@@ -32,6 +32,7 @@ import { IconButton, Segmented, T, tap } from './ui'
 import { Chips, Group } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
 import { StatusGlyph } from './StatusGlyph'
+import { HostStorage } from './WorkHosts'
 import type { StatusKind } from '@ramu/shared/tokens'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -623,6 +624,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
           </View>
         </View>
         <HostMeters data={data} />
+        <HostStorage hostId={id} />
       </View>
       <View
         style={{

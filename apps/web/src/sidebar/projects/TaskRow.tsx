@@ -25,11 +25,12 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Laptop,
   Trash2,
   X,
 } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
-import type { Task } from '@ramu/shared/types'
+import type { Task, ThreadInputRequest } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { copyText } from '../../ipc'
 import { useContextMenu, type MenuEntry } from '../../Menu'
@@ -56,7 +57,7 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
-import { roomAction, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { roomAction, statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -77,6 +78,7 @@ export function TaskRow({
   line,
   hideHost = false,
   onOpen,
+  wide,
 }: {
   task: Task
   projectName?: string
@@ -98,6 +100,12 @@ export function TaskRow({
   subthreads?: { count: number; open: boolean; onToggle: () => void }
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
+  /**
+   * Work's full-width row: one line with the glyph first, the title, what it is doing with its state word, its project
+   * with its topic's emoji (`icon`), its host when there are several, and its time. The row's actions show over its end
+   * on hover, so the columns stay lined up down the list.
+   */
+  wide?: { icon?: string }
 }) {
   useLanguage()
   const ws = useRowStore()
@@ -506,6 +514,137 @@ export function TaskRow({
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : shownItems)
 
   const status = threadStatus(task, !!ws?.unread.has(task.id), task.goalState)
+  const actionButtons = (
+    <>
+      {roomAction(task) && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          disabled={unavailable}
+          aria-label={roomAction(task) === 'continue' ? t('Continue now') : t('Start now')}
+          title={t('Starts it now, even though this host is busy.')}
+          onClick={(e) => {
+            e.stopPropagation()
+            void run(() => host.invoke('threads.startNow', task.id))
+          }}
+        >
+          <Play size={14} />
+        </Button>
+      )}
+      {!archived && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          disabled={unavailable}
+          aria-label={task.pinnedAt ? t('Unpin thread') : t('Pin thread')}
+          title={task.pinnedAt ? t('Unpin') : t('Pin')}
+          onClick={(e) => {
+            e.stopPropagation()
+            void togglePin()
+          }}
+        >
+          {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className={ICON_BUTTON_CLASS}
+        disabled={unavailable}
+        aria-label={archived ? t('Unarchive thread') : done ? t('Reopen thread') : t('Mark thread done')}
+        title={archived ? t('Unarchive') : done ? t('Reopen') : t('Mark done')}
+        onClick={(e) => {
+          e.stopPropagation()
+          if (archived) void unarchive()
+          else if (done) void reopen()
+          else void markDone()
+        }}
+      >
+        {archived ? <ArchiveRestore size={14} /> : done ? <RotateCcw size={14} /> : <Check size={14} />}
+      </Button>
+    </>
+  )
+  const title = (className: string) => (
+    <>
+      {renaming ? (
+        <InlineEdit
+          readOnly={viewOnly}
+          value={task.title}
+          onDone={(v) => {
+            if (v !== null && !canWrite()) return
+            setRenaming(false)
+            if (v && v !== task.title)
+              void change({ title: v }, () => host.invoke('tasks.rename', task.id, v), 'rename')
+          }}
+        />
+      ) : (
+        <FadeText className={className} text={task.title} />
+      )}
+      {!!earlierRuns && (
+        <span
+          className="flex-none text-caption tabular-nums text-muted-foreground"
+          title={t('{0} earlier runs', { 0: earlierRuns })}
+        >
+          +{earlierRuns}
+        </span>
+      )}
+      {(naming || task.titleGenerationState === 'pending') && (
+        <Sparkles
+          size={12}
+          className="muted text-muted-foreground mode-icon flex-none"
+          aria-label={t('Naming thread')}
+        />
+      )}
+    </>
+  )
+  const reason = wide ? wideReason(task, status, request, line, branch) : null
+  const wideContent = (
+    <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly idleMark>
+      {title('task-title min-w-0 max-w-[300px] flex-[0_1_auto] overflow-hidden whitespace-nowrap text-foreground')}
+      <span className="task-reason min-w-0 flex-1 truncate text-muted-foreground" title={reason?.title}>
+        {reason?.word && (
+          <span
+            className={cn(
+              'font-medium',
+              reason.tone === 'need' && 'text-need',
+              reason.tone === 'bad' && 'text-bad',
+              reason.tone === 'run' && 'text-(--run)',
+            )}
+          >
+            {reason.word}
+          </span>
+        )}
+        {reason?.word && reason.detail && ' '}
+        {reason?.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason?.detail}
+      </span>
+      {subthreads && <SubthreadsToggle {...subthreads} />}
+      <span className="flex flex-none items-center gap-1">
+        {markers}
+        {agents}
+      </span>
+      <span className="task-project flex w-32 flex-none items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
+        {wide?.icon && (
+          <span className="flex-none" aria-hidden="true">
+            {wide.icon}
+          </span>
+        )}
+        <span className="truncate">{projectName}</span>
+      </span>
+      {hostName && (
+        <span className="task-host flex w-[92px] flex-none items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
+          <Laptop size={12} className="flex-none" aria-hidden="true" />
+          <span className="truncate">{hostName}</span>
+        </span>
+      )}
+      {/* Over the row's end, so a row's actions never push its columns out of line with the rows around it. */}
+      <span className={`${ROW_ACTIONS_CLASS} task-actions task-row-end`} hidden={viewOnly}>
+        <NeedsYouAction task={task} disabled={unavailable} />
+        {actionButtons}
+      </span>
+    </TaskEnd>
+  )
   return (
     <>
       <HoverCard open={hover && !renaming} onOpenChange={setHover}>
@@ -525,7 +664,7 @@ export function TaskRow({
                   contextMenu.onContextMenu(e)
                 }
           }
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
           style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
           tabIndex={0}
@@ -548,139 +687,75 @@ export function TaskRow({
             if (openable && e.key === 'Enter' && !renaming) open()
           }}
         >
-          {/* Where the work lands goes on a second line only when there is something to say, so no row carries an
-              empty one; titles keep one left edge either way. */}
-          <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
-            <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
-              {renaming ? (
-                <InlineEdit
-                  readOnly={viewOnly}
-                  value={task.title}
-                  onDone={(v) => {
-                    if (v !== null && !canWrite()) return
-                    setRenaming(false)
-                    if (v && v !== task.title)
-                      void change({ title: v }, () => host.invoke('tasks.rename', task.id, v), 'rename')
-                  }}
-                />
-              ) : (
-                <FadeText className="task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap" text={task.title} />
-              )}
-              {!!earlierRuns && (
-                <span
-                  className="flex-none text-caption tabular-nums text-muted-foreground"
-                  title={t('{0} earlier runs', { 0: earlierRuns })}
-                >
-                  +{earlierRuns}
-                </span>
-              )}
-              {(naming || task.titleGenerationState === 'pending') && (
-                <Sparkles
-                  size={12}
-                  className="muted text-muted-foreground mode-icon flex-none"
-                  aria-label={t('Naming thread')}
-                />
-              )}
-              <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly={line !== undefined}>
-                <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
-                  {roomAction(task) && (
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className={ICON_BUTTON_CLASS}
-                      disabled={unavailable}
-                      aria-label={roomAction(task) === 'continue' ? t('Continue now') : t('Start now')}
-                      title={t('Starts it now, even though this host is busy.')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void run(() => host.invoke('threads.startNow', task.id))
-                      }}
-                    >
-                      <Play size={14} />
-                    </Button>
-                  )}
-                  {!archived && (
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className={ICON_BUTTON_CLASS}
-                      disabled={unavailable}
-                      aria-label={task.pinnedAt ? t('Unpin thread') : t('Pin thread')}
-                      title={task.pinnedAt ? t('Unpin') : t('Pin')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void togglePin()
-                      }}
-                    >
-                      {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className={ICON_BUTTON_CLASS}
-                    disabled={unavailable}
-                    aria-label={archived ? t('Unarchive thread') : done ? t('Reopen thread') : t('Mark thread done')}
-                    title={archived ? t('Unarchive') : done ? t('Reopen') : t('Mark done')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (archived) void unarchive()
-                      else if (done) void reopen()
-                      else void markDone()
-                    }}
-                  >
-                    {archived ? <ArchiveRestore size={14} /> : done ? <RotateCcw size={14} /> : <Check size={14} />}
-                  </Button>
-                </span>
-              </TaskEnd>
-              {/* Every icon sits in one group at the row's right edge, as on the context line of a two-line row. */}
-              {!context && (
-                <span className="task-trailing flex flex-none items-center gap-1">
-                  {markers}
-                  {agents}
-                </span>
-              )}
-            </span>
-            {context && (
-              <span className="task-context flex h-4 min-w-0 items-center gap-1 text-caption text-muted-foreground">
-                <span className="flex min-w-0 flex-1 items-center gap-1">
-                  {request && (
-                    <span className="task-request min-w-0 flex-1 truncate text-need" title={rowRequestText(request)}>
-                      {rowRequestText(request)}
+          {wide ? (
+            wideContent
+          ) : (
+            <>
+              {/* Where the work lands goes on a second line only when there is something to say, so no row carries an
+                empty one; titles keep one left edge either way. */}
+              <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
+                <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
+                  {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
+                  <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly={line !== undefined}>
+                    <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
+                      {actionButtons}
                     </span>
-                  )}
-                  {!request && place && <span className="task-project max-w-[60%] flex-none truncate">{place}</span>}
-                  {!request && place && (branch || line) && <span aria-hidden>·</span>}
-                  {!request && line && (
-                    <span
-                      className={cn('task-line min-w-0 truncate', line.tone === 'bad' && 'text-bad')}
-                      title={line.text}
-                    >
-                      {line.text}
-                    </span>
-                  )}
-                  {!request && branch && (
-                    <span
-                      className="task-branch flex min-w-0 items-center gap-0.5"
-                      title={task.mode === 'worktree' ? `${branch} · ${t('Isolated worktree')}` : branch}
-                    >
-                      <GitBranch
-                        size={11}
-                        className="flex-none"
-                        aria-label={task.mode === 'worktree' ? t('Isolated worktree') : undefined}
-                        aria-hidden={task.mode === 'worktree' ? undefined : true}
-                      />
-                      <span className="truncate">{branch}</span>
+                  </TaskEnd>
+                  {/* Every icon sits in one group at the row's right edge, as on the context line of a two-line row. */}
+                  {!context && (
+                    <span className="task-trailing flex flex-none items-center gap-1">
+                      {markers}
+                      {agents}
                     </span>
                   )}
                 </span>
-                {subthreads && <SubthreadsToggle {...subthreads} />}
-                {markers}
-                {agents}
+                {context && (
+                  <span className="task-context flex h-4 min-w-0 items-center gap-1 text-caption text-muted-foreground">
+                    <span className="flex min-w-0 flex-1 items-center gap-1">
+                      {request && (
+                        <span
+                          className="task-request min-w-0 flex-1 truncate text-need"
+                          title={rowRequestText(request)}
+                        >
+                          {rowRequestText(request)}
+                        </span>
+                      )}
+                      {!request && place && (
+                        <span className="task-project max-w-[60%] flex-none truncate">{place}</span>
+                      )}
+                      {!request && place && (branch || line) && <span aria-hidden>·</span>}
+                      {!request && line && (
+                        <span
+                          className={cn('task-line min-w-0 truncate', line.tone === 'bad' && 'text-bad')}
+                          title={line.text}
+                        >
+                          {line.text}
+                        </span>
+                      )}
+                      {!request && branch && (
+                        <span
+                          className="task-branch flex min-w-0 items-center gap-0.5"
+                          title={task.mode === 'worktree' ? `${branch} · ${t('Isolated worktree')}` : branch}
+                        >
+                          <GitBranch
+                            size={11}
+                            className="flex-none"
+                            aria-label={task.mode === 'worktree' ? t('Isolated worktree') : undefined}
+                            aria-hidden={task.mode === 'worktree' ? undefined : true}
+                          />
+                          <span className="truncate">{branch}</span>
+                        </span>
+                      )}
+                    </span>
+                    {subthreads && <SubthreadsToggle {...subthreads} />}
+                    {markers}
+                    {agents}
+                  </span>
+                )}
               </span>
-            )}
-          </span>
-          <NeedsYouAction task={task} disabled={unavailable} />
+              <NeedsYouAction task={task} disabled={unavailable} />
+            </>
+          )}
         </HoverCardTrigger>
         <ThreadHoverCard
           task={task}
@@ -748,6 +823,13 @@ export function TaskRow({
   )
 }
 
+/**
+ * Work's one-line row at the list's content height. Its actions cover the host and time on hover, painted as the row's
+ * hover (or open) fill over the surface, since the fills are translucent.
+ */
+const WIDE_ROW_CLASS =
+  'h-9 min-h-9 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:inset-y-0 [&_.task-row-end]:right-0 [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:rounded-r-(--radius-s) [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
+
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14
 const MAX_INDENT = 3
@@ -774,4 +856,35 @@ function SubthreadsToggle({ count, open, onToggle }: { count: number; open: bool
       {count}
     </Button>
   )
+}
+
+/**
+ * What Work's wide row says a thread is doing: a state word, coloured when the thread needs the person or failed, and
+ * what it is about: the request it waits on, the step it is on, what it waits for, its pull request or its branch.
+ */
+function wideReason(
+  task: Task,
+  status: ThreadStatus | null,
+  request: ThreadInputRequest | null,
+  line: { text: string; tone?: 'bad' } | null | undefined,
+  branch: string | null,
+): { word?: string; detail?: string; mono?: boolean; tone?: 'need' | 'bad' | 'run'; title?: string } {
+  if (line) return line.tone === 'bad' ? { word: line.text, tone: 'bad', title: line.text } : { detail: line.text }
+  const kind = status ? statusKind(status) : null
+  const tone = kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : kind === 'running' ? 'run' : undefined
+  // A wait names what it waits for and its place in line, which says more than its short word.
+  if (status?.kind === 'waiting') {
+    const detail = t(status.full, status.values)
+    return { detail, title: detail }
+  }
+  const step = kind === 'running' && status?.kind !== 'checks' ? task.step : null
+  const word = step ? t(step.label) : status ? t(status.short, status.values) : undefined
+  const detail =
+    (request ? rowRequestText(request) : step?.detail) ??
+    (task.pullRequest
+      ? `#${task.pullRequest.number} · ${pullRequestStageDetail(task.pullRequest, t)}`
+      : (branch ?? undefined))
+  // A step's detail is a command or a file, so it reads as code.
+  const mono = !request && !!step?.detail
+  return { word, detail, mono, tone, title: [word, detail].filter(Boolean).join(' ') }
 }

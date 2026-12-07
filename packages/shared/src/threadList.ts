@@ -1,4 +1,4 @@
-// The one thread list's filters and groups, and the Threads overview's summary, over every host's threads. Apart from
+// The one thread list's filters and groups over every host's threads. Apart from
 // workThreads because it needs NO_PROJECT at runtime, which the phone's node tests cannot load.
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { isRamuChat, threadState, threadsOfTopic, type HostThread, type ThreadStateKey } from '@ramu/shared/workThreads'
@@ -77,32 +77,4 @@ export function listedCounts(listed: ListedThreads): Record<ThreadStateKey | 'do
     if (key) counts[key]++
   }
   return counts
-}
-
-/** What one host or project has on: threads at work, waiting on the person, and failed. */
-export interface WorkSummaryRow {
-  /** The host's id, or the project's name (NO_PROJECT for threads outside any project). */
-  key: string
-  working: number
-  waiting: number
-  failed: number
-}
-
-/**
- * The Threads overview's summary of open threads, per host when there are several, else per project: rows with
- * nothing working, waiting or failed are left out, busiest first.
- */
-export function workSummary(sources: readonly ThreadSource[], by: 'host' | 'project'): WorkSummaryRow[] {
-  const rows = new Map<string, WorkSummaryRow>()
-  for (const { host, task } of listedThreads(sources, { project: null }).active) {
-    const source = sources.find((entry) => entry.host === host)!
-    const key = by === 'host' ? host : threadProjectKey(source, task)
-    const row = rows.get(key) ?? { key, working: 0, waiting: 0, failed: 0 }
-    if (task.status === 'running') row.working++
-    else if (task.status === 'needs-input') row.waiting++
-    else if (task.status === 'failed') row.failed++
-    rows.set(key, row)
-  }
-  const weight = (row: WorkSummaryRow) => row.waiting + row.failed + row.working
-  return [...rows.values()].filter((row) => weight(row) > 0).sort((a, b) => weight(b) - weight(a))
 }
