@@ -379,6 +379,33 @@ describe('waiting for room', () => {
     expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
     admission.stop()
   })
+  it('lets the starting thread change a waiting thread with thread_update: brief, title, place in line, then cancel', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
+    const first = (await call('First part')).started[0].threadId as string
+    const second = (await call('Second part')).started[0].threadId as string
+    const out = await tools('caller').call('thread_update', {
+      threadId: second,
+      brief: 'Second part, in integer cents',
+      title: 'Cents',
+      priority: 'front',
+    })
+    expect(out).toMatchObject({ changed: ['brief', 'priority', 'title'], title: 'Cents' })
+    expect(service.parked(second)).toMatchObject({ prompt: 'Second part, in integer cents' })
+    expect(admission.queued()).toEqual([second, first])
+    expect(ws.getTask(second).title).toBe('Cents')
+    expect(await tools('caller').call('thread_update', { threadId: second, state: 'cancel' })).toMatchObject({
+      changed: ['state'],
+    })
+    expect(ws.getTask(second).doneAt).toBeTruthy()
+    admission.stop()
+  })
   it('lets the person read and edit a parked brief, queue messages and move it up, and its agent starts with all of it', async () => {
     const admission = new AdmissionQueue({
       pressure: () => ({ memory: true, cpu: false }),
@@ -1012,6 +1039,7 @@ describe('Review before pull requests', () => {
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
+      'thread_update',
     ])
   })
 })
@@ -1092,7 +1120,13 @@ describe('Advisor', () => {
     advisorOn()
     ws.setAppState('app-preferences', { threadsStartThreads: false })
     const { call, registered } = await asker()
-    expect(Object.keys(registered)).toEqual(['advisor', 'thread_unarchive', 'thread_done', 'thread_reopen'])
+    expect(Object.keys(registered)).toEqual([
+      'advisor',
+      'thread_unarchive',
+      'thread_done',
+      'thread_reopen',
+      'thread_update',
+    ])
     expect((await call('advisor', {})).advising).toEqual(expect.any(String))
     advisorStep = null
     await expect(call('advisor', {})).rejects.toThrow(/turned off/)
@@ -1105,7 +1139,12 @@ describe('Let threads start threads', () => {
   it('offers only marking done and restoring to a thread that launches with it off', async () => {
     await callerIn(api)
     off()
-    expect(Object.keys(tools('caller').registered)).toEqual(['thread_unarchive', 'thread_done', 'thread_reopen'])
+    expect(Object.keys(tools('caller').registered)).toEqual([
+      'thread_unarchive',
+      'thread_done',
+      'thread_reopen',
+      'thread_update',
+    ])
   })
 
   it('refuses in a running thread once it is turned off, and refuses a paired host', async () => {
@@ -2431,6 +2470,7 @@ describe("where Ramu's chat reads projects and threads", () => {
       'thread_list',
       'thread_reopen',
       'thread_unarchive',
+      'thread_update',
     ])
     expect((await call('project_list', {})).projects).toContainEqual(expect.objectContaining({ path: api.root }))
   })

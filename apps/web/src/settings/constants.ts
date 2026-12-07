@@ -48,6 +48,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'busyMessageAction',
     'includeTabContext',
     'threadsStartThreads',
+    'autonomy',
     'hostDescription',
     'liveViewDesktop',
     'resumeChatsOnRestart',

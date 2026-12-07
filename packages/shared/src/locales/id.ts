@@ -10484,4 +10484,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ask me': 'Tanya saya',
   '{0} (default)': '{0} (bawaan)',
   'Done by agents lately': 'Dikerjakan agent baru-baru ini',
+  'Updated a thread': 'Thread diperbarui',
+  'Updating a thread': 'Memperbarui thread',
 }

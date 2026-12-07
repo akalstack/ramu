@@ -176,6 +176,7 @@ const KNOWN = new Set([
   'thread_start',
   'thread_status',
   'thread_unarchive',
+  'thread_update',
 ])
 
 /** Calls whose result Ramu already draws somewhere else in the chat: a card, the question dock, the goal tray. */
@@ -349,6 +350,8 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       )
     case 'thread_reopen':
       return reply('Reopened a thread', 'Reopening a thread', 'message', quote(text(data.title)))
+    case 'thread_update':
+      return reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
     case 'pull_request_view':
       return reply('Read pull request', 'Reading pull request', 'review', text(args.pullRequest))
     case 'pull_request_link':
