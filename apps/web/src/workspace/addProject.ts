@@ -47,9 +47,10 @@ export const pickHostFolder = (host: string, options: FolderPickOptions = {}) =>
 /**
  * Every "Add project" entry point: the native folder browser (or an in-app browser for a remote host), then the new
  * project opens on its files. `host` defaults to the store's host (`useHost()`); the sidebar passes each host group's,
- * so a project can be added to another host without switching to it first.
+ * so a project can be added to another host without switching to it first. With `stay`, as in Settings → Projects, the
+ * added project joins the list and nothing opens.
  */
-export function useAddProject(host?: string) {
+export function useAddProject(host?: string, { stay = false }: { stay?: boolean } = {}) {
   const current = useHost()
   const target = host ?? current.id
   const active = useWorkspace()
@@ -83,6 +84,10 @@ export function useAddProject(host?: string) {
     if (!last) return
     // A project added asks once how its threads end; one that was chosen for already says nothing.
     askDelivery(target, last)
+    if (stay) {
+      await ws?.refresh()
+      return
+    }
     if (!onScreen) {
       await ws?.refresh()
       select(target, { kind: 'project', projectId: last })

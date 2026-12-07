@@ -41,6 +41,7 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { useHost } from './HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
 import { Input } from '../components/desktop-input'
+import { removeProject, removeProjectNotice } from './removeProject'
 
 /**
  * The open project's menu beside its name in the title bar: open it, start a thread in it, and set it up. The sidebar
@@ -48,6 +49,29 @@ import { Input } from '../components/desktop-input'
  */
 export function ProjectActions({ project }: { project: Project }) {
   useLanguage()
+  const menu = useProjectMenu(project)
+  return (
+    <>
+      <Menu label={t('Project actions')} align="end" icon={<Ellipsis size={14} />} items={menu.items} />
+      {menu.dialogs}
+    </>
+  )
+}
+
+/**
+ * A project's menu entries and the dialogs they open, on the host of the nearest store: the title bar's project menu
+ * and each row of Settings → Projects. `leave` runs an entry that shows the project or one of its threads, so Settings
+ * can close first. `show` entries follow Open project and New thread, and like them stay for a view-only device;
+ * `manage` entries go before Remove project. `act` runs a change on the host and refreshes the store.
+ */
+export function useProjectMenu(
+  project: Project,
+  {
+    leave = (go) => go(),
+    show = [],
+    manage = [],
+  }: { leave?: (go: () => void) => void; show?: MenuEntry[]; manage?: MenuEntry[] } = {},
+) {
   const ws = useWorkspace()
   const host = useHost()
   const { viewOnly, canWrite } = useHostWriteAccess()
@@ -57,9 +81,15 @@ export function ProjectActions({ project }: { project: Project }) {
   // Artifacts made for this project, found from its menu as well as from Artifacts.
   const projectPages = [...usePageIndex().pages.values()].filter((page) => page.projectId === project.id)
   const repos = ws.repos[project.id] ?? []
-  const all = ws.tasks.filter((task) => task.projectId === project.id)
   // Archive threads acts on the project's open threads; pinned and done ones stay.
-  const open = all.filter((task) => task.status !== 'archived' && !task.doneAt && !task.pinnedAt && !isRamuChat(task))
+  const open = ws.tasks.filter(
+    (task) =>
+      task.projectId === project.id &&
+      task.status !== 'archived' &&
+      !task.doneAt &&
+      !task.pinnedAt &&
+      !isRamuChat(task),
+  )
   const [renaming, setRenaming] = useState(false)
   const [routing, setRouting] = useState(false)
   const [settingUpCi, setSettingUpCi] = useState(false)
@@ -73,8 +103,6 @@ export function ProjectActions({ project }: { project: Project }) {
   })
   const undecided = delivery.data?.decided === false
   const [removing, setRemoving] = useState(false)
-  const [removeBusy, setRemoveBusy] = useState(false)
-  const [removeError, setRemoveError] = useState<string | null>(null)
 
   const connect = async () => {
     if (!canWrite()) return
@@ -117,7 +145,7 @@ export function ProjectActions({ project }: { project: Project }) {
           <FolderOpen size={14} /> {t('Open project')}
         </>
       ),
-      onSelect: () => ws.openProject(project.id),
+      onSelect: () => leave(() => ws.openProject(project.id)),
     },
     {
       key: 'new',
@@ -126,8 +154,9 @@ export function ProjectActions({ project }: { project: Project }) {
           <SquarePen size={14} /> {t('New thread')}
         </>
       ),
-      onSelect: () => ws.newTask(project.id),
+      onSelect: () => leave(() => ws.newTask(project.id)),
     },
+    ...show,
     { key: 'sep0', separator: true },
     {
       key: 'rename',
@@ -159,7 +188,7 @@ export function ProjectActions({ project }: { project: Project }) {
             submenu: projectPages.map((page) => ({
               key: page.id,
               label: `${page.icon} ${page.title}`,
-              onSelect: () => openPage(page.id, host.id),
+              onSelect: () => leave(() => openPage(page.id, host.id)),
             })),
           } as MenuEntry,
         ]
@@ -276,7 +305,7 @@ export function ProjectActions({ project }: { project: Project }) {
           <Hash size={14} /> {t('Start a topic for this project')}
         </>
       ),
-      onSelect: () => topicForProject(project.id, project.name),
+      onSelect: () => leave(() => topicForProject(project.id, project.name)),
     },
     {
       key: 'archive',
@@ -305,6 +334,7 @@ export function ProjectActions({ project }: { project: Project }) {
             )
         })(),
     },
+    ...manage,
     { key: 'sep3', separator: true },
     {
       key: 'remove',
@@ -318,14 +348,8 @@ export function ProjectActions({ project }: { project: Project }) {
     },
   ]
 
-  return (
+  const dialogs = (
     <>
-      <Menu
-        label={t('Project actions')}
-        align="end"
-        icon={<Ellipsis size={14} />}
-        items={viewOnly ? items.filter((entry) => entry.key === 'open' || entry.key === 'new') : items}
-      />
       {renaming && (
         <RenameProjectDialog
           name={project.name}
@@ -351,46 +375,56 @@ export function ProjectActions({ project }: { project: Project }) {
         />
       )}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
-      {removing && (
-        <Dialog
-          title={t('Remove “{0}”?', { 0: project.name })}
-          confirmLabel={t('Remove project')}
-          confirmDisabled={viewOnly}
-          danger
-          busy={removeBusy}
-          error={removeError}
-          onCancel={() => {
-            setRemoving(false)
-            setRemoveError(null)
-          }}
-          onConfirm={() =>
-            void (async () => {
-              if (!canWrite()) return
-              setRemoveBusy(true)
-              setRemoveError(null)
-              try {
-                await animateThreadListChange(async () => {
-                  await host.invoke('projects.remove', project.id, { deleteThreads: true })
-                  await ws.refresh()
-                })
-                for (const task of all) ws.forgetTask(task.id)
-                setRemoving(false)
-              } catch (e) {
-                setRemoveError(errorText(e))
-              } finally {
-                setRemoveBusy(false)
-              }
-            })()
-          }
-        >
-          <p>
-            {t(
-              'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Folders, worktrees and branches on the host stay.',
-            )}
-          </p>
-        </Dialog>
-      )}
+      {removing && <RemoveProjectDialog project={project} onClose={() => setRemoving(false)} />}
     </>
+  )
+  return {
+    items: viewOnly
+      ? items.filter((entry) => entry.key === 'open' || entry.key === 'new' || show.includes(entry))
+      : items,
+    dialogs,
+    act,
+    viewOnly,
+  }
+}
+
+/** Confirms removing a project from Ramu, saying what goes with it and what stays on the host. */
+function RemoveProjectDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const host = useHost()
+  const { viewOnly, canWrite } = useHostWriteAccess()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <Dialog
+      title={t('Remove “{0}” from Ramu?', { 0: project.name })}
+      confirmLabel={t('Remove project')}
+      confirmDisabled={viewOnly}
+      danger
+      busy={busy}
+      error={error}
+      onCancel={onClose}
+      onConfirm={() =>
+        void (async () => {
+          if (!canWrite()) return
+          setBusy(true)
+          setError(null)
+          try {
+            await animateThreadListChange(() => removeProject(host.invoke, ws, project.id))
+            onClose()
+          } catch (e) {
+            setError(errorText(e))
+          } finally {
+            setBusy(false)
+          }
+        })()
+      }
+    >
+      {removeProjectNotice().map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </Dialog>
   )
 }
 

@@ -14,6 +14,7 @@ describe('settings menu', () => {
       'connectors',
       'plugins',
       'skills',
+      'projects',
       'threads',
       'routines',
       'browser',
@@ -46,7 +47,7 @@ describe('settings menu', () => {
     expect(settingsSectionOf('customize')).toBeUndefined()
   })
 
-  it('leaves the host keyboard and screen pages, and linking chat apps, to the host', () => {
-    expect(HOST_ONLY_SECTIONS).toEqual(['Chat apps', 'Editor and terminal', 'Keyboard shortcuts'])
+  it('leaves the list of every host’s projects, the host keyboard and screen pages, and linking chat apps, to the host', () => {
+    expect(HOST_ONLY_SECTIONS).toEqual(['Projects', 'Chat apps', 'Editor and terminal', 'Keyboard shortcuts'])
   })
 })

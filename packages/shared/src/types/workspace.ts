@@ -18,6 +18,11 @@ export interface Project {
    * that has it, so lists across hosts show it once. Absent without a remote, or from a host that does not say.
    */
   repository?: string
+  /**
+   * False when the project's folder is missing on its host now, such as a drive that is not mounted or a folder moved
+   * away. Absent while it is there, and from a host that does not say.
+   */
+  reachable?: false
 }
 
 /** A saved command for a project, run from the window bar in a new terminal at the chat's workspace. */

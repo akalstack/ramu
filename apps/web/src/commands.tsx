@@ -156,6 +156,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       ? [{ id: 'project.add', title: t('Add project…'), category: t('Project'), run: shell.addProject }]
       : []),
     {
+      // Every host's projects, to rename, reorder, set up or remove them.
+      id: 'project.manage',
+      title: t('Manage projects'),
+      category: t('Project'),
+      run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'projects' } })),
+    },
+    {
       // Named with the words people look for: where shipping stops, and whether it ships, merges or pushes by itself.
       id: 'project.delivery',
       title: t('Delivery: finish line, auto ship, merge and push…'),

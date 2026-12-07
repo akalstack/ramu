@@ -59,10 +59,10 @@ const SINGLE_ENVIRONMENT_SECTIONS: readonly string[] = [
   'remote',
 ]
 /**
- * Always this window's own host: Hosts and phones describes the current environment, and Connectors and Skills act on
- * the window's own host.
+ * Always this window's own host: Hosts and phones describes the current environment, Connectors and Skills act on the
+ * window's own host, and Projects lists every host's projects itself, so the host chosen in the sidebar changes nothing.
  */
-const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'plugins', 'skills']
+const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'plugins', 'skills', 'projects']
 const isSingleEnvironmentSection = (section: string) => SINGLE_ENVIRONMENT_SECTIONS.includes(section)
 const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
 

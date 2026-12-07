@@ -18,6 +18,7 @@ import {
   CalendarClock,
   Code,
   Cpu,
+  FolderClosed,
   GitBranch,
   GitPullRequest,
   Globe,
@@ -60,6 +61,7 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   connectors: Plug,
   plugins: Puzzle,
   skills: BookOpen,
+  projects: FolderClosed,
   threads: MessageSquare,
   routines: CalendarClock,
   browser: Globe,
@@ -174,26 +176,28 @@ export function SettingsPage({
     reveal(entry.title)
   }
   // What the row under the title says. With one host and nothing to report, "Changes apply to this host" says nothing
-  // the person does not know, so the row is left out; a host needing permission still shows it.
-  const statusText = !scope
-    ? null
-    : scope.loading
-      ? t('Loading settings…')
-      : scope.targets.some((entry) => entry.error)
-        ? scope.targets
-            .filter((entry) => entry.error)
-            .map((entry) => `${entry.name}: ${entry.error}`)
-            .join(' · ')
-        : scope.readOnlyHosts.length
-          ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
-          : (scope.message ??
-            (scope.available.length > 1
-              ? t('Changes apply to {0}. To change another host, choose it in the sidebar.', {
-                  0: scope.targets[0]?.name ?? t('This host'),
-                })
-              : scope.permissionHosts.length
-                ? t('Changes apply to this host.')
-                : null))
+  // the person does not know, so the row is left out; a host needing permission still shows it. Projects lists every
+  // host's, each under its own name, so no one host is the one changes apply to.
+  const statusText =
+    !scope || section === 'projects'
+      ? null
+      : scope.loading
+        ? t('Loading settings…')
+        : scope.targets.some((entry) => entry.error)
+          ? scope.targets
+              .filter((entry) => entry.error)
+              .map((entry) => `${entry.name}: ${entry.error}`)
+              .join(' · ')
+          : scope.readOnlyHosts.length
+            ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
+            : (scope.message ??
+              (scope.available.length > 1
+                ? t('Changes apply to {0}. To change another host, choose it in the sidebar.', {
+                    0: scope.targets[0]?.name ?? t('This host'),
+                  })
+                : scope.permissionHosts.length
+                  ? t('Changes apply to this host.')
+                  : null))
   const title = (text: string, hits: number[]) =>
     hits.length ? [...text].map((char, i) => (hits.includes(i) ? <mark key={i}>{char}</mark> : char)) : text
   return (

@@ -38,6 +38,7 @@ import { BrowserSettings } from './BrowserSettings'
 import { VoiceSettings } from './VoiceSettings'
 import { ComputerUseSettings } from './ComputerSettings'
 import { TestDevicesPage } from './TestDeviceSettings'
+import { ProjectSettings } from './ProjectSettings'
 import { GitSettings } from './GitSettings'
 import { ModelSetsEditor } from './ModelSetsEditor'
 import { ResetDialog, type ResetTarget } from './ResetDialog'
@@ -298,6 +299,9 @@ export function SettingsPanel({
                 {page === 'browser' && <BrowserSettings {...draftProps} />}
                 {page === 'computer' && <ComputerUseSettings {...draftProps} />}
                 {page === 'devices' && <TestDevicesPage onLeave={hasChanges ? undefined : onClose} />}
+                {page === 'projects' && (
+                  <ProjectSettings onLeave={hasChanges || busy ? undefined : onClose} onOpen={openAt} />
+                )}
                 {page === 'memory' && (
                   <>
                     <MemorySettings

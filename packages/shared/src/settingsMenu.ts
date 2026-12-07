@@ -24,6 +24,8 @@ export const SETTINGS_MENU = [
   { id: 'connectors', label: 'Connectors', group: 'Work and tools', phone: true },
   { id: 'plugins', label: 'Plugins', group: 'Work and tools', phone: true },
   { id: 'skills', label: 'Skills', group: 'Work and tools', phone: true },
+  // Every host's projects in one list, with their menus' actions. The phone manages a project from its own menu.
+  { id: 'projects', label: 'Projects', group: 'Work and tools', phone: false },
   { id: 'threads', label: 'Threads', group: 'Work and tools', phone: true },
   { id: 'routines', label: 'Routines', group: 'Work and tools', phone: true },
   { id: 'browser', label: 'Browser', group: 'Work and tools', phone: true },

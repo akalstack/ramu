@@ -345,6 +345,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
       if (id === '@ramu/shared/repositoryIdentity')
         return load('../../../packages/shared/src/repositoryIdentity.ts', os, {}, globals)
+      if (id === '@ramu/shared/workspace/projectOrder')
+        return load('../../../packages/shared/src/workspace/projectOrder.ts', os, {}, globals)
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
       if (id.endsWith('/runtime/threadsSync')) return threadsSync

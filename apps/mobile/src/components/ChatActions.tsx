@@ -30,7 +30,7 @@ import {
   ArrowDown,
 } from '../icons'
 import { useRouter } from 'expo-router'
-import { moveProject } from '../runtime/threadGroups'
+import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import type { MobileProject } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import type { Chat } from '../runtime/types'

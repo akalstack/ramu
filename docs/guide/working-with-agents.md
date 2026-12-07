@@ -185,6 +185,20 @@ Each host tidies finished threads by itself, with no model call:
 
 Cleanup never touches a thread that is running, pinned, waiting on you or has commands running, nor Ramu's chat. A thread past its time whose worktree has uncommitted changes or unpushed commits is listed in **Needs you** under **Held from cleanup** ([Needs you](needs-you.md#needs-you)). Once a week the [morning brief](needs-you.md#morning-brief) says what cleanup did, with **Undo** to bring back the threads it archived; cleanup leaves those alone from then on.
 
+## Managing projects
+
+**Settings → Projects** (or **Manage projects** in the command menu) lists every project on every linked host, grouped by host with this one first. Each row shows the project's folder, its repositories (named when there are several), how many threads are open in it, and the other names and description agents see when they choose where to work. **Folder missing** marks a project whose folder isn't there now, such as a drive that isn't mounted. A host that isn't connected shows its projects as last seen, dimmed and read only.
+
+Each host has **Add project…** (an existing folder, as from the project switcher) and **New project…** (a name, one of Ramu's stacks or none, and where its folder goes; Ramu makes the folder, `ramu.json` and a first commit). Each project's **⋯** has the same entries as its menu beside the project switcher, plus:
+
+- **Show its threads** opens the threads overview narrowed to that project and host.
+- **Manage actions…** shows, hides, orders and edits the project's window bar actions.
+- **Move up** and **Move down** change the host's project order, which the project switcher and the phone follow.
+
+**Rename**, **Names for Auto…** (other names and a description), **Delivery…**, **Set up CI…**, the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** work as they do from the project's menu. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Rules and environment**.
+
+**Remove project** asks first. It deletes the project's threads, archived ones included, with their agent transcripts, stops their running agents and commands, and deletes the project's rules. The folder, its worktrees and their branches stay on the host; adding the folder again brings the project back without its threads.
+
 ## Projects on other hosts
 
 With **Auto** as the destination, New thread also weighs the projects on your other connected hosts. A request that belongs to one of them starts there, in that project's default checkout, and the thread opens. When more than one project could fit, it asks. For work that spans several repositories, add them to one project: a folder that holds them all gives one thread every repository.

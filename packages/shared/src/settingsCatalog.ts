@@ -19,6 +19,23 @@ export interface SettingsCatalogEntry {
 /** Every individual setting, so search finds "Primary color" and jumps to it, not just the page it lives on. */
 export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
+    section: 'projects',
+    title: 'Projects',
+    help: 'Every project on every linked host: its folder, repositories and threads, and the actions of its menu.',
+    words:
+      'projects folders repositories repos manage list hosts rename aliases description order move up down remove forget missing folder delivery ci reveal finder',
+  },
+  {
+    section: 'projects',
+    title: 'Add project',
+    words: 'add open existing folder repository import project clone',
+  },
+  {
+    section: 'projects',
+    title: 'New project',
+    words: 'create new project start empty stack generator folder',
+  },
+  {
     section: 'computer',
     title: 'Computer use',
     words:

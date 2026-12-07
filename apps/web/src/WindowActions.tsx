@@ -135,9 +135,7 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
           onClose={() => setEditing(null)}
         />
       )}
-      {managing && !editing && (
-        <ManageDialog projectId={projectId} actions={actions} onEdit={setEditing} onClose={() => setManaging(false)} />
-      )}
+      {managing && !editing && <ManageActionsDialog projectId={projectId} onClose={() => setManaging(false)} />}
     </>
   )
   if (!actions.length)
@@ -419,6 +417,25 @@ function SortableActionRow({ id, busy, children }: { id: string; busy: boolean; 
       />
       {children}
     </div>
+  )
+}
+
+/**
+ * A project's saved actions to show, hide, order, add and edit, on the host of the nearest store: from the window bar,
+ * and from the project's row in Settings → Projects.
+ */
+export function ManageActionsDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const actions = useProjectActions(projectId)
+  const [editing, setEditing] = useState<ProjectAction | 'new' | null>(null)
+  return editing ? (
+    <ActionDialog
+      projectId={projectId}
+      actions={actions}
+      action={editing === 'new' ? null : editing}
+      onClose={() => setEditing(null)}
+    />
+  ) : (
+    <ManageDialog projectId={projectId} actions={actions} onEdit={setEditing} onClose={onClose} />
   )
 }
 

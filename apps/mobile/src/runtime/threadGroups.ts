@@ -11,16 +11,6 @@ export function splitDone<T extends { doneAt?: number | null }>(threads: readonl
   }
 }
 
-/** A host's project ids with one moved a place up (-1) or down (1); null at the edge, where there is nowhere to go. */
-export function moveProject(ids: readonly string[], id: string, by: -1 | 1): string[] | null {
-  const at = ids.indexOf(id)
-  const to = at + by
-  if (at < 0 || to < 0 || to >= ids.length) return null
-  const next = [...ids]
-  ;[next[at], next[to]] = [next[to]!, next[at]!]
-  return next
-}
-
 /**
  * The identities to narrow the list by, across the shown hosts: by id, since copying settings keeps an identity's id
  * on every host, so one choice covers them all. Null with fewer than two, where there is nothing to choose.

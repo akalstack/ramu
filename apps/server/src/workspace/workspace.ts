@@ -335,6 +335,19 @@ export class Workspace {
     return { cwd, additionalDirs, covers }
   }
 
+  /** The folder a project stands for: the one it was added from, else its first repository's. */
+  projectFolder(project: Pick<Project, 'id' | 'root'>): string | null {
+    return project.root ?? this.listRepositories(project.id)[0]?.root ?? null
+  }
+
+  /** Projects as lists show them, each marked `reachable: false` while its folder is missing. */
+  listProjectsWithReach(): Project[] {
+    return this.listProjects().map((project) => {
+      const folder = this.projectFolder(project)
+      return folder && !existsSync(folder) ? { ...project, reachable: false as const } : project
+    })
+  }
+
   listRepositories(projectId: string): Repository[] {
     return this.db
       .prepare('SELECT id, project_id AS projectId, name, root FROM repositories WHERE project_id = ? ORDER BY name')

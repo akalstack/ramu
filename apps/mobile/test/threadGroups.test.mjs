@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { identityChoices, identityOfProject, moveProject, splitDone } from '../src/runtime/threadGroups.ts'
+import { identityChoices, identityOfProject, splitDone } from '../src/runtime/threadGroups.ts'
 
 test('threads marked done leave their states for one Done list, most recently finished first', () => {
   const { open, done } = splitDone([
@@ -17,14 +17,6 @@ test('threads marked done leave their states for one Done list, most recently fi
     done.map((thread) => thread.id),
     ['c', 'b'],
   )
-})
-
-test('a project moves one place in its host’s order, and not past either end', () => {
-  assert.deepEqual(moveProject(['a', 'b', 'c'], 'b', -1), ['b', 'a', 'c'])
-  assert.deepEqual(moveProject(['a', 'b', 'c'], 'b', 1), ['a', 'c', 'b'])
-  assert.equal(moveProject(['a', 'b', 'c'], 'a', -1), null)
-  assert.equal(moveProject(['a', 'b', 'c'], 'c', 1), null)
-  assert.equal(moveProject(['a', 'b'], 'gone', 1), null)
 })
 
 test('identities to filter by span the shown hosts by id, from two of them, and each project reads its own host', () => {

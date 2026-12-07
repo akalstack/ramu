@@ -10130,4 +10130,41 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That was already answered.': 'Itu sudah dijawab.',
   'Asked you to do something': 'Memintamu melakukan sesuatu',
   'Asking you to do something': 'Sedang memintamu melakukan sesuatu',
+  'Every project on every linked host: its folder, repositories and threads, and the actions of its menu.':
+    'Setiap proyek di setiap host yang tertaut: foldernya, repositorinya, thread-nya, dan aksi di menunya.',
+  'Each project is a folder on one host. Agents see its name, other names and description when they choose where to work. Removing a project never deletes its files.':
+    'Setiap proyek adalah folder di satu host. Agen melihat nama, nama lain, dan deskripsinya saat memilih tempat bekerja. Menghapus proyek tidak pernah menghapus file-nya.',
+  'Its projects as last seen, read only until it connects.':
+    'Proyeknya seperti terakhir terlihat, hanya bisa dibaca sampai host ini tersambung.',
+  'Loading projects…': 'Memuat proyek…',
+  'No projects on this host yet. Add a folder with a repository in it, or start a new project.':
+    'Belum ada proyek di host ini. Tambahkan folder berisi repositori, atau mulai proyek baru.',
+  'No projects seen on this host yet. They show here once it connects.':
+    'Belum ada proyek yang terlihat di host ini. Proyeknya muncul di sini setelah host tersambung.',
+  'Folder missing': 'Folder hilang',
+  'No folder': 'Tanpa folder',
+  '1 repository': '1 repositori',
+  'No open threads': 'Tidak ada thread terbuka',
+  '1 open thread': '1 thread terbuka',
+  '{0} open threads': '{0} thread terbuka',
+  'Also called {0}': 'Disebut juga {0}',
+  'Actions for {0}': 'Aksi untuk {0}',
+  'Show its threads': 'Tampilkan thread-nya',
+  'Manage projects': 'Kelola proyek',
+  'Shared by every project': 'Berlaku untuk setiap proyek',
+  'Checkout and branches': 'Checkout dan branch',
+  'New threads use the defaults in Git. A project’s ramu.json can set its own checkout, branch names and commit style, and its test and build commands.':
+    'Thread baru memakai default di Git. ramu.json milik proyek bisa menetapkan checkout, nama branch, gaya commit, serta perintah test dan build-nya sendiri.',
+  'Open Git': 'Buka Git',
+  'Project rules': 'Aturan proyek',
+  'Rules that apply to one project, and environment variables, are in Rules and environment.':
+    'Aturan yang berlaku untuk satu proyek, juga variabel lingkungan, ada di Aturan dan lingkungan.',
+  'Open rules': 'Buka aturan',
+  'Ramu makes the folder with the stack’s starter files, a ramu.json and a first commit.':
+    'Ramu membuat foldernya dengan file awal dari stack, ramu.json, dan commit pertama.',
+  'Remove “{0}” from Ramu?': 'Hapus “{0}” dari Ramu?',
+  'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Its project rules are deleted too.':
+    'Thread-nya, termasuk yang diarsipkan, dihapus beserta transkrip agennya, dan agen serta perintah yang sedang berjalan dihentikan. Aturan proyeknya juga dihapus.',
+  'Its folder, worktrees and branches stay on the host. Adding the folder again brings the project back without its threads.':
+    'Folder, worktree, dan branch-nya tetap ada di host. Menambahkan foldernya lagi mengembalikan proyek ini tanpa thread-nya.',
 }

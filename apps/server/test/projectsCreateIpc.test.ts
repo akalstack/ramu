@@ -83,3 +83,12 @@ it('creates the project in any chosen parent the host can write, unless browse r
 it('tells the client where a new project goes when none is chosen', async () => {
   expect(await methods['projects.defaultParent']!.run()).toBe(join(home, 'Projects'))
 })
+
+it('lists a project whose folder is gone as unreachable, and one still there without the mark', async () => {
+  const kept = await create({ name: 'kept' })
+  const gone = await create({ name: 'gone' })
+  rmSync(gone.path, { recursive: true, force: true })
+  const listed = (await methods['projects.list']!.run()) as { id: string; reachable?: false }[]
+  expect(listed.find((project) => project.id === gone.project.id)?.reachable).toBe(false)
+  expect(listed.find((project) => project.id === kept.project.id)).not.toHaveProperty('reachable')
+})

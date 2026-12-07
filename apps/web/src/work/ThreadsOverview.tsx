@@ -21,7 +21,7 @@ import { withDayHeadings } from './dayHeadings'
 import { ThreadList, type ThreadListRow } from '../sidebar/projects/ThreadList'
 import { DoneThreadList } from '../sidebar/projects/OlderDoneRow'
 import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
-import { archivedThreads, takeArchivedRequest } from '../sidebar/projects/threadLists'
+import { archivedThreads, takeWorkThreadsRequest } from '../sidebar/projects/threadLists'
 import { pinnedFirst } from '../sidebar/projects/constants'
 import { WorkLive } from '../live/WorkLive'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
@@ -55,19 +55,26 @@ export function ThreadsOverview() {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const sources = useHostThreads(computers)
-  const [state, setState] = useState<ThreadState>(() => (takeArchivedRequest() ? 'archived' : 'active'))
-  useEffect(() => {
-    const show = () => {
-      if (takeArchivedRequest()) setState('archived')
-    }
-    window.addEventListener('ramu:archived', show)
-    return () => window.removeEventListener('ramu:archived', show)
-  }, [])
-  const [host, setHost] = useState(ALL)
+  // What it was opened for (Archived, or one project's threads), taken once as it mounts and again on each later ask.
+  const [asked] = useState(takeWorkThreadsRequest)
+  const [state, setState] = useState<ThreadState>(asked?.archived ? 'archived' : 'active')
+  const [host, setHost] = useState(asked?.host ?? ALL)
   // Threads whose started threads are folded away, by host and id.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
-  const [project, setProject] = useState(ALL)
+  const [project, setProject] = useState(asked?.project ? `name:${asked.project}` : ALL)
   const [identity, setIdentity] = useState(ALL)
+  useEffect(() => {
+    const show = () => {
+      const request = takeWorkThreadsRequest()
+      if (!request) return
+      setState(request.archived ? 'archived' : 'active')
+      setHost(request.host ?? ALL)
+      setProject(request.project ? `name:${request.project}` : ALL)
+      setIdentity(ALL)
+    }
+    window.addEventListener('ramu:work-threads', show)
+    return () => window.removeEventListener('ramu:work-threads', show)
+  }, [])
   const shown = sources.filter((source) => host === ALL || source.host === host)
   // Identities are named alike across hosts (copying settings keeps their ids), so one choice covers every host.
   const identitiesOf = useHostsIdentities(sources.map((source) => source.host))

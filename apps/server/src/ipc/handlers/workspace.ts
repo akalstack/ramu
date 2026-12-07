@@ -176,7 +176,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         : 0),
   })
   return {
-    'projects.list': { args: z.tuple([]), run: () => projectRepositories.label(workspace.listProjects()) },
+    'projects.list': { args: z.tuple([]), run: () => projectRepositories.label(workspace.listProjectsWithReach()) },
     'projects.route': {
       args: z.tuple([
         z.string().min(1).max(20_000),
@@ -588,7 +588,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       run: (projectId: string) => {
         // Only folders Ramu already knows about can be revealed.
         const project = workspace.listProjects().find((p) => p.id === projectId)
-        const target = project?.root ?? workspace.listRepositories(projectId)[0]?.root
+        const target = project && workspace.projectFolder(project)
         if (!target) throw new Error('This project has no folder')
         return host.native('reveal', target)
       },

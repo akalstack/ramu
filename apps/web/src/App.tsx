@@ -358,8 +358,8 @@ function Shell() {
   }, [])
   useEffect(() => {
     const open = () => ws.setSidebar('work')
-    window.addEventListener('ramu:archived', open)
-    return () => window.removeEventListener('ramu:archived', open)
+    window.addEventListener('ramu:work-threads', open)
+    return () => window.removeEventListener('ramu:work-threads', open)
   }, [ws])
   useEffect(() => {
     const open = (event: Event) => {

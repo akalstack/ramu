@@ -96,12 +96,11 @@ function control() {
   )!
   return render(component.type, component.props)
 }
-function manager() {
-  const entry = nodes(control()).find(
-    (entry) => typeof entry.type === 'function' && entry.type.name === 'ManageDialog',
-  )!
+const child = (tree: ReactNode, name: string) => {
+  const entry = nodes(tree).find((entry) => typeof entry.type === 'function' && entry.type.name === name)!
   return render(entry.type, entry.props)
 }
+const manager = () => child(child(control(), 'ManageActionsDialog'), 'ManageDialog')
 const button = (tree: ReactNode, label: string) =>
   nodes(tree).find(
     (entry) => entry.type === 'button' && (entry.props['aria-label'] === label || entry.props.children === label),
