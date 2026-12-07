@@ -73,7 +73,7 @@ function WelcomeGate() {
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the saved state has loaded
   }, [store.ready])
-  // Kept only once the start above was decided, so the Ramu tab every launch begins on does not replace the saved place.
+  // Kept only once the start above was decided, so the Chat tab every launch begins on does not replace the saved place.
   useEffect(() => {
     if (openOn !== 'last' || !checked.current) return
     const place = placeToKeep(path)
@@ -140,6 +140,7 @@ function Navigator() {
               animation: arrivalAnimation((route.params as { started?: string } | undefined)?.started),
             })}
           />
+          <Stack.Screen name="topic/[key]" />
           <Stack.Screen name="chat/[id]/changes" />
           <Stack.Screen name="chat/[id]/file" />
           <Stack.Screen name="chat/[id]/aside" />

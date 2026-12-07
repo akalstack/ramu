@@ -264,6 +264,17 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
+/**
+ * Background work as it was when `hold` turned on, for what is under a covering screen: the counts are rebuilt with every
+ * change to any thread, and what nobody can see should not be drawn again for each one.
+ */
+export function HoldBackgroundWork({ hold, children }: { hold: boolean; children: ReactNode }) {
+  const value = useBackgroundWork()
+  const held = useRef(value)
+  if (!hold) held.current = value
+  return <Context.Provider value={held.current}>{children}</Context.Provider>
+}
+
 export function useBackgroundWork() {
   const value = useContext(Context)
   if (!value) throw new Error('BackgroundWorkProvider missing')

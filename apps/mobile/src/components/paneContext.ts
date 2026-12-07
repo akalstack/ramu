@@ -1,6 +1,9 @@
 import { createContext, use, useCallback } from 'react'
 import { useRouter } from 'expo-router'
 import { threadRoute, type ThreadOrigin as Origin } from '../runtime/splitLayout'
+import { homeRoute } from '../runtime/ramuHosts'
+import { EVERYTHING } from '../runtime/ramuTopics'
+import { useLatestStore } from '../runtime/store'
 
 /** Rows in the list beside an open thread open threads in place, and the open one is marked. */
 export const ThreadPicker = createContext<{ openId: string; open(id: string): void } | null>(null)
@@ -15,16 +18,22 @@ export const ThreadOrigin = createContext<Origin>('threads')
 export const useThreadPicker = () => use(ThreadPicker)
 export const useInDetailPane = () => use(DetailPane)
 
-/** Opens a thread in place beside the list it was picked from, or as its own screen remembering that list. */
+/**
+ * Opens a thread in place beside the list it was picked from, or as its own screen remembering that list. A Ramu
+ * conversation opens as its chat, the same screen the Chat list and a notification open.
+ */
 export function useOpenThread() {
   const router = useRouter()
+  const latest = useLatestStore()
   const picker = use(ThreadPicker)
   const origin = use(ThreadOrigin)
   return useCallback(
     (id: string) => {
+      const chat = latest().chats.find((entry) => entry.id === id)
+      if (chat?.kind === 'ramu-chat') return router.push(homeRoute(chat, EVERYTHING))
       if (picker) return picker.open(id)
       router.push(threadRoute(id, origin))
     },
-    [picker, origin, router],
+    [latest, picker, origin, router],
   )
 }

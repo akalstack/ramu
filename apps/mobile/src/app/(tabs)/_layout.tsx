@@ -5,7 +5,7 @@ import { NativeTabs } from 'expo-router/native-tabs'
 import { ScreenCovered } from '../../components/screenCovered'
 import { HoldStore } from '../../runtime/store'
 import { useTheme } from '../../theme'
-import { useBackgroundWork } from '../../runtime/backgroundWork'
+import { HoldBackgroundWork, useBackgroundWork } from '../../runtime/backgroundWork'
 import { useNeedsYouCount } from '../../runtime/needsYouWaiting'
 import { PullRequestFeed, useOpenPullRequestRows } from '../../runtime/pullRequestsWaiting'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
@@ -16,14 +16,28 @@ import chatMarkSelected from '../../../assets/tabs/chat-selected.png'
 // The app's places, as a native tab bar (Liquid Glass on iOS 26), the same four the desktop has: Chat, Work, Needs you and
 // Settings. Each tab holds its own stack, so a thread opened from any of them pushes on the root stack above the bar.
 export default function TabsLayout() {
+  // A chat, a thread, a sheet or Settings over the tabs: everything under it, the bar's counts included, keeps the store
+  // and the background work as they were instead of following every change, and its working animations rest. Both
+  // holds sit above the whole tab tree, so a reply streaming on screen draws nothing beneath it.
+  const [covered, setCovered] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setCovered(false)
+      return () => setCovered(true)
+    }, []),
+  )
   return (
-    <PullRequestFeed>
-      <Tabs />
-    </PullRequestFeed>
+    <HoldStore hold={covered}>
+      <HoldBackgroundWork hold={covered}>
+        <PullRequestFeed>
+          <Tabs covered={covered} />
+        </PullRequestFeed>
+      </HoldBackgroundWork>
+    </HoldStore>
   )
 }
 
-function Tabs() {
+function Tabs({ covered }: { covered: boolean }) {
   const { c, scheme } = useTheme()
   const t = useT()
   const say = useSay()
@@ -34,15 +48,6 @@ function Tabs() {
   const workWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
   const waitingLabel = (tab: string, count: number) =>
     count > 0 ? `${tab}, ${say('{0} need you', { 0: count })}` : undefined
-  // A thread, a sheet or Settings over the tabs: what is under it waits for the store, instead of following every
-  // change, and its working animations rest.
-  const [covered, setCovered] = useState(false)
-  useFocusEffect(
-    useCallback(() => {
-      setCovered(false)
-      return () => setCovered(true)
-    }, []),
-  )
   // iOS keeps UIKit's own (Liquid Glass) bar. Android gets the Material 3 navigation bar, coloured from our palette.
   const material =
     Platform.OS === 'android'
@@ -60,30 +65,28 @@ function Tabs() {
       : {}
   return (
     // On iPad the bar can become UIKit's sidebar (iPadOS 18+), so a wide screen gets the side navigation iPad apps use.
-    <HoldStore hold={covered}>
-      <ScreenCovered value={covered}>
-        <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown" sidebarAdaptable {...material}>
-          <NativeTabs.Trigger name="(ramu)">
-            {/* Ramu's r., as on the desktop's rail: a template image tinted like the symbols beside it, heavier when selected. */}
-            <NativeTabs.Trigger.Icon src={{ default: chatMark, selected: chatMarkSelected }} renderingMode="template" />
-            <NativeTabs.Trigger.Label>{say('Chat')}</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="work" accessibilityLabel={waitingLabel(say('Work'), workWaiting)}>
-            <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
-            <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
-            {workWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(workWaiting)}</NativeTabs.Trigger.Badge> : null}
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYouCount)}>
-            <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
-            <NativeTabs.Trigger.Label>{t.needsYou}</NativeTabs.Trigger.Label>
-            {needsYouCount > 0 ? <NativeTabs.Trigger.Badge>{badgeText(needsYouCount)}</NativeTabs.Trigger.Badge> : null}
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="settings">
-            <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} md="settings" />
-            <NativeTabs.Trigger.Label>{t.settings}</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-        </NativeTabs>
-      </ScreenCovered>
-    </HoldStore>
+    <ScreenCovered value={covered}>
+      <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown" sidebarAdaptable {...material}>
+        <NativeTabs.Trigger name="(ramu)">
+          {/* Ramu's r., as on the desktop's rail: a template image tinted like the symbols beside it, heavier when selected. */}
+          <NativeTabs.Trigger.Icon src={{ default: chatMark, selected: chatMarkSelected }} renderingMode="template" />
+          <NativeTabs.Trigger.Label>{say('Chat')}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="work" accessibilityLabel={waitingLabel(say('Work'), workWaiting)}>
+          <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
+          <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
+          {workWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(workWaiting)}</NativeTabs.Trigger.Badge> : null}
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYouCount)}>
+          <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
+          <NativeTabs.Trigger.Label>{t.needsYou}</NativeTabs.Trigger.Label>
+          {needsYouCount > 0 ? <NativeTabs.Trigger.Badge>{badgeText(needsYouCount)}</NativeTabs.Trigger.Badge> : null}
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="settings">
+          <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} md="settings" />
+          <NativeTabs.Trigger.Label>{t.settings}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    </ScreenCovered>
   )
 }

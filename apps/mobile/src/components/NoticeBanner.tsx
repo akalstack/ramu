@@ -46,7 +46,7 @@ export function NoticeBanner() {
     opacity: slide.value,
     transform: [{ translateY: interpolate(slide.value, [0, 1], [-24, 0]) }],
   }))
-  // In front already: a pushed thread, or one drawn inside a tab (Ramu's home chat), which has no `id` in the route.
+  // In front already: a pushed thread, or one of Ramu's chats, which has no `id` in its route.
   const noticeSession = notice && store.chats.find((chat) => chat.id === notice.chatId)?.sessionId
   const viewing = Boolean(
     notice && (openChat === notice.chatId || (noticeSession && isThreadViewed(notice.computerId, noticeSession))),

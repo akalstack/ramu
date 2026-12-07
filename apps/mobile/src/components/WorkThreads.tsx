@@ -83,7 +83,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
   const edge = useScrolledUnderBar(40)
   const store = useStore()
   const { projects, selected, computers, outbox: allOutbox } = store
-  // Ramu's chat is the Ramu tab, never a row here.
+  // Ramu's chats open from the Chat tab, never as a row here.
   const chats = useMemo(() => store.chats.filter((chat) => !isRamuChat(chat)), [store.chats])
   // With several hosts the list merges all of them by default; picking one host shows just that host.
   const multi = computers.length > 1

@@ -1382,29 +1382,20 @@ test('Android surfaces have no blanket shadow; iOS uses native Liquid Glass', ()
   assert.equal(ios.type, 'NativeGlass')
 })
 
-test("Ramu's home message box keeps a gap above the iPhone's tab bar and shares its edges; the keys take the gap over", () => {
-  const keyboard = (os, liquidGlass = true) =>
-    load('components/Keyboard.tsx', os, {
-      './Glass': { liquidGlass },
-      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 83 }) },
-      'react-native-keyboard-controller': { KeyboardProvider: 'KeyboardProvider' },
-      'react-native-reanimated': { default: { View: 'AnimatedView' } },
-    })
-  const ios = keyboard('ios')
-  const home = ios.ComposerDock({ overTabBar: true, children: null }).props.style
-  const thread = ios.ComposerDock({ children: null }).props.style
-  assert.equal(thread.paddingBottom, 83)
-  assert.equal(thread.paddingHorizontal, 0)
-  assert.equal(home.paddingBottom, 83 + 10)
-  // The composer's own 10-point margin plus this lines it up with the floating bar's 21-point edges.
-  assert.equal(home.paddingHorizontal, 11)
-  assert.deepEqual({ ...keyboard('ios', false).tabBarDock(true) }, { gap: 10, inset: 0 })
-  assert.deepEqual({ ...keyboard('android').tabBarDock(true) }, { gap: 0, inset: 0 })
-  // The lift subtracts the gap with the home-indicator slack, so the open box sits as snug over the keys as a thread's.
-  const lift = (gap) => ios.KeyboardLift({ keyboard: { height: 336 }, gap, children: null }).props.lift
-  assert.equal(lift(0) - lift(10), 10)
+test('the message box sits on the home indicator and lifts with the keys, the same in every chat', () => {
+  const ios = load('components/Keyboard.tsx', 'ios', {
+    './Glass': { liquidGlass: true },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 83 }) },
+    'react-native-keyboard-controller': { KeyboardProvider: 'KeyboardProvider' },
+    'react-native-reanimated': { default: { View: 'AnimatedView' } },
+  })
+  const dock = ios.ComposerDock({ children: null }).props.style
+  assert.equal(dock.paddingBottom, 83)
+  assert.equal(dock.paddingHorizontal, undefined)
+  // The home-indicator padding hides behind the keys, so the box is lifted that much less than the keyboard.
+  const lift = ios.KeyboardLift({ keyboard: { height: 336 }, children: null }).props.lift
+  assert.equal(lift, 336 - (83 - 8))
 })
-
 test('appearance overrides reach native controls and System releases the override', () => {
   let preference = 'dark'
   const nativeSchemes = []
@@ -7569,6 +7560,30 @@ test('routine callbacks recheck the current host role before every RPC, includin
   await original.pauseRoutine('a', 'routine', true)
   assert.equal(calls[0][1], 'routines.pause')
   assert.ok(calls.some((call) => call[1] === 'routines.list'))
+  hooks.dispose()
+})
+
+test('under a covering screen the tabs keep the background work they last showed, then catch up when uncovered', () => {
+  const hooks = hookHarness()
+  let current = { needsYou: { needsYou: 1 } }
+  const { HoldBackgroundWork } = load('runtime/backgroundWork.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => current },
+    './store': { useStore: () => ({}) },
+    './needsYou': { buildNeedsYou: () => null },
+    '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}) },
+  })
+  let hold = false
+  const shown = () => hooks.render(() => HoldBackgroundWork({ hold, children: null })).props.value
+  const first = current
+  assert.equal(shown(), first)
+  hold = true
+  current = { needsYou: { needsYou: 2 } }
+  // A reply streaming in the chat on top changes the counts many times; nothing beneath is handed a new value.
+  assert.equal(shown(), first)
+  current = { needsYou: { needsYou: 3 } }
+  assert.equal(shown(), first)
+  hold = false
+  assert.equal(shown(), current)
   hooks.dispose()
 })
 

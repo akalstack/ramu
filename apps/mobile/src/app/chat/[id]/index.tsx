@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, t
 import { Alert, Platform, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useThreadViewing } from '../../../runtime/threadViewing'
 import {
   Activity,
@@ -47,7 +47,9 @@ import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { MAKE_PAGE_PROMPT } from '@ramu/shared/artifacts'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
-import { useChat, useLatestStore, useStoreFields, type OutboxItem } from '../../../runtime/store'
+import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
+import { homeRoute } from '../../../runtime/ramuHosts'
+import { EVERYTHING } from '../../../runtime/ramuTopics'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
@@ -118,7 +120,7 @@ import { GalleryItem, ImageGalleryProvider } from '../../../components/ImageGall
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass, TopFade } from '../../../components/Glass'
-import { ComposerDock, KeyboardLift, tabBarDock, useKeyboardHeight } from '../../../components/Keyboard'
+import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { PendingBubble } from '../../../components/Outbox'
 import { SteeringBubble } from '../../../components/SteeringBubble'
@@ -187,6 +189,12 @@ const rememberNextMessages = (key: string, list: string[]) => {
 
 export default function ChatScreen() {
   const { id, from, started } = useLocalSearchParams<{ id: string; from?: string; started?: ThreadArrival }>()
+  // A link to a Ramu conversation as a thread opens it as its chat instead, the one screen every way in shares.
+  const conversation = useStoreValue((s) => {
+    const chat = s.chats.find((entry) => entry.id === id)
+    return chat?.kind === 'ramu-chat' ? chat : null
+  })
+  if (conversation) return <Redirect href={homeRoute(conversation, EVERYTHING)} />
   return (
     <ThreadSplit id={id} from={from}>
       <ChatView key={id} id={id} started={started} />
@@ -194,14 +202,12 @@ export default function ChatScreen() {
   )
 }
 
-/** Ramu's own chat as the Ramu tab's root: named Ramu, with its own header actions and lines above the message box. */
+/** One of Ramu's chats opened from the Chat list: its own name, header actions and lines above the message box. */
 export interface RamuChrome {
   right: ReactNode
   above: ReactNode
   /** The header's title in place of "Ramu": the chat's own name once it is opened from Ramu's list. */
   title?: string
-  /** Opened from Ramu's list, so the header leads back to it. */
-  back?: boolean
   /** Pills that join the chat's activity row, such as the threads it looks after, so they add no row of their own. */
   pills?: ReactNode
 }
@@ -342,9 +348,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   }
   // The message box's home-indicator padding hides behind the keys, so the keyboard covers that much less of the list
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
-  // Over the tab bar (Ramu's home chat) the box keeps a gap above it, which the rising keys take over too.
-  const tabBar = tabBarDock(!!ramu)
-  const keyboardSlack = (ios ? Math.max(0, insets.bottom - space.s) : -space.s) + tabBar.gap
+  const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
   const keyboard = useKeyboardHeight()
   // Native scroll-edge chrome overlays the list; UIKit supplies its top inset. Beside the thread list the page draws its
   // own header above the list instead, as on Android.
@@ -1314,7 +1318,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
       <Screen covered={!contentScreenFocused}>
         <Header
           align="left"
-          back={!ramu || !!ramu.back}
+          back
           title={ramu ? (ramu.title ?? tr('Main chat')) : chat.title}
           subtitle={
             chat.projectId !== STANDALONE ? (
@@ -1854,10 +1858,10 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                   }}
                 />
               ) : null}
-              <KeyboardLift keyboard={keyboard} gap={tabBar.gap}>
+              <KeyboardLift keyboard={keyboard}>
                 <BottomFade height={composerHeight * 0.75} color={c.page} />
                 {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
-                <ComposerDock overTabBar={!!ramu} onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
+                <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
                   {chat.status === 'archived' && !viewer ? (
                     // An archived thread takes no messages; it is unarchived first, which is offered right here.
                     <Glass

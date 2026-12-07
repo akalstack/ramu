@@ -180,7 +180,6 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
             id={id}
             ramu={{
               right,
-              back: true,
               pills: (
                 <>
                   <RamuThreads computerId={computerId} topic={topic} topics={topics ?? []} />

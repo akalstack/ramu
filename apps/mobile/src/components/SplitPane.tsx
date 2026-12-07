@@ -72,7 +72,7 @@ function ThreadListPane({ openId }: { openId: string }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const store = useStore()
-  // Ramu's chat is the Ramu tab, never a row in a thread list.
+  // Ramu's chats open from the Chat tab, never as a row in a thread list.
   const chats = useMemo(() => store.chats.filter((chat) => !isRamuChat(chat)), [store.chats])
   const [limit, setLimit] = useState(PAGE)
   const list = useMemo(() => paneThreads(chats, openId, limit), [chats, openId, limit])
