@@ -1,11 +1,11 @@
-// The thread list's filters as one row of chips: state, project and host. A chip set to anything but its default is
-// highlighted with a × that clears it, so the list never hides threads without saying so.
+// Work's filters as one row of chips: state, project, identity, host and grouping. A chip set to anything but its
+// default is highlighted with a × that clears it, so the list never hides threads without saying so.
 import { cn } from 'cn'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { DEFAULT_THREAD_FILTERS, type ThreadStatusFilter } from '@ramu/shared/threadList'
 import { Button } from '@/components/desktop-button'
 import { CHIP_CLASS } from '@/components/button-classes'
-import { ChevronsUpDown, X } from '@/icons'
+import { ChevronDown, X } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu } from '../Menu'
 import { ComputerSwitcher, useComputers } from '../workspace/computers'
@@ -17,7 +17,7 @@ const CHIP = `${CHIP_CLASS} max-w-40 min-w-0 gap-1 [-webkit-app-region:no-drag]`
 // A chip set to anything but its default is filled, as the mockup's chosen chip; violet stays for running work.
 const CHOSEN = 'bg-hover text-foreground shadow-none'
 
-export const STATUS_LABELS: Record<ThreadStatusFilter, string> = {
+const STATUS_LABELS: Record<ThreadStatusFilter, string> = {
   active: 'Active',
   done: 'Done',
   archived: 'Archived',
@@ -25,7 +25,7 @@ export const STATUS_LABELS: Record<ThreadStatusFilter, string> = {
 }
 
 /** The label a project filter shows: its name, or No project. */
-export const projectLabel = (project: string | null) =>
+const projectLabel = (project: string | null) =>
   project === null ? t('All projects') : project === NO_PROJECT ? t('No project') : project
 
 export function ThreadFilterBar() {
@@ -47,7 +47,7 @@ export function ThreadFilterBar() {
     a.localeCompare(b),
   )
   return (
-    <div className="flex flex-wrap items-center gap-1 px-1" role="group" aria-label={t('Filters')}>
+    <div className="flex min-w-0 items-center gap-1.5" role="group" aria-label={t('Filters')}>
       <FilterChip
         label={t('State')}
         value={t(STATUS_LABELS[filters.status])}
@@ -111,7 +111,7 @@ export function ThreadFilterBar() {
       <ComputerSwitcher chip={CHIP} chosen={CHOSEN} />
       <FilterChip
         label={t('Group')}
-        value={filters.grouping === 'board' ? t('Board') : t('By what it needs')}
+        value={filters.grouping === 'board' ? t('Group: board') : t('Group: state')}
         chosen={filters.grouping === 'board'}
         clear={() => setThreadFilters({ grouping: 'needs' })}
         items={[
@@ -159,7 +159,7 @@ function FilterChip({
         icon={
           <>
             <span className="min-w-0 truncate">{value}</span>
-            {!chosen && <ChevronsUpDown size={12} className="flex-none text-muted-foreground" />}
+            {!chosen && <ChevronDown size={12} className="flex-none text-muted-foreground" />}
           </>
         }
       />

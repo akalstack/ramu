@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
+import type { MergedPullRequestRow } from '@ramu/shared/pullRequests'
 
 const state = vi.hoisted(() => ({
   ws: {} as Record<string, unknown>,
@@ -35,7 +36,18 @@ vi.mock('../src/sidebar/projects/sidebarExpansion', () => ({
 vi.mock('../src/sidebar/projects/ThreadSelectionBar', () => ({
   ThreadSelectionScope: ({ children }: { children: ReactNode }) => children,
 }))
-vi.mock('../src/workspace/computers', () => ({ useScopedHosts: () => state.hosts.map((id) => ({ id })) }))
+vi.mock('../src/workspace/computers', () => ({
+  useScopedHosts: () => state.hosts.map((id) => ({ id })),
+  useComputers: () => ({ computers: state.hosts.map((id) => ({ id, name: id })) }),
+}))
+vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: () => [] }))
+vi.mock('@tanstack/react-query', async (actual) => ({
+  ...(await actual<typeof import('@tanstack/react-query')>()),
+  useQueries: () => [],
+}))
+vi.mock('../src/git/PullRequestsPage', () => ({ showPullRequest: vi.fn() }))
+vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: vi.fn() }))
+vi.mock('../src/Menu', () => ({ timeAgo: () => '1h' }))
 vi.mock('../src/workspace/identities', () => ({ useHostsIdentities: () => () => undefined }))
 vi.mock('../src/sidebar/threadFilters', () => ({
   useThreadFilters: () => state.filters,
@@ -79,7 +91,7 @@ vi.mock('../src/sidebar/projects/OlderDoneRow', () => ({
 vi.mock('../src/sidebar/projects/Collapse', () => ({
   Collapse: ({ children }: { children: ReactNode }) => createElement('div', {}, children),
 }))
-import { ThreadSidebar } from '../src/sidebar/ThreadSidebar'
+import { WorkList } from '../src/work/WorkList'
 
 const projects = [
   { id: 'shop', name: 'Shop' },
@@ -88,11 +100,15 @@ const projects = [
 const thread = (id: string, projectId: string, fields: Partial<Task> = {}) =>
   ({ id, title: `title-${id}`, projectId, status: 'idle', lastActiveAt: 1, providers: ['codex'], ...fields }) as Task
 
-function render(tasks: Task[], others: Record<string, Task[]> = {}) {
+function render(
+  tasks: Task[],
+  others: Record<string, Task[]> = {},
+  { query = '', pullRequests = [] }: { query?: string; pullRequests?: MergedPullRequestRow[] } = {},
+) {
   state.ws = { ui: { activeTaskId: tasks[0]?.id ?? null }, tasks, projects, unread: new Set<string>() }
   state.tasks = { mac: tasks, ...others }
   state.hosts = ['mac', ...Object.keys(others)]
-  const html = renderToStaticMarkup(createElement(ThreadSidebar))
+  const html = renderToStaticMarkup(createElement(WorkList, { query, pullRequests }))
   return { html, listed: [...html.matchAll(/data-thread="([^"]+)"/g)].map((match) => match[1]) }
 }
 
@@ -105,7 +121,7 @@ it('lists every project’s threads by state, naming each one’s project, with 
     thread('shipped', 'shop', { doneAt: 3 }),
   ])
   expect(listed).toEqual(['kept', 'post', 'notes', 'cart', 'shipped'])
-  for (const heading of ['Pinned', 'Needs you', 'Working', 'Idle', 'Done']) expect(html).toContain(heading)
+  for (const heading of ['Pinned', 'Needs you', 'Running', 'Idle', 'Done']) expect(html).toContain(heading)
   expect(html).toContain('data-project="Blog"')
   expect(html).toContain('data-project="No project"')
 })
@@ -167,7 +183,7 @@ it('lists every host’s threads, with or without a project, and counts each one
   })
   expect(listed).toEqual(['cart', 'connect'])
   expect(html).toContain('data-host="mini"')
-  expect(html).toMatch(/Working[\s\S]*?>2</)
+  expect(html).toMatch(/Running[\s\S]*?>2</)
   expect(html).not.toContain('Archived')
 })
 
@@ -202,4 +218,30 @@ describe('filters', () => {
     expect(html).toContain('No threads match these filters')
     expect(html).toContain('Clear filters')
   })
+})
+
+it('narrows to the threads whose title or project has every word typed in the filter field', () => {
+  const tasks = [
+    thread('cart', 'shop', { title: 'Fix the cart total' }),
+    thread('post', 'blog', { title: 'Draft post' }),
+  ]
+  expect(render(tasks, {}, { query: 'cart' }).listed).toEqual(['cart'])
+  expect(render(tasks, {}, { query: 'blog draft' }).listed).toEqual(['post'])
+  expect(render(tasks, {}, { query: 'nothing' }).html).toContain('No threads match these filters')
+})
+
+it('lists pull requests waiting on the person under Ready to land, counted with its threads', () => {
+  const pr = (number: number, host = 'mac') =>
+    ({
+      host,
+      pr: { number, title: `PR ${number}`, url: `https://example.test/${number}`, updatedAt: 1 },
+      stage: 'review-required',
+      projectName: 'Shop',
+      sources: [],
+    }) as unknown as MergedPullRequestRow
+  const { html } = render([thread('ready', 'shop', { status: 'ready-for-review' })], {}, { pullRequests: [pr(412)] })
+  expect(html).toMatch(/Ready to land[\s\S]*?>2</)
+  expect(html).toContain('PR 412')
+  // Another host's pull request stays out while the host filter hides that host.
+  expect(render([], {}, { pullRequests: [pr(7, 'mini')] }).html).not.toContain('PR 7')
 })

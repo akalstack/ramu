@@ -10754,4 +10754,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Git does not know this worktree.': 'Git tidak mengenal worktree ini.',
   'It is not inside a worktree any more.': 'Sudah tidak berada di dalam worktree.',
   'Git no longer ignores it.': 'Git tidak lagi mengabaikannya.',
+  '1 needs you': '1 perlu tindakanmu',
+  '{0} waiting for room': '{0} menunggu tempat',
+  'Ready to land': 'Siap digabungkan',
+  'Group: state': 'Kelompok: status',
+  'Group: board': 'Kelompok: papan',
+  'Filter threads': 'Saring thread',
+  'Stop idle agents': 'Hentikan agent yang diam',
+  '{0} free · Free up': '{0} kosong · Kosongkan',
+  '{0} of {1} memory': '{0} dari {1} memori',
+  'Removes {0} that Ramu can make again or no longer needs. Work that is not pushed stays.':
+    'Menghapus {0} yang bisa dibuat ulang oleh Ramu atau tidak lagi diperlukan. Pekerjaan yang belum di-push tetap ada.',
 }

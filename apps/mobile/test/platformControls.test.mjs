@@ -285,6 +285,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/usageAcrossHosts') return usageAcrossHosts
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
+      if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
+      if (id === './chat/threadLifecycle')
+        return load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {}, globals)
       if (id === '@ramu/shared/startMark') return startMark
       if (id === '@ramu/shared/types')
         return {
@@ -10741,6 +10744,7 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
         notices: {},
         language: 'en',
         threadReads,
+        invoke: async () => [],
       }),
     },
     '../i18n': { useT: () => ({ chats: 'Threads', empty: 'No threads yet', newChat: 'New thread' }) },
@@ -10803,6 +10807,7 @@ test('the status filters count only the threads they list, so a failed thread ma
         notices: {},
         language: 'en',
         threadReads: { a: 'read' },
+        invoke: async () => [],
       }),
     },
     '../i18n': {
@@ -10824,7 +10829,7 @@ test('the status filters count only the threads they list, so a failed thread ma
   hooks.dispose()
 })
 
-test('Work → Threads lists open threads by state whatever their project, and narrows by identity across hosts', () => {
+test('Work → Threads lists open threads by what they need whatever their project, and narrows by identity across hosts', () => {
   const hooks = hookHarness()
   const thread = (id, computerId, projectId, extra = {}) => ({
     id: `${computerId}:${id}`,
@@ -10887,6 +10892,7 @@ test('Work → Threads lists open threads by state whatever their project, and n
         drafts,
         language: 'en',
         threadReads: { a: 'read', b: 'read' },
+        invoke: async () => [],
       }),
     },
     '../i18n': {
@@ -10902,8 +10908,8 @@ test('Work → Threads lists open threads by state whatever their project, and n
       .props.data.map((row) => (row.kind === 'chat' ? row.chat.taskId : `${row.kind}:${row.text}`)),
   ]
   const tree = render()
-  // Each state is one section across projects and hosts; projects are picked in New thread, as on the desktop.
-  assert.deepEqual(rows(tree), ['label:Needs you', 'mine', 'label:Working', 'busy', 'label:Idle', 'asked', 'home'])
+  // Each of Work's groups is one section across projects and hosts; projects are picked in New thread, as on the desktop.
+  assert.deepEqual(rows(tree), ['label:Needs you', 'mine', 'label:Running', 'busy', 'label:Idle', 'asked', 'home'])
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
     nodes(header)

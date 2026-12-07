@@ -25,6 +25,18 @@ import { invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
 import { cn } from 'cn'
 
+/**
+ * One host's disk figures, under the key every reader of them shares. They are read again often while the host still
+ * measures, then twice a minute.
+ */
+export const storageQuery = (hostId: string) => ({
+  queryKey: ['storage', hostId],
+  queryFn: () => invokeOn(hostId, 'storage.snapshot') as Promise<StorageSnapshot>,
+  refetchInterval: (current: { state: { data?: StorageSnapshot } }) =>
+    current.state.data?.measuring || !current.state.data?.measuredAt ? 3000 : 30_000,
+  retry: false,
+})
+
 /** Items the section names as the biggest. */
 const BIGGEST = 5
 
@@ -205,13 +217,8 @@ export function FreeUpSpace({
 export function StorageSection({ hostId, focus }: { hostId: string; focus?: number }) {
   useLanguage()
   const client = useQueryClient()
-  const key = ['storage', hostId]
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => invokeOn(hostId, 'storage.snapshot') as Promise<StorageSnapshot>,
-    refetchInterval: (current) => (current.state.data?.measuring || !current.state.data?.measuredAt ? 3000 : 30_000),
-    retry: false,
-  })
+  const options = storageQuery(hostId)
+  const query = useQuery(options)
   const [freeing, setFreeing] = useState(false)
   const [result, setResult] = useState<StorageFreeResult | null>(null)
   const ref = useRef<HTMLElement>(null)
@@ -221,7 +228,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
   const data = query.data
   const measure = () =>
     void (invokeOn(hostId, 'storage.measure') as Promise<StorageSnapshot>).then(
-      (snapshot) => client.setQueryData(key, snapshot),
+      (snapshot) => client.setQueryData(options.queryKey, snapshot),
       (error) => notifyError(errorText(error)),
     )
   const disk = data?.disk ?? null

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { NO_PROJECT, type Task } from '../src/types'
 import {
   chatLabel,
-  groupByState,
   isMainChat,
   isRamuChat,
   nestUnderParents,
@@ -10,9 +9,8 @@ import {
   parentThreadId,
   threadStarter,
   threadsOfTopic,
-  type ThreadStateGroup,
 } from '../src/workThreads'
-import { listedCounts, listedThreads, workSummary } from '../src/threadList'
+import { listedCounts, listedThreads } from '../src/threadList'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
   ({ id, projectId: 'p', title: id, status: 'idle', lastActiveAt: 0, createdAt: 0, ...extra }) as Task
@@ -56,44 +54,6 @@ describe('who started a thread', () => {
   it('knows the chat itself', () => {
     expect(isRamuChat(chat)).toBe(true)
     expect(isRamuChat(mine)).toBe(false)
-  })
-})
-
-describe('Work lists open threads by state', () => {
-  const thread = (id: string, status: string) => ({ id, status })
-  const threads = [
-    thread('idle1', 'idle'),
-    thread('asks', 'needs-input'),
-    thread('review', 'ready-for-review'),
-    thread('runs', 'running'),
-    thread('broke', 'failed'),
-    thread('idle2', 'idle'),
-    thread('idle3', 'idle'),
-    thread('gone', 'archived'),
-  ]
-  const shape = (groups: ThreadStateGroup<{ id: string; status: string }>[]) =>
-    groups.map((group) => [group.key, group.threads.map((entry) => entry.id), group.hidden])
-
-  it('puts what needs the person first, then work in progress, review and idle, leaving empty states out', () => {
-    expect(shape(groupByState(threads))).toEqual([
-      ['needs-you', ['asks', 'broke'], 0],
-      ['working', ['runs'], 0],
-      ['review', ['review'], 0],
-      ['idle', ['idle1', 'idle2', 'idle3'], 0],
-    ])
-    expect(groupByState([thread('a', 'idle')]).map((group) => group.label)).toEqual(['Idle'])
-  })
-
-  it('caps the quiet states until expanded, never the ones that need the person or are working', () => {
-    const many = [...threads, thread('asks2', 'needs-input'), thread('runs2', 'running')]
-    expect(shape(groupByState(many, { limit: 1 }))).toEqual([
-      ['needs-you', ['asks', 'broke', 'asks2'], 0],
-      ['working', ['runs', 'runs2'], 0],
-      ['review', ['review'], 0],
-      ['idle', ['idle1'], 2],
-    ])
-    const open = groupByState(many, { limit: 1, expanded: new Set(['idle']) }).at(-1)!
-    expect([open.threads.length, open.total, open.hidden]).toEqual([3, 3, 0])
   })
 })
 
@@ -232,18 +192,6 @@ describe('listedThreads', () => {
     expect(ids(listedThreads([mac, mini], { project: null }, { threadIds: ['b', 'c'] }).active)).toEqual([
       'mac:b',
       'mini:c',
-    ])
-  })
-
-  it("sums each host's or project's open threads for the overview, leaving out quiet ones", () => {
-    const failed = { ...mini, tasks: [...mini.tasks, task('f', { projectId: NO_PROJECT, status: 'failed' })] }
-    expect(workSummary([mac, failed], 'host')).toEqual([
-      { key: 'mini', working: 1, waiting: 0, failed: 1 },
-      { key: 'mac', working: 0, waiting: 1, failed: 0 },
-    ])
-    expect(workSummary([mac, failed], 'project')).toEqual([
-      { key: 'ramu', working: 1, waiting: 1, failed: 0 },
-      { key: NO_PROJECT, working: 0, waiting: 0, failed: 1 },
     ])
   })
 })
