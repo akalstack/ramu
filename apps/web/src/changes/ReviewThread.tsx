@@ -31,13 +31,7 @@ export function ReviewThread({
   return (
     <article id={`review-thread-${comment.id}`} className={`${NOTE_CLASS} ${comment.author}`}>
       <header>
-        <Button
-          variant="secondary"
-          type="button"
-          className={`bg-fill hover:bg-fill-hover ${WHERE_CLASS}`}
-          title={t('Show these lines')}
-          onClick={goTo}
-        >
+        <Button variant="secondary" type="button" className={WHERE_CLASS} title={t('Show these lines')} onClick={goTo}>
           {where}
         </Button>
         <span className="muted text-muted-foreground small text-caption">

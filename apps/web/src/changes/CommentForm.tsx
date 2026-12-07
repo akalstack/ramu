@@ -1,4 +1,6 @@
 import { Button } from '@/components/desktop-button'
+import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
+import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { t, useLanguage } from '../i18n'
 import { useHostConnection } from '../workspace/HostProvider'
@@ -55,12 +57,10 @@ export function CommentForm({
     >
       <header>
         <span className={WHERE_CLASS}>{where}</span>
-        <span className="min-w-0 truncate font-mono text-caption text-muted-foreground" title={path}>
+        <span className="min-w-0 truncate font-mono text-caption" title={path}>
           {path.split('/').pop()}
         </span>
-        <span className="ml-auto flex-none text-caption text-muted-foreground">
-          {editing ? t('Editing comment') : t('New comment')}
-        </span>
+        <span className="ml-auto flex-none">{editing ? t('Editing comment') : t('New comment')}</span>
       </header>
       <Textarea
         ref={inputRef}
@@ -87,22 +87,24 @@ export function CommentForm({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <span className="mr-auto min-w-0 text-caption text-muted-foreground" role={host.offline ? 'status' : undefined}>
+      <div className="flex min-h-8 flex-wrap items-center justify-end gap-1.5">
+        <span className="mr-auto min-w-0 text-caption text-text-3" role={host.offline ? 'status' : undefined}>
           {hint}
         </span>
-        <Button variant="ghost" size="sm" className="text-caption" disabled={busy} title={t('Esc')} onClick={onCancel}>
+        <Button variant="ghost" size="sm" disabled={busy} title={t('Esc')} onClick={onCancel}>
           {t('Cancel')}
+          <Kbd>{t('Esc')}</Kbd>
         </Button>
         <Button
           variant="default"
           size="sm"
-          className="text-caption"
+          className={PRIMARY_ACTION_CLASS}
           disabled={blocked}
           title={formatKeys('mod+enter')}
           onClick={save}
         >
           {editing ? t('Save') : (saveLabel ?? t('Comment'))}
+          <Kbd>{formatKeys('mod+enter')}</Kbd>
         </Button>
       </div>
     </div>

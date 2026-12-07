@@ -983,12 +983,11 @@ body {
 
 /* Switch: base-ui exposes data-checked, not data-state. */
 /* Secondary actions in page toolbars are filled, so a row of them reads as one group. */
-:is(.review-toolbar, .routines-heading, .routine-card-title, .routine-form-actions)
-  button.ghost:not(.icon, .small-icon) {
+:is(.routines-heading, .routine-card-title, .routine-form-actions) button.ghost:not(.icon, .small-icon) {
   @apply [background:var(--fill)];
   @apply text-muted-foreground;
 }
-:is(.review-toolbar, .routines-heading, .routine-card-title, .routine-form-actions)
+:is(.routines-heading, .routine-card-title, .routine-form-actions)
   button.ghost:not(.icon, .small-icon):hover:not(:disabled) {
   @apply [background:var(--fill-hover)];
   @apply text-foreground;
@@ -1731,19 +1730,19 @@ button.ghost.danger-text {
   }
 }
 
-/* Changes tab: one sticky toolbar, a file tree beside the diffs when there is room, file cards on the same surface as the chat's changes card.
+/* Review changes: the bars on top, a file tree beside the diffs when there is room, the commit dock under them.
    Breakpoints follow the pane (container), not the window, because the tab is usually docked beside a chat. */
 @container (max-width: 720px) {
   .review-split {
     @apply [grid-template-columns:minmax(0,_1fr)];
-    @apply gap-3;
+  }
+  .review-split:not(.no-tree) {
+    @apply [grid-template-rows:auto_minmax(0,_1fr)];
   }
   .review-tree {
-    @apply [position:static];
     @apply max-h-[240px];
-    @apply p-2;
-    @apply rounded-(--radius-m);
-    @apply [background:var(--raised-2)];
+    @apply [border-right:0];
+    @apply [border-bottom:1px_solid_var(--line)];
   }
   .review-file-heading .review-nav {
     @apply hidden;

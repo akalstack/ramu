@@ -3453,6 +3453,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0}% left': '{0}% tersisa',
   '{0}% used': '{0}% terpakai',
   '{0}Revision {1} · {2}': '{0}Versi {1} · {2}',
+  'Latest ·': 'Terbaru ·',
   '{0}{1} results in {2} {3}': '{0}{1} hasil di {2} {3}',
   Finished: 'Selesai',
   'Needs your input': 'Butuh masukanmu',

@@ -15,6 +15,7 @@ import { ElsewhereChanges } from './ElsewhereChanges'
 import { LargeDiffBanner } from './LargeDiffBanner'
 import { isLargeDiff } from '@ramu/shared/largeDiff'
 import { ReviewBranchContext } from './ReviewBranchContext'
+import { ReviewCommitDock } from './ReviewCommitDock'
 import { ReviewFileCard } from './ReviewFileCard'
 import { ReviewFileTree } from './ReviewFileTree'
 import { ReviewToolbar } from './ReviewToolbar'
@@ -44,8 +45,10 @@ export function ChangeReviewTab({
     [showAll, setShowAll] = useState(false)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null)
-  const root = useRef<HTMLDivElement>(null)
-  const { narrow, split, showTree, toggleTree, changeLayout, closeNarrowTree } = useReviewLayout(root, review?.id)
+  // The page holds the bars, the tree and the dock; the root is the scrolling column of file cards inside it.
+  const page = useRef<HTMLDivElement>(null),
+    root = useRef<HTMLDivElement>(null)
+  const { narrow, split, showTree, toggleTree, changeLayout, closeNarrowTree } = useReviewLayout(page, review?.id)
   const currentId = useRef(id)
   currentId.current = id
   useEffect(() => {
@@ -151,6 +154,7 @@ export function ChangeReviewTab({
       if (comment.state === 'draft') map.set(comment.fileId, (map.get(comment.fileId) ?? 0) + 1)
     return map
   }, [review?.comments])
+  const repoIds = useMemo(() => [...new Set(files.map((file) => file.repoId))], [files])
   const large = isLargeDiff(files.length, changedLines)
   const oneAtATime = large && !showAll
   const activeIndex = Math.max(
@@ -207,15 +211,10 @@ export function ChangeReviewTab({
       ws.openView(review.taskId, { kind: 'agent', sessionId: review.sessionId })
     }
   }
-  return (
-    <OverlayScrollArea
-      className="h-full flex-1 min-w-0 w-full isolate [container-type:inline-size]"
-      viewportClassName="changes-page pair-review changes-tab h-full"
-      viewportRef={root}
-      contentClassName="flex flex-col gap-2 p-[0_8px_12px] min-h-full [--review-page-padding-top:0px]"
-    >
-      {!review && id && !error && <ContentSkeleton variant="cards" rows={3} label={t('Loading changes…')} />}
-      {!review && (!id || error) && (
+  const empty = !review && (
+    <>
+      {id && !error && <ContentSkeleton variant="cards" rows={3} label={t('Loading changes…')} />}
+      {(!id || error) && (
         <Empty className="routines-empty">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -230,7 +229,7 @@ export function ChangeReviewTab({
           </EmptyHeader>
           {error && (
             <EmptyContent>
-              <p className="error text-bad" role="alert">
+              <p className="error text-bad small text-caption" role="alert">
                 {error}
               </p>
               <Button
@@ -247,107 +246,130 @@ export function ChangeReviewTab({
           )}
         </Empty>
       )}
+    </>
+  )
+  const elsewhere = review?.elsewhere?.length ? (
+    <ElsewhereChanges
+      groups={review.elsewhere}
+      busy={busy}
+      onClaim={(fileIds) => void act(() => invoke('reviews.claimElsewhere', review.id, fileIds))}
+    />
+  ) : null
+  return (
+    <div
+      ref={page}
+      className="review-page isolate flex h-full w-full min-w-0 flex-1 flex-col bg-surface [container-type:inline-size]"
+    >
       {review && (
-        <>
-          <div className="pair-review-bar sticky top-0 z-20 m-[0_-8px] bg-surface [border-bottom:var(--pane-border-width)_solid_var(--pane-border-color)]">
-            <ReviewBranchContext branches={branches} error={branchError} />
-            <ReviewToolbar
-              review={review}
-              revisions={revisions}
-              viewedCount={files.filter((file) => viewedFiles.has(file.id)).length}
-              busy={busy}
-              showTree={showTree}
-              split={split}
-              narrow={narrow}
-              onToggleTree={toggleTree}
-              onOpenRevision={(value) => openReview(ws, { id: value }, invoke)}
-              onChangeLayout={changeLayout}
-              onOpenChat={openChat}
-            />
-          </div>
-          {revisions[0] && revisions[0].id !== review.id && (
-            <div className="review-newer flex items-center justify-between gap-3 bg-brand-wash rounded-(--radius-s) p-[6px_12px] text-caption">
-              <span>{t("You're viewing an earlier revision.")}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className={TEXT_BUTTON_CLASS}
-                onClick={() => openReview(ws, { id: revisions[0]!.id }, invoke)}
-              >
-                {t('View latest changes ')}
-                <ArrowRight size={13} />
-              </Button>
-            </div>
-          )}
-          {(error || review.error) && (
-            <p className="error text-bad small text-caption" role="alert">
-              {error ?? review.error}
-            </p>
-          )}
-          {review.undoneAt && (
-            <p className="muted text-muted-foreground small text-caption">
-              {review.undoFileIds?.length ?? 0} {t(' files undone. This diff shows the original changes.')}
-            </p>
-          )}
-          <div
-            className={`review-split [&.no-tree]:[grid-template-columns:minmax(0,_1fr)] grid [grid-template-columns:clamp(160px,_20cqw,_240px)_minmax(0,_1fr)] gap-2 [align-items:start] ${showTree ? '' : ' no-tree'}`}
-          >
-            {showTree && (
-              <ReviewFileTree
-                files={review.files}
-                counts={draftCounts}
-                viewedFiles={viewedFiles}
-                activeId={oneAtATime ? files[activeIndex]?.id : undefined}
-                onPick={(fileId) => {
-                  pickFile(fileId)
-                  if (narrow) closeNarrowTree()
-                }}
-              />
-            )}
-            <div
-              className="review-main min-w-0 flex flex-col gap-2"
-              style={large ? ({ '--review-banner-height': '52px' } as React.CSSProperties) : undefined}
-            >
-              {large && (
-                // Pinned under the toolbar so the file count and Previous/Next stay in reach; file headers pin beneath it.
-                <div className="sticky top-(--review-toolbar-height,44px) z-12 h-[52px] bg-surface pb-2">
-                  <LargeDiffBanner
-                    oneAtATime={oneAtATime}
-                    activeIndex={activeIndex}
-                    count={files.length}
-                    onStep={(delta) => pickFile(files[activeIndex + delta]!.id)}
-                    onToggleAll={() => setShowAll(!showAll)}
-                  />
-                </div>
-              )}
-              <div className="review-file-stack flex flex-col gap-2">
-                {visibleFiles.map((file) => (
-                  <DeferredReviewFile key={`${review.id}:${file.id}`} file={file} visible={visible}>
-                    <ReviewFileCard
-                      file={file}
-                      review={review}
-                      viewed={viewedFiles.has(file.id)}
-                      onViewed={(viewed) => setViewed(file.id, viewed)}
-                      comments={commentsByFile.get(file.id) ?? []}
-                      visible={visible}
-                      sideBySide={split}
-                      busy={busy}
-                      onAct={act}
-                    />
-                  </DeferredReviewFile>
-                ))}
-              </div>
-              {review.elsewhere?.length ? (
-                <ElsewhereChanges
-                  groups={review.elsewhere}
-                  busy={busy}
-                  onClaim={(fileIds) => void act(() => invoke('reviews.claimElsewhere', review.id, fileIds))}
-                />
-              ) : null}
-            </div>
-          </div>
-        </>
+        <div className="pair-review-bar flex-none">
+          <ReviewBranchContext branches={branches} error={branchError} />
+          <ReviewToolbar
+            review={review}
+            revisions={revisions}
+            viewedCount={files.filter((file) => viewedFiles.has(file.id)).length}
+            busy={busy}
+            showTree={showTree}
+            split={split}
+            narrow={narrow}
+            onToggleTree={toggleTree}
+            onOpenRevision={(value) => openReview(ws, { id: value }, invoke)}
+            onChangeLayout={changeLayout}
+            onOpenChat={openChat}
+          />
+        </div>
       )}
-    </OverlayScrollArea>
+      <div
+        className={`review-split grid min-h-0 flex-1 [grid-template-columns:232px_minmax(0,_1fr)] [&.no-tree]:[grid-template-columns:minmax(0,_1fr)]${review && showTree ? '' : ' no-tree'}`}
+      >
+        {review && showTree && (
+          <ReviewFileTree
+            files={review.files}
+            counts={draftCounts}
+            viewedFiles={viewedFiles}
+            activeId={oneAtATime ? files[activeIndex]?.id : (activeFileId ?? undefined)}
+            onPick={(fileId) => {
+              pickFile(fileId)
+              if (narrow) closeNarrowTree()
+            }}
+          >
+            {elsewhere && <div className="mt-auto pt-2 [border-top:1px_solid_var(--line)]">{elsewhere}</div>}
+          </ReviewFileTree>
+        )}
+        <div className="flex min-h-0 min-w-0 flex-col">
+          <OverlayScrollArea
+            className="min-h-0 flex-1"
+            viewportClassName="changes-page pair-review changes-tab h-full"
+            viewportRef={root}
+            contentClassName="flex flex-col gap-2.5 p-[12px_16px] min-h-full"
+          >
+            {empty}
+            {review && (
+              <>
+                {revisions[0] && revisions[0].id !== review.id && (
+                  <div className="review-newer flex items-center justify-between gap-3 bg-brand-wash rounded-(--radius-s) p-[6px_12px] text-caption">
+                    <span>{t("You're viewing an earlier revision.")}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={TEXT_BUTTON_CLASS}
+                      onClick={() => openReview(ws, { id: revisions[0]!.id }, invoke)}
+                    >
+                      {t('View latest changes ')}
+                      <ArrowRight size={13} />
+                    </Button>
+                  </div>
+                )}
+                {(error || review.error) && (
+                  <p className="error text-bad small text-caption" role="alert">
+                    {error ?? review.error}
+                  </p>
+                )}
+                {review.undoneAt && (
+                  <p className="muted text-muted-foreground small text-caption">
+                    {review.undoFileIds?.length ?? 0} {t(' files undone. This diff shows the original changes.')}
+                  </p>
+                )}
+                <div
+                  className="review-main min-w-0 flex flex-col gap-2.5"
+                  style={large ? ({ '--review-banner-height': '52px' } as React.CSSProperties) : undefined}
+                >
+                  {large && (
+                    // Pinned at the top so the file count and Previous/Next stay in reach; file headers pin beneath it.
+                    <div className="sticky top-0 z-12 h-[52px] bg-surface pb-2">
+                      <LargeDiffBanner
+                        oneAtATime={oneAtATime}
+                        activeIndex={activeIndex}
+                        count={files.length}
+                        onStep={(delta) => pickFile(files[activeIndex + delta]!.id)}
+                        onToggleAll={() => setShowAll(!showAll)}
+                      />
+                    </div>
+                  )}
+                  <div className="review-file-stack flex flex-col gap-2.5">
+                    {visibleFiles.map((file) => (
+                      <DeferredReviewFile key={`${review.id}:${file.id}`} file={file} visible={visible}>
+                        <ReviewFileCard
+                          file={file}
+                          review={review}
+                          viewed={viewedFiles.has(file.id)}
+                          onViewed={(viewed) => setViewed(file.id, viewed)}
+                          comments={commentsByFile.get(file.id) ?? []}
+                          visible={visible}
+                          sideBySide={split}
+                          busy={busy}
+                          onAct={act}
+                        />
+                      </DeferredReviewFile>
+                    ))}
+                  </div>
+                  {!showTree && elsewhere}
+                </div>
+              </>
+            )}
+          </OverlayScrollArea>
+          {review && <ReviewCommitDock taskId={review.taskId} repoIds={repoIds} />}
+        </div>
+      </div>
+    </div>
   )
 }
