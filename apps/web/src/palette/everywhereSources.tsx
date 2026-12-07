@@ -1,7 +1,9 @@
 import type { MergedPullRequestRow } from '@ramu/shared/pullRequests'
 import type { RamuTopic, Task } from '@ramu/shared/types'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
-import { FolderTree, GitPullRequest, Hash, Settings } from '@/icons'
+import { threadStatus, statusKind } from '@ramu/shared/chat/threadStatus'
+import { GitPullRequest, Hash, Settings } from '@/icons'
+import { StatusGlyph } from '@/components/status-glyph'
 import { searchableChats } from '../chat/chatSearch'
 import type { Command } from '../commands'
 import { commandsSource } from './builtinSources'
@@ -37,10 +39,13 @@ function ranked<T>(items: Iterable<T>, text: string, label: (item: T) => string,
   return { ...top, hits }
 }
 
-/** The host's name after a result, only when there is more than one host to tell apart. */
-const hostDetail = (hosts: readonly SearchedHost[], name: string) => (hosts.length > 1 ? name : undefined)
+/** The status glyph a thread shows in every list: running, needs you, failed, done or idle. */
+const threadGlyph = (task: Task) => {
+  const status = threadStatus(task, false)
+  return status ? statusKind(status) : task.doneAt ? 'done' : 'idle'
+}
 
-/** Threads on every connected host by title, live ones before archived; each opens on its own host. */
+/** Threads on every connected host by title, live ones before archived, each with its status and host; each opens on its own host. */
 export function everyHostThreadsSource(
   hosts: readonly SearchedHost[],
   open: (host: string, taskId: string) => void,
@@ -48,7 +53,7 @@ export function everyHostThreadsSource(
   return {
     id: 'chats',
     label: t('Threads'),
-    priority: 30,
+    priority: 10,
     modes: ['all'],
     ...typed,
     limit: 50,
@@ -60,13 +65,13 @@ export function everyHostThreadsSource(
         limited: found.total > found.items.length,
         results: found.items.map((entry): PaletteResult => ({
           key: `${entry.host.id}:${entry.task.id}`,
-          icon: <FolderTree size={14} />,
+          icon: <StatusGlyph status={threadGlyph(entry.task)} />,
           label: entry.task.title,
           hits: found.hits.get(entry),
           detail:
             [
               entry.host.projects.find((project) => project.id === entry.task.projectId)?.name,
-              hostDetail(hosts, entry.host.name),
+              entry.host.name,
               entry.task.status === 'archived' ? t('Archived') : undefined,
             ]
               .filter(Boolean)
@@ -86,7 +91,7 @@ export function topicsSource(
   return {
     id: 'topics',
     label: t('Topics'),
-    priority: 25,
+    priority: 15,
     modes: ['all'],
     ...typed,
     limit: 20,
@@ -105,7 +110,7 @@ export function topicsSource(
           ),
           label: entry.topic.title,
           hits: found.hits.get(entry),
-          detail: hostDetail(hosts, entry.host.name),
+          detail: entry.host.name || undefined,
           run: () => open(entry.host.id, entry.topic.id),
         })),
       }

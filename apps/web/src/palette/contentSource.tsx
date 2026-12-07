@@ -50,7 +50,7 @@ export function contentSource({
   return {
     id: 'content',
     label: t('Text in files'),
-    priority: 40,
+    priority: 75,
     modes: ['all', 'content'],
     minLength: 3,
     minLengthExplicit: 2,

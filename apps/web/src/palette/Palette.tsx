@@ -3,6 +3,9 @@ import { cn } from 'cn'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command, CommandInput, CommandShortcut } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Kbd } from '@/components/ui/kbd'
+import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
+import { Monitor } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { formatKeys, type Command as PaletteCommand } from '../commands'
 import { t, useLanguage } from '../i18n'
@@ -38,12 +41,15 @@ import { showThreads } from '../sidebar/threadFilters'
 import { contentSource } from './contentSource'
 import { createPaletteEngine, type PaletteSnapshot } from './engine'
 import { buildRows, firstRevealed, moveSelection, resolveSelection, type PaletteRow } from './rows'
-import { parsePaletteQuery, type PaletteMode, type PaletteSource } from './sources'
+import { parsePaletteQuery, type PaletteMode, type PaletteSource, type QueryMode } from './sources'
 import { deviceStorage } from '../deviceStorage'
 
 const RECENT_KEY = 'ramu.recent-commands'
 const EMPTY: PaletteSnapshot = { mode: 'all', text: '', groups: [], pending: false }
 const NO_GROUPS: ReadonlySet<string> = new Set()
+
+/** What each mode's switch puts before the typed text. */
+const PREFIX: Record<QueryMode, string> = { all: '', commands: '>', content: '#' }
 
 const rowHeight = (row: PaletteRow) => (row.kind === 'result' ? 32 : row.kind === 'limited' ? 24 : 28)
 
@@ -83,6 +89,7 @@ export function Palette({
   const [expanded, setExpanded] = useState(NO_GROUPS)
   const [chosen, setChosen] = useState<string | null>(null)
   const engine = useRef<ReturnType<typeof createPaletteEngine> | null>(null)
+  const input = useRef<HTMLInputElement>(null)
   const taskId = ws.ui.activeTaskId
   const everywhere = useEverywhere(hostId)
   const { select } = useHostSelection()
@@ -206,6 +213,11 @@ export function Palette({
   }
 
   const parsed = parsePaletteQuery(query)
+  const type = (value: string) => {
+    setQuery(value)
+    setChosen(null)
+    setExpanded(NO_GROUPS)
+  }
   const emptyText = !rows.length
     ? snapshot.pending
       ? t('Searching…')
@@ -272,7 +284,7 @@ export function Palette({
             {result ? (
               <>
                 <span className="palette-icon text-muted-foreground flex flex-none">{result.icon}</span>
-                <span className="palette-label [&_mark]:bg-transparent [&_mark]:text-brand [&_mark]:font-semibold flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                <span className="palette-label [&_mark]:bg-transparent [&_mark]:text-foreground [&_mark]:font-semibold flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                   {result.snippet ? (
                     <>
                       {result.snippet.before}
@@ -338,29 +350,38 @@ export function Palette({
       }}
     >
       <DialogContent
-        className="palette [[data-slot='dialog-content']&]:block [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:gap-0 [[data-slot='dialog-content']&]:w-[min(640px,_calc(100vw_-_48px))] [[data-slot='dialog-content']&]:top-[12vh]! [[data-slot='dialog-content']&]:[translate:-50%_0]! [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [&_[data-slot='command']]:p-1.5 [&_[data-slot='command-input-wrapper']]:p-[2px_2px_6px] [&_[data-slot='command-input']]:text-chat [&_[data-slot='command-input']]:[border:0] [&_[data-slot='command-input']]:[box-shadow:none] [&_[data-slot='command-input']]:[outline:0] [&_[data-slot='command-input']]:bg-transparent [&_[data-slot='command-input']]:p-0 [&_[data-slot='command-input']]:min-h-0 [&_[data-slot='command-input']]:h-full [&_[data-slot='command-item']]:gap-2.5 [&_[data-slot='command-item']]:min-h-8 [&_[data-slot='command-item']]:pt-1 [&_[data-slot='command-item']]:pb-1 [&_[data-slot='command-item']]:rounded-(--radius-s) [&_[data-slot='command-item'][data-selected='true']]:bg-accent [&_[data-slot='command-item'][data-selected='true']]:text-foreground [&_.palette-icon]:flex [&_.palette-icon]:flex-none [&_.palette-icon]:text-muted-foreground [&_[data-slot='command-item'][data-selected='true']_.palette-icon]:text-brand [&_.palette-label]:flex-1 [&_.palette-label]:min-w-0 [&_.palette-label]:overflow-hidden [&_.palette-label]:text-ellipsis [&_.palette-label]:whitespace-nowrap [&_.palette-label_mark]:bg-transparent [&_.palette-label_mark]:text-brand [&_.palette-label_mark]:font-semibold [&_[data-slot='command-shortcut']]:ml-auto [&_[data-slot='command-shortcut']]:pl-3 [&_[data-slot='command-shortcut']]:whitespace-nowrap [&_[data-slot='command-shortcut']]:text-caption [&_[data-slot='command-shortcut']]:tracking-[0] [&_[data-slot='command-input']:focus]:[border:0] [&_[data-slot='command-input']:focus]:[box-shadow:none] [&_[data-slot='command-input']:focus]:[outline:0] [&_[data-slot='command-input']:focus]:bg-transparent [&_[data-slot='command-input']:focus]:p-0 [&_[data-slot='command-input']:focus]:min-h-0 [&_[data-slot='command-input']:focus]:h-full [&_[data-slot='command-input']:focus-visible]:[border:0] [&_[data-slot='command-input']:focus-visible]:[box-shadow:none] [&_[data-slot='command-input']:focus-visible]:[outline:0] [&_[data-slot='command-input']:focus-visible]:bg-transparent [&_[data-slot='command-input']:focus-visible]:p-0 [&_[data-slot='command-input']:focus-visible]:min-h-0 [&_[data-slot='command-input']:focus-visible]:h-full [&_[data-slot='command-input-wrapper']_[data-slot='input-group-addon']]:pl-[9px]! [&_[data-slot='command-input-wrapper']_[data-slot='input-group-addon']]:pr-0 [&_[data-slot='command-input-wrapper']_[data-slot='command-input']]:pl-2.5 w-[min(640px,_calc(100vw_-_48px))] bg-card [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden [animation:pop_0.14s_var(--ease)] rounded-(--radius-m)"
+        className="palette [[data-slot='dialog-content']&]:block [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:gap-0 [[data-slot='dialog-content']&]:w-[min(640px,_calc(100vw_-_48px))] [[data-slot='dialog-content']&]:top-[10vh]! [[data-slot='dialog-content']&]:[translate:-50%_0]! [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [&_[data-slot='command']]:p-0 [&_[data-slot='command-input-wrapper']]:p-[8px_4px] [&_[data-slot='input-group']]:bg-transparent! [&_[data-slot='input-group']]:border-0! [&_[data-slot='input-group']]:h-9! [&_[data-slot='command-input']]:text-chat [&_[data-slot='command-input']]:[border:0] [&_[data-slot='command-input']]:[box-shadow:none] [&_[data-slot='command-input']]:[outline:0] [&_[data-slot='command-input']]:bg-transparent [&_[data-slot='command-input']]:p-0 [&_[data-slot='command-input']]:min-h-0 [&_[data-slot='command-input']]:h-full [&_[data-slot='command-item']]:gap-2.5 [&_[data-slot='command-item']]:min-h-8 [&_[data-slot='command-item']]:pt-1 [&_[data-slot='command-item']]:pb-1 [&_[data-slot='command-item']]:rounded-(--radius-s) [&_[data-slot='command-item'][data-selected='true']]:bg-accent [&_[data-slot='command-item'][data-selected='true']]:text-foreground [&_.palette-icon]:flex [&_.palette-icon]:flex-none [&_.palette-icon]:text-muted-foreground [&_[data-slot='command-item'][data-selected='true']_.palette-icon]:text-brand [&_.palette-label]:flex-1 [&_.palette-label]:min-w-0 [&_.palette-label]:overflow-hidden [&_.palette-label]:text-ellipsis [&_.palette-label]:whitespace-nowrap [&_.palette-label_mark]:bg-transparent [&_.palette-label_mark]:text-foreground [&_.palette-label_mark]:font-semibold [&_[data-slot='command-shortcut']]:ml-auto [&_[data-slot='command-shortcut']]:pl-3 [&_[data-slot='command-shortcut']]:whitespace-nowrap [&_[data-slot='command-shortcut']]:text-caption [&_[data-slot='command-shortcut']]:tracking-[0] [&_[data-slot='command-input']:focus]:[border:0] [&_[data-slot='command-input']:focus]:[box-shadow:none] [&_[data-slot='command-input']:focus]:[outline:0] [&_[data-slot='command-input']:focus]:bg-transparent [&_[data-slot='command-input']:focus]:p-0 [&_[data-slot='command-input']:focus]:min-h-0 [&_[data-slot='command-input']:focus]:h-full [&_[data-slot='command-input']:focus-visible]:[border:0] [&_[data-slot='command-input']:focus-visible]:[box-shadow:none] [&_[data-slot='command-input']:focus-visible]:[outline:0] [&_[data-slot='command-input']:focus-visible]:bg-transparent [&_[data-slot='command-input']:focus-visible]:p-0 [&_[data-slot='command-input']:focus-visible]:min-h-0 [&_[data-slot='command-input']:focus-visible]:h-full [&_[data-slot='command-input-wrapper']_[data-slot='input-group-addon']]:pl-[9px]! [&_[data-slot='command-input-wrapper']_[data-slot='input-group-addon']]:pr-0 [&_[data-slot='command-input-wrapper']_[data-slot='command-input']]:pl-2.5 w-[min(640px,_calc(100vw_-_48px))] bg-card [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden [animation:pop_0.14s_var(--ease)] rounded-(--radius-m)"
         showCloseButton={false}
         aria-describedby={undefined}
       >
         <DialogTitle className="sr-only">{t('Command palette')}</DialogTitle>
         {/* Rows are drawn by the virtual list, so the input keeps focus and arrow keys move the selection here. */}
         <Command shouldFilter={false}>
-          <CommandInput
-            autoFocus
-            aria-label={t('Search files and commands')}
-            aria-controls="palette-options"
-            aria-activedescendant={selectedIndex >= 0 ? `palette-option-${selectedIndex}` : undefined}
-            value={query}
-            placeholder={
-              taskId ? t('Search files, threads, or projects. Type > for commands') : t('Type > for commands')
-            }
-            onValueChange={(value) => {
-              setQuery(value)
-              setChosen(null)
-              setExpanded(NO_GROUPS)
-            }}
-            onKeyDown={onKeyDown}
-          />
+          <div className="flex items-center gap-2 border-b border-line pr-2.5">
+            <div className="min-w-0 flex-1">
+              <CommandInput
+                ref={input}
+                autoFocus
+                aria-label={t('Search files and commands')}
+                aria-controls="palette-options"
+                aria-activedescendant={selectedIndex >= 0 ? `palette-option-${selectedIndex}` : undefined}
+                value={query}
+                placeholder={
+                  taskId ? t('Search files, threads, or projects. Type > for commands') : t('Type > for commands')
+                }
+                onValueChange={type}
+                onKeyDown={onKeyDown}
+              />
+            </div>
+            <span
+              className="inline-flex h-6 flex-none items-center gap-1.5 rounded-(--radius-chip) px-2 text-caption whitespace-nowrap text-(--text-2) shadow-[inset_0_0_0_1px_var(--line)]"
+              title={t('Threads, topics and pull requests come from every connected host')}
+            >
+              <Monitor size={13} aria-hidden="true" />
+              {t('Every host · {0}', { 0: everywhere.hosts.length })}
+            </span>
+            <Kbd>esc</Kbd>
+          </div>
           <div id="palette-options" role="listbox" aria-label={t('Results')}>
             <VirtualList
               items={rows}
@@ -369,7 +390,7 @@ export function Palette({
               renderItem={renderRow}
               resetKey={query}
               revealKey={selected ?? undefined}
-              className="max-h-[min(440px,calc(100vh-180px))] overflow-x-hidden overflow-y-auto p-1 no-scrollbar"
+              className="max-h-[min(520px,calc(100vh-220px))] overflow-x-hidden overflow-y-auto p-1.5 no-scrollbar"
             />
           </div>
           {emptyText && (
@@ -377,11 +398,33 @@ export function Palette({
               {emptyText}
             </div>
           )}
-          {!query && taskId && (
-            <div className="px-2 pt-1 pb-0.5 text-caption text-muted-foreground">
-              {t('Type > for commands, # to search inside files')}
-            </div>
-          )}
+          {/* The prefixes as a switch, so the modes and keys are seen rather than remembered. */}
+          <div className="flex h-11 flex-none items-center gap-1.5 border-t border-line bg-(--sunken) px-2">
+            <ChoiceChips
+              aria-label={t('Search')}
+              value={[parsed.mode]}
+              onValueChange={(values) => {
+                const next = values[0]
+                if (next === 'all' || next === 'commands' || next === 'content') {
+                  type(`${PREFIX[next]}${parsed.text}`)
+                  input.current?.focus()
+                }
+              }}
+            >
+              <ChoiceChip value="all">{t('All')}</ChoiceChip>
+              <ChoiceChip value="commands">&gt; {t('Commands')}</ChoiceChip>
+              <ChoiceChip value="content"># {t('Text in files')}</ChoiceChip>
+            </ChoiceChips>
+            <span className="ml-auto flex items-center gap-1.5 text-caption text-(--text-3)" aria-hidden="true">
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd>
+              <span className="mr-2">{t('move')}</span>
+              <Kbd>↵</Kbd>
+              <span className="mr-2">{t('open')}</span>
+              <Kbd>esc</Kbd>
+              <span>{t('close')}</span>
+            </span>
+          </div>
         </Command>
       </DialogContent>
     </Dialog>

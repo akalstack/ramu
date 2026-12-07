@@ -179,6 +179,51 @@ export const STORAGE_UNDO_TEXT: Record<StorageUndo, string> = {
   none: 'Can’t be undone',
 }
 
+/**
+ * Copy to translate: Free up space's group headings. Items are grouped by what removing them does, so the undo is said
+ * once per group and every row stays one line.
+ */
+export const STORAGE_UNDO_GROUP: Record<StorageUndo, string> = {
+  rebuilt: 'The next install or build makes it again',
+  'on-remote': 'Its commits stay on the remote or the default branch',
+  'kept-in-git': 'Its changes are kept in Git, so a thread can bring them back',
+  downloaded: 'Ramu downloads the update again if needed',
+  none: 'Can’t be undone',
+}
+
+/** Group order: what comes back by itself first, what is gone for good last. */
+const UNDO_ORDER: readonly StorageUndo[] = ['rebuilt', 'on-remote', 'kept-in-git', 'downloaded', 'none']
+
+export interface StorageUndoGroup {
+  undo: StorageUndo
+  /** In {@link freeCandidates} order: safe first, then biggest. */
+  items: StorageItem[]
+  /** What removing every item would free, a cache inside a listed worktree counted once. */
+  bytes: number
+  /** Some item holds work not committed or pushed; the group is drawn in the need colour. */
+  unsaved: boolean
+}
+
+/** The removable items grouped by what removing them does, empty groups left out. */
+export function groupByUndo(items: readonly StorageItem[]): StorageUndoGroup[] {
+  const candidates = freeCandidates(items)
+  return UNDO_ORDER.flatMap((undo) => {
+    const group = candidates.filter((item) => item.undo === undo)
+    if (!group.length) return []
+    return [
+      {
+        undo,
+        items: group,
+        bytes: selectedBytes(
+          group,
+          group.map((item) => item.id),
+        ),
+        unsaved: group.some(hasUnsavedWork),
+      },
+    ]
+  })
+}
+
 /** Who asks an agent tool to free space, which decides what it may do without the person. */
 export type StorageCaller = { kind: 'ramu-chat'; related: ReadonlySet<string> } | { kind: 'thread'; taskId: string }
 

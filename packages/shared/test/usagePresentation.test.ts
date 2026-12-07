@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { UsageReading } from '../src/types'
 import {
+  headlineWindows,
   usageOnlyAtLimit,
   relevantUsage,
   summaryUsage,
@@ -84,4 +85,24 @@ it('localizes allowance windows without translating provider model identities', 
 it('names the providers whose plan usage is known only at a limit', () => {
   expect(['opencode', 'cursor', 'antigravity'].every((p) => usageOnlyAtLimit(p as never))).toBe(true)
   expect(usageOnlyAtLimit('claude-code') || usageOnlyAtLimit('codex')).toBe(false)
+})
+
+it('picks a login’s headline windows: five-hour then weekly, without model scopes or notices', () => {
+  const at = (window: UsageReading['window'], extra: Partial<UsageReading> = {}): UsageReading => ({
+    provider: 'claude-code',
+    window,
+    usedPercent: 10,
+    status: 'ok',
+    updatedAt: 0,
+    ...extra,
+  })
+  const shown = headlineWindows([
+    at('weekly'),
+    at('weekly', { scope: 'Opus' }),
+    at('quota', { source: 'notice' }),
+    at('five_hour'),
+    at('monthly'),
+  ])
+  expect(shown.map((reading) => reading.window)).toEqual(['five_hour', 'weekly'])
+  expect(headlineWindows([at('quota')]).map((reading) => reading.window)).toEqual(['quota'])
 })

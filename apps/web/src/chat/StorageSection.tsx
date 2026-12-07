@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { memorySize } from '@ramu/shared/resources'
 import {
   freeCandidates,
+  groupByUndo,
   hasUnsavedWork,
   isSafeToFree,
   needsConfirmation,
@@ -10,14 +11,18 @@ import {
   selectedBytes,
   STORAGE_CATEGORIES,
   STORAGE_CATEGORY_LABEL,
-  STORAGE_UNDO_TEXT,
+  STORAGE_UNDO_GROUP,
   type StorageFreeResult,
   type StorageItem,
   type StorageSnapshot,
+  type StorageUndo,
 } from '@ramu/shared/storage'
+import { Check, Download, GitBranch, HardDrive, RefreshCw, ShieldAlert, Trash2 } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { MeterLegend, MeterTrack } from '@/components/meter'
 import { Pill, type Tone } from '@/components/tone'
 import { notifyError } from './Notifications'
 import { t, useLanguage } from '../i18n'
@@ -37,7 +42,7 @@ export const storageQuery = (hostId: string) => ({
   retry: false,
 })
 
-/** Items the section names as the biggest. */
+/** Items the section names as the biggest while Free up space is closed. */
 const BIGGEST = 5
 
 const THREAD_MARK: Record<NonNullable<StorageItem['thread']>, { text: string; tone: Tone } | null> = {
@@ -46,6 +51,14 @@ const THREAD_MARK: Record<NonNullable<StorageItem['thread']>, { text: string; to
   landed: { text: 'Landed', tone: 'ok' },
   active: null,
   none: { text: 'No thread', tone: 'neutral' },
+}
+
+const UNDO_ICON: Record<StorageUndo, ReactNode> = {
+  rebuilt: <RefreshCw size={13} />,
+  'on-remote': <GitBranch size={13} />,
+  'kept-in-git': <ShieldAlert size={13} />,
+  downloaded: <Download size={13} />,
+  none: <Trash2 size={13} />,
 }
 
 /** What the person reads for an item: a worktree's thread, a cache's place, or the kind for what Ramu only counts. */
@@ -57,22 +70,22 @@ const itemTitle = (item: StorageItem) =>
     ? item.label
     : t(STORAGE_CATEGORY_LABEL[item.category])
 
+/** The quiet word after an item's name: a worktree's project, or the kind where the name is not already the kind. */
+const itemKind = (item: StorageItem) =>
+  item.category === 'worktree'
+    ? item.projectName
+    : itemTitle(item) !== t(STORAGE_CATEGORY_LABEL[item.category])
+      ? t(STORAGE_CATEGORY_LABEL[item.category])
+      : undefined
+
 function Marks({ item }: { item: StorageItem }) {
   const thread = item.thread ? THREAD_MARK[item.thread] : null
   return (
     <>
-      {/* Only where the title is not already the kind. */}
-      {item.category !== 'worktree' && itemTitle(item) !== t(STORAGE_CATEGORY_LABEL[item.category]) && (
-        <span className="truncate">{t(STORAGE_CATEGORY_LABEL[item.category])}</span>
-      )}
-      {thread && (
-        <Pill tone={thread.tone} size="caption" className="px-1.5 py-0 font-medium">
-          {t(thread.text)}
-        </Pill>
-      )}
-      {item.busy && <span className="flex-none text-need">{t('Working now')}</span>}
+      {thread && <Pill tone={thread.tone}>{t(thread.text)}</Pill>}
+      {item.busy && <span className="flex-none text-caption text-need">{t('Working now')}</span>}
       {hasUnsavedWork(item) && (
-        <Pill tone="warn" size="caption" className="px-1.5 py-0 font-medium">
+        <Pill tone="warn">
           {item.work === 'unpushed'
             ? t('Not pushed')
             : item.work === 'uncommitted'
@@ -84,8 +97,33 @@ function Marks({ item }: { item: StorageItem }) {
   )
 }
 
+/** One item on one 28px line: its name, kind and marks, then its size. `lead` is the checkbox in Free up space. */
+function ItemLine({ item, lead, dim }: { item: StorageItem; lead?: ReactNode; dim?: boolean }) {
+  return (
+    <>
+      {lead}
+      <span
+        className={cn(
+          'min-w-0 flex-[0_1_auto] truncate text-control',
+          item.category === 'build-cache' && 'font-mono text-caption',
+          dim ? 'text-(--text-2)' : 'text-foreground',
+        )}
+        title={item.path}
+      >
+        {itemTitle(item)}
+      </span>
+      {itemKind(item) && <span className="min-w-0 truncate text-caption text-(--text-3)">{itemKind(item)}</span>}
+      <Marks item={item} />
+      {!isSafeToFree(item) && !hasUnsavedWork(item) && !item.busy && lead && (
+        <span className="min-w-0 truncate text-caption text-(--text-3)">{t('Not checked for you')}</span>
+      )}
+      <span className="ml-auto flex-none pl-2 text-caption tabular-nums text-(--text-2)">{memorySize(item.bytes)}</span>
+    </>
+  )
+}
+
 /**
- * Free up space, inline in the section: every removable item with what removing it does, the safe ones checked. One
+ * Free up space: every removable item, grouped by what removing it does (or biggest first), the safe ones checked. One
  * holding work that is not committed or pushed is never checked for the person, and removing it takes a second,
  * explicit confirmation.
  */
@@ -102,6 +140,7 @@ export function FreeUpSpace({
 }) {
   const candidates = freeCandidates(items)
   const [chosen, setChosen] = useState<string[]>(() => preselected(candidates))
+  const [order, setOrder] = useState<'undo' | 'biggest'>('undo')
   const [confirmed, setConfirmed] = useState(false)
   const [freeing, setFreeing] = useState(false)
   const unsaved = needsConfirmation(candidates, chosen)
@@ -128,77 +167,114 @@ export function FreeUpSpace({
   }
   if (!candidates.length)
     return (
-      <div className="flex flex-col gap-2 rounded-(--radius-s) bg-fill px-3 py-2.5 text-caption text-muted-foreground">
+      <div className="flex flex-col gap-2 rounded-(--radius-m) px-3.5 py-3 text-caption text-muted-foreground shadow-[inset_0_0_0_1px_var(--line-2)]">
         {t('Nothing Ramu can remove here yet. Worktrees of open threads stay until they are done or archived.')}
         <Button size="xs" variant="ghost" className="self-start" onClick={onClose}>
           {t('Close')}
         </Button>
       </div>
     )
-  return (
-    <div className="flex flex-col gap-2 rounded-(--radius-s) border border-line px-2.5 py-2">
-      <p className="m-0 text-caption text-muted-foreground">
-        {t('Checked items are removed. Safe ones are checked for you; anything with unsaved work never is.')}
-      </p>
-      <ul className="m-0 flex max-h-64 list-none flex-col gap-0.5 overflow-y-auto overscroll-contain p-0">
-        {candidates.map((item) => {
-          const checked = chosen.includes(item.id)
-          const id = `storage-free-${item.id}`
-          return (
-            <li key={item.id} className="flex items-start gap-2 rounded-(--radius-s) px-1 py-1 hover:bg-hover">
+  const row = (item: StorageItem) => {
+    const id = `storage-free-${item.id}`
+    const safe = isSafeToFree(item) || hasUnsavedWork(item)
+    return (
+      <li key={item.id}>
+        <label
+          htmlFor={id}
+          className="flex h-7 cursor-pointer items-center gap-2 rounded-(--radius-row) px-2 whitespace-nowrap hover:bg-hover"
+        >
+          <ItemLine
+            item={item}
+            dim={!safe}
+            lead={
               <Checkbox
                 id={id}
-                className="mt-0.5"
-                checked={checked}
+                checked={chosen.includes(item.id)}
                 onCheckedChange={(value) => toggle(item.id, value === true)}
               />
-              <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5">
-                <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="min-w-0 flex-1 truncate text-control text-foreground" title={item.path}>
-                    {itemTitle(item)}
-                  </span>
-                  <span className="flex-none text-caption tabular-nums text-muted-foreground">
-                    {memorySize(item.bytes)}
-                  </span>
-                </span>
-                <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
-                  <Marks item={item} />
-                  {!isSafeToFree(item) && !hasUnsavedWork(item) && !item.busy && (
-                    <span className="flex-none">{t('Not checked for you')}</span>
-                  )}
-                </span>
-                <span className={cn('text-caption', hasUnsavedWork(item) ? 'text-need' : 'text-muted-foreground')}>
-                  {t(STORAGE_UNDO_TEXT[item.undo])}
-                </span>
-              </label>
-            </li>
-          )
-        })}
-      </ul>
-      {unsaved.length > 0 && (
-        <label className="flex items-start gap-2 rounded-(--radius-s) bg-need/10 px-2 py-1.5 text-caption text-foreground">
-          <Checkbox className="mt-0.5" checked={confirmed} onCheckedChange={(value) => setConfirmed(value === true)} />
-          <span>
-            {unsaved.length === 1
-              ? t('Remove 1 worktree with work that is not pushed. Its changes are kept in Git, but the folder goes.')
-              : t(
-                  'Remove {0} worktrees with work that is not pushed. Their changes are kept in Git, but the folders go.',
-                  {
-                    0: unsaved.length,
-                  },
-                )}
-          </span>
+            }
+          />
         </label>
-      )}
-      <div className="flex items-center gap-2">
-        <span className="flex-1 text-caption tabular-nums text-muted-foreground" role="status">
-          {chosen.length ? t('Frees about {0}', { 0: memorySize(bytes) }) : t('Nothing checked')}
+      </li>
+    )
+  }
+  const confirm = unsaved.length > 0 && (
+    <label className="mx-2 my-0.5 ml-[30px] flex min-h-7 items-center gap-2 rounded-(--radius-chip) px-2 py-1 text-caption text-foreground shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--need)_35%,transparent)]">
+      <Checkbox checked={confirmed} onCheckedChange={(value) => setConfirmed(value === true)} />
+      <span>
+        {unsaved.length === 1
+          ? t('Remove 1 worktree with work that is not pushed. Its changes are kept in Git, but the folder goes.')
+          : t('Remove {0} worktrees with work that is not pushed. Their changes are kept in Git, but the folders go.', {
+              0: unsaved.length,
+            })}
+      </span>
+    </label>
+  )
+  return (
+    <div className="flex min-h-0 flex-col overflow-hidden rounded-(--radius-m) bg-raised shadow-[inset_0_0_0_1px_var(--line-2)]">
+      <div className="flex items-center gap-2 border-b border-line py-2 pr-2.5 pl-3.5">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-control font-semibold text-foreground">{t('Free up space')}</span>
+          <span className="truncate text-caption text-(--text-3)">
+            {t('Safe items are pre-checked; unsaved work never is.')}
+          </span>
         </span>
-        <Button size="xs" variant="ghost" onClick={onClose} disabled={freeing}>
+        <SegmentedControl
+          aria-label={t('Order')}
+          value={[order]}
+          onValueChange={(values) => {
+            if (values[0] === 'undo' || values[0] === 'biggest') setOrder(values[0])
+          }}
+        >
+          <SegmentedItem value="undo" className="h-[22px] min-h-[22px] px-2 text-caption">
+            {t('By what it undoes')}
+          </SegmentedItem>
+          <SegmentedItem value="biggest" className="h-[22px] min-h-[22px] px-2 text-caption">
+            {t('Biggest')}
+          </SegmentedItem>
+        </SegmentedControl>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-0.5 pb-1.5">
+        {order === 'biggest' ? (
+          <>
+            <ul className="m-0 list-none p-0 pt-1">{[...candidates].sort((a, b) => b.bytes - a.bytes).map(row)}</ul>
+            {confirm}
+          </>
+        ) : (
+          groupByUndo(candidates).map((group) => (
+            <section key={group.undo} aria-label={t(STORAGE_UNDO_GROUP[group.undo])}>
+              <h5
+                className={cn(
+                  'm-0 mt-1 flex h-6 items-center gap-1.5 px-2 text-caption font-medium',
+                  group.unsaved ? 'text-need' : 'text-(--text-3)',
+                )}
+              >
+                {UNDO_ICON[group.undo]}
+                <span className="min-w-0 truncate">{t(STORAGE_UNDO_GROUP[group.undo])}</span>
+                <span className="ml-auto font-normal tabular-nums">{memorySize(group.bytes)}</span>
+              </h5>
+              <ul className="m-0 list-none p-0">{group.items.map(row)}</ul>
+              {group.unsaved &&
+                (confirm || (
+                  <p className="m-0 mx-2 my-0.5 ml-[30px] px-2 text-caption text-(--text-2)">
+                    {t('Checking one asks you to confirm again; its changes stay in Git.')}
+                  </p>
+                ))}
+            </section>
+          ))
+        )}
+      </div>
+      <div className="flex h-11 flex-none items-center gap-1.5 border-t border-line pr-2.5 pl-3.5">
+        <span className="flex-1 text-caption tabular-nums text-(--text-2)" role="status">
+          {chosen.length
+            ? t('Frees about {0} · {1} checked', { 0: memorySize(bytes), 1: chosen.length })
+            : t('Nothing checked')}
+        </span>
+        <Button size="sm" variant="ghost" onClick={onClose} disabled={freeing}>
           {t('Cancel')}
         </Button>
         <Button
-          size="xs"
+          size="sm"
           variant={unsaved.length ? 'destructive' : 'default'}
           disabled={!chosen.length || freeing || (unsaved.length > 0 && !confirmed)}
           onClick={() => void free()}
@@ -211,15 +287,16 @@ export function FreeUpSpace({
 }
 
 /**
- * The host's disk and what Ramu holds on it: free space with a low-disk warning, Ramu's use by kind, the biggest
- * items, and Free up space. The figures come from the host's background measurement, so opening this never waits on it.
+ * The host's disk and what Ramu holds on it: free space with a low-disk warning, Ramu's use by kind, and Free up space,
+ * open from the start; closed, the biggest items show instead. The figures come from the host's background measurement,
+ * so opening this never waits on it.
  */
 export function StorageSection({ hostId, focus }: { hostId: string; focus?: number }) {
   useLanguage()
   const client = useQueryClient()
   const options = storageQuery(hostId)
   const query = useQuery(options)
-  const [freeing, setFreeing] = useState(false)
+  const [freeing, setFreeing] = useState(true)
   const [result, setResult] = useState<StorageFreeResult | null>(null)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -234,134 +311,107 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
   const disk = data?.disk ?? null
   const used = disk ? disk.totalBytes - disk.freeBytes : 0
   const ramu = disk ? Math.min(data?.ramuBytes ?? 0, used) : 0
+  const otherFill = data?.low ? 'bg-need/70' : 'bg-(--line-2)'
   const totals = STORAGE_CATEGORIES.filter((category) => (data?.totals[category] ?? 0) > 0)
   const biggest = (data?.items ?? []).filter((item) => item.category !== 'build-cache').slice(0, BIGGEST)
   const safe = data ? selectedBytes(data.items, preselected(data.items)) : 0
   return (
-    <section ref={ref} className="flex flex-col gap-2.5" aria-label={t('Storage')}>
-      <div className="flex items-baseline gap-2">
-        <h4 className="m-0 text-caption font-medium text-muted-foreground">{t('Storage')}</h4>
+    <section ref={ref} className="flex min-h-0 flex-1 flex-col gap-3" aria-label={t('Storage')}>
+      <div className="flex h-7 min-w-0 items-center gap-2">
+        <HardDrive size={16} className="flex-none text-(--text-3)" aria-hidden="true" />
+        <h2 className="m-0 text-body font-semibold text-foreground">{t('Storage')}</h2>
         {data?.low && (
-          <Pill tone={data.critical ? 'bad' : 'warn'} size="caption" className="font-medium">
-            {data.critical ? t('Disk nearly full') : t('Low disk')}
-          </Pill>
+          <Pill tone={data.critical ? 'bad' : 'warn'}>{data.critical ? t('Disk nearly full') : t('Low disk')}</Pill>
         )}
+        {data?.critical && (
+          <span className="min-w-0 truncate text-caption text-(--text-3)">{t('Unattended starts wait for room')}</span>
+        )}
+        <span className="flex-1" />
         {disk && (
-          <span className="ml-auto flex items-baseline gap-1.5 tabular-nums" role="status">
+          <span className="flex flex-none items-baseline gap-1.5 whitespace-nowrap tabular-nums" role="status">
             <span className="text-control font-semibold text-foreground">
               {t('{0} free', { 0: memorySize(disk.freeBytes) })}
             </span>
-            <span className="text-caption text-muted-foreground">
-              {t('of {0}', { 0: memorySize(disk.totalBytes) })}
-            </span>
+            <span className="text-caption text-(--text-3)">{t('of {0}', { 0: memorySize(disk.totalBytes) })}</span>
           </span>
         )}
+        {data?.measuredAt ? (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="flex-none"
+            disabled={data.measuring}
+            aria-label={data.measuring ? t('Measuring…') : t('Measure again')}
+            title={`${data.measuring ? t('Measuring…') : t('Measure again')} · ${t('Measured at {0}', {
+              0: new Date(data.measuredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            })}`}
+            onClick={measure}
+          >
+            <RefreshCw size={14} className={cn(data.measuring && 'animate-spin motion-reduce:animate-none')} />
+          </Button>
+        ) : null}
       </div>
       {disk && (
-        <>
-          <div
-            role="img"
-            aria-label={t('Ramu {0}, other {1}, free {2}', {
+        <div className="flex flex-col gap-1.5">
+          <MeterTrack
+            total={disk.totalBytes}
+            label={t('Ramu {0}, other {1}, free {2}', {
               0: memorySize(ramu),
               1: memorySize(used - ramu),
               2: memorySize(disk.freeBytes),
             })}
-            className="flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full bg-foreground/8"
-          >
-            {[
+            parts={[
               { key: 'ramu', value: ramu, className: 'bg-brand' },
-              { key: 'other', value: used - ramu, className: data?.low ? 'bg-need/70' : 'bg-foreground/25' },
-            ]
-              .filter((part) => part.value > 0)
-              .map((part) => (
-                <span
-                  key={part.key}
-                  className={cn('h-full min-w-[3px] first:rounded-l-full', part.className)}
-                  style={{ width: `${Math.min(100, (part.value / disk.totalBytes) * 100)}%` }}
-                />
-              ))}
-          </div>
-          <div className="flex flex-wrap gap-x-3.5 gap-y-0.5 text-caption text-muted-foreground tabular-nums">
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2 flex-none rounded-full bg-brand" />
-              {t('Ramu')} {memorySize(ramu)}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={cn('size-2 flex-none rounded-full', data?.low ? 'bg-need/70' : 'bg-foreground/25')}
-              />
-              {t('Other apps and files')} {memorySize(used - ramu)}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2 flex-none rounded-full border border-foreground/30" />
-              {t('{0} free', { 0: memorySize(disk.freeBytes) })}
-            </span>
-          </div>
-        </>
+              { key: 'other', value: used - ramu, className: otherFill },
+            ]}
+          />
+          <MeterLegend
+            entries={[
+              { key: 'ramu', label: t('Ramu'), text: memorySize(ramu), className: 'bg-brand' },
+              {
+                key: 'other',
+                label: t('Other apps and files'),
+                text: memorySize(used - ramu),
+                className: otherFill,
+              },
+              { key: 'free', label: t('{0} free', { 0: memorySize(disk.freeBytes) }), text: '', className: '' },
+            ]}
+          />
+        </div>
       )}
       {!data?.measuredAt ? (
         query.isError ? (
           <p className="m-0 text-caption text-muted-foreground">{t('This host cannot measure its disk use.')}</p>
         ) : (
-          // Held at about the size of the result, so the totals and biggest items don't push the page down on arrival.
+          // Held at about the size of the result, so the totals and the list don't push the page down on arrival.
           <ContentSkeleton rows={5} label={t('Measuring what Ramu holds on disk…')} />
         )
       ) : (
         <>
-          {!freeing && (
-            <>
-              <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-caption">
-                {totals.map((category) => (
-                  <div key={category} className="contents">
-                    <dt className="truncate text-muted-foreground">{t(STORAGE_CATEGORY_LABEL[category])}</dt>
-                    <dd className="m-0 text-right tabular-nums text-foreground">
-                      {memorySize(data.totals[category] ?? 0)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {biggest.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  <h5 className="m-0 text-caption font-medium text-muted-foreground">{t('Biggest')}</h5>
-                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                    {biggest.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex min-h-9 items-center gap-2.5 rounded-(--radius-s) bg-fill px-2.5 py-1"
-                      >
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate text-control text-foreground" title={item.path}>
-                            {itemTitle(item)}
-                          </span>
-                          <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-                            <Marks item={item} />
-                            {item.projectName && item.category === 'worktree' && (
-                              <span className="truncate">{item.projectName}</span>
-                            )}
-                          </span>
-                        </span>
-                        <span className="flex-none text-caption tabular-nums text-muted-foreground">
-                          {memorySize(item.bytes)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
-          )}
-          {result && !freeing && (
-            <p className="m-0 text-caption text-muted-foreground" role="status">
-              {t('Freed {0}', { 0: memorySize(result.freedBytes) })}
-              {result.skipped.length > 0 &&
-                ` · ${t('{0} left as they were: {1}', {
-                  0: result.skipped.length,
-                  1: result.skipped
-                    .slice(0, 2)
-                    .map((entry) => `${entry.label} (${t(entry.reason)})`)
-                    .join(', '),
-                })}`}
+          <dl className="m-0 grid grid-cols-3 gap-x-5 gap-y-0.5 text-caption max-[1100px]:grid-cols-2">
+            {totals.map((category) => (
+              <div key={category} className="flex h-5 min-w-0 items-center gap-1.5">
+                <dt className="min-w-0 truncate text-(--text-3)">{t(STORAGE_CATEGORY_LABEL[category])}</dt>
+                <dd className="m-0 ml-auto flex-none font-medium tabular-nums text-foreground">
+                  {memorySize(data.totals[category] ?? 0)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {result && (
+            <p className="m-0 flex items-center gap-1.5 text-caption text-(--text-3)" role="status">
+              <Check size={13} className="flex-none text-ok" aria-hidden="true" />
+              <span className="min-w-0 truncate">
+                {t('Freed {0}', { 0: memorySize(result.freedBytes) })}
+                {result.skipped.length > 0 &&
+                  ` · ${t('{0} left as they were: {1}', {
+                    0: result.skipped.length,
+                    1: result.skipped
+                      .slice(0, 2)
+                      .map((entry) => `${entry.label} (${t(entry.reason)})`)
+                      .join(', '),
+                  })}`}
+              </span>
             </p>
           )}
           {freeing ? (
@@ -376,28 +426,32 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
               }}
             />
           ) : (
-            <div className="flex items-center gap-2">
-              <Button size="xs" variant={data.low ? 'default' : 'outline'} onClick={() => setFreeing(true)}>
-                {t('Free up space')}
-              </Button>
-              {safe > 0 && (
-                <span className="text-caption tabular-nums text-muted-foreground">
-                  {t('{0} can be freed safely', { 0: memorySize(safe) })}
-                </span>
+            <>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant={data.low ? 'default' : 'outline'} onClick={() => setFreeing(true)}>
+                  {t('Free up space')}
+                </Button>
+                {safe > 0 && (
+                  <span className="text-caption tabular-nums text-(--text-3)">
+                    {t('{0} can be freed safely', { 0: memorySize(safe) })}
+                  </span>
+                )}
+              </div>
+              {biggest.length > 0 && (
+                <div className="flex flex-col">
+                  <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">
+                    {t('Biggest')}
+                  </h3>
+                  <ul className="m-0 list-none p-0">
+                    {biggest.map((item) => (
+                      <li key={item.id} className="flex h-7 items-center gap-2 px-2 whitespace-nowrap">
+                        <ItemLine item={item} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
-              <Button
-                size="xs"
-                variant="ghost"
-                className="ml-auto text-muted-foreground"
-                disabled={data.measuring}
-                title={t('Measured at {0}', {
-                  0: new Date(data.measuredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                })}
-                onClick={measure}
-              >
-                {data.measuring ? t('Measuring…') : t('Measure again')}
-              </Button>
-            </div>
+            </>
           )}
         </>
       )}

@@ -18,6 +18,17 @@ export const usageStale = (reading: UsageReading, now: number): boolean =>
   !Number.isFinite(reading.updatedAt) ||
   now - reading.updatedAt > USAGE_STALE_MS ||
   Boolean(reading.resetsAt && reading.resetsAt <= now)
+/**
+ * A login's headline windows: the short one first, then the weekly, monthly or quota allowance. Model-specific windows
+ * and limits known only from a notice are left to the full Plan limits list.
+ */
+export function headlineWindows(readings: readonly UsageReading[]): UsageReading[] {
+  const rank = (reading: UsageReading) => (reading.window === 'five_hour' ? 0 : reading.window === 'weekly' ? 1 : 2)
+  return readings
+    .filter((reading) => !reading.scope && reading.source !== 'notice')
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 2)
+}
 export function usageWindow(reading: UsageReading, short = false, language: 'en' | 'id' = 'en'): string {
   const labels = {
     five_hour: language === 'id' ? '5 jam' : short ? '5h' : '5-hour',

@@ -1,6 +1,25 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  'Unattended starts wait for room': 'Mulai tanpa pengawasan menunggu ruang',
+  'Safe items are pre-checked; unsaved work never is.': 'Item aman sudah dicentang; kerja yang belum disimpan tidak pernah.',
+  'By what it undoes': 'Menurut cara mengembalikannya',
+  'Checking one asks you to confirm again; its changes stay in Git.':
+    'Mencentang salah satunya meminta konfirmasi lagi; perubahannya tetap ada di Git.',
+  'Frees about {0} · {1} checked': 'Membebaskan sekitar {0} · {1} dicentang',
+  'The next install or build makes it again': 'Instalasi atau build berikutnya membuatnya lagi',
+  'Its commits stay on the remote or the default branch': 'Commit-nya tetap ada di remote atau branch default',
+  'Ramu downloads the update again if needed': 'Ramu mengunduh pembaruan lagi bila perlu',
+  'Live · every 5 s': 'Langsung · tiap 5 dtk',
+  Phones: 'Ponsel',
+  'paired · seen {0} ago': 'tersambung · terlihat {0} lalu',
+  paired: 'tersambung',
+  'Every host · {0}': 'Semua host · {0}',
+  'Threads, topics and pull requests come from every connected host':
+    'Thread, topik, dan pull request datang dari semua host yang terhubung',
+  open: 'buka',
+  close: 'tutup',
+  'Files · this thread': 'File · thread ini',
   'Agent tools': 'Alat agent',
   '{0} of {1} turns': '{0} dari {1} giliran',
   'Opens the goal': 'Membuka goal',
