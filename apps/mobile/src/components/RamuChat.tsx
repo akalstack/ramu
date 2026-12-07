@@ -12,6 +12,7 @@ import { HomeDecision } from './HomeDecision'
 import { Header, HeaderButton, Screen } from './Screen'
 import { T, tap } from './ui'
 import { EVERYTHING } from '../runtime/ramuTopics'
+import { ramuChatRoute } from '../runtime/ramuHosts'
 import { OpenTopic } from './Transcript'
 import { TopicSettingsSheet } from './TopicSheets'
 import { RamuThreads } from './RamuThreads'
@@ -127,10 +128,10 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
   const openTopic = useCallback(
     (id: string) => {
       if (!topics?.some((entry) => entry.id === id)) return false
-      if (id !== topicId) router.push({ pathname: '/topic/[key]', params: { key: id } })
+      if (id !== topicId) router.push(ramuChatRoute(id, computerId))
       return true
     },
-    [router, topicId, topics],
+    [computerId, router, topicId, topics],
   )
   const editing = topics?.find((entry) => entry.id === editingId) ?? null
   // A topic waits for the host's list rather than showing the main chat meanwhile.

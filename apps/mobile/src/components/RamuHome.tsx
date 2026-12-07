@@ -1,19 +1,28 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { RamuChatInfo, RamuTopic, TopicFolder } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
-import { ChevronRight, Hash, Layers, MessagesSquare, Plus, Server } from '../icons'
+import { ChevronRight, Hash, Layers, MessagesSquare, Plus } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { EVERYTHING } from '../runtime/ramuTopics'
-import { HostChipButton, HostSheet } from './HostChip'
-import { Header, HeaderButton, PageScrollView, Screen } from './Screen'
-import { Card, CountBadge, Divider, Row, SectionLabel, T, ToneMark, tap, toneColor } from './ui'
+import {
+  RAMU_HOSTS_OPEN_KEY,
+  ramuChatRoute,
+  ramuHostGroups,
+  savedHostsOpen,
+  withHostOpen,
+  type RamuHostGroup,
+} from '../runtime/ramuHosts'
+import { Header, HeaderButton, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
+import { TopFade } from './Glass'
+import { Disclosure } from './Motion'
+import { Card, ConnectionDot, CountBadge, Divider, Row, SectionLabel, T, ToneMark, tap, toneColor } from './ui'
 import { NewTopicSheet, TopicSettingsSheet } from './TopicSheets'
 import { closeTopicAsk } from './RamuChat'
 
@@ -21,11 +30,134 @@ import { closeTopicAsk } from './RamuChat'
 const TOPIC_REFRESH_MS = 15_000
 
 /**
- * Ramu's list on one host, as the desktop's: the main chat first, the person's own topics, New topic, each folder, then
- * Channels, the topics chat-app groups talk to. Each row says how its chat stands, with what waits on the person there;
- * tapping one opens that chat.
+ * Ramu's chats on every paired host, as the desktop lists them: each host's main chat, the person's own topics, New
+ * topic, each folder, then Channels. With several hosts each has its own group under its name, the selected one first;
+ * with one the list is drawn without a heading.
  */
-export function RamuHome({ computerId }: { computerId: string }) {
+export function RamuHome() {
+  const say = useSay()
+  const router = useRouter()
+  const store = useStore()
+  const needsYou = useBackgroundWork().needsYou
+  const edge = useScrolledUnderBar(40)
+  const [creatingOn, setCreatingOn] = useState<string | null>(null)
+  const savedOpen = store.drafts[RAMU_HOSTS_OPEN_KEY]
+  const groups = ramuHostGroups({
+    computers: store.computers,
+    selected: store.selected,
+    needs: (id) => {
+      const counts = topicNeedsYou(needsYou, id)
+      return Object.values(counts.topics).reduce((sum, count) => sum + count, counts.main)
+    },
+    saved: savedHostsOpen(savedOpen),
+  })
+  const writable = (id: string) => store.isOnline(id) && store.computers.find((pc) => pc.id === id)?.access !== 'viewer'
+  const lead = groups[0]
+  const createTopic = async (title: string) => {
+    if (!creatingOn) return
+    const made = await store.invoke(creatingOn, 'ramuChat.topicCreate', { title })
+    setCreatingOn(null)
+    // The host's group reads its topics again once the list is back on screen.
+    router.push(ramuChatRoute(made.id, creatingOn))
+  }
+  const toggle = (group: RamuHostGroup) => {
+    tap()
+    store.setDraft(RAMU_HOSTS_OPEN_KEY, withHostOpen(savedOpen, group.id, !group.open))
+  }
+  const grouped = groups.length > 1
+  return (
+    <Screen>
+      <Header
+        back={false}
+        large
+        scrollEdge
+        collapsed={edge.scrolled}
+        title={say('Chats')}
+        right={
+          lead && writable(lead.id) ? (
+            <HeaderButton
+              actionId="ramu-new-topic"
+              icon={Plus}
+              label={grouped ? say('New topic on {0}', { 0: lead.name }) : say('New topic')}
+              systemIcon="plus"
+              onPress={() => setCreatingOn(lead.id)}
+            />
+          ) : null
+        }
+      />
+      <PageScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: space.xl * 3, gap: space.m }}
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
+      >
+        <LargeTitle>{say('Chats')}</LargeTitle>
+        {groups.map((group) =>
+          grouped ? (
+            <View key={group.id}>
+              <HostHeading group={group} onToggle={() => toggle(group)} />
+              {group.open ? <HostChats computerId={group.id} onNewTopic={() => setCreatingOn(group.id)} /> : null}
+            </View>
+          ) : (
+            <HostChats key={group.id} computerId={group.id} onNewTopic={() => setCreatingOn(group.id)} />
+          ),
+        )}
+      </PageScrollView>
+      {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
+      <NewTopicSheet open={creatingOn !== null} onClose={() => setCreatingOn(null)} onCreate={createTopic} />
+    </Screen>
+  )
+}
+
+/**
+ * A host's name over its group, opening or closing it. A closed group still says how much waits on the person there;
+ * a host that is not online is dimmed and cannot be opened, since there is nothing to read.
+ */
+function HostHeading({ group, onToggle }: { group: RamuHostGroup; onToggle: () => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const status = store.computers.find((pc) => pc.id === group.id)?.status ?? 'offline'
+  const waiting = !group.open && group.needs ? say('{0} need you', { 0: group.needs }) : ''
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[group.name, group.online ? waiting : say('Offline')].filter(Boolean).join(', ')}
+      accessibilityState={{ expanded: group.open, disabled: !group.online }}
+      disabled={!group.online}
+      onPress={onToggle}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.s,
+        minHeight: 44,
+        paddingHorizontal: space.l,
+        paddingTop: space.s,
+        opacity: group.online ? 1 : 0.5,
+        backgroundColor: pressed ? c.pressed : 'transparent',
+      })}
+    >
+      <ConnectionDot status={status} />
+      <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {group.name}
+      </T>
+      {group.online ? <Disclosure open={group.open} size={13} color={c.muted} /> : null}
+      <View style={{ flex: 1 }} />
+      {group.online ? (
+        waiting ? (
+          <CountBadge count={group.needs} />
+        ) : null
+      ) : (
+        <T size={font.caption} tone="muted">
+          {say('Offline')}
+        </T>
+      )}
+    </Pressable>
+  )
+}
+
+/** One host's chats: the main chat, the person's topics and New topic, each folder, then Channels. */
+function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic: () => void }) {
   const say = useSay()
   const { c } = useTheme()
   const router = useRouter()
@@ -36,8 +168,6 @@ export function RamuHome({ computerId }: { computerId: string }) {
   const [main, setMain] = useState<RamuChatInfo | null>(null)
   const [topics, setTopics] = useState<RamuTopic[]>([])
   const [folders, setFolders] = useState<TopicFolder[]>([])
-  const [hostsOpen, setHostsOpen] = useState(false)
-  const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const needsYou = useBackgroundWork().needsYou
   const read = useCallback(() => {
@@ -71,12 +201,10 @@ export function RamuHome({ computerId }: { computerId: string }) {
     }, [online, read]),
   )
   const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
-  const hostName = store.computers.find((pc) => pc.id === computerId)?.name
-  const reachable = store.computers.filter((pc) => pc.status === 'online').length
   const counts = topicNeedsYou(needsYou, computerId)
   const open = (key: string) => {
     tap()
-    router.push({ pathname: '/topic/[key]', params: { key } })
+    router.push(ramuChatRoute(key, computerId))
   }
   /**
    * How a chat stands in one line: what it is doing or waiting on, else when it was last active. The line is always
@@ -111,94 +239,49 @@ export function RamuHome({ computerId }: { computerId: string }) {
       </View>
     )
   }
-  const createTopic = async (title: string) => {
-    const made = await store.invoke(computerId, 'ramuChat.topicCreate', { title })
-    setTopics((was) => (was.some((entry) => entry.id === made.id) ? was : [...was, made]))
-    setCreating(false)
-    read()
-    open(made.id)
-  }
   const editing = topics.find((entry) => entry.id === editingId) ?? null
   return (
-    <Screen>
-      <Header
-        back={false}
-        align="left"
-        title={say('Ramu')}
-        {...(reachable > 1 && hostName ? { subtitle: hostName } : {})}
-        right={
+    <View style={{ gap: space.m }}>
+      {!online ? (
+        <T tone="muted" accessibilityRole="text" style={{ paddingHorizontal: space.xl }}>
+          {say('Host is offline')}
+        </T>
+      ) : null}
+      <Card style={{ marginHorizontal: space.l }}>
+        <ChatRow
+          icon={<Layers size={16} color={toneColor(c, 'muted')} />}
+          title={say('Main chat')}
+          status={status(main?.taskId)}
+          badge={counts.main}
+          onPress={() => open(EVERYTHING)}
+        />
+        {layout.top.map((id) => topicRow(id, 1))}
+        {viewer || !online ? null : (
           <>
-            {viewer || !online ? null : (
-              <HeaderButton
-                actionId="ramu-new-topic"
-                icon={Plus}
-                label={say('New topic')}
-                systemIcon="plus"
-                onPress={() => setCreating(true)}
-              />
-            )}
-            {/* A host picker only when there is a choice, as on the desktop. */}
-            {reachable <= 1 ? null : hostName ? (
-              <HeaderButton
-                actionId="ramu-choose-host"
-                icon={Server}
-                label={say('Choose host')}
-                systemIcon="server.rack"
-                onPress={() => setHostsOpen(true)}
-              />
-            ) : (
-              <HostChipButton compact onOpen={() => setHostsOpen(true)} />
-            )}
+            <Divider inset={space.l + 32 + space.m} />
+            <ChatRow
+              icon={<Plus size={16} color={toneColor(c, 'muted')} />}
+              title={say('New topic')}
+              muted
+              onPress={onNewTopic}
+            />
           </>
-        }
-      />
-      <PageScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingTop: space.s, paddingBottom: space.xl * 3, gap: space.m }}
-      >
-        {!online ? (
-          <T tone="muted" accessibilityRole="text" style={{ paddingHorizontal: space.xl }}>
-            {say('Host is offline')}
-          </T>
-        ) : null}
-        <Card style={{ marginHorizontal: space.l }}>
-          <ChatRow
-            icon={<Layers size={16} color={toneColor(c, 'muted')} />}
-            title={say('Main chat')}
-            status={status(main?.taskId)}
-            badge={counts.main}
-            onPress={() => open(EVERYTHING)}
-          />
-          {layout.top.map((id) => topicRow(id, 1))}
-          {viewer || !online ? null : (
-            <>
-              <Divider inset={space.l + 32 + space.m} />
-              <ChatRow
-                icon={<Plus size={16} color={toneColor(c, 'muted')} />}
-                title={say('New topic')}
-                muted
-                onPress={() => setCreating(true)}
-              />
-            </>
-          )}
-        </Card>
-        {layout.folders
-          .filter((entry) => entry.topicIds.length)
-          .map((entry) => (
-            <View key={entry.id}>
-              <SectionLabel>{folders.find((folder) => folder.id === entry.id)?.title ?? ''}</SectionLabel>
-              <Card style={{ marginHorizontal: space.l }}>{entry.topicIds.map(topicRow)}</Card>
-            </View>
-          ))}
-        {layout.channels.length ? (
-          <View>
-            <SectionLabel>{say('Channels')}</SectionLabel>
-            <Card style={{ marginHorizontal: space.l }}>{layout.channels.map(topicRow)}</Card>
+        )}
+      </Card>
+      {layout.folders
+        .filter((entry) => entry.topicIds.length)
+        .map((entry) => (
+          <View key={entry.id}>
+            <SectionLabel>{folders.find((folder) => folder.id === entry.id)?.title ?? ''}</SectionLabel>
+            <Card style={{ marginHorizontal: space.l }}>{entry.topicIds.map(topicRow)}</Card>
           </View>
-        ) : null}
-      </PageScrollView>
-      <HostSheet open={hostsOpen} onClose={() => setHostsOpen(false)} />
-      <NewTopicSheet open={creating} onClose={() => setCreating(false)} onCreate={createTopic} />
+        ))}
+      {layout.channels.length ? (
+        <View>
+          <SectionLabel>{say('Channels')}</SectionLabel>
+          <Card style={{ marginHorizontal: space.l }}>{layout.channels.map(topicRow)}</Card>
+        </View>
+      ) : null}
       <TopicSettingsSheet
         topic={editing}
         computerId={computerId}
@@ -213,7 +296,7 @@ export function RamuHome({ computerId }: { computerId: string }) {
           )(topic)
         }
       />
-    </Screen>
+    </View>
   )
 }
 

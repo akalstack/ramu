@@ -10489,21 +10489,23 @@ test('the top toolbar Search action opens the root search screen', () => {
   assert.deepEqual(pushed, ['/search'])
 })
 
+const ramuTab = (computers, pushed = []) => {
+  const RamuHome = () => null
+  const { default: RamuTab } = load('app/(tabs)/(ramu)/index.tsx', 'ios', {
+    '../../../components/RamuHome': { RamuHome },
+    '../../../runtime/store': { useStore: () => ({ selected: 'a', computers }) },
+    '../../../i18n': { useT: () => ({ pair: 'Pair host' }), useSay: () => (text) => text },
+    'expo-router': { useRouter: () => ({ push: (path) => pushed.push(path) }) },
+  })
+  return { tree: RamuTab(), RamuHome }
+}
+
 for (const status of ['online', 'offline', 'revoked', null]) {
   test(`Ramu tab ${status ?? 'unpaired'} opens the host's list of chats or provides pairing`, () => {
     const pushed = []
-    const RamuHome = () => null
-    const { default: RamuTab } = load('app/(tabs)/(ramu)/index.tsx', 'ios', {
-      '../../../components/RamuHome': { RamuHome },
-      '../../../runtime/store': { useStore: () => ({ selected: 'a', computers: status ? [{ id: 'a', status }] : [] }) },
-      '../../../i18n': { useT: () => ({ pair: 'Pair host' }), useSay: () => (text) => text },
-      'expo-router': { useRouter: () => ({ push: (path) => pushed.push(path) }) },
-    })
-    const tree = RamuTab()
+    const { tree, RamuHome } = ramuTab(status ? [{ id: 'a', status }] : [], pushed)
     if (status === 'online' || status === 'offline') {
       assert.equal(tree.type, RamuHome)
-      assert.equal(tree.props.computerId, 'a')
-      assert.equal(tree.key, 'a')
     } else {
       const pair = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Pair host')
       pair.props.onPress()
@@ -10513,6 +10515,14 @@ for (const status of ['online', 'offline', 'revoked', null]) {
     }
   })
 }
+
+test('Ramu tab lists the hosts still paired when the selected one was revoked', () => {
+  const { tree, RamuHome } = ramuTab([
+    { id: 'a', status: 'revoked' },
+    { id: 'b', status: 'online' },
+  ])
+  assert.equal(tree.type, RamuHome)
+})
 
 test('iOS dialogs use a native sheet, navigation stack, close action and scroll-edge surface', () => {
   const native = {
