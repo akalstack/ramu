@@ -10628,6 +10628,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Topic details': 'Detail topik',
   'Topic details…': 'Detail topik…',
   'Topic icon': 'Ikon topik',
+  'Saves as you go': 'Tersimpan otomatis',
+  closes: 'menutup',
+  'They set what the topic knows': 'Menentukan apa yang diketahui topik',
+  '{0} is linked here': '{0} tertaut di sini',
   'Default model, the one Main chat runs on': 'Model bawaan, yang dipakai Chat utama',
   'What this topic is about and how to work on it, such as: The phone release. Work in the ramu project, keep changes small and ask before you push.':
     'Tentang apa topik ini dan cara mengerjakannya, misalnya: Rilis ponsel. Kerjakan di proyek ramu, buat perubahan kecil dan tanya sebelum kamu push.',

@@ -4,6 +4,19 @@ import type { TopicChannelBinding, RamuTopic, TopicFolder } from '@ramu/shared/t
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
+import {
+  FileText,
+  Folder,
+  FolderOpen,
+  Info,
+  Layers,
+  MessagesSquare,
+  Pencil,
+  SmilePlus,
+  Sparkles,
+  X,
+  type LucideIcon,
+} from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -264,6 +277,14 @@ function TopicProjectsDialog({ topic, onClose }: { topic: RamuTopic; onClose: ()
   )
 }
 
+/** A topic action's name after its line icon, as the title menu draws them. */
+const withIcon = (Icon: LucideIcon, label: string) => (
+  <>
+    <Icon aria-hidden="true" />
+    {label}
+  </>
+)
+
 /**
  * A topic's actions, one list for its row's ⋯ and right-click menu in Ramu's list and for the title menu over its chat:
  * its details (name, icon, instructions), its default project and model, then its projects, its folder, where
@@ -312,15 +333,16 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
   const items: MenuEntry[] = viewOnly
     ? []
     : [
-        { key: 'details', label: t('Topic details…'), onSelect: () => details('title') },
-        { key: 'rename', label: t('Rename…'), onSelect: () => details('title') },
-        { key: 'icon', label: t('Change icon…'), onSelect: () => details('icon') },
-        { key: 'instructions', label: t('Instructions…'), onSelect: () => details('instructions') },
+        { key: 'details', label: withIcon(Info, t('Topic details…')), onSelect: () => details('title') },
+        { key: 'rename', label: withIcon(Pencil, t('Rename…')), onSelect: () => details('title') },
+        { key: 'icon', label: withIcon(SmilePlus, t('Change icon…')), onSelect: () => details('icon') },
+        { key: 'instructions', label: withIcon(FileText, t('Instructions…')), onSelect: () => details('instructions') },
+        { key: 'sep:settings', separator: true },
         ...(projects.length
           ? [
               {
                 key: 'default-project',
-                label: t('Default project'),
+                label: withIcon(Folder, t('Default project')),
                 submenu: projects.map((project) => ({
                   key: project.id,
                   label: project.name,
@@ -332,7 +354,7 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
           : []),
         {
           key: 'model',
-          label: t('Model'),
+          label: withIcon(Sparkles, t('Model')),
           submenu: [
             { key: 'default', label: t('Default model'), selected: !model, onSelect: () => update({ model: null }) },
             ...models.map((entry) => ({
@@ -343,13 +365,17 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
             })),
           ],
         },
-        { key: 'projects', label: t('Projects…'), onSelect: () => afterMenuCloses(() => setDialog('projects')) },
+        {
+          key: 'projects',
+          label: withIcon(Layers, t('Projects…')),
+          onSelect: () => afterMenuCloses(() => setDialog('projects')),
+        },
         ...(isChannelTopic(topic)
           ? []
           : [
               {
                 key: 'folder',
-                label: t('Move to folder'),
+                label: withIcon(FolderOpen, t('Move to folder')),
                 submenu: [
                   ...folders
                     .filter((folder) => folder.id !== topic.folderId)
@@ -367,7 +393,7 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
           { key: `sep:${binding.conversationId}`, separator: true },
           {
             key: `send:${binding.conversationId}`,
-            label: t('Send {0} to…', { 0: binding.name }),
+            label: withIcon(MessagesSquare, t('Send {0} to…', { 0: binding.name })),
             submenu: [
               ...topics
                 .filter((other) => other.id !== topic.id)
@@ -381,7 +407,12 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
           },
         ]),
         { key: 'sep:close', separator: true },
-        { key: 'close', label: t('Close topic'), onSelect: () => void calls.close(topic.id) },
+        {
+          key: 'close',
+          label: withIcon(X, t('Close topic')),
+          danger: true,
+          onSelect: () => void calls.close(topic.id),
+        },
       ]
   const dialogs = (
     <>

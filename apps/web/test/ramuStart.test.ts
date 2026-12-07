@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import type { Task } from '@ramu/shared/types'
+import type { RamuTopic, Task } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({
   tasks: [] as Partial<Task>[],
@@ -23,9 +23,14 @@ vi.mock('../src/needs-you/useNeedsYouItems', () => ({
   }),
 }))
 vi.mock('../src/ramu/topics', () => ({ useRamuTopics: () => ({ data: state.topics }) }))
-const { RamuStart } = await import('../src/ramu/RamuStart')
+const { ChatFacts, RamuStart } = await import('../src/ramu/RamuStart')
 
 const render = (taskId: string) => renderToStaticMarkup(createElement(RamuStart, { taskId, onPrompt: () => {} }))
+/** A topic's facts, as its header shows them. */
+const facts = (topicId: string) =>
+  renderToStaticMarkup(
+    createElement(ChatFacts, { topic: state.topics.find((topic) => topic.id === topicId) as unknown as RamuTopic }),
+  )
 
 it('opens Everything on what is going on and things to ask', () => {
   state.needsYou = 2
@@ -42,7 +47,7 @@ it('opens Everything on what is going on and things to ask', () => {
   expect(html).toContain('What needs me right now?')
 })
 
-it('opens a topic on its own instructions, threads and prompts', () => {
+it('opens a topic on its own instructions and prompts, its facts left to its header', () => {
   state.needsYou = 5
   state.tasks = [
     { id: 'a', status: 'running' },
@@ -54,10 +59,12 @@ it('opens a topic on its own instructions, threads and prompts', () => {
   const html = render('topic-chat')
   expect(html).toContain('Billing')
   expect(html).toContain('Keep to invoices.')
-  // Only the topic's own thread counts, and the host-wide Needs you count is Everything's, not the topic's.
-  expect(html).toContain('1 working')
-  expect(html).not.toContain('need you')
+  expect(html).not.toContain('working')
   expect(html).toContain('Where does Billing stand?')
+  // Only the topic's own thread counts, and the host-wide Needs you count is Everything's, not the topic's.
+  const header = facts('t')
+  expect(header).toContain('1 working')
+  expect(header).not.toContain('need you')
 })
 
 it('counts a topic’s threads that need you as Needs you and the topic list do', () => {
@@ -69,6 +76,6 @@ it('counts a topic’s threads that need you as Needs you and the topic list do'
     { computerId: 'mac', taskId: 'a', topic: { id: 't', title: 'Billing' } },
     { computerId: 'studio', taskId: 'b', topic: { id: 't', title: 'Billing' } },
   ]
-  expect(render('topic-chat')).toContain('1 need you')
+  expect(facts('t')).toContain('1 need you')
   state.waiting = []
 })

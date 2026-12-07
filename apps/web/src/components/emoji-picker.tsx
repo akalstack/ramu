@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { cn } from 'cn'
 import { EMOJI_GROUPS } from '@ramu/shared/topicEmoji'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
@@ -15,6 +16,8 @@ export function EmojiPicker({
   label,
   max = 8,
   disabled,
+  defaultOpen = false,
+  className,
   onChange,
   onRemove,
 }: {
@@ -23,11 +26,14 @@ export function EmojiPicker({
   label: string
   max?: number
   disabled?: boolean
+  /** Opens the grid as it mounts, for a "Change icon…" action that brings the picker up. */
+  defaultOpen?: boolean
+  className?: string
   onChange: (emoji: string) => void
   onRemove?: () => void
 }) {
   useLanguage()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const [typed, setTyped] = useState('')
   const pick = (emoji: string) => {
     setOpen(false)
@@ -45,7 +51,7 @@ export function EmojiPicker({
             type="button"
             aria-label={label}
             title={label}
-            className="size-8 flex-none text-[17px] leading-none"
+            className={cn('size-8 flex-none text-[17px] leading-none', className)}
           />
         }
       >

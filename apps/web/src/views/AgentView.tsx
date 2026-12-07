@@ -427,11 +427,12 @@ export const AgentView = memo(function AgentView({
     })
   }, [])
   useEffect(() => {
-    if (!visible) return
+    // Ramu's chat has no inspector; over a topic the topic's header takes the key for its details.
+    if (!visible || ramuChat) return
     const toggle = () => toggleInspector()
     window.addEventListener('ramu:toggle-inspector', toggle)
     return () => window.removeEventListener('ramu:toggle-inspector', toggle)
-  }, [visible, toggleInspector])
+  }, [visible, ramuChat, toggleInspector])
   const reviewChanges = useReviewChanges(view.sessionId, session?.taskId)
   useReviewShortcut(reviewChanges, visible)
   const reportError = useCallback((reason: unknown) => setError(errorText(reason)), [setError])

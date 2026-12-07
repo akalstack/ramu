@@ -91,6 +91,7 @@ import { RamuChatTools } from './ramu/RamuChatTools'
 import type { WorkspaceTool } from './workspace/WorkspaceTools'
 import { RamuList } from './ramu/RamuList'
 import { TopicHeader } from './ramu/TopicHeader'
+import { TopicInspector } from './ramu/TopicSettings'
 import { ListColumnProvider, SectionList, SectionMount } from './navigation/SectionLayout'
 import {
   newActionOf,
@@ -1031,6 +1032,7 @@ function Shell() {
                         tools={taskId === ramuChatId ? chatTools : undefined}
                       />
                     ))}
+                  {openTopic && ramuChatId && <TopicInspector topic={openTopic} />}
                 </div>
                 {ramuChatId && <ChoreSteps key={`chores:${shownHost}:${ramuChatId}`} taskId={ramuChatId} />}
                 <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
