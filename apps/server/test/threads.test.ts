@@ -1093,7 +1093,37 @@ describe('related threads', () => {
       title: 'Write the migration',
       outcome: 'completed',
       detail: 'Migration written and tested.',
+      // Where its work stands: the checkout's head commit, not yet on the remote.
+      commit: expect.stringMatching(/^[0-9a-f]{12}$/),
+      pushed: false,
     })
+    expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{12}, not pushed/)
+  })
+
+  it('sends one final report with the checks the thread ran when it finishes and is then stopped', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    events.set(child.id, [
+      { kind: 'tool-use', toolUseId: 'c1', name: 'Bash', summary: '', input: JSON.stringify({ command: 'pnpm test' }) },
+      { kind: 'tool-result', toolUseId: 'c1', isError: false, summary: '', content: [{ type: 'text', text: 'ok' }] },
+    ] as AgentEvent[])
+    child.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      child.id,
+      JSON.stringify({ kind: 'text', text: 'Migration written and tested.' }),
+    )
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.from).toMatchObject({ checks: [{ command: 'pnpm test', verdict: 'passed' }] })
+    expect(submitted[0]!.text).toContain('checks: pnpm test passed')
+    // Marking it done ends it again as interrupted, with the same last words: that is not news.
+    child.state = 'restored'
+    await service.tick()
+    child.state = 'stopped'
+    await service.tick()
+    expect(submitted).toHaveLength(1)
   })
 
   it('waits for the thread’s helpers, and reports again only when what it says changes', async () => {

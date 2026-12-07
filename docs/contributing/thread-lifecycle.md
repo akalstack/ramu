@@ -39,7 +39,7 @@ The person should be able to start several threads, leave, and come back to a sh
 ### Reporting
 
 - `threadOutcome()` (`background/threadOutcome.ts`) turns a session into `running | needs-input | completed | failed | interrupted | cancelled`. It stays `running` while recovery is pending, a usage-limit wait will resume, a goal continues, messages are queued, and **since this change** while sub-agents or awaited commands run.
-- `ThreadService.report()` runs every 5 s over `thread_links` (the starting thread) and `thread_followers` (Ramu's chat following a thread it messaged), deduplicated by a signature of outcome and last reply, and queues a `thread-report` message into the follower.
+- `ThreadService.report()` runs every 5 s over `thread_links` (the starting thread) and `thread_followers` (Ramu's chat following a thread it messaged), deduplicated by a signature of outcome and last reply, and queues a `thread-report` message into the follower. The final outcomes (finished, stopped, failed, cancelled) count as one, so a thread that finishes and is then marked done reports once. The report carries the thread's branch, head commit, whether that commit is pushed, and the checks it ran with their observed result, both as a line in the text and as fields on the message's origin.
 - Work cards (`background/workCards.ts`, `packages/shared/src/workCards.ts`) show observed checks and claims; **Exit status hidden** comes from `masksStatus`, **Reported X changed; Ramu did not see it change** from `unobservedClaims`.
 
 ### Delivery

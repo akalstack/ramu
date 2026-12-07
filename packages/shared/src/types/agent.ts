@@ -1,6 +1,7 @@
 import type { ChatGoal } from './goal'
 import type { Routine } from './routine'
 import type { UsageReading } from './usage'
+import type { WorkCheck } from '../workCards'
 
 export type AgentProvider = 'claude-code' | 'codex' | 'opencode' | 'cursor' | 'antigravity'
 export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
@@ -354,6 +355,12 @@ export type MessageOrigin =
       host?: string
       /** The thread's error and its latest reply, for the person to read without opening it. */
       detail?: string
+      /** Its own checkout's branch and head commit when it reported, and whether that commit is on the remote. */
+      branch?: string
+      commit?: string
+      pushed?: boolean
+      /** The checks it ran, newest run of each, as the host observed their exit codes. */
+      checks?: WorkCheck[]
     }
   | {
       kind: 'thread-message'
