@@ -2,6 +2,7 @@ import type { Routine, Task } from './types'
 import { buildNeedsYou, needsYouBlocker, type NeedsYouBlockerKind, type NeedsYouChat } from './needsYou'
 import type { CleanupWeek } from './threadCleanup'
 import { noticeAction, type NeedsYouNotice, type NoticeAction } from './chat/notices'
+import type { BriefAccounts } from './briefAccounts'
 
 // The morning brief: at the time the person chose, the host gathers what finished, what waits on them, what runs and
 // today's routines from its own state. Every fact comes from the host, never from a model.
@@ -91,6 +92,11 @@ export interface MorningBrief {
   routines: { routineId: string; name: string; at: number }[]
   /** What cleanup did this week, on the brief's weekly day; null otherwise or when it did nothing. */
   cleanup: CleanupWeek | null
+  /**
+   * Mail and meetings from the accounts the person chose for the brief; null with none chosen or signed in, or before
+   * this morning's read finished. Absent from hosts without it.
+   */
+  accounts?: BriefAccounts | null
 }
 
 /** A thread as the Needs you queue reads it, so the brief and the queue agree on what waits. */
@@ -143,6 +149,7 @@ export function assembleBrief(input: {
   cleanup: CleanupWeek | null
   /** The host's notices; those about something that needs the person become the brief's alerts. */
   notices?: NeedsYouNotice[]
+  accounts?: BriefAccounts | null
 }): MorningBrief {
   const tasks = input.tasks.filter((task) => task.kind !== 'ramu-chat')
   const byId = new Map(tasks.map((task) => [task.id, task]))
@@ -218,14 +225,19 @@ export function assembleBrief(input: {
     running: part(running),
     routines,
     cleanup: input.cleanup,
+    accounts: input.accounts ?? null,
   }
 }
 
 /** The brief as one line for its notice, in English like every notice the host writes; the card itself is translated. */
 export function briefLine(brief: MorningBrief): string {
   const fixes = brief.alerts.filter((alert) => alert.action === 'fix').length
+  const replies = brief.accounts?.items.filter((item) => item.kind === 'reply').length ?? 0
+  const meetings = brief.accounts?.items.filter((item) => item.kind === 'meeting').length ?? 0
   const parts = [
     fixes ? `${fixes} to fix` : '',
+    replies ? `${replies} ${replies === 1 ? 'email' : 'emails'} to answer` : '',
+    meetings ? `${meetings} ${meetings === 1 ? 'meeting' : 'meetings'} to check` : '',
     brief.finished.count ? `${brief.finished.count} finished` : '',
     brief.waiting.count ? `${brief.waiting.count} ${brief.waiting.count === 1 ? 'waits' : 'wait'} on you` : '',
     brief.running.count ? `${brief.running.count} running` : '',
@@ -251,4 +263,6 @@ export const briefEmpty = (brief: MorningBrief) =>
   !briefAlerts(brief).length &&
   !brief.running.count &&
   !brief.routines.length &&
-  !brief.cleanup
+  !brief.cleanup &&
+  !brief.accounts?.items.length &&
+  !brief.accounts?.failed.length

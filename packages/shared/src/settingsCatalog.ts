@@ -320,6 +320,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'notifications',
+    title: 'Mail and calendar in the brief',
+    path: 'morningBriefAccounts',
+    help: 'The brief lists email that waits on your reply, with a reply drafted and never sent, and today’s meetings that clash or have nothing to prepare from. One model call per brief.',
+    words: 'brief mail email gmail outlook calendar meeting reply draft account google microsoft',
+  },
+  {
+    section: 'notifications',
     title: 'Reach me on',
     path: 'notifications.reachMeOn',
     help: 'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',

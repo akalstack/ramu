@@ -30,6 +30,7 @@ export const OWN_WORK_PURPOSES = [
   'page',
   'routing',
   'ability-check',
+  'brief',
   'other',
 ] as const
 export type OwnWorkPurpose = (typeof OWN_WORK_PURPOSES)[number]
@@ -50,6 +51,7 @@ export const OWN_WORK_LABELS: Record<OwnWorkPurpose, string> = {
   page: 'Page AI',
   routing: 'Project and model choices',
   'ability-check': 'Ability checks',
+  brief: 'Morning brief',
   other: 'Other',
 }
 

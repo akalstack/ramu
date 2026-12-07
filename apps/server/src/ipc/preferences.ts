@@ -192,6 +192,8 @@ export const appPreferences = z.object({
   titleModel: workModelChoice.default(null),
   cleanupArchivedDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.cleanupArchivedDays),
   morningBrief: z.string().regex(BRIEF_TIME).default(DEFAULT_APP_PREFERENCES.morningBrief),
+  // Reading the person's mail is theirs to turn on, never an agent's.
+  morningBriefAccounts: z.array(z.string().min(1).max(200)).max(20).default([]).meta(personOnly),
   terminalTabPosition: z.enum(['top', 'right']).default(DEFAULT_APP_PREFERENCES.terminalTabPosition),
   defaultTerminalDock: z.enum(['right', 'bottom']).default(DEFAULT_APP_PREFERENCES.defaultTerminalDock),
   defaultAccess: agentSettings.shape.access.default(DEFAULT_APP_PREFERENCES.defaultAccess).meta(personOnly),

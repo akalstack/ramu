@@ -1,6 +1,7 @@
 import type { BriefItem } from '@ramu/shared/morningBrief'
 import type { CleanupWeek, HeldThread } from '@ramu/shared/threadCleanup'
 import { formatSize } from '@ramu/shared/formatSize'
+import { daysAgo, type BriefAccountItem } from '@ramu/shared/briefAccounts'
 import { t } from '../i18n'
 
 /** What a brief row says about its thread: how it finished, or what it waits on. */
@@ -50,4 +51,36 @@ export function heldDetail(held: HeldThread): string {
     held.reason === 'uncommitted' ? t('Uncommitted changes') : t('Commits not pushed'),
     held.due === 'archive' ? t('Due to be archived') : t('Due to be deleted'),
   ].join(' · ')
+}
+
+/** How long ago, in days, as the brief says it: today, yesterday, or a number of days. */
+function ageText(at: number, now: number): string {
+  const days = daysAgo(at, now)
+  return days === 0 ? t('today') : days === 1 ? t('yesterday') : t('{0} days ago', { 0: days })
+}
+
+/** Why the brief flagged a mail or meeting row, in one short line. */
+export function briefAccountWhy(item: BriefAccountItem, now: number): string {
+  if (item.kind === 'meeting')
+    return item.reason === 'conflict'
+      ? t('Overlaps {0}', { 0: item.overlaps ?? '' })
+      : t(item.people === 1 ? '1 other person, no agenda yet' : '{0} people, no agenda yet', { 0: item.people })
+  const age = ageText(item.at, now)
+  switch (item.reason) {
+    case 'request':
+      return t('You were asked to do something {0}', { 0: age })
+    case 'decision':
+      return t('You were asked to decide {0}', { 0: age })
+    default:
+      return t('You were asked a question {0}', { 0: age })
+  }
+}
+
+/** The sender's name, or their address when the message gives no name. */
+export function senderName(from: string): string {
+  const name = from
+    .replace(/<[^>]*>/, '')
+    .replace(/"/g, '')
+    .trim()
+  return name || from
 }

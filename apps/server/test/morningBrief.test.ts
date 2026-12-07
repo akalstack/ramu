@@ -112,3 +112,31 @@ it('lists a check that went red overnight with Fix it, from the host’s own not
   ])
   expect(briefLine(brief)).toMatch(/^1 to fix · /)
 })
+
+it('reads the chosen accounts before the brief goes out and counts their mail and meetings in its notice', async () => {
+  const fake = fakeHost()
+  const prepared: string[] = []
+  const reply = {
+    kind: 'reply' as const,
+    id: 'reply:g:gmail:q1',
+    source: 'g:gmail',
+    account: 'me@example.com',
+    service: 'Gmail',
+    messageId: 'q1',
+    from: 'ana@example.com',
+    to: 'ana@example.com',
+    subject: 'Numbers',
+    at: at(4, 9),
+    reason: 'question' as const,
+    draft: 'Yes',
+  }
+  fake.host.accounts = {
+    prepare: async (day) => void prepared.push(day),
+    today: (day) => (prepared.includes(day) ? { items: [reply], count: 1, failed: [] } : null),
+  }
+  const briefs = new MorningBriefs(fake.host)
+  await briefs.tick(at(5, 8))
+  expect(prepared).toEqual(['2026-12-05'])
+  expect(fake.sent[0]!.brief.accounts?.items).toEqual([reply])
+  expect(briefLine(fake.sent[0]!.brief)).toContain('1 email to answer')
+})

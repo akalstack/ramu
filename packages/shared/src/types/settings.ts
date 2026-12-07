@@ -92,6 +92,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   cleanupArchivedDays: number
   /** When the host sends the morning brief, as `HH:MM` in its time zone, or `off`. */
   morningBrief: string
+  /** The Google and Microsoft connectors (by plugin id) whose mail and calendar the brief reads; none by default. */
+  morningBriefAccounts: string[]
   terminalTabPosition: 'top' | 'right'
   /** Default dock for terminals without a saved checkout position. */
   defaultTerminalDock: 'right' | 'bottom'
@@ -213,6 +215,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   titleModel: null,
   cleanupArchivedDays: 30,
   morningBrief: '08:00',
+  morningBriefAccounts: [],
   terminalTabPosition: 'top',
   defaultTerminalDock: 'bottom',
   defaultAccess: 'full',

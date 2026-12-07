@@ -1427,6 +1427,12 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.brief'(): import('./morningBrief').MorningBrief | null
   /** Puts the day's brief card away on every device. */
   'threads.dismissBrief'(day: string): void
+  /** Keeps the person's edit to a reply the brief drafted. */
+  'threads.briefDraft'(itemId: string, draft: string): void
+  /** Puts one mail or meeting row of the brief away for the day. */
+  'threads.briefDone'(itemId: string): void
+  /** Hands the reply, as edited, to Ramu's chat to send; its send tool asks the person first. */
+  'threads.briefSend'(itemId: string, draft: string): { taskId: string }
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
   /** **Keep**: cleanup never touches the thread again. */

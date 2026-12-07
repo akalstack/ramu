@@ -23,6 +23,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { NeedsYouList, NeedsYouMark, NeedsYouRow } from '../needs-you/NeedsYouParts'
 import { briefItemDetail, cleanupLine } from './briefText'
+import { BriefAccountsPart } from './BriefAccountsPart'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { showUsage } from '../usage/showUsage'
 
@@ -30,9 +31,9 @@ import { showUsage } from '../usage/showUsage'
 const BRIEF_REFRESH_MS = 60_000
 
 /**
- * Today's morning brief from each of `hosts`, as cards: what needs a fix, what finished since the brief before, what is
- * running, today's routines and, once a week, what cleanup did. Every fact is the host's; nothing is
- * written by a model. Absent before the brief goes out and once the person puts it away.
+ * Today's morning brief from each of `hosts`, as cards: what needs a fix, the mail and meetings of the accounts the
+ * person chose, what finished since the brief before, what is running, today's routines and, once a week, what cleanup
+ * did. Every fact is the host's; only the mail's reasons and reply drafts are written by a model. Absent before the brief goes out and once the person puts it away.
  */
 export function MorningBriefCards({ hosts, className }: { hosts: string[]; className?: string }) {
   useLanguage()
@@ -183,6 +184,17 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
             ))}
           </NeedsYouList>
         </div>
+      )}
+      {brief.accounts && (brief.accounts.items.length > 0 || brief.accounts.failed.length > 0) && (
+        <BriefAccountsPart
+          accounts={brief.accounts}
+          hostName={name}
+          busy={busy}
+          viewOnly={viewOnly}
+          act={act}
+          host={host}
+          openChat={(taskId) => select(host, { kind: 'task', taskId })}
+        />
       )}
       {part(t('Finished since the last brief'), brief.finished)}
       {part(t('Running now'), brief.running)}

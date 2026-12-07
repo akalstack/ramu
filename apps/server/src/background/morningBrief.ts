@@ -2,6 +2,7 @@ import type { Routine, Task } from '@ramu/shared/types'
 import { assembleBrief, briefDue, dayKey, type MorningBrief } from '@ramu/shared/morningBrief'
 import type { CleanupWeek } from '@ramu/shared/threadCleanup'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
+import type { BriefAccounts } from '@ramu/shared/briefAccounts'
 
 /** What the brief reads from the host, and how it goes out. */
 export interface MorningBriefHost {
@@ -14,6 +15,12 @@ export interface MorningBriefHost {
   cleanup(): CleanupWeek | null
   /** The host's notices, whose failing checks, reviews, apps down and plans near their limit the brief lists to fix. */
   notices(): NeedsYouNotice[]
+  /** Mail and meetings from the accounts the person chose; absent on hosts without connectors. */
+  accounts?: {
+    /** Reads them once for the day, before the brief goes out. */
+    prepare(day: string, now: number): Promise<void>
+    today(day: string): BriefAccounts | null
+  }
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Raises the brief's notice, which reaches the person as every notice does, and clears the day before's. */
@@ -39,8 +46,8 @@ const DAY = 86_400_000
 const CLEANUP_WEEKDAY = 1
 
 /**
- * The morning brief: once a day at the person's time, the host gathers its own state into a card and a notice, with
- * no model call. The card reads the current state each time it is shown, counting finished threads from the brief before.
+ * The morning brief: once a day at the person's time, the host gathers its own state into a card and a notice. Only
+ * the mail of accounts the person chose takes a model call, one per brief. The card reads the current state each time it is shown, counting finished threads from the brief before.
  */
 export class MorningBriefs {
   constructor(private readonly host: MorningBriefHost) {}
@@ -56,6 +63,9 @@ export class MorningBriefs {
     if (!day) return
     const next: BriefState = { day, at: now, since: state.at ?? now - DAY, dismissed: state.dismissed }
     this.host.setState(STATE_KEY, next)
+    await this.host.accounts
+      ?.prepare(day, now)
+      .catch((error: unknown) => console.error('Reading mail and calendar for the brief:', error))
     const brief = await this.build(next, now)
     if (brief) this.host.deliver(brief, state.day)
   }
@@ -64,6 +74,11 @@ export class MorningBriefs {
   async today(now = Date.now()): Promise<MorningBrief | null> {
     const state = this.state()
     if (this.host.time() === 'off' || state.day !== dayKey(now) || state.dismissed === state.day) return null
+    // An account chosen after the brief went out is read now; the card shows it on its next look.
+    if (this.host.accounts && !this.host.accounts.today(state.day))
+      void this.host.accounts
+        .prepare(state.day, now)
+        .catch((error: unknown) => console.error('Reading mail and calendar for the brief:', error))
     return this.build(state, now)
   }
 
@@ -85,6 +100,7 @@ export class MorningBriefs {
       routines: this.host.routines(),
       cleanup: new Date(state.at).getDay() === CLEANUP_WEEKDAY ? this.host.cleanup() : null,
       notices: this.host.notices(),
+      accounts: this.host.accounts?.today(state.day) ?? null,
     })
   }
 }
