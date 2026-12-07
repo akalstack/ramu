@@ -896,7 +896,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={
           isPreviewable(view) && view.preview
             ? t('Preview tab. Opening another file replaces it. Double-click or edit to keep it open.')
@@ -984,7 +984,9 @@ function ViewLabel({
     return (
       <>
         {t('Changes')}
-        <span className="tab-repo text-muted-foreground text-caption">{ws.task(v.taskId)?.title ?? t('Thread')}</span>
+        <span className="tab-repo text-muted-foreground text-caption" title={ws.task(v.taskId)?.title}>
+          {ws.task(v.taskId)?.title ?? t('Thread')}
+        </span>
       </>
     )
   if (v.kind === 'conflict')
@@ -998,7 +1000,9 @@ function ViewLabel({
     return (
       <>
         #{v.number}
-        <span className="tab-repo text-muted-foreground text-caption">{v.title}</span>
+        <span className="tab-repo text-muted-foreground text-caption" title={v.title}>
+          {v.title}
+        </span>
       </>
     )
   if (v.kind === 'git')
