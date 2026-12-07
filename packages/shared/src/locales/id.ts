@@ -2753,7 +2753,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Several repositories have changes. Click one in Source Control, then press the shortcut again.':
     'Beberapa repositori punya perubahan. Klik salah satu di Source Control, lalu tekan pintasan lagi.',
   'Shortcut: {0}': 'Pintasan: {0}',
-  'Show browser': 'Tampilkan browser',
   'Show {0} more': 'Tampilkan {0} lagi',
   'Could not load older threads. Try again': 'Thread lama tidak bisa dimuat. Coba lagi',
   'Showing the first {0}. Narrow your search to see the rest.':
@@ -7647,7 +7646,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Projects of this identity use it; every other project keeps using {0}.':
     'Proyek dengan identitas ini memakainya; proyek lain tetap memakai {0}.',
   'Which identity uses it': 'Identitas yang memakainya',
-  'Open browser or computer': 'Buka browser atau komputer',
+  'Browser and computer': 'Browser dan komputer',
   'Suggested change': 'Perubahan yang disarankan',
   'Suggests removing these lines': 'Menyarankan menghapus baris ini',
   'Learned by Ramu': 'Dipelajari oleh Ramu',

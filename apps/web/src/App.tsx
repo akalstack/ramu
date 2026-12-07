@@ -758,7 +758,7 @@ function Shell() {
       {/* Agents open the browser and the computer themselves, and the chat's activity tray shows them while they run,
           so opening one by hand is rare: one menu instead of two always-present icons. */}
       <Menu
-        label={t('Open browser or computer')}
+        label={t('Browser and computer')}
         icon={<LayoutGrid size={16} aria-hidden />}
         align="end"
         disabled={!ui.activeTaskId}
@@ -769,10 +769,11 @@ function Shell() {
                 {
                   key: 'browser',
                   label: (
-                    <span className="inline-flex items-center gap-2">
-                      <Globe size={14} aria-hidden />
-                      {browserShown ? t('Hide browser') : t('Show browser')}
-                    </span>
+                    <PlaceItem
+                      icon={<Globe aria-hidden />}
+                      label={browserShown ? t('Hide browser') : t('Open browser')}
+                      keys={browserShown ? undefined : 'mod+shift+l'}
+                    />
                   ),
                   onSelect: () => {
                     const id = ui.activeTaskId
@@ -785,13 +786,7 @@ function Shell() {
             : []),
           {
             key: 'computer',
-            label: (
-              <span className="inline-flex items-center gap-2">
-                <Monitor size={14} aria-hidden />
-                {t('Open computer')}
-                <span className="ml-auto pl-4 text-caption text-muted-foreground">{formatKeys('mod+alt+m')}</span>
-              </span>
-            ),
+            label: <PlaceItem icon={<Monitor aria-hidden />} label={t('Open computer')} keys="mod+alt+m" />,
             onSelect: () => {
               if (ui.activeTaskId) void openComputer(hostInvoke as never, ui.activeTaskId)
             },
@@ -1107,6 +1102,17 @@ function Shell() {
         </Fragment>
       </div>
     </ListColumnProvider>
+  )
+}
+
+/** A row of the browser-or-computer menu: its icon, what it does and, when it has one, its shortcut as key caps. */
+function PlaceItem({ icon, label, keys }: { icon: ReactNode; label: string; keys?: string }) {
+  return (
+    <>
+      <span className="flex text-muted-foreground [&_svg]:size-4">{icon}</span>
+      <span className="flex-1 whitespace-nowrap">{label}</span>
+      {keys && <Kbd className="ml-4">{formatKeys(keys)}</Kbd>}
+    </>
   )
 }
 
