@@ -132,6 +132,10 @@ export function ImageViewer({
           overScrollMode="never"
           scrollEnabled={!zoomed && images.length > 1}
           initialScrollIndex={index}
+          // Each page holds its picture at full size, so only this page and the ones beside it stay drawn.
+          windowSize={3}
+          initialNumToRender={1}
+          maxToRenderPerBatch={1}
           getItemLayout={(_, item) => ({ length: width, offset: width * item, index: item })}
           keyExtractor={(image, item) => `${item}:${image.uri.slice(0, 120)}`}
           showsHorizontalScrollIndicator={false}
@@ -318,15 +322,20 @@ function ZoomableImage({
 }) {
   const say = useSay()
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  // The picture is drawn only once its size is known: one drawn first at a guessed size keeps that blurred copy when it
+  // grows.
+  const [measured, setMeasured] = useState(false)
   const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading')
   useEffect(() => {
     let alive = true
     Image.getSize(
       image.uri,
       (w, h) => {
-        if (alive && w && h) setSize({ width: w, height: h })
+        if (!alive) return
+        if (w && h) setSize({ width: w, height: h })
+        setMeasured(true)
       },
-      () => {},
+      () => alive && setMeasured(true),
     )
     return () => {
       alive = false
@@ -346,9 +355,10 @@ function ZoomableImage({
   const startX = useSharedValue(0)
   const startY = useSharedValue(0)
   const [zoomed, setZoomed] = useState(false)
-  // The page on screen is drawn at the picture's own size from the start, so a pinch has its pixels to show and never
-  // passes through a blurred copy; pages beside it rest at fit, so one image at a time takes the memory.
-  const detail = active && size ? detailScale(size.width, PixelRatio.getPixelSizeForLayoutSize(fit.width)) : 1
+  // Every page is laid out at the picture's own size from the start and shrunk to fit by its transform, so a pinch has
+  // its pixels to show. The size never changes while the page is mounted: a picture that grows after it was drawn keeps
+  // its first, smaller copy and shows blurred. The list keeps only the pages beside this one, which bounds the memory.
+  const detail = size ? detailScale(size.width, PixelRatio.getPixelSizeForLayoutSize(fit.width)) : 1
   const report = (next: boolean) => {
     setZoomed(next)
     onZoom(next)
@@ -431,28 +441,38 @@ function ZoomableImage({
     transform: [
       { translateX: x.value },
       { translateY: y.value + (active ? Math.max(0, drag.value) : 0) },
-      { scale: scale.value * (active && drag.value > 0 ? Math.max(0.75, 1 - drag.value / (height * 2)) : 1) },
+      {
+        scale: (scale.value * (active && drag.value > 0 ? Math.max(0.75, 1 - drag.value / (height * 2)) : 1)) / detail,
+      },
     ],
   }))
   return (
     <GestureDetector gesture={gestures}>
       <View style={{ width, height, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        {/* Placed by its own size rather than centred by layout, which pins a box wider than the screen to the left. */}
         <Reanimated.View
-          style={[{ width: fit.width, height: fit.height, alignItems: 'center', justifyContent: 'center' }, moved]}
-        >
-          <Image
-            source={{ uri: image.uri }}
-            resizeMode="contain"
-            accessibilityLabel={image.alt}
-            accessibilityIgnoresInvertColors
-            onLoad={() => setState('shown')}
-            onError={() => setState((now) => (now === 'shown' ? now : 'failed'))}
-            style={{
+          style={[
+            {
+              position: 'absolute',
+              left: (width - fit.width * detail) / 2,
+              top: (height - fit.height * detail) / 2,
               width: fit.width * detail,
               height: fit.height * detail,
-              transform: [{ scale: 1 / detail }],
-            }}
-          />
+            },
+            moved,
+          ]}
+        >
+          {measured ? (
+            <Image
+              source={{ uri: image.uri }}
+              resizeMode="contain"
+              accessibilityLabel={image.alt}
+              accessibilityIgnoresInvertColors
+              onLoad={() => setState('shown')}
+              onError={() => setState((now) => (now === 'shown' ? now : 'failed'))}
+              style={{ width: '100%', height: '100%' }}
+            />
+          ) : null}
         </Reanimated.View>
         {state === 'shown' ? null : (
           <View pointerEvents="none" style={{ position: 'absolute', padding: space.l }}>
