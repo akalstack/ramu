@@ -4,7 +4,7 @@ import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { runsBy } from '../runtime/groupRuns'
-import { translate } from '@ramu/shared/i18n'
+import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, TextInput, View } from 'react-native'
@@ -28,6 +28,8 @@ import {
   GitPullRequest,
   ArrowUp,
   ArrowDown,
+  ChevronsUp,
+  CircleSlash,
 } from '../icons'
 import { useRouter } from 'expo-router'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
@@ -302,7 +304,7 @@ export function ChatActionsSheet({
     latestStore.current.computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
   const commands = useChatCommands(chat)
   const router = useRouter()
-  const say = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
+  const say = (text: string, values?: TranslationValues) => translate(store.language, text, values)
   const archived = chat.status === 'archived'
   const pinned = chat.pinnedAt !== null
   const run = async (fn: () => Promise<unknown>) => {
@@ -348,6 +350,36 @@ export function ChatActionsSheet({
             label: say(chat.hold.kind === 'room' && chat.hold.next ? 'Continue now' : 'Start now'),
             onPress: () => void run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId)),
           },
+          // As on the desktop: a thread's own start or next turn moves up the line, and a start can be cancelled
+          // (marked done, with Undo). Heavy commands keep the order their agents started them in.
+          ...(chat.hold.kind === 'room' && (chat.hold.position ?? 1) > 1
+            ? [
+                {
+                  icon: ArrowUp,
+                  label: say('Move up'),
+                  onPress: () => void run(() => store.invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'up')),
+                },
+                {
+                  icon: ChevronsUp,
+                  label: say('Move to front'),
+                  onPress: () =>
+                    void run(() => store.invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'front')),
+                },
+              ]
+            : []),
+          ...(chat.hold.kind !== 'room' || chat.hold.next
+            ? []
+            : [
+                {
+                  icon: CircleSlash,
+                  label: say('Cancel start'),
+                  onPress: () =>
+                    void run(async () => {
+                      await store.invoke(chat.computerId, 'tasks.done', chat.taskId, true)
+                      offerThreadUndo(latestStore.current, chat, 'done')
+                    }),
+                },
+              ]),
         ]
       : []),
     {

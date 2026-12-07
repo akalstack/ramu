@@ -93,6 +93,7 @@ import { translate } from '@ramu/shared/i18n'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
+import { ParkedBrief, parkedChoice, parkedSettings, useParkedThread } from '../../../components/ParkedThread'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
@@ -436,6 +437,8 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   )
   const hasNotice = Boolean(chat?.sessionId && (shown.notices ?? []).some((n) => n.sessionId === chat.sessionId))
   useThreadViewing(store.invoke, chat?.computerId, chat?.sessionId, focused)
+  // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
+  const parked = useParkedThread(chat, !!ramu)
   useEffect(() => {
     if (focused && hasNotice && chat) store.acknowledge(chat.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [focused, hasNotice, chat?.id] by design; the values it reads beyond these are current as of that run
@@ -905,12 +908,13 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   // Held at a usage limit: the tray, queue label and play button follow limitTrayModel, never a failed turn.
   const limitWait = limitWaitOf(chat.items, chat.doneAt)
   const limit = limitWait ? limitTrayModel(limitWait, chat.settings, shown.preferences?.fallback) : null
-  const currentModel = threadChoice(chat)
+  const currentModel = parked.data ? parkedChoice(parked.data) : threadChoice(chat)
   // Commands, edits and a model change waiting to apply do not continue this conversation as it is.
   const compactOffer =
     compactTokens !== null && !editing && staged?.chatId !== chat.id && !shown.command ? compactTokens : null
   const compactFirst = compactOffer !== null && keepHistoryFor !== chat.id
   const changeModel = (m: import('../../../components/Composer').ModelChoice) => {
+    if (parked.data) return void parked.edit({ settings: parkedSettings(parked.data, m) })
     // As on the desktop: while the agent works, or is held at a usage limit (a change made to get unblocked, which the
     // next try or automatic resume must use), the change applies now; otherwise it waits for the next message.
     if (running || limitWait || !chat.sessionId) {
@@ -1701,6 +1705,14 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                   ListEmptyComponent={
                     ramu && (!chat.sessionId || loadState === 'empty') ? (
                       <HomeToday />
+                    ) : parked.data ? (
+                      <ParkedBrief
+                        parked={parked.data}
+                        computerId={chat.computerId}
+                        readOnly={viewer}
+                        onSave={(prompt) => parked.edit({ prompt })}
+                        onRemove={(index) => void parked.unqueue(index)}
+                      />
                     ) : pending.length ? null : (
                       <ConversationState
                         state={loadState}
@@ -1929,6 +1941,14 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                       onSend={async (text, mode, attachments, context) => {
                         if (queuedEdit.edit) return queuedEdit.submit(text, attachments)
                         if (editing) return submitEdit(text, mode, attachments, context)
+                        // Its agent has not started: the message waits with the brief, shown as queued.
+                        if (parked.data) {
+                          if (attachments?.length) {
+                            showError(tr('Files go with a message once its agent starts.'))
+                            return false
+                          }
+                          return (await parked.queue(text)) ? undefined : false
+                        }
                         const picked = staged?.chatId === chat.id ? staged.model : undefined
                         if (picked) setStaged(null)
                         // A thread with no session yet keeps its pick on this device; a started one's goes with the
@@ -2094,7 +2114,9 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                               )
                             : ramu
                               ? tr('Ask Ramu')
-                              : undefined
+                              : parked.data
+                                ? tr('Add to its brief. Its agent reads this when it starts.')
+                                : undefined
                       }
                     />
                   )}

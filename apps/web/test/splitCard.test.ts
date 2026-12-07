@@ -6,11 +6,13 @@ import type { WorkSplit, WorkSplitPart } from '@ramu/shared/workCards'
 import { SplitCardView } from '../src/ramu/SplitCard'
 
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn() }))
-vi.mock('../src/i18n', () => ({
-  useLanguage() {},
-  t: (text: string, values: Record<string, string | number> = {}) =>
-    text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
-}))
+vi.mock('../src/i18n', async () => {
+  const { translate } = await import('@ramu/shared/i18n')
+  return {
+    useLanguage() {},
+    t: (text: string, values?: import('@ramu/shared/i18n').TranslationValues) => translate('en', text, values),
+  }
+})
 const live = vi.hoisted(() => ({ tasks: {} as Record<string, unknown> }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({ tasks: [], projects: [], openTask: vi.fn(), task: () => undefined }),
@@ -236,8 +238,8 @@ it('says a part waits for room with its place in line, the sidebar’s words, an
     }),
   )
   live.tasks = {}
-  expect(html).toContain('title="Waiting for room · 4 of 4 agents running · number 2 in line"')
-  expect(html).toContain('>Waiting for room<')
+  expect(html).toContain('title="Waiting for room · 2nd in line · 4 of 4 agents running"')
+  expect(html).toContain('>Waiting for room · 2nd<')
   expect(html).toContain('Start now')
   expect(html).toContain('>Failed<')
   expect(html).toContain('>Starting<')

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { englishOrdinal, translate } from '../src/i18n'
 import {
   holdStatus,
   queuedCall,
@@ -67,15 +68,31 @@ describe('threadStatus', () => {
         true,
       ),
     ).toMatchObject({
-      full: 'Waiting for room · {0} of {1} agents running · number {2} in line',
-      values: { 0: 4, 1: 4, 2: 2 },
+      short: 'Waiting for room · {2}',
+      full: 'Waiting for room · {2} in line · {0} of {1} agents running',
+      values: { 0: 4, 1: 4, 2: { ordinal: 2 } },
     })
     expect(
       threadStatus(
         task({ hold: { kind: 'room', host: 'mac', next: true, why: 'processor', position: 1, running: 1, limit: 4 } }),
         false,
       ),
-    ).toMatchObject({ full: 'Next turn waits · processor busy · number {0} in line', values: { 0: 1 } })
+    ).toMatchObject({ full: 'Next turn waits · {2} in line · processor busy', values: { 2: { ordinal: 1 } } })
+    // The place reads as English writes it, and as the translation does.
+    const placed = holdStatus({ kind: 'room', host: 'mac', why: 'agents', position: 2, running: 4, limit: 4 })
+    expect(translate('en', placed.short, placed.values)).toBe('Waiting for room · 2nd')
+    expect(translate('en', placed.full, placed.values)).toBe('Waiting for room · 2nd in line · 4 of 4 agents running')
+    expect(translate('id', placed.short, placed.values)).toBe('Menunggu tempat · ke-2')
+    expect([1, 3, 11, 12, 13, 21, 102, 111].map(englishOrdinal)).toEqual([
+      '1st',
+      '3rd',
+      '11th',
+      '12th',
+      '13th',
+      '21st',
+      '102nd',
+      '111th',
+    ])
     // A question for the person still comes first.
     expect(
       threadStatus(
@@ -262,18 +279,20 @@ describe('heavy commands waiting for room', () => {
     limit: 2,
   }
 
-  it('reads as waiting for room, with how many are ahead, while the agent works', () => {
-    expect(threadStatus(task({ status: 'running', hold }), false)).toMatchObject({
-      kind: 'waiting',
-      short: 'Waiting for room · {0} ahead',
-      values: { 0: 2, 4: 2 },
-    })
+  it('reads as waiting for room, with its place in line, while the agent works', () => {
+    const status = threadStatus(task({ status: 'running', hold }), false)!
+    expect(status).toMatchObject({ kind: 'waiting', short: 'Waiting for room · {2}' })
+    // The same words as a thread waiting for room.
+    expect(translate('en', status.short, status.values)).toBe('Waiting for room · 3rd')
+    expect(translate('en', status.full, status.values)).toBe(
+      '2 heavy commands waiting for room · the first is 3rd in line',
+    )
     const one = { ...hold, commands: [{ id: 'q', command: 'pnpm install', ahead: 0 }] }
-    expect(holdStatus(one)).toMatchObject({
-      short: 'Waiting for room · next in line',
-      full: 'Waiting for room to run {1} · next in line · {2} of {3} heavy commands running',
-      values: { 1: 'pnpm install' },
-    })
+    const first = holdStatus(one)
+    expect(translate('en', first.full, first.values)).toBe(
+      'Waiting for room to run pnpm install · 1st in line · 2 of 2 heavy commands running',
+    )
+    expect(translate('id', first.short, first.values)).toBe('Menunggu tempat · ke-1')
   })
 
   it('still asks for the person’s answer first', () => {
@@ -287,7 +306,7 @@ describe('heavy commands waiting for room', () => {
 
   it('offers Start now even while the agent works, and marks the call that waits', () => {
     expect(roomAction({ status: 'running', hold })).toBe('start')
-    expect(queuedCall(hold, 'call-1')?.values).toMatchObject({ 0: 2, 1: 'pnpm test' })
+    expect(queuedCall(hold, 'call-1')?.values).toMatchObject({ 2: { ordinal: 3 }, 3: 'pnpm test' })
     expect(queuedCall(hold, 'call-2')).toBeNull()
     expect(queuedCall({ kind: 'screen', position: 1 }, 'call-1')).toBeNull()
   })

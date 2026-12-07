@@ -6,6 +6,8 @@ import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
+// A tool row reads the thread's waiting commands from the workspace, which needs the desktop bridge.
+vi.mock('../src/workspace/workspace', () => ({ useOptionalWorkspace: () => null }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null, AgentRead: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))

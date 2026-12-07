@@ -1,4 +1,5 @@
 import type { ChatGoal } from '../types/goal'
+import { ordinal, type Ordinal } from '../i18n'
 import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
 import { goalHold } from './goalHold'
 import { commandLine } from './commandLine'
@@ -23,24 +24,22 @@ export interface ThreadStatus {
   short: string
   full: string
   /** Values for `{0}`-style places in `short` and `full`. */
-  values?: Record<string, string | number>
+  values?: Record<string, string | number | Ordinal>
   /** What lets the thread continue, when that is up to the person; a catalog key like the others. */
   next?: string
 }
 
 /**
- * A heavy command waiting for room: how many are ahead, as its row and the thread's state both say it. `running` of
- * `limit` run now.
+ * A heavy command waiting for room: its place in line, as its row and the thread's state both say it, in the words and
+ * value slots a thread waiting for room uses (`{2}` the place, `{0}` of `{1}` running). `ahead` counts the commands
+ * before it.
  */
 export function queuedCommandStatus(command: QueuedCommand, running: number, limit: number): ThreadStatus {
-  const name = commandLine(command.command, 60)
   return {
     kind: 'waiting',
-    short: command.ahead ? 'Waiting for room · {0} ahead' : 'Waiting for room · next in line',
-    full: command.ahead
-      ? 'Waiting for room to run {1} · {0} ahead · {2} of {3} heavy commands running'
-      : 'Waiting for room to run {1} · next in line · {2} of {3} heavy commands running',
-    values: { 0: command.ahead, 1: name, 2: running, 3: limit },
+    short: 'Waiting for room · {2}',
+    full: 'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running',
+    values: { 0: running, 1: limit, 2: ordinal(command.ahead + 1), 3: commandLine(command.command, 60) },
     next: 'It runs by itself when a heavy command ends, or choose Start now.',
   }
 }
@@ -60,7 +59,7 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
     return hold.commands.length > 1
       ? {
           ...status,
-          full: '{4} heavy commands waiting for room · {0} ahead of the first',
+          full: '{4} heavy commands waiting for room · the first is {2} in line',
           values: { ...status.values, 4: hold.commands.length },
         }
       : status
@@ -68,21 +67,20 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
   if (hold.kind === 'room' && hold.why && hold.position) {
     const full = {
       agents: hold.next
-        ? 'Next turn waits · {0} of {1} agents running · number {2} in line'
-        : 'Waiting for room · {0} of {1} agents running · number {2} in line',
+        ? 'Next turn waits · {2} in line · {0} of {1} agents running'
+        : 'Waiting for room · {2} in line · {0} of {1} agents running',
       memory: hold.next
-        ? 'Next turn waits · low on memory · number {0} in line'
-        : 'Waiting for room · low on memory · number {0} in line',
+        ? 'Next turn waits · {2} in line · low on memory'
+        : 'Waiting for room · {2} in line · low on memory',
       processor: hold.next
-        ? 'Next turn waits · processor busy · number {0} in line'
-        : 'Waiting for room · processor busy · number {0} in line',
+        ? 'Next turn waits · {2} in line · processor busy'
+        : 'Waiting for room · {2} in line · processor busy',
     }[hold.why]
     return {
       kind: 'waiting',
-      short: hold.next ? 'Next turn waits' : 'Waiting for room',
+      short: hold.next ? 'Next turn waits · {2}' : 'Waiting for room · {2}',
       full,
-      values:
-        hold.why === 'agents' ? { 0: hold.running ?? 0, 1: hold.limit ?? 0, 2: hold.position } : { 0: hold.position },
+      values: { 0: hold.running ?? 0, 1: hold.limit ?? 0, 2: ordinal(hold.position) },
       next: hold.next
         ? 'It continues by itself when there is room, or choose Continue now.'
         : 'It starts by itself when there is room, or choose Start now.',

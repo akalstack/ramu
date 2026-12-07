@@ -1815,12 +1815,26 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.split'(splitId: string): import('./workCards').WorkSplit
   /** The split card's Start all, Edit, Remove, Reply, Start anyway and Stop. */
   'threads.splitAction'(splitId: string, action: import('./workCards').WorkSplitAction): import('./workCards').WorkSplit
-  /**
-   * The card's Change, before the thread changed files: another project moves the work there in one step (the old
-   * thread stops and is archived), otherwise the model and access apply to the thread's agent.
-   */
   /** Start now: a start waiting for room on a host under pressure goes ahead at once; false when it was not waiting. */
   'threads.startNow'(threadId: string): { started: boolean }
+  /** A thread whose agent has not started yet, waiting for room or for the thread it starts after; null otherwise. */
+  'threads.parked'(threadId: string): import('./types').ParkedThread | null
+  /** Changes a parked thread's brief, or the model, effort and access its agent starts with. */
+  'threads.editParked'(
+    threadId: string,
+    edit: { prompt?: string; settings?: AgentSettings },
+  ): import('./types').ParkedThread
+  /** A message for a parked thread: it waits with the thread, and its agent reads it after the brief. */
+  'threads.queueParked'(threadId: string, text: string): import('./types').ParkedThread
+  /** Takes back a message waiting with a parked thread, by its place among them. */
+  'threads.unqueueParked'(threadId: string, index: number): import('./types').ParkedThread
+  /** Move up or Move to front in the line for room; false when it does not wait or is already first. */
+  'threads.moveParked'(threadId: string, to: 'up' | 'front'): { moved: boolean }
+  /**
+   * The card's Change, before the thread changed files: another project moves the work there in one step (the old
+   * thread stops and is archived), otherwise the model and access apply to the thread's agent, or to the start of one
+   * that has not started yet.
+   */
   'threads.changeCard'(
     threadId: string,
     change: { projectId?: string; settings?: AgentSettings },

@@ -49,6 +49,11 @@ interface Entry {
   kind: AdmissionClass
   /** When it joined the line. */
   since: number
+  /**
+   * Its place within its class, lowest first: when it first joined, unless the person moved it. Kept with a parked start
+   * so it comes back to the same place after a restart or an Undo.
+   */
+  order: number
 }
 
 /** Why a start waits, and its place in line, for the card and notice that say so. */
@@ -60,6 +65,18 @@ export interface AdmissionWait {
   running: number
   limit: number
 }
+
+let lastOrder = 0
+/**
+ * A new place at the end of the line: the time it joined, made unique so two starts in the same millisecond still have
+ * a place between them to move to. Parked starts keep theirs across restarts.
+ */
+export function lineOrder(now = Date.now()): number {
+  return (lastOrder = Math.max(lastOrder + 1, now))
+}
+
+/** Requested starts first, then unattended ones, each in its kept order. */
+const rank = (a: Entry, b: Entry) => (a.kind === b.kind ? a.order - b.order : a.kind === 'requested' ? -1 : 1)
 
 /** A turn given room is held for its caller this long, then given to the next in line if nobody took it. */
 const GRANT_MS = 2 * 60_000
@@ -119,6 +136,7 @@ export class AdmissionQueue {
     wake: (how: Admitted) => void,
     valid: () => boolean = () => true,
     kind: AdmissionClass = 'unattended',
+    order?: number,
   ): boolean {
     const grant = this.granted.get(taskId)
     if (grant && !grant.used) {
@@ -140,8 +158,8 @@ export class AdmissionQueue {
       this.granted.set(taskId, { at: now, used: true })
       return true
     }
-    const entry: Entry = { taskId, wakes: [wake], valid, kind, since: now }
-    const at = kind === 'requested' ? this.line.findIndex((other) => other.kind === 'unattended') : -1
+    const entry: Entry = { taskId, wakes: [wake], valid, kind, since: now, order: order ?? lineOrder(now) }
+    const at = this.line.findIndex((other) => rank(entry, other) < 0)
     if (at < 0) this.line.push(entry)
     else this.line.splice(at, 0, entry)
     this.changed()
@@ -182,6 +200,25 @@ export class AdmissionQueue {
     this.changed()
     for (const wake of entry!.wakes) wake('start-now')
     return true
+  }
+
+  /**
+   * The person moves a waiting start one place up, or to the front of the starts of its class (a start the person asked
+   * for always stays ahead of unattended work). Returns its new order for the caller to keep, or null when it does not
+   * wait or is already first.
+   */
+  move(taskId: string, to: 'up' | 'front'): number | null {
+    this.prune()
+    const entry = this.line.find((other) => other.taskId === taskId)
+    if (!entry) return null
+    const peers = this.line.filter((other) => other.kind === entry.kind)
+    const at = peers.indexOf(entry)
+    if (at === 0) return null
+    // Up goes between the two ahead of it, so nothing else changes place.
+    entry.order = to === 'front' || at === 1 ? peers[0]!.order - 1 : (peers[at - 2]!.order + peers[at - 1]!.order) / 2
+    this.line.sort(rank)
+    this.changed()
+    return entry.order
   }
 
   /** The start is no longer wanted (the thread was stopped, finished or deleted). */

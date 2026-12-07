@@ -2,6 +2,7 @@
 // here is read from host state (the thread's Changes, its tool calls' exit codes, its pull request) with no model call,
 // and a claim in the thread's report that the host did not observe is marked beside it.
 import { toolKind } from './chat/agentTools'
+import type { Ordinal } from './i18n'
 import { holdStatus, roomAction } from './chat/threadStatus'
 import type {
   AgentEvent,
@@ -516,9 +517,9 @@ export type WorkSplitPartState =
 /** A part's chip on the card: its words (a translation key with values), a longer title and its tone. */
 export interface WorkSplitPartChip {
   label: string
-  values?: Record<string, string | number>
+  values?: Record<string, string | number | Ordinal>
   /** The longer reason, for a hover and a screen reader. */
-  title?: { text: string; values?: Record<string, string | number> }
+  title?: { text: string; values?: Record<string, string | number | Ordinal> }
   tone: 'neutral' | 'accent' | 'ok' | 'warn' | 'bad'
   /** Start now while its thread waits for room, the same control its sidebar row and card offer. */
   startNow?: 'start' | 'continue'

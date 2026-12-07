@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Clock, Play, Settings } from '@/icons'
+import { Clock, Ellipsis, Play } from '@/icons'
 import {
   cpuBreakdown,
   cpuPercent,
@@ -21,6 +21,8 @@ import { errorText } from '../lib/errors'
 import { useHostOverviews } from '../workspace/hostOverview'
 import { useHost } from '../workspace/HostProvider'
 import { notifyError } from './Notifications'
+import { Menu, type MenuEntry } from '../Menu'
+import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const anyHost = invokeOn as unknown as Invoke
@@ -64,42 +66,81 @@ export function StartNowButton({
 
 /**
  * A thread waiting for room on its host, to start, for its next turn or to run its heavy commands: one line above the
- * message box, with Start now or Continue now. Never while its agent waits on the person.
+ * message box with its place in line, Start now or Continue now, and a menu. A thread's own start or next turn can move
+ * up the line, and a start can be cancelled (it is marked done, with Undo). Never while its agent waits on the person.
  */
 export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly: boolean }) {
   useLanguage()
-  const { id: hostId } = useHost()
+  const { id: hostId, invoke } = useHost()
   const action = roomAction(task)
   if (!action || (task?.hold?.kind !== 'room' && task?.hold?.kind !== 'command')) return null
   const waiting = holdStatus(task.hold)
+  const act = (label: string, call: () => Promise<unknown>) =>
+    void call().catch((error: unknown) => notifyError(errorText(error), label))
   const commands = task.hold.kind === 'command'
+  const ahead = task.hold.kind === 'room' && (task.hold.position ?? 1) > 1
+  const moves: MenuEntry[] = [
+    {
+      key: 'up',
+      label: t('Move up'),
+      disabled: !ahead,
+      onSelect: () => act(t('Move up'), () => invoke('threads.moveParked', task.id, 'up')),
+    },
+    {
+      key: 'front',
+      label: t('Move to front'),
+      disabled: !ahead,
+      onSelect: () => act(t('Move to front'), () => invoke('threads.moveParked', task.id, 'front')),
+    },
+  ]
+  const items: MenuEntry[] = [
+    // Heavy commands keep the order their agents started them in.
+    ...(commands ? [] : moves),
+    {
+      key: 'settings',
+      label: commands ? t('Heavy commands at once…') : t('Agents at once…'),
+      title: commands ? t('Change how many heavy commands run at once') : t('Change how many agents run at once'),
+      // How many may run at once is the one thing the person can change about why it waits.
+      onSelect: () =>
+        window.dispatchEvent(
+          new CustomEvent('ramu:settings', {
+            detail: {
+              section: 'system',
+              target: commands ? 'Heavy commands at once' : 'Agents running at once',
+              host: hostId,
+            },
+          }),
+        ),
+    },
+    ...(action === 'start' && !commands
+      ? ([
+          { key: 'sep', separator: true },
+          {
+            key: 'cancel',
+            label: t('Cancel start'),
+            title: t('Marks it done; Undo puts it back in its place.'),
+            onSelect: () =>
+              act(t('Cancel start'), async () => {
+                await invoke('tasks.done', task.id, true)
+                offerThreadUndo('done', 1, () => invoke('tasks.done', task.id, false))
+              }),
+          },
+        ] satisfies MenuEntry[])
+      : []),
+  ]
   return (
     <div className={LINE_CLASS} role="status">
       <Clock size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate" title={`${t(waiting.full, waiting.values)} ${t(waiting.next!)}`}>
         {t(waiting.full, waiting.values)} <span className="text-muted-foreground">{t(waiting.next!)}</span>
       </span>
-      {/* How many may run at once is the one thing the person can change about why it waits. */}
-      <Button
-        size="sm"
-        variant="ghost"
-        className="flex-none text-muted-foreground"
-        title={commands ? t('Change how many heavy commands run at once') : t('Change how many agents run at once')}
-        onClick={() =>
-          window.dispatchEvent(
-            new CustomEvent('ramu:settings', {
-              detail: {
-                section: 'system',
-                target: commands ? 'Heavy commands at once' : 'Agents running at once',
-                host: hostId,
-              },
-            }),
-          )
-        }
-      >
-        <Settings size={14} /> {commands ? t('Heavy commands at once…') : t('Agents at once…')}
-      </Button>
       {!readOnly && <StartNowButton taskId={task.id} action={action} />}
+      <Menu
+        label={t('Waiting options')}
+        icon={<Ellipsis size={14} />}
+        align="end"
+        items={readOnly ? items.filter((item) => item.key === 'settings') : items}
+      />
     </div>
   )
 }

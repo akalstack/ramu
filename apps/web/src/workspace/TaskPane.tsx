@@ -1,5 +1,6 @@
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { HostNotes } from '../chat/HostNotes'
+import { ParkedThreadView, useParkedThread } from '../chat/ParkedThread'
 import { startingThreads, useStartingThread } from './startingThreads'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { ContinueButtons, lostText, useContinuable } from '../work/continueFromCheckpoint'
@@ -706,11 +707,16 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
     }
   }
 
+  // A thread whose agent waits (for room, or for the thread it starts after) shows its brief, not an empty box.
+  const parked = useParkedThread(taskId)
+  const task = ws.task(taskId)
+  if (parked.data && task) return <ParkedThreadView task={task} parked={parked.data} />
+  if (parked.isPending && task?.hold?.kind === 'room') return null
   return (
     <div className="new-chat [&_.composer]:w-full flex-1 flex overflow-auto p-6">
       <div className="new-chat-inner m-[auto_auto_0] w-full max-w-[var(--chat-column-width)] flex flex-col gap-2.5">
-        {/* A thread whose agent waits for room says so; sending a message starts it now instead. */}
-        <HostNotes task={ws.task(taskId)} readOnly={false} />
+        {/* Work that waits for room without a brief of its own (a routine's run) still says so here. */}
+        <HostNotes task={task} readOnly={false} />
         <Composer
           attachments={attachments}
           onAttachmentsChange={setAttachments}

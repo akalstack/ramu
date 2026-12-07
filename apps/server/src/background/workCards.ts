@@ -23,7 +23,7 @@ export interface WorkCardHost {
   workspace: Pick<Workspace, 'getTask' | 'listProjects'>
   agents: Pick<AgentService, 'list' | 'events' | 'getGoal' | 'configure'>
   reviews: Pick<ReviewService, 'list'>
-  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject'>
+  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked'>
   identity: (projectId: string) => Identity | null
   routineName: (routineId: string) => string
   pullRequest: (task: Task) => TaskPullRequest | null
@@ -95,7 +95,7 @@ export class WorkCards {
 
   /**
    * The card's Change: another project moves the work there in one step, with the model and access given; otherwise the
-   * model and access apply to the thread's agent. Only before the thread changed files.
+   * model and access apply to the thread's agent, or to its start while it waits. Only before the thread changed files.
    */
   async change(threadId: string, change: { projectId?: string; settings?: AgentSettings }): Promise<WorkCard> {
     const card = this.card(this.host.threads.movedTo(threadId))
@@ -106,8 +106,8 @@ export class WorkCards {
       return this.card(started.taskId)
     }
     if (change.settings) {
-      if (!card.sessionId) throw new Error('That thread’s agent has not started yet.')
-      await this.host.agents.configure(card.sessionId, change.settings)
+      if (card.sessionId) await this.host.agents.configure(card.sessionId, change.settings)
+      else this.host.threads.editParked(card.taskId, { settings: change.settings })
     }
     return this.card(card.taskId)
   }

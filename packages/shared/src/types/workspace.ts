@@ -1,7 +1,7 @@
 import type { BranchChoice, BranchNamingIntent } from '../workspaceDefaults'
 import type { ChatGoal } from './goal'
 import type { WorkModel } from '../providers/workModel'
-import type { AgentProvider, AgentSessionState, ThreadHelperSummary, ThreadInputSummary } from './agent'
+import type { AgentProvider, AgentSessionState, AgentSettings, ThreadHelperSummary, ThreadInputSummary } from './agent'
 export type CheckoutMode = 'current' | 'worktree'
 
 export interface Project {
@@ -103,6 +103,19 @@ export interface TaskGoalSummary {
 }
 
 export type TitleSource = 'prompt' | 'ai' | 'provider' | 'manual'
+
+/**
+ * A thread whose agent has not started yet: it waits for room on its host or for the thread it starts after. Its brief
+ * and settings can still change, and messages sent meanwhile wait with it; its agent reads them with the brief.
+ */
+export interface ParkedThread {
+  prompt: string
+  settings: AgentSettings
+  /** Messages it reads after its brief, oldest first. `from` names the thread whose agent sent one; the person's have none. */
+  messages: { text: string; at: number; from?: string }[]
+  /** Room on its host, with its place in line while it is in line, or the thread it starts after. */
+  waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string }
+}
 
 /**
  * What a thread waits for on its host before it goes on by itself: its turn on the main display or one app, with its

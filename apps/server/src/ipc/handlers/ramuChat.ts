@@ -105,6 +105,35 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
         return { started: (ctx.admission?.startNow(threadId) ?? false) || commands }
       },
     },
+    // A parked thread (waiting for room or for the thread it starts after): its brief, settings and messages.
+    'threads.parked': {
+      args: z.tuple([id]),
+      run: (threadId: string) => ramuThreads().parked(threadId),
+    },
+    'threads.editParked': {
+      args: z.tuple([
+        id,
+        z
+          .object({ prompt: z.string().trim().min(1).max(100_000).optional(), settings: agentSettings.optional() })
+          .strict(),
+      ]),
+      run: async (threadId: string, edit: { prompt?: string; settings?: AgentSettings }) => {
+        if (edit.settings) await ctx.agents.validateSettings(edit.settings)
+        return ramuThreads().editParked(threadId, edit)
+      },
+    },
+    'threads.queueParked': {
+      args: z.tuple([id, z.string().trim().min(1).max(100_000)]),
+      run: (threadId: string, text: string) => ramuThreads().queueParked(threadId, text),
+    },
+    'threads.unqueueParked': {
+      args: z.tuple([id, z.number().int().min(0).max(1000)]),
+      run: (threadId: string, index: number) => ramuThreads().unqueueParked(threadId, index),
+    },
+    'threads.moveParked': {
+      args: z.tuple([id, z.enum(['up', 'front'])]),
+      run: (threadId: string, to: 'up' | 'front') => ({ moved: ramuThreads().moveParked(threadId, to) }),
+    },
     'threads.unfollow': {
       args: z.tuple([id, id.optional()]),
       run: (threadId: string, followerTaskId?: string) => ramuThreads().unfollow(threadId, followerTaskId),

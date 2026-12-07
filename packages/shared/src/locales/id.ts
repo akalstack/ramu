@@ -9887,6 +9887,26 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Topic “{0}”: {1}': 'Topik “{0}”: {1}',
   '{0} still working': '{0} masih bekerja',
   '“{0}” moved to the topic “{1}”.': '“{0}” pindah ke topik “{1}”.',
+  'Move to front': 'Pindah ke depan',
+  'Cancel start': 'Batalkan mulai',
+  'Marks it done; Undo puts it back in its place.': 'Menandainya selesai; Urungkan mengembalikannya ke tempatnya.',
+  'Waiting options': 'Opsi menunggu',
+  'Add to brief': 'Tambahkan ke brief',
+  'Edit brief': 'Edit brief',
+  'Queued · from “{0}”': 'Dalam antrean · dari “{0}”',
+  'Queued · sent when its agent starts': 'Dalam antrean · terkirim saat agennya mulai',
+  'Starts once “{0}” has stopped, on its latest commit': 'Mulai setelah “{0}” berhenti, di commit terbarunya',
+  'Add to its brief. Its agent reads this when it starts.': 'Tambahkan ke brief-nya. Agennya membaca ini saat mulai.',
+  'Files go with a message once its agent starts.': 'Berkas dikirim bersama pesan setelah agennya mulai.',
+  'Waiting for room · {2}': 'Menunggu tempat · ke-{2}',
+  'Next turn waits · {2}': 'Giliran berikutnya menunggu · ke-{2}',
+  'Waiting for room · {2} in line · {0} of {1} agents running': 'Menunggu tempat · urutan ke-{2} · {0} dari {1} agen berjalan',
+  'Waiting for room · {2} in line · low on memory': 'Menunggu tempat · urutan ke-{2} · memori hampir habis',
+  'Waiting for room · {2} in line · processor busy': 'Menunggu tempat · urutan ke-{2} · prosesor sibuk',
+  'Next turn waits · {2} in line · {0} of {1} agents running':
+    'Giliran berikutnya menunggu · urutan ke-{2} · {0} dari {1} agen berjalan',
+  'Next turn waits · {2} in line · low on memory': 'Giliran berikutnya menunggu · urutan ke-{2} · memori hampir habis',
+  'Next turn waits · {2} in line · processor busy': 'Giliran berikutnya menunggu · urutan ke-{2} · prosesor sibuk',
   'Waiting for room': 'Menunggu tempat',
   'Waiting for room on this Mac': 'Menunggu tempat di Mac ini',
   'Waiting for room on this computer': 'Menunggu tempat di komputer ini',
@@ -9915,27 +9935,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.':
     'Lewat dari ini, jalannya rutinitas, lanjutan goal, dan thread yang dimulai agen atau pemantau atas inisiatif sendiri menunggu tempat, lalu mulai sendiri sesuai urutan; semua itu juga menunggu saat memori hampir habis atau prosesor terus sibuk. Thread yang Anda mulai selalu langsung berjalan; thread yang dimulai agen karena Anda baru saja memintanya didahulukan dan hanya menunggu saat memori hampir habis. Chat Ramu tidak dihitung. Otomatis mengikuti memori host ini.',
   'Automatic ({0} on this host)': 'Otomatis ({0} di host ini)',
-  'Waiting for room · {0} of {1} agents running · number {2} in line':
-    'Menunggu tempat · {0} dari {1} agen berjalan · urutan ke-{2}',
-  'Waiting for room · processor busy · number {0} in line': 'Menunggu tempat · prosesor sibuk · urutan ke-{0}',
-  'Waiting for room · low on memory · number {0} in line': 'Menunggu tempat · memori hampir habis · urutan ke-{0}',
-  'Next turn waits · {0} of {1} agents running · number {2} in line':
-    'Giliran berikutnya menunggu · {0} dari {1} agen berjalan · urutan ke-{2}',
-  'Next turn waits · processor busy · number {0} in line':
-    'Giliran berikutnya menunggu · prosesor sibuk · urutan ke-{0}',
-  'Next turn waits · low on memory · number {0} in line':
-    'Giliran berikutnya menunggu · memori hampir habis · urutan ke-{0}',
   'Change how many agents run at once': 'Ubah jumlah agen yang berjalan sekaligus',
   '“{0}” started.': '“{0}” sudah dimulai.',
   'Agents at once…': 'Agen sekaligus…',
-  'Waiting for room · {0} ahead': 'Menunggu tempat · {0} di depan',
-  'Waiting for room · next in line': 'Menunggu tempat · giliran berikutnya',
-  'Waiting for room to run {1} · {0} ahead · {2} of {3} heavy commands running':
-    'Menunggu tempat untuk menjalankan {1} · {0} di depan · {2} dari {3} perintah berat berjalan',
-  'Waiting for room to run {1} · next in line · {2} of {3} heavy commands running':
-    'Menunggu tempat untuk menjalankan {1} · giliran berikutnya · {2} dari {3} perintah berat berjalan',
-  '{4} heavy commands waiting for room · {0} ahead of the first':
-    '{4} perintah berat menunggu tempat · {0} di depan yang pertama',
+  'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running':
+    'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} perintah berat berjalan',
+  '{4} heavy commands waiting for room · the first is {2} in line':
+    '{4} perintah berat menunggu tempat · yang pertama urutan ke-{2}',
   'It runs by itself when a heavy command ends, or choose Start now.':
     'Ini berjalan sendiri saat sebuah perintah berat selesai, atau pilih Mulai sekarang.',
   'Change how many heavy commands run at once': 'Ubah jumlah perintah berat yang berjalan sekaligus',

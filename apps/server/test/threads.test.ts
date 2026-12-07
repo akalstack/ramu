@@ -379,6 +379,100 @@ describe('waiting for room', () => {
     expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
     admission.stop()
   })
+  it('lets the person read and edit a parked brief, queue messages and move it up, and its agent starts with all of it', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
+    const first = (await call('First part')).started[0].threadId as string
+    const second = (await call('Second part')).started[0].threadId as string
+    const third = (await call('Fix cart rounding')).started[0].threadId as string
+    expect(service.parked(third)).toMatchObject({
+      prompt: expect.stringContaining('Fix cart rounding'),
+      messages: [],
+      waiting: { kind: 'room', position: 3 },
+    })
+    // Ramu's chat and the starting thread read its place in line.
+    const status = await tools('caller').call('thread_status', { threadId: third })
+    expect(JSON.stringify(status)).toContain('3rd in line')
+    // The person rewrites the brief and picks another model and access while it waits.
+    const settings = {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'codex' as const,
+      model: 'gpt-5.5',
+      access: 'edits' as const,
+    }
+    service.editParked(third, { prompt: 'Fix cart rounding in integer cents', settings })
+    // A message from the person and one from the agent wait with it, shown as queued.
+    service.queueParked(third, 'Also cover discounts.')
+    const sent = await tools('caller').call('thread_message', { threadId: third, text: 'The API now returns cents.' })
+    expect(sent).toMatchObject({ queued: true, note: expect.stringContaining('Added to its brief') })
+    service.queueParked(third, 'Never mind this one.')
+    service.unqueueParked(third, 2)
+    expect(service.parked(third)).toMatchObject({
+      prompt: 'Fix cart rounding in integer cents',
+      settings: { provider: 'codex', model: 'gpt-5.5', access: 'edits' },
+      messages: [{ text: 'Also cover discounts.' }, { text: 'The API now returns cents.', from: expect.any(String) }],
+    })
+    // Move to front, and the place holds after a restart.
+    expect(service.moveParked(third, 'front')).toBe(true)
+    expect(admission.queued()).toEqual([third, first, second])
+    expect(service.moveParked(third, 'up')).toBe(false)
+    const restarted = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([third, first, second])
+    // Cancel (marked done) leaves the line; Undo puts it back in its place.
+    ws.setDone(third, true)
+    restarted.leave(third)
+    expect(restarted.queued()).toEqual([first, second])
+    ws.setDone(third, false)
+    service.rejoin(third)
+    expect(restarted.queued()).toEqual([third, first, second])
+    // Its agent starts with the edited brief, the settings picked and every message, in order.
+    restarted.startNow(third)
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    const agent = sessions.get('started-1')!
+    expect(agent.taskId).toBe(third)
+    expect(agent.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', access: 'edits' })
+    const text = (events.get('started-1')![0] as { text: string }).text
+    expect(text).toMatch(
+      /Fix cart rounding in integer cents[\s\S]*The person added while it waited:\n\nAlso cover discounts\.[\s\S]*The API now returns cents\./,
+    )
+    expect(text).not.toContain('Never mind this one.')
+    expect(service.parked(third)).toBeNull()
+    expect(() => service.queueParked(third, 'Too late')).toThrow(/has started/)
+    admission.stop()
+    restarted.stop()
+  })
+
+  it('starts a parked thread with its brief when an older app sends it a message, instead of losing the brief', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
+      .threadId as string
+    const session = await service.startParked(id, 'Cover refunds too.')
+    expect(session!.taskId).toBe(id)
+    expect((events.get(session!.id)![0] as { text: string }).text).toMatch(
+      /Write payment tests[\s\S]*The person added while it waited:\n\nCover refunds too\./,
+    )
+    expect(admission.waiting(id)).toBe(false)
+    expect(service.startParked(id, 'again')).toBeNull()
+    admission.stop()
+  })
 })
 
 describe('starts the person asked for', () => {

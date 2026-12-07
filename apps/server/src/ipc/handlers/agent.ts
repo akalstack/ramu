@@ -380,6 +380,9 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         assertOpen(workspace, taskId)
         if (settings) await agents.validateSettings(settings)
         prompt = await withContext(workspace, taskId, prompt, context)
+        // A parked thread starts with its own brief and settings, the person's message after them.
+        const parked = ctx.threads?.startParked(taskId, prompt)
+        if (parked) return parked
         const scope = workspace.agentScope(taskId)
         return lockCheckouts(ctx, scope.covers, () => {
           workspace.getTask(taskId)

@@ -73,6 +73,7 @@ export function threadOps({
   admission,
   commandQueue,
   ship,
+  threads,
 }: HandlerContext) {
   /**
    * A thread marked done gives back what its work was holding, so nothing keeps running or stays open for a thread the
@@ -217,7 +218,10 @@ export function threadOps({
    */
   const setDone = (taskId: string, done: boolean, stopTurn = false) => {
     const task = workspace.setDone(taskId, done)
+    // A parked thread leaves the line at once, so those behind it move up; Undo puts it back in its place.
+    if (!done) threads?.rejoin(taskId)
     if (done) {
+      admission?.leave(taskId)
       notices?.settleTask(taskId)
       // Holds the queue first, so the turn that stops is not followed by the next queued message.
       agents.holdThread(taskId)
@@ -249,7 +253,9 @@ export function threadOps({
     if (!archived && workspace.getTask(taskId).status !== 'archived') return workspace.getTask(taskId)
     if (archived) guardMainChat(workspace, taskId, 'archive')
     const task = workspace.setArchived(taskId, archived)
+    if (!archived) threads?.rejoin(taskId)
     if (archived) {
+      admission?.leave(taskId)
       notices?.settleTask(taskId)
       afterAnswer(() => {
         watchers.release(taskId)

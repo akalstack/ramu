@@ -230,3 +230,29 @@ it('tells a woken start whether the line gave it room or the person chose Start 
   queue.pump()
   expect(how).toEqual(['b:start-now', 'a:room'])
 })
+
+it('moves a waiting start up or to the front of its class, keeping requested starts ahead, and puts one back by its order', () => {
+  const { queue, changed } = host({ pressure: low })
+  for (const taskId of ['a', 'b', 'c', 'd']) queue.enter(taskId, () => {})
+  queue.enter('asked', () => {}, undefined, 'requested')
+  expect(queue.queued()).toEqual(['asked', 'a', 'b', 'c', 'd'])
+  changed.mockClear()
+  // Up passes only the one ahead of it.
+  const up = queue.move('d', 'up')
+  expect(up).not.toBeNull()
+  expect(queue.queued()).toEqual(['asked', 'a', 'b', 'd', 'c'])
+  expect(queue.waitOf('d')?.position).toBe(4)
+  expect(changed).toHaveBeenCalled()
+  // To the front of the unattended starts; the person's own request still goes first.
+  const front = queue.move('c', 'front')!
+  expect(queue.queued()).toEqual(['asked', 'c', 'a', 'b', 'd'])
+  // Already first, or not waiting: nothing moves.
+  expect(queue.move('c', 'up')).toBeNull()
+  expect(queue.move('asked', 'front')).toBeNull()
+  expect(queue.move('gone', 'up')).toBeNull()
+  // Leaving and joining again with its kept order (a restart, or Undo after Cancel) puts it back in the same place.
+  queue.leave('c')
+  expect(queue.queued()).toEqual(['asked', 'a', 'b', 'd'])
+  queue.enter('c', () => {}, undefined, 'unattended', front)
+  expect(queue.queued()).toEqual(['asked', 'c', 'a', 'b', 'd'])
+})
