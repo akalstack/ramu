@@ -13,6 +13,7 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ConversationState } from '../chat/ConversationState'
+import { stepCount } from './choreStep'
 
 /** Undo offers the newest few steps of the last half hour; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
@@ -89,10 +90,7 @@ export function ChoreSteps({ taskId }: { taskId: string }) {
             {step.why}
           </span>
           <span className="flex-none text-muted-foreground tabular-nums">
-            {(step.kind === 'trash'
-              ? t(step.count === 1 ? '1 item to the trash' : '{0} items to the trash', { 0: step.count })
-              : t(step.count === 1 ? '1 file backed up' : '{0} files backed up', { 0: step.count })) +
-              ` · ${timeAgo(step.at)}`}
+            {`${stepCount(step)} · ${timeAgo(step.at)}`}
           </span>
           <Button variant="ghost" size="xs" disabled={undoing !== null} onClick={() => undo(step)}>
             <Undo2 data-icon="inline-start" />

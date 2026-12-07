@@ -110,6 +110,28 @@ describe('project-free thread files', () => {
     }
   })
 
+  it('moves what Files deletes in Ramu’s chat to Ramu’s trash, so it can be undone', async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Chat', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    const binding = ws.fileBindings(chat.id)[0]!
+    const file = join(binding.cwd, `made by the chat ${Date.now()}.md`)
+    writeFileSync(file, 'Notes')
+    const dispatcher = createDispatcher(
+      { userData: join(tmp, 'profile'), send: () => {}, native: async () => undefined },
+      { workspace: ws } as Services,
+    )
+    try {
+      await dispatcher.invoke('files.delete', [chat.id, binding.repoId, file.slice(binding.cwd.length + 1)])
+      expect(existsSync(file)).toBe(false)
+      const [step] = ws.trash.steps(chat.id)
+      expect(step).toMatchObject({ kind: 'trash', count: 1 })
+      await ws.trash.undo(step!.id)
+      expect(readFileSync(file, 'utf8')).toBe('Notes')
+    } finally {
+      dispatcher.close()
+    }
+  })
+
   it('exposes the agent folder for editing and context, with a separate persistent folder per thread', async () => {
     const first = await ws.createTask({ projectId: NO_PROJECT, title: 'Notes', mode: 'current' })
     const second = await ws.createTask({ projectId: NO_PROJECT, title: 'Other notes', mode: 'current' })

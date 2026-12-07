@@ -1403,7 +1403,16 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                   />
                 )}
                 {ramu ? (
-                  ramu.right
+                  <>
+                    {/* Ramu's chat replaces the thread menu, so its terminal in the Ramu folder gets its own button. */}
+                    <HeaderButton
+                      icon={SquareTerminal}
+                      label={tr('Terminal')}
+                      systemIcon="terminal"
+                      onPress={openTerminal}
+                    />
+                    {ramu.right}
+                  </>
                 ) : (
                   <HeaderMenu
                     label={tr('Thread actions')}

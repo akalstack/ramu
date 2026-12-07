@@ -9869,6 +9869,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New topic': 'Topik baru',
   'New topic on {0}': 'Topik baru di {0}',
   Chat: 'Obrolan',
+  'Made by the chat': 'Dibuat oleh obrolan',
+  'Trash and backups': 'Tempat sampah dan cadangan',
+  'Move to Ramu’s trash': 'Pindahkan ke tempat sampah Ramu',
+  'Move {0} to Ramu’s trash': 'Pindahkan {0} ke tempat sampah Ramu',
+  'Nothing yet. Files the chat makes in the Ramu folder, and what it moves to Ramu’s trash or backs up, show here with Undo.':
+    'Belum ada. File yang dibuat obrolan di folder Ramu, serta yang dipindahkan ke tempat sampah Ramu atau dicadangkan, muncul di sini dengan Undo.',
   'This topic was closed.': 'Topik ini sudah ditutup.',
   'Nothing has happened here for a week. Close this topic?': 'Seminggu tidak ada kegiatan di sini. Tutup topik ini?',
   'Projects of “{0}”': 'Proyek “{0}”',

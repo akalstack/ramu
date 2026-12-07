@@ -187,3 +187,27 @@ it('has threads end delivered work with thread_done, and Ramu’s chat archive o
   expect(chat).toContain('You do not set goals')
   expect(chat).toContain('follow_up')
 })
+
+it('lets Ramu’s chat use subagents for reading and research only, and sends project changes and long work to threads', () => {
+  const base: GuidanceSections = {
+    questions: 'native',
+    background: false,
+    advisor: false,
+    goal: null,
+    memory: undefined,
+    toolSearch: false,
+    learning: undefined,
+    done: false,
+    chores: 'chat',
+  }
+  for (const chat of [
+    sessionGuidance(base),
+    sessionGuidance({ ...base, chatTools: { threads: false, search: false } }),
+  ]) {
+    expect(chat).toContain('subagents are for reading and research only')
+    expect(chat).toContain('A subagent never edits, moves or deletes files in a project')
+    expect(chat).toContain('are threads, not subagents')
+  }
+  // A thread does not get the chat's rule.
+  expect(sessionGuidance({ ...base, chores: undefined })).not.toContain('subagents are for reading')
+})

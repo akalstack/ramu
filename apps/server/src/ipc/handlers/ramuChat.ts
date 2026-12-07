@@ -17,6 +17,8 @@ import { TOPIC_PROJECTS_MAX } from '../../background/ramuTopics'
 import { agentSettings, id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { threadHolds } from '../threadOps'
+import { filesMade } from '../../background/chatFiles'
+import { ramuFolder } from '../../workspace/ramuFolder'
 
 const PART = z.string().min(1).max(40)
 const topicProject = z
@@ -317,6 +319,14 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       run: (taskId: string) => {
         ctx.workspace.getTask(taskId)
         return ctx.workspace.trash.steps(taskId)
+      },
+    },
+    'chores.made': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.workspace.sharesRamuFolder(taskId)) return []
+        const events = ctx.agents.list(taskId).flatMap((session) => ctx.agents.events(session.id))
+        return filesMade(events, ramuFolder())
       },
     },
     'chores.undo': {

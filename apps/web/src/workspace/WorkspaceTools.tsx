@@ -1,14 +1,17 @@
 import { Button } from '@/components/desktop-button'
 import { X } from '@/icons'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, useLanguage } from '../i18n'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
 import { ScmPanel } from '../sidebar/ScmPanel'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useWorkspace } from './workspace'
 import { deviceStorage } from '../deviceStorage'
+import { ChatChanges } from '../ramu/ChatChanges'
+import { ToolTarget, useToolTaskId } from './toolTarget'
 
-export type WorkspaceTool = 'explorer' | 'search' | 'scm'
+/** `changes` is Ramu's chat's own: what it did in the Ramu folder, which has no Git to show it. */
+export type WorkspaceTool = 'explorer' | 'search' | 'scm' | 'changes'
 
 export const workspaceToolOf = (sidebar: string): WorkspaceTool | null =>
   sidebar === 'explorer' || sidebar === 'search' || sidebar === 'scm' ? sidebar : null
@@ -17,13 +20,15 @@ const TOOLS = [
   { id: 'explorer', label: 'Explorer' },
   { id: 'search', label: 'Search' },
   { id: 'scm', label: 'Source Control' },
+  { id: 'changes', label: 'Changes' },
 ] as const
 
 /** Explorer, Search and Source Control share one rail inside the right pane; the top bar picks the tool, and the rail's close button hides only the rail. */
 export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
   useLanguage()
   const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
+  const target = useContext(ToolTarget)
+  const taskId = useToolTaskId()
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
@@ -39,7 +44,7 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
           aria-label={t('Hide {0}', { '0': t(TOOLS.find((entry) => entry.id === tool)!.label) })}
           title={t('Hide {0}', { '0': t(TOOLS.find((entry) => entry.id === tool)!.label) })}
-          onClick={() => ws.setSidebar('projects')}
+          onClick={() => (target ? target.close() : ws.setSidebar('projects'))}
         >
           <X data-icon="inline-start" />
         </Button>
@@ -53,6 +58,11 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
       <CachedTool active={tool === 'search'}>
         <SearchPanel key={taskId ? ws.workspaceOf(taskId) : 'empty'} />
       </CachedTool>
+      {target && (
+        <CachedTool active={tool === 'changes'}>
+          <ChatChanges taskId={target.taskId} />
+        </CachedTool>
+      )}
     </aside>
   )
 }

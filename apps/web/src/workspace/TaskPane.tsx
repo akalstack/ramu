@@ -64,7 +64,8 @@ import { beginDrag, setActiveDrag, TAB_DRAG_TYPE, TERMINAL_DRAG_TYPE, useActiveD
 import { useAppSettings } from '../settings/AppSettings'
 import { useChatHidden, useEditorSide } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { WorkspaceRail, workspaceToolOf } from './WorkspaceTools'
+import { WorkspaceRail, workspaceToolOf, type WorkspaceTool } from './WorkspaceTools'
+import { ToolTarget } from './toolTarget'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { SlidePane } from './paneMotion'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
@@ -75,7 +76,16 @@ import { PaneBanner } from '../components/pane-banner'
  * The left conversation stays mounted throughout review and agent revisions.
  * Files, diffs and terminals remain shared within their checkout.
  */
-export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: string; visible: boolean }) {
+export const TaskPane = memo(function TaskPane({
+  taskId,
+  visible,
+  tools,
+}: {
+  taskId: string
+  visible: boolean
+  /** Ramu's chat picks its own tool, since its page keeps the Ramu list beside it; threads follow the sidebar's. */
+  tools?: { tool: WorkspaceTool | null; close: () => void }
+}) {
   useLanguage()
   const ws = useWorkspace()
   const { id: host, invoke } = useHost()
@@ -189,7 +199,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // The conversation always stays in the main chat pane beside the active workspace view.
   // Explorer, Search and Source Control live in a rail of this pane, so opening one opens the pane too.
   // New chat keeps the rail too, so Explorer, Search and Source Control open beside the message box.
-  const workspaceTool = visible ? workspaceToolOf(ws.ui.sidebar) : null
+  const workspaceTool = !visible ? null : tools ? tools.tool : workspaceToolOf(ws.ui.sidebar)
   // With a tool open the pane shows a file tab if there is one; otherwise an empty-state hint beside the rail.
   const editorView =
     active && active.kind !== 'agent'
@@ -305,7 +315,16 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             secondary={<div className="h-full w-full min-w-0 min-h-0" ref={setBottomSlot} />}
           />
         </div>
-        <SlidePane open={!!workspaceTool}>{workspaceTool && <WorkspaceRail tool={workspaceTool} />}</SlidePane>
+        <SlidePane open={!!workspaceTool}>
+          {workspaceTool &&
+            (tools ? (
+              <ToolTarget.Provider value={{ taskId, close: tools.close }}>
+                <WorkspaceRail tool={workspaceTool} />
+              </ToolTarget.Provider>
+            ) : (
+              <WorkspaceRail tool={workspaceTool} />
+            ))}
+        </SlidePane>
         {createPortal(
           <div
             className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-canvas"

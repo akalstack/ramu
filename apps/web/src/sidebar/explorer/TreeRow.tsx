@@ -5,6 +5,7 @@ import { visibleName } from '@ramu/shared/text'
 import type { DirEntry } from '@ramu/shared/types'
 import { FILE_ROW, FileRowLabel } from '../FileRow'
 import { TreeCaret } from './TreeCaret'
+import { t } from '../../i18n'
 
 export type TreeRowHandlers = {
   onContextMenu: (event: MouseEvent<HTMLButtonElement>, entry: DirEntry) => void
@@ -27,6 +28,7 @@ export function TreeRow({
   isSelected,
   isPicked,
   isDropTarget,
+  isMade = false,
   rowRef,
   handlers,
 }: {
@@ -37,6 +39,8 @@ export function TreeRow({
   isSelected: boolean
   isPicked: boolean
   isDropTarget: boolean
+  /** Ramu's chat made this file: a brand dot marks it, as its reply links it. */
+  isMade?: boolean
   rowRef?: Ref<HTMLButtonElement>
   handlers: TreeRowHandlers
 }) {
@@ -93,6 +97,11 @@ export function TreeRow({
         </>
       ) : (
         <FileRowLabel path={e.path} name={visibleName(e.name)} />
+      )}
+      {isMade && (
+        <span className="ml-auto mr-1 size-1.5 flex-none rounded-full bg-brand" title={t('Made by the chat')}>
+          <span className="sr-only">{t('Made by the chat')}</span>
+        </span>
       )}
     </Button>
   )

@@ -104,6 +104,8 @@ import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
 import { UsageRailButton, UsageSection } from './usage/UsageSection'
 import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
+import { RamuChatTools } from './ramu/RamuChatTools'
+import type { WorkspaceTool } from './workspace/WorkspaceTools'
 import { RamuList } from './ramu/RamuList'
 import { TopicHeader } from './ramu/TopicSettings'
 import { ListColumnProvider, SectionList, SectionMount } from './navigation/SectionLayout'
@@ -624,6 +626,9 @@ function Shell() {
   if (startContext && (panes.has(startContext) || startProject !== NO_PROJECT)) panes.set(startContext, startContext)
   // Ramu's chat is a thread with no project, so it is its own pane, shown only on the Ramu page.
   if (ramuChatId) panes.set(ramuChatId, ramuChatId)
+  // Its Files, Search and Changes open in its own rail; the Ramu list stays beside it, so they leave the sidebar alone.
+  const [chatTool, setChatTool] = useState<WorkspaceTool | null>(null)
+  const chatTools = useMemo(() => ({ tool: chatTool, close: () => setChatTool(null) }), [chatTool])
 
   // A host keeps many threads open. Each pane mounts the first time it is shown, so bringing a host on screen builds
   // the one thread it opens, not all of them; a pane then stays mounted, keeping its scroll and editors.
@@ -918,7 +923,9 @@ function Shell() {
             <div className="ml-auto flex items-center">{sidebarToggle}</div>
           </div>
           {pageShown ? (
-            <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-soft [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
+            <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-soft [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]">
+              {ramuChatId && <RamuChatTools chatId={ramuChatId} tool={chatTool} onTool={setChatTool} />}
+            </header>
           ) : (
             <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
           )}
@@ -1070,7 +1077,12 @@ function Shell() {
                   {[...panes]
                     .filter(([workspace]) => shownPanes.workspaces.has(workspace))
                     .map(([workspace, taskId]) => (
-                      <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
+                      <TaskPane
+                        key={workspace}
+                        taskId={taskId}
+                        visible={workspace === visiblePane}
+                        tools={taskId === ramuChatId ? chatTools : undefined}
+                      />
                     ))}
                 </div>
                 {ramuChatId && <ChoreSteps key={`chores:${shownHost}:${ramuChatId}`} taskId={ramuChatId} />}

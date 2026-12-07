@@ -1313,6 +1313,14 @@ export class Workspace {
     return folder
   }
 
+  /** Ramu's chat or one of its topics: they share the Ramu folder itself, and what they remove goes to Ramu's trash. */
+  sharesRamuFolder(taskId: string): boolean {
+    return (
+      this.getAppState<string | null>(RAMU_CHAT, null) === taskId ||
+      !!this.db.prepare('SELECT 1 FROM ramu_topics WHERE task_id = ?').get(taskId)
+    )
+  }
+
   /** A project-free thread's folder when it has one already; never makes one, so listing threads changes nothing. */
   existingThreadFolder(taskId: string): string | null {
     return this.noProjectFolder(taskId, false)

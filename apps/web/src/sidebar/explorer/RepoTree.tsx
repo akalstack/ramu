@@ -29,6 +29,7 @@ import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
 import { useRepoListing } from './useRepoListing'
 import { useHost } from '../../workspace/HostProvider'
+import { useChatMadeFiles } from '../../ramu/ChatChanges'
 
 export function RepoTree({
   taskId,
@@ -43,6 +44,7 @@ export function RepoTree({
   nested: Set<string>
 }) {
   useLanguage()
+  const made = useChatMadeFiles()
   const ws = useWorkspace()
   const host = useHost()
   const { invoke } = host
@@ -630,6 +632,7 @@ export function RepoTree({
               isSelected={isFile && e.path === selectedPath}
               isPicked={picked.includes(e.path) && (isFile || showFolderSelection)}
               isDropTarget={dropDir === e.path}
+              isMade={isFile && made.has(e.path)}
               rowRef={isFile && e.path === selectedPath ? selectedRow : undefined}
               handlers={handlers}
             />

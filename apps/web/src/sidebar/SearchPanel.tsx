@@ -16,6 +16,7 @@ import { Dialog, Dropdown } from '../Menu'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
+import { useToolTaskId } from '../workspace/toolTarget'
 import { VirtualList } from '../lib/VirtualList'
 import { useAppSettings } from '../settings/AppSettings'
 import { NoTask } from './ExplorerPanel'
@@ -42,7 +43,7 @@ const initial: SearchOptions = {
 export function SearchPanel() {
   useLanguage()
   const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
+  const taskId = useToolTaskId()
   if (!taskId) return <NoTask />
   return <WorkspaceSearch key={ws.workspaceOf(taskId)} taskId={taskId} />
 }
