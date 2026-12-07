@@ -6,6 +6,8 @@ import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { HomeToday } from '../../../components/HomeToday'
+import { ConversationSkeleton, ConversationState } from '../../../components/ConversationState'
+import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
 import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
@@ -55,7 +57,6 @@ import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
-import { LoadingMark } from '../../../components/AnimatedMark'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
 import { SessionCheckpointSheet, useSessionCheckpoint } from '../../../components/SessionCheckpoint'
 import { editFromHere } from '../../../runtime/editFromHere'
@@ -200,6 +201,12 @@ export interface RamuChrome {
 export function ChatView({ id, started, ramu }: { id: string; started?: ThreadArrival; ramu?: RamuChrome }) {
   const tr = useSay()
   const chat = useChat(id)
+  // A thread this phone does not hold yet: its host's list may still be on the way, or the host away.
+  const listedOn = useStoreFields((s) => {
+    const hostId = id.slice(0, Math.max(0, id.indexOf(':')))
+    const host = s.computers.find((computer) => computer.id === hostId)
+    return { status: host?.status, name: host?.name, read: s.threadReads?.[hostId] }
+  })
   const hostIdentities = useHostIdentities(chat?.computerId)
   const { seeFailure } = useBackgroundWork()
   const [continueHost, setContinueHost] = useState<string | null>(null)
@@ -291,13 +298,15 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
     // A moment for the end following the last layout started, so the thread appears already at its end.
     revealTimer.current = setTimeout(() => setRevealed(true), 100)
   }
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // The cap holds even when nothing calls settleReveal: a chat with no session yet, or opening reads that never settle.
+    if (!revealed) revealCap.current ??= setTimeout(() => setRevealed(true), 2500)
+    return () => {
       if (revealTimer.current) clearTimeout(revealTimer.current)
       if (revealCap.current) clearTimeout(revealCap.current)
-    },
-    [],
-  )
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design
+  }, [])
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -569,18 +578,38 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.sessionId, chat?.status] by design; the values it reads beyond these are current as of that run
   }, [chat?.computerId, chat?.sessionId, chat?.status])
+  // Why the opening read failed, shown in place of the thread with Retry while the phone holds none of it.
+  const [openError, setOpenError] = useState<string | null>(null)
+  const openRead = useRef(0)
+  const awaitOpening = (sessionId: string, read: Promise<string | null>) => {
+    const mine = ++openRead.current
+    void Promise.all([read, reviewsRead.current.catch(() => {})]).then(([failed]) => {
+      if (openRead.current !== mine) return
+      // Rows held here stay on screen and a notice says the read failed; with none, the list says so with Retry.
+      if (failed && latest().chats.find((c) => c.id === id)?.items?.length) showError(failed)
+      else setOpenError(failed)
+      setOpenReady(sessionId)
+    })
+  }
   useEffect(() => {
     const sessionId = chat?.sessionId
+    setOpenError(null)
     if (!sessionId) return
-    let alive = true
-    void Promise.all([store.caughtUp(chat.computerId, sessionId), reviewsRead.current]).finally(
-      () => alive && setOpenReady(sessionId),
-    )
-    return () => {
-      alive = false
-    }
+    // A later open or Retry supersedes this read: only the newest one settles the screen.
+    awaitOpening(sessionId, store.caughtUp(chat.computerId, sessionId))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.sessionId] by design: the reads it waits for start with them
   }, [chat?.computerId, chat?.sessionId])
+  const retryOpening = () => {
+    if (!chat?.sessionId) return
+    setOpenError(null)
+    setOpenReady(null)
+    awaitOpening(chat.sessionId, store.rereadThread(chat.computerId, chat.sessionId))
+  }
+  // A read that failed while the host was going away is read again once it is back.
+  useEffect(() => {
+    if (openError && computer?.status === 'online') retryOpening()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the host comes back; retryOpening reads the screen as it is then
+  }, [computer?.status])
   useEffect(() => {
     if (openReady) settleReveal()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the opening reads arrive; settleReveal reads the screen as it is then
@@ -822,6 +851,20 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   )
   // Keep is chosen per thread for one message; the next idle spell offers Compact again.
   const [keepHistoryFor, setKeepHistoryFor] = useState<string | null>(null)
+  // With nothing of the thread held here, the list says why in its place: its shape while it loads, why it failed with
+  // Retry, or that its host is away. Never an empty page.
+  const loadState = openThreadLoad({
+    held: !!chat && (!!chat.items?.length || (!!ramu && !chat.sessionId)),
+    sessionId: chat?.sessionId,
+    openReady,
+    status: computer?.status,
+    error: openError,
+  })
+  // Covering a thread that has nothing to settle only hid what the list says in its place.
+  useEffect(() => {
+    if (!revealed && (loadState === 'offline' || loadState === 'error' || loadState === 'empty')) setRevealed(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the state changes; revealed only ever turns true
+  }, [loadState])
   // What this phone holds shows at once; while the host catches it up, the end of the thread says so. A first load
   // has the opening cover, and a host that is away says so in the header and the message box.
   const syncShown =
@@ -829,12 +872,15 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
       chat?.id ?? '',
       chat?.sessionId && chat.items?.length && store.isOnline(chat.computerId) && shown.syncing ? 'syncing' : null,
     ) !== null
-  if (!chat)
+  if (!chat) {
+    const missing = missingThread(listedOn.status, listedOn.read)
     return (
       <Screen>
-        <Header title={tr('Thread not found')} />
+        <Header title={missing === 'missing' ? tr('Thread not found') : (listedOn.name ?? '')} />
+        {missing === 'missing' ? null : <ConversationState state={missing} hostName={listedOn.name ?? ''} />}
       </Screen>
     )
+  }
   const live = git?.chatId === chat.id ? git : undefined
   const branch = live?.branch ?? chat.branch
   // A thread on the project's own checkout shares it with every other such thread.
@@ -1652,7 +1698,18 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                   // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
                   applyWorkaroundForContentInsetHitTestBug
                   // An empty home chat opens on the day's brief instead of a blank page above the message box.
-                  ListEmptyComponent={ramu && !chat.sessionId ? <HomeToday /> : null}
+                  ListEmptyComponent={
+                    ramu && !chat.sessionId ? (
+                      <HomeToday />
+                    ) : pending.length ? null : (
+                      <ConversationState
+                        state={loadState}
+                        error={openError}
+                        hostName={hostName}
+                        onRetry={retryOpening}
+                      />
+                    )
+                  }
                   ListHeaderComponent={
                     <View style={{ gap: space.s, paddingBottom: space.m }}>
                       {chat.branchNamingFallback ? (
@@ -1755,13 +1812,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                 />
               </ImageGalleryProvider>
               {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
-              <OpeningCover
-                visible={!revealed}
-                color={c.window}
-                spinner={c.muted}
-                top={topInset}
-                bottom={composerHeight}
-              />
+              <OpeningCover visible={!revealed} color={c.window} top={topInset} bottom={composerHeight} />
               {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
               {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
               {finding ? (
@@ -2238,29 +2289,26 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   )
 }
 
-/** A plain surface with Ramu's loading mark over a thread that is still settling, faded out once it is ready. */
+/** A plain surface with the thread's shape over a thread that is still settling, faded out once it is ready. */
 function OpeningCover({
   visible,
   color,
-  spinner,
   top,
   bottom,
 }: {
   visible: boolean
   color: string
-  spinner: string
   /** Where the floating header ends and the composer begins, from the window's top and bottom edges. */
   top: number
   bottom: number
 }) {
-  const say = useSay()
   const window = useWindowDimensions()
   const cover = useRef<ComponentRef<typeof View>>(null)
   // The cover's own top in the window: it is not the screen's, and the cover runs past the bottom edge.
   const [offset, setOffset] = useState<number | null>(null)
   const opacity = useSharedValue(visible ? 1 : 0)
   const [mounted, setMounted] = useState(visible)
-  // Most threads land within a few frames; the mark appears only for one that takes longer, so opening never flashes it.
+  // Most threads land within a few frames; the shape appears only for one that takes longer, so opening never flashes it.
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (!visible) return
@@ -2292,7 +2340,7 @@ function OpeningCover({
       style={[StyleSheet.absoluteFill, { backgroundColor: color }, fade]}
     >
       {offset === null || !slow ? null : (
-        // Centered in what is visible between the floating header and the composer.
+        // In what is visible between the floating header and the composer, where the thread's first rows will be.
         <View
           style={{
             position: 'absolute',
@@ -2300,11 +2348,10 @@ function OpeningCover({
             right: 0,
             top: Math.max(top, offset) - offset,
             height: Math.max(0, window.height - bottom - Math.max(top, offset)),
-            alignItems: 'center',
-            justifyContent: 'center',
+            overflow: 'hidden',
           }}
         >
-          <LoadingMark color={spinner} label={say('Loading conversation')} />
+          <ConversationSkeleton />
         </View>
       )}
     </Reanimated.View>

@@ -284,9 +284,12 @@ export interface Store extends State {
   watch(computerId: string, channels: readonly string[], keys?: Record<string, readonly string[]>): () => void
   /**
    * Resolves once the read a thread's screen started when it opened has caught that thread up (at once when none is
-   * running), so the screen can keep its cover until the rows it shows are the ones that stay.
+   * running), so the screen can keep its cover until the rows it shows are the ones that stay. Resolves to why that read
+   * failed, or null.
    */
-  caughtUp(computerId: string, sessionId: string): Promise<void>
+  caughtUp(computerId: string, sessionId: string): Promise<string | null>
+  /** Reads an open thread again after its opening read failed; resolves as `caughtUp` does. */
+  rereadThread(computerId: string, sessionId: string): Promise<string | null>
   /** `full` re-reads every transcript (after a reconnect); otherwise chats already streaming keep their live transcript. */
   refresh(computerId: string, depth?: RefreshDepth): Promise<void>
   /** Finished threads on each host older than every one held, read a page at a time with `loadOlderDone`. */
@@ -521,7 +524,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const changeCursors = useRef(new Map<string, number>())
   // Threads on screen, by scoped session id: they always read in full.
   const shownSessions = useRef(new Set<string>())
-  const catchUps = useRef(new Map<string, Promise<void>>())
+  const catchUps = useRef(new Map<string, Promise<string | null>>())
   const listeners = useRef(new Map<string, Set<(...args: PushArgs) => void>>())
   const refreshing = useRef(new Map<string, Promise<void>>())
   const buffers = useRef(new Map<string, PushEvents['agent:event'][]>())
@@ -959,8 +962,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
   const refresh = (id: string, depth: RefreshDepth = false): Promise<void> => {
     // A deeper refresh must not be satisfied by a light one already in flight.
-    if (refreshing.current.has(id))
-      return depth ? refreshing.current.get(id)!.then(() => refresh(id, depth)) : refreshing.current.get(id)!
+    if (refreshing.current.has(id)) {
+      // Behind one that failed too: the thread just opened still needs its full read.
+      const again = () => refresh(id, depth)
+      return depth ? refreshing.current.get(id)!.then(again, again) : refreshing.current.get(id)!
+    }
     const connection = connections.current.get(id)
     if (!connection) return Promise.resolve()
     const current = () => connections.current.get(id) === connection && !connection.controller.signal.aborted
@@ -1192,6 +1198,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
     refreshing.current.set(id, promise)
     return promise
+  }
+  /**
+   * The read a thread's screen starts when it opens, kept so the screen can wait for it. Opening a thread reads quietly;
+   * only a catch-up after the connection dropped says Syncing. A failure is the screen's to show, beside its Retry.
+   */
+  const readOpened = (id: string, sessionId: string) => {
+    const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === sessionId)
+    if (!chat?.taskId || !connections.current.get(id)?.client) return undefined
+    const key = scoped(id, sessionId)
+    const read: Promise<string | null> = reconcileThread(id, chat.taskId, sessionId)
+      .then(
+        () => null,
+        (error: unknown) =>
+          error instanceof SuspendedError
+            ? null
+            : translate(ref.current.language, error instanceof Error ? error.message : String(error)),
+      )
+      .finally(() => {
+        if (catchUps.current.get(key) === read) catchUps.current.delete(key)
+      })
+    catchUps.current.set(key, read)
+    return read
   }
   /** Brings one thread up to date from where its last read stopped, without touching the rest of the host. */
   const reconcileThread = async (id: string, taskId: string, sessionId: string) => {
@@ -2566,19 +2594,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Without a connection yet, connecting reads every thread on screen.
       if (client && channels.includes('agent:event')) {
         if (!keys?.['agent:event']) void refresh(id, true).catch(report)
-        for (const sessionId of shown) {
-          const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === sessionId)
-          // Opening a thread reads quietly; only a catch-up after the connection dropped says Syncing.
-          if (chat?.taskId) {
-            const key = scoped(id, sessionId)
-            const read = reconcileThread(id, chat.taskId, sessionId)
-              .catch(report)
-              .finally(() => {
-                if (catchUps.current.get(key) === read) catchUps.current.delete(key)
-              })
-            catchUps.current.set(key, read)
-          }
-        }
+        for (const sessionId of shown) readOpened(id, sessionId)
       }
       return () => {
         off()
@@ -2586,7 +2602,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     },
     changeChat: (id, patch, call, key) => changeRow(pending, id, patch, call, key),
-    caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(),
+    caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(null),
+    rereadThread: (id, sessionId) => readOpened(id, sessionId) ?? Promise.resolve(null),
     subscribe: stableCalls.subscribe,
     isOnline: (id) => ref.current.computers.find((c) => c.id === id)?.status === 'online',
     eventsOf: (computerId, sessionId) =>

@@ -16,6 +16,8 @@ import { ramuChatRoute } from '../runtime/ramuHosts'
 import { OpenTopic } from './Transcript'
 import { TopicSettingsSheet } from './TopicSheets'
 import { RamuThreads } from './RamuThreads'
+import { ConversationState } from './ConversationState'
+import { ramuChatLoad } from '../runtime/conversationOpen'
 
 /** Undo offers the newest few steps; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
@@ -24,6 +26,8 @@ const STEPS_REFRESH_MS = 5_000
 /** The host announces no topic change to the phone, so a topic's settings are read again this often while it is open. */
 const TOPIC_REFRESH_MS = 15_000
 const CHAT_RETRY_MS = 5_000
+/** Each host's main chat as last read, so reopening Ramu shows the chat the phone holds while the host is asked again. */
+const knownChats = new Map<string, RamuChatInfo>()
 
 type Say = ReturnType<typeof useSay>
 
@@ -61,8 +65,10 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
   const runtime = useRef(store)
   runtime.current = store
   const online = store.isOnline(computerId)
-  const [info, setInfo] = useState<RamuChatInfo | null>(null)
+  const status = store.computers.find((pc) => pc.id === computerId)?.status
+  const [info, setInfo] = useState<RamuChatInfo | null>(() => knownChats.get(computerId) ?? null)
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [topics, setTopics] = useState<RamuTopic[] | null>(null)
   const topicId = chatKey === EVERYTHING ? null : chatKey
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -87,18 +93,20 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
   useEffect(() => {
     if (topic) void runtime.current.refresh(computerId, new Set([topic.taskId])).catch(() => {})
   }, [computerId, topic])
-  // The chat is read once the host answers; its thread then streams in with the host's other threads.
+  // The chat is read once the host answers; what the phone holds of its thread shows at once, and the rest streams in
+  // with the host's other threads.
   const take = useCallback(
-    (chat: RamuChatInfo) =>
-      runtime.current
-        .refresh(computerId, new Set([chat.taskId]))
-        .catch(() => {})
-        .then(() => setInfo(chat)),
+    (chat: RamuChatInfo) => {
+      knownChats.set(computerId, chat)
+      setInfo(chat)
+      return runtime.current.refresh(computerId, new Set([chat.taskId])).catch(() => {})
+    },
     [computerId],
   )
   useEffect(() => {
     if (!online) return
     let alive = true
+    setError(null)
     void runtime.current
       .invoke(computerId, 'ramuChat.get')
       .then((chat) => (alive ? take(chat) : undefined))
@@ -106,8 +114,9 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
     return () => {
       alive = false
     }
-  }, [computerId, online, take])
+  }, [computerId, online, take, attempt])
   const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
+  const hostName = store.computers.find((pc) => pc.id === computerId)?.name ?? ''
   const closeTopic = closeTopicAsk(say, () =>
     store.invoke(computerId, 'ramuChat.topicClose', topicId ?? '').then(() => {
       setEditingId(null)
@@ -189,17 +198,20 @@ export function RamuChat({ computerId, chatKey }: { computerId: string; chatKey:
       ) : (
         <Screen>
           <Header align="left" title={topic?.title ?? (topicId ? '' : say('Main chat'))} right={right} />
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
-            <T tone="muted" accessibilityRole="text" style={{ textAlign: 'center' }}>
-              {!online
-                ? say('Host is offline')
-                : error
-                  ? error
-                  : topicId && topics && !topic
-                    ? say('This topic was closed.')
-                    : say('Loading…')}
-            </T>
-          </View>
+          {online && topicId && topics && !topic ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
+              <T tone="muted" accessibilityRole="text" style={{ textAlign: 'center' }}>
+                {say('This topic was closed.')}
+              </T>
+            </View>
+          ) : (
+            <ConversationState
+              state={ramuChatLoad(status, error)}
+              error={error}
+              hostName={hostName}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          )}
         </Screen>
       )}
       <TopicSettingsSheet
