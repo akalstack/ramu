@@ -1,4 +1,4 @@
-import type { AgentEvent, ChatGoal, GoalCheck } from '../types'
+import type { AgentEvent, ChatGoal, GoalCheck, StartedThread } from '../types'
 import { goalState, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 
 /**
@@ -7,7 +7,17 @@ import { goalState, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold
  * paused it) and a provider's usage limit (a paused goal held by the limit), which is never a row here.
  */
 export type GoalChangeType =
-  'set' | 'edited' | 'paused' | 'resumed' | 'blocked' | 'stalled' | 'verify-failed' | 'turn-limit' | 'cleared'
+  | 'set'
+  | 'edited'
+  | 'paused'
+  | 'resumed'
+  | 'blocked'
+  /** Blocked only while threads the agent started run: nothing for the person to answer. */
+  | 'waiting'
+  | 'stalled'
+  | 'verify-failed'
+  | 'turn-limit'
+  | 'cleared'
 export type GoalChange = { type: GoalChangeType; goal: ChatGoal }
 
 /**
@@ -20,6 +30,7 @@ export const GOAL_NOTE_LABELS: Record<GoalChangeType, string> = {
   paused: 'Goal paused',
   resumed: 'Goal resumed',
   blocked: 'Goal needs input',
+  waiting: 'Waiting on threads',
   stalled: 'No progress',
   'verify-failed': 'Verification failed',
   'turn-limit': 'Goal turn limit reached',
@@ -31,6 +42,43 @@ export const STALL_REASON = 'No progress'
 /** A goal Ramu blocked because continuations changed nothing, as opposed to one the agent blocked for input. */
 export const isStallBlock = (goal: ChatGoal) =>
   goal.status === 'blocked' && (goal.stall?.unchanged ?? 0) >= 2 && goal.reason.startsWith(STALL_REASON)
+
+/** What a goal could be waiting on so far in a thread: the threads its agent started, and requests still unanswered. */
+class GoalWaits {
+  readonly started: StartedThread[] = []
+  private readonly open = new Set<string>()
+
+  read(event: AgentEvent) {
+    if (event.kind === 'threads-started' && !event.agentId)
+      this.started.push(...event.threads.filter((thread) => thread.taskId && !thread.error))
+    else if (event.kind === 'request-resolved') this.open.delete(event.requestId)
+    else if (
+      'requestId' in event &&
+      (event.kind === 'question' || event.kind === 'permission-request' || event.kind === 'elicitation')
+    )
+      this.open.add(event.requestId)
+  }
+
+  /** Blocked on threads alone: some were started, and no question or approval waits for the person. */
+  onThreads(running?: (thread: StartedThread) => boolean) {
+    return this.open.size === 0 && this.started.some((thread) => !running || running(thread))
+  }
+}
+
+/**
+ * Whether a blocked goal waits only on threads its agent started, so the person has nothing to answer. `running` says
+ * whether a thread still runs; without it any started thread counts.
+ */
+export function waitsOnThreads(
+  goal: Pick<ChatGoal, 'status' | 'reason' | 'stall'>,
+  events: readonly AgentEvent[],
+  running?: (thread: StartedThread) => boolean,
+): boolean {
+  if (goal.status !== 'blocked' || isStallBlock(goal as ChatGoal)) return false
+  const waits = new GoalWaits()
+  for (const event of events) waits.read(event)
+  return waits.onThreads(running)
+}
 
 export type CheckOutcome = { kind: 'passed' | 'timed-out' | 'unrunnable' | 'failed' } | { kind: 'exit'; code: number }
 
@@ -136,7 +184,13 @@ export function goalChanges(events: readonly AgentEvent[]): Map<AgentEvent, Goal
   const changes = new Map<AgentEvent, GoalChange>()
   let previous: ChatGoal | null = null
   let last: { event: AgentEvent; type: GoalChangeType; at: number } | null = null
+  // The goal's one "Waiting on threads" row: each later wait moves it down rather than adding another.
+  let waiting: AgentEvent | null = null
+  let waitingNow = false
+  let waitingFor: string | null = null
+  const waits = new GoalWaits()
   for (const event of events) {
+    waits.read(event)
     if (event.kind !== 'goal') {
       if (!event.agentId && AGENT_WORK.has(event.kind)) last = null
       continue
@@ -165,10 +219,21 @@ export function goalChanges(events: readonly AgentEvent[]): Map<AgentEvent, Goal
     else if (goalState(goal) !== goalState(previous)) {
       // A limit hold shares the paused status with a user pause, so compare the state, not the status.
       if (isUserPaused(goal)) add('paused', goal)
-      else if (goal.status === 'blocked') add(isStallBlock(goal) ? 'stalled' : 'blocked', goal)
+      else if (goal.status === 'blocked' && !isStallBlock(goal) && waits.onThreads()) {
+        if (waiting) changes.delete(waiting)
+        add('waiting', goal)
+        waiting = event
+      } else if (goal.status === 'blocked') add(isStallBlock(goal) ? 'stalled' : 'blocked', goal)
       else if (goal.status === 'turn-limit') add('turn-limit', goal)
-      else if (goal.status === 'active' && !isLimitHold(previous)) add('resumed', goal)
+      // Carrying on after its threads finished is what waiting meant; it needs no row of its own.
+      else if (goal.status === 'active' && !isLimitHold(previous) && !waitingNow) add('resumed', goal)
+      waitingNow = goal.status === 'blocked' && changes.get(event)?.type === 'waiting'
     }
+    if (!goal || goal.id !== waitingFor) {
+      waiting = null
+      waitingNow = false
+    }
+    waitingFor = goal?.id ?? null
     previous = goal
   }
   return changes

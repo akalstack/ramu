@@ -253,6 +253,9 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   // ran, as on the phone.
   const stopped =
     finished && (!!turn.interrupted || (isLast && !!ctx.stopped) || (!turn.ended && turn.endedAt !== undefined))
+  // What the turn changed is shown once it is done: while the agent is still at work the files keep changing, and the
+  // block would sit above work that is still coming.
+  const shownReviews = isLast && (running || resumed) ? undefined : reviews
   // A review belongs where its work ended: before the first message steered in after it, as on the phone. Pinned to
   // the turn's end it slid down under everything a later steer started.
   const reviewPart = (review: TurnReview) => {
@@ -264,7 +267,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   }
   // Every review that ends in one part shares one card, so a long part never stacks a card per review.
   const partChanges = (index: number) => {
-    const shown = reviews?.filter((review) => reviewPart(review) === index) ?? []
+    const shown = shownReviews?.filter((review) => reviewPart(review) === index) ?? []
     return shown.length ? <TurnChanges key={shown.map((review) => review.id).join(',')} reviews={shown} /> : null
   }
   return (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../src/types'
 import {
+  checkName,
   cardChangeable,
   changedFiles,
   deployState,
@@ -56,6 +57,32 @@ describe('which commands are checks', () => {
       expect(runsCheck(command), command).toBe(false)
   })
 
+  it('does not count edit scripts, heredocs, sed, grep, cd or PATH chains as checks', () => {
+    for (const command of [
+      "python3 - <<'EOF'\np='apps/server/src/background/threads.ts'\ns=open(p).read()\ns=s.replace('pnpm test', 'pnpm lint')\nopen(p,'w').write(s)\nEOF",
+      'export PATH="$HOME/.local/share/fnm/node-versions/v26/installation/bin:/opt/homebrew/bin:$PATH"',
+      'cd /Users/me/ramu/apps/server/src/test && ls',
+      "sed -i '' 's/pnpm test/pnpm check/' apps/web/src/lint/build.ts",
+      'grep -n "typecheck\\|lint" apps/web/package.json',
+      'tail -3 /tmp/people-build.log; cd /Users/me/ramu',
+      'git checkout --ours apps/server/test/threads.test.ts',
+      'cat > /tmp/x.sh <<EOF\npnpm test\nmake check\nEOF\nchmod +x /tmp/x.sh',
+      'echo "$(pnpm --version)" # run pnpm test later',
+      'node scripts/build-icons.mjs',
+    ])
+      expect(runsCheck(command), command).toBe(false)
+  })
+
+  it('names the check itself, not the whole command line', () => {
+    expect(
+      checkName(
+        'export PATH="$HOME/.fnm/bin:$PATH" && cd /Users/me/ramu && pnpm --filter @ramu/web test 2>&1 | tail -20',
+      ),
+    ).toBe('pnpm --filter @ramu/web test')
+    expect(checkName('cd apps/web && pnpm typecheck && pnpm test > /tmp/out.log')).toBe('pnpm typecheck && pnpm test')
+    expect(checkName("python3 - <<'EOF'\nprint('pnpm test')\nEOF\npnpm lint")).toBe('pnpm lint')
+  })
+
   it('reads the command from each provider’s input', () => {
     expect(toolCommand(JSON.stringify({ command: 'pnpm test' }))).toBe('pnpm test')
     expect(toolCommand(JSON.stringify({ command: ['bash', '-lc', 'pnpm lint'] }))).toBe('pnpm lint')
@@ -80,6 +107,8 @@ describe('a hidden exit status', () => {
     expect(masksStatus('pnpm build &&\n  pnpm test')).toBe(false)
     expect(masksStatus('set -o pipefail; pnpm test | tail -20')).toBe(false)
     expect(masksStatus('echo "a || b" && pnpm test')).toBe(false)
+    expect(masksStatus('pnpm test || exit 1')).toBe(false)
+    expect(masksStatus("grep -n x a.ts | head; sed -n '1,5p' a.ts; tail -3 /tmp/build.log")).toBe(false)
   })
 
   it('knows a run that collected no tests', () => {
@@ -105,7 +134,7 @@ describe('checks from exit codes', () => {
     ]
     expect(observedChecks(events)).toEqual([
       { command: 'pnpm lint', verdict: 'stale' },
-      { command: 'pnpm typecheck || true', verdict: 'masked' },
+      { command: 'pnpm typecheck', verdict: 'masked' },
       { command: 'pnpm test:unit', verdict: 'no-tests' },
       { command: 'pnpm test', verdict: 'passed' },
       { command: 'pnpm build', verdict: 'running' },
@@ -115,9 +144,22 @@ describe('checks from exit codes', () => {
   it('drops a hidden, empty or stale run once the same check later passed on its own', () => {
     const events = [...run('pnpm test 2>&1 | tail -20'), ...run('pnpm lint || true'), ...run('CI=1 pnpm test')]
     expect(observedChecks(events)).toEqual([
-      { command: 'pnpm lint || true', verdict: 'masked' },
-      { command: 'CI=1 pnpm test', verdict: 'passed' },
+      { command: 'pnpm lint', verdict: 'masked' },
+      { command: 'pnpm test', verdict: 'passed' },
     ])
+  })
+
+  it('drops a masked run once the same check runs again with its own status', () => {
+    const events = [...run('cd web && pnpm test | tail -5'), ...run('pnpm test')]
+    expect(observedChecks(events)).toEqual([{ command: 'pnpm test', verdict: 'passed' }])
+  })
+
+  it('leaves edits and shell chores off the card', () => {
+    const events = [
+      ...run("python3 - <<'EOF'\nopen('a').write('pnpm test')\nEOF"),
+      ...run('export PATH="$HOME/.local/bin:$PATH"; cd /tmp && grep -n lint package.json | head'),
+    ]
+    expect(observedChecks(events)).toEqual([])
   })
 
   it('counts a file written through a diff as an edit', () => {

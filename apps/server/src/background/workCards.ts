@@ -1,3 +1,4 @@
+import { currentStep } from '@ramu/shared/chat/agentActivity'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import type { Identity } from '@ramu/shared/identities'
 import type { AgentSettings, Task, TaskPullRequest, ThreadHold } from '@ramu/shared/types'
@@ -66,6 +67,7 @@ export class WorkCards {
     const files = changedFiles(sessions.flatMap((session) => this.host.reviews.list(session.id).reverse()))
     const checks = observedChecks(events)
     const goal = latest ? this.host.agents.getGoal(latest.id) : null
+    const working = !!latest && WORKING.has(latest.state)
     const project = this.host.workspace.listProjects().find((entry) => entry.id === task.projectId)
     const identity = task.projectId === NO_PROJECT ? null : this.host.identity(task.projectId)
     // Files a command or script changed are not in Changes, but the checkout shows them; a report naming one is right.
@@ -81,7 +83,8 @@ export class WorkCards {
       host: this.host.hostName(),
       settings: latest?.settings ?? null,
       state: task.status,
-      working: !!latest && WORKING.has(latest.state),
+      working,
+      step: working && latest ? currentStep(latest.state, this.host.agents.events(latest.id)) : null,
       files,
       checks,
       pullRequest: this.host.pullRequest(task),

@@ -221,9 +221,12 @@ export function GoalBar({
   onVerify,
   onLimit,
   readOnly = false,
+  waitingOnThreads = false,
 }: {
   readOnly?: boolean
   goal: ChatGoal
+  /** Blocked only while threads its agent started run: nothing for the person to answer. */
+  waitingOnThreads?: boolean
   onControl: (action: 'pause' | 'resume' | 'clear') => void
   /** Sets the goal's verification command, or removes it with null. */
   onVerify?: (command: string | null) => void
@@ -237,12 +240,12 @@ export function GoalBar({
   const [expanded, setExpanded] = useTraySection()
   const { preferences } = useAppSettings()
   const active = goalContinues(goal)
-  const Icon = goalIcon(goal),
+  const Icon = waitingOnThreads ? Clock3 : goalIcon(goal),
     limit = goalTurnLimit(goal, preferences.goals)
   return (
     <ComposerTraySection
-      className="goal-bar [&[data-status='paused']_.goal-icon]:text-muted-foreground [&:is([data-status='blocked'],_[data-status='turn-limit'],_[data-status='limit'])_.goal-icon]:text-warn"
-      data-status={goalState(goal)}
+      className="goal-bar [&:is([data-status='paused'],_[data-status='waiting'])_.goal-icon]:text-muted-foreground [&:is([data-status='blocked'],_[data-status='turn-limit'],_[data-status='limit'])_.goal-icon]:text-warn"
+      data-status={waitingOnThreads ? 'waiting' : goalState(goal)}
       aria-label={t('Thread goal')}
       open={expanded}
       onOpenChange={setExpanded}
@@ -251,7 +254,9 @@ export function GoalBar({
       live={active}
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <strong className="goal-status flex-none text-foreground font-medium">{t(goalLabel(goal))}</strong>
+          <strong className="goal-status flex-none text-foreground font-medium">
+            {t(waitingOnThreads ? 'Waiting on threads' : goalLabel(goal))}
+          </strong>
           <span
             className="goal-objective flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-soft font-normal"
             title={goal.objective}
@@ -380,6 +385,7 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
   paused: { Icon: CirclePause, tone: 'text-muted-foreground' },
   resumed: { Icon: Play, tone: 'text-brand' },
   blocked: { Icon: CircleAlert, tone: 'text-warn' },
+  waiting: { Icon: Clock3, tone: 'text-muted-foreground' },
   stalled: { Icon: CircleAlert, tone: 'text-warn' },
   'verify-failed': { Icon: CircleAlert, tone: 'text-warn' },
   'turn-limit': { Icon: CircleAlert, tone: 'text-warn' },

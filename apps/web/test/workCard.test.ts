@@ -78,7 +78,7 @@ it('shows checks by exit code and marks claims the host did not see, with no Cha
       files: [{ repoName: 'ramu', path: 'src/ci.ts', status: 'modified' }],
       checks: [
         { command: 'pnpm test', verdict: 'passed' },
-        { command: 'pnpm lint || true', verdict: 'masked' },
+        { command: 'pnpm lint', verdict: 'masked' },
         { command: 'pnpm typecheck', verdict: 'stale' },
         { command: 'pytest -k nothing', verdict: 'no-tests' },
       ],
@@ -91,10 +91,13 @@ it('shows checks by exit code and marks claims the host did not see, with no Cha
   )
   expect(html).toContain('1 file changed')
   expect(html).toContain('src/ci.ts')
-  expect(html).toContain('Passed')
-  expect(html).toContain('Exit status hidden')
-  expect(html).toContain('Ran before the last edit')
-  expect(html).toContain('No tests ran')
+  // One line counts the checks; the list stays behind it.
+  expect(html).toContain('1 passed')
+  expect(html).toContain('1 before the last edit')
+  expect(html).toContain('1 ran no tests')
+  expect(html).toContain('1 status unknown')
+  expect(html).not.toContain('Exit status hidden')
+  expect(html).not.toContain('pnpm lint')
   expect(html).toContain('Reported src/other.ts changed; Ramu did not see it change')
   expect(html).toContain('Reported pnpm e2e passed; Ramu did not see it pass')
   expect(html).toContain('Production deploy allowed')
@@ -115,4 +118,31 @@ it('puts the thread’s approvals and questions on the card', () => {
     }),
   )
   expect(html).toContain('pending:s1')
+})
+
+it('stays compact while its thread works: one live line and one line of checks, however many commands ran', () => {
+  const checks = Array.from({ length: 20 }, (_, index) => ({
+    command: `pnpm --filter @ramu/server test -- case${index}.test.ts`,
+    verdict: index === 3 ? ('failed' as const) : ('passed' as const),
+  }))
+  const html = render(
+    card({
+      step: { label: 'Running', detail: 'git checkout --ours apps/server/test/threads.test.ts' },
+      files: [{ repoName: 'ramu', path: 'src/ci.ts', status: 'modified' }],
+      checks,
+      goal: { objective: 'People and group profiles', status: 'active', checked: null },
+    }),
+  )
+  expect(html).toContain('git checkout --ours apps/server/test/threads.test.ts')
+  expect(html).toContain('Checks')
+  expect(html).toContain('1 failed')
+  expect(html).toContain('19 passed')
+  expect(html).not.toContain('case0.test.ts')
+  // The files a turn changed are listed once it is done.
+  expect(html).not.toContain('src/ci.ts')
+  expect(html).toContain('People and group profiles')
+})
+
+it('says nothing about checks before any ran', () => {
+  expect(render(card())).not.toContain('Checks')
 })

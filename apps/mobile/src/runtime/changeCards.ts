@@ -32,12 +32,14 @@ export function changesItem(reviews: readonly ChangeReview[]): ChangesItem {
 /**
  * Places a session's finished reviews at the end of the turn they recorded, like desktop `reviewsByTurn`: just before
  * the first message sent after a review's last event, or at the end of the transcript. Reviews that end at the same
- * place, such as a long turn that went on by itself, share one card.
+ * place, such as a long turn that went on by itself, share one card. While the thread is still at work its last turn's
+ * changes wait until it is done, as on the desktop.
  */
 export function withChangeCards(
   items: TranscriptItem[],
   reviews: readonly ChangeReview[],
   sessionId: string | null | undefined,
+  working = false,
 ): TranscriptItem[] {
   const ready = distinctReviews(
     reviews.filter((review) => review.sessionId === sessionId && review.state === 'ready' && review.files.length > 0),
@@ -48,6 +50,7 @@ export function withChangeCards(
     const next = items.findIndex(
       (item) => item.kind === 'user' && item.seq !== undefined && item.seq > (review.endSeq ?? Infinity),
     )
+    if (next < 0 && working) continue
     const at = next < 0 ? items.length : next
     slots.set(at, [...(slots.get(at) ?? []), review])
   }

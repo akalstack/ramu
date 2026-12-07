@@ -7,6 +7,7 @@ import {
   goalFactLines,
   goalFacts,
   isStallBlock,
+  waitsOnThreads,
 } from '../src/chat/goalHistory'
 import type { AgentEvent, ChatGoal, GoalCheck } from '../src/types'
 
@@ -181,4 +182,38 @@ it('collects the verification command, its result and the completion evidence', 
     'FAIL login.test.ts\nexpected 200, got 500',
   ])
   expect(goalFacts(goal())).toEqual({})
+})
+
+const started: AgentEvent = {
+  kind: 'threads-started',
+  threads: [{ taskId: 't1', title: 'People profiles', projectName: 'ramu' }],
+}
+
+it('shows a goal blocked on the threads it started as one waiting row, updated in place', () => {
+  const blocked = (at: number) => event(goal({ status: 'blocked', reason: 'Waiting on the thread', updatedAt: at }))
+  const events = [
+    event(goal()),
+    work,
+    started,
+    blocked(2),
+    event(goal({ status: 'active', updatedAt: 3 })),
+    work,
+    blocked(4),
+  ]
+  const changes = [...goalChanges(events)]
+  expect(changes.map(([, change]) => change.type)).toEqual(['set', 'waiting'])
+  expect(changes[1]![0]).toBe(events[6])
+})
+
+it('keeps "needs input" for a goal blocked on a question, even with threads running', () => {
+  const question: AgentEvent = { kind: 'question', requestId: 'q1', questions: [] }
+  const events = [event(goal()), started, work, question, event(goal({ status: 'blocked', reason: 'Which one?' }))]
+  expect([...goalChanges(events).values()].map((change) => change.type)).toEqual(['set', 'blocked'])
+  const blocked = goal({ status: 'blocked', reason: 'Which one?' })
+  expect(waitsOnThreads(blocked, events)).toBe(false)
+  expect(waitsOnThreads(blocked, [...events, { kind: 'request-resolved', requestId: 'q1', outcome: 'answered' }])).toBe(
+    true,
+  )
+  expect(waitsOnThreads(blocked, [started], () => false)).toBe(false)
+  expect(waitsOnThreads(goal(), [started])).toBe(false)
 })

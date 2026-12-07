@@ -5,9 +5,11 @@ import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { holdStatus, roomAction } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
+  CHECKS_SHOWN,
   WORK_CHECK_LABELS,
   WORK_GOAL_LABELS,
   WORK_DEPLOY_LABELS,
+  checkSummary,
   claimLine,
   type WorkCard,
   type WorkCardOwner,
@@ -17,9 +19,11 @@ import { isRamuChat } from '@ramu/shared/workThreads'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import {
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   CircleCheck,
+  CircleHelp,
   CircleX,
   ExternalLink,
   GitFork,
@@ -51,11 +55,11 @@ import { useHost } from '../workspace/HostProvider'
 import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
 
 const CHECK_TONE: Record<WorkCheckVerdict, string> = {
-  passed: 'text-good',
+  passed: 'text-ok',
   failed: 'text-bad',
   running: 'text-muted-foreground',
   stale: 'text-warn',
-  masked: 'text-warn',
+  masked: 'text-muted-foreground',
   'no-tests': 'text-warn',
 }
 
@@ -63,7 +67,7 @@ const STATE: Record<TaskStatus, { label: string; tone: string }> = {
   idle: { label: 'Idle', tone: 'text-muted-foreground' },
   running: { label: 'Working', tone: 'text-foreground' },
   'needs-input': { label: 'Needs input', tone: 'text-warn' },
-  'ready-for-review': { label: 'Ready for review', tone: 'text-good' },
+  'ready-for-review': { label: 'Ready for review', tone: 'text-ok' },
   failed: { label: 'Failed', tone: 'text-bad' },
   archived: { label: 'Archived', tone: 'text-muted-foreground' },
 }
@@ -84,6 +88,7 @@ function CheckIcon({ verdict }: { verdict: WorkCheckVerdict }) {
   if (verdict === 'passed') return <CircleCheck size={13} aria-hidden="true" />
   if (verdict === 'failed') return <CircleX size={13} aria-hidden="true" />
   if (verdict === 'running') return <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
+  if (verdict === 'masked') return <CircleHelp size={13} aria-hidden="true" />
   return <TriangleAlert size={13} aria-hidden="true" />
 }
 
@@ -235,6 +240,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
   const ws = useWorkspace()
   const { canWrite, viewOnly } = useHostWriteAccess()
   const [panel, setPanel] = useState<'change' | 'reply' | null>(null)
+  const [checksOpen, setChecksOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const online = host.status === null || host.status === 'connected'
   const act = async (work: () => Promise<unknown>, title: string) => {
@@ -292,7 +298,8 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
         {card.settings && <SettingsChange next={card.settings} />}
       </div>
 
-      {card.files.length > 0 && (
+      {/* What changed is the turn's outcome: listed once the thread stops, not while files are still changing. */}
+      {card.files.length > 0 && !live.working && (
         <div className="mt-2">
           <div className="text-caption text-muted-foreground">
             {card.files.length === 1 ? t('1 file changed') : t('{count} files changed', { count: card.files.length })}
@@ -323,20 +330,57 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
         </p>
       )}
 
+      {live.working && card.step && (
+        <p className="m-0 mt-2 flex min-w-0 items-center gap-2 text-caption text-muted-foreground" role="status">
+          <LoaderCircle size={13} className="flex-none animate-spin" aria-hidden="true" />
+          <span className="flex-none">{t(card.step.label)}</span>
+          {card.step.detail && (
+            <span className="min-w-0 truncate font-mono text-soft" title={card.step.detail}>
+              {card.step.detail}
+            </span>
+          )}
+        </p>
+      )}
+
       {card.checks.length > 0 && (
-        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-caption" aria-label={t('Checks')}>
-          {card.checks.map((check) => (
-            <li key={check.command} className="flex min-w-0 items-center gap-2">
-              <span className={`inline-flex flex-none items-center gap-1 ${CHECK_TONE[check.verdict]}`}>
-                <CheckIcon verdict={check.verdict} />
-                {t(WORK_CHECK_LABELS[check.verdict])}
+        <div className="mt-2 text-caption">
+          <Button
+            variant="ghost"
+            size="xs"
+            className="-ml-2 text-[length:var(--font-caption)]"
+            aria-expanded={checksOpen}
+            onClick={() => setChecksOpen((open) => !open)}
+          >
+            <span className="text-muted-foreground">{t('Checks')}</span>
+            {checkSummary(card.checks).map((part, index) => (
+              <span key={part.verdict} className={CHECK_TONE[part.verdict]}>
+                {index > 0 && <span className="text-muted-foreground">· </span>}
+                {t(part.label, { 0: part.count })}
               </span>
-              <span className="min-w-0 truncate font-mono text-soft" title={check.command}>
-                {check.command}
-              </span>
-            </li>
-          ))}
-        </ul>
+            ))}
+            {checksOpen ? <ChevronDown data-icon="inline-end" /> : <ChevronRight data-icon="inline-end" />}
+          </Button>
+          {checksOpen && (
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t('Checks')}>
+              {card.checks.slice(-CHECKS_SHOWN).map((check) => (
+                <li key={check.command} className="flex min-w-0 items-center gap-2">
+                  <span className={`inline-flex flex-none items-center gap-1 ${CHECK_TONE[check.verdict]}`}>
+                    <CheckIcon verdict={check.verdict} />
+                    {t(WORK_CHECK_LABELS[check.verdict])}
+                  </span>
+                  <span className="min-w-0 truncate font-mono text-soft" title={check.command}>
+                    {check.command}
+                  </span>
+                </li>
+              ))}
+              {card.checks.length > CHECKS_SHOWN && (
+                <li className="text-muted-foreground">
+                  {t('+{0} more in the thread', { 0: card.checks.length - CHECKS_SHOWN })}
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
       )}
 
       {card.unobserved.length > 0 && (

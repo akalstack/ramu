@@ -2373,7 +2373,7 @@ describe('work cards in Ramu’s chat', () => {
       identity: { name: 'Work' },
       host: 'studio',
       files: [],
-      checks: [{ command: 'pnpm test | tail', verdict: 'masked' }],
+      checks: [{ command: 'pnpm test', verdict: 'masked' }],
       changeable: true,
       // The report claims a file and a passing test the host never saw.
       unobserved: [

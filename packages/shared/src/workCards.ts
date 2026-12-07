@@ -1,6 +1,7 @@
 // A thread's card in the chat that started it: what the host observed, never what the thread's agent wrote. Every fact
 // here is read from host state (the thread's Changes, its tool calls' exit codes, its pull request) with no model call,
 // and a claim in the thread's report that the host did not observe is marked beside it.
+import type { AgentStep } from './chat/agentActivity'
 import { toolKind } from './chat/agentTools'
 import type { Ordinal } from './i18n'
 import { holdStatus, roomAction } from './chat/threadStatus'
@@ -78,6 +79,8 @@ export interface WorkCard {
   state: TaskStatus
   /** The main agent is working now, so Stop applies. */
   working: boolean
+  /** What the main agent is doing now, as one line ("Running" + "pnpm test"); null when it is not working. */
+  step?: AgentStep | null
   files: WorkCardFile[]
   checks: WorkCheck[]
   pullRequest: TaskPullRequest | null
@@ -143,9 +146,38 @@ export const WORK_CHECK_LABELS: Record<WorkCheckVerdict, string> = {
   failed: 'Failed',
   running: 'Running',
   stale: 'Ran before the last edit',
-  masked: 'Exit status hidden',
+  masked: 'Status unknown',
   'no-tests': 'No tests ran',
 }
+
+/** How many checks came out each way, as English translation keys with the count as `{0}`. */
+const CHECK_COUNT_LABELS: Record<WorkCheckVerdict, string> = {
+  failed: '{0} failed',
+  running: '{0} running',
+  passed: '{0} passed',
+  stale: '{0} before the last edit',
+  'no-tests': '{0} ran no tests',
+  masked: '{0} status unknown',
+}
+
+/**
+ * The card's one line about checks: each verdict with its count, failures first. A check whose status was hidden is
+ * counted last and quietly, since it says nothing either way.
+ */
+export function checkSummary(
+  checks: readonly WorkCheck[],
+): { verdict: WorkCheckVerdict; label: string; count: number }[] {
+  return (Object.keys(CHECK_COUNT_LABELS) as WorkCheckVerdict[])
+    .map((verdict) => ({
+      verdict,
+      label: CHECK_COUNT_LABELS[verdict],
+      count: checks.filter((check) => check.verdict === verdict).length,
+    }))
+    .filter((part) => part.count > 0)
+}
+
+/** The most checks a card lists when opened; the thread's own view has them all. */
+export const CHECKS_SHOWN = 4
 
 /** A goal's state on the card, as English translation keys, the same on the desktop and the phone. */
 export const WORK_GOAL_LABELS: Record<ChatGoal['status'], string> = {
@@ -175,34 +207,155 @@ export type WorkCardAnswer =
   /** A thread on another paired host: its host's name and its id there, null while it waits to start. */
   | { elsewhere: { host: string; taskId: string | null; state: string } }
 
-/** Splits a shell command at its operators, outside quotes, keeping each operator after its segment. */
-function segments(command: string): { text: string; next: string }[] {
-  const out: { text: string; next: string }[] = []
-  let current = ''
-  let quote: string | null = null
-  for (let index = 0; index < command.length; index++) {
+/** One word of a shell command: its source text, and whether any of it was quoted or substituted. */
+interface Word {
+  text: string
+  source: string
+  quoted: boolean
+}
+
+/** One simple command of a shell command line, and the operator after it (`''` at the end). */
+interface Segment {
+  words: Word[]
+  next: string
+}
+
+/**
+ * Parses a shell command line into simple commands, the way a shell would split it: quotes, `$(…)` and backticks stay
+ * inside their word, a heredoc's body and a comment are skipped, and `2>&1`-style redirects join nothing.
+ */
+function parseShell(command: string): Segment[] {
+  const out: Segment[] = []
+  let words: Word[] = []
+  let word: Word | null = null
+  let heredocs: { delimiter: string }[] = []
+  let pendingHeredoc = false
+  const finishWord = () => {
+    if (!word) return
+    if (pendingHeredoc) {
+      heredocs.push({ delimiter: word.text })
+      pendingHeredoc = false
+    } else words.push(word)
+    word = null
+  }
+  const finishSegment = (next: string) => {
+    finishWord()
+    if (words.length || out.length) out.push({ words, next })
+    words = []
+  }
+  const append = (text: string, source: string, quoted: boolean) => {
+    word ??= { text: '', source: '', quoted: false }
+    word.text += text
+    word.source += source
+    word.quoted ||= quoted
+  }
+  /** The index just after the `)` closing the `(` at `index`, counting nesting and quotes. */
+  const closeParen = (index: number) => {
+    let depth = 0
+    let quote: string | null = null
+    for (let at = index; at < command.length; at++) {
+      const char = command[at]!
+      if (quote) {
+        if (char === '\\' && quote === '"') at++
+        else if (char === quote) quote = null
+      } else if (char === '"' || char === "'") quote = char
+      else if (char === '(') depth++
+      else if (char === ')' && --depth === 0) return at + 1
+    }
+    return command.length
+  }
+  let index = 0
+  while (index < command.length) {
     const char = command[index]!
-    if (quote) {
-      if (char === '\\' && quote === '"' && index + 1 < command.length) {
-        current += char + command[++index]
-        continue
+    if (char === "'") {
+      const end = command.indexOf("'", index + 1)
+      const stop = end < 0 ? command.length : end
+      append(command.slice(index + 1, stop), command.slice(index, stop + 1), true)
+      index = stop + 1
+      continue
+    }
+    if (char === '"') {
+      let at = index + 1
+      let text = ''
+      while (at < command.length && command[at] !== '"') {
+        if (command[at] === '\\' && at + 1 < command.length) at++
+        text += command[at]
+        at++
       }
-      if (char === quote) quote = null
-      current += char
+      append(text, command.slice(index, at + 1), true)
+      index = at + 1
       continue
     }
     if (char === '\\' && index + 1 < command.length) {
-      current += char + command[++index]
+      // A backslash before a line break continues the line.
+      if (command[index + 1] !== '\n') append(command[index + 1]!, command.slice(index, index + 2), false)
+      index += 2
       continue
     }
-    if (char === '"' || char === "'") {
-      quote = char
-      current += char
+    if (char === '$' && command[index + 1] === '(') {
+      const end = closeParen(index + 1)
+      append('', command.slice(index, end), true)
+      index = end
       continue
     }
-    const two = command.slice(index, index + 2)
+    if (char === '`') {
+      const end = command.indexOf('`', index + 1)
+      const stop = end < 0 ? command.length : end + 1
+      append('', command.slice(index, stop), true)
+      index = stop
+      continue
+    }
+    if (char === '#' && !word) {
+      while (index < command.length && command[index] !== '\n') index++
+      continue
+    }
+    if (char === '\n') {
+      const operator = /(&&|\|\||\|)\s*$/.test(command.slice(0, index)) ? null : ';'
+      if (operator && (word || words.length)) finishSegment(operator)
+      else finishWord()
+      index++
+      // A heredoc's body follows the line that opened it, up to its delimiter on a line of its own.
+      for (const { delimiter } of heredocs) {
+        while (index < command.length) {
+          const lineEnd = command.indexOf('\n', index)
+          const stop = lineEnd < 0 ? command.length : lineEnd
+          const line = command.slice(index, stop)
+          index = stop + 1
+          if (line.trim() === delimiter) break
+        }
+      }
+      heredocs = []
+      continue
+    }
+    if (char === ' ' || char === '\t') {
+      finishWord()
+      index++
+      continue
+    }
+    if (command.startsWith('<<<', index)) {
+      // A here-string's word is data.
+      finishWord()
+      index += 3
+      while (command[index] === ' ') index++
+      pendingHeredoc = false
+      const start = index
+      word = { text: '', source: '', quoted: true }
+      while (index < command.length && !/[\s;&|]/.test(command[index]!)) index++
+      word.source = command.slice(start, index)
+      word.text = '<<<'
+      continue
+    }
+    if (command.startsWith('<<', index)) {
+      finishWord()
+      index += command[index + 2] === '-' ? 3 : 2
+      while (command[index] === ' ') index++
+      pendingHeredoc = true
+      continue
+    }
     // `2>&1`, `&>` and `>&2` redirect output; they join nothing.
-    const redirect = char === '&' && (/[<>]$/.test(current) || command[index + 1] === '>')
+    const redirect =
+      char === '&' && (command[index + 1] === '>' || (index > 0 && /[<>]/.test(command[index - 1]!) && !!word))
+    const two = command.slice(index, index + 2)
     const operator = redirect
       ? null
       : two === '&&' || two === '||'
@@ -211,21 +364,20 @@ function segments(command: string): { text: string; next: string }[] {
           ? '|'
           : char === '|' || char === ';' || char === '&'
             ? char
-            : char === '\n'
+            : char === '(' || char === ')'
               ? ';'
               : null
-    if (!operator) {
-      current += char
+    if (operator) {
+      finishSegment(operator)
+      index += two === '&&' || two === '||' || two === '|&' ? 2 : 1
       continue
     }
-    // A line break after `&&` or `|` continues the command; on an empty line it separates nothing.
-    if (char === '\n' && !current.trim()) continue
-    out.push({ text: current.trim(), next: operator })
-    current = ''
-    if (two === '&&' || two === '||' || two === '|&') index++
+    append(char, char, false)
+    index++
   }
-  out.push({ text: current.trim(), next: '' })
-  return out.filter((segment, index, all) => segment.text || index < all.length - 1)
+  finishWord()
+  out.push({ words, next: '' })
+  return out.filter((segment, at, all) => segment.words.length || at < all.length - 1)
 }
 
 const RUNNERS = new Set([
@@ -239,13 +391,11 @@ const RUNNERS = new Set([
   'make',
   'cargo',
   'go',
-  'python',
-  'python3',
   'uv',
   'poetry',
   'swift',
   'gradle',
-  './gradlew',
+  'gradlew',
   'mvn',
   'dotnet',
   'mix',
@@ -272,19 +422,54 @@ const TOOLS = new Set([
   'xcodebuild',
 ])
 const CHECK_WORD =
-  /^(test|tests|typecheck|type-check|lint|check|build|vitest|jest|pytest|tsc|eslint|clippy|e2e|spec|knip|ruff|mypy|verify)(:\S*)?$/i
+  /^(test|tests|typecheck|type-check|lint|check|build|vet|vitest|jest|pytest|tsc|eslint|clippy|e2e|spec|knip|ruff|mypy|pyright|rspec|verify)(:\S*)?$/i
+/** Words that only run what follows them. */
+const WRAPPERS = new Set(['env', 'time', 'command', 'nice', 'nohup', 'exec'])
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+const REDIRECT = /^\d*(>>?|<|&>)/
 
-/** Whether one command segment runs a check: a test, typecheck, lint or build. */
-function isCheck(segment: string): boolean {
-  const words = segment
-    .split(/\s+/)
-    .filter(Boolean)
-    .filter((word) => !/^[A-Z_][A-Z0-9_]*=/.test(word))
-  const first = words[0]?.replace(/^.*\//, '') ?? ''
-  if (TOOLS.has(first)) return true
-  if (!RUNNERS.has(words[0] ?? '') && !RUNNERS.has(first)) return false
-  return words.slice(1).some((word) => !word.startsWith('-') && CHECK_WORD.test(word))
+/** A segment's words from the program on: without assignments before it, wrappers and redirects. */
+function commandWords(segment: Segment): Word[] {
+  const words: Word[] = []
+  let skipTarget = false
+  for (const word of segment.words) {
+    if (skipTarget) {
+      skipTarget = false
+      continue
+    }
+    if (!word.quoted && REDIRECT.test(word.source)) {
+      // `> file` names its target in the next word; `>file` and `2>&1` carry it.
+      skipTarget = /^\d*(>>?|<|&>)$/.test(word.source)
+      continue
+    }
+    if (!words.length && !word.quoted && (ASSIGNMENT.test(word.source) || WRAPPERS.has(word.text))) continue
+    words.push(word)
+  }
+  return words
 }
+
+/** Whether one simple command runs a check: a real test, typecheck, lint or build runner, never data passed to one. */
+function isCheck(segment: Segment): boolean {
+  const words = commandWords(segment)
+  const program = words[0]
+  if (!program || program.quoted) return false
+  const name = program.text.replace(/^.*\//, '')
+  if (TOOLS.has(name)) return true
+  const rest = words.slice(1)
+  if (name === 'python' || name === 'python3') {
+    const module = rest.findIndex((word) => word.text === '-m')
+    return module >= 0 && /^(pytest|unittest|mypy|ruff|pyright)$/.test(rest[module + 1]?.text ?? '')
+  }
+  if (name === 'node') return rest.some((word) => word.text === '--test')
+  if (!RUNNERS.has(name)) return false
+  return rest.some((word) => !word.quoted && !word.text.startsWith('-') && CHECK_WORD.test(word.text))
+}
+
+/** A check as the card names it: the command from its program on, one line, without redirects. */
+const checkLabel = (segment: Segment) =>
+  commandWords(segment)
+    .map((word) => word.source)
+    .join(' ')
 
 /** The command a shell tool call ran, from its input as each provider writes it. */
 export function toolCommand(input: string | undefined): string | null {
@@ -310,7 +495,12 @@ export function toolCommand(input: string | undefined): string | null {
 
 /** Whether a command runs a check at all, so its exit code counts as one. */
 export function runsCheck(command: string): boolean {
-  return segments(command).some((segment) => isCheck(segment.text))
+  return parseShell(command).some(isCheck)
+}
+
+/** The checks a command runs, each named by itself rather than by the whole command line. */
+export function checkName(command: string): string {
+  return parseShell(command).filter(isCheck).map(checkLabel).join(' && ')
 }
 
 /**
@@ -318,18 +508,23 @@ export function runsCheck(command: string): boolean {
  * `pipefail` (`pnpm test | tail`), or by a later command after `;` or `&` deciding the status.
  */
 export function masksStatus(command: string): boolean {
-  const parts = segments(command)
-  const pipefail = /\bpipefail\b/.test(command)
+  const parts = parseShell(command)
+  let pipefail = false
   return parts.some((segment, index) => {
-    if (!isCheck(segment.text)) return false
-    for (const later of parts.slice(index)) {
-      if (later.next === '' || later.next === '&&') {
-        if (later.next === '') return false
-        continue
-      }
+    if (segment.words.some((word) => !word.quoted && word.text === 'pipefail')) pipefail = true
+    if (!isCheck(segment)) return false
+    for (let at = index; at < parts.length; at++) {
+      const later = parts[at]!
+      if (later.next === '') return false
+      if (later.next === '&&') continue
       if (later.next === '|') {
         if (!pipefail) return true
         continue
+      }
+      // `|| exit 1` and `|| false` pass the failure on.
+      if (later.next === '||') {
+        const after = commandWords(parts[at + 1] ?? { words: [], next: '' }).map((word) => word.text)
+        if ((after[0] === 'exit' && after[1] !== '0') || after[0] === 'false') return false
       }
       return true
     }
@@ -390,7 +585,7 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
       if (event.content?.some((item) => item.type === 'diff')) lastEdit = index
     }
   })
-  const latest = new Map<string, WorkCheck & { at: number; check: string }>()
+  const latest = new Map<string, WorkCheck & { at: number }>()
   for (const [toolUseId, call] of calls) {
     const result = results.get(toolUseId)
     const verdict: WorkCheckVerdict =
@@ -405,9 +600,10 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
               : call.at < lastEdit
                 ? 'stale'
                 : 'passed'
-    const command = oneLine(call.command)
+    // A run is named by its checks, so the same check run again in another command line replaces it.
+    const command = oneLine(checkName(call.command))
     latest.delete(command)
-    latest.set(command, { command, verdict, at: call.at, check: checkOf(call.command) })
+    latest.set(command, { command, verdict, at: call.at })
   }
   // A run whose status was hidden, that collected no tests or ran before the last edit says nothing once the same check
   // later passed on its own: `pnpm test | tail` followed by a plain `pnpm test` that passed is one passing check.
@@ -416,30 +612,12 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
     .filter(
       (run) =>
         !DOUBTFUL.has(run.verdict) ||
-        !runs.some((later) => later.at > run.at && later.verdict === 'passed' && later.check === run.check),
+        !runs.some((later) => later.at > run.at && later.verdict === 'passed' && later.command === run.command),
     )
     .map(({ command, verdict }) => ({ command, verdict }))
 }
 
 const DOUBTFUL = new Set<WorkCheckVerdict>(['masked', 'no-tests', 'stale'])
-
-/**
- * What a command checks, whatever wraps it: its check segments without environment assignments, redirects or pipes, so
- * `CI=1 pnpm test 2>&1 | tail -20` and `pnpm test` are the same check.
- */
-function checkOf(command: string): string {
-  return segments(command)
-    .filter((segment) => isCheck(segment.text))
-    .map((segment) =>
-      segment.text
-        .split(/\s+/)
-        .filter(
-          (word) => word && !/^[A-Z_][A-Z0-9_]*=/.test(word) && !/^(\d*>>?|&>|<)/.test(word) && !/^\d*>&\d$/.test(word),
-        )
-        .join(' '),
-    )
-    .join(' && ')
-}
 
 /** The files a thread's Changes hold now: each file's latest change, leaving out turns that were undone or failed. */
 export function changedFiles(reviews: readonly Pick<ChangeReview, 'state' | 'undoneAt' | 'files'>[]): WorkCardFile[] {

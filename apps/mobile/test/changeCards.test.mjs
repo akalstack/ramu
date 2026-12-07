@@ -111,3 +111,21 @@ test('reviews that end the same turn share one card, each file once, opening in 
   )
   assert.equal(card.undone, false)
 })
+
+test('the last turn’s card waits until the thread stops working', () => {
+  const items = [
+    { kind: 'user', id: 'u1', text: 'one', at: 0, seq: 1 },
+    { kind: 'text', id: 't1', text: 'done' },
+    { kind: 'user', id: 'u2', text: 'two', at: 0, seq: 20 },
+    { kind: 'text', id: 't2', text: 'still going' },
+  ]
+  const reviews = [
+    review('early', 10, [file('y', 'y.ts', 'a', 'b')]),
+    review('late', 30, [file('x', 'x.ts', 'a', 'b')]),
+  ]
+  assert.deepEqual(
+    withChangeCards(items, reviews, 's', true).map((item) => item.id),
+    ['u1', 't1', 'changes-early', 'u2', 't2'],
+  )
+  assert.deepEqual(withChangeCards(items, reviews, 's', false).at(-1).id, 'changes-late')
+})

@@ -44,7 +44,7 @@ import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { GoalBar, GoalLimitNote } from '../chat/GoalBar'
 import { FollowUpsSection } from '../ramu/FollowUps'
-import { goalChanges } from '@ramu/shared/chat/goalHistory'
+import { goalChanges, waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
 import { reviewsByTurn } from '@ramu/shared/review/reviewGroups'
@@ -602,6 +602,17 @@ export const AgentView = memo(function AgentView({
     if (working) setInterrupted(false)
   }, [working])
   const ws = useWorkspaceActions()
+  // A goal blocked only on the threads it started has nothing for the person to answer, so its bar says so quietly.
+  const goalWaitsOnThreads = useMemo(
+    () =>
+      !!liveGoal &&
+      waitsOnThreads(liveGoal, events, (thread) => {
+        // A thread on another host is not in this list; it counts as running until the agent hears back.
+        const status = thread.host ? undefined : ws.task(thread.taskId)?.status
+        return !status || status === 'running' || status === 'idle' || status === 'needs-input'
+      }),
+    [liveGoal, events, ws],
+  )
   const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
   // A thread opened from what this client holds says so while the host catches it up, so a person does not act on
   // a transcript that may be behind. A first load has its spinner, and a host that is away has its own note below.
@@ -1497,6 +1508,7 @@ export const AgentView = memo(function AgentView({
                         {liveGoal && (
                           <GoalBar
                             goal={liveGoal}
+                            waitingOnThreads={goalWaitsOnThreads}
                             readOnly={viewOnly}
                             onControl={(action) => {
                               void act(() => invoke('agent.goal.control', view.sessionId, action))

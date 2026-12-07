@@ -649,6 +649,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
           ),
           reviews,
           chat?.sessionId,
+          chat?.status === 'running',
         ),
         learningJobs ?? [],
         chat?.sessionId,

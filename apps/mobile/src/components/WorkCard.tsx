@@ -1,22 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LifecycleChip } from './LifecycleChip'
-import { Linking, TextInput, View } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, TextInput, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
+  CHECKS_SHOWN,
   WORK_CHECK_LABELS,
   WORK_GOAL_LABELS,
   WORK_DEPLOY_LABELS,
   THREAD_CARD_LABELS,
+  checkSummary,
   claimLine,
   threadCardAction,
   type WorkCard,
   type WorkCardAnswer,
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
-import { CircleAlert, CircleCheck, CircleX, GitFork, GitPullRequest, Rocket, Target, TriangleAlert } from '../icons'
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  GitFork,
+  GitPullRequest,
+  Rocket,
+  Target,
+  TriangleAlert,
+} from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -132,6 +146,9 @@ function StartedCard({ thread, computerId }: { thread: StartedThread; computerId
 function CheckMark({ verdict, color }: { verdict: WorkCheckVerdict; color: string }) {
   if (verdict === 'passed') return <CircleCheck size={14} color={color} />
   if (verdict === 'failed') return <CircleX size={14} color={color} />
+  if (verdict === 'running')
+    return <ActivityIndicator size="small" color={color} style={{ transform: [{ scale: 0.6 }] }} />
+  if (verdict === 'masked') return <CircleHelp size={14} color={color} />
   return <TriangleAlert size={14} color={color} />
 }
 
@@ -157,6 +174,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
   const hold = action === 'start' || action === 'waiting' ? (live ?? card).hold : null
   const status = live?.status ?? card.state
   const [sheet, setSheet] = useState<'change' | 'reply' | null>(null)
+  const [checksOpen, setChecksOpen] = useState(false)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const online = store.isOnline(computerId)
@@ -176,7 +194,13 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
       () => setSheet(null),
     )
   const tone = (verdict: WorkCheckVerdict) =>
-    verdict === 'passed' ? c.ok : verdict === 'failed' ? c.bad : verdict === 'running' ? c.muted : c.warn
+    verdict === 'passed'
+      ? c.ok
+      : verdict === 'failed'
+        ? c.bad
+        : verdict === 'running' || verdict === 'masked'
+          ? c.muted
+          : c.warn
   const owner =
     card.owner.kind === 'routine'
       ? card.owner.name || say('A routine')
@@ -221,7 +245,8 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           .filter(Boolean)
           .join(' · ')}
       </T>
-      {card.files.length > 0 ? (
+      {/* What changed is the turn's outcome: listed once the thread stops, not while files are still changing. */}
+      {card.files.length > 0 && !working ? (
         <View>
           <T size={font.caption} tone="muted">
             {card.files.length === 1
@@ -260,17 +285,60 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           </T>
         </View>
       ) : null}
-      {card.checks.map((check) => (
-        <View key={check.command} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <CheckMark verdict={check.verdict} color={tone(check.verdict)} />
-          <T size={font.caption} style={{ color: tone(check.verdict) }}>
-            {say(WORK_CHECK_LABELS[check.verdict])}
+      {working && card.step ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.6 }] }} />
+          <T size={font.caption} tone="muted">
+            {say(card.step.label)}
           </T>
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
-            {check.command}
-          </T>
+          {card.step.detail ? (
+            <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+              {card.step.detail}
+            </T>
+          ) : null}
         </View>
-      ))}
+      ) : null}
+      {card.checks.length > 0 ? (
+        <View style={{ gap: space.xs }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: checksOpen }}
+            onPress={() => setChecksOpen((open) => !open)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'wrap' }}
+          >
+            <T size={font.caption} tone="muted">
+              {say('Checks')}
+            </T>
+            {checkSummary(card.checks).map((part, index) => (
+              <T key={part.verdict} size={font.caption} style={{ color: tone(part.verdict) }}>
+                {index > 0 ? '· ' : ''}
+                {say(part.label, { 0: part.count })}
+              </T>
+            ))}
+            {checksOpen ? <ChevronDown size={14} color={c.muted} /> : <ChevronRight size={14} color={c.muted} />}
+          </Pressable>
+          {checksOpen ? (
+            <>
+              {card.checks.slice(-CHECKS_SHOWN).map((check) => (
+                <View key={check.command} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                  <CheckMark verdict={check.verdict} color={tone(check.verdict)} />
+                  <T size={font.caption} style={{ color: tone(check.verdict) }}>
+                    {say(WORK_CHECK_LABELS[check.verdict])}
+                  </T>
+                  <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+                    {check.command}
+                  </T>
+                </View>
+              ))}
+              {card.checks.length > CHECKS_SHOWN ? (
+                <T size={font.caption} tone="muted">
+                  {say('+{0} more in the thread', { 0: card.checks.length - CHECKS_SHOWN })}
+                </T>
+              ) : null}
+            </>
+          ) : null}
+        </View>
+      ) : null}
       {card.unobserved.map((claim) => (
         <View key={`${claim.kind}:${claim.text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <CircleAlert size={14} color={c.warn} />

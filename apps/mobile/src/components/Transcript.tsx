@@ -3441,7 +3441,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
         : type === 'cleared'
           ? X
           : Target
-  const color = warn ? c.warn : type === 'paused' || type === 'cleared' ? c.muted : c.accent
+  const color = warn ? c.warn : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.muted : c.accent
   const title = say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>

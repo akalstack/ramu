@@ -110,7 +110,7 @@ describe('shortReport', () => {
     expect(short.result).toEqual({ text: 'Failed', tone: 'bad' })
     expect(short.points.map((point) => point.text)).toEqual(['Not pushed yet', 'Failed: pnpm test', 'Failed: pnpm e2e'])
     expect(short.notes).toEqual([
-      'pnpm lint | tail: Exit status hidden',
+      'pnpm lint | tail: Status unknown',
       'Reported src/a.ts changed; Ramu did not see it change',
     ])
   })
