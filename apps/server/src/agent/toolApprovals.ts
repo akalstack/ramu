@@ -1,62 +1,15 @@
-// Which MCP calls skip the provider's own approval card, decided the same way for every provider. A call skips it when
-// Ramu already decides on the host: the person's access mode allows it, or the tool asks the person itself.
+// Which MCP calls skip the provider's own approval card, decided the same way for every provider from Ramu's autonomy
+// policy (packages/shared/src/autonomy.ts). A call skips it when Ramu already decides on the host: the policy runs it
+// by itself or with Undo, the tool's handler asks the person itself, or the person's access mode trusts Ramu's server.
+import { autonomyGroup, autonomyTier } from '@ramu/shared/autonomy'
 import type { AgentSettings } from '@ramu/shared/types'
 
-/**
- * Ramu tools that need no provider card in Allow edits, because each either asks the person itself or only manages
- * the conversation: questions, goals, the advisor, the parent and sub-agent channel, the mark on a command the agent
- * is waiting on and reads of Ramu's own records.
- */
-const SELF_GATED = new Set([
-  // Questions and secrets only show the person a card; what the agent then runs still asks as usual.
-  'ask_user',
-  'request_action',
-  'request_secret',
-  'question_status',
-  'close_question',
-  'advisor',
-  'set_goal',
-  'get_goal',
-  'update_goal',
-  // Only says which of the thread's own running commands the agent is waiting on; it starts and stops nothing.
-  'background_wait',
-  'tool_search',
-  // Returns Ramu's own fixed text.
-  'tool_guide',
-  'memory_read',
-  'session_recall',
-  'session_search',
-  'thread_list',
-  'thread_board',
-  'thread_status',
-  // Linking an unknown host it names asks the person on Ramu's own card.
-  'project_list',
-  // These show Ramu's own approval card outside Full access, or a card with Start all for threads with needs; settings
-  // changes wait in theirs for Apply.
-  'thread_start',
-  'thread_continue_in_worktree',
-  'project_add',
-  'pull_request_open',
-  'settings_find',
-  'settings_change',
-  // Reaches nothing but MCP connector calls, each through the gateway, which asks when the tool needs it.
-  'run_script',
-])
-/**
- * Browser and computer handlers enforce their own run-scoped approval; enabling computer use is the grant. Using a test
- * device is the same: it needs the device its own opening approved. Opening one, installing and the rest still ask.
- */
-const OWN_APPROVAL =
-  /^((browser|computer)_|test_device_(observe|tap|type|key|scroll|drag|record_start)$|recording_(stop|pictures)$)/
-/**
- * Archiving a thread or marking it done shows a card with Undo and refuses what could be lost (a pinned or kept thread,
- * unsaved work, or what marking done stops); force, which goes ahead anyway, still asks.
- */
-const UNLESS_FORCED = new Set(['thread_archive', 'thread_unarchive', 'thread_done', 'thread_reopen'])
-const gated = (name: string, input?: unknown) =>
-  SELF_GATED.has(name) ||
-  OWN_APPROVAL.test(name) ||
-  (UNLESS_FORCED.has(name) && (input as { force?: unknown } | undefined)?.force !== true)
+const gated = (name: string, input?: unknown) => {
+  if (autonomyTier(name, input) !== 'ask') return true
+  // Going ahead anyway (force, a publish) waits for the person even where the handler would show its own card.
+  const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
+  return !!autonomyGroup(name)?.ownCard && args.force !== true
+}
 
 /** A Ramu tool by its bare name; a deferred call through tool_invoke is judged by the tool it invokes. */
 export function selfGatedRamuTool(name: string, input?: Record<string, unknown>): boolean {

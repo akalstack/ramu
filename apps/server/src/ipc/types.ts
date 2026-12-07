@@ -68,6 +68,8 @@ export interface Services {
   /** Anonymous, opt-in usage sharing. */
   telemetry?: import('../background/telemetry').TelemetryService
   externalSkills?: import('../memory/externalSkills').ExternalSkills
+  /** What agents did by themselves under the autonomy policy's Undo tier. */
+  autonomyActivity?: import('../agent/autonomyActivity').AutonomyActivity
   workspace: Workspace
   terminals: TerminalService
   resources?: import('../background/resources').ResourceService

@@ -88,8 +88,9 @@ function checkListedModels(path: string, before: unknown, value: unknown, catalo
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
- * What agents ask to change in Ramu's settings. Each request lands in a card in the thread: Full access applies it at
- * once and offers Undo, unless a row always asks (`ALWAYS_ASKS`); every other mode waits for the person. A setting marked `PERSON_ONLY` is never changed here.
+ * What agents ask to change in Ramu's settings. Each request lands in a card in the thread and, as the autonomy policy's
+ * Undo tier, applies at once with Undo in every access mode, unless a row always asks (`ALWAYS_ASKS`). A setting
+ * marked `PERSON_ONLY` (access, security, accounts) is never changed here.
  * Rows an agent changed keep a mark naming the thread until the person changes them again.
  */
 export class SettingsChanges {
@@ -229,7 +230,7 @@ export class SettingsChanges {
       createdAt: Date.now(),
     })
     this.sessions.settingsChangeShown(sessionId, card.id)
-    const atOnce = session.settings.access === 'full' && !rows.some((row) => ALWAYS_ASKS.test(row.path))
+    const atOnce = !rows.some((row) => ALWAYS_ASKS.test(row.path))
     const settled = atOnce ? await this.apply(card.id) : card
     return {
       state: settled.state,

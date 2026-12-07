@@ -667,8 +667,8 @@ it.each([
 })
 
 it.each([
-  { _meta: { claudeCode: { toolName: 'mcp__ramu__routine_create' } } },
-  { rawInput: { _toolName: 'mcp__ramu__tool_invoke', name: 'routine_create', arguments: {} } },
+  { _meta: { claudeCode: { toolName: 'mcp__ramu__pull_request_merge' } } },
+  { rawInput: { _toolName: 'mcp__ramu__tool_invoke', name: 'pull_request_merge', arguments: {} } },
   { name: 'mcp__external__ask_user' },
   { kind: 'execute', title: 'Run mcp_ramu_ask_user?', rawInput: { command: 'echo hello' } },
 ])('Allow edits still asks for Ramu changes and other tools: %j', async (call) => {

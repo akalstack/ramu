@@ -5,6 +5,7 @@ import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { ToggleRow, type DraftProps } from './ToggleRow'
+import { AutonomySettings } from './AutonomySettings'
 
 export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
   const toggleProps = { draft, onChange, busy }
@@ -92,6 +93,7 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         title="Suggest tools while threads run"
         description="Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you."
       />
+      <AutonomySettings {...toggleProps} />
 
       <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
       <SettingsAdvanced>

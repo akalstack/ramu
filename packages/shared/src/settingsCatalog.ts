@@ -776,6 +776,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
+    title: 'Autonomy',
+    words:
+      'autonomy policy automatic undo ask approve approval cards by itself human in the loop project override activity undo routines settings installs',
+    path: 'autonomy',
+    help: 'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A project can ask more.',
+  },
+  {
+    section: 'threads',
     title: 'Float on desktop',
     words: 'live view float tray corner window browser computer test device',
     path: 'liveViewDesktop',

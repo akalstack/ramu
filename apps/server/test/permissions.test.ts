@@ -48,7 +48,7 @@ it.each(['auto', 'edits'] as const)('%s still asks for commands and tools from o
 
 it('Allow edits keeps approval for Ramu mutations, and Full access permits them', async () => {
   const edits = fixture('edits')
-  const result = edits.call('mcp__ramu__tool_invoke', { name: 'routine_create', arguments: {} })
+  const result = edits.call('mcp__ramu__tool_invoke', { name: 'pull_request_merge', arguments: {} })
   expect(edits.events).toEqual([expect.objectContaining({ kind: 'permission-request' })])
   ;[...edits.pending.values()][0]!.resolve({ behavior: 'deny', message: 'Declined' })
   expect(await result).toMatchObject({ behavior: 'deny' })

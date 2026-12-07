@@ -16,7 +16,7 @@ import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { ThreadService, briefOf, MAX_MESSAGES_PER_HOUR, MAX_THREADS_PER_HOUR } from '../src/background/threads'
+import { ThreadService, briefOf, MAX_DEPTH } from '../src/background/threads'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
@@ -664,18 +664,29 @@ describe('thread_start', () => {
     expect(sessions.get('started-1')!.settings.access).toBe('edits')
   })
 
-  it('refuses a third level of agent-started threads and more than the hourly limit', async () => {
+  it('refuses agent-started threads past the depth limit and a repeated brief, but no hourly quota', async () => {
     await callerIn(api)
-    const first = await tools('caller').call('thread_start', { threads: [{ prompt: 'Level one' }] })
-    expect(first.started[0].threadId).toBeTruthy()
-    const second = await tools('started-1').call('thread_start', { threads: [{ prompt: 'Level two' }] })
-    await expect(tools('started-2').call('thread_start', { threads: [{ prompt: 'Level three' }] })).rejects.toThrow(
-      /cannot start more/,
+    for (let level = 1; level <= MAX_DEPTH; level++) {
+      const out = await tools(level === 1 ? 'caller' : `started-${level - 1}`).call('thread_start', {
+        threads: [{ prompt: `Level ${level}` }],
+      })
+      expect(out.started).toHaveLength(1)
+    }
+    await expect(
+      tools(`started-${MAX_DEPTH}`).call('thread_start', { threads: [{ prompt: 'Too deep' }] }),
+    ).rejects.toThrow(/cannot start more/)
+    for (let round = 0; round < 2; round++) {
+      approvals.push(true)
+      const many = Array.from({ length: 8 }, (_, i) => ({ prompt: `Part ${round}-${i}` }))
+      const out = await tools('caller').call('thread_start', { threads: many })
+      expect(out.started).toHaveLength(8)
+    }
+    approvals.push(true, true)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Same brief' }] })
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Same  brief' }] })
+    await expect(tools('caller').call('thread_start', { threads: [{ prompt: 'same brief' }] })).rejects.toThrow(
+      /looks like a loop/,
     )
-    expect(second.started).toHaveLength(1)
-    const many = Array.from({ length: MAX_THREADS_PER_HOUR }, (_, i) => ({ prompt: `Part ${i}` }))
-    approvals.push(true)
-    await expect(tools('caller').call('thread_start', { threads: many })).rejects.toThrow(/last hour/)
   })
 
   it('brings uncommitted changes into a new worktree and leaves the starting checkout as it was', async () => {
@@ -1141,11 +1152,13 @@ describe('related threads', () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = out.started[0].threadId
-    for (let i = 0; i < MAX_MESSAGES_PER_HOUR; i++)
+    for (let i = 0; i < 25; i++)
       await tools('caller').call('thread_message', { threadId: child, text: `ping ${i}`, mode: 'queue' })
+    await tools('caller').call('thread_message', { threadId: child, text: 'are you there?', mode: 'queue' })
+    await tools('caller').call('thread_message', { threadId: child, text: 'are you there?', mode: 'queue' })
     await expect(
-      tools('caller').call('thread_message', { threadId: child, text: 'one more', mode: 'queue' }),
-    ).rejects.toThrow(/last hour/)
+      tools('caller').call('thread_message', { threadId: child, text: 'Are you there?', mode: 'queue' }),
+    ).rejects.toThrow(/looks like a loop/)
   })
 
   it('reports each finished thread to the starting thread once', async () => {
@@ -1807,14 +1820,18 @@ describe('threads another host asks for', () => {
     await expect(service.modelsForHost({ id: 'p', role: 'owner' } as DeviceInfo)).rejects.toThrow(/Only a paired host/)
   })
 
-  it('refuses a request that is too deep, from a phone, or over the pairing’s hourly limit', async () => {
-    await expect(service.startForHost(device, request({ depth: 3 }))).rejects.toThrow(/deep/)
+  it('refuses a request that is too deep, from a phone, or a runaway from the pairing', async () => {
+    await expect(service.startForHost(device, request({ depth: MAX_DEPTH + 1 }))).rejects.toThrow(/deep/)
     await expect(service.startForHost({ id: 'p', role: 'owner' } as DeviceInfo, request())).rejects.toThrow(
       /Only a paired host/,
     )
-    for (let i = 0; i < MAX_THREADS_PER_HOUR; i++)
+    for (let i = 0; i < 10; i++)
       await service.startForHost(device, request({ thread: { prompt: `Part ${i}`, project: 'web' } }))
-    await expect(service.startForHost(device, request())).rejects.toThrow(/last hour/)
+    await service.startForHost(device, request({ thread: { prompt: 'Again', project: 'web' } }))
+    await service.startForHost(device, request({ thread: { prompt: 'Again', project: 'web' } }))
+    await expect(
+      service.startForHost(device, request({ thread: { prompt: 'Again', project: 'web' } })),
+    ).rejects.toThrow(/looks like a loop/)
   })
 
   it('names projects and its platform to a paired host, without folders or hostnames', () => {

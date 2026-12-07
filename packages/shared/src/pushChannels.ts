@@ -27,6 +27,7 @@ export const HOST_PUSH_CHANNELS = [
   'channels:changed',
   'plugins:changed',
   'toolSync:changed',
+  'autonomy:changed',
   'identities:changed',
   'identities:mismatch',
   'account:changed',
@@ -107,6 +108,7 @@ const NULL_PAYLOADS = new Set<string>([
   'channels:changed',
   'plugins:changed',
   'toolSync:changed',
+  'autonomy:changed',
   'identities:changed',
   'account:changed',
 ] satisfies { [K in keyof PushEvents]: PushEvents[K] extends null ? K : never }[keyof PushEvents][])

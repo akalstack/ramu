@@ -7,7 +7,7 @@ describe('mcpCallSkipsCard', () => {
       expect(mcpCallSkipsCard(access, 'shared_mcp', 'Linear-abc123__create_issue')).toBe(true)
   })
 
-  it('trusts every Ramu tool in Auto and Full, and in Allow edits only those that ask or only manage the chat', () => {
+  it('trusts every Ramu tool in Auto and Full, and in Allow edits what the autonomy policy runs or that asks itself', () => {
     expect(mcpCallSkipsCard('auto', 'ramu', 'routine_create')).toBe(true)
     expect(mcpCallSkipsCard('full', 'ramu', 'memory_save')).toBe(true)
     for (const tool of [
@@ -23,16 +23,30 @@ describe('mcpCallSkipsCard', () => {
       'thread_status',
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)
+    // Automatic, or automatic with Undo.
     for (const tool of [
       'routine_create',
       'memory_save',
-      'generate_image',
       'test_device_open',
       'test_device_install',
-      'test_device_launch',
-      'test_device_open_link',
+      'thread_message',
+      'files_trash',
+      'pull_request_rerun_checks',
+      'ship',
+    ])
+      expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)
+    // Always asks: people, money, publishing, merges outside Ship, deleting what cannot come back, unknown tools.
+    for (const tool of [
+      'generate_image',
+      'pull_request_comment',
+      'pull_request_merge',
+      'artifact_publish',
+      'routine_delete',
+      'skill_remove',
+      'some_new_tool',
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(false)
+    expect(mcpCallSkipsCard('edits', 'ramu', 'ship', { publishAs: 'shop' })).toBe(false)
   })
 
   it('never answers for another server', () => {
@@ -43,7 +57,7 @@ describe('mcpCallSkipsCard', () => {
 describe('selfGatedRamuTool', () => {
   it('judges a deferred call by the tool it invokes', () => {
     expect(selfGatedRamuTool('tool_invoke', { name: 'set_goal', arguments: {} })).toBe(true)
-    expect(selfGatedRamuTool('tool_invoke', { name: 'routine_create', arguments: {} })).toBe(false)
+    expect(selfGatedRamuTool('tool_invoke', { name: 'pull_request_merge', arguments: {} })).toBe(false)
     expect(selfGatedRamuTool('tool_invoke', {})).toBe(false)
   })
 

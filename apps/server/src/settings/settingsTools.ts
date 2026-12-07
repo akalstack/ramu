@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { SettingsChanges } from './settingsChanges'
 
 const GUIDE =
-  'Ramu’s own settings, only when the person asks to change how Ramu behaves. Find the row with settings_find, then change it with settings_change; never edit Ramu’s settings files. In Full access a change applies at once and its card offers Undo, except one with a row marked alwaysAsks; that one, and every change in the other modes, waits in its card for the person to press Apply: say it is waiting, never claim it was done. A row marked change: "yourself" (permissions, the access mode, remote access, pairing, accounts, credentials, environment variables, computer and test device access) cannot be changed by you: tell the person its page and row instead.'
+  'Ramu’s own settings, only when the person asks to change how Ramu behaves. Find the row with settings_find, then change it with settings_change; never edit Ramu’s settings files. A change applies at once and its card offers Undo, in every access mode, except one with a row marked alwaysAsks; that one waits in its card for the person to press Apply: say it is waiting, never claim it was done. A row marked change: "yourself" (permissions, the access mode, remote access, pairing, accounts, credentials, environment variables, computer and test device access) cannot be changed by you: tell the person its page and row instead.'
 
 /** The settings tools of one thread; the authenticated MCP connection supplies the session. */
 export function registerSettingsTools(server: McpServer, sessionId: string, changes: SettingsChanges) {

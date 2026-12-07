@@ -1216,6 +1216,10 @@ export interface RamuMethods extends ArtifactMethods {
   /** Renderer acknowledgement after its workspace has been safely persisted. */
   'skills.list'(taskId: string): SkillInfo[]
   'routines.list'(): Routine[]
+  /** What agents did by themselves under the autonomy policy's Undo tier, newest first. */
+  'autonomy.activity'(): import('./autonomyActivity').AutonomyActivityEntry[]
+  /** Reverses one of them. */
+  'autonomy.undo'(id: string): import('./autonomyActivity').AutonomyActivityEntry
   'routines.save'(input: RoutineInput, id?: string): Routine
   'routines.pause'(id: string, paused: boolean): Routine
   'routines.delete'(id: string): void
@@ -2535,6 +2539,8 @@ export type PushEvents = {
   'plugins:changed': null
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null
+  /** The activity list of what agents did by themselves changed. */
+  'autonomy:changed': null
   'identities:changed': null
   'account:changed': null
   /** The guardrail stopped an action that would act as another identity than the project's. */

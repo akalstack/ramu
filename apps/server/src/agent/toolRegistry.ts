@@ -31,6 +31,14 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   // The session's instructions are short because this has the rest; an agent that cannot find it would guess.
   'tool_guide',
 ])
+/**
+ * Runs around every call, direct or through tool_invoke: `before` may refuse it (a project that asks before what the
+ * autonomy policy would run by itself), `after` sees what succeeded (the activity list with Undo).
+ */
+export interface ToolCallHooks {
+  before?: (name: string, args: unknown, signal?: AbortSignal) => Promise<void>
+  after?: (name: string, args: unknown, result: CallToolResult) => void
+}
 /** A part of the catalog an endpoint serves: the always-loaded tools, or everything else. */
 export type ToolSubset = 'always' | 'deferred'
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
@@ -59,6 +67,7 @@ export class ToolRegistry {
     private readonly deferred: boolean,
     /** Serve only part of the catalog, for a provider that loads the two parts differently (OpenCode). */
     private readonly subset?: ToolSubset,
+    private readonly hooks: ToolCallHooks = {},
   ) {
     this.server = new Proxy(target, {
       get: (object, key) => (key === 'registerTool' ? this.register.bind(this) : Reflect.get(object, key, object)),
@@ -80,7 +89,7 @@ export class ToolRegistry {
         // Listed directly, a provider with its own tool search (Claude) may still defer it; the tools an agent must
         // always see load up front instead. Other providers ignore the marker.
         ALWAYS_LOADED.has(name) ? { ...config, _meta: { 'anthropic/alwaysLoad': true } } : config,
-        async (args, extra) => handler(args as never, extra as never),
+        async (args, extra) => this.run(name, handler, args, extra),
       )
     return { remove: () => this.entries.delete(name) }
   }
@@ -118,14 +127,19 @@ export class ToolRegistry {
     if (!entry)
       return { isError: true, content: [{ type: 'text', text: 'Unknown or unavailable Ramu tool. Search again.' }] }
     try {
-      const result = await entry.handler(entry.schema.parse(args) as never, extra as never)
-      return result
+      return await this.run(name, entry.handler, entry.schema.parse(args), extra)
     } catch (error) {
       return {
         isError: true,
         content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
       }
     }
+  }
+  private async run(name: string, handler: Entry['handler'], args: unknown, extra: unknown): Promise<CallToolResult> {
+    await this.hooks.before?.(name, args, (extra as { signal?: AbortSignal } | undefined)?.signal)
+    const result = await handler(args as never, extra as never)
+    if (!result.isError) this.hooks.after?.(name, args, result)
+    return result
   }
   /** Adds tool_search and tool_invoke; only a deferred catalog needs them, since otherwise every tool is listed. */
   expose() {

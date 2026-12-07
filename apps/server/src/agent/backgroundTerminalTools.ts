@@ -6,7 +6,7 @@ import { productionDeploy } from './dangerousCommands'
 import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { launchWhenRoom, type CommandQueue } from '../background/commandQueue'
 
-export const BACKGROUND_TERMINAL_GUIDE = `Use background_terminal_launch for a development server or watcher that should remain running after your reply. The user can inspect and stop it in Background commands. Commands run on this thread's execution host, in this session's checkout. After a host restart, saved commands without a verified process handle are Unknown and their saved output is read-only; inspect and verify them before starting anything again. Ramu never replays saved launches automatically. In Full access it launches directly unless the command can destroy work or the machine; otherwise each launch asks the person to approve the exact command once, and a refusal must be respected. Never use it to bypass a restriction. A command whose stoppedBy is "user" was stopped by the person; do not restart it without a new instruction. Heavy commands (installs, full test suites, builds) take turns on the host with other threads': the launch returns once it has room, with a note saying how long it waited.
+export const BACKGROUND_TERMINAL_GUIDE = `Use background_terminal_launch for a development server or watcher that should remain running after your reply. The user can inspect and stop it in Background commands. Commands run on this thread's execution host, in this session's checkout. After a host restart, saved commands without a verified process handle are Unknown and their saved output is read-only; inspect and verify them before starting anything again. Ramu never replays saved launches automatically. In Full access it launches directly unless the command can destroy work or the machine, and in Auto so does the project's own dev, build or test command exactly as the project names it; otherwise each launch asks the person to approve the exact command once, and a refusal must be respected. Never use it to bypass a restriction. A command whose stoppedBy is "user" was stopped by the person; do not restart it without a new instruction. Heavy commands (installs, full test suites, builds) take turns on the host with other threads': the launch returns once it has room, with a note saying how long it waited.
 
 To wait for background commands, call background_terminal_wait instead of sleeping or polling inspect. Pass ids, an array of the ids background_terminal_launch returned; optionally outputIncludes, an array of plain texts such as ["ready", "error"] (not a pattern); quietSeconds; and timeoutSeconds (seconds, default 300). It returns when a command exits, prints one of those texts, writes nothing for quietSeconds, or timeoutSeconds passes, with the new output. Wait before you rely on a server, finish your turn or report a result that depends on the command. If you end your reply saying you will continue once commands you launched in this turn end (tests, a build), Ramu shows the thread as running its checks and sends you a message when the last of them ends, so you carry on then.`
 
@@ -20,10 +20,20 @@ export function registerBackgroundTerminalTools(
   requestApproval?: (detail: string, signal?: AbortSignal) => Promise<boolean>,
   /** Where heavy commands wait for room, with the project's own commands marked heavy. */
   heavy?: { queue: CommandQueue; projectCommands: () => string[] },
+  /** The project's own dev, build and test commands, which Auto access runs without asking. */
+  ownCommands: () => string[] = () => [],
 ) {
   const unchanged = (session: AgentSessionInfo) =>
     session.id === source.id && session.taskId === source.taskId && session.cwd === source.cwd
   const full = (session: AgentSessionInfo) => source.settings.access === 'full' && session.settings.access === 'full'
+  // The autonomy policy runs the project's own dev, test and build commands by themselves in Auto: exactly the command
+  // the project names, nothing chained to it, in the thread's own checkout. Allow edits still asks, since the agent may
+  // have just changed what that command runs.
+  const projectOwn = (session: AgentSessionInfo, command: string) => {
+    if (source.settings.access !== 'auto' || session.settings.access !== 'auto') return false
+    const line = command.trim().replace(/\s+/g, ' ')
+    return ownCommands().some((own) => own.trim().replace(/\s+/g, ' ') === line)
+  }
   const scope = () => {
     const session = current()
     if (!unchanged(session)) throw new Error('The terminal session scope changed. Reconnect before trying again.')
@@ -38,8 +48,9 @@ export function registerBackgroundTerminalTools(
       // App-owned MCP tools can be auto-approved by providers, so outside Full access every launch needs the person's
       // approval of this exact command. The approval is single-use and bound to the access mode it was asked under.
       // Full access still asks before a production deploy.
-      const danger = full(session) ? productionDeploy(command) : null
-      if (!full(session) || danger) {
+      const trusted = full(session) || projectOwn(session, command)
+      const danger = trusted ? productionDeploy(command) : null
+      if (!trusted || danger) {
         if (!requestApproval)
           throw new Error(
             danger

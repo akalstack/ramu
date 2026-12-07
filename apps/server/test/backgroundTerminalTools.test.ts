@@ -16,6 +16,7 @@ afterEach(async () => {
 async function setup(
   access: 'full' | 'auto' | 'edits' = 'full',
   approve?: (detail: string, signal?: AbortSignal) => Promise<boolean>,
+  ownCommands: string[] = [],
 ) {
   const terminals = new TerminalService(
     () => {},
@@ -30,7 +31,15 @@ async function setup(
   let current = source
   const server = new McpServer({ name: 'ramu', version: 'test' })
   const registry = new ToolRegistry(server, true)
-  registerBackgroundTerminalTools(registry.server, terminals, source, () => current, approve)
+  registerBackgroundTerminalTools(
+    registry.server,
+    terminals,
+    source,
+    () => current,
+    approve,
+    undefined,
+    () => ownCommands,
+  )
   registry.expose()
   const client = new Client({ name: 'test', version: '1' })
   const [left, right] = InMemoryTransport.createLinkedPair()
@@ -296,4 +305,23 @@ it('still asks before a production deploy in Full access, and refuses when it ca
   const unasked = await (await setup('full')).call('background_terminal_launch', { command: 'vercel deploy --prod' })
   expect(unasked.isError).toBe(true)
   expect(unasked.content).toEqual([expect.objectContaining({ text: expect.stringContaining('production') })])
+})
+
+it('starts the project’s own dev command without asking in Auto, and asks for anything else or in Allow edits', async () => {
+  const asked: string[] = []
+  const approve = async (detail: string) => {
+    asked.push(detail)
+    return false
+  }
+  const own = ['node -e "setTimeout(() => {}, 200)"']
+  const auto = await setup('auto', approve, own)
+  const started = await auto.call('background_terminal_launch', { command: own[0] })
+  expect(started.isError).toBeFalsy()
+  expect(asked).toEqual([])
+  const chained = await auto.call('background_terminal_launch', { command: `${own[0]} && echo more` })
+  expect(chained.isError).toBe(true)
+  expect(asked).toHaveLength(1)
+  const edits = await setup('edits', approve, own)
+  expect((await edits.call('background_terminal_launch', { command: own[0] })).isError).toBe(true)
+  expect(asked).toHaveLength(2)
 })

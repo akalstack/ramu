@@ -133,6 +133,12 @@ export function projectHeavyCommands(root: string | null): string[] {
   ]
 }
 
+/** The project's own dev, build and test commands, which an agent in Auto access starts without a card. */
+export function projectOwnCommands(root: string | null): string[] {
+  const { config } = loadProjectConfig(root)
+  return [config.stack?.dev, config.stack?.build, config.stack?.test].filter((command): command is string => !!command)
+}
+
 /** A read never runs commands, creates folders or allocates a workspace. Primary file wins, even if invalid. */
 export function loadProjectConfig(root: string | null): ProjectConfigResult {
   if (!root) return { config: {} }

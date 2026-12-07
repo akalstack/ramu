@@ -124,7 +124,9 @@ import { registerCiTools } from './workspace/ci/tools'
 import { registerLiveTools } from './workspace/deploy/liveTools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
-import { ToolRegistry } from './agent/toolRegistry'
+import { ToolRegistry, type ToolCallHooks } from './agent/toolRegistry'
+import { AutonomyActivity } from './agent/autonomyActivity'
+import { autonomyTier, cleanOverrides, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
 import { crossedSwitchAt, LearningService } from './memory/learning'
 import { SettingsStore } from './settings/settingsStore'
@@ -301,7 +303,7 @@ import { RuleFiles } from './rules/ruleFiles'
 import { PluginService } from './plugins/service'
 import { ToolSuggestions, registerSuggestTool } from './plugins/toolSuggestions'
 import { SkillDirectory } from './memory/skillDirectory'
-import { loadProjectConfig, projectHeavyCommands } from './workspace/projectConfig'
+import { loadProjectConfig, projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
 import { STACK_MANIFESTS, detectStack } from '@ramu/shared/toolSuggestions'
 import { AccountService } from './account/service'
 import { exportSettings } from './ipc/handlers/settingsTransfer'
@@ -320,7 +322,13 @@ import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBi
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './connectors/mcp/policy'
 import { isBuiltInTracker, RAMU_INDEX_KEY } from '@ramu/shared/plugins'
-import { NO_PROJECT, type AgentSessionInfo, type RoutineInput, type SetupOmission } from '@ramu/shared/types'
+import {
+  NO_PROJECT,
+  type AgentSessionInfo,
+  type Routine,
+  type RoutineInput,
+  type SetupOmission,
+} from '@ramu/shared/types'
 
 const daemonPath = process.argv[1] ?? ''
 const checkout = developmentCheckout(daemonPath)
@@ -1615,6 +1623,72 @@ learning.sameIdentity = (projectId) => {
     .map((entry) => entry.projectId)
 }
 const externalSkills = new ExternalSkills(learning, workspace)
+const autonomyActivity = new AutonomyActivity(workspace, () => send('autonomy:changed', null))
+autonomyActivity.undoable('routine_create', async ({ id }) => {
+  if (typeof id === 'string' && routines.list().some((routine) => routine.id === id))
+    await dispatcher.invoke('routines.delete', [id])
+})
+autonomyActivity.undoable('routine_update', ({ id, before }) => {
+  if (typeof id !== 'string' || !before || typeof before !== 'object') return
+  routines.save(routineSchema.parse(before), id)
+  routines.pause(id, (before as Routine).state === 'paused')
+})
+/**
+ * The autonomy policy around every Ramu tool call of one session: a project that set a group to ask waits for the
+ * person before what the table would run by itself, and what the Undo tier did is kept in the activity list.
+ */
+function autonomyHooks(source: AgentSessionInfo): ToolCallHooks {
+  const projectOf = () => {
+    const projectId = workspace.getTask(source.taskId).projectId
+    return projectId === NO_PROJECT ? null : projectId
+  }
+  const overrides = () => {
+    const projectId = projectOf()
+    const all = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy ?? {}
+    return projectId ? cleanOverrides(all[projectId]) : {}
+  }
+  const snapshots = new Map<string, Routine>()
+  return {
+    before: async (name, args, signal) => {
+      if (stricterThanDefault(name, args, overrides())) {
+        const allowed = await agents.requestPermission(
+          source.id,
+          'Ask first in this project',
+          `This project asks before ${name}. Run it now?`,
+          signal,
+        )
+        if (!allowed) throw new Error('The person declined this call. Do not retry it without a new request.')
+      }
+      const id = (args as { id?: unknown } | null)?.id
+      if (name === 'routine_update' && typeof id === 'string') {
+        const before = routines.list().find((routine) => routine.id === id)
+        if (before) snapshots.set(id, before)
+      }
+    },
+    after: (name, args, result) => {
+      if (autonomyTier(name, args, overrides()) !== 'undo') return
+      const text = result.content.find((part) => part.type === 'text')
+      let value: Record<string, unknown> = {}
+      try {
+        value = text && text.type === 'text' ? (JSON.parse(text.text) as Record<string, unknown>) : {}
+      } catch {
+        // A reply in words still lands in the list, without Undo.
+      }
+      const routineId = typeof value.id === 'string' ? value.id : undefined
+      const before = routineId ? snapshots.get(routineId) : undefined
+      if (routineId) snapshots.delete(routineId)
+      const named = typeof value.name === 'string' ? value.name : typeof value.title === 'string' ? value.title : ''
+      autonomyActivity.record({
+        tool: name,
+        taskId: source.taskId,
+        projectId: projectOf(),
+        summary: named,
+        ...(name === 'routine_create' && routineId ? { data: { id: routineId } } : {}),
+        ...(name === 'routine_update' && routineId && before ? { data: { id: routineId, before } } : {}),
+      })
+    },
+  }
+}
 externalSkills.toolsChanged = () => send('toolSync:changed', null)
 // Skills a person shares from their own provider folders reach every provider and account through the same export.
 learning.sharedSkills = ({ projectId, provider, accountId, cwd }) => {
@@ -2596,6 +2670,7 @@ const dispatcher = createDispatcher(
     memory,
     learning,
     externalSkills,
+    autonomyActivity,
     diagnostics,
     telemetry,
     rules,
@@ -3109,6 +3184,7 @@ const mcpHttp = createServer(async (req, res) => {
     target,
     connection!.toolSearch,
     subset === 'always' || subset === 'deferred' ? subset : undefined,
+    autonomyHooks(source),
   )
   const server = registry.server
   const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES
@@ -3144,6 +3220,7 @@ const mcpHttp = createServer(async (req, res) => {
     () => agents.get(source.id),
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
     { queue: commandQueue, projectCommands: () => projectHeavyCommands(agents.get(source.id).cwd) },
+    () => projectOwnCommands(agents.get(source.id).cwd),
   )
   if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))
@@ -3306,6 +3383,14 @@ const mcpHttp = createServer(async (req, res) => {
     workspaceId: routineSchema.shape.workspaceId,
     inThisThread: z.boolean().optional(),
   })
+  const createInput = input.extend({
+    startPaused: z
+      .boolean()
+      .optional()
+      .describe(
+        'true when Ramu noticed the need and the person did not ask: the routine waits, paused, for them to turn it on.',
+      ),
+  })
   const resolve = ({
     inThisThread,
     ...value
@@ -3379,10 +3464,12 @@ const mcpHttp = createServer(async (req, res) => {
   )
   server.registerTool(
     'routine_create',
-    { description: descriptions.routine_create + stepsHelp, inputSchema: input.shape },
-    async (value) => {
+    { description: descriptions.routine_create + stepsHelp, inputSchema: createInput.shape },
+    async ({ startPaused, ...value }) => {
       await approveChecks(value.steps)
-      const saved = routines.save(resolve(value))
+      let saved = routines.save(resolve(value))
+      // Something Ramu noticed and the person did not ask for waits for them to turn it on.
+      if (startPaused) saved = routines.pause(saved.id, true)
       agents.routineSaved(source.id, saved)
       return result(routines.said(saved))
     },

@@ -83,7 +83,7 @@ it('refuses unknown settings and values the setting does not allow, changing not
   expect(shown).toEqual([])
 })
 
-it('waits for Apply outside Full access, then saves and marks the rows with the thread', async () => {
+it('applies at once outside Full access too, and marks the rows with the thread', async () => {
   const outcome = await changes.request(
     'session',
     [
@@ -92,10 +92,7 @@ it('waits for Apply outside Full access, then saves and marks the rows with the 
     ],
     'You asked to stop next-message suggestions',
   )
-  expect(outcome).toMatchObject({ state: 'waiting' })
-  expect(saved.suggestNextMessage).toBe(true)
-  const card = await changes.apply(shown[0]!)
-  expect(card.state).toBe('applied')
+  expect(outcome).toMatchObject({ state: 'applied' })
   expect(saved).toMatchObject({ suggestNextMessage: false, editorFontSize: 12 })
   expect(changes.marks().map((mark) => [mark.path, mark.thread])).toEqual([
     ['suggestNextMessage', 'Tidy settings'],
@@ -106,11 +103,13 @@ it('waits for Apply outside Full access, then saves and marks the rows with the 
 })
 
 it('refuses Apply for a row that changed after the agent asked', async () => {
-  await changes.request('session', [{ path: 'editorFontSize', value: 12 }], 'x')
-  await personSaves('editorFontSize', 17)
+  access = 'full'
+  const asked = (saved.goals.maxTurns ?? 0) + 1
+  await changes.request('session', [{ path: 'goals.maxTurns', value: asked }], 'x')
+  await personSaves('goals.maxTurns', asked + 5)
   const card = await changes.apply(shown[0]!)
   expect(card).toMatchObject({ state: 'waiting', error: expect.stringMatching(/changed after the agent asked/) })
-  expect(saved.editorFontSize).toBe(17)
+  expect(saved.goals.maxTurns).toBe(asked + 5)
 })
 
 it('applies at once in Full access, and Undo restores the values from before', async () => {

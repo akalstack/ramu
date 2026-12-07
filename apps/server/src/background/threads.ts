@@ -86,13 +86,15 @@ import type { SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import type { RamuTopics } from './ramuTopics'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
+import { RUNAWAY_MESSAGES, RUNAWAY_STARTS, recentSent, runaway, sentKey, type Sent } from './loopGuard'
 
-/** Threads one call may start, and one thread may start in an hour. */
+/** Threads one call may start. There is no hourly quota: extra starts wait for room, and the loop guard holds runaways. */
 export const MAX_THREADS_PER_CALL = 8
-export const MAX_THREADS_PER_HOUR = 8
-/** A person's thread is depth 0; threads it starts are 1 and may start threads at depth 2, which may not. */
-export const MAX_DEPTH = 2
-export const MAX_MESSAGES_PER_HOUR = 20
+/**
+ * A person's thread is depth 0; threads it starts are 1, and so on. Limiting how deep threads start threads, rather
+ * than how many start, lets an orchestrator fan work out while a chain of agents starting agents still ends.
+ */
+export const MAX_DEPTH = 4
 /**
  * What a paired host answers to `hostThreads.projects`: its projects plus the platform and architecture, so an agent
  * can pick a host that can build the task (an iOS build needs a Mac). Bounded, since the other host is not trusted.
@@ -244,7 +246,6 @@ export const terminalThreadRequest = z.object({
 
 /** What a thread start accepts, so a continued conversation always fits. */
 const CONTINUATION_PROMPT_LIMIT = 100_000
-const HOUR = 60 * 60_000
 const ACCESS_RANK: Record<AgentSettings['access'], number> = { edits: 0, auto: 1, full: 2 }
 const REPORT_LIMIT = 4000
 const OFF =
@@ -600,7 +601,8 @@ export class ThreadService {
   private running: Promise<void> | null = null
   private remoteRunning: Promise<void> | null = null
   private stopping = false
-  private readonly messages = new Map<string, number[]>()
+  private readonly messages = new Map<string, Sent[]>()
+  private readonly starts = new Map<string, Sent[]>()
   /** Requests across projects, for Ramu's chat; absent where splits are not followed. */
   private splits?: Pick<
     WorkSplits,
@@ -1471,7 +1473,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
           const caller = this.agents.get(sessionId)
           const remote = this.remote?.ownedBy(caller.taskId, threadId)
           if (remote) {
-            this.countMessage(sessionId)
+            this.countMessage(sessionId, text, threadId)
             const from = this.workspace.getTask(caller.taskId).title
             await this.remote!.message(remote, `Message from the thread "${from}" on another host:\n\n${text}`, mode)
             return { sent: true, threadId }
@@ -1558,7 +1560,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
             const settings = waiting.args[2] as AgentSettings
             if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
               throw new Error('That thread has more access than this one, so only the person can message it.')
-            this.countMessage(sessionId)
+            this.countMessage(sessionId, text, threadId)
             const followers =
               related || !chat || waiting.followers?.includes(caller.taskId)
                 ? waiting.followers
@@ -1584,7 +1586,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
           }
           if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('That thread has more access than this one, so only the person can message it.')
-          this.countMessage(sessionId)
+          this.countMessage(sessionId, text, threadId)
           await this.agents.submit(target.id, message, mode, [], undefined, false, {
             kind: 'thread-message',
             taskId: caller.taskId,
@@ -1953,22 +1955,14 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
 
   /**
    * A paired host's agent asks for a thread here. Everything it sends is checked again on this side: depth, this
-   * pairing's hourly limit, its access ceiling, and a model this host has; the thread names that host and thread.
+   * the loop guard for that pairing, its access ceiling, and a model this host has; the thread names that host and thread.
    */
   async startForHost(device: DeviceInfo, request: RemoteRequest, key?: string): Promise<StartedThread[]> {
     if (device.kind !== 'host') throw new Error('Only a paired host can start threads this way.')
     if (!this.enabled()) throw new Error(OFF)
     if (!Number.isInteger(request.depth) || request.depth < 1 || request.depth > MAX_DEPTH)
       throw new Error('Threads started by agents cannot start more threads that deep. Ask the person to start it.')
-    const recent = (
-      this.db
-        .prepare('SELECT COUNT(*) AS n FROM thread_links WHERE source_device = ? AND created_at > ?')
-        .get(device.id, Date.now() - HOUR) as { n: number }
-    ).n
-    if (recent >= MAX_THREADS_PER_HOUR)
-      throw new Error(
-        `That host started ${recent} threads here in the last hour; at most ${MAX_THREADS_PER_HOUR} are allowed.`,
-      )
+    this.guardStarts(`device:${device.id}`, [request.thread.prompt], 'That host')
     // A paired host names a project exactly: a vague name must not spend this host's model usage on routing.
     const project = request.thread.project ?? ''
     const named = project.trim().toLowerCase()
@@ -2307,7 +2301,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
     return { stopped: true }
   }
 
-  /** A message from the paired host's agent to a thread that pairing started here, within its ceiling and hourly limit. */
+  /** A message from the paired host's agent to a thread that pairing started here, within its ceiling and the loop guard. */
   async messageForHost(
     device: DeviceInfo,
     taskId: string,
@@ -2321,7 +2315,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
     if (!target) throw new Error('That thread has no agent yet.')
     if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[device.maxAccess ?? 'edits'])
       throw new Error('That thread has more access than this host may use, so only the person can message it.')
-    this.countMessage(`device:${device.id}`)
+    this.countMessage(`device:${device.id}`, text, taskId)
     await this.agents.submit(target.id, clipText(text, 20_000), mode === 'steer' ? 'steer' : 'queue')
     return { sent: true }
   }
@@ -3329,11 +3323,11 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       throw new Error(
         'This thread was itself started by a thread that an agent started, so it cannot start more. Ask the person to start it.',
       )
-    const recent = this.recentStarts(sessionId)
-    if (recent + threads.length > MAX_THREADS_PER_HOUR)
-      throw new Error(
-        `This thread has started ${recent} threads in the last hour; at most ${MAX_THREADS_PER_HOUR} are allowed. Ask the person to start more.`,
-      )
+    this.guardStarts(
+      sessionId,
+      threads.map((entry) => entry.prompt),
+      'This thread',
+    )
     const callerTask = this.workspace.getTask(caller.taskId)
     if (host)
       return this.startRemote(
@@ -3821,14 +3815,22 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       .join('\n')
   }
 
-  /** Two agents messaging each other cannot keep each other busy forever: each thread sends a bounded number per hour. */
-  private countMessage(sessionId: string, now = Date.now()): void {
-    const recent = (this.messages.get(sessionId) ?? []).filter((at) => now - at < HOUR)
-    if (recent.length >= MAX_MESSAGES_PER_HOUR)
-      throw new Error(
-        `This thread has sent ${MAX_MESSAGES_PER_HOUR} messages to other threads in the last hour. Ask the person before sending more.`,
-      )
-    this.messages.set(sessionId, [...recent, now])
+  /** Two agents messaging each other cannot keep each other busy forever: a burst or a repeated message is held. */
+  private countMessage(sessionId: string, text: string, target: string, now = Date.now()): void {
+    const recent = recentSent(this.messages.get(sessionId) ?? [], now)
+    const key = sentKey(text, target)
+    const held = runaway(recent, [key], RUNAWAY_MESSAGES, now, 'messages', 'This thread')
+    if (held) throw new Error(held)
+    this.messages.set(sessionId, [...recent, { at: now, key }])
+  }
+
+  /** A starter stuck in a loop is held; any number of ordinary starts goes ahead and waits for room in the line. */
+  private guardStarts(starter: string, prompts: readonly string[], who: string, now = Date.now()): void {
+    const recent = recentSent(this.starts.get(starter) ?? [], now)
+    const keys = prompts.map((prompt) => sentKey(prompt))
+    const held = runaway(recent, keys, RUNAWAY_STARTS, now, 'threads', who)
+    if (held) throw new Error(held)
+    this.starts.set(starter, [...recent, ...keys.map((key) => ({ at: now, key }))])
   }
 
   /**
@@ -3850,13 +3852,6 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
     const row = this.db.prepare('SELECT depth FROM thread_links WHERE target_task_id = ?').get(taskId) as
       { depth: number } | undefined
     return row?.depth ?? 0
-  }
-
-  private recentStarts(sessionId: string): number {
-    const row = this.db
-      .prepare('SELECT COUNT(*) AS n FROM thread_links WHERE source_session_id = ? AND created_at > ?')
-      .get(sessionId, Date.now() - HOUR) as { n: number }
-    return row.n
   }
 
   /** Threads this one started, the one that started it, and those Ramu's chat follows after messaging them. */

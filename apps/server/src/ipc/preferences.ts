@@ -1,6 +1,7 @@
 import { LANGUAGE_PACK_CODE } from '@ramu/shared/i18n'
 import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { z } from 'zod'
+import { cleanOverrides } from '@ramu/shared/autonomy'
 import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
 import { BRIEF_TIME } from '@ramu/shared/morningBrief'
 import { intelligenceSchema } from '../intelligence'
@@ -201,6 +202,13 @@ export const appPreferences = z.object({
   busyMessageAction: z.enum(['queue', 'steer']).default('steer'),
   includeTabContext: z.boolean().default(true),
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
+  autonomy: z
+    .record(id, z.record(z.string().max(40), z.string().max(20)))
+    .transform((value) =>
+      Object.fromEntries(Object.entries(value).map(([project, set]) => [project, cleanOverrides(set)])),
+    )
+    .default({})
+    .meta(personOnly),
   browserControl: z.boolean().default(true).meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
   newModelNotices: z.boolean().default(true),

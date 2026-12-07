@@ -534,9 +534,9 @@ describe('OpenCode Allow edits', () => {
     ['ramu_ask_user', false],
     ['ramu_browser_click', false],
     ['ramu_tools_settings_change', false],
-    ['ramu_tools_routine_create', true],
+    ['ramu_tools_pull_request_merge', true],
     ['shared_mcp_Linear-abc123__list_issues', false],
-    ['ramu_routine_create', true],
+    ['ramu_pull_request_merge', true],
     ['ramu_other_tool', true],
     ['github_create_issue', true],
   ] as const)('answers MCP calls Ramu decides itself and asks for the rest: %s', async (action, asks) => {

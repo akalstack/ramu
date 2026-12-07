@@ -104,6 +104,11 @@ export interface AppPreferences extends WorkspaceDefaults {
   includeTabContext: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   threadsStartThreads: boolean
+  /**
+   * A project's changes to the autonomy policy (`autonomy.ts`), by project id: a group may ask more or drop its Undo,
+   * never loosen what always asks. Only the person changes it.
+   */
+  autonomy: Record<string, import('../autonomy').AutonomyOverrides>
   /** Threads may open and use websites in Ramu's browser; off, its browser tools refuse until the person turns it on. */
   browserControl: boolean
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
@@ -251,6 +256,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
   threadsStartThreads: true,
+  autonomy: {},
   browserControl: true,
   modelCatalogLookups: true,
   newModelNotices: true,
