@@ -6,7 +6,7 @@ import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { t, formatLocale, currentLanguage } from '../i18n'
 import { Dropdown } from '../Menu'
 import { LineStats } from '../git/LineStats'
-import { ICON_BUTTON_CLASS } from './styles'
+import { DROPDOWN_CHIP_CLASS, ICON_BUTTON_CLASS } from './styles'
 
 export function ReviewToolbar({
   review,
@@ -34,7 +34,7 @@ export function ReviewToolbar({
   onOpenChat: () => void
 }) {
   return (
-    <div className="review-toolbar [&_>_*]:flex-none [&_>_.grow]:flex-1 [&_>_.grow]:min-w-1 [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_button.small-icon[aria-pressed='true']]:text-foreground [&_.review-layout-toggle_button.small-icon]:w-6 [&_.review-layout-toggle_button.small-icon]:h-6 [&_.review-layout-toggle_button.small-icon]:rounded-(--radius-xs) [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:bg-raised [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:text-foreground [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:[box-shadow:var(--segment-on-shadow)] flex items-center gap-1 min-h-[40px] p-[0_8px] whitespace-nowrap overflow-hidden">
+    <div className="review-toolbar flex h-10 min-w-0 flex-none items-center gap-2 overflow-hidden whitespace-nowrap p-[0_12px_0_8px] [border-bottom:1px_solid_var(--line)] [&_>_*]:flex-none">
       <Button
         variant="ghost"
         size="icon-xs"
@@ -46,21 +46,23 @@ export function ReviewToolbar({
       >
         <PanelLeft size={14} />
       </Button>
-      <span className="review-bar-summary [&_strong]:font-medium inline-flex items-center gap-2 ml-1 text-control">
-        <strong>{review.files.length === 1 ? t('1 file') : t('{0} files', { '0': review.files.length })}</strong>
+      <span className="review-bar-summary inline-flex items-center gap-2 text-control [&_.line-stats]:font-mono">
+        <strong className="font-semibold">
+          {review.files.length === 1 ? t('1 file') : t('{0} files', { '0': review.files.length })}
+        </strong>
         <LineStats files={review.files} />
       </span>
       {revisions.length > 1 ? (
         <Dropdown
           label={t('Review revision')}
-          className="shrink! min-w-0! max-w-[min(100%,260px)] overflow-hidden"
+          className={`${DROPDOWN_CHIP_CLASS} ml-1.5 shrink! min-w-0! max-w-[min(100%,280px)] overflow-hidden`}
           disabled={busy}
           value={review.id}
           onChange={(value) => onOpenRevision(value)}
           options={revisions.map((r, i) => ({
             value: r.id,
             label: t('{0}Revision {1} · {2}', {
-              '0': i === 0 ? 'Latest · ' : '',
+              '0': i === 0 ? t('Latest · ') : '',
               '1': revisions.length - i,
               '2': formatChatDate(r.createdAt, Date.now(), currentLanguage()),
             }),
@@ -68,18 +70,15 @@ export function ReviewToolbar({
         />
       ) : (
         <time
-          className="review-bar-date text-muted-foreground text-caption tabular-nums ml-1.5"
+          className="review-bar-date ml-1.5 text-caption text-text-3 tabular-nums"
           dateTime={new Date(review.createdAt).toISOString()}
           title={new Date(review.createdAt).toLocaleString(formatLocale())}
         >
           {formatChatDate(review.createdAt, Date.now(), currentLanguage())}
         </time>
       )}
-      <span className="grow flex-1 min-w-0 text-left" />
-      <span
-        className="review-viewed-progress whitespace-nowrap text-muted-foreground text-caption tabular-nums mr-1.5"
-        role="status"
-      >
+      <span className="min-w-0 flex-1!" />
+      <span className="review-viewed-progress text-caption text-text-3 tabular-nums" role="status">
         {t('{0} / {1} viewed', {
           '0': viewedCount,
           '1': review.files.length,
@@ -88,6 +87,7 @@ export function ReviewToolbar({
       <DiffLayoutToggle
         split={split}
         narrow={narrow}
+        labelled
         label={t('Layout for all file diffs')}
         onChange={onChangeLayout}
       />

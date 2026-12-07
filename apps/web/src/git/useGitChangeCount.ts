@@ -3,7 +3,7 @@ import { useQueries } from '@tanstack/react-query'
 import { queryClient } from '../dataQueries'
 import { queryInvokerFor } from './hostQuery'
 import { repositoryQueryKey } from './repositoryQueryKey'
-import type { RepositoryBinding } from '@ramu/shared/types'
+import type { GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 
@@ -14,6 +14,8 @@ export interface GitChanges {
   removed: number
   /** The first repository's branch, null when detached or not read yet. */
   branch: string | null
+  /** Each repository's status once read, for surfaces that commit from it. */
+  statuses: { repoId: string; status: GitStatus }[]
 }
 
 /** Watch the active checkout's changes even when Source Control is closed; `lines` also totals added and removed lines. */
@@ -74,6 +76,10 @@ export function useGitChanges(taskId: string | null, bindings: RepositoryBinding
     added: stats.reduce((sum, result) => sum + (result.data?.added ?? 0), 0),
     removed: stats.reduce((sum, result) => sum + (result.data?.removed ?? 0), 0),
     branch: statuses.find((result) => result.data?.branch)?.data?.branch ?? null,
+    statuses: repositories.flatMap((repo, index) => {
+      const status = statuses[index]?.data
+      return status ? [{ repoId: repo.repoId, status }] : []
+    }),
   }
 }
 

@@ -1,10 +1,14 @@
+import { cn } from 'cn'
 import { StartMark } from '@/components/start-mark'
 import { startMark } from '@ramu/shared/startMark'
+import type { StatusKind } from '@ramu/shared/tokens'
 import type { RamuTopic } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
 import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
-import { CircleAlert, Eye, LoaderCircle, Sparkles, type LucideIcon } from '@/icons'
+import { StatusGlyph } from '@/components/status-glyph'
+import { Sparkles } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { useNeedsYouItems } from '../needs-you/useNeedsYouItems'
 import { useHost } from '../workspace/HostProvider'
@@ -20,16 +24,18 @@ const EVERYTHING_PROMPTS = [
 ]
 const TOPIC_PROMPTS = ['Where does {0} stand?', 'What should happen next for {0}?', 'Start a thread for {0} to ']
 
+/** The ring a fact that needs the person takes instead of the chip's hairline: amber only on what waits on them. */
+const NEED_CHIP_CLASS = 'text-(--need) shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--need)_35%,transparent)]'
+
 /**
- * The start of an empty Ramu chat: in Everything, what is going on (what waits on the person, what is working, what
- * is ready to review), each opening its section; in a topic, its instructions and threads. Below, a few things to ask,
- * each put in the message box to edit or send, so the empty screen always has a next step.
+ * What is going on in a chat's threads as chips, each opening its section: what waits on the person, what is working,
+ * what is ready to review. Everything counts every thread on the host and shows them at its start; a topic counts only
+ * its own and shows them in its header.
  */
-export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (text: string) => void }) {
+export function ChatFacts({ topic }: { topic: RamuTopic | null }) {
   useLanguage()
   const host = useHost()
   const ws = useWorkspace()
-  const topic = useRamuTopics(host.id).data?.find((entry) => entry.taskId === taskId) ?? null
   const { model, count } = useNeedsYouItems()
   const threads = threadsOfTopic(
     ws.tasks.filter((task) => !isRamuChat(task)),
@@ -39,14 +45,13 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
   const review = threads.filter((task) => task.status === 'ready-for-review').length
   // Counted as Needs you and the topic list count them, so the three never disagree.
   const waiting = topic ? (topicNeedsYou(model, host.id).topics[topic.id] ?? 0) : count
-  const facts: { key: string; Icon: LucideIcon; label: string; tone?: string; open: () => void }[] = [
+  const facts: { key: string; status: StatusKind; label: string; open: () => void }[] = [
     ...(waiting
       ? [
           {
             key: 'waiting',
-            Icon: CircleAlert,
+            status: 'needs-you' as const,
             label: t('{0} need you', { 0: waiting }),
-            tone: 'text-bad',
             open: () => ws.showSection('needs-you', null),
           },
         ]
@@ -55,7 +60,7 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
       ? [
           {
             key: 'working',
-            Icon: LoaderCircle,
+            status: 'running' as const,
             label: t('{0} working', { 0: working }),
             open: () => ws.showSection('projects'),
           },
@@ -65,18 +70,50 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
       ? [
           {
             key: 'review',
-            Icon: Eye,
+            status: 'done' as const,
             label: t('{0} ready for review', { 0: review }),
             open: () => ws.showSection('projects'),
           },
         ]
       : []),
   ]
+  if (!facts.length) return null
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label={t('What is going on')}>
+      {facts.map(({ key, status, label, open }) => (
+        <Button
+          key={key}
+          variant="ghost"
+          className={cn(CHIP_CLASS, status === 'needs-you' && NEED_CHIP_CLASS)}
+          onClick={open}
+        >
+          <StatusGlyph status={status} size={12} label={null} />
+          {label}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The start of an empty Ramu chat: who it is with and what it is for, what is going on in Everything (a topic shows
+ * that in its header), and right above the message box a few things to ask as chips, each put in the box to edit or
+ * send, so the empty screen always has a next step.
+ */
+export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (text: string) => void }) {
+  useLanguage()
+  const host = useHost()
+  const ws = useWorkspace()
+  const topic = useRamuTopics(host.id).data?.find((entry) => entry.taskId === taskId) ?? null
+  const threads = threadsOfTopic(
+    ws.tasks.filter((task) => !isRamuChat(task)),
+    topic,
+  )
   const prompts = topic
     ? TOPIC_PROMPTS.map((prompt) => t(prompt, { 0: topic.title }))
     : EVERYTHING_PROMPTS.map((prompt) => t(prompt))
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-end gap-5 px-6 pb-6">
+    <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-end gap-5 px-6 pb-2">
       <div className="flex flex-col items-start gap-1.5">
         {/* Who this chat is with: Ramu's logo for the main chat, a topic's emoji or # for a topic. */}
         <StartMark mark={startMark({ kind: 'chat', topic })} size={44} />
@@ -85,27 +122,17 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
         </h2>
         <p className="m-0 text-control text-muted-foreground">{intro(topic, threads.length)}</p>
       </div>
-      {facts.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label={t('What is going on')}>
-          {facts.map(({ key, Icon, label, tone, open }) => (
-            <Button key={key} variant="secondary" size="sm" className="gap-1.5" onClick={open}>
-              <Icon size={13} className={tone} aria-hidden />
-              {label}
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-col gap-1" aria-label={t('Things to ask')}>
+      {!topic && <ChatFacts topic={null} />}
+      <div className="flex flex-wrap gap-1.5" aria-label={t('Things to ask')}>
         {prompts.map((prompt) => (
           <Button
             key={prompt}
             variant="ghost"
-            size="sm"
-            className="justify-start gap-2 text-muted-foreground"
+            className={cn(CHIP_CLASS, 'max-w-full min-w-0')}
             onClick={() => onPrompt(prompt)}
           >
-            <Sparkles size={13} className="text-muted-foreground" aria-hidden />
-            {prompt.trim()}
+            <Sparkles size={13} aria-hidden />
+            <span className="truncate">{prompt.trim()}</span>
           </Button>
         ))}
       </div>

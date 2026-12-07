@@ -13,7 +13,7 @@ import { commentLabel } from '../git/ReviewChip'
 import { CommentForm } from './CommentForm'
 import { FilePath } from './FilePath'
 import { ReviewThread } from './ReviewThread'
-import { DISCUSSION_COUNT_CLASS, ICON_BUTTON_CLASS } from './styles'
+import { ICON_BUTTON_CLASS } from './styles'
 import { useHost } from '../workspace/HostProvider'
 import { reviewRichKind } from '@ramu/shared/review/reviewRich'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -174,10 +174,12 @@ export function ReviewFileCard({
     <section
       id={`review-file-${review.id}-${file.id}`}
       data-file-id={file.id}
-      className={`review-file-card [&.viewed_>_.review-file-heading]:[border-bottom-color:transparent] [&.viewed_.review-file-title]:text-muted-foreground relative z-0 isolate overflow-clip [border:1px_solid_transparent] rounded-(--radius-m) bg-card [scroll-margin-top:calc(var(--review-toolbar-height,_44px)_+_var(--review-banner-height,_0px)_+_12px)] ${viewed ? ' viewed' : ''}`}
+      className={`review-file-card [&.viewed_.review-file-title]:text-muted-foreground relative z-0 isolate flex-none overflow-clip rounded-(--radius-m) bg-surface shadow-[inset_0_0_0_1px_var(--line-2)] [scroll-margin-top:calc(var(--review-banner-height,_0px)_+_12px)] ${viewed ? ' viewed' : ''}`}
       aria-label={t('Changes to {0}', { '0': file.path })}
     >
-      <header className="review-file-heading [&_>_*]:flex-none [&_.review-file-path]:[flex:1_1_0] [&_.review-file-path]:min-w-[96px] [&_.review-file-path]:mr-1 [&_.review-file-title]:block [&_.review-file-title]:overflow-hidden [&_.review-file-title]:text-ellipsis [&_.review-file-title]:whitespace-nowrap [&_.review-file-title]:[overflow-wrap:normal] [&_.review-file-title]:text-control [&_.review-file-title]:font-medium [&_.small]:whitespace-nowrap [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_.review-file-comment]:text-muted-foreground [&_.review-file-comment]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_.review-file-title.file-path]:flex [&_>_button.small:not(.icon)]:flex-initial [&_>_button.small:not(.icon)]:min-w-0 [&_>_button.small:not(.icon)]:overflow-hidden [&_>_button.small:not(.icon)]:text-ellipsis [&_>_button.small:not(.icon)]:whitespace-nowrap sticky top-[calc(var(--review-toolbar-height,_44px)_+_var(--review-banner-height,_0px))] z-10 flex items-center flex-nowrap gap-1 h-8 [box-sizing:border-box] p-[0_4px_0_2px] overflow-hidden bg-card [border-bottom:1px_solid_var(--line)] text-caption">
+      <header
+        className={`review-file-heading [&_>_*]:flex-none [&_.review-file-path]:[flex:0_1_auto] [&_.review-file-path]:min-w-[96px] [&_.review-file-path]:mr-1 [&_.review-file-title]:block [&_.review-file-title]:overflow-hidden [&_.review-file-title]:text-ellipsis [&_.review-file-title]:whitespace-nowrap [&_.review-file-title]:[overflow-wrap:normal] [&_.review-file-title]:text-caption [&_.small]:whitespace-nowrap [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_.review-file-comment]:text-muted-foreground [&_.review-file-comment]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_.review-file-title.file-path]:flex [&_>_button.small:not(.icon)]:flex-initial [&_>_button.small:not(.icon)]:min-w-0 [&_>_button.small:not(.icon)]:overflow-hidden [&_>_button.small:not(.icon)]:text-ellipsis [&_>_button.small:not(.icon)]:whitespace-nowrap sticky top-(--review-banner-height,0px) z-10 flex items-center flex-nowrap gap-1.5 h-[34px] [box-sizing:border-box] p-[0_4px_0_6px] overflow-hidden rounded-t-(--radius-m) bg-sunken text-caption ${collapsed ? '' : '[border-bottom:1px_solid_var(--line)]'}`}
+      >
         <Button
           variant="ghost"
           size="icon-xs"
@@ -193,14 +195,16 @@ export function ReviewFileCard({
           title={`${file.repoName} · ${file.path}`}
         >
           <FilePath
-            className="review-file-title [&_.muted]:font-normal text-caption font-semibold [overflow-wrap:anywhere] leading-[18px]"
+            className="review-file-title font-mono text-caption leading-[18px] [overflow-wrap:anywhere] [&_.file-path-dir]:text-text-3 [&_.file-path-name]:font-semibold"
             path={file.path}
           />
         </div>
-        <LineStats files={[file]} />
+        <span className="[&_.line-stats]:font-mono">
+          <LineStats files={[file]} />
+        </span>
         {file.sharedWith?.length ? (
           <span
-            className="whitespace-nowrap text-caption text-muted-foreground"
+            className="ml-1.5 whitespace-nowrap text-caption text-text-3"
             title={t('Not undone with this turn, so the other thread keeps its edits.')}
           >
             {t('Also changed by “{0}”', {
@@ -209,7 +213,7 @@ export function ReviewFileCard({
           </span>
         ) : file.editedByYou ? (
           <span
-            className="whitespace-nowrap text-caption text-muted-foreground"
+            className="ml-1.5 whitespace-nowrap text-caption text-text-3"
             title={t('Not undone with this turn, so your edits stay.')}
           >
             {t('Also edited by you')}
@@ -217,7 +221,7 @@ export function ReviewFileCard({
         ) : null}
         {comments.filter((c) => c.state !== 'resolved').length > 0 && (
           <span
-            className={DISCUSSION_COUNT_CLASS}
+            className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-hover px-[5px] text-micro font-medium text-text-3"
             title={t('Open discussions')}
             aria-label={t('{0} open discussions', { '0': comments.filter((c) => c.state !== 'resolved').length })}
           >
@@ -268,7 +272,7 @@ export function ReviewFileCard({
         >
           <MessageSquarePlus size={14} />
         </Button>
-        <label className="review-viewed [&_[data-slot='checkbox']]:cursor-pointer inline-flex items-center gap-1.5 p-[4px_8px] [border-left:1px_solid_var(--line)] whitespace-nowrap text-muted-foreground cursor-pointer text-caption">
+        <label className="review-viewed [&_[data-slot='checkbox']]:cursor-pointer ml-0.5 inline-flex h-6 items-center gap-1.5 px-2 [border-left:1px_solid_var(--line)] whitespace-nowrap text-muted-foreground cursor-pointer text-caption">
           <Checkbox
             checked={viewed}
             aria-labelledby={`review-viewed-${review.id}-${file.id}`}

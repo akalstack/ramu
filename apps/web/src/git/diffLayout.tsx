@@ -2,6 +2,7 @@ import { Columns2, Rows2 } from '@/icons'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
+import { SEGMENT_ITEM_CLASS } from '@/components/choice-group'
 import { ICON_BUTTON_CLASS } from '../changes/styles'
 import { deviceStorage } from '../deviceStorage'
 
@@ -39,40 +40,47 @@ export function useDiffLayout() {
   return [split, change] as const
 }
 
-/** The Inline / Split segmented control. `narrow` keeps the saved choice but shows inline, with Split unavailable. */
+/**
+ * The Inline / Split segmented control. `narrow` keeps the saved choice but shows inline, with Split unavailable.
+ * `labelled` names each choice beside its icon, where the toolbar has room for it.
+ */
 export function DiffLayoutToggle({
   split,
   narrow = false,
+  labelled = false,
   label,
   onChange,
 }: {
   split: boolean
   narrow?: boolean
+  labelled?: boolean
   label?: string
   onChange: (split: boolean) => void
 }) {
   useLanguage()
+  const item = labelled ? `${SEGMENT_ITEM_CLASS} text-caption` : ICON_BUTTON_CLASS
   return (
     <div
-      className="review-layout-toggle inline-flex flex-none gap-0.5 p-0.5 rounded-(--radius-s) bg-fill"
+      className={`review-layout-toggle inline-flex flex-none gap-0.5 p-0.5 rounded-(--radius-s) ${labelled ? 'bg-hover' : 'bg-fill'}`}
       role="group"
       aria-label={label ?? t('Diff layout')}
     >
       <Button
         variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
+        size={labelled ? 'xs' : 'icon-xs'}
+        className={item}
         aria-pressed={!split}
         aria-label={t('Inline')}
         title={t('Inline')}
         onClick={() => onChange(false)}
       >
         <Rows2 size={14} />
+        {labelled && <span aria-hidden>{t('Inline')}</span>}
       </Button>
       <Button
         variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
+        size={labelled ? 'xs' : 'icon-xs'}
+        className={item}
         aria-pressed={split}
         disabled={narrow}
         aria-label={t('Split')}
@@ -80,6 +88,7 @@ export function DiffLayoutToggle({
         onClick={() => onChange(true)}
       >
         <Columns2 size={14} />
+        {labelled && <span aria-hidden>{t('Split')}</span>}
       </Button>
     </div>
   )

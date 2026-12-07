@@ -6,11 +6,13 @@ import { t, useLanguage } from '../i18n'
 import { SearchInput } from '../SearchInput'
 import { VirtualList } from '../lib/VirtualList'
 import { useAppSettings } from '../settings/AppSettings'
-import { DISCUSSION_COUNT_CLASS } from './styles'
 
 /** What the list needs of a file, shared by a run's changes and a pull request's files. */
 export type ReviewTreeFile = Pick<ChangeFile, 'id' | 'path'> &
   Partial<Pick<ChangeFile, 'binary' | 'addedLines' | 'removedLines'>>
+
+const ROW_CLASS =
+  'review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-(--selected) [&_svg]:flex-none [&_svg]:text-text-3 [&_.review-tree-viewed]:text-ok flex items-center gap-1.5 w-full min-h-7 p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-caption text-left cursor-pointer'
 
 /** File list beside the diffs: click to jump to a file, or to open it when the diff is shown one file at a time. */
 export function ReviewFileTree({
@@ -19,6 +21,7 @@ export function ReviewFileTree({
   activeId,
   onPick,
   viewedFiles,
+  children,
 }: {
   files: ReviewTreeFile[]
   /** Comments waiting to be sent, by file id. */
@@ -26,6 +29,8 @@ export function ReviewFileTree({
   viewedFiles: Set<string>
   activeId?: string
   onPick: (fileId: string) => void
+  /** Shown under the list, such as what changed outside this thread. */
+  children?: React.ReactNode
 }) {
   useLanguage()
   const [filter, setFilter] = useState(''),
@@ -39,7 +44,7 @@ export function ReviewFileTree({
     const element = treeRoot.current
     if (!element) return
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setFlat(entry.contentRect.width < 220)
+      if (entry) setFlat(entry.contentRect.width < 180)
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -69,7 +74,13 @@ export function ReviewFileTree({
         .sort((a, b) => a.path.localeCompare(b.path))
         .map((file) => ({ key: `file:${file.id}`, depth: 0, file }))
     const visit = (node: Node, depth: number) => {
-      for (const dir of [...node.dirs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+      for (let dir of [...node.dirs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+        // A folder whose only content is one folder shows as one row (apps/server/src), as editors compact them.
+        let only = dir.dirs.size === 1 && !dir.files.length ? [...dir.dirs.values()][0] : undefined
+        while (only) {
+          dir = { ...only, name: `${dir.name}/${only.name}` }
+          only = dir.dirs.size === 1 && !dir.files.length ? [...dir.dirs.values()][0] : undefined
+        }
         const open = !!needle || !closed.has(dir.path)
         result.push({ key: `dir:${dir.path}`, depth, dir, open })
         if (open) visit(dir, depth + 1)
@@ -85,7 +96,7 @@ export function ReviewFileTree({
       <Button
         variant="tree"
         type="button"
-        className="review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-accent [&.active]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&_.review-tree-viewed]:text-ok flex items-center gap-[5px] w-full min-h-[26px] p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-muted-foreground text-caption text-left cursor-pointer dir"
+        className={`${ROW_CLASS} dir text-muted-foreground`}
         style={{ paddingLeft: 8 + row.depth * 12 }}
         aria-expanded={row.open}
         onClick={() =>
@@ -105,7 +116,7 @@ export function ReviewFileTree({
       <Button
         variant="tree"
         type="button"
-        className={`review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-accent [&.active]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&_.review-tree-viewed]:text-ok flex items-center gap-[5px] w-full min-h-[26px] p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-muted-foreground text-caption text-left cursor-pointer file${activeId === row.file.id ? ' active' : ''}`}
+        className={`${ROW_CLASS} file ${viewedFiles.has(row.file.id) ? 'text-muted-foreground' : 'text-foreground'}${activeId === row.file.id ? ' active' : ''}`}
         style={{ paddingLeft: flat ? 8 : 8 + row.depth * 12 + 17 }}
         title={row.file.path}
         onClick={() => onPick(row.file.id)}
@@ -113,10 +124,17 @@ export function ReviewFileTree({
         <span className="review-tree-name flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
           {row.file.path.slice(row.file.path.lastIndexOf('/') + 1)}
         </span>
+        {counts.get(row.file.id) ? (
+          <span
+            className="review-tree-count inline-grid h-4 min-w-4 flex-none place-items-center rounded-full bg-hover px-1 text-[length:10px] font-semibold text-muted-foreground"
+            aria-label={t('{0} comments', { '0': counts.get(row.file.id) })}
+          >
+            {counts.get(row.file.id)}
+          </span>
+        ) : null}
         {viewedFiles.has(row.file.id) && <Check size={13} className="review-tree-viewed" aria-label={t('Viewed')} />}
-        {counts.get(row.file.id) ? <span className={DISCUSSION_COUNT_CLASS}>{counts.get(row.file.id)}</span> : null}
         {!row.file.binary && row.file.addedLines !== undefined && (
-          <span className="review-tree-stat inline-flex gap-1 flex-none text-[length:11px]">
+          <span className="review-tree-stat inline-flex flex-none gap-1.5 font-mono text-[length:11px]">
             <span className="lines-added text-ok">+{row.file.addedLines}</span>
             {!!row.file.removedLines && <span className="lines-removed text-bad">−{row.file.removedLines}</span>}
           </span>
@@ -127,7 +145,7 @@ export function ReviewFileTree({
     <aside
       ref={treeRoot}
       data-flat={flat || undefined}
-      className="review-tree [&_.review-tree-filter]:m-0 [&_.search-input]:w-full sticky top-[calc(var(--review-toolbar-height,_44px)_+_12px)] flex flex-col gap-1.5 max-h-[calc(100vh_-_200px)] min-w-0"
+      className="review-tree flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden p-2 [border-right:1px_solid_var(--line)] [&_.review-tree-filter]:m-0 [&_.search-input]:w-full"
       aria-label={t('Changed files')}
     >
       <SearchInput
@@ -140,7 +158,7 @@ export function ReviewFileTree({
       />
       <VirtualList
         items={rows}
-        rowHeight={Math.max(27, preferences.fontSize + 12)}
+        rowHeight={Math.max(28, preferences.fontSize + 12)}
         itemKey={(row) => row.key}
         renderItem={render}
         overlay
@@ -148,6 +166,7 @@ export function ReviewFileTree({
         resetKey={`${needle}:${flat}`}
         revealKey={activeId ? `file:${activeId}` : undefined}
       />
+      {children}
     </aside>
   )
 }

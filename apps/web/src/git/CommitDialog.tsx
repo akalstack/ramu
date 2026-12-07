@@ -94,7 +94,6 @@ const ACTIONS: CommitAction[] = ['commit', 'push', 'sync']
 
 export function CommitDialog() {
   useLanguage()
-  const { preferences, save } = useAppSettings()
   const [request, setRequest] = useState<Request | null>(null)
   useEffect(() => {
     listener = setRequest
@@ -111,34 +110,19 @@ export function CommitDialog() {
     setRequest(null)
   }
   if (!request) return null
-  return (
-    <CommitForm
-      key={`${request.taskId}:${request.repoId}`}
-      request={request}
-      defaultAction={preferences.defaultCommitAction}
-      defaultNewBranch={preferences.defaultCommitBranch === 'new-branch'}
-      onRememberAction={(action) => {
-        if (action !== preferences.defaultCommitAction)
-          void save({ ...preferences, defaultCommitAction: action }).catch(() => {})
-      }}
-      onDone={finish}
-    />
-  )
+  return <CommitForm key={`${request.taskId}:${request.repoId}`} request={request} onDone={finish} />
 }
 
-function CommitForm({
-  request,
-  defaultAction,
-  defaultNewBranch,
-  onRememberAction,
-  onDone,
-}: {
-  request: Request
-  defaultAction: CommitAction
-  defaultNewBranch: boolean
-  onRememberAction: (action: CommitAction) => void
-  onDone: (plan: CommitPlan | null) => void
-}) {
+/** What a commit form starts from: the repository, its status, and the action and message asked for. */
+type CommitRequest = Omit<Request, 'resolve'>
+
+/**
+ * The choices behind a commit (files, message, action, branch, pull request) and the plan they make. The Commit dialog
+ * and the commit dock under Review changes share it, so both pick files and branches the same way.
+ */
+export function useCommitChoices(request: CommitRequest) {
+  const { preferences, save } = useAppSettings()
+  const defaultNewBranch = preferences.defaultCommitBranch === 'new-branch'
   const host = useHost()
   const { status } = request
   const entries = useMemo(() => committable(status), [status])
@@ -164,7 +148,7 @@ function CommitForm({
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per opened popup
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per opened form
   }, [request.taskId, request.repoId])
   const shown = entries.filter(inScope)
   const selected = shown.filter((entry) => !unticked.has(entry.path))
@@ -173,7 +157,7 @@ function CommitForm({
   const prSupported = usePullRequestSupport(request.taskId, request.repoId, status.branch, status.remote)
   const canPr = canPublish && prSupported
   const [action, setAction] = useState<CommitAction>(
-    request.action !== 'commit' ? request.action : canPublish ? defaultAction : 'commit',
+    request.action !== 'commit' ? request.action : canPublish ? preferences.defaultCommitAction : 'commit',
   )
   // Support loads asynchronously; it controls discovery, not an already requested PR.
   // Keep that intent so a cold query or refetch cannot turn Commit, Push & PR into push only.
@@ -207,6 +191,7 @@ function CommitForm({
   // A plain commit on the default branch hides the new-branch choice, so it never applies there.
   // A pull request cannot come from the default branch, so the commit moves to a new one.
   const wantsBranch = (newBranch || (openPr && onDefault)) && (publishing || !onDefault)
+  const needsName = wantsBranch && ownName && !branchName.trim()
 
   const toggle = (path: string) =>
     setUnticked((current) => {
@@ -214,10 +199,12 @@ function CommitForm({
       if (!next.delete(path)) next.add(path)
       return next
     })
-  const submit = () => {
-    if (!selected.length || (wantsBranch && ownName && !branchName.trim())) return
-    if (publishing && !openPr) onRememberAction(action)
-    onDone({
+  /** The plan as chosen, or null while it can't be committed yet. A chosen push or sync is remembered for next time. */
+  const plan = (): CommitPlan | null => {
+    if (!selected.length || needsName) return null
+    if (publishing && !openPr && action !== preferences.defaultCommitAction)
+      void save({ ...preferences, defaultCommitAction: action }).catch(() => {})
+    return {
       pullRequest: openPr,
       paths: selected.map((entry) => entry.path),
       action: chosenAction,
@@ -227,9 +214,99 @@ function CommitForm({
           ? { expectedBranch: branchInfo?.branch ?? status.branch, newBranch: branchName.trim() }
           : { expectedBranch: branchInfo?.branch ?? status.branch, autoBranch: true },
       message,
-    })
+    }
   }
-  const submitLabel = openPr ? t('Commit, Push & PR') : commitActionLabel(chosenAction)
+  return {
+    entries,
+    hasStaged,
+    staged: entries.filter(stagedEntry).length,
+    scope,
+    chooseScope: (value: 'staged' | 'all') => {
+      setScope(value)
+      setUnticked(new Set())
+    },
+    shown,
+    selected,
+    isTicked: (path: string) => !unticked.has(path),
+    toggle,
+    tickAll: (all: boolean) => setUnticked(new Set(all ? [] : shown.map((entry) => entry.path))),
+    others,
+    message,
+    setMessage,
+    canPublish,
+    canPr,
+    openPr,
+    setOpenPr,
+    publishing,
+    chosenAction,
+    chooseAction: (value: CommitAction) => {
+      setAction(value)
+      setOpenPr(false)
+    },
+    branchInfo,
+    newBranch,
+    setNewBranch,
+    branchName,
+    setBranchName,
+    ownName,
+    setOwnName,
+    error,
+    onDefault,
+    wantsBranch,
+    needsName,
+    plan,
+    submitLabel: openPr ? t('Commit, Push & PR') : commitActionLabel(chosenAction),
+    /** Why the commit can't go yet, for the button's title. */
+    blockedReason: !selected.length
+      ? t('Choose at least one file to commit.')
+      : needsName
+        ? t('Write a branch name, or choose AI to name it.')
+        : undefined,
+  }
+}
+
+function CommitForm({ request, onDone }: { request: Request; onDone: (plan: CommitPlan | null) => void }) {
+  const {
+    entries,
+    hasStaged,
+    staged,
+    scope,
+    chooseScope,
+    shown,
+    selected,
+    isTicked,
+    toggle,
+    tickAll,
+    others,
+    message,
+    setMessage,
+    canPublish,
+    canPr,
+    openPr,
+    setOpenPr,
+    publishing,
+    chosenAction,
+    chooseAction,
+    branchInfo,
+    newBranch,
+    setNewBranch,
+    branchName,
+    setBranchName,
+    ownName,
+    setOwnName,
+    error,
+    onDefault,
+    wantsBranch,
+    needsName,
+    plan,
+    submitLabel,
+    blockedReason,
+  } = useCommitChoices(request)
+  const { status } = request
+  const submit = () => {
+    const chosen = plan()
+    if (chosen) onDone(chosen)
+  }
 
   const SEGMENTS =
     'inline-flex flex-none gap-0.5 p-0.5 rounded-(--radius-s) bg-fill [&_button]:h-6 [&_button]:px-2.5 [&_button]:text-caption [&_button]:rounded-(--radius-xs) [&_button]:bg-transparent [&_button]:text-muted-foreground [&_button:hover:not(:disabled)]:text-foreground [&_[aria-pressed=true]]:bg-hover [&_[aria-pressed=true]]:text-foreground [&_button:disabled]:opacity-40'
@@ -268,7 +345,7 @@ function CommitForm({
               disabled={!shown.length}
               indeterminate={selected.length > 0 && selected.length < shown.length}
               checked={!!shown.length && selected.length === shown.length}
-              onCheckedChange={(checked) => setUnticked(new Set(checked === true ? [] : shown.map((e) => e.path)))}
+              onCheckedChange={(checked) => tickAll(checked === true)}
             />
             <span className={LABEL}>{t('{0} of {1} files', { '0': selected.length, '1': entries.length })}</span>
           </label>
@@ -281,14 +358,9 @@ function CommitForm({
                   variant="ghost"
                   size="xs"
                   aria-pressed={scope === value}
-                  onClick={() => {
-                    setScope(value)
-                    setUnticked(new Set())
-                  }}
+                  onClick={() => chooseScope(value)}
                 >
-                  {value === 'staged'
-                    ? t('Staged · {0}', { '0': entries.filter(stagedEntry).length })
-                    : t('All · {0}', { '0': entries.length })}
+                  {value === 'staged' ? t('Staged · {0}', { '0': staged }) : t('All · {0}', { '0': entries.length })}
                 </Button>
               ))}
             </div>
@@ -305,7 +377,7 @@ function CommitForm({
             return (
               <li key={entry.path} className="list-none">
                 <label className="flex h-7 cursor-pointer items-center gap-2 rounded-(--radius-s) px-2 text-control hover:bg-hover">
-                  <Checkbox checked={!unticked.has(entry.path)} onCheckedChange={() => toggle(entry.path)} />
+                  <Checkbox checked={isTicked(entry.path)} onCheckedChange={() => toggle(entry.path)} />
                   <span className="min-w-0 flex-1 truncate" title={entry.path}>
                     <span className="text-foreground">{entry.path.slice(slash + 1)}</span>
                     {slash > 0 && (
@@ -352,10 +424,7 @@ function CommitForm({
                 title={
                   value !== 'commit' && !canPublish ? t('This repository has no branch with a remote.') : undefined
                 }
-                onClick={() => {
-                  setAction(value)
-                  setOpenPr(false)
-                }}
+                onClick={() => chooseAction(value)}
               >
                 {commitActionLabel(value)}
               </Button>
@@ -416,14 +485,8 @@ function CommitForm({
           <Button
             variant="default"
             className="primary whitespace-nowrap bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
-            disabled={!selected.length || !branchInfo || (wantsBranch && ownName && !branchName.trim())}
-            title={
-              !selected.length
-                ? t('Choose at least one file to commit.')
-                : wantsBranch && ownName && !branchName.trim()
-                  ? t('Write a branch name, or choose AI to name it.')
-                  : undefined
-            }
+            disabled={!selected.length || !branchInfo || needsName}
+            title={blockedReason}
             autoFocus
             onClick={submit}
           >
