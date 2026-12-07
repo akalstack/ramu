@@ -330,6 +330,8 @@ export interface StartOptions {
   room?: 'later' | 'wait'
   /** The turn that starts these answers the person's latest message; see `RoomStart.requested`. */
   requested?: true
+  /** The brief is the person's own conversation carried over (Continue on another host), so it shows as theirs. */
+  personsBrief?: true
 }
 
 /** How recent the person's message must be for a turn's starts to count as their own request. */
@@ -2563,6 +2565,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
         source: null,
         groupId: continuationGroup(start.from.hostId, start.from.taskId, start.key),
         sourceHost: { deviceId: '', name: clipText(start.from.hostName, 80), thread: clipText(start.from.title, 200) },
+        personsBrief: true,
         settings,
         depth: 0,
       },
@@ -3243,8 +3246,15 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
         const brief = briefOf(entry.prompt, options.context, carried)
+        const from = this.startedBy(options, entry.prompt)
         const start: RoomStart = {
-          args: [task.id, brief, options.settings, ...(entry.attachments?.length ? [entry.attachments] : [])],
+          args: [
+            task.id,
+            brief,
+            options.settings,
+            ...(entry.attachments?.length || from ? [entry.attachments ?? []] : []),
+            ...(from ? [[], from] : []),
+          ],
           goal: { goal: entry.goal, readOnly: entry.readOnly, projectId: entry.projectId, checkWith: entry.checkWith },
           ...(entry.after && entry.baseBranch
             ? { after: { taskId: this.movedTo(entry.after), ref: entry.baseBranch } }
@@ -3363,13 +3373,36 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
     return started
   }
 
+  /** Who a started thread's brief comes from, so it shows as that thread's message rather than the person's. */
+  private startedBy(options: StartOptions, prompt: string): MessageOrigin | undefined {
+    const detail = clipText(prompt, 4000)
+    if (options.personsBrief) return undefined
+    if (options.sourceHost)
+      return { kind: 'thread-message', title: options.sourceHost.thread, host: options.sourceHost.name, detail }
+    if (!options.source) return undefined
+    let source: Task
+    try {
+      source = this.workspace.getTask(options.source.taskId)
+    } catch {
+      return undefined
+    }
+    const chat = isRamuChat(source)
+    return {
+      kind: 'thread-message',
+      taskId: source.id,
+      title: chat ? ramuChatName(source) : source.title,
+      ...(chat ? { ramuChat: true } : {}),
+      detail,
+    }
+  }
+
   private contextOf(caller: AgentSessionInfo, task: Task): string {
     const request = this.agents
       .events(caller.id)
       .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)
     const text = request && request.kind === 'user' ? redactSecrets(clipText(request.text, 1500)) : ''
     return [
-      `Started by the agent in the thread "${task.title}".`,
+      `Started by the agent in the thread "${task.title}", which wrote this brief; the person did not write it.`,
       text ? `The person's request there: ${JSON.stringify(text)}` : '',
     ]
       .filter(Boolean)

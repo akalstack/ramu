@@ -80,6 +80,7 @@ export class SessionStarter {
     prompt: string,
     settings: AgentSettings = DEFAULT_AGENT_SETTINGS,
     attachments: Attachment[] = [],
+    from?: MessageOrigin,
   ): Promise<AgentSessionInfo> {
     if (this.host.shutdown()) throw new Error('Application is shutting down')
     if (supportsProviderAccounts(settings.provider)) {
@@ -99,7 +100,7 @@ export class SessionStarter {
     if (route) settings = this.host.withStep(settings, route.step)
     // Every new thread passes the same check, whoever starts it: the composer, a routine, an agent or another host.
     await this.host.validateSettings(settings)
-    const started = await this.startRouted(taskId, scope, prompt, settings, attachments)
+    const started = await this.startRouted(taskId, scope, prompt, settings, attachments, from)
     if (route) this.host.noteRoute(started.id, requested, settings, route.reason)
     return started
   }
@@ -110,12 +111,21 @@ export class SessionStarter {
     prompt: string,
     settings: AgentSettings,
     attachments: Attachment[],
+    from?: MessageOrigin,
   ): Promise<AgentSessionInfo> {
     if (this.host.workspaceBusy(scope.covers)) {
       const session = this.host.createSession(taskId, scope, settings, 'idle')
       this.host.updateQueue(
         session.id,
-        [{ id: randomUUID(), text: prompt, mode: 'queue', ...(attachments.length ? { attachments } : {}) }],
+        [
+          {
+            id: randomUUID(),
+            text: prompt,
+            mode: 'queue',
+            ...(attachments.length ? { attachments } : {}),
+            ...(from ? { from } : {}),
+          },
+        ],
         false,
       )
       this.host.workspaceQueue.add(session.id)
@@ -125,7 +135,7 @@ export class SessionStarter {
     try {
       const reviewId = await this.host.reviewHooks()?.begin(taskId, scope)
       try {
-        const session = this.start(taskId, scope, prompt, settings, attachments)
+        const session = this.start(taskId, scope, prompt, settings, attachments, from)
         if (reviewId) this.host.reviewHooks()?.bind(reviewId, session.id)
         return session
       } catch (error) {
@@ -145,6 +155,7 @@ export class SessionStarter {
     prompt: string,
     settings: AgentSettings = DEFAULT_AGENT_SETTINGS,
     attachments: Attachment[] = [],
+    from?: MessageOrigin,
   ): AgentSessionInfo {
     if (scope.covers.some((cwd) => this.host.workspaceReservations.has(cwd)))
       throw new Error('Files are being updated. Try again when the workspace operation finishes.')
@@ -153,7 +164,7 @@ export class SessionStarter {
     this.host.attempted.set(session.id, new Set([stepKey(settings)]))
     this.host.attemptedAccounts.delete(session.id)
     this.host.lowConfidenceRetried.delete(session.id)
-    this.host.launch(session.id, prompt, null, true, attachments)
+    this.host.launch(session.id, prompt, null, true, attachments, from)
     return this.host.get(session.id)
   }
 

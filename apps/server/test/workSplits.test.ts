@@ -36,7 +36,7 @@ let hostCalls: string[]
 let comments: { host: 'a' | 'b'; taskId: string; url: string; body: string }[]
 let sessions: Map<string, AgentSessionInfo>
 let events: Map<string, AgentEvent[]>
-let submitted: { id: string; text: string }[]
+let submitted: { id: string; text: string; from?: unknown }[]
 let shown: { id: string; splitId: string }[]
 let interrupted: string[]
 let analyzed: number
@@ -167,8 +167,9 @@ beforeEach(async () => {
     interrupt: vi.fn(async (id: string) => {
       interrupted.push(id)
     }),
-    submit: vi.fn(async (id: string, text: string) => {
-      submitted.push({ id, text })
+    submit: vi.fn(async (id: string, text: string, ...rest: unknown[]) => {
+      const from = rest[4]
+      submitted.push({ id, text, ...(from ? { from } : {}) })
     }),
     analyze: vi.fn(async () => {
       analyzed++
@@ -779,7 +780,9 @@ describe('requests across projects', () => {
     ])
     expect(card.clean).toEqual([])
     // One turn of the chat names the conflict; a later tick finding it again spends none.
-    expect(submitted).toEqual([{ id: 'chat', text: expect.stringContaining('src/order-page.tsx') }])
+    expect(submitted).toEqual([
+      expect.objectContaining({ id: 'chat', text: expect.stringContaining('src/order-page.tsx') }),
+    ])
     await splits.tick()
     expect(submitted).toHaveLength(1)
     await splits.act(splitId, { kind: 'keep-both', parts: ['header', 'footer'] })
@@ -818,7 +821,20 @@ describe('requests across projects', () => {
     await expect(splits.act(splitId, { kind: 'start' })).rejects.toThrow(/Reply or Start anyway/)
 
     await splits.act(splitId, { kind: 'reply', partId: 'part-1' })
-    expect(submitted).toEqual([{ id: 'busy', text: 'Add a deliveryEta field to the GET /orders/{id} response.' }])
+    // The running thread reads the brief as Ramu's chat's message, not as something the person typed.
+    expect(submitted).toEqual([
+      {
+        id: 'busy',
+        text: expect.stringMatching(
+          /^Message from Ramu's chat[\s\S]*Add a deliveryEta field[\s\S]*not from the person/,
+        ),
+        from: expect.objectContaining({
+          kind: 'thread-message',
+          ramuChat: true,
+          detail: 'Add a deliveryEta field to the GET /orders/{id} response.',
+        }),
+      },
+    ])
     expect(splits.read(splitId)).toMatchObject({ state: 'done', parts: [{ state: 'replied' }] })
     expect(starts).toBe(0)
 
@@ -1012,7 +1028,9 @@ describe('requests across projects', () => {
       { parts: ['style', 'map'], project: 'mobile', files: ['app/Order.swift'], choice: null },
     ])
     expect(hostCalls).toContain('hostThreads.compare')
-    expect(submitted).toEqual([{ id: 'chat', text: expect.stringContaining('app/Order.swift') }])
+    expect(submitted).toEqual([
+      expect.objectContaining({ id: 'chat', text: expect.stringContaining('app/Order.swift') }),
+    ])
 
     await splits.act(splitId, { kind: 'rebase', parts: ['style', 'map'] })
     expect(splits.read(splitId).conflicts[0]!.choice).toBe('rebase')

@@ -1100,6 +1100,18 @@ describe('related threads', () => {
     expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{12}, not pushed/)
   })
 
+  it('marks a started thread’s brief as the starting thread’s message, not the person’s', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    expect(startedWith).toEqual([
+      [],
+      [],
+      { kind: 'thread-message', taskId: task.id, title: task.title, detail: 'Write the migration' },
+    ])
+    const brief = (events.get('started-1')![0] as { text: string }).text
+    expect(brief).toContain('the person did not write it')
+  })
+
   it('sends one final report with the checks the thread ran when it finishes and is then stopped', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })

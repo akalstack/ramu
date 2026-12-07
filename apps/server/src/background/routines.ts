@@ -1784,7 +1784,14 @@ export class RoutineService {
             continue
           }
           // Starting and recording the session are synchronous; no tick can claim this occurrence twice.
-          const session = await this.agents.startReviewed(task.id, scope, fromWebhook?.prompt ?? s.prompt, settings)
+          const prompt = fromWebhook?.prompt ?? s.prompt
+          // The routine's prompt opens the thread as the routine's message, not as something the person typed.
+          const session = await this.agents.startReviewed(task.id, scope, prompt, settings, [], {
+            kind: 'ramu',
+            title: 'Routine: {0}',
+            values: { 0: s.name },
+            detail: clipText(prompt, 20_000),
+          })
           if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
           this.db
             .prepare(

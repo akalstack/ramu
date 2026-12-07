@@ -156,6 +156,8 @@ describe('durable dispatch', () => {
     await service.tick(at('2026-10-10T03:06:00Z'))
     expect(start).toHaveBeenCalledTimes(1)
     expect(start.mock.calls[0]![0]).toBe(run!.taskId)
+    // The thread opens with the routine's message, not one the person typed.
+    expect(start.mock.calls[0]![5]).toMatchObject({ kind: 'ramu', title: 'Routine: {0}', values: { 0: s.name } })
     expect(service.runs(s.id)[0]).toMatchObject({ status: 'running', taskId: run!.taskId })
     admission.stop()
   })

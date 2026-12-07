@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight, Eye, GitFork, MessageCircle, MessageSquareShare, X } from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
+import { REPORT_STATUS, reportFacts, type ReportTone } from '@ramu/shared/chat/threadReport'
 import type { MessageOrigin, StartedThread, TaskStatus, ThreadReportOutcome } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -12,6 +13,7 @@ import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
 import { CARET_CLASS, GHOST_TEXT_BUTTON_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 import { MessageTime } from './MessageTime'
+import { openReview, useReviews } from '../../../git/reviews'
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
 export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
@@ -173,64 +175,189 @@ const REPORT_TITLES: Record<ThreadReportOutcome, string> = {
 }
 
 /**
- * A message another thread sent this one: its report when it finished, failed or needs you, or a note its agent wrote.
- * The agent here received the full message; the person reads who sent it and what it said, one click from that thread.
+ * A message this thread did not get from the person: another thread's report, a note its agent or Ramu's chat wrote, or
+ * someone in a linked chat app. The agent here received the full message; the person reads who sent it, quieter than
+ * their own messages, one click from that thread.
  */
 export function ThreadMessageCard({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu' }>; at?: number }) {
   useLanguage()
+  if (from.kind === 'thread-report') return <ThreadReportRow report={from} at={at} />
+  return <MessageFrom from={from} at={at} />
+}
+
+const TONE: Record<ReportTone, string> = {
+  good: 'text-good',
+  warn: 'text-warn',
+  bad: 'text-bad',
+  muted: 'text-muted-foreground',
+}
+
+/** The sending thread's title, as a link to it where it is a thread on this host. */
+function ThreadLink({ taskId, host, title }: { taskId?: string; host?: string; title: string }) {
   const ws = useWorkspace()
-  const report = from.kind === 'thread-report'
-  const thread = from.kind === 'channel-message' ? null : from
-  const taskId = thread?.taskId
-  const openable = !thread?.host && !!taskId && ws.tasks.some((task) => task.id === taskId)
-  const title =
-    from.kind === 'channel-message'
-      ? channelOriginTitle(from, t)
-      : report
-        ? t(REPORT_TITLES[from.outcome], { '0': from.title })
-        : from.kind === 'thread-message' && from.ramuChat
-          ? t('Message from Ramu’s chat')
-          : t('Message from {0}', { '0': from.title })
-  const Icon = from.kind === 'channel-message' ? MessageCircle : report ? GitFork : MessageSquareShare
+  const openable = !host && !!taskId && ws.tasks.some((task) => task.id === taskId)
+  if (!openable) return <span className="min-w-0 truncate font-medium text-foreground">{title}</span>
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      className="h-auto min-w-0 justify-start truncate p-0 text-control font-medium text-foreground"
+      title={t('Open thread')}
+      onClick={() => ws.openTask(taskId!)}
+    >
+      <span className="min-w-0 truncate">{title}</span>
+    </Button>
+  )
+}
+
+/**
+ * A thread's final report as one compact row: its title (opening it), how it ended, then where its work is (branch,
+ * commit, pushed) and each check it ran. Open diff opens its latest recorded changes; Report shows what it said.
+ */
+function ThreadReportRow({ report, at }: { report: Extract<MessageOrigin, { kind: 'thread-report' }>; at?: number }) {
+  const ws = useWorkspace()
+  const { reviews } = useReviews()
+  const status = REPORT_STATUS[report.outcome]
+  const facts = reportFacts(report, t)
+  const review = report.host ? undefined : reviews.findLast((entry) => entry.taskId === report.taskId)
+  const title = t(REPORT_TITLES[report.outcome], { '0': report.title })
   return (
     <div
-      className={`m-[12px_0] flex items-start gap-3 rounded-(--radius-m) bg-fill p-[12px_15px] ${report && from.outcome === 'failed' ? 'shadow-[inset_2px_0_0_var(--bad)]' : ''}`}
+      className={`m-[8px_0] flex min-w-0 items-start gap-2.5 rounded-(--radius-m) bg-fill p-[8px_12px] text-control ${report.outcome === 'failed' ? 'shadow-[inset_2px_0_0_var(--bad)]' : ''}`}
       role="note"
       aria-label={title}
+      data-thread-report=""
     >
-      <Icon size={16} className="mt-0.5 flex-none text-muted-foreground" aria-hidden="true" />
-      <div className="min-w-0 flex-1 text-left">
+      <GitFork size={14} className="mt-1 flex-none text-muted-foreground" aria-hidden="true" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
-          <strong className="min-w-0 flex-1 truncate font-medium">{title}</strong>
-          {thread?.host && (
-            <span className="flex-none text-caption text-muted-foreground">{t('on {0}', { '0': thread.host })}</span>
+          <ThreadLink taskId={report.taskId} host={report.host} title={report.title} />
+          <span className={`flex-none text-caption ${TONE[status.tone]}`}>{t(status.label)}</span>
+          {report.host && (
+            <span className="flex-none text-caption text-muted-foreground">{t('on {0}', { '0': report.host })}</span>
           )}
-          <span className="flex-none text-caption text-muted-foreground">
+          <span className="ml-auto flex-none text-caption text-muted-foreground">
             <MessageTime at={at} />
           </span>
-          {openable && (
-            <Button variant="ghost" size="sm" className={GHOST_TEXT_BUTTON_CLASS} onClick={() => ws.openTask(taskId!)}>
-              {t('Open thread')}
-            </Button>
-          )}
         </div>
-        {from.detail && (
-          <Collapsible defaultOpen={!report}>
-            <CollapsibleTrigger
-              render={<Button variant="ghost" size="sm" />}
-              className="group -ml-2 mt-0.5 h-6 gap-1 px-2 text-caption font-normal text-muted-foreground"
-            >
-              {report ? t('Report') : t('Message')}
-              <ChevronRight size={12} className={`${CARET_CLASS} group-data-[panel-open]:rotate-90`} />
-            </CollapsibleTrigger>
-            <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
-              <MarkdownText density="compact" className="msg assistant mt-1 max-h-[360px] overflow-y-auto">
-                {from.detail}
-              </MarkdownText>
-            </CollapsibleContent>
+        {facts.length > 0 && (
+          <ul className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-0.5 p-0 text-caption text-muted-foreground">
+            {facts.map((fact, index) => (
+              <li
+                key={`${fact.text}:${index}`}
+                className={`max-w-full min-w-0 truncate ${fact.code ? 'font-mono' : ''} ${fact.tone ? TONE[fact.tone] : ''}`}
+                title={fact.label}
+                aria-label={fact.label}
+              >
+                {fact.text}
+              </li>
+            ))}
+          </ul>
+        )}
+        {(review || report.detail) && (
+          <Collapsible>
+            <div className="-ml-2 flex flex-wrap items-center gap-1">
+              {review && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="text-caption font-normal text-muted-foreground"
+                  onClick={() => openReview(ws, { id: review.id, taskId: review.taskId })}
+                >
+                  {t('Open diff')}
+                </Button>
+              )}
+              {report.detail && (
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" size="xs" />}
+                  className="group gap-1 text-caption font-normal text-muted-foreground"
+                >
+                  {t('Report')}
+                  <ChevronRight size={12} className={`${CARET_CLASS} group-data-[panel-open]:rotate-90`} />
+                </CollapsibleTrigger>
+              )}
+            </div>
+            {report.detail && (
+              <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+                <MarkdownText density="compact" className="msg assistant mt-1 max-h-[360px] overflow-y-auto">
+                  {report.detail}
+                </MarkdownText>
+              </CollapsibleContent>
+            )}
           </Collapsible>
         )}
       </div>
+    </div>
+  )
+}
+
+/** Text longer than this folds to a few lines with Show more. */
+const LONG_MESSAGE = 600
+
+/**
+ * A message from another thread, Ramu's chat or a linked chat app: a header naming who sent it, then what it said,
+ * folded with Show more when long. It sits apart from the person's own messages, which keep the message bubble.
+ */
+function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>; at?: number }) {
+  const [open, setOpen] = useState(false)
+  const thread = from.kind === 'thread-message' ? from : null
+  const label =
+    from.kind === 'channel-message'
+      ? channelOriginTitle(from, t)
+      : from.ramuChat
+        ? t('Message from Ramu’s chat')
+        : t('Message from {0}', { '0': from.title })
+  const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
+  const detail = from.detail ?? ''
+  const long = detail.length > LONG_MESSAGE || detail.split('\n').length > 10
+  return (
+    <div
+      className="m-[10px_0] flex min-w-0 flex-col gap-1 border-l-2 border-(--line) py-0.5 pl-3 text-control"
+      role="note"
+      aria-label={label}
+      data-message-from=""
+    >
+      <div className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+        <Icon size={13} className="flex-none" aria-hidden="true" />
+        {thread && !thread.ramuChat ? (
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="flex-none">{t('From')}</span>
+            <ThreadLink taskId={thread.taskId} host={thread.host} title={thread.title} />
+          </span>
+        ) : (
+          <span className="min-w-0 truncate">{from.kind === 'channel-message' ? label : t('From Ramu’s chat')}</span>
+        )}
+        {thread?.host && <span className="flex-none">{t('on {0}', { '0': thread.host })}</span>}
+        <span className="ml-auto flex-none">
+          <MessageTime at={at} />
+        </span>
+      </div>
+      {detail && (
+        <>
+          <div
+            className={
+              long && !open
+                ? 'max-h-36 overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]'
+                : undefined
+            }
+          >
+            <MarkdownText density="compact" className="msg assistant text-soft">
+              {detail}
+            </MarkdownText>
+          </div>
+          {long && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="-ml-2 self-start text-caption font-normal text-muted-foreground"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? t('Show less') : t('Show more')}
+            </Button>
+          )}
+        </>
+      )}
     </div>
   )
 }

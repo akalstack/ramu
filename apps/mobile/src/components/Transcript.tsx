@@ -1,6 +1,7 @@
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
+import { REPORT_STATUS, reportFacts, type ReportTone } from '@ramu/shared/chat/threadReport'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
@@ -1115,6 +1116,16 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
   )
 }
 
+/** A message longer than this starts folded. */
+const LONG_MESSAGE = 600
+
+const REPORT_TONE: Record<ReportTone, 'ok' | 'warn' | 'bad' | 'muted'> = {
+  good: 'ok',
+  warn: 'warn',
+  bad: 'bad',
+  muted: 'muted',
+}
+
 const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, string> = {
   completed: '{0} finished',
   'needs-input': '{0} is waiting for you',
@@ -1136,8 +1147,11 @@ function ThreadMessageCard({
   const latestStore = useLatestStore()
   const router = useRouter()
   const report = from.kind === 'thread-report'
-  const [open, setOpen] = useState(!report)
+  // A message opens unless it is long; a report's words stay folded behind its facts, as on the desktop.
+  const [open, setOpen] = useState(!report && (from.detail?.length ?? 0) <= LONG_MESSAGE)
   const thread = from.kind === 'channel-message' ? null : from
+  const status = report ? REPORT_STATUS[from.outcome] : null
+  const facts = report ? reportFacts(from, say) : []
   const title =
     from.kind === 'channel-message'
       ? channelOriginTitle(from, say)
@@ -1184,8 +1198,29 @@ function ThreadMessageCard({
             </T>
           ) : null}
         </View>
+        {status ? (
+          <T size={font.caption} tone={REPORT_TONE[status.tone]}>
+            {say(status.label)}
+          </T>
+        ) : null}
         {go ? <ChevronRight size={16} color={c.muted} /> : null}
       </Pressable>
+      {facts.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s, rowGap: 2 }}>
+          {facts.map((fact, index) => (
+            <T
+              key={`${fact.text}:${index}`}
+              size={font.caption}
+              tone={fact.tone ? REPORT_TONE[fact.tone] : 'muted'}
+              mono={fact.code}
+              numberOfLines={1}
+              accessibilityLabel={fact.label}
+            >
+              {fact.text}
+            </T>
+          ))}
+        </View>
+      ) : null}
       {from.detail ? (
         <View>
           <Pressable

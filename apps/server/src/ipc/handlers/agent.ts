@@ -41,6 +41,22 @@ function assertOpen(workspace: { getTask(id: string): { status: string } }, task
     throw new Error('This thread is archived. Unarchive it to continue.')
 }
 
+/**
+ * Who a new thread's opening brief comes from when another thread or Ramu's chat started it, so the thread shows the
+ * brief as that thread's message rather than as the person's. A message so marked never sets a goal.
+ */
+const startedBy = z
+  .object({
+    kind: z.literal('thread-message'),
+    taskId: z.string().min(1).max(100).optional(),
+    title: z.string().max(300),
+    host: z.string().max(100).optional(),
+    ramuChat: z.boolean().optional(),
+    detail: z.string().max(20_000).optional(),
+  })
+  .strict()
+  .optional()
+
 const toolReference = z.object({
   sessionId: id,
   seq: z.number().int().min(1),
@@ -350,13 +366,14 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         modelViewerHtml(attachmentStore.model(attachmentId), labels),
     },
     'agent.start': {
-      args: z.tuple([id, z.string().max(1_000_000), agentSettings.optional(), attachmentIds, fileContext]),
+      args: z.tuple([id, z.string().max(1_000_000), agentSettings.optional(), attachmentIds, fileContext, startedBy]),
       run: async (
         taskId: string,
         prompt: string,
         settings?: AgentSettings,
         attachmentIds?: string[],
         context?: FileContext[],
+        from?: z.infer<typeof startedBy>,
       ) => {
         if (taskId.startsWith('project:') || taskId.startsWith('worktree:'))
           throw new Error('Start a thread to run the agent.')
@@ -367,7 +384,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         return lockCheckouts(ctx, scope.covers, () => {
           workspace.getTask(taskId)
           ctx.terminals?.assertTaskAvailable(taskId)
-          return agents.startReviewed(taskId, scope, prompt, settings, attachmentStore.resolve(attachmentIds))
+          return agents.startReviewed(taskId, scope, prompt, settings, attachmentStore.resolve(attachmentIds), from)
         })
       },
     },
