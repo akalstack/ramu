@@ -657,6 +657,20 @@ describe('thread_start', () => {
     expect(first.startedFrom.taskId).toBe(second.startedFrom.taskId)
   })
 
+  it('runs a thread on the model its brief names with @, and leaves an unknown @ as text', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', {
+      threads: [
+        { prompt: `@${modelHandle(opus)}\nReview the dueDate migration`, readOnly: true },
+        { prompt: '@nobody please look at the API part' },
+      ],
+    })
+    const settings = [...sessions.values()]
+      .filter((entry) => entry.id.startsWith('started-'))
+      .map((entry) => entry.settings)
+    expect(settings.map((entry) => entry.model)).toEqual(['opus', DEFAULT_AGENT_SETTINGS.model])
+  })
+
   it('stops the threads it started from their card, and Undo marks them done', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })

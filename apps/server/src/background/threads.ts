@@ -323,6 +323,8 @@ interface Planned extends ThreadRequest {
   openBranch?: { repoId: string; branch: string; fetchRef?: string }
   /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
   unpackCheckpoint?: boolean
+  /** Its own model, named in its brief with @, instead of the one the call starts every thread on. */
+  settings?: AgentSettings
 }
 
 export interface StartOptions {
@@ -386,6 +388,9 @@ interface HeldMessage {
 
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. thread_message reaches it with its brief; do not start it again or check on it.'
+
+/** A model named in a brief: @ and its handle at the start of a line. */
+const BRIEF_MODEL = /(?:^|\n)[ \t]*@([\w.:-]+)/
 
 /** Why a thread waits in the line for room, in the words thread tools give. */
 function roomReason(wait: AdmissionWait): string {
@@ -1343,7 +1348,7 @@ With continue (the default) the work goes on in the new project toward a goal ch
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model, unless its prompt starts a line with @ and a model handle (such as @opus), which runs that thread alone on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
 In Ramu's chat, when one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
 In Ramu's chat, before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell. Outside Ramu's chat an overlap is never held: both threads are told about each other and the files they share.
 ${ORCHESTRATOR_DECISIONS}`,
@@ -3205,6 +3210,22 @@ ${ORCHESTRATOR_DECISIONS}`,
     return { model: model ? modelLabel(model).name : settings.model, effort: settings.effort }
   }
 
+  /**
+   * A brief that starts a line with @ and a model handle (such as "@opus" or "@gpt-5.5") runs on that model, unless the
+   * call named one for every thread. A handle that names no signed-in model is left as text.
+   */
+  private async briefModels(planned: Planned[], base: AgentSettings, callModel: boolean): Promise<Planned[]> {
+    if (callModel) return planned
+    const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
+    return Promise.all(
+      planned.map(async (entry) => {
+        const handle = BRIEF_MODEL.exec(entry.prompt)?.[1]
+        if (!handle || !findModelByHandle(models, handle)) return entry
+        return { ...entry, settings: await this.localModel(base, handle) }
+      }),
+    )
+  }
+
   private async localModel(
     base: AgentSettings,
     handle?: string,
@@ -3518,7 +3539,7 @@ ${ORCHESTRATOR_DECISIONS}`,
         signal,
         { model, effort },
       )
-    const all = await this.plan(threads, callerTask, settings, signal)
+    const all = await this.briefModels(await this.plan(threads, callerTask, settings, signal), settings, !!model)
     // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
     const continued: { threadId: string; why: string }[] = []
     const fresh: Planned[] = []
@@ -3851,7 +3872,7 @@ ${ORCHESTRATOR_DECISIONS}`,
           args: [
             task.id,
             brief,
-            options.settings,
+            entry.settings ?? options.settings,
             ...(entry.attachments?.length || from ? [entry.attachments ?? []] : []),
             ...(from ? [[], from] : []),
           ],
