@@ -341,7 +341,7 @@ export function ProviderAbilities({ status, onChecked }: { status: ProviderStatu
             <li
               key={check.ability}
               title={hint}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption ${
+              className={`inline-flex items-center gap-1.5 rounded-(--radius-chip) px-2 py-1 text-caption ${
                 check.ok ? 'bg-fill text-foreground' : 'bg-fill/60 text-muted-foreground'
               }`}
             >

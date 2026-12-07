@@ -152,7 +152,7 @@ function BriefCard({
   const [editing, setEditing] = useState<string | null>(null)
   return (
     <section
-      className="flex flex-col gap-2 rounded-(--radius-m) border border-edge bg-card p-3"
+      className="flex flex-col gap-2 rounded-(--radius-m) bg-card p-3 shadow-[inset_0_0_0_1px_var(--line-2)]"
       aria-label={t('Brief')}
     >
       <div className="flex items-center gap-2">

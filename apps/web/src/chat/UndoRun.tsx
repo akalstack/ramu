@@ -159,7 +159,7 @@ function UndoFiles({
                 {t('Refresh preview')}
               </Button>
             </div>
-            <div className="undo-layout grid [grid-template-columns:240px_minmax(0,_1fr)] h-[min(440px,_55vh)] [border:1px_solid_var(--edge)] rounded-(--radius-m) overflow-hidden">
+            <div className="undo-layout grid [grid-template-columns:240px_minmax(0,_1fr)] h-[min(440px,_55vh)] [box-shadow:inset_0_0_0_1px_var(--line-2)] rounded-(--radius-m) overflow-hidden">
               <div
                 className="undo-files overflow-y-auto [border-right:1px_solid_var(--line)] p-1.5 bg-card"
                 aria-label={t('Files to restore')}

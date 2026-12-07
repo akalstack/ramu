@@ -87,7 +87,7 @@ export function ThreadHoverCard(props: CardProps) {
       align="start"
       sideOffset={6}
       alignOffset={-4}
-      className="thread-hover-card relative z-1200 w-[320px] max-w-[calc(100vw_-_24px)] p-2 flex flex-col gap-1.5 [border:1px_solid_var(--edge)] rounded-(--radius-m) [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [box-shadow:var(--shadow-float)]"
+      className="thread-hover-card relative z-1200 w-[320px] max-w-[calc(100vw_-_24px)] p-2 flex flex-col gap-1.5 rounded-(--radius-m) [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [box-shadow:var(--shadow-float)]"
     >
       <ThreadCardBody {...props} />
     </HoverCardContent>

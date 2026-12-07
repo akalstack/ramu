@@ -24,22 +24,24 @@ import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
 import { StatusDot, statusText } from '../workspace/computers'
 
-/** A page's tabs, one look on Needs you and Work: a line under the active tab and a quiet count pill. */
 /**
- * A row of page tabs. `badge` counts what waits on the person, in red; `count` is a plain number for the rest, such as
- * open pull requests nobody is waiting on.
+ * A page's tabs as the mockup's segmented control (DIRECTION.md, Needs you): a quiet track, the chosen tab raised. `badge`
+ * counts what waits on the person, in amber; `count` is a plain number for the rest.
  */
+const TAB_CLASS =
+  'h-6 flex-none gap-1.5 rounded-(--radius-chip) border-0 px-2.5 text-control font-medium text-muted-foreground shadow-none hover:text-foreground data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)'
+
 export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number; badge?: number }[] }) {
   useLanguage()
   return (
-    <TabsList variant="line" className="h-full! justify-start gap-5 p-0">
+    <TabsList className="h-auto! justify-start gap-0 rounded-(--radius-s) bg-hover p-0.5">
       {tabs.map((entry) => (
-        <TabsTrigger key={entry.id} value={entry.id} className="flex-none gap-1.5 px-0.5 text-control">
+        <TabsTrigger key={entry.id} value={entry.id} className={TAB_CLASS}>
           {entry.label}
           {!!entry.badge && (
             <>
               <span
-                className="min-w-4 rounded-full [background:var(--bad)] px-1.5 text-micro leading-4 font-semibold [color:var(--bad-ink)] tabular-nums"
+                className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-(--need-wash) px-[5px] text-micro font-semibold text-need tabular-nums"
                 aria-hidden="true"
               >
                 {badgeText(entry.badge)}

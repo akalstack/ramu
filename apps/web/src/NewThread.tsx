@@ -29,6 +29,7 @@ import {
   X,
 } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -165,8 +166,7 @@ function useProjectIssues(repos: Repository[]) {
   return query.data ?? []
 }
 
-const CHIP =
-  'chip-btn [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:1px_solid_transparent] [&:hover:not(:disabled)]:text-foreground [&.on]:bg-hover [&.on]:[border:1px_solid_transparent] [&.on]:text-foreground h-7 min-h-7 p-[0_10px] rounded-(--radius-s) bg-transparent [border:1px_solid_transparent] [box-shadow:none] text-muted-foreground text-control [.composer-tray_&]:h-7 [.composer-tray_&]:min-h-7 [.composer-tray_&]:p-[0_8px] [.composer-tray_&]:gap-1.5 [.composer-tray_&]:[border:0] [.composer-tray_&]:rounded-full [.composer-tray_&]:bg-transparent [.composer-tray_&]:[box-shadow:none] [.composer-tray_&]:text-muted-foreground [.composer-tray_&]:text-caption [.composer-tray_&:hover:not(:disabled)]:[border:0] [.composer-tray_&:hover:not(:disabled)]:bg-hover [.composer-tray_&:hover:not(:disabled)]:text-foreground [.composer-tray_&.on]:[border:0] [.composer-tray_&.on]:bg-hover [.composer-tray_&.on]:text-foreground [.composer-tray_&_svg]:text-muted-foreground [border:none] p-[5px_10px] text-muted-foreground text-control gap-1.5 rounded-full bg-hover [box-shadow:inset_0_0_0_1px_var(--line)]'
+const CHIP = `chip-btn ${CHIP_CLASS} [&.on]:bg-hover [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
 
 const MODES: { id: CheckoutMode; label: string; hint: string; Icon: typeof Laptop }[] = [
   {

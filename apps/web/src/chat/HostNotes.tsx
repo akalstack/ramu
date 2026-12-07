@@ -14,6 +14,7 @@ import { holdStatus, roomAction } from '@ramu/shared/chat/threadStatus'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
@@ -180,14 +181,7 @@ export function HostPressureChip({
       <PopoverTrigger
         openOnHover
         delay={250}
-        render={
-          <Button
-            variant="ghost"
-            size="xs"
-            type="button"
-            className="host-pressure-chip h-7 min-h-7 flex-none gap-1.5 rounded-full border-0 bg-transparent px-2 text-caption font-normal text-muted-foreground shadow-none hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground"
-          />
-        }
+        render={<Button variant="ghost" size="xs" type="button" className={`host-pressure-chip ${CHIP_CLASS}`} />}
       >
         <span className="size-1.5 flex-none rounded-full bg-need" aria-hidden="true" />
         {memory ? t('Low memory') : t(mac ? 'Mac busy' : 'Computer busy')}
@@ -196,7 +190,7 @@ export function HostPressureChip({
         side="top"
         align="end"
         sideOffset={8}
-        className="w-[300px] max-w-[calc(100vw-24px)] gap-2 rounded-(--radius-m) border border-edge bg-card p-3 text-control text-foreground shadow-(--shadow-float) ring-0"
+        className="w-[300px] max-w-[calc(100vw-24px)] gap-2 rounded-(--radius-m) bg-card p-3 text-control text-foreground shadow-(--shadow-float) ring-0"
       >
         {open && (
           <HostPressureDetails

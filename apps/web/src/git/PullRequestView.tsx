@@ -392,7 +392,9 @@ export function PullRequestView({
                 <BranchName name={pr.baseBranch} />
               </span>
               {pr.fork && (
-                <span className="rounded-full border border-(--line) px-1.5 leading-4">{t('From a fork')}</span>
+                <span className="rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] leading-4">
+                  {t('From a fork')}
+                </span>
               )}
               {/* The dot travels with the date, so a wrapped line never ends on a lone separator. */}
               <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>

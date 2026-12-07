@@ -647,7 +647,7 @@ function RoutineCard({
         </strong>
         {/* Running on time is the normal case and says nothing; a routine that will not fire says why. */}
         {idle && (
-          <Badge variant="outline" className="flex-none rounded-full px-1.5 text-caption text-muted-foreground">
+          <Badge variant="outline" className="flex-none px-1.5 text-caption text-muted-foreground">
             {s.state === 'paused' ? t('Paused') : t('Completed')}
           </Badge>
         )}

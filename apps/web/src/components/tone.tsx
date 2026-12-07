@@ -46,7 +46,7 @@ export function Pill({
   return (
     <span
       className={cn(
-        'inline-flex max-w-full min-w-0 flex-none items-center gap-1 rounded-full whitespace-nowrap',
+        'inline-flex max-w-full min-w-0 flex-none items-center gap-1 rounded-(--radius-chip) whitespace-nowrap',
         size === 'micro' ? 'px-1.5 text-micro leading-[18px] font-medium' : 'px-2 py-px text-caption',
         TONE_WASH[tone],
         className,

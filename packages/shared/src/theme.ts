@@ -79,7 +79,7 @@ export const DEFAULT_DARK: ThemeVariant = {
     canvas: '#111113',
     raised: '#18181b',
     subtle: '#18181b',
-    bubble: '#1c1c20',
+    bubble: '#0c0c0e',
     codeBackground: '#0c0c0f',
     text: '#ededf0',
     textBody: '#ededf0',

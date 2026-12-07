@@ -379,7 +379,7 @@ function ThreadReportRow({
           <ThreadLink taskId={report.taskId} host={report.host} title={report.title} />
           {/* A report that needs the person says so in a tinted pill; the rest read their result as plain text. */}
           <span
-            className={`flex-none text-caption ${TONE[short.result.tone]}${show === 'open' ? ` rounded-full px-2 py-px font-medium ${WASH[short.result.tone]}` : ''}`}
+            className={`flex-none text-caption ${TONE[short.result.tone]}${show === 'open' ? ` rounded-(--radius-chip) px-2 py-px font-medium ${WASH[short.result.tone]}` : ''}`}
           >
             {short.result.text}
           </span>

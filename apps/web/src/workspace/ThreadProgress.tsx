@@ -138,7 +138,7 @@ function DeliveryLine({ task }: { task: Task }) {
         side="bottom"
         align="start"
         sideOffset={6}
-        className="w-[300px] max-w-[calc(100vw-24px)] gap-1 rounded-(--radius-m) border border-edge bg-card p-2 text-control shadow-(--shadow-float) ring-0"
+        className="w-[300px] max-w-[calc(100vw-24px)] gap-1 rounded-(--radius-m) bg-card p-2 text-control shadow-(--shadow-float) ring-0"
       >
         <p className="m-0 px-1 pb-1 text-caption text-muted-foreground">
           {t('Ramu delivers one thread at a time per repository.')}

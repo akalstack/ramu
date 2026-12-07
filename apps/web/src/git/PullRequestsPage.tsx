@@ -336,7 +336,7 @@ export function PullRequestsPage() {
               <span
                 key={label}
                 title={label}
-                className="min-w-0 max-w-[96px] shrink-[2] truncate rounded-full bg-fill px-1.5 text-micro leading-4"
+                className="min-w-0 max-w-[96px] shrink-[2] truncate rounded-(--radius-xs) bg-hover px-1.5 text-micro leading-4"
               >
                 {label}
               </span>

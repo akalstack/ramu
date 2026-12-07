@@ -46,7 +46,7 @@ it('opens a report whose check failed: title link, result, commit, push, failed 
   expect(html).toContain('aria-label="Group the sidebar finished"')
   expect(html).toContain('title="Open thread"')
   // It needs the person, so its result reads as a tinted pill rather than a stripe down the card.
-  expect(html).toMatch(/text-ok rounded-full[^"]*bg-\(--ok-wash\)">Finished/)
+  expect(html).toMatch(/text-ok rounded-\(--radius-chip\)[^"]*bg-\(--ok-wash\)">Finished/)
   expect(html).not.toContain('inset_2px')
   expect(html).toContain('>4d7899f<')
   expect(html).toContain('Pushed from ramu/group-the-sidebar')
@@ -129,7 +129,7 @@ it('shows a batch as a line per routine thread, and opens the one that needs the
 
 it('shows a failed report from before its facts were recorded with only its title and status', () => {
   const html = render({ kind: 'thread-report', taskId: 'gone', title: 'Old thread', outcome: 'failed' })
-  expect(html).toMatch(/text-bad rounded-full[^"]*">Failed/)
+  expect(html).toMatch(/text-bad rounded-\(--radius-chip\)[^"]*">Failed/)
   expect(html).not.toContain('title="Open thread"')
   expect(html).not.toContain('<ul')
   expect(html).not.toContain('Open diff')

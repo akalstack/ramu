@@ -215,7 +215,7 @@ export function SettingsPage({
     >
       <DialogContent
         ref={host}
-        className="settings-page [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1200px,_calc(100vw_-_48px))] flex flex-col w-[min(1200px,_100%)] h-[min(880px,_calc(100vh_-_48px))] min-h-0 bg-surface [border:1px_solid_var(--edge)] rounded-(--radius-xl) [box-shadow:0_24px_80px_rgba(0,0,0,.45)] overflow-hidden"
+        className="settings-page [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1200px,_calc(100vw_-_48px))] flex flex-col w-[min(1200px,_100%)] h-[min(880px,_calc(100vh_-_48px))] min-h-0 bg-surface [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden"
         showCloseButton={false}
         aria-describedby={undefined}
         initialFocus={() => host.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? true}

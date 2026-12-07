@@ -151,7 +151,7 @@ export function SelectionActions({
   // Pressing a half must not clear the selection it acts on.
   return createPortal(
     <div
-      className="selection-actions fixed z-1150 [translate:-50%_0] inline-flex items-center h-[30px] p-[0_2px] [border:1px_solid_var(--edge)] rounded-full [background:color-mix(in_srgb,_var(--raised-2)_92%,_transparent)] [-webkit-backdrop-filter:blur(16px)] [backdrop-filter:blur(16px)] [box-shadow:0_8px_24px_rgba(0,_0,_0,_0.4)] [animation:pop_0.1s_var(--ease)]"
+      className="selection-actions fixed z-1150 [translate:-50%_0] inline-flex items-center h-[30px] p-[0_2px] [border:0] rounded-full [background:color-mix(in_srgb,_var(--raised-2)_92%,_transparent)] [-webkit-backdrop-filter:blur(16px)] [backdrop-filter:blur(16px)] [box-shadow:var(--shadow-float),_var(--float-highlight)] [animation:pop_0.1s_var(--ease)]"
       role="toolbar"
       aria-label={translate('Selected text')}
       style={{ top: pick.top, left: pick.left }}

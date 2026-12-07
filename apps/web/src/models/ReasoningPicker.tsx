@@ -28,7 +28,7 @@ export function ReasoningPicker({
         <>
           <span className="grow flex-1 min-w-0 text-left">{effortDisplayName(effort, settings.provider)}</span>
           {model?.defaultEffort === effort && (
-            <span className="rounded-full bg-muted px-1.5 py-px text-caption text-muted-foreground">
+            <span className="rounded-(--radius-chip) bg-hover px-1.5 py-px text-caption text-muted-foreground">
               {t('Default')}
             </span>
           )}

@@ -128,7 +128,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                     </span>
                   )}
                   {computer.id === state.current && (
-                    <span className="flex-none rounded-full bg-primary/10 px-2 py-0.5 text-caption text-(--accent)">
+                    <span className="flex-none rounded-(--radius-chip) bg-brand-wash px-2 py-0.5 text-caption text-brand">
                       {t('Showing')}
                     </span>
                   )}

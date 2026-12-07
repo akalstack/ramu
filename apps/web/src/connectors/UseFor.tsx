@@ -3,7 +3,7 @@ import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../models/ProviderIcon'
 import type { AgentProvider, Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { cn } from 'cn'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 
@@ -63,10 +63,7 @@ export function UseFor({
                 aria-pressed={on}
                 disabled={disabled || (on && value.providers.length === 1)}
                 title={on && value.providers.length === 1 ? t('At least one agent uses it') : undefined}
-                className={cn(
-                  'h-7 rounded-full border border-line px-2.5 text-caption',
-                  on ? 'bg-background text-foreground' : 'text-muted-foreground',
-                )}
+                className={CHIP_CLASS}
                 onClick={() =>
                   onChange({
                     ...value,

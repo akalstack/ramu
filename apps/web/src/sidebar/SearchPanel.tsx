@@ -550,7 +550,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
           {!filtersOpen && (options.include || options.exclude) && (
             <Badge
               variant="outline"
-              className="chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-muted-foreground whitespace-nowrap"
+              className="chip tabular-nums text-caption bg-hover rounded-(--radius-chip) p-[1px_8px] text-muted-foreground whitespace-nowrap"
             >
               {t('Active')}
             </Badge>

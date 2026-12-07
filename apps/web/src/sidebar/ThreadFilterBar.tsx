@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { DEFAULT_THREAD_FILTERS, type ThreadStatusFilter } from '@ramu/shared/threadList'
 import { Button } from '@/components/desktop-button'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { ChevronsUpDown, X } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu } from '../Menu'
@@ -12,9 +13,9 @@ import { useHostThreads } from '../work/hostThreads'
 import { setThreadFilters, useThreadFilters } from './threadFilters'
 import { useHostsIdentities } from '../workspace/identities'
 
-const CHIP =
-  'flex min-h-6 max-w-40 min-w-0 items-center gap-1 rounded-full border-0 bg-fill px-2 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover [-webkit-app-region:no-drag]'
-const CHOSEN = 'bg-brand-wash text-brand hover:bg-brand-wash hover:text-brand aria-expanded:bg-brand-wash'
+const CHIP = `${CHIP_CLASS} max-w-40 min-w-0 gap-1 [-webkit-app-region:no-drag]`
+// A chip set to anything but its default is filled, as the mockup's chosen chip; violet stays for running work.
+const CHOSEN = 'bg-hover text-foreground shadow-none'
 
 export const STATUS_LABELS: Record<ThreadStatusFilter, string> = {
   active: 'Active',

@@ -1879,7 +1879,7 @@ export function UserBubble({
             // Drawn on every bubble, so marking one held on the phone does not change its size.
             borderWidth: 1,
             borderStyle: waiting ? 'dashed' : 'solid',
-            borderColor: waiting ? c.line2 : 'transparent',
+            borderColor: waiting ? c.line2 : c.line,
           }}
         >
           {plain !== null ? (

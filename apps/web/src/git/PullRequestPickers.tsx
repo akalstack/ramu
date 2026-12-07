@@ -91,7 +91,7 @@ interface PickerSource {
 function Choice({ option, onRemove }: { option: PullRequestPickerOption; onRemove?: () => void }) {
   const color = labelColor(option.color)
   return (
-    <span className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-fill pr-1 pl-2 text-caption">
+    <span className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-(--radius-chip) bg-hover pr-1 pl-2 text-caption">
       {color ? (
         <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ backgroundColor: color }} />
       ) : option.avatarUrl !== undefined || (!option.dueOn && !option.color) ? (

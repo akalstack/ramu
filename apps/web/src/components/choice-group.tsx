@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { cn } from 'cn'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { CHIP_CLASS } from './button-classes'
 
 /*
  * Ramu marks controls by fill, not outline (`--color-input` is transparent), so a toggle group in shadcn's outline style
@@ -10,36 +11,28 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 type GroupProps = Omit<ComponentProps<typeof ToggleGroup>, 'variant' | 'spacing'>
 type ItemProps = Omit<ComponentProps<typeof ToggleGroupItem>, 'variant'>
 
-/** Two to four joined choices on one filled track, the chosen one raised: Full access / View only. */
+/**
+ * Two to four joined choices on one quiet track, the chosen one raised: Full access / View only. The mockup's segmented
+ * control (DIRECTION.md): a 2px track with an 8px corner, 24px items with a 6px corner; the chosen item is the raised
+ * surface with the pane's ring in light, the selected fill in dark (`--segment-on`).
+ */
 export function SegmentedControl({ className, ...props }: GroupProps) {
-  return <ToggleGroup {...props} spacing={0} className={cn('gap-0.5 rounded-(--radius-s) bg-fill p-0.5', className)} />
+  return <ToggleGroup {...props} spacing={0} className={cn('gap-0 rounded-(--radius-s) bg-hover p-0.5', className)} />
 }
+
+/** One segment; also used by tabs that read as a segmented control (Needs you's Waiting / Later / Learned). */
+export const SEGMENT_ITEM_CLASS =
+  'h-6 min-h-6 gap-1.5 rounded-(--radius-chip)! border-0 px-2.5 text-[length:var(--font-control)] font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground aria-pressed:bg-(--segment-on) aria-pressed:text-foreground aria-pressed:shadow-(--segment-on-shadow)'
 
 export function SegmentedItem({ className, ...props }: ItemProps) {
-  return (
-    <ToggleGroupItem
-      {...props}
-      className={cn(
-        'rounded-[calc(var(--radius-s)-2px)]! px-2.5 text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-[0_1px_2px_rgb(0_0_0/0.2)]',
-        className,
-      )}
-    />
-  )
+  return <ToggleGroupItem {...props} className={cn(SEGMENT_ITEM_CLASS, className)} />
 }
 
-/** Separate choices that wrap, such as kinds to filter by: each a filled chip, the chosen one in the accent wash. */
+/** Separate choices that wrap, such as kinds to filter by: each a chip, the chosen one filled. */
 export function ChoiceChips({ className, ...props }: GroupProps) {
   return <ToggleGroup {...props} spacing={2} className={cn('flex-wrap gap-1.5', className)} />
 }
 
 export function ChoiceChip({ className, ...props }: ItemProps) {
-  return (
-    <ToggleGroupItem
-      {...props}
-      className={cn(
-        'bg-fill px-2.5 text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-pressed:bg-brand-wash aria-pressed:text-foreground',
-        className,
-      )}
-    />
-  )
+  return <ToggleGroupItem {...props} className={cn(CHIP_CLASS, className)} />
 }

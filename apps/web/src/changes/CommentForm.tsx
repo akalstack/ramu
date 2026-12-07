@@ -97,7 +97,7 @@ export function CommentForm({
         <Button
           variant="default"
           size="sm"
-          className="text-caption font-semibold"
+          className="text-caption"
           disabled={blocked}
           title={formatKeys('mod+enter')}
           onClick={save}

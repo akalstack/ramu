@@ -706,7 +706,7 @@ export function McpSettings() {
                     <li
                       key={provider}
                       title={t(availability.reason)}
-                      className={`inline-flex items-center gap-1.5 rounded-full bg-fill py-0.5 pr-2.5 pl-1.5 ${availability.state === 'shared' ? 'text-foreground' : ''}`}
+                      className={`inline-flex items-center gap-1.5 rounded-(--radius-chip) bg-hover py-0.5 pr-2 pl-1.5 ${availability.state === 'shared' ? 'text-foreground' : ''}`}
                     >
                       <ProviderIcon provider={provider} size={13} />
                       <span>

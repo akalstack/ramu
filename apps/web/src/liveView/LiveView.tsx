@@ -418,7 +418,7 @@ export function LiveView() {
   return (
     <aside
       ref={box}
-      className="fixed z-50 w-[340px] max-w-[calc(100vw-32px)] overflow-hidden rounded-(--radius-l) border border-edge bg-card text-foreground shadow-(--shadow-float)"
+      className="fixed z-50 w-[340px] max-w-[calc(100vw-32px)] overflow-hidden rounded-(--radius-m) bg-card text-foreground shadow-(--shadow-float)"
       style={{ left: at.left, top: at.top }}
       aria-label={t('Live view')}
     >

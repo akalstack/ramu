@@ -747,7 +747,7 @@ export function ResourcesStatus() {
         side="top"
         align="end"
         sideOffset={8}
-        className="flex flex-col w-[460px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-48px)] overflow-hidden gap-0 p-0 rounded-(--radius-m) border border-edge bg-card text-foreground text-body ring-0 shadow-(--shadow-float)"
+        className="flex flex-col w-[460px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-48px)] overflow-hidden gap-0 p-0 rounded-(--radius-m) bg-card text-foreground text-body ring-0 shadow-(--shadow-float)"
       >
         <PopoverHeader className="flex-row flex-none items-center gap-3 px-3.5 py-2.5">
           <PopoverTitle className="m-0 flex-1 text-control leading-5 font-semibold">{t('Resources')}</PopoverTitle>

@@ -13,7 +13,7 @@ import { ThreadReply } from './ThreadReply'
 export function CommentSourceTag({ comment }: { comment: Pick<PullRequestComment, 'source'> }) {
   if (comment.source !== 'you' && comment.source !== 'ramu') return null
   return (
-    <span className="flex-none rounded-full border border-line px-1.5 text-caption text-muted-foreground">
+    <span className="flex-none rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] text-caption text-muted-foreground">
       {comment.source === 'ramu' ? t('Ramu for you') : t('You')}
     </span>
   )
@@ -25,7 +25,7 @@ function CommentHead({ comment, size, actions }: { comment: PullRequestComment; 
       <CommentAvatar name={comment.author} url={comment.avatarUrl} bot={comment.bot} size={size} />
       <span className="truncate text-control font-medium text-foreground">{comment.author ?? t('Someone')}</span>
       {comment.bot && (
-        <span className="flex-none rounded-full border border-line px-1.5 text-caption text-muted-foreground">
+        <span className="flex-none rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] text-caption text-muted-foreground">
           {t('bot')}
         </span>
       )}

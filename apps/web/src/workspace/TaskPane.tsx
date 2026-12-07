@@ -1069,7 +1069,7 @@ function DockZones({
       }}
     >
       <span
-        className={`rounded-(--radius-l) bg-fill p-[6px_12px] [border:1px_solid_var(--edge)] [box-shadow:0_8px_30px_#0003] ${over === id ? '' : 'invisible'}`}
+        className={`rounded-(--radius-m) bg-fill p-[6px_12px] [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] ${over === id ? '' : 'invisible'}`}
       >
         {label}
       </span>

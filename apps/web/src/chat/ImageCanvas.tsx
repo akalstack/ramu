@@ -232,7 +232,7 @@ export function ImageCanvas({
         role="toolbar"
         aria-label={t('Zoom')}
         data-image-chrome
-        className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-(--radius-m) border border-(--edge) bg-raised p-1 [box-shadow:var(--shadow-float)]"
+        className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-(--radius-m) bg-raised p-1 [box-shadow:var(--shadow-float)]"
       >
         <Button
           variant="ghost"

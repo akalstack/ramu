@@ -3,6 +3,7 @@ import { History, Minimize2 } from '@/icons'
 import { compactBeforeSend, compactBeforeSendFrom, contextTokensShort } from '@ramu/shared/chat/compaction'
 import type { AgentProvider, ContextUsage } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { t } from '../i18n'
 
 /** The longest delay a browser timer takes; a later expiry is looked at again when this one fires. */
@@ -48,7 +49,7 @@ export function CompactBeforeSendToggle({
     <Button
       variant="ghost"
       size="sm"
-      className="h-7 gap-1.5 rounded-full px-2.5 text-control text-muted-foreground tabular-nums aria-pressed:bg-fill aria-pressed:text-foreground"
+      className={`${CHIP_CLASS} tabular-nums`}
       aria-pressed={compact}
       aria-label={t('Compact {0} tokens of history before sending', { 0: size })}
       title={

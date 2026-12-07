@@ -58,7 +58,7 @@ export function TopicHeader({ topic }: { topic: RamuTopic }) {
           align="start"
           sideOffset={6}
           aria-label={t('Topic details')}
-          className="w-[440px] max-w-[calc(100vw-24px)] gap-0 rounded-(--radius-m) border border-edge bg-card p-4 text-control text-foreground shadow-(--shadow-float) ring-0"
+          className="w-[440px] max-w-[calc(100vw-24px)] gap-0 rounded-(--radius-m) bg-card p-4 text-control text-foreground shadow-(--shadow-float) ring-0"
         >
           {open && <TopicDetails topic={topic} focus={details.focus} onClose={() => showTopicDetails(null)} />}
         </PopoverContent>

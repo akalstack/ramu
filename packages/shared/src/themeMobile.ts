@@ -9,6 +9,9 @@ export interface MobilePalette {
   sunken: string
   code: string
   fill: string
+  /** The desktop's quiet fills (--hover, --selected): a segmented track and a chosen chip. */
+  hover: string
+  selected: string
   pressed: string
   line: string
   line2: string
@@ -60,6 +63,8 @@ export function mobilePalette(variant: ThemeVariant): MobilePalette {
     sunken: c.bubble,
     code: c.codeBackground,
     fill: overlay(0.06),
+    hover: overlay(dark ? 0.045 : 0.04),
+    selected: overlay(dark ? 0.075 : 0.06),
     pressed: overlay(0.1),
     line: overlay(dark ? 0.07 : 0.08),
     line2: overlay(dark ? 0.12 : 0.13),

@@ -128,7 +128,7 @@ export function AppSidebar({
       <div className="@container flex flex-none items-center gap-1.5 px-2.5 pt-0.5 pb-2">
         <Button
           variant="ghost"
-          className="sidebar-search h-[30px] min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) border-transparent bg-(--row-hover) px-2 text-control font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-(--selected) hover:text-foreground"
+          className="sidebar-search h-[30px] min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-(--text-3) shadow-[inset_0_0_0_1px_var(--line)] hover:bg-(--row-hover) hover:text-foreground"
           title={searchTitle}
           aria-label={searchTitle}
           onClick={onSearch}

@@ -129,7 +129,7 @@ function CardShell({ thread, note }: { thread: StartedThread; note?: string }) {
   const where = [thread.host, thread.projectName].filter(Boolean).join(' · ')
   return (
     <section
-      className="overflow-hidden rounded-(--radius-l) bg-raised text-control shadow-[inset_0_0_0_1px_var(--line-2)]"
+      className="overflow-hidden rounded-(--radius-m) bg-surface text-control shadow-[inset_0_0_0_1px_var(--line-2)]"
       aria-label={thread.title}
       data-work-card=""
     >
@@ -268,7 +268,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
   ]
   return (
     <section
-      className="overflow-hidden rounded-(--radius-l) bg-raised text-control shadow-[inset_0_0_0_1px_var(--line-2)]"
+      className="overflow-hidden rounded-(--radius-m) bg-surface text-control shadow-[inset_0_0_0_1px_var(--line-2)]"
       aria-label={card.job}
       data-work-card=""
       data-status={glyph}

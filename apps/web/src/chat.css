@@ -26,7 +26,7 @@
   box-sizing: border-box;
   margin: 0 auto calc(-1 * var(--composer-tray-overlap));
   padding: 2px 6px calc(2px + var(--composer-tray-overlap));
-  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  border-radius: var(--radius-m) var(--radius-m) 0 0;
   background: var(--composer-tray);
 }
 .composer-tray.start-chips {
@@ -73,15 +73,15 @@
   align-items: center;
   gap: 6px;
   max-width: 260px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0 10px 0 8px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-chip);
   background: transparent;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--line);
   font-size: var(--font-caption);
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-2);
   transition:
     background-color 140ms var(--ease),
@@ -91,6 +91,7 @@
 .composer-tray-chip-trigger[data-panel-open],
 .composer-tray-chip-trigger.on {
   background: var(--hover);
+  box-shadow: none;
   color: var(--text);
 }
 .composer-tray-chip-trigger > svg {
@@ -119,9 +120,9 @@
   max-height: min(60vh, 520px);
   padding: 2px 6px;
   border-bottom: 1px solid var(--line);
-  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  border-radius: var(--radius-m) var(--radius-m) 0 0;
   background: var(--composer-tray);
-  box-shadow: 0 -12px 32px rgb(0 0 0 / 0.22);
+  box-shadow: var(--shadow-float);
   transition:
     opacity 160ms var(--ease),
     translate 200ms var(--ease);
@@ -296,9 +297,9 @@
   position: relative;
   background: var(--raised);
   border: 0;
-  border-radius: var(--radius-xl);
-  padding: 12px 10px 8px 16px;
-  box-shadow: none;
+  border-radius: var(--radius-l);
+  padding: 12px 12px 8px 14px;
+  box-shadow: var(--composer-shadow);
 }
 /* Question and message surfaces share an edge and a 16px content inset. */
 .question-dock-card {
@@ -471,21 +472,23 @@
 }
 .composer-bar .control-btn {
   max-width: 100%;
-  height: 30px;
-  min-height: 30px;
-  padding: 4px 8px;
+  /* The composer's model and access controls are filled chips (DIRECTION.md): 24px, a 6px corner, caption text. */
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  gap: 5px;
   border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
+  border-radius: var(--radius-chip);
+  background: var(--hover);
   box-shadow: none;
   color: var(--text-2);
-  font-size: var(--font-control);
+  font-size: var(--font-caption);
   font-weight: 400;
   white-space: nowrap;
 }
 .composer-bar .control-btn:hover:not(:disabled),
 .composer-bar .control-btn.on {
-  background: var(--pressed);
+  background: var(--fill-hover);
   color: var(--text);
 }
 /* Sized to its model name: a short one such as "Auto" must not sit centred in a wide empty button. */
@@ -530,21 +533,22 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-ink);
+  /* Send is ink on the surface (DIRECTION.md), not violet: violet stays for running work and a card's primary action. */
+  background: var(--text);
+  color: var(--surface);
   box-shadow: none;
 }
 .composer-bar .send:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: color-mix(in srgb, var(--text) 86%, var(--surface));
 }
 .composer-bar .send:disabled {
-  background: rgb(var(--ink) / 0.08);
+  background: var(--selected);
   color: var(--text-3);
   opacity: 1;
 }
 .composer-bar .send[aria-busy='true']:disabled {
-  background: var(--primary);
-  color: var(--primary-ink);
+  background: var(--text);
+  color: var(--surface);
 }
 .composer-bar .send.stop,
 .composer-bar .send.resume {

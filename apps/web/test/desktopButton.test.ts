@@ -37,7 +37,7 @@ it('keeps the device font-size token alongside a text color instead of merging i
   expect(html).toContain('text-muted-foreground')
   expect(html).not.toMatch(/\btext-(?:sm|body)\b/)
   const inherited = renderToStaticMarkup(createElement(Button, { className: 'text-muted-foreground' }, 'Save'))
-  expect(inherited).toContain('text-[length:var(--font-body)]')
+  expect(inherited).toContain('text-[length:var(--font-control)]')
 })
 
 const ghostClasses = (className?: string) =>

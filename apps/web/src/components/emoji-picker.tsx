@@ -54,7 +54,7 @@ export function EmojiPicker({
       <PopoverContent
         align="start"
         sideOffset={6}
-        className="w-[300px] gap-2 rounded-(--radius-m) border border-edge bg-card p-2.5 text-control text-foreground shadow-(--shadow-float) ring-0"
+        className="w-[300px] gap-2 rounded-(--radius-m) bg-card p-2.5 text-control text-foreground shadow-(--shadow-float) ring-0"
       >
         <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto">
           {EMOJI_GROUPS.map((group) => (

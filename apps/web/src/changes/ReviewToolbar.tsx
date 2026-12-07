@@ -34,7 +34,7 @@ export function ReviewToolbar({
   onOpenChat: () => void
 }) {
   return (
-    <div className="review-toolbar [&_>_*]:flex-none [&_>_.grow]:flex-1 [&_>_.grow]:min-w-1 [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_button.small-icon[aria-pressed='true']]:text-foreground [&_.review-layout-toggle_button.small-icon]:w-6 [&_.review-layout-toggle_button.small-icon]:h-6 [&_.review-layout-toggle_button.small-icon]:rounded-(--radius-xs) [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:bg-raised [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:text-foreground [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:[box-shadow:0_1px_2px_rgba(0,_0,_0,_0.2)] flex items-center gap-1 min-h-[40px] p-[0_8px] whitespace-nowrap overflow-hidden">
+    <div className="review-toolbar [&_>_*]:flex-none [&_>_.grow]:flex-1 [&_>_.grow]:min-w-1 [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_button.small-icon[aria-pressed='true']]:text-foreground [&_.review-layout-toggle_button.small-icon]:w-6 [&_.review-layout-toggle_button.small-icon]:h-6 [&_.review-layout-toggle_button.small-icon]:rounded-(--radius-xs) [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:bg-raised [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:text-foreground [&_.review-layout-toggle_button.small-icon[aria-pressed='true']]:[box-shadow:var(--segment-on-shadow)] flex items-center gap-1 min-h-[40px] p-[0_8px] whitespace-nowrap overflow-hidden">
       <Button
         variant="ghost"
         size="icon-xs"

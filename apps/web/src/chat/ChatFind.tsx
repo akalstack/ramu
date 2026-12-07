@@ -116,7 +116,7 @@ export function ChatFind({
   }
   return (
     <div
-      className="chat-find-bar absolute top-2 right-3 z-5 flex items-center gap-1 w-[420px] max-w-[calc(100%_-_24px)] m-0 p-1 [border:1px_solid_var(--edge)] rounded-(--radius-m) bg-raised [box-shadow:var(--shadow-float)] [animation:fade-only_120ms_var(--ease)] [&_.search-input]:flex-1 [&_.search-input]:min-w-0 [&_.search-input]:bg-transparent! [&_.search-input]:border-transparent! [&_.search-input]:ring-0! [&_.search-input]:shadow-none"
+      className="chat-find-bar absolute top-2 right-3 z-5 flex items-center gap-1 w-[420px] max-w-[calc(100%_-_24px)] m-0 p-1 rounded-(--radius-m) bg-raised [box-shadow:var(--shadow-float)] [animation:fade-only_120ms_var(--ease)] [&_.search-input]:flex-1 [&_.search-input]:min-w-0 [&_.search-input]:bg-transparent! [&_.search-input]:border-transparent! [&_.search-input]:ring-0! [&_.search-input]:shadow-none"
       role="search"
     >
       <SearchInput

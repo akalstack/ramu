@@ -22,6 +22,7 @@ import {
 import type { PortablePlugin, WaitingTool } from '@ramu/shared/toolSync'
 import type { AgentProvider, Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
@@ -503,7 +504,7 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
                 size="sm"
                 variant="ghost"
                 aria-pressed={kind === filter.kind}
-                className="h-7 gap-1.5 rounded-full border border-line px-2.5 text-caption text-muted-foreground aria-pressed:bg-fill aria-pressed:text-foreground"
+                className={CHIP_CLASS}
                 onClick={() => setKind(filter.kind)}
               >
                 {t(filter.label)}
@@ -574,7 +575,7 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
                       size="sm"
                       variant="ghost"
                       aria-pressed={category === name}
-                      className="h-7 rounded-full border border-line px-2.5 text-caption text-muted-foreground aria-pressed:bg-fill aria-pressed:text-foreground"
+                      className={CHIP_CLASS}
                       onClick={() => setCategory(name)}
                     >
                       {name ? categoryLabel(name) : t('All')}

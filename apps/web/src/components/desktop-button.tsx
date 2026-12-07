@@ -34,15 +34,30 @@ const LINK =
   'h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-brand bg-transparent shadow-none underline-offset-2 hover:bg-transparent hover:underline aria-expanded:bg-transparent aria-expanded:text-brand'
 
 /**
+ * The mockup's button sizes (DIRECTION.md): 28px with 10px sides and an 8px corner; small ones 24px with 8px sides, a
+ * 6px corner and caption text. The registry's own heights (32 and 28) are taller than Ramu's rows.
+ */
+const SIZES: Record<string, string> = {
+  default: 'h-auto min-h-7 px-2.5 py-0',
+  lg: 'h-auto min-h-8 px-3 py-0',
+  sm: 'h-auto min-h-6 px-2 py-0 rounded-(--radius-chip) text-[length:var(--font-caption)] leading-4',
+  xs: 'h-auto min-h-6 px-2 py-0 rounded-(--radius-chip) text-[length:var(--font-caption)] leading-4',
+}
+
+/** The quiet outlined button: no fill, a hairline drawn inside so it takes no space, in every theme. */
+const OUTLINE =
+  'border-transparent bg-transparent text-foreground shadow-[inset_0_0_0_1px_var(--line-2)] dark:border-transparent dark:bg-transparent'
+
+/**
  * A disabled button that carries a `title` stays hoverable and focusable so its tooltip can say why it is unavailable;
  * a natively disabled button gets no pointer events or focus, so its title would never show. Clicks and keys are still
  * swallowed by Base UI. These classes keep it looking disabled and stop the hover fill.
  */
 const EXPLAINED_DISABLED: Record<string, string> = {
-  secondary: 'data-disabled:hover:bg-fill',
+  secondary: 'data-disabled:hover:bg-hover',
   ghost: 'data-disabled:hover:bg-transparent',
   default: 'data-disabled:hover:bg-primary',
-  outline: 'data-disabled:hover:bg-background',
+  outline: 'data-disabled:hover:bg-transparent',
   destructive: 'data-disabled:hover:bg-destructive/10',
   link: 'data-disabled:hover:no-underline',
 }
@@ -63,13 +78,17 @@ export function Button({ className, size, variant = 'secondary', ...props }: Com
       variant={variant}
       size={size}
       className={cn(
-        'text-[length:var(--font-body)] font-normal whitespace-inherit disabled:opacity-40 active:not-aria-[haspopup]:translate-y-0',
+        'text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40 active:not-aria-[haspopup]:translate-y-0',
+        variant === 'tree' ? 'font-normal' : 'font-medium',
         variant !== 'tree' &&
           variant !== 'link' &&
           !disabled &&
           'transition-[background-color,color,border-color,transform] duration-(--press-duration) ease-(--ease) active:not-aria-[haspopup]:scale-[0.97]',
-        size?.startsWith('icon') ? 'min-h-0' : variant === 'link' ? null : 'h-auto min-h-[26px]',
-        variant === 'secondary' && 'bg-fill hover:bg-fill-hover',
+        size?.startsWith('icon') || variant === 'link' || variant === 'tree' ? null : SIZES[size ?? 'default'],
+        size?.startsWith('icon') && 'min-h-0',
+        variant === 'secondary' && 'bg-hover text-foreground hover:bg-fill-hover',
+        variant === 'ghost' && 'text-muted-foreground hover:text-foreground aria-expanded:text-foreground',
+        variant === 'outline' && OUTLINE,
         variant === 'link' && LINK,
         typeof className === 'string' ? textSizes(className) : className,
         (variant === 'ghost' || variant === 'outline') && fillHover(className),

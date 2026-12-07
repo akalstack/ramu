@@ -280,8 +280,9 @@ export function Toggle({
 }
 
 /**
- * The app's one chip: filters, scopes, set pickers. Unselected it is a neutral pill; selected it is a quiet tonal violet
- * with violet text (never the loud filled primary). `fill` is for chips that sit on a card or sheet instead of the page.
+ * The app's one chip: filters, scopes, set pickers. As on the desktop (DIRECTION.md), unselected it is outlined with a
+ * hairline and a 6pt corner; selected it takes the quiet selected fill, with the same weight so its width never
+ * changes. `fill` is for chips that sit on a card or sheet instead of the page: filled, without the hairline.
  */
 export function Chip({
   label,
@@ -320,7 +321,7 @@ export function Chip({
   accessibilityLabel?: string
 }) {
   const { c } = useTheme()
-  const tone = selected ? 'accent' : (mark ?? 'text')
+  const tone = selected ? 'text' : (mark ?? 'text2')
   return (
     <Pressable
       accessibilityRole="button"
@@ -347,16 +348,18 @@ export function Chip({
         minHeight: small ? 28 : 34,
         paddingVertical: space.xs,
         paddingHorizontal: space.m,
-        borderRadius: radius.full,
-        backgroundColor: selected ? c.accentSoft : fill ? c.fill : c.raised2,
+        borderRadius: radius.chip,
+        borderWidth: 1,
+        borderColor: selected || fill ? 'transparent' : c.line,
+        backgroundColor: selected ? c.selected : fill ? c.hover : 'transparent',
         opacity: pressed ? 0.8 : 1,
       })}
     >
-      {I ? <I size={14} color={selected ? c.accent : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
+      {I ? <I size={14} color={selected ? c.text : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
       {status ? <ConnectionDot status={status} size={7} /> : null}
       <T
         size={small ? font.caption : font.control}
-        weight={selected ? '600' : '500'}
+        weight="500"
         tone={tone}
         numberOfLines={1}
         style={maxLabelWidth ? { maxWidth: maxLabelWidth } : undefined}
@@ -374,9 +377,9 @@ export function Chip({
   )
 }
 
-/** How many things wait on the person, as the red count on a chip or a list row. */
+/** How many things wait on the person, as the amber count on a chip, a tab or a list row (DIRECTION.md: amber only for what needs you). */
 export function CountBadge({ count }: { count: number }) {
-  const { c } = useTheme()
+  const { c, scheme } = useTheme()
   return (
     <View
       style={{
@@ -384,12 +387,16 @@ export function CountBadge({ count }: { count: number }) {
         height: 18,
         paddingHorizontal: 5,
         borderRadius: radius.full,
-        backgroundColor: c.bad,
+        backgroundColor: c.need,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <T size={font.caption} weight="600" style={{ color: '#ffffff', fontVariant: ['tabular-nums'] }}>
+      <T
+        size={font.micro}
+        weight="600"
+        style={{ color: scheme === 'dark' ? '#1a1206' : '#ffffff', fontVariant: ['tabular-nums'] }}
+      >
         {badgeText(count)}
       </T>
     </View>
@@ -946,7 +953,7 @@ function FloatingSheet({ open, onClose, title, children, scroll, search, onBack 
 
 /**
  * The app's one tab switcher (iOS segmented-control style): File / Changes / Staged, Changes / Commits / Stashes, and any
- * new tabs. Labels are white on the dark theme (the selected one bold on a raised segment), counts sit beside them.
+ * new tabs. The chosen label is in the text colour on a raised segment, the rest in the second; counts sit beside them.
  * Use this instead of drawing tabs per screen, so they all look and read the same.
  */
 export function Segmented<K extends string>({
@@ -960,14 +967,14 @@ export function Segmented<K extends string>({
   onChange: (key: K) => void
   options: readonly { key: K; label: string; count?: number }[]
   style?: StyleProp<ViewStyle>
-  /** Compact, for a choice inside a toolbar or the composer: 32 points tall, with a slop that keeps it tappable. */
+  /** Compact, for a choice inside a toolbar or the composer: 28 points tall, with a slop that keeps it tappable. */
   small?: boolean
 }) {
   const { c, scheme } = useTheme()
-  // iOS look: a gray track with a lifted segment (white in light, a lighter gray in dark). In dark both are white washes
-  // over whatever is underneath, so the track still shows on a card, which is the same gray as a solid track would be.
-  const track = scheme === 'light' ? c.fill : c.pressed
-  const thumb = scheme === 'light' ? c.raised2 : 'rgba(255,255,255,0.14)'
+  // The mockup's segmented control (DIRECTION.md): a quiet track with a 2pt inset; the chosen segment is the raised
+  // surface with a hairline ring in light, the selected fill in dark. Both are washes, so the track shows on a card too.
+  const track = c.hover
+  const thumb = scheme === 'light' ? c.raised2 : c.selected
   return (
     <View
       accessibilityRole="tablist"
@@ -975,8 +982,8 @@ export function Segmented<K extends string>({
         {
           flexDirection: 'row',
           backgroundColor: track,
-          borderRadius: small ? radius.s + 2 : radius.m,
-          padding: small ? 2 : 3,
+          borderRadius: small ? radius.s : radius.s + 2,
+          padding: 2,
         },
         style,
       ]}
@@ -989,7 +996,7 @@ export function Segmented<K extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={option.count ? `${option.label}, ${option.count}` : option.label}
-            hitSlop={small ? 6 : undefined}
+            hitSlop={small ? 8 : undefined}
             onPress={() => {
               if (!selected) {
                 tap()
@@ -998,31 +1005,35 @@ export function Segmented<K extends string>({
             }}
             style={{
               flex: 1,
-              minHeight: small ? 28 : 44,
-              paddingVertical: small ? 2 : space.s,
+              // The full-size item keeps a 44-point touch target, taller than the mockup's 30, so large text and thumbs fit.
+              minHeight: small ? 24 : 44,
+              paddingVertical: 2,
               paddingHorizontal: space.xs,
-              borderRadius: small ? radius.s : radius.m - 3,
+              borderRadius: small ? radius.chip : radius.s,
               alignItems: 'center',
               justifyContent: 'center',
               flexDirection: 'row',
               gap: 5,
               backgroundColor: selected ? thumb : 'transparent',
+              ...(selected && scheme === 'light'
+                ? { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line2 }
+                : { borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' }),
             }}
           >
             <T
-              size={small ? font.caption : font.control}
-              weight={selected ? '600' : '500'}
-              tone="text"
+              size={small ? font.control : font.body - 1}
+              weight="500"
+              tone={selected ? 'text' : 'text2'}
               numberOfLines={1}
-              style={{ opacity: selected ? 1 : 0.7, flexShrink: 1, textAlign: 'center' }}
+              style={{ flexShrink: 1, textAlign: 'center' }}
             >
               {option.label}
             </T>
             {option.count ? (
               <T
                 size={font.caption}
-                tone="text"
-                style={{ opacity: selected ? 0.7 : 0.5, flexShrink: 0, fontVariant: ['tabular-nums'] }}
+                tone={selected ? 'text2' : 'text3'}
+                style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
               >
                 {option.count}
               </T>

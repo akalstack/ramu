@@ -11,7 +11,7 @@
   --window: #09090b;
   --surface: #111113;
   --sidebar: var(--window);
-  --sunken: #1c1c20;
+  --sunken: #0c0c0e;
   --raised: #18181b;
   --raised-2: #151517;
   /* Filled-but-quiet surfaces (secondary buttons, muted blocks): raised on dark, tinted on light. */
@@ -102,6 +102,9 @@
   /* A floating surface's edge is a soft ring and shadow, never a hard border; in the dark a faint top light lifts it. */
   --float-highlight: inset 0 1px 0 rgb(var(--ink) / 0.06);
   --shadow-tip: 0 6px 16px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(var(--ink) / 0.09);
+  /* The chosen segment of a segmented control: the selected fill in the dark, a raised chip with the pane's ring in light. */
+  --segment-on: var(--selected);
+  --segment-on-shadow: none;
   /* Motion: hover and press 120ms, enter and leave 180ms on one curve. Only opacity and transform animate. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --press-duration: 120ms;
@@ -149,12 +152,16 @@
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(var(--ink) / 0.06);
   --float-highlight: 0 0 #0000;
   --shadow-tip: 0 4px 12px rgb(0 0 0 / 0.1), 0 0 0 1px rgb(var(--ink) / 0.07);
+  --segment-on: var(--raised);
+  --segment-on-shadow: var(--shadow-1);
   @apply [color-scheme:light];
 }
-/* On a white canvas a raised surface needs an edge, since there is no lighter tone to lift it. */
+/* On a white canvas the composer lifts with the pane's ring and a soft drop (DIRECTION.md); in the dark a ring alone. */
+.composer {
+  --composer-shadow: inset 0 0 0 1px var(--line-2);
+}
 :root[data-appearance='light'] .composer {
-  @apply [border:1px_solid_var(--line-2)];
-  @apply [box-shadow:0_1px_3px_rgba(0,_0,_0,_0.06)];
+  --composer-shadow: var(--shadow-1), 0 8px 24px rgb(0 0 0 / 0.04);
 }
 /* Grayscale antialiasing is the default; the Appearance setting switches back to the heavier macOS rendering. */
 :root:not([data-font-smoothing='system']) {
@@ -307,13 +314,26 @@ label input {
   }
 }
 /* The sidebar sits on the window material with no edge of its own; only the work area is raised. */
-kbd {
-  @apply [font:500_var(--font-caption)/16px_var(--sans)];
-  @apply text-muted-foreground;
-  @apply [background:var(--hover)];
-  @apply rounded-(--radius-s);
-  @apply p-[1px_5px];
-  @apply tracking-[0.02em];
+/* A key (DIRECTION.md): 18px, a 4px corner, a hairline drawn inside and no fill, in the third text colour. */
+kbd,
+[data-slot='kbd'] {
+  @apply [font:500_calc(var(--font-micro)_-_0.5px)/1_var(--sans)];
+  @apply [color:var(--text-3)];
+  @apply [background:transparent];
+  @apply rounded-(--radius-xs);
+  @apply h-[18px];
+  @apply min-w-[18px];
+  @apply inline-grid;
+  @apply place-items-center;
+  @apply p-[0_4px];
+  @apply [box-shadow:inset_0_0_0_1px_var(--line-2)];
+  @apply tracking-normal;
+}
+/* On the filled primary action the key takes the button's ink. */
+.primary :is(kbd, [data-slot='kbd']) {
+  @apply [color:var(--primary-ink)];
+  @apply [box-shadow:inset_0_0_0_1px_color-mix(in_srgb,_var(--primary-ink)_35%,_transparent)];
+  @apply [opacity:0.85];
 }
 /* Large surfaces use a slightly squarer, continuous corner where Chromium supports it (Codex does the same). */
 @supports (corner-shape: superellipse(1.1)) {
@@ -762,8 +782,14 @@ kbd {
     @apply [scroll-behavior:auto]!;
   }
 }
+/* Badges are chips: a 6px corner, never a pill; a chip badge has the hairline drawn inside, not a border. */
+[data-slot='badge'] {
+  @apply rounded-(--radius-chip);
+}
 [data-slot='badge'].chip {
-  @apply [border-color:var(--line-2)];
+  @apply [border-color:transparent];
+  @apply [box-shadow:inset_0_0_0_1px_var(--line)];
+  @apply text-muted-foreground;
   @apply font-normal;
 }
 
@@ -787,9 +813,6 @@ body {
 
 /* Optical centring. Labels are mostly lowercase, so text sits ~1px above the geometric centre:
    each row trades 1px of top padding for bottom padding, and dots/icons are nudged back to centre. */
-kbd {
-  @apply p-[0_5px_2px];
-}
 
 /* Sync: one status bar control with incoming/outgoing counts, sized like the other 22px status items. */
 .sync-button.warn,
@@ -941,7 +964,8 @@ kbd {
   @apply text-muted-foreground;
 }
 
-/* Buttons: 28px, centered label, filled; primary is the only colored one. */
+/* Buttons take their size from the shared Button (28px, 10px sides; small 24px): no page or dialog resizes them, so a
+   button looks the same in Settings, a dialog footer and a page header. Labels stay centred in forms and footers. */
 :is(
     .settings-page-content,
     .routine-editor,
@@ -950,40 +974,11 @@ kbd {
     .start-page,
     .dialog,
     .model-settings,
-    .routines-heading
+    .settings-page-footer,
+    .dialog-actions
   )
-  button:not(
-    .icon,
-    .small-icon,
-    .link,
-    .chip,
-    .dropdown-trigger,
-    [role='tab'],
-    [data-slot='switch'],
-    .review-files button,
-    .tab-close,
-    .scm-group-toggle,
-    .tree-row,
-    .start-project-btn,
-    .chip-btn,
-    .repo-chip,
-    .add-project-btn,
-    .composer button,
-    .start-dock button,
-    .row-button,
-    [data-inline-action]
-  ) {
-  @apply min-h-7;
-  @apply p-[0_12px];
+  [data-slot='button']:not(.icon, .small-icon, .link, .chip, .tree-row, .row-button) {
   @apply justify-center;
-  @apply text-control;
-  @apply rounded-(--radius-s);
-}
-:is(.settings-page-footer, .dialog-actions) button {
-  @apply min-h-7;
-  @apply p-[0_14px];
-  @apply rounded-(--radius-s);
-  @apply text-control;
 }
 
 /* Switch: base-ui exposes data-checked, not data-state. */
@@ -1103,10 +1098,6 @@ kbd {
 .composer-tray .tray-settings {
   @apply text-muted-foreground;
   margin-block: 2px;
-}
-/* Everything in the composer and its tray is round or a pill, so an icon button there is a circle like the ones in the bar. */
-.composer-tray button.icon {
-  border-radius: 50%;
 }
 
 /* Floating surfaces: translucent glass, so what is behind shows through blurred (menus, popovers, pickers, palette, dialogs, toasts, suggestions). */
@@ -1572,9 +1563,9 @@ button.ghost.danger-text {
   @apply [background:var(--float-bg)];
   @apply [-webkit-backdrop-filter:var(--float-blur)];
   @apply [backdrop-filter:var(--float-blur)];
-  @apply [border-color:var(--edge)];
-  @apply rounded-(--radius-l);
-  @apply [box-shadow:var(--shadow-float)];
+  @apply [border-color:transparent];
+  @apply rounded-(--radius-m);
+  @apply [box-shadow:var(--shadow-float),_var(--float-highlight)];
   @apply text-foreground;
   @apply select-text;
 }

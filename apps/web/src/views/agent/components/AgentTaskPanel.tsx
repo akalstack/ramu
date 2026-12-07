@@ -80,7 +80,7 @@ function HelperNotice({ task, onOpenMain }: { task: AgentTask; onOpenMain: () =>
     <div className="flex-none min-w-0 p-[0_10px_10px]">
       <div
         role="status"
-        className="agent-panel-hint flex min-h-[52px] min-w-0 items-center gap-2.5 rounded-(--radius-xl) bg-raised p-[8px_10px_8px_16px] text-control text-muted-foreground"
+        className="agent-panel-hint flex min-h-[52px] min-w-0 items-center gap-2.5 rounded-(--radius-l) bg-raised p-[8px_10px_8px_16px] text-control text-muted-foreground"
       >
         <Icon size={15} aria-hidden="true" className="flex-none text-muted-foreground" />
         <span className="min-w-0 flex-1">{translate(notice.text)}</span>
