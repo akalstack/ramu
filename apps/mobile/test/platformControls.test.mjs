@@ -7543,6 +7543,7 @@ test('routine callbacks recheck the current host role before every RPC, includin
     './store': { useStore: () => store },
     './routineModel': routineModel,
     './needsYou': { buildNeedsYou: () => null },
+    '@ramu/shared/goneQuiet': { quietInput: () => ({}) },
     '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}) },
   })
   const render = () => hooks.render(() => BackgroundWorkProvider({ children: null })).props.value

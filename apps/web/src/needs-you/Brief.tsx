@@ -32,6 +32,8 @@ import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
 import { useNeedsYouModel } from './useNeedsYou'
+import { chatTarget, repoOfUrl } from '@ramu/shared/needsYou'
+import { GoneQuietSection, NotUrgentButton, quietWhy } from './GoneQuiet'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
@@ -68,6 +70,10 @@ interface RowContent {
   detail: string
   /** When it last changed, for the row's age. */
   at?: number
+  /** Why it has gone quiet, when it has: “Waiting on you for 2 days · since 5 Dec”. */
+  quiet?: string
+  /** Where a Not urgent rule from this row applies, by name. */
+  label?: string
 }
 
 function BriefRowView({
@@ -198,6 +204,20 @@ function BriefRowView({
     </Button>
   ) : null
   const look = briefRowLook(row)
+  const target =
+    row.kind === 'low-memory'
+      ? null
+      : chatTarget(
+          row.chat,
+          row.kind === 'failure' ? 'failure' : row.kind === 'pull-request' ? 'pull-request' : 'blocker',
+        )
+  const notUrgent = target && (
+    <NotUrgentButton
+      host={hostId}
+      target={{ ...target, ...(content.label ? { label: content.label } : {}) }}
+      disabled={!online}
+    />
+  )
   // The row opens its thread; actions beside it finish the step without leaving Needs you.
   return (
     <NeedsYouRow
@@ -208,13 +228,21 @@ function BriefRowView({
           <span className={BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
           {/* The thread's other reasons, which its own page shows once this one is handled. */}
           {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
+          {content.quiet && ` · ${content.quiet}`}
           {where && ` · ${where}`}
         </>
       }
       at={content.at}
       disabled={!online}
       onOpen={open}
-      actions={actions || null}
+      actions={
+        actions || notUrgent ? (
+          <>
+            {actions || null}
+            {notUrgent}
+          </>
+        ) : null
+      }
     >
       {expanded && request && <PendingInput sessionId={request.sessionId} taskId={content.taskId} />}
     </NeedsYouRow>
@@ -249,8 +277,19 @@ function useBriefRows() {
           .join(' · '),
       }
     }
-    const title = task(row.chat.computerId, row.chat.taskId)?.title ?? ''
-    const base = { taskId: row.chat.taskId, sessionId: row.chat.sessionId, title, at: row.chat.lastActiveAt }
+    const thread = task(row.chat.computerId, row.chat.taskId)
+    const title = thread?.title ?? ''
+    const gone = model.quietOnRows.get(`${row.chat.computerId}:${row.chat.taskId}`)
+    const repo = row.kind === 'pull-request' ? repoOfUrl(row.chat.pullRequest!.url) : ''
+    const label = repo || data(row.chat.computerId)?.projects.find((entry) => entry.id === thread?.projectId)?.name
+    const base = {
+      taskId: row.chat.taskId,
+      sessionId: row.chat.sessionId,
+      title,
+      at: row.chat.lastActiveAt,
+      ...(gone ? { quiet: quietWhy(gone) } : {}),
+      ...(label ? { label } : {}),
+    }
     if (row.kind === 'failure') return { ...base, detail: t('Failed') }
     if (row.kind === 'pull-request') {
       const pr = row.chat.pullRequest!
@@ -285,13 +324,17 @@ function useBriefRows() {
       </HostProvider>
     )
   }
-  return { model, rows, lastSeen, finished, view }
+  const quietWhere = (hostId: string, item: { taskId?: string; mailbox?: string }) =>
+    item.taskId
+      ? where(hostId, item.taskId)
+      : [item.mailbox, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : ''].filter(Boolean).join(' · ')
+  return { model, rows, lastSeen, finished, view, quietWhere }
 }
 
 /** Needs you's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
 export function Brief() {
   useLanguage()
-  const { model, rows, lastSeen, finished, view } = useBriefRows()
+  const { model, rows, lastSeen, finished, view, quietWhere } = useBriefRows()
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
   return (
@@ -322,7 +365,7 @@ export function Brief() {
             </Button>
           )}
         </section>
-      ) : lastSeen.length ? null : (
+      ) : lastSeen.length || model.quiet.length ? null : (
         <Empty className="py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -337,6 +380,7 @@ export function Brief() {
           </EmptyHeader>
         </Empty>
       )}
+      <GoneQuietSection items={model.quiet} where={quietWhere} />
       {lastSeen.length > 0 && (
         // Not counted anywhere: the host may have dealt with them since this window last reached it.
         <section className="flex flex-col gap-2" aria-label={t('Last seen on offline hosts')}>

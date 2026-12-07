@@ -20,7 +20,7 @@ import {
   type SuiteApi,
 } from './suite'
 
-const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
+export const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 const CALENDAR = 'https://www.googleapis.com/calendar/v3'
 const DRIVE = 'https://www.googleapis.com/drive/v3'
 const DOCS = 'https://docs.googleapis.com/v1'

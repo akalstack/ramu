@@ -174,7 +174,8 @@ export function NeedsYouRow({
   /** When it last changed; shown as its age unless `trailing` replaces it. */
   at?: number
   trailing?: ReactNode
-  onOpen: () => void
+  /** Left out for a row with nothing to open. */
+  onOpen?: () => void
   disabled?: boolean
   /** Actions shown beside the row. */
   actions?: ReactNode
@@ -206,12 +207,17 @@ export function NeedsYouRow({
     focusableWhenDisabled: true,
     'aria-disabled': disabled,
     'aria-label': label,
-    onClick: () => !disabled && onOpen(),
+    onClick: () => !disabled && onOpen?.(),
   }
   return (
     <article className="group/row flex flex-col transition-colors hover:bg-hover" data-thread-motion-row="">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        {hoverCard ? (
+        {!onOpen ? (
+          // A row about nothing to open (a rule in Learned) is plain text beside its actions.
+          <div className="flex min-h-12 min-w-60 flex-1 basis-60 items-center gap-3 px-3 py-2.5 text-[length:var(--font-body)]">
+            {content}
+          </div>
+        ) : hoverCard ? (
           <HoverCard>
             <HoverCardTrigger render={<RowButton {...buttonProps} />} delay={400} closeDelay={120}>
               {content}

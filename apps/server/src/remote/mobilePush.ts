@@ -23,6 +23,7 @@ const CATEGORY: Record<NoticeKind, PushCategory> = {
   check: 'failed',
   review: 'input',
   usage: 'input',
+  quiet: 'input',
 }
 interface Registration {
   deviceId: string

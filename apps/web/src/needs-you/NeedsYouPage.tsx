@@ -17,6 +17,7 @@ import { StrandedThreads } from './StrandedThreads'
 import { MorningBriefCards } from '../ramu/MorningBriefCard'
 import { ShipActivityList } from './ShipActivity'
 import { NEEDS_YOU_TAB_EVENT } from './NeedsYouList'
+import { NotUrgentRules } from './GoneQuiet'
 
 /**
  * Needs you's center with no thread chosen in its list: the Brief of what waits on the person across every host
@@ -30,7 +31,7 @@ export function NeedsYouPage() {
   const reviews = useLearningReviews(
     (useComputers()?.computers ?? []).filter((c) => c.status === 'connected').map((c) => c.id),
   )
-  const { model, hosts, computers } = useNeedsYouModel({ reviews })
+  const { model, hosts, computers, quiet } = useNeedsYouModel({ reviews })
   const host = computers?.scope ?? null
   const many = (computers?.computers.length ?? 0) > 1
   const [tab, setTab] = useState<NeedsYouTab>(savedNeedsYouTab)
@@ -105,13 +106,22 @@ export function NeedsYouPage() {
                 available={available}
               />
             )}
-            {!pending && tab === 'learned' && !model.learningReviews.length && (
-              <NeedsYouEmpty
-                icon={<Sparkles />}
-                title={t('Nothing to review')}
-                detail={t('When Ramu asks before saving what it learned from a thread, the review waits here.')}
+            {tab === 'learned' && (
+              <NotUrgentRules
+                hosts={quiet.filter((entry) => !host || entry.computerId === host)}
+                where={(computerId) => (many ? (pc(computerId)?.name ?? '') : '')}
               />
             )}
+            {!pending &&
+              tab === 'learned' &&
+              !model.learningReviews.length &&
+              !quiet.some((entry) => (!host || entry.computerId === host) && entry.snapshot.rules.length) && (
+                <NeedsYouEmpty
+                  icon={<Sparkles />}
+                  title={t('Nothing to review')}
+                  detail={t('When Ramu asks before saving what it learned from a thread, the review waits here.')}
+                />
+              )}
           </TabsContent>
         </div>
       </div>

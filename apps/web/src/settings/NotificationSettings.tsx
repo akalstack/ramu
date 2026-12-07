@@ -6,6 +6,7 @@ import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
 import {
+  DEFAULT_QUIET_UNTIL_NEEDED,
   NOTICE_KINDS,
   REACH_ME_ON,
   reachMeOnOptions,
@@ -13,6 +14,7 @@ import {
   type NotificationPreferences,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
+import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
@@ -29,7 +31,15 @@ const KIND_LABELS: Record<NoticeKind, string> = {
   review: 'Reviews waiting on you',
   usage: 'Plans near their limit',
   artifacts: 'Artifact notifications',
+  quiet: 'Pull requests, mail and threads that went quiet',
 }
+
+const CHECK_EVERY = QUIET_CHECK_HOURS.map((hours) => ({
+  value: String(hours),
+  label: hours === 24 ? 'Once a day' : hours === 1 ? 'Every hour' : 'Every {0} hours',
+  hours,
+}))
+const AFTER_DAYS = [1, 2, 3, 5, 7, 14]
 
 /** Settings → You → Notifications: the brief, where notices reach the person when away, and when they stay quiet. */
 export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
@@ -50,6 +60,10 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
     onChange({ ...draft, notifications: { ...notifications, ...next } })
   const setQuiet = (next: Partial<NotificationPreferences['quietHours']>) =>
     set({ quietHours: { ...notifications.quietHours, ...next } })
+  // A host from before Quiet until needed does not send it.
+  const quiet = notifications.quietUntilNeeded ?? DEFAULT_QUIET_UNTIL_NEEDED
+  const setQuietUntilNeeded = (next: Partial<NotificationPreferences['quietUntilNeeded']>) =>
+    set({ quietUntilNeeded: { ...quiet, ...next } })
   const times = briefTimes(draft.morningBrief)
   // Signed-in Google and Microsoft accounts on this host; the brief reads none of them until the person turns it on.
   const plugins = useQuery({ queryKey: ['plugins', hostKey], queryFn: () => invoke('plugins.list') })
@@ -155,6 +169,53 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           </SettingsRow>
         </>
       )}
+      <SettingsRow setting="notifications.quietUntilNeeded.onlyUrgent">
+        <SettingsLabel
+          title={t('Quiet until needed')}
+          help={t(
+            'Only urgent notices reach you: a question, an approval, a failure, a live app that is down or a failing check. Everything else waits in Needs you.',
+          )}
+        />
+        <Switch
+          aria-label={t('Quiet until needed')}
+          checked={quiet.onlyUrgent}
+          disabled={busy}
+          onCheckedChange={(onlyUrgent) => setQuietUntilNeeded({ onlyUrgent })}
+        />
+      </SettingsRow>
+      <SettingsRow setting="notifications.quietUntilNeeded.checkEveryHours">
+        <SettingsLabel
+          title={t('Look for what went quiet')}
+          help={t(
+            'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
+          )}
+        />
+        <Dropdown
+          label={t('Look for what went quiet')}
+          value={String(quiet.checkEveryHours)}
+          disabled={busy}
+          options={CHECK_EVERY.map((option) => ({ value: option.value, label: t(option.label, { 0: option.hours }) }))}
+          onChange={(value) => setQuietUntilNeeded({ checkEveryHours: Number(value) })}
+        />
+      </SettingsRow>
+      <SettingsRow setting="notifications.quietUntilNeeded.afterDays">
+        <SettingsLabel
+          title={t('Gone quiet after')}
+          help={t(
+            'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
+          )}
+        />
+        <Dropdown
+          label={t('Gone quiet after')}
+          value={String(quiet.afterDays)}
+          disabled={busy}
+          options={AFTER_DAYS.map((days) => ({
+            value: String(days),
+            label: t(days === 1 ? '1 day' : '{0} days', { 0: days }),
+          }))}
+          onChange={(value) => setQuietUntilNeeded({ afterDays: Number(value) })}
+        />
+      </SettingsRow>
       <SettingsRow setting="notifications.secondTry">
         <SettingsLabel
           title={t('Second try for approvals and questions')}

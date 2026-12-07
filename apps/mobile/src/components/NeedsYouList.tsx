@@ -5,7 +5,8 @@ import { useLocalSearchParams } from 'expo-router'
 import { Activity, Bell, Sparkles, X } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { useBackgroundWork } from '../runtime/backgroundWork'
+import { quietHosts, useBackgroundWork } from '../runtime/backgroundWork'
+import { quietInput } from '@ramu/shared/goneQuiet'
 import { ShipActivityList } from './ShipActivity'
 import { buildNeedsYou, needsYouTabOf, type NeedsYouChat } from '../runtime/needsYou'
 import { connectionPending } from '../runtime/hostConnection'
@@ -22,6 +23,7 @@ import { LiveIncidents } from './LiveIncidents'
 import { StrandedThreads } from './ContinueFromCheckpoint'
 import { Chips, Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
+import { GoneQuietSection, NotUrgentRules } from './GoneQuiet'
 import { useTabActions } from './Overlays'
 import { Divider, ROW_INSET, Row, T, tap } from './ui'
 import { ListPane } from './ListPane'
@@ -61,6 +63,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     ),
     failureSeen: auto.failureSeen as (chat: NeedsYouChat) => boolean,
     lowMemory: auto.needsYou.lowMemory,
+    ...quietInput(quietHosts(store.computers, auto.of), Date.now()),
   })
   const params = useLocalSearchParams<{ tab?: string }>()
   const [tab, setTab] = useState<PhoneNeedsYouTab>(() => (params.tab ? phoneTabOf(params.tab) : lastTab))
@@ -192,6 +195,9 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   }
   const actions = useTabActions()
 
+  const quietRules = quietHosts(store.computers, auto.of).filter(
+    (entry) => (!host || entry.computerId === host) && entry.snapshot.rules.length,
+  )
   const chips = PHONE_TABS.map((key) => ({
     key,
     label: tabLabel(key, t),
@@ -206,6 +212,14 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         <Reminders host={host} />
         <StrandedThreads />
         <NeedsYouBrief model={model} where={(chat) => where(chat.computerId, chat.projectId)} />
+        <GoneQuietSection
+          items={model.quiet}
+          where={(computerId, item) =>
+            item.projectId
+              ? where(computerId, item.projectId)
+              : [item.mailbox, multi ? computerName(computerId) : undefined].filter(Boolean).join(' · ')
+          }
+        />
         {missedSection}
         <ShipActivityList hostId={host} />
         {background.length ? (
@@ -245,23 +259,29 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         ) : null}
       </>
     ),
-    learned: model.learningReviews.length ? (
-      <Section title={say('Waiting for you')} count={model.learningReviews.length}>
-        <View>
-          {model.learningReviews.map(({ computerId, job }, index) => (
-            <WaitingReviewRow
-              key={`${computerId}:${job.id}`}
-              computerId={computerId}
-              job={job}
-              host={multi ? computerName(computerId) : undefined}
-              divider={index > 0}
-            />
-          ))}
-        </View>
-      </Section>
-    ) : (
-      <Nothing icon={Sparkles} title={t.nothingToReview} detail={t.nothingToReviewHint} />
-    ),
+    learned:
+      model.learningReviews.length || quietRules.length ? (
+        <>
+          {model.learningReviews.length ? (
+            <Section title={say('Waiting for you')} count={model.learningReviews.length}>
+              <View>
+                {model.learningReviews.map(({ computerId, job }, index) => (
+                  <WaitingReviewRow
+                    key={`${computerId}:${job.id}`}
+                    computerId={computerId}
+                    job={job}
+                    host={multi ? computerName(computerId) : undefined}
+                    divider={index > 0}
+                  />
+                ))}
+              </View>
+            </Section>
+          ) : null}
+          <NotUrgentRules hosts={quietRules} hostName={(id) => (multi ? computerName(id) : undefined)} />
+        </>
+      ) : (
+        <Nothing icon={Sparkles} title={t.nothingToReview} detail={t.nothingToReviewHint} />
+      ),
   }[tab]
 
   const content = (

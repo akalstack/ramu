@@ -16,6 +16,8 @@ import {
   Target,
 } from '../icons'
 import {
+  chatTarget,
+  repoOfUrl,
   blockerTally,
   blockerTallyLine,
   BRIEF_ROWS,
@@ -43,6 +45,8 @@ import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { useOpenThread } from './paneContext'
+import { NotUrgentButton, quietWhy } from './GoneQuiet'
+import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
 import { Button, Divider, ROW_INSET, T, tap } from './ui'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
@@ -64,9 +68,12 @@ export function BriefRowView({
   where,
   compact = false,
   others = 0,
+  quiet,
 }: {
   row: BriefRow
   divider: boolean
+  /** Why the row's thread has gone quiet, when it has. */
+  quiet?: GoneQuietItem
   where: (chat: Chat) => string
   /** One line that opens the thread, for above a message box: the step itself is taken in that thread. */
   compact?: boolean
@@ -215,6 +222,21 @@ export function BriefRowView({
     />
   ) : null
   const place = chat ? where(chat) : ''
+  const target =
+    row.kind === 'low-memory' || viewOnly
+      ? null
+      : chatTarget(
+          row.chat,
+          row.kind === 'failure' ? 'failure' : row.kind === 'pull-request' ? 'pull-request' : 'blocker',
+        )
+  const label =
+    row.kind === 'pull-request' && row.chat.pullRequest
+      ? repoOfUrl(row.chat.pullRequest.url)
+      : store.projects.find((project) => project.computerId === hostId && project.id === chat?.projectId)?.name
+  const notUrgent = target ? (
+    <NotUrgentButton host={hostId} target={{ ...target, ...(label ? { label } : {}) }} disabled={!online} />
+  ) : null
+  const gone = quiet ? quietWhy(quiet, say, store.language) : ''
   if (compact)
     return (
       <Pressable
@@ -272,7 +294,7 @@ export function BriefRowView({
           gap: space.m,
           paddingHorizontal: space.l,
           paddingTop: space.m,
-          paddingBottom: actions || error ? space.s : space.m,
+          paddingBottom: actions || notUrgent || error ? space.s : space.m,
           backgroundColor: pressed ? c.pressed : 'transparent',
         })}
       >
@@ -286,19 +308,25 @@ export function BriefRowView({
               {detail}
             </T>
             {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
+            {gone ? ` · ${gone}` : ''}
             {place ? ` · ${place}` : ''}
           </T>
         </View>
         {chat ? <ChevronRight size={16} color={c.placeholder} /> : null}
       </Pressable>
-      {error || actions || (open && chat) ? (
+      {error || actions || notUrgent || (open && chat) ? (
         <View style={{ paddingLeft: ROW_INSET, paddingRight: space.l, paddingBottom: space.m, gap: space.s }}>
           {error ? (
             <T size={font.caption} tone="bad">
               {error}
             </T>
           ) : null}
-          {actions ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View> : null}
+          {actions || notUrgent ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+              {actions}
+              {notUrgent}
+            </View>
+          ) : null}
           {open && chat ? <InputRequests chat={chat} /> : null}
         </View>
       ) : null}
@@ -315,7 +343,7 @@ export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (
   const lastSeen = briefRows(model.offline)
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
   const finished = finishedSince(model, auto.visit)
-  if (!rows.length && !lastSeen.length)
+  if (!rows.length && !lastSeen.length && !model.quiet.length)
     return (
       <Nothing
         icon={CircleCheck}
@@ -346,6 +374,9 @@ export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (
             row={row}
             divider={index > 0}
             where={where}
+            quiet={
+              row.kind === 'low-memory' ? undefined : model.quietOnRows.get(`${row.chat.computerId}:${row.chat.taskId}`)
+            }
           />
         ))}
       </View>

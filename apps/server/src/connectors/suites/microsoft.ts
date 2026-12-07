@@ -20,7 +20,7 @@ import {
   type SuiteApi,
 } from './suite'
 
-const GRAPH = 'https://graph.microsoft.com/v1.0'
+export const GRAPH = 'https://graph.microsoft.com/v1.0'
 
 const recipients = (addresses: string[]) => addresses.map((address) => ({ emailAddress: { address } }))
 const person = (value: unknown) => {

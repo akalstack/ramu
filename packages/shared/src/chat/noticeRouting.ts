@@ -8,7 +8,8 @@ import { CHANNEL_APP_NAMES, type ChannelInfo } from '@ramu/shared/types/channels
 /**
  * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `incident` a
  * live address that stopped answering; `check` a failing check on the person's pull request; `review` a review asked
- * of them; `usage` a provider plan near its limit; `artifacts` an artifact's own notification.
+ * of them; `usage` a provider plan near its limit; `artifacts` an artifact's own notification; `quiet` something that
+ * went quiet (a pull request, mail or thread waiting for days).
  */
 export const NOTICE_KINDS = [
   'input',
@@ -20,6 +21,7 @@ export const NOTICE_KINDS = [
   'review',
   'usage',
   'artifacts',
+  'quiet',
 ] as const
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
 
@@ -74,14 +76,39 @@ export interface NotificationPreferences {
   secondTry: boolean
   /** Kinds the person said not to be told about; their records still show in the app. */
   muted: NoticeKind[]
+  quietUntilNeeded: QuietUntilNeeded
 }
+
+/**
+ * Quiet until needed: how often the host looks for what has gone quiet, after how many days a pull request or sent
+ * mail counts, and whether only urgent notices (a question, an approval, a failure, a live app down, a failing check)
+ * reach the person at all. What is held back still shows in Needs you.
+ */
+export interface QuietUntilNeeded {
+  checkEveryHours: number
+  afterDays: number
+  onlyUrgent: boolean
+}
+
+export const DEFAULT_QUIET_UNTIL_NEEDED: QuietUntilNeeded = { checkEveryHours: 4, afterDays: 3, onlyUrgent: false }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   reachMeOn: 'phone',
   quietHours: { enabled: false, start: '22:00', end: '07:00' },
   secondTry: true,
   muted: [],
+  quietUntilNeeded: DEFAULT_QUIET_UNTIL_NEEDED,
 }
+
+/** Kinds of notice that still reach the person with Only urgent on: what stops or breaks work. */
+export const URGENT_NOTICE_KINDS: readonly NoticeKind[] = ['input', 'failed', 'incident', 'check']
+
+/** Whether a notice of this kind goes out under the person's Quiet until needed; one at a time they chose always does. */
+export const urgentEnough = (
+  preferences: Pick<NotificationPreferences, 'quietUntilNeeded'>,
+  kind: NoticeKind,
+  chosen?: boolean,
+) => !preferences.quietUntilNeeded.onlyUrgent || chosen || URGENT_NOTICE_KINDS.includes(kind)
 
 /** A thread's own notices: it finished, failed or needs input. */
 const THREAD_NOTICES: NoticeKind[] = ['done', 'failed', 'input']
@@ -164,6 +191,7 @@ const PHRASES: Record<NoticeKind, [one: string, many: string]> = {
   review: ['review is waiting on you', 'reviews are waiting on you'],
   usage: ['plan is near its limit', 'plans are near their limits'],
   artifacts: ['artifact notification', 'artifact notifications'],
+  quiet: ['item has gone quiet', 'items have gone quiet'],
 }
 
 /**

@@ -4,6 +4,8 @@ import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
 import { useFailureSeen } from './failureSeen'
 import { lastVisit } from './lastVisit'
+import { quietInput } from '@ramu/shared/goneQuiet'
+import { useQuietSnapshots } from './GoneQuiet'
 
 /**
  * The Needs you model across every host, so Needs you and its badge all give the same answer. A host the window does
@@ -17,6 +19,7 @@ export function useNeedsYouModel({
   const computers = useComputers()
   const failureSeen = useFailureSeen()
   const hosts = useHostOverviews(computers?.computers.map((computer) => computer.id) ?? [])
+  const quiet = useQuietSnapshots()
   const visit = lastVisit()
   const status = (id: string) => computers?.computers.find((computer) => computer.id === id)?.status
   const model = buildNeedsYou({
@@ -25,6 +28,8 @@ export function useNeedsYouModel({
     failureSeen,
     online: (id) => status(id) === 'connected' || status(id) === 'connecting',
     ...(reviews ? { reviews } : {}),
+    // Each host's Not urgent rules hide its rows, and its gone quiet items count as the rest do.
+    ...quietInput(quiet, Date.now()),
   })
-  return { model, hosts, computers, visit }
+  return { model, hosts, computers, visit, quiet }
 }

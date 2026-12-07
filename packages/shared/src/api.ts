@@ -1435,6 +1435,12 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.briefSend'(itemId: string, draft: string): { taskId: string }
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
+  /** What has gone quiet on the host (pull requests, sent mail, waiting threads) and every Not urgent rule. */
+  'threads.quiet'(): import('./goneQuiet').QuietSnapshot
+  /** **Not urgent** on a Needs you row: hides it and everything like it for a while, and remembers why. */
+  'threads.notUrgent'(target: import('./goneQuiet').NotUrgentTarget): import('./goneQuiet').NotUrgentRule
+  /** **Undo** on a Not urgent rule in Learned: what it hid shows again, and its memory note is archived. */
+  'threads.undoNotUrgent'(ruleId: string): void
   /** **Keep**: cleanup never touches the thread again. */
   'threads.keep'(taskId: string): void
   /** **Push**: pushes the branches of a held thread's worktrees. */

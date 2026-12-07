@@ -244,6 +244,23 @@ export const appPreferences = z.object({
         .default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours),
       secondTry: z.boolean().default(true),
       muted: z.array(z.enum(NOTICE_KINDS)).max(NOTICE_KINDS.length).default([]),
+      quietUntilNeeded: z
+        .object({
+          checkEveryHours: z
+            .number()
+            .int()
+            .min(1)
+            .max(24)
+            .default(DEFAULT_NOTIFICATION_PREFERENCES.quietUntilNeeded.checkEveryHours),
+          afterDays: z
+            .number()
+            .int()
+            .min(1)
+            .max(30)
+            .default(DEFAULT_NOTIFICATION_PREFERENCES.quietUntilNeeded.afterDays),
+          onlyUrgent: z.boolean().default(false),
+        })
+        .default(DEFAULT_NOTIFICATION_PREFERENCES.quietUntilNeeded),
     })
     .default(DEFAULT_NOTIFICATION_PREFERENCES),
   resumeChatsOnRestart: z.boolean().default(true),

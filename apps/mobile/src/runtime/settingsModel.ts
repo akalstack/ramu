@@ -16,6 +16,7 @@ import {
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { countryChoices } from '@ramu/shared/countries'
 import { NOTICE_KINDS, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
+import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
 import type { AgentProvider } from '@ramu/shared/types'
 import {
   defaultEdits,
@@ -136,7 +137,12 @@ const NOTICE_KIND_LABELS: Readonly<Record<NoticeKind, string>> = {
   review: 'Reviews waiting on you',
   usage: 'Plans near their limit',
   artifacts: 'Artifact notifications',
+  quiet: 'Pull requests, mail and threads that went quiet',
 }
+/** How often the host looks for what went quiet, as the desktop offers it. */
+const checkEvery = (hours: Value) =>
+  hours === 1 ? 'Every hour' : hours === 24 ? 'Once a day' : `Every ${String(hours)} hours`
+const quietDays = (n: Value) => (n === 1 ? '1 day' : `${String(n)} days`)
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
 const afterSeconds = (n: Value) =>
   n === 0
@@ -767,6 +773,29 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'notify notification quiet hours morning end time',
           when: { path: 'notifications.quietHours.enabled', equals: true },
           options: choice(HOURS, String),
+        },
+        {
+          kind: 'toggle',
+          path: 'notifications.quietUntilNeeded.onlyUrgent',
+          title: 'Quiet until needed',
+          help: 'Only urgent notices reach you: a question, an approval, a failure, a live app that is down or a failing check. Everything else waits in Needs you.',
+          words: 'notify notification quiet until needed urgent only important interrupt focus calm',
+        },
+        {
+          kind: 'choice',
+          path: 'notifications.quietUntilNeeded.checkEveryHours',
+          title: 'Look for what went quiet',
+          help: 'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
+          words: 'gone quiet stalled follow up check how often interval hours pull request mail reply',
+          options: choice([...QUIET_CHECK_HOURS], checkEvery),
+        },
+        {
+          kind: 'choice',
+          path: 'notifications.quietUntilNeeded.afterDays',
+          title: 'Gone quiet after',
+          help: 'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
+          words: 'gone quiet stalled days waiting review checks mail no reply follow up',
+          options: choice([1, 2, 3, 5, 7, 14], quietDays),
         },
         {
           kind: 'toggle',

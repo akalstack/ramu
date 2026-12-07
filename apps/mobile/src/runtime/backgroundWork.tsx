@@ -7,6 +7,7 @@ import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from
 import { useStore } from './store'
 import { buildNeedsYou, type NeedsYouModel } from './needsYou'
 import { connectionPending } from './hostConnection'
+import { quietInput, type NotUrgentTarget, type QuietSnapshot } from '@ramu/shared/goneQuiet'
 
 // What the computers keep beyond threads: what Ramu learned (learning reviews), and routines. Every online computer is read
 // at once (Needs you shows what needs you on all of them) and refreshed when the computer says its background work changed.
@@ -20,6 +21,8 @@ export interface BackgroundWork {
   routines: Routine[]
   runs: RoutineRun[]
   resources: HostResources | null
+  /** What has gone quiet and the Not urgent rules; null where the host refuses or predates them. */
+  quiet: QuietSnapshot | null
   loaded: boolean
   error: string | null
 }
@@ -28,6 +31,7 @@ const empty: BackgroundWork = {
   routines: [],
   runs: [],
   resources: null,
+  quiet: null,
   loaded: false,
   error: null,
 }
@@ -43,6 +47,9 @@ interface BackgroundWorkStore {
   reload(computerId: string): Promise<void>
   /** Apply, dismiss or undo a learning review; resolves with how many items Undo left because they changed since. */
   actLearning(computerId: string, action: 'apply' | 'dismiss' | 'undo', jobId: string): Promise<number>
+  /** **Not urgent** on a Needs you row, and **Undo** on the rule it made. */
+  notUrgent(computerId: string, target: NotUrgentTarget): Promise<void>
+  undoNotUrgent(computerId: string, ruleId: string): Promise<void>
   saveRoutine(computerId: string, input: RoutineInput, id?: string): Promise<Routine>
   pauseRoutine(computerId: string, id: string, paused: boolean): Promise<void>
   deleteRoutine(computerId: string, id: string): Promise<void>
@@ -52,6 +59,17 @@ interface BackgroundWorkStore {
 const Context = createContext<BackgroundWorkStore | null>(null)
 
 const AWAY_MS = 5 * 60_000
+/** Gone quiet changes over hours; a minute keeps a thread that started waiting from lagging behind the Brief. */
+const QUIET_MS = 60_000
+
+type Part = 'learning' | 'routines' | 'quiet'
+
+/** Each host's gone quiet snapshot, for the Needs you model. */
+export const quietHosts = (computers: { id: string }[], state: (id: string) => BackgroundWork | undefined) =>
+  computers.flatMap((c) => {
+    const snapshot = state(c.id)?.quiet
+    return snapshot ? [{ computerId: c.id, snapshot }] : []
+  })
 
 export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   const store = useStore()
@@ -92,16 +110,18 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   }
 
   const load = useCallback(
-    async (id: string, what: ('learning' | 'routines')[] = ['learning', 'routines']) => {
+    async (id: string, what: Part[] = ['learning', 'routines', 'quiet']) => {
       const call = storeRef.current.invoke
       try {
-        const [learning, routines, runs] = await Promise.all([
+        const [learning, routines, runs, quiet] = await Promise.all([
           what.includes('learning') ? call(id, 'learning.get').catch(() => null) : undefined,
           what.includes('routines') ? call(id, 'routines.list') : undefined,
           what.includes('routines') ? call(id, 'routines.runs') : undefined,
+          what.includes('quiet') ? call(id, 'threads.quiet').catch(() => null) : undefined,
         ])
         patch(id, {
           ...(learning !== undefined ? { learning } : {}),
+          ...(quiet !== undefined ? { quiet } : {}),
           ...(routines ? { routines } : {}),
           ...(runs ? { runs } : {}),
           loaded: true,
@@ -130,6 +150,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           .catch(() => patch(id, { resources: null }))
       readResources()
       const resourceTimer = setInterval(readResources, RESOURCES_MS)
+      const quietTimer = setInterval(() => void load(id, ['quiet']), QUIET_MS)
       let timer: ReturnType<typeof setTimeout> | undefined
       // Bursts of changes (a run starting, then its updates) are read once.
       const soon = (what: Parameters<typeof load>[1]) => {
@@ -138,11 +159,13 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
       }
       const off = storeRef.current.subscribe(id, (...[channel]) => {
         if (channel === 'background:changed') soon(['routines'])
-        else if (channel === 'memory:changed') soon(['learning'])
+        // A Not urgent rule ends when its memory note is forgotten.
+        else if (channel === 'memory:changed') soon(['learning', 'quiet'])
       })
       return () => {
         clearTimeout(timer)
         clearInterval(resourceTimer)
+        clearInterval(quietTimer)
         off()
       }
     })
@@ -177,6 +200,10 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           const low = state[c.id]?.resources?.low
           return low ? [{ computerId: c.id, low }] : []
         }),
+        ...quietInput(
+          quietHosts(store.computers, (id) => state[id]),
+          Date.now(),
+        ),
       }),
       reload: (id) => load(id),
       actLearning: async (id, action, jobId) => {
@@ -188,6 +215,20 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           return 0
         } finally {
           void load(id, ['learning'])
+        }
+      },
+      notUrgent: async (id, target) => {
+        try {
+          await call(id, (invoke) => invoke(id, 'threads.notUrgent', target))
+        } finally {
+          void load(id, ['quiet'])
+        }
+      },
+      undoNotUrgent: async (id, ruleId) => {
+        try {
+          await call(id, (invoke) => invoke(id, 'threads.undoNotUrgent', ruleId))
+        } finally {
+          void load(id, ['quiet'])
         }
       },
       saveRoutine: async (id, input, routineId) => {

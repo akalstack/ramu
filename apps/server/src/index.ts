@@ -2586,6 +2586,7 @@ const dispatcher = createDispatcher(
     // Each host's brief is its own event, so linked hosts' briefs on the same day are not taken for one.
     notifyBrief: (id, title, body) =>
       void mobilePush.deliverBrief({ id: `${id}:${hostId}`, key: id, title, body }).catch(() => {}),
+    notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
     ramuChat,
     ramuTopics,

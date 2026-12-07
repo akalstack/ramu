@@ -3,6 +3,7 @@ import { waitingReviews } from '@ramu/shared/learningReviews'
 import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { LowMemory } from './resources'
+import type { GoneQuietItem, NotUrgentClass, NotUrgentTarget } from './goneQuiet'
 
 // Shared desktop/mobile Needs you: what needs you, what is running, learning, and finished work.
 // Keep derivation independent of rendering and apply host scope before limits or counts.
@@ -34,6 +35,30 @@ export interface NeedsYouChat {
   pullRequest?: TaskPullRequest | null
   /** The topic of Ramu's chat the thread works in, which its row names. */
   topic?: TaskTopic | null
+  /** The thread's project, which a Not urgent rule can be about. */
+  projectId?: string
+}
+
+/** `owner/name` of a pull request's repository, from its address. */
+export const repoOfUrl = (url: string) => /^[^/]+:\/\/[^/]+\/([^/]+\/[^/]+)/.exec(url)?.[1]
+
+/** The rule class of what a waiting thread asks. */
+export const blockerClass = (kind: NeedsYouBlockerKind): NotUrgentClass =>
+  kind === 'approval' || kind === 'question' || kind === 'connector' ? kind : 'goal'
+
+/**
+ * What a thread's row is, for Not urgent: what it asks, its failure or its pull request, in its project or repository,
+ * waiting since it last changed.
+ */
+export function chatTarget(chat: NeedsYouChat, kind: 'blocker' | 'failure' | 'pull-request'): NotUrgentTarget | null {
+  if (kind === 'pull-request') {
+    const repo = chat.pullRequest ? repoOfUrl(chat.pullRequest.url) : undefined
+    return { class: 'pull-request', scope: repo ? { repo } : {}, since: chat.lastActiveAt }
+  }
+  const scope = chat.projectId ? { projectId: chat.projectId } : {}
+  if (kind === 'failure') return { class: 'failure', scope, since: chat.lastActiveAt }
+  const blocker = needsYouBlocker(chat)
+  return blocker ? { class: blockerClass(blocker.kind), scope, since: chat.lastActiveAt } : null
 }
 
 /** Why a thread is waiting on the person, in the order a person would act on it. */
@@ -172,6 +197,10 @@ export function buildNeedsYou(input: {
    * are left out of every list and count and kept apart in `offline`. Omitted means every host is reachable.
    */
   online?: (computerId: string) => boolean
+  /** A Not urgent rule on the host hides this. */
+  notUrgent?: (computerId: string, target: NotUrgentTarget) => boolean
+  /** What has gone quiet on reachable hosts, with Not urgent rules already applied. */
+  quiet?: { computerId: string; item: GoneQuietItem }[]
   now?: number
 }) {
   const now = input.now ?? Date.now()
@@ -199,7 +228,13 @@ export function buildNeedsYou(input: {
     )
   }
   const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt
-  const waitingOf = (chats: NeedsYouChat[]) => chats.filter(needsInput).sort(newestFirst)
+  const notUrgent = (chat: NeedsYouChat, kind: 'blocker' | 'failure' | 'pull-request') => {
+    if (!input.notUrgent) return false
+    const target = chatTarget(chat, kind)
+    return !!target && input.notUrgent(chat.computerId, target)
+  }
+  const waitingOf = (chats: NeedsYouChat[]) =>
+    chats.filter((chat) => needsInput(chat) && !notUrgent(chat, 'blocker')).sort(newestFirst)
   const waiting = waitingOf(live)
   // Independent helpers keep a thread running after its own turn ends, as the finished-thread gate does for notices.
   const helpersRunning = (chat: NeedsYouChat) => (chat.helperSummary?.active ?? 0) > 0
@@ -211,7 +246,14 @@ export function buildNeedsYou(input: {
   const failureSeen = input.failureSeen ?? (() => false)
   const failedOf = (chats: NeedsYouChat[]) =>
     chats
-      .filter((chat) => chat.status === 'failed' && !needsInput(chat) && !helpersRunning(chat) && !failureSeen(chat))
+      .filter(
+        (chat) =>
+          chat.status === 'failed' &&
+          !needsInput(chat) &&
+          !helpersRunning(chat) &&
+          !failureSeen(chat) &&
+          !notUrgent(chat, 'failure'),
+      )
       .sort(newestFirst)
   const failed = failedOf(live)
   // A pull request whose next step is the person's, on a thread that is not already asking for something else.
@@ -221,7 +263,8 @@ export function buildNeedsYou(input: {
         (chat) =>
           !!chat.pullRequest &&
           (stageNeedsYou(chat.pullRequest.stage) || pullRequestNeedsReviewer(chat.pullRequest)) &&
-          !needsInput(chat),
+          !needsInput(chat) &&
+          !notUrgent(chat, 'pull-request'),
       )
       .sort(newestFirst)
   const pullRequests = pullRequestsOf(live)
@@ -254,6 +297,17 @@ export function buildNeedsYou(input: {
       { label: 'earlier', items: completed.filter((chat) => chat.lastActiveAt < today - DAY) },
     ] as CompletedDay[]
   ).filter((day) => day.items.length)
+  // A gone quiet item about a thread Needs you already lists adds its reason to that row instead of a row of its own.
+  const rowThreads = new Set(
+    [...waiting, ...failed, ...pullRequests].map((chat) => `${chat.computerId}:${chat.taskId}`),
+  )
+  const quietAll = (input.quiet ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
+  const onRow = (entry: { computerId: string; item: GoneQuietItem }) =>
+    !!entry.item.taskId && rowThreads.has(`${entry.computerId}:${entry.item.taskId}`)
+  const quiet = quietAll.filter((entry) => !onRow(entry))
+  const quietOnRows = new Map(
+    quietAll.filter(onRow).map((entry) => [`${entry.computerId}:${entry.item.taskId}`, entry.item] as const),
+  )
   const offline = {
     waiting: waitingOf(lastSeen),
     failed: failedOf(lastSeen),
@@ -265,6 +319,10 @@ export function buildNeedsYou(input: {
     failed,
     pullRequests,
     lowMemory,
+    /** Gone quiet items with no row of their own thread here. */
+    quiet,
+    /** Gone quiet items about a thread with a row, by `<host>:<task>`, whose reason that row also says. */
+    quietOnRows,
     running,
     learningReviews,
     /** What the Learned tab counts: reviews waiting for Apply. */
@@ -280,14 +338,13 @@ export function buildNeedsYou(input: {
      * What the badge counts: each thread that needs you once, whatever the reasons (waiting, a failure not yet looked
      * at, a pull request), and each low host.
      */
-    needsYou:
-      new Set([...waiting, ...failed, ...pullRequests].map((chat) => `${chat.computerId}:${chat.taskId}`)).size +
-      lowMemory.length,
+    needsYou: rowThreads.size + quiet.length + lowMemory.length,
     empty:
       !waiting.length &&
       !failed.length &&
       !pullRequests.length &&
       !lowMemory.length &&
+      !quiet.length &&
       !running.length &&
       !learningReviews.length &&
       !completed.length &&

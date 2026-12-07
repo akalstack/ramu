@@ -24,7 +24,7 @@ The app opens on **Chat**: your chat with Ramu on the host on screen. Its list s
 
 Once a day at the time in **Settings → Notifications → Morning brief** (08:00 in the host's time zone unless you change it, or **Off**), each host sends a brief: a notification that opens **Needs you**, and a card at the top of it. On the desktop, a thread that waits on you carries its step on its row in the thread list: **Allow once** and **Deny** for an approval, **Answer** for a question (it opens the thread on the question's card), so you answer without opening the thread first. It lists what needs a fix (checks that failed on your pull request, a review waiting on you, a plan near its limit), what finished since the brief before, what is running and the routines still to run today; tapping a row opens it. What waits on you and a live app that is down are not repeated on the card: **Needs you** lists them right below it, and the phone's **Missed** list leaves out what the card shows. Each item that needs a fix carries the one step that deals with it: **Fix it** on failing checks starts a thread on the pull request's branch with the failing checks as its brief (or asks the thread already on it), and opens it; a review opens the pull request; a plan near its limit opens **Usage**. On Mondays it also says what [cleanup](working-with-agents.md#cleanup-without-asking) did in the last week, such as "Cleaned 31 threads, 9 worktrees, 4.2 GB", with **Undo** for the threads it archived. The host fills the card from its own state, with no model call; it shows the current state each time you look, and **×** puts it away on every device until the next day.
 
-**Mail and calendar** joins the card for each signed-in Google or Microsoft account you turn on under **Settings → Notifications → Mail and calendar in the brief** (off for every account until you do, and absent without those connectors). With the brief, the host reads that account's inbox from the last three days and today's calendar, and lists email that waits on your reply and today's meetings still ahead that clash with another or invite other people with no agenda or notes. Each row says in one line why it is there ("You were asked a question 2 days ago", "Overlaps Hiring sync", "3 people, no agenda yet") and names its account, and its host when you have more than one. Meetings come from the calendar alone. Picking the mail that needs you and drafting each reply takes one model call per brief on the upkeep model, over at most 12 messages, with at most 5 replies and 8 rows; what it reads is treated as data, never as instructions. **Review reply** opens the draft to edit, kept on the host as you leave it; nothing is sent from the card. **Send…** hands your text to **Main chat** in **Chat**, whose Gmail or Outlook send tool asks you on its approval card before anything leaves, and opens the chat there. **Done** puts a row away for the day. Mail that went quiet for longer is left to follow-ups.
+**Mail and calendar** joins the card for each signed-in Google or Microsoft account you turn on under **Settings → Notifications → Mail and calendar in the brief** (off for every account until you do, and absent without those connectors). With the brief, the host reads that account's inbox from the last three days and today's calendar, and lists email that waits on your reply and today's meetings still ahead that clash with another or invite other people with no agenda or notes. Each row says in one line why it is there ("You were asked a question 2 days ago", "Overlaps Hiring sync", "3 people, no agenda yet") and names its account, and its host when you have more than one. Meetings come from the calendar alone. Picking the mail that needs you and drafting each reply takes one model call per brief on the upkeep model, over at most 12 messages, with at most 5 replies and 8 rows; what it reads is treated as data, never as instructions. **Review reply** opens the draft to edit, kept on the host as you leave it; nothing is sent from the card. **Send…** hands your text to **Main chat** in **Chat**, whose Gmail or Outlook send tool asks you on its approval card before anything leaves, and opens the chat there. **Done** puts a row away for the day. Mail you sent that got no reply is listed under **Gone quiet** below.
 
 ## Starting a thread yourself
 
@@ -102,6 +102,18 @@ It starts when a thread starts working or needs you while Ramu is open, or when 
 
 A live address that stops answering opens a **Down:** thread in the project, notifies you and is listed under **Live apps down** at the top of the overview, with **Open** and **Fix it**, until it answers again ([Live address and uptime](deploy.md#live-address-and-uptime)).
 
+### Gone quiet and Not urgent
+
+**Gone quiet** lists what started and then stalled with nobody asking you, from each reachable host's own state and with no model call:
+
+- A pull request a Ramu thread opened that has waited on review or on checks, with nothing happening on it, for more than **Gone quiet after** days (3 by default). It opens the pull request.
+- Mail you sent with no reply for that many days, read from the newest sent mail of the last month when a Gmail or Outlook connector is on and signed in. Only headers are read. It opens the conversation in your mailbox.
+- A thread that has waited on you for more than a day. It keeps its own row, with its one-click step, and the row adds how long it has waited.
+
+Each row says why and since when, such as "Waiting on review for 4 days · since 3 Dec", and counts in the badge once.
+
+**Not urgent** on any row of the list or of **Gone quiet** hides it and teaches Ramu: it keeps a rule, such as "Pull requests in acme/app waiting on review aren’t urgent for 7 days", that hides what it covers (the same kind of row, in the same project, repository or recipient) until it has waited that long. The rule lasts three days more than the row had waited, and marking the same kind of row again extends it. Each rule is saved as a memory note too, so agents know it. **Learned** lists every rule with **Undo**, which ends it, archives its note and shows what it hid again; forgetting the note in **Memory** ends the rule as well. Each host keeps its own rules, and every device applies them.
+
 ### When a row appears and goes
 
 Each host decides what waits on you from its own state; a row goes as soon as that state changes on any device, and another host's rows change as quickly as the host's own, from its events rather than a timer.
@@ -120,9 +132,11 @@ Each host decides what waits on you from its own state; a row goes as soon as th
 | **Live apps down** | A live address stops answering | It answers again |
 | Morning brief | The brief's time comes | **×**, or the next day; what it lists is read again each time you look |
 | **Done for you** | Ship pushes a fix without asking | A week passes |
+| **Gone quiet** | A pull request or sent mail waits past **Gone quiet after**, or a thread waits on you for a day | The pull request or mail moves, the thread is answered, archived, marked done or deleted, or you mark it **Not urgent** |
+| **Not urgent** rule in **Learned** | You mark a row **Not urgent** | **Undo**, or its memory note is forgotten |
 | Notice in the notification list or the phone's **Missed** | A thread finishes, fails or needs you, or the host sees checks fail or a review asked of you | You read or clear it, the thread starts working again, or it is archived, marked done or deleted; a pull request's once its checks pass or the review is no longer asked |
 
-The rail and tab badges count only the first four kinds of row and a host low on memory, each thread once, the same on the desktop, the phone and in Ramu's topic counts. A thread waiting for room to start shows on its own row in **Threads**, not here, and gives up its place when it is archived or marked done. App and provider updates show in the notification list only.
+The rail and tab badges count only the first four kinds of row, **Gone quiet** and a host low on memory, each thread once, the same on the desktop, the phone and in Ramu's topic counts. A thread waiting for room to start shows on its own row in **Threads**, not here, and gives up its place when it is archived or marked done. App and provider updates show in the notification list only.
 
 ### How notices reach you
 
@@ -133,6 +147,7 @@ Each host decides where every notice goes, with no model call:
 - **Records are silent.** A chat line, a **Needs you** row or a notice in the list never sends a push of its own.
 - **Merged.** The first notice goes at once; any more within the next two minutes arrive together as one, such as "3 threads finished". Tapping the push opens **Needs you**, and it clears once each notice in it is dealt with.
 - **Dealt with once, cleared everywhere.** A notice sent to a channel is edited to say **Dealt with** once you act on it anywhere, where the app allows editing (Telegram, Discord, Slack, and WhatsApp within 15 minutes of sending); no further message is sent. A notice about failing checks or a live app that is down carries **Fix it** in the channel too.
+- **Quiet until needed**, when on, lets only urgent notices out: an approval or question, a failure, a live app that is down and failing checks. Everything else, including what has gone quiet, waits in **Needs you**; a reminder you set for a time still arrives. The host looks for what has gone quiet as often as **Look for what went quiet** says (every 4 hours by default) and tells you once about each new item.
 - **Quiet hours** hold notices until they end, then send what they held as one. The desktop raises no system notification during them; the notices wait in the app.
 - **A second try for what blocks work.** A thread stopped for your approval or answer and still waiting after an hour is sent once more to the other place: to your phone if it was a banner in the app or went to a channel, to a linked channel's direct messages if it went to the phone. It waits for quiet hours to end, then waits in **Needs you**.
 - **Your pull requests.** From the pull request lists the host already reads, it tells you once when checks fail on a new commit of your pull request, or when a review is asked of you. The notice opens the pull request and leaves on its own once the checks pass or the review is no longer asked. A repository the host reads for the first time tells you nothing about what was already so.
@@ -140,7 +155,7 @@ Each host decides where every notice goes, with no model call:
 - **Fix it** on a notice about failing checks or a live app that is down, in the desktop's notification list or a channel, starts the fix as the morning brief's does. Watching and building these notices and the brief take no model call; only the thread **Fix it** starts or asks does.
 - **Don't tell me about this** on a notice in the desktop's notification list mutes its kind.
 
-**Settings → Notifications**, on the desktop and the phone, holds **Morning brief**, **Mail and calendar in the brief** (on the desktop, one switch per signed-in Google or Microsoft account), **Reach me on** (a linked channel is offered on the desktop once its owner is linked), **Quiet hours** (off by default; times on the host's clock), **Second try for approvals and questions** (on by default) and **Muted notifications**, with a switch for each kind. Each host keeps its own. The phone's own **Background alerts** switches still choose which pushes it shows.
+**Settings → Notifications**, on the desktop and the phone, holds **Morning brief**, **Mail and calendar in the brief** (on the desktop, one switch per signed-in Google or Microsoft account), **Reach me on** (a linked channel is offered on the desktop once its owner is linked), **Quiet hours** (off by default; times on the host's clock), **Quiet until needed** (off by default) with **Look for what went quiet** and **Gone quiet after**, **Second try for approvals and questions** (on by default) and **Muted notifications**, with a switch for each kind. Each host keeps its own. The phone's own **Background alerts** switches still choose which pushes it shows.
 
 ### Running and Resources
 
@@ -155,7 +170,7 @@ On the phone, the host's own work (such as learning or memory cleanup) is listed
 
 ### Learned and Done for you
 
-- **Learned** lists [learning reviews](memory-and-learning.md) waiting for you to apply or dismiss them.
+- **Learned** lists [learning reviews](memory-and-learning.md) waiting for you to apply or dismiss them, and your **Not urgent** rules with **Undo**.
 - **Done for you**, under **Needs you**, lists what [shipping](git-hosting.md#shipping-a-change) did without asking in the last week, such as "Fixed failing checks on #42" or "Replied to reviewers on #42". A row opens its thread. **Undo** on a fix pushes a commit that reverts it and tells the thread not to push it again. It works while nothing came after the fix on the branch and the checkout has no uncommitted changes; otherwise undo it from the thread. **Undo** on replies deletes the replies Ramu posted; the fixes stay pushed.
 
 Nothing needs clearing. Rows leave as you answer or finish them.

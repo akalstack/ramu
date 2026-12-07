@@ -10,6 +10,7 @@ import {
   type NoticePlace,
   type NotificationPreferences,
   type ReachMeOn,
+  urgentEnough,
 } from '@ramu/shared/chat/noticeRouting'
 
 /** One event worth telling the person about, as the host hands it to the router. */
@@ -65,7 +66,8 @@ interface Outgoing {
  * Sends each event once, to one place, from the first of the person's linked hosts to see it: nothing while the person
  * is in the app (it shows its own banner) or when the request came from a channel conversation (the answer there is the
  * notice), otherwise Reach me on, the phone or a linked channel. Notices within two minutes of the last one arrive
- * together, quiet hours hold them, muted kinds are dropped, and a blocker left unanswered gets one second try in the
+ * together, quiet hours hold them, muted kinds are dropped (and with Quiet until needed's Only urgent, every kind that
+ * does not stop or break work), and a blocker left unanswered gets one second try in the
  * other place.
  */
 export class NoticeRouter {
@@ -104,6 +106,7 @@ export class NoticeRouter {
   private route(notice: RoutedNotice) {
     const preferences = this.host.preferences()
     if (preferences.muted.includes(notice.kind)) return
+    if (!urgentEnough(preferences, notice.kind, notice.chosenAt !== undefined)) return
     const place = noticePlace({ present: notice.present, origin: notice.origin, reachMeOn: preferences.reachMeOn })
     if (notice.blocker && preferences.secondTry) this.retryLater(notice, place)
     // The app in front, or the conversation the request came from, shows it there.
@@ -179,7 +182,12 @@ export class NoticeRouter {
     const timer = this.timer(SECOND_TRY_MS, () => {
       this.retries.delete(key)
       const preferences = this.host.preferences()
-      if (!preferences.secondTry || preferences.muted.includes(notice.kind)) return
+      if (
+        !preferences.secondTry ||
+        preferences.muted.includes(notice.kind) ||
+        !urgentEnough(preferences, notice.kind, notice.chosenAt !== undefined)
+      )
+        return
       const next = secondTryPlace(first, preferences.reachMeOn, this.host.channel?.() ?? null)
       if (next?.kind === 'reach') this.toPlace({ notice, on: next.on })
     })

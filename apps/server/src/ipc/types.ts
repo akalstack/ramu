@@ -119,6 +119,12 @@ export interface Services {
   noticeFixes?: import('../background/noticeFixes').NoticeFixes
   /** Sends the morning brief to paired phones, as a reminder's push goes. */
   notifyBrief?: (id: string, title: string, body: string) => void
+  /** Sends something the host saw for itself (what has gone quiet) to paired phones, as its failing checks go. */
+  notifyAlert?: (alert: {
+    id: string
+    kind: import('@ramu/shared/chat/noticeRouting').NoticeKind
+    body: string
+  }) => void
 }
 export interface RuntimeHost {
   browserDevice?(): string | undefined

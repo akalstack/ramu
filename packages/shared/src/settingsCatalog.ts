@@ -360,6 +360,27 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'notifications',
+    title: 'Quiet until needed',
+    path: 'notifications.quietUntilNeeded.onlyUrgent',
+    help: 'Only urgent notices reach you: a question, an approval, a failure, a live app that is down or a failing check. Everything else waits in Needs you.',
+    words: 'notify notification quiet until needed urgent only important interrupt focus calm',
+  },
+  {
+    section: 'notifications',
+    title: 'Look for what went quiet',
+    path: 'notifications.quietUntilNeeded.checkEveryHours',
+    help: 'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
+    words: 'gone quiet stalled follow up check how often interval hours pull request mail reply',
+  },
+  {
+    section: 'notifications',
+    title: 'Gone quiet after',
+    path: 'notifications.quietUntilNeeded.afterDays',
+    help: 'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
+    words: 'gone quiet stalled days waiting review checks mail no reply follow up',
+  },
+  {
+    section: 'notifications',
     title: 'Muted notifications',
     path: 'notifications.muted',
     help: 'Kinds you asked not to be told about. They still show in Ramu.',

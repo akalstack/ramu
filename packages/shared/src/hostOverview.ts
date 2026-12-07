@@ -104,6 +104,7 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
           doneAt: task.doneAt,
           pullRequest: task.pullRequest ?? null,
           topic: task.topic ?? null,
+          projectId: task.projectId,
         }
       }),
     ),

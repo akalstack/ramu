@@ -260,3 +260,14 @@ describe('one notice across linked hosts', () => {
     expect(await claims.claim('check:x')).toBe(true)
   })
 })
+
+it('with Quiet until needed’s Only urgent, sends only what stops or breaks work, and reminders at their time', () => {
+  preferences.quietUntilNeeded = { ...preferences.quietUntilNeeded, onlyUrgent: true }
+  const routes = router()
+  routes.notify(notice('done'))
+  routes.notify(notice('quiet', { kind: 'quiet' }))
+  routes.notify(notice('ask', { kind: 'input' }))
+  routes.notify(notice('reminder', { kind: 'scheduled', chosenAt: Date.now() }))
+  vi.advanceTimersByTime(MERGE_MS)
+  expect(pushes.flat()).toEqual(['ask', 'reminder'])
+})

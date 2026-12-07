@@ -1,6 +1,7 @@
 import { briefRows, type BriefRow } from '@ramu/shared/needsYou'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import {
+  BellOff,
   CircleAlert,
   CircleX,
   GitPullRequest,
@@ -131,16 +132,31 @@ export function NeedsYouList() {
       />
       {groupRows.map(({ group, items }) => {
         const learned = group.key === 'other' ? model.learnedCount : 0
-        if (!items.length && !learned) return null
+        // Gone quiet items have no thread row of their own here; one row says how many and opens them.
+        const quiet = group.key === 'other' ? model.quiet.length : 0
+        if (!items.length && !learned && !quiet) return null
         return (
           <ListGroup
             key={group.key}
             id={`needs-you:${group.key}`}
             title={group.title}
             icon={group.icon}
-            count={items.length + (learned ? 1 : 0)}
+            count={items.length + quiet + (learned ? 1 : 0)}
           >
             {items}
+            {quiet > 0 && (
+              <ListRow
+                icon={<BellOff />}
+                title={t('Gone quiet')}
+                status={t(quiet === 1 ? '1 waiting for days' : '{0} waiting for days', { 0: quiet })}
+                attention
+                onClick={() => {
+                  saveNeedsYouTab('brief')
+                  window.dispatchEvent(new Event(NEEDS_YOU_TAB_EVENT))
+                  overview()
+                }}
+              />
+            )}
             {learned > 0 && (
               <ListRow
                 icon={<Sparkles />}
@@ -156,7 +172,7 @@ export function NeedsYouList() {
           </ListGroup>
         )
       })}
-      {!rows.length && !lastSeen.length && !model.learnedCount && (
+      {!rows.length && !lastSeen.length && !model.learnedCount && !model.quiet.length && (
         <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('Nothing waits on you')}</p>
       )}
     </SectionList>
