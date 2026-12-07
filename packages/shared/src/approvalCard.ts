@@ -41,6 +41,9 @@ export interface ApprovalView {
 /** Fact kinds whose text is an English translation key rather than a name. */
 export const TRANSLATED_FACTS: ReadonlySet<ApprovalFact['kind']> = new Set(['checkout', 'access', 'check'])
 
+/** Where an approval runs, for a card shown away from its thread: the host's name and the agent's folder. */
+export const approvalWhere = (host: string, cwd: string | undefined) => [host, cwd].filter(Boolean).join(' · ')
+
 export const SUMMARY_MAX = 280
 export const SUMMARY_LINES = 3
 export const DETAILS_MAX = 20_000

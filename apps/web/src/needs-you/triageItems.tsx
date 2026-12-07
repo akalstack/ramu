@@ -38,6 +38,10 @@ import { heldFingerprint, useNeedsYouItems } from './useNeedsYouItems'
 
 /** An approval the detail pane answers with the one approval card. */
 export interface TriageApproval {
+  sessionId: string
+  requestId: string
+  /** The host's name, which the card shows with the agent's folder. */
+  hostName: string
   question: string
   allow: () => Promise<unknown>
   always: () => Promise<unknown>
@@ -125,6 +129,9 @@ export function useTriageItems() {
       ...(request?.kind === 'approval'
         ? {
             approval: {
+              sessionId: request.sessionId,
+              requestId: request.requestId,
+              hostName: computers.find((computer) => computer.id === host)?.name ?? '',
               question: content.detail,
               allow: reply(true, 'once'),
               always: reply(true, 'thread'),

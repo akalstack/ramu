@@ -5,7 +5,7 @@ import { laterUntil, type LaterChoice } from '@ramu/shared/needsYouLater'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/page-header'
 import { Row } from '@/components/list-row'
-import { ApprovalCard } from '@/components/approval-card'
+import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { CircleCheck, Clock, Inbox, Sparkles, Sunrise } from '@/icons'
@@ -26,6 +26,7 @@ import { ShipActivityList } from './ShipActivity'
 import { LaterList, LearnedRules, putLater } from './GoneQuiet'
 import { useNeedsYouModel } from './useNeedsYou'
 import { useTriageItems, type TriageItem } from './triageItems'
+import { PaneApproval } from './PendingInput'
 import { NEEDS_YOU_TAB_EVENT } from './NeedsYouList'
 
 const BRIEF_ID = 'brief'
@@ -353,6 +354,9 @@ function BriefPane({ hosts }: { hosts: string[] }) {
   )
 }
 
+/** Needs you answers an approval with A and D, the same keys as every other item; Always stays a click. */
+const PANE_KEYS: ApprovalKeys = { allow: 'a', always: null, deny: 'd' }
+
 /** The selected item: where it is, what it is, its step, and Later. */
 function ItemPane({
   item,
@@ -372,15 +376,24 @@ function ItemPane({
       .finally(() => setBusy(false))
   }
   const step = item.approval ? (
-    <ApprovalCard
-      question={item.approval.question}
-      onAllow={() => run(item.approval!.allow)}
-      onAlways={() => run(item.approval!.always)}
-      onDeny={() => run(item.approval!.deny)}
-      busy={busy || !item.online || viewOnly}
-      shortcuts={!viewOnly && item.online}
-      keys={{ allow: 'a', always: null, deny: 'd' }}
-      hint={false}
+    <PaneApproval
+      sessionId={item.approval.sessionId}
+      requestId={item.approval.requestId}
+      place={item.approval.hostName}
+      keys={PANE_KEYS}
+      disabled={!item.online || viewOnly}
+      fallback={
+        <ApprovalCard
+          question={item.approval.question}
+          onAllow={() => run(item.approval!.allow)}
+          onAlways={() => run(item.approval!.always)}
+          onDeny={() => run(item.approval!.deny)}
+          busy={busy || !item.online || viewOnly}
+          shortcuts={!viewOnly && item.online}
+          keys={PANE_KEYS}
+          hint={false}
+        />
+      }
     />
   ) : (
     <NeedsYouDetail.Provider value>{item.detail}</NeedsYouDetail.Provider>

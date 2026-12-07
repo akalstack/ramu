@@ -702,6 +702,8 @@ type AgentEventBody =
       approvalProvider?: AgentProvider
       /** What the card shows at a glance, when the asker knows more than `title` and `detail` say. */
       brief?: ApprovalBrief
+      /** The folder the agent works in, so an approval answered outside its thread still says where it runs. */
+      cwd?: string
     }
   /** Plan usage a provider reported. Handed to the usage store and never recorded in the chat. */
   | { kind: 'usage'; readings: UsageReading[] }

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import type { ApprovalKeys } from '@/components/approval-card'
 import { useAgentStream } from '../views/agent/hooks/useAgentStream'
 import { outcomesOf, questionStatesOf } from '../views/agent/lib/derive'
 import { QuestionDock } from '../chat/QuestionCard'
@@ -80,5 +81,45 @@ export function PendingApprovals({ sessionId, elsewhere = false }: { sessionId: 
         />
       ))}
     </div>
+  )
+}
+
+/**
+ * One approval in Needs you's detail pane, as the thread's own card: the full command or input, the host and folder it
+ * runs in, and why. Until the thread's events load, `fallback` stands in.
+ */
+export function PaneApproval({
+  sessionId,
+  requestId,
+  place,
+  keys,
+  disabled,
+  fallback,
+}: {
+  sessionId: string
+  requestId: string
+  place: string
+  keys: ApprovalKeys
+  disabled: boolean
+  fallback: ReactNode
+}) {
+  const { events } = useAgentStream(sessionId)
+  const outcomes = useMemo(() => outcomesOf(events), [events])
+  const event = events.find(
+    (entry): entry is Extract<typeof entry, { kind: 'permission-request' }> =>
+      entry.kind === 'permission-request' && entry.requestId === requestId,
+  )
+  if (!event || outcomes.has(requestId)) return fallback
+  return (
+    <PermissionRequestCard
+      event={event}
+      sessionId={sessionId}
+      pending
+      outcome={undefined}
+      elsewhere
+      place={place}
+      keys={keys}
+      disabled={disabled}
+    />
   )
 }

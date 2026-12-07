@@ -434,6 +434,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         title: e.title,
         command: e.detail,
         view: approvalView(e),
+        ...(e.cwd ? { cwd: e.cwd } : {}),
         decision: resolved.has(e.requestId)
           ? /allow|approv/.test(resolved.get(e.requestId)!)
             ? 'allow'

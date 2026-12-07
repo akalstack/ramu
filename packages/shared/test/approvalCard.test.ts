@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approvalView, firstParagraph } from '../src/approvalCard'
+import { approvalView, approvalWhere, firstParagraph } from '../src/approvalCard'
 import { threadStartBrief, toolApprovalBrief } from '../src/approvalBrief'
 import type { AgentEvent } from '../src/types'
 
@@ -199,5 +199,13 @@ describe('approvalView', () => {
     expect(view.icon).toBe('file')
     expect(view.summary).toEqual({ kind: 'file', path: '/a.md', added: 2 })
     expect(view.details).toEqual({ kind: 'code', text: 'a\nb' })
+  })
+})
+
+describe('approvalWhere', () => {
+  it('names the host and the folder the agent works in, or whichever is known', () => {
+    expect(approvalWhere('MacBook', '/Users/me/shop')).toBe('MacBook · /Users/me/shop')
+    expect(approvalWhere('MacBook', undefined)).toBe('MacBook')
+    expect(approvalWhere('', '/Users/me/shop')).toBe('/Users/me/shop')
   })
 })

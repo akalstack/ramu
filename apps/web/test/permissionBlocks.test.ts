@@ -220,3 +220,35 @@ describe('permission request visibility', () => {
     expect(done).toContain('Allowed · Start a thread in {0}: Add thread_archive tool for agents')
   })
 })
+
+describe('PermissionRequestCard in Needs you', () => {
+  it('shows an approval in Needs you in full: the exact command, where it runs, and why', () => {
+    const command = 'pnpm --filter server db:migrate --env staging\n' + 'echo step\n'.repeat(12)
+    const html = renderToStaticMarkup(
+      createElement(PermissionRequestCard, {
+        event: {
+          kind: 'permission-request',
+          requestId: 'r1',
+          toolName: 'Bash',
+          title: 'Bash',
+          detail: `${command}\nApplies the new columns before the tests run.`,
+          approvalCommand: command,
+          cwd: '/Users/me/code/shop',
+        },
+        sessionId: 's1',
+        pending: true,
+        outcome: undefined,
+        elsewhere: true,
+        place: 'MacBook',
+        keys: { allow: 'a', always: null, deny: 'd' },
+      }),
+    )
+    expect(html).toContain('pnpm --filter server db:migrate --env staging')
+    // The command box scrolls rather than clipping a long command.
+    expect(html).toMatch(/<pre[^>]*overflow-auto[^>]*>[^<]*echo step/)
+    const where = html.match(/<p[^>]*data-approval-where[^>]*>(.*?)<\/p>/)?.[1]?.replace(/<[^>]+>/g, '')
+    expect(where).toBe('MacBook·/Users/me/code/shop')
+    expect(html).toContain('Applies the new columns before the tests run.')
+    expect([...html.matchAll(/<kbd[^>]*>([^<]*)<\/kbd>/g)].map((match) => match[1])).toEqual(['A', 'D'])
+  })
+})

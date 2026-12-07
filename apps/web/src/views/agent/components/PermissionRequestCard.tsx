@@ -28,7 +28,7 @@ import {
 } from '@/icons'
 import { approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import { FactChip, RequestCardDone, RequestCode, RequestDetails } from '@/components/request-card'
-import { ApprovalCard } from '@/components/approval-card'
+import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { StatusGlyph } from '@/components/status-glyph'
 import { GHOST_TEXT_BUTTON_CLASS } from '@/components/button-classes'
 import { MarkdownText } from '../../../chat/MarkdownText'
@@ -52,6 +52,9 @@ export function PermissionRequestCard({
   outcome,
   elsewhere = false,
   docked = false,
+  place,
+  keys,
+  disabled = false,
 }: {
   event: Extract<AgentEvent, { kind: 'permission-request' }>
   sessionId: string
@@ -61,6 +64,14 @@ export function PermissionRequestCard({
   elsewhere?: boolean
   /** The open card sits above the message box (the thread view), so the transcript keeps one quiet line for it. */
   docked?: boolean
+  /**
+   * Shown away from its thread with nothing else saying where it runs (Needs you): the host's name, with the folder the
+   * agent works in beside it. `keys` then answers it with that page's own keys, and `disabled` keeps it unanswerable
+   * while its host is offline or shared view-only.
+   */
+  place?: string
+  keys?: ApprovalKeys
+  disabled?: boolean
 }) {
   useLanguage()
   const { invoke, id: host } = useHost()
@@ -291,9 +302,10 @@ export function PermissionRequestCard({
   return (
     <ApprovalCard
       data-activity-request={e.requestId}
-      shortcuts={pending && !elsewhere}
+      shortcuts={pending && !disabled && (!elsewhere || !!keys)}
       hint={!elsewhere}
-      busy={busy}
+      busy={busy || disabled}
+      {...(keys ? { keys } : {})}
       question={
         <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5">
           <span className="inline-flex items-center gap-1.5">
@@ -373,6 +385,7 @@ export function PermissionRequestCard({
       }
     >
       {(view.facts.length > 0 ||
+        place !== undefined ||
         (summary && summary.kind !== 'code') ||
         e.outward ||
         details ||
@@ -380,6 +393,19 @@ export function PermissionRequestCard({
         (e.projectLocation && parent) ||
         e.approvalReviewRule) && (
         <div className="flex min-w-0 flex-col gap-2">
+          {place !== undefined && (place || e.cwd) && (
+            <p className="m-0 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground" data-approval-where>
+              <FolderOpen size={13} className="flex-none" aria-hidden />
+              {place && <span className="flex-none">{place}</span>}
+              {place && e.cwd && <span aria-hidden>·</span>}
+              {/* A long folder keeps its end, the part that tells checkouts apart. */}
+              {e.cwd && (
+                <span dir="rtl" className="min-w-0 truncate text-left font-mono" title={e.cwd}>
+                  <bdi dir="ltr">{e.cwd}</bdi>
+                </span>
+              )}
+            </p>
+          )}
           {view.facts.length > 0 && (
             <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
               {view.facts.map((fact, index) => {

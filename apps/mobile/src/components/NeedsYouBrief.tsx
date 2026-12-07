@@ -2,7 +2,7 @@ import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pul
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
 import {
   ChevronRight,
   CircleAlert,
@@ -20,6 +20,7 @@ import { lowMemoryDetail } from '@ramu/shared/resources'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
+import { approvalSheetText } from '../runtime/needsYouItems'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
@@ -379,9 +380,9 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
       : undefined
   // Outward actions, new projects and host links have their own steps; their full card answers them.
   const plain = !!permission && !permission.outward && !permission.projectLocation && !permission.hostLink
-  const code = permission?.view.details?.kind === 'code' ? permission.view.details.text : permission?.command
-  const why =
-    permission?.view.reason ?? (permission?.view.summary?.kind === 'text' ? permission.view.summary.text : null)
+  const shown = permission
+    ? approvalSheetText(permission, store.computers.find((entry) => entry.id === briefRowHost(row))?.name ?? '')
+    : null
   const gone = quiet ? quietWhy(quiet, say, store.language) : ''
   const open = () => {
     tap()
@@ -403,22 +404,29 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
         {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
         {gone ? ` · ${gone}` : ''}
       </T>
-      {plain && code ? (
-        <View
+      {plain && shown?.input ? (
+        <ScrollView
+          nestedScrollEnabled
           style={{
+            maxHeight: 220,
             borderRadius: radius.m,
             borderWidth: 1,
             borderColor: c.line,
             backgroundColor: c.fill,
-            padding: space.m,
           }}
+          contentContainerStyle={{ padding: space.m }}
         >
-          <T mono size={font.control} selectable numberOfLines={6}>
-            {code}
+          <T mono={shown.input.code} size={font.control} selectable>
+            {shown.input.text}
           </T>
-        </View>
+        </ScrollView>
       ) : null}
-      {plain && why ? <T tone="text2">{why}</T> : null}
+      {plain && shown?.where ? (
+        <T mono size={font.caption} tone="text2" numberOfLines={2}>
+          {shown.where}
+        </T>
+      ) : null}
+      {plain && shown?.why ? <T tone="text2">{shown.why}</T> : null}
       {request?.kind === 'approval' && plain && !viewOnly ? (
         <View style={{ gap: space.s }}>
           <Button title={say('Allow once')} disabled={off} onPress={() => allow('once')} style={{ minHeight: 50 }} />

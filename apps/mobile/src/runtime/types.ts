@@ -202,6 +202,8 @@ export type TranscriptItem = (
       command: string
       /** What the card shows: the question, the item's name, its facts, summary and details. */
       view: import('@ramu/shared/approvalCard').ApprovalView
+      /** The folder the agent works in. */
+      cwd?: string
       decision?: 'allow' | 'deny'
       /** Where an approval was saved, so it can be forgotten. */
       saved?: 'project' | 'user' | 'destination'

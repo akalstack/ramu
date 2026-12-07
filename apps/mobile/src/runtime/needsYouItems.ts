@@ -4,6 +4,7 @@ import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { CheckpointCopy } from '@ramu/shared/continuation'
 import { quietFingerprint, quietTargets, type GoneQuietItem, type NotUrgentTarget } from '@ramu/shared/goneQuiet'
 import { briefRowHost, briefRowLater, briefRows, type BriefRow, type NeedsYouModel } from '@ramu/shared/needsYou'
+import { approvalWhere, type ApprovalView } from '@ramu/shared/approvalCard'
 import { laterKey } from '@ramu/shared/needsYouLater'
 import {
   NEEDS_YOU_ORDER,
@@ -155,6 +156,29 @@ export function triageGroups(items: readonly TriageItem[]): { group: TriageGroup
     group,
     items: items.filter((item) => TRIAGE_OF_PLACE[item.place] === group),
   })).filter((entry) => entry.items.length)
+}
+
+/**
+ * What an approval's sheet shows so it can be answered there: the exact command or tool input in full (the host already
+ * took out every secret it knows), where it runs, and why the agent asks.
+ */
+export function approvalSheetText(
+  permission: { view: ApprovalView; command: string; cwd?: string },
+  hostName: string,
+): { input: { text: string; code: boolean } | null; where: string; why: string | null } {
+  const { details, summary, reason } = permission.view
+  const input = details
+    ? { text: details.text, code: details.kind === 'code' }
+    : summary?.kind === 'code'
+      ? { text: summary.text, code: true }
+      : permission.command.trim()
+        ? { text: permission.command.trim(), code: true }
+        : null
+  return {
+    input,
+    where: approvalWhere(hostName, permission.cwd),
+    why: reason ?? (summary?.kind === 'text' && summary.text !== input?.text ? summary.text : null),
+  }
 }
 
 /** How many things wait on the person: Waiting's items, each once. */

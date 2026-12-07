@@ -240,6 +240,7 @@ export class SessionRecorder {
     )
       return
     if (recorded.kind === 'permission-request') {
+      if (!recorded.cwd) recorded = { ...recorded, cwd: this.host.get(id).cwd }
       const pending = this.host.live.get(id)?.pending.get(recorded.requestId)
       const command =
         recorded.approvalCommand ??

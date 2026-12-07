@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { needsYouItemCount, triageGroups, triageItems } from '../src/runtime/needsYouItems.ts'
+import { approvalSheetText, needsYouItemCount, triageGroups, triageItems } from '../src/runtime/needsYouItems.ts'
+import { approvalView } from '@ramu/shared/approvalCard'
 import { buildNeedsYou } from '../src/runtime/needsYou.ts'
 
 const NOW = new Date(2026, 9, 17, 15, 0, 0).getTime()
@@ -95,4 +96,26 @@ test('Items in Later leave Waiting and its count until they come back', () => {
       .sort(),
     [`mac|held:${one.held.taskId}`, `mac|notice:${reminder.id}`, `mac|stranded:away:${lost.copy.taskId}`].sort(),
   )
+})
+
+test('An approval sheet shows the exact command in full, the host and folder it runs in, and why', () => {
+  const command = `pnpm --filter server db:migrate\n${'echo step\n'.repeat(200)}`.trim()
+  const event = {
+    kind: 'permission-request',
+    requestId: 'r1',
+    toolName: 'Bash',
+    title: 'Bash',
+    detail: `${command}\nApplies the new columns before the tests run.`,
+    approvalCommand: command,
+  }
+  const shown = approvalSheetText(
+    { view: approvalView(event), command: event.detail, cwd: '/Users/me/shop' },
+    'MacBook',
+  )
+  assert.equal(shown.input?.code, true)
+  assert.equal(shown.input?.text, command)
+  assert.equal(shown.where, 'MacBook · /Users/me/shop')
+  assert.equal(shown.why, 'Applies the new columns before the tests run.')
+  // An older host does not send the folder; the sheet still says which host.
+  assert.equal(approvalSheetText({ view: approvalView(event), command: event.detail }, 'MacBook').where, 'MacBook')
 })
