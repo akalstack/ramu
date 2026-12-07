@@ -68,7 +68,12 @@ export function SectionList({
       <div className="flex flex-none flex-col gap-1 px-2 pt-0.5 pb-1.5">
         {(title || actions) && (
           <div className="@container flex min-h-8 items-center gap-1 pl-2">
-            <h2 className="m-0 min-w-0 flex-1 truncate text-control font-medium text-foreground">{title ?? label}</h2>
+            {/* A control as the title (a picker) truncates its own text; clipping here would cut off its hover fill. */}
+            <h2
+              className={`m-0 min-w-0 flex-1 text-control font-medium text-foreground ${typeof (title ?? label) === 'string' ? 'truncate' : 'flex'}`}
+            >
+              {title ?? label}
+            </h2>
             {actions && <div className="flex flex-none items-center gap-0.5">{actions}</div>}
           </div>
         )}

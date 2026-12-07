@@ -180,7 +180,7 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
               ),
               onSelect: () => select(computer.id, { kind: 'ramu' }),
             }))}
-            className="-ml-2 flex min-h-7 max-w-full items-center gap-1.5 rounded-(--radius-s) px-2 text-control font-medium text-foreground hover:bg-hover"
+            className="-ml-2 h-7 border-0 max-w-[calc(100%+0.5rem)] min-w-0 justify-start gap-1.5 rounded-(--radius-s) px-2 text-[length:var(--font-control)] font-medium text-foreground focus-visible:ring-0 aria-expanded:bg-fill-hover"
             icon={
               <>
                 <span className="truncate">{name}</span>
