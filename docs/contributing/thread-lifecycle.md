@@ -52,6 +52,7 @@ The person should be able to start several threads, leave, and come back to a sh
 ### End
 
 - **Done** (`tasks.done_at`, `thread_done`, **Mark done**) moves a thread out of the open list and stops what it runs; it is how agents end delivered work (`THREAD_DONE_PREAMBLE` in `agent/guidance.ts`). **Archive** (`thread_archive`, `tasks.archive`) hides it and keeps its files. Only Ramu's chat gets `thread_archive`, to use when the person asks; otherwise archiving is the person's and `ThreadCleanup`'s, which archives done threads nobody opened for a week. A `thread-archive-after-turn:` wish without `done`, saved by a thread that archived itself before this rule, is still carried out by `archiveAfterTurns()`.
+- When a thread's completed final report reaches the thread that started or follows it, `ThreadService.settleReported()` marks delivered work done (`DoneReason` `delivered`) and archives throwaway threads; see item 8.
 - `ThreadCleanup` (hourly; rules in `packages/shared/src/threadCleanup.ts`) marks threads done by themselves (all PRs merged or closed, a project-less or routine run quiet for a day, a parent done), archives threads done for 7 days and not opened, deletes archived ones after **Delete archived threads after**, and holds unpushed work for Keep / Push / Discard. Cleanup has a weekly **Undo**.
 
 ### Capacity
@@ -123,13 +124,14 @@ One action takes a verified thread to merged, pushed or a PR, one thread at a ti
 - Threads of one project may message each other with `thread_message`; the message is labelled with the sender thread, as reports are.
 - **UI:** an optional board grouping in the Threads section (see UI/UX).
 
-### 8. Auto-done, then auto-archive
+### 8. Auto-done, then auto-archive — built
 
-Delivered work leaves the open list at once but stays findable; archive follows later, both reusing what exists.
+Delivered work leaves the open list as soon as its report arrives but stays findable; archive follows later, both reusing what exists.
 
-- **Delivered → done right away** (`tasks.done_at`, the existing **Done** list, with Undo), recorded as a new `DoneReason` `delivered`.
-- **Done → archived after 7 days unopened** (existing `dueForArchive`, `DONE_ARCHIVE_DAYS`). Throwaway threads (`readOnly` reviews, `checkWith` runs, advisor consultations) are done and archived when their report reaches the starting thread.
-- **UI:** an Undo toast when a delivered thread moves to Done; **Archived** filter already exists.
+- **Data:** no schema change. `DoneReason` (`packages/shared/src/threadCleanup.ts`) gains `delivered`, carried on the `thread-done` event as `reason`. Threads started with `checkWith` get an app_state `check-run-thread:` marker beside the read-only one (`agent/readOnlyThreads.ts`), removed with the thread.
+- **Server:** after `ThreadService.report()` hands a thread's completed final report to the thread that started or follows it, `settleReported()` runs. A thread whose own branch has commits since its worktree was made (the branch's first reflog entry) with nothing uncommitted or unpushed, or whose pull request is open or merged, is marked done (`tasks.done`). A throwaway thread (`readOnly` reviews and advisor consultations, `checkWith` runs) is marked done and archived; a `checkWith` run with unsaved work is only marked done. Pinned or kept threads, and ones still running commands, servers, helpers, browser tabs or computer use, are left alone. Done threads are archived after `DONE_ARCHIVE_DAYS` (7) unopened by `ThreadCleanup` (`dueForArchive`), as before.
+- **UI:** where the report arrived, a card "Delivered, so "…" moved to Done." with **Undo** (desktop `ThreadArchivedCard`; the phone shows the same line), or "Archived "…"." with **Undo** for a throwaway thread. Archived threads are found with the **Archived** filter.
+- **Tests:** `apps/server/test/threads.test.ts` (pushed work moves to Done with the card, no new work stays open, a read-only review is archived, busy threads are left), `packages/shared/test/threadCleanup.test.ts` for the 7-day archive.
 
 ### 9. Capacity for heavy commands
 
@@ -177,7 +179,7 @@ In Ramu's chat: one result line, the link, up to 3 points, **Show more** for the
 
 ### Archive
 
-A delivered thread moves to Done with an **Undo** toast; archived threads are found with the **Archived** filter (desktop **Work → Threads**, phone Threads list), as today.
+A delivered thread moves to Done with an **Undo** card where its report arrived (built); archived threads are found with the **Archived** filter (desktop **Work → Threads**, phone Threads list), as today.
 
 ## Product decisions
 

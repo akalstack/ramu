@@ -253,7 +253,9 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         id,
         ...(e.afterTurn
           ? noteTitle('Marks “{0}” done when this turn ends.', { 0: e.title })
-          : noteTitle('Marked “{0}” done.', { 0: e.title })),
+          : e.reason === 'delivered'
+            ? noteTitle('Delivered, so “{0}” moved to Done.', { 0: e.title })
+            : noteTitle('Marked “{0}” done.', { 0: e.title })),
       })
     else if (e.kind === 'thread-room-started')
       items.push({ kind: 'note', id, ...noteTitle('“{0}” started.', { 0: e.title }) })

@@ -17,7 +17,20 @@ export function isReadOnlyThread(db: Db, taskId: string): boolean {
   return Boolean(db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(key(taskId)))
 }
 
+/** A thread started only to run the project's checks (`checkWith`): done and archived once it has reported. */
+const checkRunKey = (taskId: string) => `check-run-thread:${taskId}`
+
+export function markCheckRun(db: Db, taskId: string): void {
+  db.prepare(
+    'INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+  ).run(checkRunKey(taskId), 'true')
+}
+
+export function isCheckRun(db: Db, taskId: string): boolean {
+  return Boolean(db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(checkRunKey(taskId)))
+}
+
 /** A deleted thread leaves no marker behind. */
 export function forgetReadOnly(db: Db, taskId: string): void {
-  db.prepare('DELETE FROM app_state WHERE key = ?').run(key(taskId))
+  db.prepare('DELETE FROM app_state WHERE key IN (?, ?)').run(key(taskId), checkRunKey(taskId))
 }

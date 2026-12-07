@@ -1088,6 +1088,85 @@ describe('related threads', () => {
     expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{12}, not pushed/)
   })
 
+  /** The thread's agent finishes with `text` as its last message, as the host records it. */
+  const finish = (sessionId: string, text: string) => {
+    sessions.get(sessionId)!.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      sessionId,
+      JSON.stringify({ kind: 'text', text }),
+    )
+  }
+
+  it('moves a thread whose pushed work it reports to Done, with an Undo card where the report arrived', async () => {
+    const remote = mkdtempSync(join(tmpdir(), 'ramu-agent-threads-remote-'))
+    execFileSync('git', ['init', '-q', '--bare', remote])
+    execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: apiRoot })
+    execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: apiRoot })
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Write the migration', checkout: 'worktree' }],
+    })
+    const threadId = out.started[0].threadId as string
+    await service.tick()
+    const cwd = ws.listBindings(threadId)[0]!.cwd
+    const git = (...args: string[]) => execFileSync('git', args, { cwd })
+    writeFileSync(join(cwd, 'migration.ts'), 'export {}\n')
+    git('add', 'migration.ts')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'migration')
+    git('push', '-q', 'origin', 'HEAD:main')
+    finish('started-1', 'Migration pushed to main.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
+    expect(ws.getTask(threadId).status).not.toBe('archived')
+    expect(doneCards).toEqual([{ id: 'caller', taskId: threadId, title: 'Write the migration', reason: 'delivered' }])
+  })
+
+  it('leaves a thread open when its report shows no new work, or work that is not pushed', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Explain the schema', checkout: 'worktree' }],
+    })
+    await service.tick()
+    finish('started-1', 'The schema has one table.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(out.started[0].threadId).doneAt ?? null).toBeNull()
+    expect(doneCards).toEqual([])
+  })
+
+  it('marks a read-only review done and archives it once its report reaches the starting thread', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Review the dueDate change for bugs', readOnly: true }],
+    })
+    const threadId = out.started[0].threadId as string
+    finish('started-1', 'No bugs found.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(threadId)).toMatchObject({ status: 'archived', doneAt: expect.any(Number) })
+    expect(archiveCards).toEqual([{ id: 'caller', taskId: threadId, title: expect.any(String) }])
+  })
+
+  it('leaves a thread that still runs commands, or that the person pinned, for the person and cleanup', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Review the auth change', readOnly: true }],
+    })
+    const threadId = out.started[0].threadId as string
+    doneImpact = { ...doneImpact, commands: 1 }
+    finish('started-1', 'Looks fine.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(threadId)).toMatchObject({ status: expect.not.stringMatching('archived') })
+    expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
+  })
+
   it('marks a started thread’s brief as the starting thread’s message, not the person’s', async () => {
     const { task } = await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })

@@ -48,7 +48,8 @@ export interface CleanupThread {
 export const untouchable = (thread: CleanupThread) =>
   thread.outcome === 'busy' || thread.pinned || thread.kept || thread.ramuChat
 
-export type DoneReason = 'pull-request' | 'result' | 'parent'
+/** Why a thread was marked done without the person: `delivered` is set by the host when the thread's report arrives. */
+export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered'
 
 /**
  * Threads that are done by themselves: their pull requests all merged or closed, a chore or routine run that delivered

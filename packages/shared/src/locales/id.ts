@@ -9857,6 +9857,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restored a thread': 'Memulihkan thread',
   'Restoring a thread': 'Memulihkan thread',
   'Marked “{0}” done.': '“{0}” ditandai selesai.',
+  'Delivered, so “{0}” moved to Done.': '“{0}” sudah terkirim, jadi dipindah ke Selesai.',
   'Marks “{0}” done when this turn ends.': '“{0}” ditandai selesai saat giliran ini selesai.',
   'Marked a thread done': 'Menandai thread selesai',
   'Marking a thread done': 'Menandai thread selesai',

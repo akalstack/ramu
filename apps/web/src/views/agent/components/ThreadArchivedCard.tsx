@@ -45,7 +45,9 @@ export function ThreadArchivedCard({
         ? t('Marks “{0}” done when this turn ends.', { 0: event.title })
         : t('Archives “{0}” when this turn ends.', { 0: event.title })
       : done
-        ? t('Marked “{0}” done.', { 0: event.title })
+        ? event.kind === 'thread-done' && event.reason === 'delivered'
+          ? t('Delivered, so “{0}” moved to Done.', { 0: event.title })
+          : t('Marked “{0}” done.', { 0: event.title })
         : t('Archived “{0}”.', { 0: event.title })
   return (
     <div className="my-1 flex min-w-0 items-center gap-2 text-caption text-muted-foreground">

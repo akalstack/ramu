@@ -66,7 +66,7 @@ import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
-import { markReadOnly } from '../agent/readOnlyThreads'
+import { isCheckRun, isReadOnlyThread, markCheckRun, markReadOnly } from '../agent/readOnlyThreads'
 import { ADVISOR_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
@@ -3313,6 +3313,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
         if (entry.unpackCheckpoint)
           for (const binding of this.workspace.listBindings(task.id)) await unpackCheckpoint(binding.cwd)
         if (entry.readOnly) markReadOnly(this.db, task.id)
+        if (entry.checkWith) markCheckRun(this.db, task.id)
         if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
@@ -3876,7 +3877,62 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       await this.agents
         .submit(source.id, text, 'queue', [], undefined, false, from, true)
         .catch((error) => console.error('Thread report:', error))
+      if (outcome.status === 'completed')
+        await this.settleReported(row.targetTaskId, source.id).catch((error) => console.error('Thread report:', error))
     }
+  }
+
+  /**
+   * Once a thread's final report has reached the thread that started or follows it, finished work leaves the open
+   * list. Delivered work (new commits on its own branch, all pushed, or a pull request open or merged) moves to Done,
+   * with an Undo card where the report arrived. A throwaway thread (a read-only review or advisor, or a `checkWith`
+   * run) is done and archived, unless its checkout holds work not yet on the remote. Pinned or kept threads, and ones
+   * still running commands, servers, helpers, tabs or computer use, are left for the person and cleanup.
+   */
+  private async settleReported(taskId: string, sourceSessionId: string): Promise<void> {
+    let task: Task
+    try {
+      task = this.workspace.getTask(taskId)
+    } catch {
+      return
+    }
+    if (task.status === 'archived' || task.doneAt || task.pinnedAt !== null || isRamuChat(task)) return
+    if (this.keptByPerson(taskId)) return
+    const impact = (await this.invoke('tasks.doneImpact', [taskId])) as ThreadDoneImpact
+    if (impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer) return
+    const readOnly = isReadOnlyThread(this.db, taskId)
+    const throwaway = readOnly || isCheckRun(this.db, taskId)
+    // A read-only thread cannot have changed its checkout; a shared one's changes are someone else's.
+    const unsaved = readOnly ? [] : await this.unsavedWork(taskId)
+    if (!throwaway && (unsaved.length || !(await this.delivered(task)))) return
+    await this.invoke('tasks.done', [taskId, true])
+    if (throwaway && !unsaved.length) {
+      await this.invoke('tasks.archive', [taskId, true])
+      this.agents.threadArchived(sourceSessionId, { taskId, title: task.title })
+    } else this.agents.threadDone(sourceSessionId, { taskId, title: task.title, reason: 'delivered' })
+    this.changed()
+  }
+
+  /** New commits on the thread's own branch that are all on the remote, or a pull request that is open or merged. */
+  private async delivered(task: Task): Promise<boolean> {
+    if (task.pullRequest && task.pullRequest.state !== 'closed') return true
+    const bindings = this.workspace
+      .listBindings(task.id)
+      .filter((binding) => binding.taskBranch && existsSync(binding.cwd))
+    for (const binding of bindings) {
+      try {
+        // The branch's reflog starts where the worktree was made, so its first entry is where the thread began.
+        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', binding.taskBranch!]))
+          .trim()
+          .split('\n')
+          .at(-1)
+        const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
+        if (start && head && start !== head) return true
+      } catch {
+        // Not readable: not counted as delivered.
+      }
+    }
+    return false
   }
 
   /** An archived or deleted thread sends no more reports, so a follow-up does not wait for it. */
