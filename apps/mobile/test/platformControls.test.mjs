@@ -5556,7 +5556,10 @@ function chatView() {
       },
       useEffect() {},
       useMemo: (make) => make(),
-      useContext: () => () => {},
+      useCallback: (callback) => callback,
+      // Every context reads as a callback that does nothing; the open rows' memory also answers get and set, and
+      // remembers nothing, so each row starts closed.
+      useContext: () => Object.assign(() => {}, { get() {}, set() {} }),
     },
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/i18n': { translate: (_language, text) => text },

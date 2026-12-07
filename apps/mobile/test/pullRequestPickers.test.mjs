@@ -52,6 +52,9 @@ const nodes = (tree) => {
   return found
 }
 
+/** Where the picker's people search would ask: a thread's repository on one host. */
+const source = { computerId: 'host', taskId: 'task', repoId: 'repo', url: null }
+
 const candidates = {
   reviewers: [
     { login: 'ana', name: 'Ana Lima' },
@@ -67,7 +70,7 @@ test('a picker lists the search’s matches with a check on each chosen one, and
   const { PickerOptions } = load()
   const changes = []
   const tree = PickerOptions({
-    computerId: 'host',
+    source,
     kind: 'reviewers',
     candidates,
     chosen: ['ana'],
@@ -89,7 +92,7 @@ test('a picker lists the search’s matches with a check on each chosen one, and
 test('a name typed by hand is offered to add, and a milestone closes the picker once chosen', () => {
   const { PickerOptions } = load()
   const typed = nodes(
-    PickerOptions({ computerId: 'host', kind: 'reviewers', candidates, chosen: [], query: 'dee', onChange() {} }),
+    PickerOptions({ source, kind: 'reviewers', candidates, chosen: [], query: 'dee', onChange() {} }),
   ).filter((node) => node.type === 'SheetOption')
   assert.deepEqual(
     typed.map((node) => node.props.title),
@@ -99,7 +102,7 @@ test('a name typed by hand is offered to add, and a milestone closes the picker 
   const changes = []
   const [milestone] = nodes(
     PickerOptions({
-      computerId: 'host',
+      source,
       kind: 'milestone',
       candidates,
       chosen: [],
@@ -115,7 +118,7 @@ test('a name typed by hand is offered to add, and a milestone closes the picker 
 
 test('a field row reads its choices aloud, or that there are none', () => {
   const { PickerRow } = load()
-  const row = (kind) => PickerRow({ computerId: 'host', kind, candidates, onPress() {} })
+  const row = (kind) => PickerRow({ source, kind, candidates, onPress() {} })
   assert.equal(row('reviewers').props.accessibilityLabel, 'Reviewers: ana')
   assert.equal(row('labels').props.accessibilityLabel, 'Labels: No labels')
 })
