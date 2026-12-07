@@ -14,7 +14,7 @@ import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
-import { awayFromEnd, gestured, newFollowIntent, pressed, scrolled, wentToEnd } from '../lib/followIntent'
+import { awayFromEnd, gestured, measured, newFollowIntent, pressed, scrolled, wentToEnd } from '../lib/followIntent'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
 import { ScrollToLatestButton } from './ScrollToLatestButton'
@@ -93,6 +93,7 @@ export function TranscriptList({
   const [following, setFollowing] = useState(opening.end)
   const [away, setAway] = useState(false)
   const [ready, setReady] = useState(false)
+  const landed = useRef(false)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [touched, setTouched] = useState<string[]>([])
   const [selected, setSelected] = useState<string[]>([])
@@ -121,7 +122,8 @@ export function TranscriptList({
       sync()
     }
     const onScroll = (event: Event) => {
-      if (event.target !== viewport) return
+      // The scroll the browser makes as a hidden view shows again is put right below, not taken as where it was read.
+      if (event.target !== viewport || state.hiddenTop !== null) return
       const left = gap()
       scrolled(state, viewport.scrollTop, left, performance.now())
       if (stick) stick.current = left < NEAR_BOTTOM_PX
@@ -134,6 +136,16 @@ export function TranscriptList({
     const onKey = (event: KeyboardEvent) => {
       if (!editable(event.target)) pressed(state, performance.now())
     }
+    // Heard after that scroll, before the frame is painted, so the view never shows where the browser put it.
+    const visibility = new ResizeObserver(() => {
+      // A list drawn hidden lands where it opens by itself once shown.
+      if (!landed.current) return
+      const place = measured(state, viewport.clientHeight)
+      if (place === 'end') void list.current?.scrollToEnd({ animated: false })
+      else if (place !== undefined) viewport.scrollTop = place
+      if (place !== undefined) sync()
+    })
+    visibility.observe(viewport)
     const listen = { capture: true, passive: true }
     const detachLatch = attachNestedWheelLatch(viewport)
     document.addEventListener('wheel', onWheel, listen)
@@ -151,6 +163,7 @@ export function TranscriptList({
       if (!value && !state.released) void list.current?.scrollToEnd({ animated: false })
     })
     return () => {
+      visibility.disconnect()
       detachLatch()
       document.removeEventListener('wheel', onWheel, listen)
       document.removeEventListener('touchmove', onTouch, listen)
@@ -272,7 +285,10 @@ export function TranscriptList({
         maintainScrollAtEnd={following ? FOLLOW_END : false}
         maintainScrollAtEndThreshold={1}
         maintainVisibleContentPosition={KEEP_IN_VIEW}
-        onReady={() => setReady(true)}
+        onReady={() => {
+          landed.current = true
+          setReady(true)
+        }}
         ListHeaderComponent={<div className="pt-3">{header}</div>}
         ListFooterComponent={FOOTER}
         contentContainerClassName={place.column}

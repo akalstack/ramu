@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   gestured,
   INPUT_SCROLL_MS,
+  measured,
   newFollowIntent,
   pressed,
   scrolled,
@@ -74,4 +75,28 @@ it('lets go when a drag, a click or a key moves the transcript up', () => {
   pressed(late, 0)
   scrolled(late, 900, 100, INPUT_SCROLL_MS)
   expect(late.released).toBe(false)
+})
+
+it('goes back to where the reader left a transcript hidden behind another thread, not where the browser puts it', () => {
+  const intent = newFollowIntent(7827)
+  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  expect(measured(intent, 686)).toBeUndefined()
+  // Another thread is shown: this one measures 0 and has no scroll position.
+  expect(measured(intent, 0)).toBeUndefined()
+  expect(measured(intent, 0)).toBeUndefined()
+  // Shown again, the browser has clamped it far above where it was read.
+  expect(measured(intent, 686)).toBe(7827)
+  expect(intent.lastTop).toBe(7827)
+  expect(intent.released).toBe(true)
+  // Resizing while on screen leaves the view to the list.
+  expect(measured(intent, 500)).toBeUndefined()
+})
+
+it('shows the end of a transcript that was following when it was hidden', () => {
+  const intent = newFollowIntent(4263)
+  measured(intent, 0)
+  expect(intent.hiddenTop).toBe(4263)
+  expect(measured(intent, 686)).toBe('end')
+  expect(intent.hiddenTop).toBeNull()
+  expect(intent.released).toBe(false)
 })
