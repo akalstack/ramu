@@ -152,6 +152,7 @@ import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
 import { CheckoutChip } from './workspace/CheckoutChip'
+import { LifecycleChip } from './workspace/LifecycleChip'
 import { TaskPane } from './workspace/TaskPane'
 import { CUSTOMIZE_PAGES, openToolSettings, type ToolSettingsSection } from './connectors/openToolSettings'
 import { CustomizeSection } from './connectors/CustomizeSection'
@@ -1325,6 +1326,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
             className="no-drag [-webkit-app-region:no-drag]"
           />
         )}
+        {task && !renaming && <LifecycleChip task={task} className="no-drag [-webkit-app-region:no-drag]" />}
         {task?.delivery && !renaming && (
           <DeliveryChip place={task.delivery} className="no-drag [-webkit-app-region:no-drag]" />
         )}

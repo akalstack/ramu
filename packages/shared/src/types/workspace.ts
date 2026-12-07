@@ -184,6 +184,13 @@ export interface Task {
   hold?: ThreadHold | null
   /** Its place in the project's line to land on main; absent or null when it is not in line. */
   delivery?: import('../ship').DeliveryPlace | null
+  /**
+   * Where the thread is in its run (queued, running, waiting on something, verified, delivered, archived), as its host
+   * read it with what only the host observes: checks it saw pass after the last change and work on the remote. Only the
+   * task list sets it; a client recomputes the state from fresher live parts with `threadLifecycle(task, goal,
+   * task.lifecycle)`.
+   */
+  lifecycle?: import('../chat/threadLifecycle').ThreadLifecycle
   /** Naming failed during this thread's initial workspace creation. */
   branchNamingFallback?: boolean | null
   /**

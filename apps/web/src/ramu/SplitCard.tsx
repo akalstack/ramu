@@ -12,7 +12,7 @@ import {
   CircleCheck,
   ExternalLink,
   GitPullRequest,
-  MessageSquare,
+  Hourglass,
   Play,
   Square,
   SquarePen,
@@ -285,7 +285,7 @@ export function SplitCardView({
         <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2">
           {split.state === 'proposed' && unresolved && (
             <span className="mr-auto min-w-0 text-caption text-muted-foreground">
-              {t('Choose Reply or Start anyway first.')}
+              {t('Choose Start anyway or Wait for it first.')}
             </span>
           )}
           {split.state === 'proposed' ? (
@@ -357,7 +357,14 @@ function PartDetails({
         <div className="flex min-w-0 items-start gap-1.5 text-caption text-muted-foreground">
           <CircleAlert size={13} className="mt-0.5 flex-none text-warn" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">
-            {t('A running thread may already do this: {0}', { 0: part.match!.job })}
+            {part.match!.files.length ? (
+              <>
+                {t('Changes the same files as "{0}":', { 0: part.match!.job })}{' '}
+                <span className="font-mono">{part.match!.files.join(', ')}</span>
+              </>
+            ) : (
+              t('A running thread may already do this: {0}', { 0: part.match!.job })
+            )}
           </span>
         </div>
       )}
@@ -388,6 +395,7 @@ function PartDetails({
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
               {canSettle ? (
                 <>
+                  <OpenThread taskId={part.match!.taskId} size={size} />
                   <Button
                     variant="ghost"
                     size={size}
@@ -400,10 +408,10 @@ function PartDetails({
                     variant="default"
                     size={size}
                     disabled={busy}
-                    onClick={() => void onAct({ kind: 'reply', partId: part.id })}
+                    onClick={() => void onAct({ kind: 'wait-for', partId: part.id })}
                   >
-                    <MessageSquare data-icon="inline-start" />
-                    {t('Reply')}
+                    <Hourglass data-icon="inline-start" />
+                    {t('Wait for it')}
                   </Button>
                 </>
               ) : (

@@ -1,0 +1,218 @@
+import type { ChatGoal } from '../types/goal'
+import type { Task, ThreadHold } from '../types/workspace'
+import { ordinal, type Ordinal } from '../i18n'
+import { goalHold } from './goalHold'
+
+/**
+ * Where a thread is in its run, the one state every list, card, report and the phone reads:
+ * `queued → running → waiting → verified → delivered → archived`. `failed`, `stopped` and `finished` are how a run
+ * that no longer works ended, as `outcome` on `running`.
+ */
+export type LifecycleState = 'queued' | 'running' | 'waiting' | 'verified' | 'delivered' | 'archived'
+
+/** What a waiting thread waits on, with what it refers to. New kinds of wait add a member here. */
+export type LifecycleWait =
+  /** The person: a question or approval, or a goal only they can resume. */
+  | { on: 'person'; why: 'approval' | 'input' | 'goal-paused' | 'goal-blocked' | 'turn-limit'; requests?: number }
+  /** Another thread, by its id here. */
+  | { on: 'thread'; threadId: string; title?: string }
+  /** Commands the agent said it waits on (tests, a build); it continues by itself when they end. */
+  | { on: 'checks'; commands: number; names?: string[] }
+  /** Its turn on the host: room to run, the screen, or an app, with its place in line. */
+  | { on: 'room'; hold: ThreadHold }
+  /** Every provider is at its usage limit; Ramu continues by itself at `until` when known. */
+  | { on: 'limit'; until?: number }
+
+/** How a run that no longer works ended. */
+export type LifecycleOutcome = 'finished' | 'failed' | 'stopped'
+
+/** What the thread delivered, with where to see it. */
+export interface LifecycleDelivery {
+  via: 'pull-request' | 'merged' | 'pushed'
+  /** The pull request's page, for a pull request. */
+  url?: string
+  number?: number
+  /** The delivered commit, short, for pushed work. */
+  commit?: string
+  branch?: string
+}
+
+export interface ThreadLifecycle {
+  state: LifecycleState
+  /** Set while `state` is `waiting`, and on `queued` when a hold says why it has not started. */
+  waiting?: LifecycleWait
+  /** Set on `running` once the run stopped working. */
+  outcome?: LifecycleOutcome
+  /** Set on `running` while it works toward a goal: still working, or checking that it was reached. */
+  goal?: 'active' | 'verifying'
+  /**
+   * Facts the host observed, kept whatever the state, so a client that recomputes the state from fresher live parts
+   * keeps them: the checks Ramu saw pass after the last change, and what was delivered.
+   */
+  verified?: { checks: string[] }
+  delivered?: LifecycleDelivery
+}
+
+/** The parts of a task the state is read from. */
+export type LifecycleTask = Pick<
+  Task,
+  'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold' | 'pullRequest'
+>
+
+/** The part of a goal that decides the state; a `ChatGoal` and a list summary both fit. */
+export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> & { verifying?: boolean }
+
+/** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
+export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered'>
+
+/** An open or merged pull request delivers the work; a closed one does not. */
+function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDelivery | undefined {
+  if (!pr || pr.state === 'closed') return undefined
+  return { via: pr.state === 'merged' ? 'merged' : 'pull-request', url: pr.url, number: pr.number }
+}
+
+/**
+ * The thread's one state, from its live parts (status, input, holds, helpers, goal, pull request) and what the host
+ * observed (`facts`). The priority is the sidebar's: archived, input the person owes, a hold on the host, live work, a
+ * provider limit, a failure, what an unfinished goal needs, a stop the person chose, then delivered, verified or
+ * finished. `verified` needs checks the host saw pass after the last change, never the agent's word; `delivered` an open
+ * or merged pull request, or new commits the remote has.
+ */
+export function threadLifecycle(
+  task: LifecycleTask,
+  goal?: LifecycleGoal | null,
+  facts?: LifecycleFacts | null,
+): ThreadLifecycle {
+  const delivered = pullRequestDelivery(task.pullRequest) ?? facts?.delivered
+  const known: Pick<ThreadLifecycle, 'verified' | 'delivered'> = {
+    ...(facts?.verified ? { verified: facts.verified } : {}),
+    ...(delivered ? { delivered } : {}),
+  }
+  const with_ = (state: LifecycleState, more: Partial<ThreadLifecycle> = {}): ThreadLifecycle => ({
+    state,
+    ...more,
+    ...known,
+  })
+  const waiting = (wait: LifecycleWait) => with_('waiting', { waiting: wait })
+  if (task.status === 'archived') return with_('archived')
+  const unfinished = goal && goal.status !== 'completed' ? goal : null
+  const limitHold = goalHold(unfinished) === 'provider-limit'
+  const limit = () => waiting({ on: 'limit', ...(task.waitingUntil ? { until: task.waitingUntil } : {}) })
+  if (task.inputSummary?.count)
+    return waiting({
+      on: 'person',
+      why: task.inputSummary.approvals ? 'approval' : 'input',
+      requests: task.inputSummary.count,
+    })
+  // Waiting its turn says more than working, and a start held for room is not finished or stopped.
+  if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running'))
+    return task.hold.kind === 'room' && !task.hold.next
+      ? with_('queued', { waiting: { on: 'room', hold: task.hold } })
+      : waiting({ on: 'room', hold: task.hold })
+  // Independent helper work keeps the thread working after its parent goes idle, before the stored status catches up.
+  const helpers = task.helperSummary
+  if (task.status === 'running' || (helpers?.active && task.status !== 'needs-input')) {
+    // A hold on the goal does not stop a turn the person started; with only helpers at work, the thread itself waits.
+    if (limitHold && task.status !== 'running') return limit()
+    // A turn that ended while the commands it waits on still run is not finished: it waits on its checks.
+    if (task.status !== 'running' && helpers?.commands && helpers.commands === helpers.active)
+      return waiting({
+        on: 'checks',
+        commands: helpers.commands,
+        ...(helpers.commandNames?.length ? { names: helpers.commandNames } : {}),
+      })
+    return unfinished?.status === 'active'
+      ? with_('running', { goal: unfinished.verifying ? 'verifying' : 'active' })
+      : with_('running')
+  }
+  if (task.status === 'needs-input') return waiting({ on: 'person', why: 'input' })
+  if (task.waitingUntil || limitHold) return limit()
+  if (task.status === 'failed') return with_('running', { outcome: 'failed' })
+  if (unfinished?.status === 'active') return with_('running', { goal: unfinished.verifying ? 'verifying' : 'active' })
+  if (unfinished?.status === 'paused') return waiting({ on: 'person', why: 'goal-paused' })
+  if (unfinished?.status === 'blocked') return waiting({ on: 'person', why: 'goal-blocked' })
+  if (unfinished?.status === 'turn-limit') return waiting({ on: 'person', why: 'turn-limit' })
+  if (task.executionState === 'stopped') return with_('running', { outcome: 'stopped' })
+  if (delivered) return with_('delivered')
+  if (facts?.verified) return with_('verified')
+  // Nothing has run yet: a thread whose first message has not been sent.
+  if (!task.executionState) return with_('queued')
+  return with_('running', { outcome: 'finished' })
+}
+
+/** How the chip reads: violet at work, amber on the person or a limit, red failed, green verified or delivered. */
+export type LifecycleTone = 'running' | 'person' | 'quiet' | 'good' | 'bad'
+
+/** One state chip, the same on every surface. `label` is an English catalog key with `{0}`-style places from `values`. */
+export interface LifecycleChip {
+  label: string
+  values?: Record<string, string | number | Ordinal>
+  tone: LifecycleTone
+}
+
+const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], string> = {
+  approval: 'Approval needed',
+  input: 'Waiting on you',
+  'goal-paused': 'Goal paused',
+  'goal-blocked': 'Goal needs input',
+  'turn-limit': 'Goal turn limit reached',
+}
+
+/** A hold's own words: its place in line for room, or the screen or app it waits for. */
+function holdChip(hold: ThreadHold): LifecycleChip {
+  // The same words and place in line as the thread's status row, so a queued thread reads alike everywhere.
+  if (hold.kind === 'room')
+    return hold.position
+      ? {
+          label: hold.next ? 'Next turn waits · {2}' : 'Waiting for room · {2}',
+          values: { 2: ordinal(hold.position) },
+          tone: 'quiet',
+        }
+      : { label: hold.next ? 'Next turn waits' : 'Waiting for room', tone: 'quiet' }
+  if (hold.kind === 'command')
+    return {
+      label: 'Waiting for room · {2}',
+      values: { 2: ordinal((hold.commands[0]?.ahead ?? 0) + 1) },
+      tone: 'quiet',
+    }
+  if (hold.kind === 'app') return { label: 'Waiting for {0}', values: { 0: hold.app }, tone: 'quiet' }
+  return { label: 'Waiting for the screen', tone: 'quiet' }
+}
+
+/** The chip a state shows, the same words and colour in list rows, the thread header, cards and on the phone. */
+export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
+  const wait = lifecycle.waiting
+  switch (lifecycle.state) {
+    case 'archived':
+      return { label: 'Archived', tone: 'quiet' }
+    case 'queued':
+      return wait?.on === 'room' ? holdChip(wait.hold) : { label: 'Queued', tone: 'quiet' }
+    case 'delivered': {
+      const delivery = lifecycle.delivered
+      if (delivery?.via === 'pull-request' && delivery.number)
+        return { label: 'Delivered · PR #{0}', values: { 0: delivery.number }, tone: 'good' }
+      if (delivery?.via === 'merged') return { label: 'Delivered · merged', tone: 'good' }
+      if (delivery?.via === 'pushed') return { label: 'Delivered · pushed', tone: 'good' }
+      return { label: 'Delivered', tone: 'good' }
+    }
+    case 'verified':
+      return { label: 'Verified', tone: 'good' }
+    case 'waiting':
+      if (!wait) return { label: 'Waiting', tone: 'quiet' }
+      if (wait.on === 'person') return { label: PERSON_LABELS[wait.why], tone: 'person' }
+      if (wait.on === 'thread')
+        return wait.title
+          ? { label: 'Waiting on "{0}"', values: { 0: wait.title }, tone: 'quiet' }
+          : { label: 'Waiting on another thread', tone: 'quiet' }
+      if (wait.on === 'checks') return { label: 'Checks running · {0}', values: { 0: wait.commands }, tone: 'running' }
+      if (wait.on === 'limit') return { label: 'Limit reached', tone: 'person' }
+      return holdChip(wait.hold)
+    case 'running':
+      if (lifecycle.outcome === 'failed') return { label: 'Failed', tone: 'bad' }
+      if (lifecycle.outcome === 'stopped') return { label: 'Stopped', tone: 'quiet' }
+      if (lifecycle.outcome === 'finished') return { label: 'Finished', tone: 'quiet' }
+      return lifecycle.goal === 'verifying'
+        ? { label: 'Verifying', tone: 'running' }
+        : { label: 'Running', tone: 'running' }
+  }
+}

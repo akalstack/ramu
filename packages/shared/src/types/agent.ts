@@ -342,30 +342,43 @@ export interface Attachment {
 /** How a thread an agent started ended up, as its report to the starting thread says. */
 export type ThreadReportOutcome = 'completed' | 'needs-input' | 'failed' | 'interrupted' | 'cancelled'
 
+/** A thread's report to the thread or chat that started or follows it. */
+export interface ThreadReportOrigin {
+  kind: 'thread-report'
+  taskId: string
+  title: string
+  outcome: ThreadReportOutcome
+  host?: string
+  /** The thread's error and its latest reply, for the person to read without opening it. */
+  detail?: string
+  /** Its own checkout's branch and head commit when it reported, and whether that commit is on the remote. */
+  branch?: string
+  commit?: string
+  pushed?: boolean
+  /** The remote branch its base tracks (such as `origin/main`) when that already contains its head commit. */
+  landed?: string
+  /** The checks it ran, newest run of each, as the host observed their exit codes. */
+  checks?: WorkCheck[]
+  /** The follow-up notes this report completed: every thread they waited for has now reported. */
+  followUps?: string[]
+  /** Where the thread is in its run as the report went out: verified, delivered with its link, or how it ended. */
+  lifecycle?: import('../chat/threadLifecycle').ThreadLifecycle
+  /** What its report claimed that Ramu did not observe: a file it did not see change, a check it did not see pass. */
+  unobserved?: import('../workCards').WorkCardClaim[]
+}
+
 /**
  * Who sent a message the person did not write. The agent reads the message as usual; the transcript shows it as a note
  * from that thread rather than as the person's own words. `taskId` is the other host's when `host` names one.
  */
 export type MessageOrigin =
-  | {
-      kind: 'thread-report'
-      taskId: string
-      title: string
-      outcome: ThreadReportOutcome
-      host?: string
-      /** The thread's error and its latest reply, for the person to read without opening it. */
-      detail?: string
-      /** Its own checkout's branch and head commit when it reported, and whether that commit is on the remote. */
-      branch?: string
-      commit?: string
-      pushed?: boolean
-      /** The remote branch its base tracks (such as `origin/main`) when that already contains its head commit. */
-      landed?: string
-      /** The checks it ran, newest run of each, as the host observed their exit codes. */
-      checks?: WorkCheck[]
-      /** The follow-up notes this report completed: every thread they waited for has now reported. */
-      followUps?: string[]
-    }
+  | (ThreadReportOrigin & {
+      /**
+       * Reports of other threads that reached the same chat within a couple of minutes of this one, sent as one update;
+       * a client that does not know them shows this report alone.
+       */
+      also?: ThreadReportOrigin[]
+    })
   | {
       kind: 'thread-message'
       taskId?: string

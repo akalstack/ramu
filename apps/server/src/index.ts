@@ -278,6 +278,7 @@ import { isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
 import { GithubAppEvents } from './background/githubAppEvents'
 import { kindOfOrigin } from './workspace/forge/route'
+import { LifecycleFactsService } from './background/lifecycleFacts'
 import { PullRequestIndex } from './background/pullRequestIndex'
 import { IssueIndex, hostIssueSources, trackerIssueOf } from './background/issueIndex'
 import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
@@ -1456,6 +1457,7 @@ const mediaAccounts = new MediaAccounts(
 )
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
+const lifecycleFacts = new LifecycleFactsService({ workspace, agents, changed: () => send('workspace:changed', {}) })
 const pullRequestAlerts = new PullRequestAlerts({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
@@ -2185,6 +2187,7 @@ const threads = new ThreadService(
 )
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 threads.admission = admission
+threads.lifecycleFacts = lifecycleFacts
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
@@ -2559,6 +2562,7 @@ const dispatcher = createDispatcher(
     localApps,
     migrations: productionMigrations,
     pullRequestIndex,
+    lifecycleFacts,
     issues,
     pullRequestDrafts,
     pullRequestWrites,

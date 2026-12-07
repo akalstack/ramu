@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest'
+import {
+  lifecycleChip,
+  threadLifecycle,
+  type LifecycleFacts,
+  type LifecycleGoal,
+  type LifecycleTask,
+} from '../src/chat/threadLifecycle'
+import { threadStatus } from '../src/chat/threadStatus'
+import type { TaskPullRequest } from '../src/types'
+
+const idle: LifecycleTask = { status: 'idle', executionState: 'idle' }
+const pr = (state: TaskPullRequest['state']): TaskPullRequest => ({
+  repoId: 'r',
+  number: 12,
+  title: 'Fix',
+  url: 'https://example.test/pr/12',
+  state,
+  draft: false,
+  stage: 'review-required',
+})
+const verified: LifecycleFacts = { verified: { checks: ['pnpm test'] } }
+const pushed: LifecycleFacts = { delivered: { via: 'pushed', commit: 'abc123', branch: 'ramu/fix' } }
+
+/** The state table: each row is one transition, from the parts that decide it to the state and chip every surface shows. */
+const table: {
+  name: string
+  task: LifecycleTask
+  goal?: LifecycleGoal
+  facts?: LifecycleFacts
+  state: string
+  chip: string
+}[] = [
+  { name: 'nothing sent yet', task: { status: 'idle' }, state: 'queued', chip: 'Queued' },
+  {
+    name: 'its start waits for room',
+    task: { status: 'idle', hold: { kind: 'room', host: 'mac', position: 3, why: 'agents', running: 4, limit: 4 } },
+    state: 'queued',
+    chip: 'Waiting for room · {2}',
+  },
+  {
+    name: 'its agent works',
+    task: { status: 'running', executionState: 'running' },
+    state: 'running',
+    chip: 'Running',
+  },
+  {
+    name: 'it works toward a goal being checked',
+    task: { status: 'running', executionState: 'running' },
+    goal: { status: 'active', verifying: true },
+    state: 'running',
+    chip: 'Verifying',
+  },
+  {
+    name: 'it asks for approval',
+    task: {
+      status: 'needs-input',
+      inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] },
+    },
+    state: 'waiting',
+    chip: 'Approval needed',
+  },
+  { name: 'it waits for an answer', task: { status: 'needs-input' }, state: 'waiting', chip: 'Waiting on you' },
+  {
+    name: 'its turn ended while its checks run',
+    task: { status: 'idle', helperSummary: { active: 2, waiting: 0, commands: 2, commandNames: ['pnpm test'] } },
+    state: 'waiting',
+    chip: 'Checks running · {0}',
+  },
+  {
+    name: 'its next turn waits for room',
+    task: { status: 'idle', executionState: 'idle', hold: { kind: 'room', host: 'mac', next: true } },
+    state: 'waiting',
+    chip: 'Next turn waits',
+  },
+  {
+    name: 'every provider is at its limit',
+    task: { ...idle, waitingUntil: 10 },
+    state: 'waiting',
+    chip: 'Limit reached',
+  },
+  {
+    name: 'its goal is paused',
+    task: idle,
+    goal: { status: 'paused', pausedBy: 'user' },
+    state: 'waiting',
+    chip: 'Goal paused',
+  },
+  { name: 'it failed', task: { status: 'failed', executionState: 'failed' }, state: 'running', chip: 'Failed' },
+  {
+    name: 'the person stopped it',
+    task: { status: 'idle', executionState: 'stopped' },
+    state: 'running',
+    chip: 'Stopped',
+  },
+  { name: 'it finished with nothing observed', task: idle, state: 'running', chip: 'Finished' },
+  { name: 'its checks passed after the last change', task: idle, facts: verified, state: 'verified', chip: 'Verified' },
+  {
+    name: 'its pull request is open',
+    task: { ...idle, pullRequest: pr('open') },
+    facts: verified,
+    state: 'delivered',
+    chip: 'Delivered · PR #{0}',
+  },
+  {
+    name: 'its pull request merged',
+    task: { ...idle, pullRequest: pr('merged') },
+    state: 'delivered',
+    chip: 'Delivered · merged',
+  },
+  { name: 'its commits are on the remote', task: idle, facts: pushed, state: 'delivered', chip: 'Delivered · pushed' },
+  {
+    name: 'it is archived',
+    task: { status: 'archived', pullRequest: pr('open') },
+    state: 'archived',
+    chip: 'Archived',
+  },
+]
+
+describe('threadLifecycle', () => {
+  it.each(table)('$name → $state', ({ task, goal, facts, state, chip }) => {
+    const lifecycle = threadLifecycle(task, goal, facts)
+    expect(lifecycle.state).toBe(state)
+    expect(lifecycleChip(lifecycle).label).toBe(chip)
+  })
+
+  it('names what a waiting thread waits on, with its reference', () => {
+    expect(
+      threadLifecycle({
+        status: 'idle',
+        helperSummary: { active: 1, waiting: 0, commands: 1, commandNames: ['pnpm lint'] },
+      }).waiting,
+    ).toEqual({ on: 'checks', commands: 1, names: ['pnpm lint'] })
+    expect(
+      threadLifecycle({ status: 'needs-input', inputSummary: { count: 2, approvals: 0, connectors: 0, requests: [] } })
+        .waiting,
+    ).toEqual({ on: 'person', why: 'input', requests: 2 })
+  })
+
+  it('keeps what the host observed whatever the state, so a client recomputing it keeps the link', () => {
+    const running = threadLifecycle({ status: 'running', pullRequest: pr('open') }, null, verified)
+    expect(running.state).toBe('running')
+    expect(running.delivered).toEqual({ via: 'pull-request', url: 'https://example.test/pr/12', number: 12 })
+    expect(running.verified).toEqual({ checks: ['pnpm test'] })
+  })
+
+  it('does not count a closed pull request as delivered', () => {
+    expect(threadLifecycle({ ...idle, pullRequest: pr('closed') }).state).toBe('running')
+  })
+
+  it('never reads checks the agent only claimed as verified: only the facts the host observed', () => {
+    expect(threadLifecycle(idle, { status: 'completed' }).state).toBe('running')
+  })
+})
+
+describe('threadStatus as a view of the lifecycle', () => {
+  it('agrees with the lifecycle on every row of the table', () => {
+    for (const row of table) {
+      const lifecycle = threadLifecycle(row.task, row.goal, row.facts)
+      const status = threadStatus(row.task, true, row.goal)
+      if (lifecycle.state === 'waiting') expect(status?.kind).not.toBe('finished')
+      if (lifecycle.outcome === 'failed') expect(status?.kind).toBe('failed')
+      if (lifecycle.state === 'running' && !lifecycle.outcome)
+        expect(['working', 'goal', 'verifying']).toContain(status?.kind)
+    }
+  })
+
+  it('shows a finished result only while it is unread', () => {
+    expect(threadStatus({ ...idle, pullRequest: pr('open') }, true)?.kind).toBe('finished')
+    expect(threadStatus({ ...idle, pullRequest: pr('open') }, false)).toBeNull()
+  })
+})

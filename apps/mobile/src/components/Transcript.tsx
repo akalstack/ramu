@@ -1,7 +1,7 @@
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
-import { REPORT_STATUS, reportFacts, type ReportTone } from '@ramu/shared/chat/threadReport'
+import { reportFacts, shortReport, type ReportFact, type ReportTone } from '@ramu/shared/chat/threadReport'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
@@ -909,7 +909,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
   switch (item.kind) {
     case 'user':
       if (item.from?.kind === 'ramu') return <RamuEventRow from={item.from} />
-      if (item.from) return <ThreadMessageCard from={item.from} chat={chat} />
+      if (item.from) return <ThreadMessageCards from={item.from} chat={chat} />
       {
         const answers = parseAnswerMessage(item.text)
         if (answers) return <AnsweredNote requestId={answers.requestId} body={answers.body} />
@@ -1135,8 +1135,8 @@ const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, st
   cancelled: '{0} was stopped',
 }
 
-/** A report or note another thread sent this one, as on the desktop: who sent it, its words folded, and a way there. */
-function ThreadMessageCard({
+/** Reports that reached this chat close together arrive as one update: a line saying so, then a card per thread. */
+function ThreadMessageCards({
   from,
   chat,
 }: {
@@ -1144,14 +1144,65 @@ function ThreadMessageCard({
   chat: Chat
 }) {
   const say = useSay()
+  if (from.kind !== 'thread-report' || !from.also?.length) return <ThreadMessageCard from={from} chat={chat} />
+  const { also, ...first } = from
+  return (
+    <View style={{ marginVertical: space.s, gap: space.xs }}>
+      <T size={font.caption} tone="muted">
+        {say('Updates from {0} threads', { '0': also.length + 1 })}
+      </T>
+      {[first, ...also].map((report) => (
+        <ThreadMessageCard key={report.taskId} from={report} chat={chat} grouped />
+      ))}
+    </View>
+  )
+}
+
+/** Facts on wrapping lines, each in its tone, with its full name for a screen reader. */
+function ReportFacts({ facts }: { facts: ReportFact[] }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s, rowGap: 2 }}>
+      {facts.map((fact, index) => (
+        <T
+          key={`${fact.text}:${index}`}
+          size={font.caption}
+          tone={fact.tone ? REPORT_TONE[fact.tone] : 'muted'}
+          mono={fact.code}
+          numberOfLines={1}
+          accessibilityLabel={fact.label}
+        >
+          {fact.text}
+        </T>
+      ))}
+    </View>
+  )
+}
+
+/**
+ * A report or note another thread sent this one, as on the desktop: who sent it and a way there. A report reads short:
+ * the result line, the pull request or commit, at most three points, its warnings folded into one line, and its full
+ * facts and words behind Show more.
+ */
+function ThreadMessageCard({
+  from,
+  chat,
+  grouped = false,
+}: {
+  from: Exclude<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }>
+  chat: Chat
+  grouped?: boolean
+}) {
+  const say = useSay()
   const { c } = useTheme()
+  const [notesOpen, setNotesOpen] = useState(false)
   const latestStore = useLatestStore()
   const router = useRouter()
   const report = from.kind === 'thread-report'
   // A message opens unless it is long; a report's words stay folded behind its facts, as on the desktop.
   const [open, setOpen] = useState(!report && (from.detail?.length ?? 0) <= LONG_MESSAGE)
   const thread = from.kind === 'channel-message' ? null : from
-  const status = report ? REPORT_STATUS[from.outcome] : null
+  const short = report ? shortReport(from, say) : null
+  const link = short?.link
   const facts = report ? reportFacts(from, say) : []
   const title =
     from.kind === 'channel-message'
@@ -1175,7 +1226,7 @@ function ThreadMessageCard({
   return (
     <Card
       style={{
-        marginVertical: space.s,
+        marginVertical: grouped ? 0 : space.s,
         padding: space.m,
         gap: space.s,
         ...(report && from.outcome === 'failed' ? { borderLeftWidth: 2, borderLeftColor: c.bad } : {}),
@@ -1199,27 +1250,52 @@ function ThreadMessageCard({
             </T>
           ) : null}
         </View>
-        {status ? (
-          <T size={font.caption} tone={REPORT_TONE[status.tone]}>
-            {say(status.label)}
+        {short ? (
+          <T size={font.caption} tone={REPORT_TONE[short.result.tone]}>
+            {short.result.text}
           </T>
         ) : null}
         {go ? <ChevronRight size={16} color={c.muted} /> : null}
       </Pressable>
-      {facts.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s, rowGap: 2 }}>
-          {facts.map((fact, index) => (
-            <T
-              key={`${fact.text}:${index}`}
-              size={font.caption}
-              tone={fact.tone ? REPORT_TONE[fact.tone] : 'muted'}
-              mono={fact.code}
-              numberOfLines={1}
-              accessibilityLabel={fact.label}
-            >
-              {fact.text}
+      {link?.kind === 'url' ? (
+        <Pressable
+          onPress={() => void openLink(link.url)}
+          accessibilityRole="link"
+          style={{ minHeight: 28, justifyContent: 'center' }}
+        >
+          <T size={font.caption} tone="accent">
+            {link.text}
+          </T>
+        </Pressable>
+      ) : link?.kind === 'commit' ? (
+        <T size={font.caption} tone="muted" mono accessibilityLabel={link.label}>
+          {link.text}
+        </T>
+      ) : null}
+      {short?.points.length ? <ReportFacts facts={short.points} /> : null}
+      {short?.notes.length ? (
+        <View>
+          <Pressable
+            onPress={() => {
+              tap()
+              setNotesOpen((value) => !value)
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: notesOpen }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
+          >
+            <T size={font.caption} tone="warn">
+              {short.notes.length === 1 ? say('1 note') : say('{0} notes', { '0': short.notes.length })}
             </T>
-          ))}
+            <Disclosure open={notesOpen} size={12} color={c.warn} />
+          </Pressable>
+          <Collapse open={notesOpen}>
+            {short.notes.map((note) => (
+              <T key={note} size={font.caption} tone="muted">
+                {note}
+              </T>
+            ))}
+          </Collapse>
         </View>
       ) : null}
       {report
@@ -1229,7 +1305,7 @@ function ThreadMessageCard({
             </T>
           ))
         : null}
-      {from.detail ? (
+      {from.detail || facts.length > (short?.points.length ?? 0) ? (
         <View>
           <Pressable
             onPress={() => {
@@ -1241,12 +1317,13 @@ function ThreadMessageCard({
             style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
           >
             <T size={font.caption} tone="muted">
-              {report ? say('Report') : say('Message')}
+              {report ? say('Show more') : say('Message')}
             </T>
             <Disclosure open={open} size={12} color={c.muted} />
           </Pressable>
           <Collapse open={open}>
-            <Markdown text={from.detail} density="compact" />
+            {facts.length ? <ReportFacts facts={facts} /> : null}
+            {from.detail ? <Markdown text={from.detail} density="compact" /> : null}
           </Collapse>
         </View>
       ) : null}

@@ -6,6 +6,7 @@ import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { useStore } from '../runtime/store'
 import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { font, space } from '../theme'
+import { LifecycleChip } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Sheet, T } from './ui'
 
@@ -67,6 +68,9 @@ export function ThreadInfoSheet({
         <T weight="600" selectable>
           {chat.title}
         </T>
+        <View style={{ flexDirection: 'row' }}>
+          <LifecycleChip chat={chat} />
+        </View>
         {status ? (
           <T size={font.caption} tone="muted">
             {[say(status.full, status.values), status.next ? say(status.next) : null].filter(Boolean).join(' · ')}

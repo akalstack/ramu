@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { LifecycleChip } from '../workspace/LifecycleChip'
 import { useQuery } from '@tanstack/react-query'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { holdStatus, roomAction } from '@ramu/shared/chat/threadStatus'
@@ -244,6 +245,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
   // waits for and whether it works come from the store when it has the thread, so the card never offers to start a
   // thread that already runs.
   const live = useLiveCard(host.id, card)
+  const task = useWorkspaceTask(host.id, card.taskId)
   const state = STATE[live.state]
   const action = roomAction({ status: live.state, hold: live.hold })
   // Waiting its turn on the screen, or for room, says more than the thread's stored state; a running thread does not wait.
@@ -262,7 +264,9 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
       <div className="flex min-w-0 items-center gap-2">
         <GitFork size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
         <strong className="min-w-0 flex-1 truncate font-medium">{card.job}</strong>
-        {waiting ? (
+        {task ? (
+          <LifecycleChip task={task} />
+        ) : waiting ? (
           <span className="flex-none text-caption text-muted-foreground">{t(waiting.full, waiting.values)}</span>
         ) : (
           <span className={`flex-none text-caption ${state.tone}`}>{t(state.label)}</span>

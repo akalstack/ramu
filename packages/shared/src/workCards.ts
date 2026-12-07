@@ -390,7 +390,7 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
       if (event.content?.some((item) => item.type === 'diff')) lastEdit = index
     }
   })
-  const latest = new Map<string, WorkCheck & { at: number }>()
+  const latest = new Map<string, WorkCheck & { at: number; check: string }>()
   for (const [toolUseId, call] of calls) {
     const result = results.get(toolUseId)
     const verdict: WorkCheckVerdict =
@@ -407,9 +407,38 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
                 : 'passed'
     const command = oneLine(call.command)
     latest.delete(command)
-    latest.set(command, { command, verdict, at: call.at })
+    latest.set(command, { command, verdict, at: call.at, check: checkOf(call.command) })
   }
-  return [...latest.values()].map(({ command, verdict }) => ({ command, verdict }))
+  // A run whose status was hidden, that collected no tests or ran before the last edit says nothing once the same check
+  // later passed on its own: `pnpm test | tail` followed by a plain `pnpm test` that passed is one passing check.
+  const runs = [...latest.values()]
+  return runs
+    .filter(
+      (run) =>
+        !DOUBTFUL.has(run.verdict) ||
+        !runs.some((later) => later.at > run.at && later.verdict === 'passed' && later.check === run.check),
+    )
+    .map(({ command, verdict }) => ({ command, verdict }))
+}
+
+const DOUBTFUL = new Set<WorkCheckVerdict>(['masked', 'no-tests', 'stale'])
+
+/**
+ * What a command checks, whatever wraps it: its check segments without environment assignments, redirects or pipes, so
+ * `CI=1 pnpm test 2>&1 | tail -20` and `pnpm test` are the same check.
+ */
+function checkOf(command: string): string {
+  return segments(command)
+    .filter((segment) => isCheck(segment.text))
+    .map((segment) =>
+      segment.text
+        .split(/\s+/)
+        .filter(
+          (word) => word && !/^[A-Z_][A-Z0-9_]*=/.test(word) && !/^(\d*>>?|&>|<)/.test(word) && !/^\d*>&\d$/.test(word),
+        )
+        .join(' '),
+    )
+    .join(' && ')
 }
 
 /** The files a thread's Changes hold now: each file's latest change, leaving out turns that were undone or failed. */
@@ -448,15 +477,18 @@ function sawFile(claimed: string, files: readonly WorkCardFile[]): boolean {
 }
 
 /**
- * Claims in the thread's report that the host did not observe: a file it says it changed that is not in Changes, and a
- * check it says passed with no passing run of that command on the card.
+ * Claims in the thread's report that the host did not observe: a file it says it changed that is neither in Changes nor
+ * among the files `seen` changed in its checkout (a script or a command edits files outside Changes), and a check it
+ * says passed with no passing run of that command on the card.
  */
 export function unobservedClaims(
   report: Pick<GoalEvidence, 'checks' | 'changedFiles'> | null | undefined,
-  files: readonly WorkCardFile[],
+  changes: readonly WorkCardFile[],
   checks: readonly WorkCheck[],
+  seen: readonly string[] = [],
 ): WorkCardClaim[] {
   if (!report) return []
+  const files = [...changes, ...seen.map((path): WorkCardFile => ({ repoName: '', path, status: 'modified' }))]
   const passing = checks.filter((check) => check.verdict === 'passed').map((check) => normalize(check.command))
   return [
     ...report.changedFiles
@@ -539,7 +571,12 @@ export function splitPartChip(
     return part.match
       ? {
           label: 'Held',
-          title: { text: 'A running thread may already do this: {0}', values: { 0: part.match.job } },
+          title: part.match.files.length
+            ? {
+                text: 'Changes the same files as "{0}": {1}',
+                values: { 0: part.match.job, 1: part.match.files.join(', ') },
+              }
+            : { text: 'A running thread may already do this: {0}', values: { 0: part.match.job } },
           tone: 'warn',
         }
       : { label: 'Not started', tone: 'neutral' }
@@ -600,8 +637,11 @@ export interface WorkSplitPart {
   /** The branch its thread works on, once it has one. */
   branch: string | null
   pullRequest: TaskPullRequest | null
-  /** A running thread in the same project whose brief matches this part's, offered for Reply instead of starting. */
-  match: { taskId: string; job: string } | null
+  /**
+   * A running thread in the same project whose scope or changed files overlap this part's scope, with the files both
+   * may change, offered for Reply (Open), Start anyway or Wait for it instead of starting.
+   */
+  match: { taskId: string; job: string; files: string[] } | null
   error: string | null
 }
 
@@ -643,6 +683,8 @@ export type WorkSplitAction =
   | { kind: 'reply'; partId: string }
   /** Keeps the part despite the running thread it matched; after Start all, it starts at once. */
   | { kind: 'start-anyway'; partId: string }
+  /** Starts the part after the running thread it overlaps, on that thread's branch, once that thread has stopped. */
+  | { kind: 'wait-for'; partId: string }
   /** Stops one part, or every part when none is named. */
   | { kind: 'stop'; partId?: string }
   /** For a conflict between two parts: the later one rebases its branch on the other's, in its own thread. */
@@ -682,84 +724,6 @@ export function mergeOrder(parts: readonly { id: string; needs: readonly string[
     order.push(next.id)
     placed.add(next.id)
   }
-}
-
-const STOP_WORDS = new Set([
-  'the',
-  'and',
-  'for',
-  'with',
-  'that',
-  'this',
-  'from',
-  'into',
-  'then',
-  'when',
-  'add',
-  'make',
-  'please',
-  'open',
-  'pull',
-  'request',
-  'requests',
-  'prs',
-  // How briefs ask for their work to be checked and delivered, whatever the work is.
-  'latest',
-  'origin',
-  'main',
-  'behind',
-  'first',
-  'commit',
-  'commits',
-  'branch',
-  'push',
-  'run',
-  'check',
-  'checks',
-  'typecheck',
-  'lint',
-  'test',
-  'tests',
-  'visually',
-  'light',
-  'dark',
-  'theme',
-  'themes',
-  'unless',
-  'asked',
-])
-
-/** Ramu's own context block names the checkout, whose folder repeats the thread's title. */
-const CONTEXT_BLOCK = /<ramu-context>[\s\S]*?<\/ramu-context>/g
-
-function wordsOf(text: string, ignore: ReadonlySet<string> = new Set()): Set<string> {
-  return new Set(
-    text
-      .replace(CONTEXT_BLOCK, ' ')
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((word) => word.length >= 3 && !STOP_WORDS.has(word) && !ignore.has(word)),
-  )
-}
-
-/**
- * Whether a new request asks for the same work as a running thread, compared like with like: title with title, brief
- * with brief. Checked before starting, so asking again for work already running offers Reply instead.
- *
- * Most of the shorter text's words must be in the other, and at least 3 of them. When one is far shorter (a title
- * against a brief), containment alone says only that both are about the same area, so most of both texts' words must
- * be shared. `ignore` is text every brief in the project mentions, such as the project's name.
- */
-export function briefsMatch(request: string, brief: string, ignore = ''): boolean {
-  const skip = wordsOf(ignore)
-  const a = wordsOf(request, skip)
-  const b = wordsOf(brief, skip)
-  const [small, large] = a.size <= b.size ? [a, b] : [b, a]
-  if (small.size < 2) return false
-  let shared = 0
-  for (const word of small) if (large.has(word)) shared++
-  if (shared < Math.min(3, small.size) || shared / small.size < 0.6) return false
-  return small.size * 4 >= large.size || shared / (small.size + large.size - shared) >= 0.5
 }
 
 const SHARED_FILE =

@@ -82,19 +82,26 @@ it('lists every part with its project and what it needs, with Start all and Edit
   expect(html).not.toContain('disabled=""')
 })
 
-it('offers Reply and Start anyway for a part a running thread already does, and holds Start all until chosen', () => {
+it('offers Open, Start anyway and Wait for it for a part that changes a running thread’s files, and holds Start all until chosen', () => {
   const html = render(
     split({
       parts: [
-        part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } }),
+        part({
+          id: 'api',
+          job: 'Add deliveryEta',
+          match: { taskId: 't9', job: 'Add deliveryEta to orders', files: ['src/orders.ts', 'openapi.yaml'] },
+        }),
         part({ id: 'web', job: 'Show the ETA', needs: ['api'] }),
       ],
     }),
   )
-  expect(html).toContain('A running thread may already do this: Add deliveryEta to orders')
-  expect(html).toContain('>Reply<')
+  expect(html).toContain('Changes the same files as &quot;Add deliveryEta to orders&quot;:')
+  expect(html).toContain('src/orders.ts, openapi.yaml')
+  expect(html).toContain('>Open<')
   expect(html).toContain('>Start anyway<')
-  expect(html).toContain('Choose Reply or Start anyway first.')
+  expect(html).toContain('>Wait for it<')
+  expect(html).not.toContain('>Reply<')
+  expect(html).toContain('Choose Start anyway or Wait for it first.')
   expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Start all/)
 })
 
@@ -108,17 +115,23 @@ it('shows a one-part card’s thread once, with Start beside Edit instead of Sta
   expect(html).toMatch(/>Edit<.*>Start</)
 })
 
-it('lets Reply or Start anyway settle a one-part card that matched a running thread', () => {
+it('lets Start anyway or Wait for it settle a one-part card that overlaps a running thread', () => {
   const html = render(
     split({
-      parts: [part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } })],
+      parts: [
+        part({
+          id: 'api',
+          job: 'Add deliveryEta',
+          match: { taskId: 't9', job: 'Add deliveryEta to orders', files: ['src/orders.ts'] },
+        }),
+      ],
     }),
   )
-  expect(html).toContain('A running thread may already do this: Add deliveryEta to orders')
-  expect(html).toMatch(/>Edit<.*>Start anyway<.*>Reply</)
+  expect(html).toContain('Changes the same files as &quot;Add deliveryEta to orders&quot;:')
+  expect(html).toMatch(/>Edit<.*>Open<.*>Start anyway<.*>Wait for it</)
   expect(html).not.toContain('Start all')
   expect(html).not.toContain('>Start<')
-  expect(html).not.toContain('Choose Reply or Start anyway first.')
+  expect(html).not.toContain('Choose Start anyway or Wait for it first.')
   expect(html).not.toContain('disabled=""')
 })
 
@@ -211,7 +224,11 @@ it('marks a part held for the person as Held, with the running thread it may dup
   const html = render(
     split({
       parts: [
-        part({ id: 'api', job: 'Add deliveryEta', match: { taskId: 't9', job: 'Add deliveryEta to orders' } }),
+        part({
+          id: 'api',
+          job: 'Add deliveryEta',
+          match: { taskId: 't9', job: 'Add deliveryEta to orders', files: [] },
+        }),
         part({ id: 'web', job: 'Show the ETA', needs: ['api'] }),
       ],
     }),

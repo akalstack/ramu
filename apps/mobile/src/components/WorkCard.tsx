@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { LifecycleChip } from './LifecycleChip'
 import { Linking, TextInput, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
@@ -192,7 +193,9 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
           {card.job}
         </T>
-        {hold ? (
+        {live ? (
+          <LifecycleChip chat={live} />
+        ) : hold ? (
           // Its turn on the screen, or room to start, says more than the stored state.
           <T size={font.caption} tone="muted">
             {say(holdStatus(hold).full, holdStatus(hold).values)}

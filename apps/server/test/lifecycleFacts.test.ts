@@ -1,0 +1,83 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import type { AgentEvent, AgentSessionInfo, RepositoryBinding } from '@ramu/shared/types'
+import { LifecycleFactsService } from '../src/background/lifecycleFacts'
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd, encoding: 'utf8' })
+
+/** A repository with a bare remote and a worktree on its own branch, as a worktree thread has. */
+function worktree() {
+  const root = mkdtempSync(join(tmpdir(), 'ramu-lifecycle-'))
+  const remote = join(root, 'remote.git')
+  const repo = join(root, 'repo')
+  execFileSync('git', ['init', '-q', '--bare', remote])
+  execFileSync('git', ['init', '-q', '-b', 'main', repo])
+  writeFileSync(join(repo, 'a.txt'), 'a\n')
+  git(repo, 'add', '.')
+  git(repo, 'commit', '-qm', 'base')
+  git(repo, 'remote', 'add', 'origin', remote)
+  git(repo, 'push', '-q', 'origin', 'main')
+  const cwd = join(root, 'wt')
+  git(repo, 'worktree', 'add', '-q', '-b', 'ramu/fix', cwd)
+  return { cwd, remote }
+}
+
+const run = (id: string, command: string, isError = false): AgentEvent[] => [
+  { kind: 'tool-use', toolUseId: id, name: 'Bash', input: JSON.stringify({ command }) } as AgentEvent,
+  { kind: 'tool-result', toolUseId: id, isError, summary: 'Tests 3 passed' } as AgentEvent,
+]
+
+function service(cwd: string, events: AgentEvent[], check?: { command: string; ok: boolean }) {
+  const session = { id: 's1', taskId: 't1', state: 'idle', parentId: null } as unknown as AgentSessionInfo
+  return new LifecycleFactsService({
+    workspace: { listBindings: () => [{ cwd, taskBranch: 'ramu/fix' } as RepositoryBinding] },
+    agents: {
+      list: () => [session],
+      eventsOfKinds: () => events,
+      eventCount: () => events.length,
+      goalOf: () => (check ? ({ check } as never) : null),
+    },
+    changed: () => {},
+  })
+}
+
+describe('LifecycleFactsService', () => {
+  it('counts a thread verified only when every check’s newest run passed after the last change', async () => {
+    const { cwd } = worktree()
+    const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
+    expect(await service(cwd, run('1', 'pnpm test')).observe({ id: 't1' }, session)).toEqual({
+      verified: { checks: ['pnpm test'] },
+    })
+    expect(
+      await service(cwd, [...run('1', 'pnpm test'), ...run('2', 'pnpm lint', true)]).observe({ id: 't1' }, session),
+    ).toEqual({})
+    // The goal's own check passing verifies it too; its failing never does.
+    expect(await service(cwd, [], { command: 'pnpm check', ok: true }).observe({ id: 't1' }, session)).toEqual({
+      verified: { checks: ['pnpm check'] },
+    })
+    expect(
+      await service(cwd, run('1', 'pnpm test'), { command: 'pnpm check', ok: false }).observe({ id: 't1' }, session),
+    ).toEqual({})
+  })
+
+  it('counts work delivered once its new commits are on the remote, on its own branch or pushed to main', async () => {
+    const { cwd } = worktree()
+    const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
+    const facts = service(cwd, [])
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
+    writeFileSync(join(cwd, 'b.txt'), 'b\n')
+    git(cwd, 'add', '.')
+    git(cwd, 'commit', '-qm', 'fix')
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
+    git(cwd, 'push', '-q', 'origin', 'HEAD:main')
+    git(cwd, 'fetch', '-q', 'origin')
+    const head = git(cwd, 'rev-parse', 'HEAD').trim()
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({
+      delivered: { via: 'pushed', commit: head.slice(0, 12), branch: 'ramu/fix' },
+    })
+  })
+})

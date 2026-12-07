@@ -1,8 +1,14 @@
 import { useState } from 'react'
-import { ChevronRight, Eye, GitFork, Hourglass, MessageCircle, MessageSquareShare, X } from '@/icons'
+import { ChevronRight, ExternalLink, Eye, GitFork, Hourglass, MessageCircle, MessageSquareShare, X } from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
-import { REPORT_STATUS, reportFacts, type ReportTone } from '@ramu/shared/chat/threadReport'
-import type { MessageOrigin, StartedThread, TaskStatus, ThreadReportOutcome } from '@ramu/shared/types'
+import { reportFacts, shortReport, type ReportFact, type ReportTone } from '@ramu/shared/chat/threadReport'
+import type {
+  MessageOrigin,
+  StartedThread,
+  TaskStatus,
+  ThreadReportOrigin,
+  ThreadReportOutcome,
+} from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { MarkdownText } from '../../../chat/MarkdownText'
@@ -14,6 +20,7 @@ import { errorText } from '../../../lib/errors'
 import { CARET_CLASS, GHOST_TEXT_BUTTON_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 import { MessageTime } from './MessageTime'
 import { openReview, useReviews } from '../../../git/reviews'
+import { invoke as openOnThisComputer } from '../../../ipc'
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
 export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
@@ -181,7 +188,7 @@ const REPORT_TITLES: Record<ThreadReportOutcome, string> = {
  */
 export function ThreadMessageCard({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu' }>; at?: number }) {
   useLanguage()
-  if (from.kind === 'thread-report') return <ThreadReportRow report={from} at={at} />
+  if (from.kind === 'thread-report') return <ThreadReports report={from} at={at} />
   return <MessageFrom from={from} at={at} />
 }
 
@@ -211,19 +218,49 @@ function ThreadLink({ taskId, host, title }: { taskId?: string; host?: string; t
 }
 
 /**
- * A thread's final report as one compact row: its title (opening it), how it ended, then where its work is (branch,
- * commit, pushed) and each check it ran. Open diff opens its latest recorded changes; Report shows what it said.
+ * A report, or several that reached the chat close together: one short row per thread, grouped under one line when
+ * there are several.
  */
-function ThreadReportRow({ report, at }: { report: Extract<MessageOrigin, { kind: 'thread-report' }>; at?: number }) {
+function ThreadReports({ report, at }: { report: Extract<MessageOrigin, { kind: 'thread-report' }>; at?: number }) {
+  const { also, ...first } = report
+  if (!also?.length) return <ThreadReportRow report={first} at={at} />
+  const all = [first, ...also]
+  const label = t('Updates from {0} threads', { '0': all.length })
+  return (
+    <div className="m-[8px_0] flex min-w-0 flex-col gap-1" role="group" aria-label={label} data-thread-reports="">
+      <span className="text-caption text-muted-foreground">{label}</span>
+      {all.map((entry) => (
+        <ThreadReportRow key={entry.taskId} report={entry} at={at} grouped />
+      ))}
+    </div>
+  )
+}
+
+/**
+ * A thread's report in short: its title (opening it), the result line (delivered, verified, finished or how it ended),
+ * the pull request or commit, at most three points, then warnings folded into one line and the thread's own words
+ * behind Show more. Open diff opens its latest recorded changes.
+ */
+function ThreadReportRow({
+  report,
+  at,
+  grouped = false,
+}: {
+  report: ThreadReportOrigin
+  at?: number
+  grouped?: boolean
+}) {
   const ws = useWorkspace()
   const { reviews } = useReviews()
-  const status = REPORT_STATUS[report.outcome]
+  const short = shortReport(report, t)
+  const link = short.link
   const facts = reportFacts(report, t)
   const review = report.host ? undefined : reviews.findLast((entry) => entry.taskId === report.taskId)
   const title = t(REPORT_TITLES[report.outcome], { '0': report.title })
+  const more = !!report.detail || facts.length > short.points.length
   return (
     <div
-      className={`m-[8px_0] flex min-w-0 items-start gap-2.5 rounded-(--radius-m) bg-fill p-[8px_12px] text-control ${report.outcome === 'failed' ? 'shadow-[inset_2px_0_0_var(--bad)]' : ''}`}
+      className={`${grouped ? '' : 'm-[8px_0] '}flex min-w-0 items-start gap-2.5 rounded-(--radius-m) bg-fill p-[8px_12px] text-control ${report.outcome === 'failed' ? 'shadow-[inset_2px_0_0_var(--bad)]' : ''}`}
       role="note"
       aria-label={title}
       data-thread-report=""
@@ -232,7 +269,23 @@ function ThreadReportRow({ report, at }: { report: Extract<MessageOrigin, { kind
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <ThreadLink taskId={report.taskId} host={report.host} title={report.title} />
-          <span className={`flex-none text-caption ${TONE[status.tone]}`}>{t(status.label)}</span>
+          <span className={`flex-none text-caption ${TONE[short.result.tone]}`}>{short.result.text}</span>
+          {link?.kind === 'url' && (
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto flex-none p-0 text-caption"
+              onClick={() => void openOnThisComputer('app.openExternal', link.url)}
+            >
+              {link.text}
+              <ExternalLink data-icon="inline-end" />
+            </Button>
+          )}
+          {link?.kind === 'commit' && (
+            <span className="flex-none font-mono text-caption text-muted-foreground" title={link.label}>
+              {link.text}
+            </span>
+          )}
           {report.host && (
             <span className="flex-none text-caption text-muted-foreground">{t('on {0}', { '0': report.host })}</span>
           )}
@@ -240,65 +293,91 @@ function ThreadReportRow({ report, at }: { report: Extract<MessageOrigin, { kind
             <MessageTime at={at} />
           </span>
         </div>
-        {facts.length > 0 && (
-          <ul className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-0.5 p-0 text-caption text-muted-foreground">
-            {facts.map((fact, index) => (
-              <li
-                key={`${fact.text}:${index}`}
-                className={`flex max-w-full min-w-0 items-center gap-2 ${fact.tone ? TONE[fact.tone] : ''}`}
-                title={fact.label}
-                aria-label={fact.label}
-              >
-                {index > 0 && (
-                  <span className="flex-none text-muted-foreground" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                <span className={`min-w-0 truncate ${fact.code ? 'font-mono' : ''}`}>{fact.text}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        {short.points.length > 0 && <FactList facts={short.points} />}
         {report.followUps?.map((note, index) => (
           <div key={index} className="flex min-w-0 items-start gap-1.5 text-caption text-soft">
             <Hourglass size={12} className="mt-0.5 flex-none text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0">{t('Follow-up due: {0}', { '0': note })}</span>
           </div>
         ))}
-        {(review || report.detail) && (
-          <Collapsible>
-            <div className="-ml-2 flex flex-wrap items-center gap-1">
-              {review && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="text-caption font-normal text-muted-foreground"
-                  onClick={() => openReview(ws, { id: review.id, taskId: review.taskId })}
+        {(review || more || short.notes.length > 0) && (
+          <div className="-ml-2 flex flex-wrap items-start gap-1">
+            {review && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-caption font-normal text-muted-foreground"
+                onClick={() => openReview(ws, { id: review.id, taskId: review.taskId })}
+              >
+                {t('Open diff')}
+              </Button>
+            )}
+            {short.notes.length > 0 && (
+              <Collapsible className="contents">
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" size="xs" />}
+                  className="group gap-1 text-caption font-normal text-warn"
                 >
-                  {t('Open diff')}
-                </Button>
-              )}
-              {report.detail && (
+                  {short.notes.length === 1 ? t('1 note') : t('{0} notes', { '0': short.notes.length })}
+                  <ChevronRight size={12} className={`${CARET_CLASS} group-data-[panel-open]:rotate-90`} />
+                </CollapsibleTrigger>
+                <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} w-full`}>
+                  <ul className="m-0 list-none p-0 text-caption text-muted-foreground">
+                    {short.notes.map((note) => (
+                      <li key={note} className="[overflow-wrap:anywhere]">
+                        {note}
+                      </li>
+                    ))}
+                  </ul>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
+            {more && (
+              <Collapsible className="contents">
                 <CollapsibleTrigger
                   render={<Button variant="ghost" size="xs" />}
                   className="group gap-1 text-caption font-normal text-muted-foreground"
                 >
-                  {t('Report')}
+                  {t('Show more')}
                   <ChevronRight size={12} className={`${CARET_CLASS} group-data-[panel-open]:rotate-90`} />
                 </CollapsibleTrigger>
-              )}
-            </div>
-            {report.detail && (
-              <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
-                <MarkdownText density="compact" className="msg assistant mt-1 max-h-[360px] overflow-y-auto">
-                  {report.detail}
-                </MarkdownText>
-              </CollapsibleContent>
+                <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} flex w-full flex-col gap-1`}>
+                  {facts.length > 0 && <FactList facts={facts} />}
+                  {report.detail && (
+                    <MarkdownText density="compact" className="msg assistant mt-1 max-h-[360px] overflow-y-auto">
+                      {report.detail}
+                    </MarkdownText>
+                  )}
+                </CollapsibleContent>
+              </Collapsible>
             )}
-          </Collapsible>
+          </div>
         )}
       </div>
     </div>
+  )
+}
+
+/** Facts on one line, separated by dots, each in its tone and with its full name on hover. */
+function FactList({ facts }: { facts: ReportFact[] }) {
+  return (
+    <ul className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-0.5 p-0 text-caption text-muted-foreground">
+      {facts.map((fact, index) => (
+        <li
+          key={`${fact.text}:${index}`}
+          className={`flex max-w-full min-w-0 items-center gap-2 ${fact.tone ? TONE[fact.tone] : ''}`}
+          title={fact.label}
+          aria-label={fact.label}
+        >
+          {index > 0 && (
+            <span className="flex-none text-muted-foreground" aria-hidden="true">
+              ·
+            </span>
+          )}
+          <span className={`min-w-0 truncate ${fact.code ? 'font-mono' : ''}`}>{fact.text}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

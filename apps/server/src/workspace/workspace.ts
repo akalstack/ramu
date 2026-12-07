@@ -2,6 +2,7 @@
 // takes its working directory from a RepositoryBinding, never from the repo root.
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
+import { scopeKey } from '../background/threadScopes'
 import { channelThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
 import { allocateFolder, RAMU_CHAT, ramuFolder, threadFolderKey } from './ramuFolder'
@@ -782,10 +783,11 @@ export class Workspace {
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
       this.db
-        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?)')
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?)')
         .run(
           `branch-fallback:${id}`,
           `thread-subject:${id}`,
+          scopeKey(id),
           `pull-request-review:${id}`,
           threadFolderKey(id),
           channelThreadKey(id),

@@ -1,0 +1,124 @@
+import { existsSync } from 'node:fs'
+import type { LifecycleFacts } from '@ramu/shared/chat/threadLifecycle'
+import type { AgentEvent, AgentSessionInfo, Task } from '@ramu/shared/types'
+import { observedChecks } from '@ramu/shared/workCards'
+import type { AgentService } from '../agent'
+import { git } from '../workspace/git'
+import type { Workspace } from '../workspace/workspace'
+
+/** Sessions in these states may still change what the thread did, so their facts wait until they rest. */
+const WORKING = new Set(['starting', 'running', 'needs-input'])
+/** Work can reach the remote from outside the thread (a merge, a push by hand); a resting thread is looked at again after this. */
+const RECHECK_MS = 10 * 60_000
+
+export interface LifecycleFactsHost {
+  workspace: Pick<Workspace, 'listBindings'>
+  agents: Pick<AgentService, 'list' | 'eventsOfKinds' | 'eventCount' | 'goalOf'>
+  /** Told once facts changed after a list was answered, so clients read the list again. */
+  changed: () => void
+}
+
+/**
+ * What only the host can observe about a thread's work, for its lifecycle state: the checks it saw pass after the last
+ * change (`verified`), and new commits on its own branch that the remote has (`delivered`). A list reads the last facts
+ * at once and they are refreshed after it, for threads that changed or were not looked at for a while, so listing
+ * threads never waits on Git.
+ */
+export class LifecycleFactsService {
+  private readonly facts = new Map<string, { key: string; at: number; facts: LifecycleFacts }>()
+  private refreshing: Promise<void> | null = null
+
+  constructor(private readonly host: LifecycleFactsHost) {}
+
+  read(taskId: string): LifecycleFacts | undefined {
+    return this.facts.get(taskId)?.facts
+  }
+
+  /** Looks again at the threads whose facts may be out of date, after the list that asked has been answered. */
+  refresh(tasks: readonly Task[]): void {
+    if (this.refreshing) return
+    const due = tasks.flatMap((task) => {
+      if (task.status === 'archived' || task.kind === 'ramu-chat') return []
+      const mains = this.host.agents.list(task.id).filter((session) => !session.parentId)
+      if (!mains.length || mains.some((session) => WORKING.has(session.state))) return []
+      const key = this.keyOf(mains)
+      const known = this.facts.get(task.id)
+      return known && known.key === key && Date.now() - known.at < RECHECK_MS ? [] : [{ task, mains, key }]
+    })
+    if (!due.length) return
+    this.refreshing = (async () => {
+      let changed = false
+      for (const { task, mains, key } of due) {
+        const facts = await this.observe(task, mains).catch((): LifecycleFacts => ({}))
+        const before = this.facts.get(task.id)
+        if (JSON.stringify(before?.facts ?? {}) !== JSON.stringify(facts)) changed = true
+        this.facts.set(task.id, { key, at: Date.now(), facts })
+      }
+      if (changed) this.host.changed()
+    })().finally(() => {
+      this.refreshing = null
+    })
+  }
+
+  forget(taskId: string): void {
+    this.facts.delete(taskId)
+  }
+
+  private keyOf(mains: readonly AgentSessionInfo[]): string {
+    return mains.map((session) => `${session.id}:${session.state}:${this.host.agents.eventCount(session.id)}`).join(',')
+  }
+
+  /** Reads the facts now, for one thread. */
+  async observe(task: Pick<Task, 'id'>, mains: readonly AgentSessionInfo[]): Promise<LifecycleFacts> {
+    const verified = this.verified(mains)
+    const delivered = await this.pushed(task.id)
+    return { ...(verified ? { verified } : {}), ...(delivered ? { delivered } : {}) }
+  }
+
+  /**
+   * Checks Ramu saw pass after the last change: every check's newest run passed (none failed, ran before the last edit
+   * or still runs), or the goal's own check passed. Hidden exit statuses and empty test runs prove nothing either way.
+   */
+  private verified(mains: readonly AgentSessionInfo[]): LifecycleFacts['verified'] {
+    const events: AgentEvent[] = mains.flatMap((session) =>
+      this.host.agents.eventsOfKinds(session.id, ['tool-use', 'tool-result']),
+    )
+    const checks = observedChecks(events)
+    const goal = mains.length ? this.host.agents.goalOf(mains.at(-1)!.id) : null
+    const goalCheck = goal?.check?.ok ? [goal.check.command] : []
+    const blocking = checks.some((check) => ['failed', 'stale', 'running'].includes(check.verdict))
+    const passed = checks.filter((check) => check.verdict === 'passed').map((check) => check.command)
+    if (goal?.check && !goal.check.ok) return undefined
+    if (blocking && !goalCheck.length) return undefined
+    const all = [...new Set([...goalCheck, ...(blocking ? [] : passed)])]
+    return all.length ? { checks: all.slice(0, 5) } : undefined
+  }
+
+  /** New commits on the thread's own branch, with its head on a remote branch (its own, or the one it was pushed to). */
+  private async pushed(taskId: string): Promise<LifecycleFacts['delivered']> {
+    for (const binding of this.host.workspace.listBindings(taskId)) {
+      if (!binding.taskBranch || !existsSync(binding.cwd)) continue
+      try {
+        const branch = binding.taskBranch
+        // The branch's reflog starts where the worktree was made, so its first entry is where the thread began.
+        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', branch])).trim().split('\n').at(-1)
+        const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
+        if (!start || !head || start === head) continue
+        const remote = (
+          await git(binding.cwd, [
+            'for-each-ref',
+            '--count=1',
+            '--format=%(refname)',
+            '--contains',
+            head,
+            'refs/remotes',
+          ])
+        ).trim()
+        if (remote) return { via: 'pushed', commit: head.slice(0, 12), branch }
+      } catch {
+        // Not readable now: not counted as delivered.
+      }
+    }
+    return undefined
+  }
+}

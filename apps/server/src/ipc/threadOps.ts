@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
@@ -74,6 +75,7 @@ export function threadOps({
   commandQueue,
   ship,
   threads,
+  lifecycleFacts,
 }: HandlerContext) {
   /**
    * A thread marked done gives back what its work was holding, so nothing keeps running or stays open for a thread the
@@ -151,6 +153,7 @@ export function threadOps({
         terminals.closeTask(taskId)
         notices?.forgetTask(taskId)
         pullRequestIndex?.forget(taskId)
+        lifecycleFacts?.forget(taskId)
         watchers.release(taskId)
         if (removeWorktrees && task.workspaceId) terminals.closeTask(`worktree:${task.workspaceId}`)
       })
@@ -167,6 +170,7 @@ export function threadOps({
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
     const holdOf = threadHolds({ computer, admission, agents, commandQueue })
+    lifecycleFacts?.refresh(tasks)
     return tasks.map((task) => {
       const sessions = sessionsByTask.get(task.id) ?? []
       const main = sessions.at(-1)
@@ -196,9 +200,12 @@ export function threadOps({
         branch: branches.get(task.id) ?? null,
         snapshotAt,
       }
-      if (!goal || goal.status === 'completed') return { ...base, goalState: null }
+      const facts = lifecycleFacts?.read(task.id)
+      if (!goal || goal.status === 'completed')
+        return { ...base, goalState: null, lifecycle: threadLifecycle(base, null, facts) }
       return {
         ...base,
+        lifecycle: threadLifecycle(base, { ...goal, ...(goal.claim ? { verifying: true } : {}) }, facts),
         goalState: {
           status: goal.status,
           ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}),

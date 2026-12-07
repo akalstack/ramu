@@ -797,16 +797,28 @@ describe('requests across projects', () => {
     expect(splits.read(splitId)).toMatchObject({ conflicts: [], clean: ['web'] })
   })
 
-  it('shows the person Reply and Start anyway only when the agent asks, and starts nothing until Start anyway', async () => {
-    await ramuChat()
+  /** A running thread in the API project that declared it changes the orders code. */
+  const runningOrders = async () => {
     const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
     session('busy', running.id)
     events.set('busy', [
       { kind: 'user', text: 'Add a deliveryEta field to GET /orders/{id} in the API.' } as AgentEvent,
     ])
+    ws.setAppState(`thread-scope:${running.id}`, ['src/orders/**', 'openapi.yaml'])
+    return running
+  }
+
+  it('holds an overlapping thread on a card only when the agent asks, and starts nothing until the person chooses', async () => {
+    await ramuChat()
+    const running = await runningOrders()
     const out = await tools('chat')('thread_start', {
       threads: [
-        { prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api', askPerson: true },
+        {
+          prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
+          project: 'api',
+          scope: ['src/orders/eta.ts'],
+          askPerson: true,
+        },
       ],
     })
     expect(out).toMatchObject({
@@ -816,12 +828,15 @@ describe('requests across projects', () => {
     expect(starts).toBe(0)
     const { splitId } = shown.at(-1)!
     expect(splits.read(splitId).parts).toMatchObject([
-      { state: 'proposed', match: { taskId: running.id, job: 'Add deliveryEta to orders' } },
+      {
+        state: 'proposed',
+        match: { taskId: running.id, job: 'Add deliveryEta to orders', files: ['src/orders/eta.ts'] },
+      },
     ])
-    await expect(splits.act(splitId, { kind: 'start' })).rejects.toThrow(/Reply or Start anyway/)
+    await expect(splits.act(splitId, { kind: 'start' })).rejects.toThrow(/Start anyway or Wait for it/)
 
+    // An older client's Reply still sends the brief to the running thread, as Ramu's chat's message.
     await splits.act(splitId, { kind: 'reply', partId: 'part-1' })
-    // The running thread reads the brief as Ramu's chat's message, not as something the person typed.
     expect(submitted).toEqual([
       {
         id: 'busy',
@@ -841,7 +856,12 @@ describe('requests across projects', () => {
     // Asked again, the person chooses Start anyway this time.
     await tools('chat')('thread_start', {
       threads: [
-        { prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api', askPerson: true },
+        {
+          prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
+          project: 'api',
+          scope: ['src/orders/eta.ts'],
+          askPerson: true,
+        },
       ],
     })
     const again = shown.at(-1)!.splitId
@@ -849,24 +869,28 @@ describe('requests across projects', () => {
     expect(starts).toBe(1)
     expect(partOf(again, 'part-1').state).toBe('running')
     expect(ws.listTasks(api.id).map((task) => task.id)).toContain(partOf(again, 'part-1').taskId)
+    await expect(splits.act(again, { kind: 'wait-for', partId: 'part-1' })).rejects.toThrow()
   })
 
-  it('starts work a running thread may already do, naming that thread as a hint instead of holding it', async () => {
+  it('starts a thread whose scope overlaps a running thread’s by glob, naming that thread and the files', async () => {
     await ramuChat()
-    const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
-    session('busy', running.id)
-    events.set('busy', [
-      { kind: 'user', text: 'Add a deliveryEta field to GET /orders/{id} in the API.' } as AgentEvent,
-    ])
+    const running = await runningOrders()
     const out = await tools('chat')('thread_start', {
-      threads: [{ prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api' }],
+      threads: [
+        {
+          prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
+          project: 'api',
+          scope: ['src/orders/*.ts', 'openapi.yaml'],
+        },
+      ],
     })
     expect(out.started).toMatchObject([
       {
-        possibleMatch: {
+        overlap: {
           threadId: running.id,
           title: 'Add deliveryEta to orders',
           brief: 'Add a deliveryEta field to GET /orders/{id} in the API.',
+          files: ['src/orders/*.ts', 'openapi.yaml'],
         },
       },
     ])
@@ -874,83 +898,74 @@ describe('requests across projects', () => {
     expect(out.matched).toBeUndefined()
     expect(shown).toEqual([])
     expect(starts).toBe(1)
+    // The new thread's scope is kept, so the next start is compared with it too.
+    expect(ws.getAppState(`thread-scope:${out.started[0].threadId}`, [])).toEqual(['src/orders/*.ts', 'openapi.yaml'])
   })
 
-  it('names no possible match for a running thread the agent found to be other work', async () => {
+  it('names no overlap for a running thread the agent found to be other work', async () => {
     await ramuChat()
-    const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
-    session('busy', running.id)
-    events.set('busy', [
-      { kind: 'user', text: 'Add a deliveryEta field to GET /orders/{id} in the API.' } as AgentEvent,
-    ])
+    const running = await runningOrders()
     const out = await tools('chat')('thread_start', {
       threads: [
         {
           prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
           project: 'api',
+          scope: ['src/orders/eta.ts'],
           notDuplicateOf: running.id,
         },
       ],
     })
     expect(out.started).toHaveLength(1)
-    expect(out.started[0].possibleMatch).toBeUndefined()
+    expect(out.started[0].overlap).toBeUndefined()
     expect(shown).toEqual([])
     expect(starts).toBe(1)
   })
 
-  it('starts unrelated work at once, as before', async () => {
+  it('finds no overlap across projects, or with files another thread does not change', async () => {
     await ramuChat()
-    const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
-    session('busy', running.id)
-    events.set('busy', [{ kind: 'user', text: 'Add a deliveryEta field to GET /orders/{id}.' } as AgentEvent])
+    await runningOrders()
     const out = await tools('chat')('thread_start', {
-      threads: [{ prompt: 'Upgrade the logging library and fix the deprecation warnings.', project: 'api' }],
+      threads: [
+        { prompt: 'Show the ETA on the order page.', project: 'web', scope: ['src/orders/**'] },
+        { prompt: 'Upgrade the logging library.', project: 'api', scope: ['src/logging/**', 'package.json'] },
+      ],
     })
-    expect(out.started).toHaveLength(1)
-    expect(out.matched).toBeUndefined()
-    expect(shown).toEqual([])
+    expect(out.started.map((entry: { overlap?: unknown }) => entry.overlap)).toEqual([undefined, undefined])
   })
 
-  it('hints only at the same request asked again, not other work in the same area as a running thread', async () => {
+  it('never warns from similar titles or briefs alone: without a declared scope nothing is compared', async () => {
     await ramuChat()
     const running = await ws.createTask({
       projectId: web.id,
-      title: 'Fix clipped host picker in web sidebar',
+      title: 'Navigation: sidebar keeps the origin context',
       mode: 'current',
     })
     session('busy', running.id)
     events.set('busy', [
       {
         kind: 'user',
-        text: 'Bug: the host picker above "Main chat" in the web sidebar list (src/ramu/RamuList.tsx, the Menu passed as title to SectionList) is clipped on the left with square corners, its text touches the box edge, and it shows a filled background at rest. SectionList wraps the title in an h2 with truncate, which clips the trigger. Fix it so the picker is not clipped, has rounded hover corners, lines up with the rows below and has no background at rest. Pull the latest origin/main first, check it visually in light and dark themes, run typecheck, lint and tests, and commit on a branch.',
+        text: 'When a thread opens from another thread, the sidebar keeps showing the origin context: the project and the thread it came from stay selected. Pull the latest origin/main first, check it visually in light and dark themes, run typecheck, lint and tests.',
       } as AgentEvent,
     ])
+    ws.setAppState(`thread-scope:${running.id}`, ['src/sidebar/**'])
     const out = await tools('chat')('thread_start', {
       threads: [
         {
-          title: 'Tidy the thread start card (SplitCard) layout',
+          title: 'Navigation: sidebar keeps the origin context on the phone',
           prompt:
-            'Fix the layout of the card the web chat shows when it proposes threads to start (src/ramu/SplitCard.tsx). With one part the title shows twice, Start all makes no sense for one thread, Reply and Start anyway look like links, and Edit sits alone on its own row. Pull the latest origin/main first, check it visually in light and dark themes at a narrow width, run typecheck, lint and tests, and commit on a branch.',
+            'When a thread opens from another thread on the phone, the sidebar keeps showing the origin context. Pull the latest origin/main first, check it visually in light and dark themes, run typecheck, lint and tests.',
           project: 'web',
         },
         {
-          title: "Web sidebar: list every host's chats grouped by host",
-          prompt:
-            "Replace the host-picker dropdown at the top of the web sidebar list (src/ramu/RamuList.tsx) with a list grouped by host: each host's Main chat and topics under a heading, collapsible, with needs-you dots per host. A separate thread is fixing the clipped picker styling; this change removes that picker. Pull the latest origin/main first, check it visually in light and dark themes, run typecheck, lint and tests, and commit on a branch.",
+          title: 'Sidebar: Work list',
+          prompt: 'One thread list in the sidebar.',
           project: 'web',
-        },
-        {
-          title: 'Web sidebar host picker is clipped',
-          prompt:
-            'The host picker at the top of the web sidebar list is clipped on the left: square corners, text against the edge, filled at rest. Fix it.',
-          project: 'web',
+          scope: ['src/work/**'],
         },
       ],
     })
-    expect(out.started).toHaveLength(3)
-    expect(out.started.map((entry: { possibleMatch?: { threadId: string } }) => entry.possibleMatch?.threadId)).toEqual(
-      [undefined, undefined, running.id],
-    )
+    expect(out.started).toHaveLength(2)
+    expect(out.started.map((entry: { overlap?: unknown }) => entry.overlap)).toEqual([undefined, undefined])
     expect(shown).toEqual([])
   })
 

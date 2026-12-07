@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { LifecycleChip } from '../../workspace/LifecycleChip'
 import { pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
-import { statusTone, titleSourceNote } from '@ramu/shared/chat/threadStatus'
+import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { GitBranch, Target } from '@/icons'
 import { PullRequestIcon, StageChip } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -20,7 +21,6 @@ import { queryInvokerFor } from '../../git/hostQuery'
 import { repositoryQueryKey } from '../../git/repositoryQueryKey'
 import { workspaceOfTask } from '../../workspace/workspaceModel'
 import { useWorkspaceActions } from '../../workspace/workspace'
-import { Pill } from '@/components/tone'
 
 interface Place {
   binding: RepositoryBinding
@@ -146,11 +146,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         >
           {task.title}
         </strong>
-        {status && (
-          <Pill size="caption" tone={statusTone(status)} title={t(status.full, status.values)}>
-            {t(status.short, status.values)}
-          </Pill>
-        )}
+        <LifecycleChip task={task} size="caption" />
       </div>
       {(since !== null || facts.length > 0) && (
         <div className="text-caption text-muted-foreground tabular-nums">

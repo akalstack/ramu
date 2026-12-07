@@ -393,6 +393,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/threadStatus' || id === './threadStatus')
         return load('../../../packages/shared/src/chat/threadStatus.ts', os, {}, globals)
       if (id === './goalHold') return load('../../../packages/shared/src/chat/goalHold.ts', os, {}, globals)
+      if (id === './threadLifecycle')
+        return load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/routineRuns')
         return load('../../../packages/shared/src/chat/routineRuns.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/threadOrigin') return { threadOriginLabel: () => 'Started by another thread' }

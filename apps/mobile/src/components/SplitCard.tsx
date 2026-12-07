@@ -149,22 +149,33 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                 <CircleAlert size={14} color={c.warn} />
                 <T size={font.caption} tone="warn" style={{ flex: 1 }}>
-                  {say('A running thread may already do this: {0}', { 0: part.match.job })}
+                  {part.match.files.length
+                    ? say('Changes the same files as "{0}":', { 0: part.match.job })
+                    : say('A running thread may already do this: {0}', { 0: part.match.job })}
+                  {part.match.files.length ? (
+                    <T size={font.caption} tone="warn" mono>
+                      {` ${part.match.files.join(', ')}`}
+                    </T>
+                  ) : null}
                 </T>
               </View>
               {writable ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
                   <Button
                     kind="secondary"
-                    title={say('Reply')}
-                    disabled={busy}
-                    onPress={() => act({ kind: 'reply', partId: part.id })}
+                    title={say('Open')}
+                    onPress={() => openThread(store.resolveChat(computerId, part.match!.taskId))}
                   />
                   <Button
                     kind="secondary"
                     title={say('Start anyway')}
                     disabled={busy}
                     onPress={() => act({ kind: 'start-anyway', partId: part.id })}
+                  />
+                  <Button
+                    title={say('Wait for it')}
+                    disabled={busy}
+                    onPress={() => act({ kind: 'wait-for', partId: part.id })}
                   />
                 </View>
               ) : null}
@@ -266,7 +277,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
         <View style={{ gap: space.xs }}>
           {unresolved ? (
             <T size={font.caption} tone="muted">
-              {say('Choose Reply or Start anyway first.')}
+              {say('Choose Start anyway or Wait for it first.')}
             </T>
           ) : null}
           <Button title={say('Start all')} disabled={busy || unresolved} onPress={() => act({ kind: 'start' })} />

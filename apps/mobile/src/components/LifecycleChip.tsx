@@ -1,0 +1,25 @@
+import { lifecycleChip, threadLifecycle, type LifecycleTone } from '@ramu/shared/chat/threadLifecycle'
+import { useSay } from '../i18n'
+import type { Chat } from '../runtime/types'
+import { Pill } from './ui'
+
+const TONE: Record<LifecycleTone, 'accent' | 'warn' | 'muted' | 'ok' | 'bad'> = {
+  running: 'accent',
+  person: 'warn',
+  quiet: 'muted',
+  good: 'ok',
+  bad: 'bad',
+}
+
+/**
+ * Where a thread is in its run, as the desktop's chip says it: Queued, Running, Waiting on …, Verified, Delivered or
+ * Archived, in the same colours. Nothing for a thread nothing was sent to yet.
+ */
+export function LifecycleChip({ chat }: { chat: Chat }) {
+  const say = useSay()
+  const goal = chat.goal ? { ...chat.goal, verifying: !!chat.goal.claim } : chat.goalState
+  const lifecycle = threadLifecycle(chat, goal, chat.lifecycle)
+  if (lifecycle.state === 'queued' && !lifecycle.waiting) return null
+  const chip = lifecycleChip(lifecycle)
+  return <Pill tone={TONE[chip.tone]}>{say(chip.label, chip.values)}</Pill>
+}

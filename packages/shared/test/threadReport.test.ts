@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import { shortReport } from '../src/chat/threadReport'
+import type { ThreadReportOrigin } from '../src/types'
+import type { TranslationValues } from '../src/i18n'
+
+const say = (text: string, values?: TranslationValues) =>
+  text.replace(/\{(\d+)\}/g, (_, key: string) => String(values?.[key] ?? ''))
+
+const base: ThreadReportOrigin = {
+  kind: 'thread-report',
+  taskId: 't1',
+  title: 'Fix the header',
+  outcome: 'completed',
+  detail: 'A long reply the person reads only with Show more.',
+}
+
+describe('shortReport', () => {
+  it('reads a delivered pull request as one result line, its link and the checks that passed', () => {
+    expect(
+      shortReport(
+        {
+          ...base,
+          branch: 'ramu/header',
+          commit: 'abcdef1234567',
+          pushed: true,
+          checks: [
+            { command: 'pnpm test', verdict: 'passed' },
+            { command: 'pnpm lint', verdict: 'passed' },
+          ],
+          lifecycle: {
+            state: 'delivered',
+            delivered: { via: 'pull-request', url: 'https://example.test/pr/7', number: 7 },
+          },
+        },
+        say,
+      ),
+    ).toEqual({
+      result: { text: 'Delivered · PR #7', tone: 'good' },
+      link: { kind: 'url', url: 'https://example.test/pr/7', text: '#7' },
+      points: [{ text: '2 checks passed', tone: 'good', label: 'pnpm test, pnpm lint' }],
+      notes: [],
+    })
+  })
+
+  it('names pushed work by its branch and commit, and a verified run as verified', () => {
+    expect(
+      shortReport(
+        {
+          ...base,
+          branch: 'ramu/header',
+          commit: 'abcdef1234567',
+          pushed: true,
+          checks: [{ command: 'pnpm test', verdict: 'passed' }],
+          lifecycle: { state: 'verified', verified: { checks: ['pnpm test'] } },
+        },
+        say,
+      ),
+    ).toEqual({
+      result: { text: 'Verified', tone: 'good' },
+      link: { kind: 'commit', text: 'abcdef1', label: 'Commit abcdef1234567' },
+      points: [
+        { text: 'Pushed from ramu/header', tone: 'good' },
+        { text: 'Passed: pnpm test', tone: 'good', label: 'pnpm test' },
+      ],
+      notes: [],
+    })
+  })
+
+  it('says a commit already on the base branch is there, instead of where it was pushed from', () => {
+    const short = shortReport(
+      { ...base, branch: 'ramu/header', commit: 'abcdef1234567', pushed: true, landed: 'origin/main' },
+      say,
+    )
+    expect(short.points).toEqual([{ text: 'On origin/main', tone: 'good' }])
+  })
+
+  it('folds every warning into notes and keeps at most three points', () => {
+    const short = shortReport(
+      {
+        ...base,
+        outcome: 'failed',
+        commit: 'abc1234',
+        pushed: false,
+        checks: [
+          { command: 'pnpm test', verdict: 'failed' },
+          { command: 'pnpm e2e', verdict: 'failed' },
+          { command: 'pnpm lint | tail', verdict: 'masked' },
+          { command: 'pnpm build', verdict: 'passed' },
+        ],
+        unobserved: [{ kind: 'file', text: 'src/a.ts' }],
+      },
+      say,
+    )
+    expect(short.result).toEqual({ text: 'Failed', tone: 'bad' })
+    expect(short.points.map((point) => point.text)).toEqual(['Not pushed yet', 'Failed: pnpm test', 'Failed: pnpm e2e'])
+    expect(short.notes).toEqual([
+      'pnpm lint | tail: Exit status hidden',
+      'Reported src/a.ts changed; Ramu did not see it change',
+    ])
+  })
+
+  it('reads a finished report from before lifecycles as finished, with no link or points', () => {
+    expect(shortReport(base, say)).toEqual({ result: { text: 'Finished', tone: 'good' }, points: [], notes: [] })
+  })
+})

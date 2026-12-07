@@ -146,7 +146,7 @@ it('keeps offline details qualified and cannot fetch another host branch or inve
   expect(state.queries[0]!.queryKey).toContain('host-b')
   expect(state.queries[0]!.enabled).toBe(false)
   const legacy = render({ ...task, status: 'needs-input', inputSummary: undefined })
-  expect(legacy).toContain('Waiting for your input')
+  expect(legacy).toContain('Waiting on you')
   expect(legacy).not.toContain('Run build')
   expect(legacy).not.toContain('Approval needed')
 })

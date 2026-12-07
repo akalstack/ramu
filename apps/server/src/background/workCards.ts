@@ -23,7 +23,7 @@ export interface WorkCardHost {
   workspace: Pick<Workspace, 'getTask' | 'listProjects'>
   agents: Pick<AgentService, 'list' | 'events' | 'getGoal' | 'configure'>
   reviews: Pick<ReviewService, 'list'>
-  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked'>
+  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked' | 'checkoutFiles'>
   identity: (projectId: string) => Identity | null
   routineName: (routineId: string) => string
   pullRequest: (task: Task) => TaskPullRequest | null
@@ -50,13 +50,13 @@ export class WorkCards {
   }
 
   /** A thread's card, following a move; a thread this host started on another host says where it lives. */
-  read(threadId: string): WorkCardAnswer {
+  async read(threadId: string): Promise<WorkCardAnswer> {
     const remote = this.host.threads.remoteThread(threadId)
     if (remote) return { elsewhere: remote }
-    return { card: this.card(this.host.threads.movedTo(threadId)) }
+    return { card: await this.card(this.host.threads.movedTo(threadId)) }
   }
 
-  private card(taskId: string): WorkCard {
+  private async card(taskId: string): Promise<WorkCard> {
     const task = this.host.workspace.getTask(taskId)
     const sessions = this.host.agents.list(taskId)
     const mains = sessions.filter((session) => !session.parentId)
@@ -68,6 +68,9 @@ export class WorkCards {
     const goal = latest ? this.host.agents.getGoal(latest.id) : null
     const project = this.host.workspace.listProjects().find((entry) => entry.id === task.projectId)
     const identity = task.projectId === NO_PROJECT ? null : this.host.identity(task.projectId)
+    // Files a command or script changed are not in Changes, but the checkout shows them; a report naming one is right.
+    const evidence = goal?.evidence ?? goal?.claim?.evidence
+    const seen = evidence?.changedFiles.length ? await this.host.threads.checkoutFiles(taskId) : []
     return {
       taskId,
       sessionId: latest?.id ?? null,
@@ -83,7 +86,7 @@ export class WorkCards {
       checks,
       pullRequest: this.host.pullRequest(task),
       deploy: deployState(events),
-      unobserved: unobservedClaims(goal?.evidence ?? goal?.claim?.evidence, files, checks),
+      unobserved: unobservedClaims(evidence, files, checks, seen),
       waiting: mergeInputSummaries(sessions.map((session) => session.inputSummary)),
       changeable: cardChangeable(task, files),
       goal: goal
@@ -98,7 +101,7 @@ export class WorkCards {
    * model and access apply to the thread's agent, or to its start while it waits. Only before the thread changed files.
    */
   async change(threadId: string, change: { projectId?: string; settings?: AgentSettings }): Promise<WorkCard> {
-    const card = this.card(this.host.threads.movedTo(threadId))
+    const card = await this.card(this.host.threads.movedTo(threadId))
     if (!card.changeable)
       throw new Error('This thread has already changed files, so it stays where it is. Start a new thread instead.')
     if (change.projectId && change.projectId !== card.project.id) {

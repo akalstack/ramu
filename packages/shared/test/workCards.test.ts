@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../src/types'
 import {
-  briefsMatch,
   cardChangeable,
   changedFiles,
   deployState,
@@ -16,7 +15,6 @@ import {
   toolCommand,
   unobservedClaims,
 } from '../src/workCards'
-import { groupedSidebar, hostPicker, hostPickerAgain, splitCardLayout, stopFalseMatches } from './threadBriefs'
 
 let ids = 0
 const run = (command: string, result: { isError?: boolean; output?: string; running?: boolean } = {}) => {
@@ -114,6 +112,14 @@ describe('checks from exit codes', () => {
     ])
   })
 
+  it('drops a hidden, empty or stale run once the same check later passed on its own', () => {
+    const events = [...run('pnpm test 2>&1 | tail -20'), ...run('pnpm lint || true'), ...run('CI=1 pnpm test')]
+    expect(observedChecks(events)).toEqual([
+      { command: 'pnpm lint || true', verdict: 'masked' },
+      { command: 'CI=1 pnpm test', verdict: 'passed' },
+    ])
+  })
+
   it('counts a file written through a diff as an edit', () => {
     const events = [
       ...run('pnpm test'),
@@ -179,6 +185,10 @@ describe('the card’s files and claims', () => {
       { kind: 'check', text: 'pnpm lint' },
     ])
     expect(unobservedClaims(null, files, checks)).toEqual([])
+    // A file a script changed is not in Changes, but the checkout shows it changed, so the claim stands.
+    expect(
+      unobservedClaims({ changedFiles: ['src/generated.ts'], checks: [] }, files, checks, ['src/generated.ts']),
+    ).toEqual([])
   })
 
   it('follows a production deploy request to its answer', () => {
@@ -236,43 +246,6 @@ describe('split cards', () => {
         { id: 'b', needs: ['a'] },
       ]),
     ).toMatch(/circle/)
-  })
-
-  it('matches a request asking for the same work as a running brief, and not unrelated work', () => {
-    const brief = 'Add a deliveryEta field to GET /orders/{id} and document it in openapi.yaml.'
-    expect(briefsMatch('Add the deliveryEta field to the orders endpoint', brief)).toBe(true)
-    expect(briefsMatch('Upgrade the logging library', brief)).toBe(false)
-    // One shared word is not the same work.
-    expect(briefsMatch('orders', brief)).toBe(false)
-  })
-
-  it('does not match a short running title inside a long prompt about the same area', () => {
-    // The title's words (host, picker, sidebar, clipped) all appear in a brief that only mentions that picker.
-    expect(briefsMatch(groupedSidebar.brief, hostPicker.title, 'ramu')).toBe(false)
-    expect(briefsMatch(splitCardLayout.brief, hostPicker.title, 'ramu')).toBe(false)
-  })
-
-  it('does not match the start card layout with the running host-picker fix: another file and feature', () => {
-    expect(briefsMatch(splitCardLayout.title, hostPicker.title, 'ramu')).toBe(false)
-    expect(briefsMatch(splitCardLayout.brief, hostPicker.brief, 'ramu')).toBe(false)
-  })
-
-  it('does not match grouping every host’s chats with the host-picker fix: it replaces that picker, a different change to the same file', () => {
-    expect(briefsMatch(groupedSidebar.title, hostPicker.title, 'ramu')).toBe(false)
-    expect(briefsMatch(groupedSidebar.brief, hostPicker.brief, 'ramu')).toBe(false)
-  })
-
-  it('does not match the false-match fix with the running start card layout fix that its brief quotes', () => {
-    expect(briefsMatch(stopFalseMatches.title, splitCardLayout.title, 'ramu')).toBe(false)
-    expect(briefsMatch(stopFalseMatches.brief, splitCardLayout.brief, 'ramu')).toBe(false)
-    expect(briefsMatch(stopFalseMatches.title, hostPicker.title, 'ramu')).toBe(false)
-    expect(briefsMatch(stopFalseMatches.brief, hostPicker.brief, 'ramu')).toBe(false)
-  })
-
-  it('matches the host-picker fix asked for again in other words, by title and by brief', () => {
-    expect(briefsMatch(hostPickerAgain.title, hostPicker.title, 'ramu')).toBe(true)
-    expect(briefsMatch(hostPickerAgain.brief, hostPicker.brief, 'ramu')).toBe(true)
-    expect(briefsMatch(hostPicker.brief, hostPicker.brief, 'ramu')).toBe(true)
   })
 
   it('briefs dependent parts with the shared files: the ones named, otherwise the contract files', () => {

@@ -1,8 +1,7 @@
-import type { ChatGoal } from '../types/goal'
 import { ordinal, type Ordinal } from '../i18n'
 import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
-import { goalHold } from './goalHold'
 import { commandLine } from './commandLine'
+import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
 export interface ThreadStatus {
@@ -128,108 +127,98 @@ export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): 'st
   return task.hold.next ? 'continue' : 'start'
 }
 
-/**
- * A turn that ended while the commands it said it waits on (tests, a build) still run is not finished: the thread
- * reads as running its checks, by name, and continues by itself when they end. Sub-agents still at work read as
- * working instead.
- */
-function checksStatus(task: Pick<Task, 'status' | 'helperSummary'>): ThreadStatus | null {
-  const helpers = task.helperSummary
-  if (task.status === 'running' || !helpers?.commands || helpers.commands !== helpers.active) return null
-  const names = helpers.commandNames?.join(', ')
-  return {
-    kind: 'checks',
-    short: 'Checks running · {0}',
-    full: names ? 'Checks running: {1}' : 'Checks running',
-    values: { 0: helpers.commands, ...(names ? { 1: names } : {}) },
-    next: 'It continues by itself when they finish.',
+/** The part of a goal that decides a status; a `ChatGoal` and a list summary both fit. */
+type GoalLike = LifecycleGoal
+
+const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], ThreadStatus> = {
+  approval: {
+    kind: 'approval',
+    short: 'Approval',
+    full: 'Approval needed',
+    next: 'Allow or deny to let the agent continue.',
+  },
+  input: {
+    kind: 'input',
+    short: 'Needs input',
+    full: 'Waiting for your input',
+    next: 'Answer to let the agent continue.',
+  },
+  'goal-paused': { kind: 'paused', short: 'Paused', full: 'Goal paused', next: 'Resume the goal to continue.' },
+  'goal-blocked': {
+    kind: 'blocked',
+    short: 'Needs input',
+    full: 'Goal needs input',
+    next: 'Reply with what the goal needs, then resume it.',
+  },
+  'turn-limit': {
+    kind: 'turn-limit',
+    short: 'Turn limit',
+    full: 'Goal turn limit reached',
+    next: 'Resume the goal to give it more turns.',
+  },
+}
+
+/** What a lifecycle wait reads as in a list; null for a wait the list says nothing about. */
+function waitStatus(wait: LifecycleWait): ThreadStatus | null {
+  switch (wait.on) {
+    case 'person':
+      return PERSON_STATUS[wait.why]
+    case 'room':
+      return holdStatus(wait.hold)
+    case 'limit':
+      return { kind: 'limit', short: 'Limit reached', full: 'Limit reached' }
+    case 'checks': {
+      // A turn that ended while the commands it said it waits on still run is not finished: it reads as running its
+      // checks, by name, and continues by itself when they end.
+      const names = wait.names?.join(', ')
+      return {
+        kind: 'checks',
+        short: 'Checks running · {0}',
+        full: names ? 'Checks running: {1}' : 'Checks running',
+        values: { 0: wait.commands, ...(names ? { 1: names } : {}) },
+        next: 'It continues by itself when they finish.',
+      }
+    }
+    case 'thread':
+      return wait.title
+        ? { kind: 'waiting', short: 'Waiting on "{0}"', full: 'Waiting on "{0}"', values: { 0: wait.title } }
+        : { kind: 'waiting', short: 'Waiting on another thread', full: 'Waiting on another thread' }
   }
 }
 
-/** The part of a goal that decides a status; a `ChatGoal` and a list summary both fit. */
-type GoalLike = Pick<ChatGoal, 'status' | 'pausedBy'> & { verifying?: boolean }
-
 /**
- * The one status a thread row, its popover and its accessible name agree on. The priority is the sidebar's: live
- * input (approvals first), a wait for the host (its turn on the screen, or room to start), live work, a provider hold, a failure, then what an unfinished goal needs, and last a
- * finished result not yet viewed. An active goal is unfinished between turns and while verification runs, so it never
- * reads as finished. A goal paused by the user, blocked, or at its turn limit stays distinct from a provider limit.
- * Null means nothing needs saying and the row shows its age. A host that is not connected shows last-known state, so
- * callers qualify it rather than hiding it.
+ * The one status a thread row, its popover and its accessible name agree on: a view of the thread's lifecycle state
+ * (`threadLifecycle`) plus whether its result was viewed. Live input comes first, then a wait on the host, live work,
+ * a provider hold, a failure, what an unfinished goal needs, and last a finished result not yet viewed. Null means
+ * nothing needs saying and the row shows its age. A host that is not connected shows last-known state, so callers
+ * qualify it rather than hiding it.
  */
-export function threadStatus(
-  task: Pick<Task, 'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold'>,
-  unread: boolean,
-  goal?: GoalLike | null,
-): ThreadStatus | null {
-  const unfinished = goal && goal.status !== 'completed' ? goal : null
-  const limit: ThreadStatus = { kind: 'limit', short: 'Limit reached', full: 'Limit reached' }
-  if (task.inputSummary?.count)
-    return task.inputSummary.approvals
-      ? {
-          kind: 'approval',
-          short: 'Approval',
-          full: 'Approval needed',
-          next: 'Allow or deny to let the agent continue.',
+export function threadStatus(task: LifecycleTask, unread: boolean, goal?: GoalLike | null): ThreadStatus | null {
+  const lifecycle = threadLifecycle(task, goal)
+  const finished: ThreadStatus | null = unread
+    ? { kind: 'finished', short: 'Finished', full: 'Finished, not viewed yet' }
+    : null
+  switch (lifecycle.state) {
+    case 'waiting':
+    case 'queued':
+      return lifecycle.waiting ? waitStatus(lifecycle.waiting) : finished
+    case 'running':
+      if (lifecycle.outcome === 'failed')
+        return { kind: 'failed', short: 'Failed', full: 'Agent failed', next: 'Retry, or send a message to continue.' }
+      if (lifecycle.outcome === 'stopped')
+        return {
+          kind: 'stopped',
+          short: 'Stopped',
+          full: 'Agent stopped',
+          next: 'Send a message to continue where it stopped.',
         }
-      : {
-          kind: 'input',
-          short: 'Needs input',
-          full: 'Waiting for your input',
-          next: 'Answer to let the agent continue.',
-        }
-  // Waiting its turn says more than "Working", and a start held for room is not finished or stopped.
-  if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running')) return holdStatus(task.hold)
-  // Independent helper work keeps the thread working after its parent goes idle, even before the stored status catches up.
-  if (task.status === 'running' || (task.helperSummary?.active && task.status !== 'needs-input')) {
-    // A hold on the goal does not stop a turn the person started; with only helpers at work, the thread itself waits.
-    if (goalHold(unfinished) === 'provider-limit' && task.status !== 'running') return limit
-    const checks = checksStatus(task)
-    if (checks) return checks
-    if (unfinished?.status === 'active' && unfinished.verifying)
-      return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
-    return unfinished?.status === 'active'
-      ? { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
-      : { kind: 'working', short: 'Working', full: 'Agent working' }
+      if (lifecycle.outcome === 'finished') return finished
+      if (lifecycle.goal === 'verifying') return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
+      if (lifecycle.goal === 'active') return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
+      return { kind: 'working', short: 'Working', full: 'Agent working' }
+    default:
+      return finished
   }
-  if (task.status === 'needs-input')
-    return {
-      kind: 'input',
-      short: 'Needs input',
-      full: 'Waiting for your input',
-      next: 'Answer to let the agent continue.',
-    }
-  if (task.waitingUntil || goalHold(unfinished) === 'provider-limit') return limit
-  if (task.status === 'failed')
-    return { kind: 'failed', short: 'Failed', full: 'Agent failed', next: 'Retry, or send a message to continue.' }
-  if (unfinished?.status === 'active' && unfinished.verifying)
-    return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
-  if (unfinished?.status === 'active') return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
-  if (unfinished?.status === 'paused')
-    return { kind: 'paused', short: 'Paused', full: 'Goal paused', next: 'Resume the goal to continue.' }
-  if (unfinished?.status === 'blocked')
-    return {
-      kind: 'blocked',
-      short: 'Needs input',
-      full: 'Goal needs input',
-      next: 'Reply with what the goal needs, then resume it.',
-    }
-  if (unfinished?.status === 'turn-limit')
-    return {
-      kind: 'turn-limit',
-      short: 'Turn limit',
-      full: 'Goal turn limit reached',
-      next: 'Resume the goal to give it more turns.',
-    }
-  if (task.executionState === 'stopped')
-    return {
-      kind: 'stopped',
-      short: 'Stopped',
-      full: 'Agent stopped',
-      next: 'Send a message to continue where it stopped.',
-    }
-  if (unread) return { kind: 'finished', short: 'Finished', full: 'Finished, not viewed yet' }
-  return null
 }
 
 /**
@@ -260,9 +249,7 @@ export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
  * Where a thread goes in a list of the threads a chat looks after: 0 when it needs the person (input, approval, a limit,
  * a failure), 1 while it works or waits its turn, 2 once it only finished or stopped and waits to be marked done.
  */
-export function attentionRank(
-  task: Pick<Task, 'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold'>,
-): 0 | 1 | 2 {
+export function attentionRank(task: LifecycleTask): 0 | 1 | 2 {
   const status = threadStatus(task, false)
   if (!status) return 2
   if (statusTone(status) !== 'neutral') return 0

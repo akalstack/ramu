@@ -13,7 +13,6 @@ import type {
 } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
-  briefsMatch,
   mergeOrder,
   observedChecks,
   sharedFiles,
@@ -29,6 +28,8 @@ import { GitError, commitBranchInfo, continuationFacts, git } from '../workspace
 import type { Workspace } from '../workspace/workspace'
 import type { RemoteThreads } from './remoteThreads'
 import type { ThreadService } from './threads'
+import { scopeOf } from './threadScopes'
+import { normalizeScope, scopeOverlap } from '@ramu/shared/threadScope'
 
 /** Every split this host holds, by id, in app state. */
 const KEY = 'work-splits'
@@ -56,6 +57,8 @@ export interface SplitPartRequest {
   shares?: string[]
   /** Where the part runs when its project lives on another linked host, resolved there before the card is shown. */
   remote?: RemotePlace
+  /** The paths or globs it expects to change, compared with running threads' scopes and changed files. */
+  scope?: string[]
 }
 
 interface StoredPart {
@@ -67,8 +70,14 @@ interface StoredPart {
   shares: string[]
   /** Its thread: a local id, or `remote:‹id›` for a thread on another linked host. */
   taskId: string | null
-  /** A running thread whose brief matches; cleared by Reply or Start anyway. */
+  /** A running thread whose scope or changed files overlap this part's scope; cleared by Reply, Start anyway or Wait for it. */
   match: string | null
+  /** The files that overlap with `match`. */
+  overlap?: string[]
+  /** Its declared scope. */
+  scope?: string[]
+  /** A thread it starts after (Wait for it), branching from that thread's latest commit once it has stopped. */
+  after?: string
   host?: RemotePlace['host']
   projectName?: string
   replied?: true
@@ -160,7 +169,7 @@ interface StoredSplit {
 export interface WorkSplitHost {
   workspace: Pick<Workspace, 'getTask' | 'listTasks' | 'listProjects' | 'listBindings' | 'getAppState' | 'setAppState'>
   agents: Pick<AgentService, 'list' | 'events' | 'submit' | 'interrupt' | 'workSplitShown'>
-  threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo'>
+  threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo' | 'checkoutFiles'>
   /** Threads on other linked hosts, through the host pairing; absent where none can be linked. */
   remote?: Pick<RemoteThreads, 'start' | 'whereIs'> & {
     invoke: (hostId: string, method: string, args: unknown[]) => Promise<unknown>
@@ -219,6 +228,10 @@ export interface RunningMatch {
   brief: string
   /** Its checkout's branch, for building on it with after. */
   branch: string | null
+  /** The files both may change: its changed files the new scope covers, and the scope entries that meet. */
+  files: string[]
+  /** Overlapping files beyond `files`. */
+  more: number
 }
 
 const titleOf = (prompt: string) => clipText(prompt.trim().split('\n')[0]!.trim() || 'New thread', 60)
@@ -296,7 +309,15 @@ export class WorkSplits {
     const parts: StoredPart[] = []
     for (const part of asked) {
       const job = part.title?.trim() || titleOf(part.prompt)
-      const base = { id: part.id, job, prompt: part.prompt, needs: part.needs, shares: part.shares ?? [], taskId: null }
+      const base = {
+        id: part.id,
+        job,
+        prompt: part.prompt,
+        needs: part.needs,
+        shares: part.shares ?? [],
+        taskId: null,
+        ...(part.scope?.length ? { scope: normalizeScope(part.scope) } : {}),
+      }
       if (part.remote) {
         parts.push({
           ...base,
@@ -315,37 +336,35 @@ export class WorkSplits {
       )
       if (!planned || planned.projectId === NO_PROJECT)
         throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
+      const match = await this.matching(planned.projectId, part.scope ?? [])
       parts.push({
         ...base,
         projectId: planned.projectId,
-        match: this.matching(planned.projectId, part.prompt, job)?.taskId ?? null,
+        match: match?.taskId ?? null,
+        ...(match ? { overlap: match.files } : {}),
       })
     }
     return this.save(chat, input.request, parts, settings)
   }
 
   /**
-   * For each thread Ramu's chat is about to start, the running thread in its project that may already do that work, or
-   * null. `notDuplicateOf` names a running thread the asking agent already compared and found to be other work.
+   * For each thread Ramu's chat is about to start, the running thread in its project whose scope or changed files
+   * overlap the new thread's declared scope, or null. Without a scope nothing is compared. `notDuplicateOf` names a
+   * running thread the asking agent already compared and found to be other work.
    */
   runningMatches(
-    entries: readonly { projectId: string; prompt: string; title?: string; notDuplicateOf?: string }[],
-  ): (RunningMatch | null)[] {
-    return entries.map((entry) =>
-      entry.projectId === NO_PROJECT
-        ? null
-        : this.matching(
-            entry.projectId,
-            entry.prompt,
-            entry.title?.trim() || titleOf(entry.prompt),
-            entry.notDuplicateOf,
-          ),
+    entries: readonly { projectId: string; scope?: string[]; notDuplicateOf?: string }[],
+  ): Promise<(RunningMatch | null)[]> {
+    return Promise.all(
+      entries.map((entry) =>
+        entry.projectId === NO_PROJECT ? null : this.matching(entry.projectId, entry.scope ?? [], entry.notDuplicateOf),
+      ),
     )
   }
 
   /**
    * Holds threads whose agent could not tell whether a running thread already does them on one card for the person,
-   * offering Reply and Start anyway.
+   * offering Open, Start anyway and Wait for it.
    */
   hold(
     chat: { taskId: string; sessionId: string | null },
@@ -355,7 +374,9 @@ export class WorkSplits {
       prompt: string
       title?: string
       goal?: string
+      scope?: string[]
       match: string
+      overlap: string[]
     }[],
     settings: AgentSettings,
   ): WorkSplit {
@@ -368,6 +389,8 @@ export class WorkSplits {
       shares: [],
       taskId: null,
       match: entry.match,
+      overlap: entry.overlap,
+      ...(entry.scope?.length ? { scope: normalizeScope(entry.scope) } : {}),
       ...(entry.goal ? { goal: entry.goal } : {}),
     }))
     return this.save(chat, parts[0]!.job, parts, settings)
@@ -455,7 +478,7 @@ export class WorkSplits {
               waiting: {
                 reason: 'held-card',
                 detail: matched
-                  ? `Held on a card: it may duplicate the running thread "${matched.title}"; the person chooses Reply or Start anyway.`
+                  ? `Held on a card: it overlaps the running thread "${matched.title}"; the person chooses Start anyway or Wait for it.`
                   : 'On a card the person has not started yet.',
               },
             }
@@ -520,8 +543,12 @@ export class WorkSplits {
         delete next.projectName
       }
     }
-    if (!next.host && (next.prompt !== part.prompt || next.job !== part.job || next.projectId !== part.projectId))
-      next.match = this.matching(next.projectId, next.prompt, next.job)?.taskId ?? null
+    if (!next.host && next.projectId !== part.projectId) {
+      const match = await this.matching(next.projectId, next.scope ?? [])
+      next.match = match?.taskId ?? null
+      if (match) next.overlap = match.files
+      else delete next.overlap
+    }
     return next
   }
 
@@ -551,26 +578,32 @@ export class WorkSplits {
   }
 
   /**
-   * A running thread in the project asking for the same work, or null: its title like the new title, or its brief like
-   * the new prompt. A long prompt is never held against a short title, whose few words any brief about that area
-   * contains. The project's name is in most briefs there, so it says nothing about the work.
+   * The running thread in the project that may change the same files, or null: its declared scope or the files its
+   * worktree changed meet the new scope. Titles and briefs are never compared, so two threads about the same area of the
+   * app with different files both start without a warning.
    */
-  private matching(projectId: string, prompt: string, title: string, skip?: string): RunningMatch | null {
-    const project = this.host.workspace.listProjects().find((entry) => entry.id === projectId)?.name ?? ''
+  private async matching(projectId: string, scope: readonly string[], skip?: string): Promise<RunningMatch | null> {
+    if (!normalizeScope(scope).length) return null
     for (const task of this.host.workspace.listTasks(projectId).reverse()) {
       if (task.status === 'archived' || task.id === skip) continue
       const mains = this.host.agents.list(task.id).filter((session) => !session.parentId)
       const latest = mains.at(-1)
       if (!latest || !BUSY.has(latest.state)) continue
+      const overlap = scopeOverlap(scope, {
+        scope: scopeOf(this.host.workspace, task.id),
+        files: await this.host.threads.checkoutFiles(task.id),
+      })
+      if (!overlap.files.length) continue
       const first = this.host.agents.events(mains[0]!.id).find((event) => event.kind === 'user' && !event.agentId)
       const brief = first?.kind === 'user' ? first.text : ''
-      if (briefsMatch(title, task.title, project) || briefsMatch(prompt, brief, project))
-        return {
-          taskId: task.id,
-          title: task.title,
-          brief: clipText(brief, MATCH_BRIEF_CHARS),
-          branch: this.checkout(task.id)?.taskBranch ?? null,
-        }
+      return {
+        taskId: task.id,
+        title: task.title,
+        brief: clipText(brief, MATCH_BRIEF_CHARS),
+        branch: this.checkout(task.id)?.taskBranch ?? null,
+        files: overlap.files,
+        more: overlap.more,
+      }
     }
     return null
   }
@@ -645,7 +678,7 @@ export class WorkSplits {
           : task
             ? this.host.pullRequest(task)
             : null,
-        match: matched ? { taskId: matched.id, job: matched.title } : null,
+        match: matched ? { taskId: matched.id, job: matched.title, files: part.overlap ?? [] } : null,
         error: part.error ?? null,
       }
     })
@@ -696,7 +729,9 @@ export class WorkSplits {
         if (split.state !== 'proposed') throw new Error('These parts have already started.')
         const matched = split.parts.find((entry) => live(entry) && entry.match)
         if (matched)
-          throw new Error(`Choose Reply or Start anyway for "${matched.job}" first: a running thread already does it.`)
+          throw new Error(
+            `Choose Start anyway or Wait for it for "${matched.job}" first: a running thread changes the same files.`,
+          )
         this.update(id, (stored) => {
           stored.state = 'started'
         })
@@ -721,10 +756,13 @@ export class WorkSplits {
         const prompt = action.prompt?.trim() || target.prompt
         const job = action.job?.trim() ? clipText(action.job.trim(), 200) : target.job
         const local = moved || !target.host
-        const match = local ? (this.matching(projectId, prompt, job)?.taskId ?? null) : null
+        const found = local ? await this.matching(projectId, target.scope ?? []) : null
+        const match = found?.taskId ?? null
         this.update(id, (stored) => {
           const entry = unstarted(part(stored))
           Object.assign(entry, { projectId, prompt, job, match })
+          if (found) entry.overlap = found.files
+          else delete entry.overlap
           // A project picked here runs here.
           if (moved) {
             delete entry.host
@@ -774,6 +812,18 @@ export class WorkSplits {
           // A proposal with nothing left to start is settled by the reply.
           if (stored.state === 'proposed' && stored.parts.every((other) => other.replied)) stored.state = 'started'
         })
+        break
+      }
+      case 'wait-for': {
+        // Wait for it: the part starts after the overlapping thread, on its branch's latest commit, once it has stopped.
+        const split = this.update(id, (stored) => {
+          const entry = unstarted(part(stored))
+          if (!entry.match) throw new Error('No running thread overlaps this part.')
+          entry.after = entry.match
+          entry.match = null
+          if (stored.state === 'proposed' && stored.parts.length === 1) stored.state = 'started'
+        })
+        if (split.state === 'started') await this.advance(id, true)
         break
       }
       case 'start-anyway': {
@@ -927,6 +977,8 @@ export class WorkSplits {
       title: part.job,
       project: part.projectId,
       ...(part.goal ? { goal: part.goal } : {}),
+      ...(part.scope?.length ? { scope: part.scope } : {}),
+      ...(part.after ? { after: part.after } : {}),
     }
     // Each part gets its own branch, so parallel parts in one project never share a checkout.
     const planned = await this.host.threads

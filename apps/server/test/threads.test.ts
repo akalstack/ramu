@@ -2088,7 +2088,7 @@ describe('work cards in Ramu’s chat', () => {
         summary: 'ok',
       } as AgentEvent)
     goal = { evidence: { checks: [{ name: 'pnpm test', passed: true }], changedFiles: ['src/ci.ts'] } }
-    const answer = cards().read(taskId)
+    const answer = await cards().read(taskId)
     if (!('card' in answer)) throw new Error('No card')
     expect(answer.card).toMatchObject({
       taskId,
@@ -2127,7 +2127,7 @@ describe('work cards in Ramu’s chat', () => {
     expect(interrupted).toEqual(['started-1'])
     expect(ws.getTask(oldId).status).toBe('archived')
     // The chat's card still names the old thread; it now reads the moved one.
-    const answer = cards().read(oldId)
+    const answer = await cards().read(oldId)
     expect('card' in answer && answer.card.taskId).toBe(moved.taskId)
     // Model and access alone apply to the thread's agent where it is.
     await cards().change(moved.taskId, { settings: { ...DEFAULT_AGENT_SETTINGS, access: 'full' } })
@@ -2140,7 +2140,7 @@ describe('work cards in Ramu’s chat', () => {
     reviews['started-1'] = [
       { state: 'ready', undoneAt: null, files: [{ repoName: 'api', path: 'schema.ts', status: 'modified' }] },
     ]
-    const answer = cards().read(out.started[0].threadId)
+    const answer = await cards().read(out.started[0].threadId)
     expect('card' in answer && answer.card).toMatchObject({
       changeable: false,
       files: [{ repoName: 'api', path: 'schema.ts', status: 'modified' }],
@@ -2156,7 +2156,7 @@ describe('work cards in Ramu’s chat', () => {
       host: 'vps',
       threads: [{ prompt: 'Backfill dueDate', title: 'Backfill', project: 'jobs' }],
     })
-    expect(cards().read(out.started[0].threadId)).toEqual({
+    expect(await cards().read(out.started[0].threadId)).toEqual({
       elsewhere: { host: 'vps', taskId: 'far-1', state: 'started' },
     })
   })
@@ -2207,8 +2207,16 @@ describe('follow-ups in Ramu’s chat', () => {
     expect(ws.getTask(chat.id).followUps![0]!.reported).toEqual([ids[0]])
     finish('started-2', 'Web done.')
     await service.tick()
+    // A report this soon after the last one waits for the window to end, so threads finishing together wake it once.
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
+    const now = Date.now()
+    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 121_000)
+    await service.tick()
+    later.mockRestore()
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(2)
     const last = submitted.at(-1)!
     expect(last).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: ids[1] } })
+    expect(last.from).not.toHaveProperty('also')
     expect(last.text).toContain('Your follow-up is due')
     expect(last.text).toContain('Verify both commits are on main, then push.')
     expect(last.from).toMatchObject({ followUps: ['Verify both commits are on main, then push.'] })
@@ -2216,6 +2224,34 @@ describe('follow-ups in Ramu’s chat', () => {
     expect(ws.getTask(chat.id).followUps).toEqual([])
     await service.tick()
     expect(submitted.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
+  })
+
+  it('sends reports that reach the chat close together as one update with a line per thread', async () => {
+    await chatIn()
+    const out = await tools('chat').call('thread_start', {
+      threads: [
+        { prompt: 'API part', project: api.id },
+        { prompt: 'Web part', project: web.id },
+        { prompt: 'Docs part', project: web.id },
+      ],
+    })
+    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
+    finish('started-1', 'API done.')
+    await service.tick()
+    finish('started-2', 'Web done.')
+    finish('started-3', 'Docs done.')
+    await service.tick()
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
+    const now = Date.now()
+    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 121_000)
+    await service.tick()
+    later.mockRestore()
+    const chatReports = submitted.filter((entry) => entry.id === 'chat')
+    expect(chatReports).toHaveLength(2)
+    const combined = chatReports[1]!
+    expect(combined.from).toMatchObject({ kind: 'thread-report', taskId: ids[1], also: [{ taskId: ids[2] }] })
+    expect(combined.text).toContain('Web done.')
+    expect(combined.text).toContain('Docs done.')
   })
 
   it('waits past a thread that asks the person, and counts archived threads as done', async () => {

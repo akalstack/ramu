@@ -25,7 +25,7 @@ vi.mock('../src/views/agent/components/MessageTime', () => ({ MessageTime: () =>
 const render = (from: Exclude<MessageOrigin, { kind: 'ramu' }>) =>
   renderToStaticMarkup(createElement(ThreadMessageCard, { from, at: 1 }))
 
-it('shows a finished thread’s report as one row: title link, status, branch, commit, pushed, checks and Open diff', () => {
+it('shows a finished thread’s report in short form: title link, result, commit, push, failed checks first and Open diff', () => {
   const html = render({
     kind: 'thread-report',
     taskId: 'sidebar',
@@ -43,14 +43,13 @@ it('shows a finished thread’s report as one row: title link, status, branch, c
   expect(html).toContain('aria-label="Group the sidebar finished"')
   expect(html).toContain('title="Open thread"')
   expect(html).toContain('text-ok">Finished')
-  expect(html).toContain('ramu/group-the-sidebar')
   expect(html).toContain('>4d7899f<')
-  expect(html).toContain('Pushed')
-  expect(html).toContain('aria-label="pnpm test: Passed"')
+  expect(html).toContain('Pushed from ramu/group-the-sidebar')
   expect(html).toMatch(/text-bad"[^>]*aria-label="pnpm lint: Failed"/)
+  expect(html.indexOf('Failed: pnpm lint')).toBeLessThan(html.indexOf('Passed: pnpm test'))
   expect(html).toContain('Open diff')
-  // What the thread said stays folded behind Report.
-  expect(html).toContain('Report')
+  // What the thread said stays folded behind Show more.
+  expect(html).toContain('Show more')
   expect(html).not.toContain('Grouped by project.')
 })
 
