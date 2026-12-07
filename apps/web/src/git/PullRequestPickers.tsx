@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Plus, Settings2, X } from '@/icons'
+import { Check, Plus, Settings2, Target, User, X } from '@/icons'
 import { cn } from 'cn'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Button } from '@/components/desktop-button'
+import { CHIP_CLASS } from '@/components/button-classes'
+import { StatusGlyph } from '@/components/status-glyph'
 import type { PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
 import {
   allPickOptions,
@@ -117,6 +119,106 @@ function Choice({ option, onRemove }: { option: PullRequestPickerOption; onRemov
 }
 
 /**
+ * The searchable list that changes one field, opened from `trigger`: a check on each chosen entry, every typed word
+ * narrowing the list, and a login or label the list does not hold can still be typed.
+ */
+function PickerPopover({
+  source,
+  kind,
+  candidates,
+  chosen,
+  disabled = false,
+  open,
+  onOpenChange,
+  onChange,
+  trigger,
+  align = 'end',
+}: {
+  source: PickerSource
+  kind: PullRequestPickerKind
+  candidates: PullRequestCandidates
+  chosen: string[]
+  disabled?: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onChange: (next: string[]) => void
+  trigger: ReactElement
+  align?: 'start' | 'end'
+}) {
+  const [query, setQuery] = useState('')
+  const text = TEXT[kind]
+  const found = usePeopleSearch(source, kind, query)
+  const options = useMemo(
+    () => allPickOptions(kind, withFound(candidates, kind, found), chosen),
+    [kind, candidates, found, chosen],
+  )
+  const shown = useMemo(() => filterPickOptions(kind, options, query), [kind, options, query])
+  const isChosen = (value: string) => chosen.some((entry) => entry.toLowerCase() === value.toLowerCase())
+  const change = (next: boolean) => {
+    onOpenChange(next)
+    if (!next) setQuery('')
+  }
+  return (
+    <Popover open={open} onOpenChange={change}>
+      <PopoverTrigger disabled={disabled} render={trigger} />
+      <PopoverContent align={align} className="w-72 gap-0 p-0">
+        <Command className="p-0" label={t(text.title)} shouldFilter={false} loop>
+          <CommandInput placeholder={t(text.search)} value={query} onValueChange={setQuery} />
+          <CommandList className="max-h-72 px-1 pb-1">
+            <CommandEmpty>{t('No matches')}</CommandEmpty>
+            <div className="pt-1">
+              {shown.map((option) => {
+                const on = isChosen(option.value)
+                const color = labelColor(option.color)
+                return (
+                  <CommandItem
+                    key={`${option.custom ? 'typed' : 'option'}:${option.value}`}
+                    value={`${option.custom ? 'typed' : 'option'}:${option.value}`}
+                    data-checked={on}
+                    className="gap-2 rounded-md px-1.5 py-1 text-sm data-selected:bg-accent data-selected:text-accent-foreground"
+                    onSelect={() => {
+                      onChange(togglePick(kind, chosen, option.value))
+                      if (singlePick(kind)) change(false)
+                      else setQuery('')
+                    }}
+                  >
+                    <Check size={13} className={cn('flex-none', !on && 'invisible')} aria-hidden="true" />
+                    {option.custom ? (
+                      <Plus size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
+                    ) : color ? (
+                      <span
+                        aria-hidden="true"
+                        className="size-2.5 flex-none rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                    ) : kind === 'reviewers' || kind === 'assignees' ? (
+                      <CommentAvatar name={option.label} url={option.avatarUrl} size={18} />
+                    ) : null}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">
+                        {option.custom ? t('Add “{0}”', { '0': option.label }) : option.label}
+                      </span>
+                      {(option.detail || option.dueOn) && (
+                        <span className="truncate text-caption text-muted-foreground">
+                          {option.detail ?? t('Due {0}', { '0': new Date(option.dueOn!).toLocaleDateString() })}
+                        </span>
+                      )}
+                    </span>
+                    {option.suggested && (
+                      <span className="flex-none text-caption text-muted-foreground">{t('Suggested')}</span>
+                    )}
+                  </CommandItem>
+                )
+              })}
+            </div>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
  * One field of a pull request: its choices as removable chips and a searchable list to change them, with a check on
  * each chosen entry. Every typed word narrows the list; a login or label the list does not hold can still be typed.
  */
@@ -139,94 +241,33 @@ export function PullRequestPickerField({
   onOpenChange: (open: boolean) => void
   onChange: (next: string[]) => void
 }) {
-  const [query, setQuery] = useState('')
   const text = TEXT[kind]
-  const found = usePeopleSearch(source, kind, query)
-  const options = useMemo(
-    () => allPickOptions(kind, withFound(candidates, kind, found), chosen),
-    [kind, candidates, found, chosen],
-  )
-  const shown = useMemo(() => filterPickOptions(kind, options, query), [kind, options, query])
-  const byValue = (value: string) =>
-    options.find((option) => option.value.toLowerCase() === value.toLowerCase()) ?? { value, label: value }
-  const isChosen = (value: string) => chosen.some((entry) => entry.toLowerCase() === value.toLowerCase())
-  const change = (next: boolean) => {
-    onOpenChange(next)
-    if (!next) setQuery('')
-  }
+  const byValue = pickedOption(kind, candidates, chosen)
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex items-center gap-1 text-caption text-muted-foreground">
         <span className="flex-1 font-medium">{t(text.title)}</span>
-        <Popover open={open} onOpenChange={change}>
-          <PopoverTrigger
-            disabled={disabled}
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
-                title={t('Change {0}', { '0': t(text.title).toLowerCase() })}
-                className="size-6 min-h-0 p-0 text-muted-foreground hover:text-foreground"
-              />
-            }
-          >
-            <Settings2 size={13} />
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-72 gap-0 p-0">
-            <Command className="p-0" label={t(text.title)} shouldFilter={false} loop>
-              <CommandInput placeholder={t(text.search)} value={query} onValueChange={setQuery} />
-              <CommandList className="max-h-72 px-1 pb-1">
-                <CommandEmpty>{t('No matches')}</CommandEmpty>
-                <div className="pt-1">
-                  {shown.map((option) => {
-                    const on = isChosen(option.value)
-                    const color = labelColor(option.color)
-                    return (
-                      <CommandItem
-                        key={`${option.custom ? 'typed' : 'option'}:${option.value}`}
-                        value={`${option.custom ? 'typed' : 'option'}:${option.value}`}
-                        data-checked={on}
-                        className="gap-2 rounded-md px-1.5 py-1 text-sm data-selected:bg-accent data-selected:text-accent-foreground"
-                        onSelect={() => {
-                          onChange(togglePick(kind, chosen, option.value))
-                          if (singlePick(kind)) change(false)
-                          else setQuery('')
-                        }}
-                      >
-                        <Check size={13} className={cn('flex-none', !on && 'invisible')} aria-hidden="true" />
-                        {option.custom ? (
-                          <Plus size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
-                        ) : color ? (
-                          <span
-                            aria-hidden="true"
-                            className="size-2.5 flex-none rounded-full"
-                            style={{ backgroundColor: color }}
-                          />
-                        ) : kind === 'reviewers' || kind === 'assignees' ? (
-                          <CommentAvatar name={option.label} url={option.avatarUrl} size={18} />
-                        ) : null}
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate">
-                            {option.custom ? t('Add “{0}”', { '0': option.label }) : option.label}
-                          </span>
-                          {(option.detail || option.dueOn) && (
-                            <span className="truncate text-caption text-muted-foreground">
-                              {option.detail ?? t('Due {0}', { '0': new Date(option.dueOn!).toLocaleDateString() })}
-                            </span>
-                          )}
-                        </span>
-                        {option.suggested && (
-                          <span className="flex-none text-caption text-muted-foreground">{t('Suggested')}</span>
-                        )}
-                      </CommandItem>
-                    )
-                  })}
-                </div>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+        <PickerPopover
+          source={source}
+          kind={kind}
+          candidates={candidates}
+          chosen={chosen}
+          disabled={disabled}
+          open={open}
+          onOpenChange={onOpenChange}
+          onChange={onChange}
+          trigger={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
+              title={t('Change {0}', { '0': t(text.title).toLowerCase() })}
+              className="size-6 min-h-0 p-0 text-muted-foreground hover:text-foreground"
+            >
+              <Settings2 size={13} />
+            </Button>
+          }
+        />
       </div>
       {chosen.length ? (
         <div className="flex min-w-0 flex-wrap gap-1">
@@ -245,6 +286,117 @@ export function PullRequestPickerField({
   )
 }
 
+/** Finds a chosen value's option, so a chip shows its name, colour or picture; an unknown value names itself. */
+function pickedOption(kind: PullRequestPickerKind, candidates: PullRequestCandidates, chosen: string[]) {
+  const options = allPickOptions(kind, candidates, chosen)
+  return (value: string): PullRequestPickerOption =>
+    options.find((option) => option.value.toLowerCase() === value.toLowerCase()) ?? { value, label: value }
+}
+
+/** How a reviewer has answered, for the glyph beside their name. */
+interface ReviewerVerdicts {
+  approved: string[]
+  changes: string[]
+}
+
+const has = (list: string[], name: string) => list.some((entry) => entry.toLowerCase() === name.toLowerCase())
+
+/**
+ * One field as a chip (DIRECTION.md: reviewers, assignee, labels and milestone are chips): what is chosen, each
+ * reviewer with a glyph for how they answered, opening the same list as the field to change it.
+ */
+function PickerChip({
+  source,
+  kind,
+  candidates,
+  chosen,
+  verdicts,
+  disabled,
+  open,
+  onOpenChange,
+  onChange,
+}: {
+  source: PickerSource
+  kind: PullRequestPickerKind
+  candidates: PullRequestCandidates
+  chosen: string[]
+  verdicts?: ReviewerVerdicts
+  disabled: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onChange: (next: string[]) => void
+}) {
+  const text = TEXT[kind]
+  const byValue = pickedOption(kind, candidates, chosen)
+  const name = (value: string) => <b className="min-w-0 truncate font-medium text-foreground">{byValue(value).label}</b>
+  const body = !chosen.length ? (
+    <>
+      <Plus size={12} aria-hidden="true" />
+      {t(text.title)}
+    </>
+  ) : kind === 'reviewers' ? (
+    <>
+      <span className="text-(--text-3)">{t(text.title)}</span>
+      {chosen.map((value) => (
+        <span key={value} className="inline-flex min-w-0 items-center gap-1">
+          <CommentAvatar name={byValue(value).label} url={byValue(value).avatarUrl} size={16} />
+          {name(value)}
+          {verdicts && has(verdicts.approved, value) && <StatusGlyph status="done" size={12} label={t('Approved')} />}
+          {verdicts && has(verdicts.changes, value) && (
+            <StatusGlyph status="needs-you" size={12} label={t('Changes requested')} />
+          )}
+        </span>
+      ))}
+    </>
+  ) : kind === 'labels' ? (
+    chosen.map((value) => {
+      const color = labelColor(byValue(value).color)
+      return (
+        <span key={value} className="inline-flex min-w-0 items-center gap-1">
+          {color && (
+            <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ backgroundColor: color }} />
+          )}
+          <span className="min-w-0 truncate">{byValue(value).label}</span>
+        </span>
+      )
+    })
+  ) : (
+    <>
+      {kind === 'assignees' ? <User size={12} aria-hidden="true" /> : <Target size={12} aria-hidden="true" />}
+      {chosen.map((value) => (
+        <span key={value} className="inline-flex min-w-0">
+          {name(value)}
+        </span>
+      ))}
+    </>
+  )
+  return (
+    <PickerPopover
+      source={source}
+      kind={kind}
+      candidates={candidates}
+      chosen={chosen}
+      disabled={disabled}
+      open={open}
+      onOpenChange={onOpenChange}
+      onChange={onChange}
+      align="start"
+      trigger={
+        <Button
+          variant="ghost"
+          className={cn(CHIP_CLASS, 'max-w-full gap-1.5')}
+          aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
+          title={
+            chosen.length ? `${t(text.title)}: ${chosen.map((value) => byValue(value).label).join(', ')}` : undefined
+          }
+        >
+          {body}
+        </Button>
+      }
+    />
+  )
+}
+
 const KINDS: PullRequestPickerKind[] = ['reviewers', 'assignees', 'labels', 'milestone']
 
 /**
@@ -260,6 +412,7 @@ export function PullRequestPeople({
   opening,
   onOpened,
   onChanged,
+  verdicts,
 }: {
   taskId: string
   repoId: string
@@ -269,6 +422,7 @@ export function PullRequestPeople({
   opening: PullRequestPickerKind | null
   onOpened: () => void
   onChanged: () => void
+  verdicts?: ReviewerVerdicts
 }) {
   const host = useHost()
   const client = useQueryClient()
@@ -314,23 +468,27 @@ export function PullRequestPeople({
   }
   return (
     <section aria-label={t('Reviewers and labels')} className="flex flex-col gap-2">
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-3">
-        {KINDS.filter((kind) => offersPick(kind, data)).map((kind) => (
-          <PullRequestPickerField
-            key={kind}
-            source={{ taskId, repoId, url }}
-            kind={kind}
-            candidates={data}
-            chosen={currentPick(kind, data)}
-            disabled={!canWrite}
-            open={shownOpen === kind}
-            onOpenChange={(next) => {
-              if (opening) onOpened()
-              setOpen(next ? kind : null)
-            }}
-            onChange={(next) => void change(kind, next)}
-          />
-        ))}
+      <div className="flex flex-wrap gap-1.5">
+        {/* An empty field is offered only where it can be filled in; read-only, it would only say "none". */}
+        {KINDS.filter((kind) => offersPick(kind, data) && (canWrite || currentPick(kind, data).length > 0)).map(
+          (kind) => (
+            <PickerChip
+              key={kind}
+              source={{ taskId, repoId, url }}
+              kind={kind}
+              candidates={data}
+              chosen={currentPick(kind, data)}
+              verdicts={verdicts}
+              disabled={!canWrite}
+              open={shownOpen === kind}
+              onOpenChange={(next) => {
+                if (opening) onOpened()
+                setOpen(next ? kind : null)
+              }}
+              onChange={(next) => void change(kind, next)}
+            />
+          ),
+        )}
       </div>
       {error && (
         <p role="alert" className="m-0 text-caption text-bad">

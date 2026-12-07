@@ -8,6 +8,11 @@ type RowProps = {
   title: ReactNode
   /** A quiet reason after the title; it truncates before the title does. */
   reason?: ReactNode
+  /**
+   * Fixed-width columns between the text and the meta (a stage, a diff, a host mark), each sized by its caller so a list
+   * of rows lines them up. They never shrink; the reason and then the title give way first.
+   */
+  aside?: ReactNode
   /** Right-aligned meta: a time, a count, a host. Times use tabular numbers. */
   meta?: ReactNode
   /** `nav` is 30px (sidebar and other navigation), `content` 36px (lists in a pane). */
@@ -29,6 +34,7 @@ export function Row({
   lead,
   title,
   reason,
+  aside,
   meta,
   height = 'content',
   selected = false,
@@ -54,6 +60,11 @@ export function Row({
           <span className="row-reason min-w-0 flex-1 truncate text-caption text-muted-foreground">{reason}</span>
         )}
       </span>
+      {aside !== undefined && aside !== null && aside !== false && (
+        <span className="row-aside flex flex-none items-center gap-2.5 text-caption text-muted-foreground">
+          {aside}
+        </span>
+      )}
       {meta !== undefined && meta !== null && meta !== false && (
         <span className="row-meta min-w-0 max-w-[40%] shrink truncate text-caption text-(--text-3) tabular-nums">
           {meta}

@@ -12,6 +12,7 @@ export function SearchField({
   placeholder = label,
   className,
   inputClassName,
+  compact = false,
 }: {
   value: string
   onChange: (value: string) => void
@@ -19,6 +20,8 @@ export function SearchField({
   placeholder?: string
   className?: string
   inputClassName?: string
+  /** The 24px filter search of a list's filter row (DIRECTION.md): caption text on the pane, a hairline drawn inside. */
+  compact?: boolean
 }) {
   return (
     <div data-search-field className={cn('relative min-w-0', className)}>
@@ -39,7 +42,13 @@ export function SearchField({
         }}
         placeholder={placeholder}
         aria-label={label}
-        className={cn('pl-7', value && 'pr-7', inputClassName)}
+        className={cn(
+          'pl-7',
+          value && 'pr-7',
+          compact &&
+            'h-6! min-h-6! border-transparent bg-transparent! text-[length:var(--font-caption)]! shadow-[inset_0_0_0_1px_var(--line)]',
+          inputClassName,
+        )}
       />
       {value && (
         <Button

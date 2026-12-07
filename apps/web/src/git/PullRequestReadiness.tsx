@@ -1,30 +1,32 @@
 import type { ReactNode } from 'react'
-import { CircleCheck, CircleDot, CircleX, GitMerge, MessageSquare, Users } from '@/icons'
+import { GitMerge, MessageSquare } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { StatusGlyph } from '@/components/status-glyph'
+import type { StatusKind } from '@ramu/shared/tokens'
 import type { PullRequestSummary } from '@ramu/shared/types'
-import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
+import { pullRequestWaitingLine, type PullRequestNextStep } from '@ramu/shared/pullRequests'
 import { YOU_REVIEWED } from '@ramu/shared/pullRequestReadiness'
-import { cn } from 'cn'
 import { t } from '../i18n'
-
-type Tone = 'ok' | 'warn' | 'bad' | 'muted'
-
-const TONE: Record<Tone, string> = {
-  ok: 'text-ok',
-  warn: 'text-need',
-  bad: 'text-bad',
-  muted: 'text-muted-foreground',
-}
 
 /** The action each next step offers, with its English copy key; waiting steps offer none and only say why. */
 const ACTION: Partial<Record<PullRequestNextStep, string>> = {
-  merge: 'Merge…',
   'fix-checks': 'Fix failing checks',
   'resolve-conflicts': 'Resolve conflicts',
   'update-branch': 'Update branch',
   'address-comments': 'Address review comments',
   'mark-ready': 'Ready for review',
   review: 'Review with agent',
+}
+
+/** What taking the step does, beside its button, so the one primary action says where it leads. */
+const EFFECT: Partial<Record<PullRequestNextStep, string>> = {
+  merge: 'Merges it with the choices under Merge below.',
+  'fix-checks': 'An agent reads the failing checks and pushes a fix to this branch.',
+  'resolve-conflicts': 'The thread working on it merges the base branch in, so you can resolve the conflicts there.',
+  'update-branch': 'Merges the base branch into this branch.',
+  'address-comments': 'An agent reads the open review threads and pushes the fixes to this branch.',
+  'mark-ready': 'Its reviewers are asked once it is ready.',
+  review: 'An agent reviews it in a new thread and drafts comments for you to check.',
 }
 
 const WAITING: Partial<Record<PullRequestNextStep, string>> = {
@@ -34,18 +36,50 @@ const WAITING: Partial<Record<PullRequestNextStep, string>> = {
   'wait-agent': 'An agent is working on the feedback.',
 }
 
-function Row({ tone, icon, children }: { tone: Tone; icon: ReactNode; children: ReactNode }) {
+function Line({ status, children, meta }: { status: StatusKind; children: ReactNode; meta?: ReactNode }) {
   return (
-    <li className="flex min-w-0 items-center gap-2.5 py-1.5 text-control">
-      <span className={cn('flex flex-none', TONE[tone])}>{icon}</span>
-      <span className="min-w-0 flex-1 text-muted-foreground">{children}</span>
+    <li className="flex h-7 min-w-0 items-center gap-2.5 text-control">
+      <StatusGlyph status={status} size={14} label={null} />
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">{children}</span>
+      {meta && <span className="flex-none text-caption text-(--text-3) tabular-nums">{meta}</span>}
     </li>
   )
 }
 
+const names = (list: string[]) => list.join(', ')
+
+/** The review line: who asked for changes and who approved, else who is still asked, else that it waits. */
+function reviewLine(pr: PullRequestSummary): { status: StatusKind; text: string } {
+  const approvedBy = pr.approvedBy ?? []
+  const approved = approvedBy.length ? t('approved by {0}', { '0': names(approvedBy) }) : ''
+  if (pr.reviewDecision === 'changes-requested') {
+    const by = pr.changesRequestedBy?.length
+      ? t('Changes requested by {0}', { '0': names(pr.changesRequestedBy) })
+      : t('Changes requested')
+    return { status: 'needs-you', text: [by, approved].filter(Boolean).join(' · ') }
+  }
+  if (pr.reviewDecision === 'approved')
+    return {
+      status: 'done',
+      text: approvedBy.length ? t('Approved by {0}', { '0': names(approvedBy) }) : t('Approved'),
+    }
+  if (pr.group !== 'mine' && pr.viewerReview?.current)
+    return { status: 'idle', text: t(YOU_REVIEWED[pr.viewerReview.verdict]) }
+  const waiting = pr.waiting ? pullRequestWaitingLine(pr.waiting, t) : ''
+  return {
+    status: 'idle',
+    text:
+      waiting ||
+      (pr.requestedReviewers.length
+        ? t('Review requested from {0}', { '0': names(pr.requestedReviewers) })
+        : t('Waiting on review')),
+  }
+}
+
 /**
  * Where a pull request stands before anything else, as GitHub's Overview page leads with it: checks, reviews, whether
- * it merges cleanly and what is still unresolved, then the one thing to do next.
+ * it merges cleanly and what is still unresolved, each with its status glyph, then the one thing to do next as the
+ * pane's primary action with what it does beside it.
  */
 export function PullRequestReadiness({
   pr,
@@ -53,75 +87,71 @@ export function PullRequestReadiness({
   step,
   busy,
   onStep,
+  mergeLabel,
 }: {
   pr: PullRequestSummary
   openThreads: number
   step: PullRequestNextStep
   busy: boolean
   onStep: (step: PullRequestNextStep) => void
+  /** The merge step's button, as the Merge block names it (Merge, Merge when ready, Add to merge queue). */
+  mergeLabel: string
 }) {
   if (pr.state !== 'open') return null
-  const checks =
+  const checks: { status: StatusKind; text: string } =
     pr.checks === 'success'
-      ? { tone: 'ok' as const, text: t('All checks passed'), icon: <CircleCheck size={15} /> }
+      ? { status: 'done', text: t('All checks passed') }
       : pr.checks === 'failure'
-        ? { tone: 'bad' as const, text: t('Checks failing'), icon: <CircleX size={15} /> }
+        ? { status: 'failed', text: t('Checks failing') }
         : pr.checks === 'pending'
-          ? { tone: 'warn' as const, text: t('Checks running'), icon: <CircleDot size={15} /> }
-          : { tone: 'muted' as const, text: t('No checks'), icon: <CircleDot size={15} /> }
-  const review =
-    pr.reviewDecision === 'approved'
-      ? { tone: 'ok' as const, text: t('Approved') }
-      : pr.reviewDecision === 'changes-requested'
-        ? { tone: 'warn' as const, text: t('Changes requested') }
-        : {
-            tone: 'muted' as const,
-            text:
-              pr.group !== 'mine' && pr.viewerReview?.current
-                ? t(YOU_REVIEWED[pr.viewerReview.verdict])
-                : pr.requestedReviewers.length
-                  ? t('Review requested from {0}', { '0': pr.requestedReviewers.join(', ') })
-                  : t('Waiting on review'),
-          }
-  const merge =
+          ? { status: 'running', text: t('Checks running') }
+          : { status: 'idle', text: t('No checks') }
+  const review = reviewLine(pr)
+  const approvals =
+    pr.waiting && typeof pr.waiting.approvals === 'number' && pr.waiting.approvals > 0 && pr.approvedBy
+      ? t('{0} of {1} approvals', {
+          '0': pr.approvedBy.length,
+          '1': pr.approvedBy.length + pr.waiting.approvals,
+        })
+      : undefined
+  const merge: { status: StatusKind; text: string } | null =
     pr.mergeable === 'conflicts'
-      ? { tone: 'bad' as const, text: t('Has conflicts with its base branch') }
+      ? { status: 'failed', text: t('Has conflicts with its base branch') }
       : pr.mergeable === 'behind'
-        ? { tone: 'warn' as const, text: t('Behind its base branch') }
+        ? { status: 'needs-you', text: t('Behind its base branch') }
         : pr.mergeable === 'blocked'
-          ? { tone: 'warn' as const, text: t('Blocked by the branch rules') }
+          ? { status: 'needs-you', text: t('Blocked by the branch rules') }
           : pr.mergeable === 'clean'
-            ? { tone: 'ok' as const, text: t('No conflicts with its base branch') }
+            ? { status: 'done', text: t('No conflicts with its base branch') }
             : null
-  const action = ACTION[step]
+  const action = step === 'merge' ? mergeLabel : ACTION[step] ? t(ACTION[step]) : null
+  const effect = EFFECT[step]
   const waiting = WAITING[step]
+  const note = action ? effect : waiting
   return (
-    <section aria-label={t('Readiness')} className="flex flex-col gap-2 rounded-(--radius-m) bg-card px-4 py-3">
+    <section aria-label={t('Readiness')} className="flex flex-col">
+      <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Readiness')}</h3>
       <ul className="m-0 flex list-none flex-col p-0">
-        <Row tone={checks.tone} icon={checks.icon}>
-          {checks.text}
-        </Row>
-        <Row tone={review.tone} icon={<Users size={15} />}>
+        <Line status={checks.status}>{checks.text}</Line>
+        <Line status={review.status} meta={approvals}>
           {review.text}
-        </Row>
+        </Line>
         {/* Not known yet (the service is still working it out, or does not say): no line rather than an empty one. */}
-        {merge && (
-          <Row tone={merge.tone} icon={<GitMerge size={15} />}>
-            {merge.text}
-          </Row>
-        )}
-        <Row tone={openThreads ? 'warn' : 'ok'} icon={<MessageSquare size={15} />}>
+        {merge && <Line status={merge.status}>{merge.text}</Line>}
+        <Line status={openThreads ? 'needs-you' : 'done'}>
           {openThreads ? t('{0} unresolved conversations', { '0': openThreads }) : t('All conversations resolved')}
-        </Row>
+        </Line>
       </ul>
       {(action || waiting) && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
-          {waiting && <span className="text-caption text-muted-foreground">{t(waiting)}</span>}
+        <div className="mt-1.5 flex items-center gap-2.5 border-t border-(--line) pt-2.5">
           {action && (
-            <Button size="sm" className="ml-auto" disabled={busy} onClick={() => onStep(step)}>
-              {t(action)}
+            <Button size="sm" variant="default" className="flex-none" disabled={busy} onClick={() => onStep(step)}>
+              {step === 'merge' && <GitMerge size={13} />}
+              {step === 'address-comments' && <MessageSquare size={13} />}
+              {action}
             </Button>
           )}
+          {note && <span className="min-w-0 text-caption text-(--text-3)">{t(note)}</span>}
         </div>
       )}
     </section>

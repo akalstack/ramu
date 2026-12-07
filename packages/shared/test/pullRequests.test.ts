@@ -11,6 +11,7 @@ import {
   groupPullRequests,
   inPullRequestFilter,
   pullRequestGroupOf,
+  pullRequestStageWord,
   matchesPullRequest,
   matchesPullRequestFile,
   matchesPullRequestRow,
@@ -139,16 +140,32 @@ describe('the Pull requests page', () => {
     expect(numbers('open')).toHaveLength(4)
   })
 
-  it('groups what waits on you by what it needs, and the rest as Open', () => {
+  it('groups reviews asked of you, then yours that wait on you, then the rest as waiting on others', () => {
     const group = (url: string) => pullRequestGroupOf(rows.find((row) => row.pr.url === url)!)
     expect(group('u/3')).toBe('review')
-    expect(group('u/2')).toBe('changes')
-    expect(group('u/1')).toBe('merge')
-    expect(group('u/5')).toBe('open')
+    expect(group('u/2')).toBe('yours')
+    expect(group('u/1')).toBe('yours')
+    expect(group('u/5')).toBe('waiting')
     expect(group('u/4')).toBeNull()
-    expect(rows.filter((row) => pullRequestGroupOf(row) && pullRequestGroupOf(row) !== 'open')).toEqual(
+    expect(rows.filter((row) => pullRequestGroupOf(row) && pullRequestGroupOf(row) !== 'waiting')).toEqual(
       rows.filter((row) => inPullRequestFilter(row, 'needs-you')),
     )
+  })
+
+  it('colours a stage word only while the next step is yours, and names a review asked of you', () => {
+    expect(pullRequestStageWord('checks-failing')).toEqual({ label: 'Checks failing', tone: 'bad', running: false })
+    expect(pullRequestStageWord('checks-failing', { yours: false }).tone).toBe('muted')
+    expect(pullRequestStageWord('review-required', { asked: true })).toMatchObject({
+      label: 'Review requested',
+      tone: 'warn',
+    })
+    expect(pullRequestStageWord('review-required', { asked: true, reviewed: true })).toMatchObject({
+      label: 'You reviewed',
+      tone: 'muted',
+    })
+    expect(pullRequestStageWord('checks-pending')).toMatchObject({ tone: 'muted', running: true })
+    expect(pullRequestStageWord('agent-working')).toMatchObject({ tone: 'muted', running: true })
+    expect(pullRequestStageWord('merged', { yours: false }).tone).toBe('accent')
   })
 
   it('finds a row by its project or repository', () => {

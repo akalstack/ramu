@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronRight } from '@/icons'
+import { ChevronRight, FileText, Sparkles } from '@/icons'
 import type { PullRequestComment, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
@@ -19,21 +19,20 @@ export function CommentSourceTag({ comment }: { comment: Pick<PullRequestComment
   )
 }
 
-function CommentHead({ comment, size, actions }: { comment: PullRequestComment; size: number; actions?: ReactNode }) {
+const TAG =
+  'flex-none rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] text-caption text-muted-foreground'
+
+function CommentHead({ comment, actions }: { comment: PullRequestComment; actions?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <CommentAvatar name={comment.author} url={comment.avatarUrl} bot={comment.bot} size={size} />
-      <span className="truncate text-control font-medium text-foreground">{comment.author ?? t('Someone')}</span>
-      {comment.bot && (
-        <span className="flex-none rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] text-caption text-muted-foreground">
-          {t('bot')}
-        </span>
-      )}
+      <CommentAvatar name={comment.author} url={comment.avatarUrl} bot={comment.bot} size={18} />
+      <span className="truncate text-caption font-semibold text-foreground">{comment.author ?? t('Someone')}</span>
+      {comment.bot && <span className={TAG}>{t('bot')}</span>}
       <CommentSourceTag comment={comment} />
       {!comment.trusted && <span className="flex-none text-caption text-need">{t('From outside the project')}</span>}
       {comment.createdAt > 0 && (
         <time
-          className="flex-none text-caption text-muted-foreground"
+          className="flex-none text-caption text-(--text-3)"
           dateTime={new Date(comment.createdAt).toISOString()}
           title={new Date(comment.createdAt).toLocaleString()}
         >
@@ -45,16 +44,28 @@ function CommentHead({ comment, size, actions }: { comment: PullRequestComment; 
   )
 }
 
+function Comment({ comment, actions }: { comment: PullRequestComment; actions?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <CommentHead comment={comment} actions={actions} />
+      <div className="min-w-0 pl-[26px]">
+        <PullRequestMarkdown>{comment.body}</PullRequestMarkdown>
+      </div>
+    </div>
+  )
+}
+
 /**
- * One review thread, the same on the Overview and under its line in Files changed: where it is, whether it is
- * resolved (a resolved thread starts folded), the first comment, its replies hung from a line beneath it, and a reply
- * box with Resolve. It reads apart from comments on the pull request itself, which have no location or replies.
+ * One review thread, the same on the Overview and under its line in Files changed: a header with where it is and
+ * Resolve (a resolved thread starts folded to it), the first comment, its replies hung from a line beneath it, and
+ * Reply. It reads apart from comments on the pull request itself, which have no location or replies.
  */
 export function ReviewThread({
   thread,
   location = true,
   onWrite,
   commentActions,
+  drafted = false,
 }: {
   thread: PullRequestThread
   /** Show the file and line; under the line itself only the line is needed. */
@@ -62,79 +73,99 @@ export function ReviewThread({
   /** Posts a reply or the thread's status; absent where the person cannot write here. */
   onWrite?: (write: PullRequestWrite) => Promise<boolean>
   commentActions?: (comment: PullRequestComment) => ReactNode
+  /** Ramu drafted a reply to it that waits to be checked and sent. */
+  drafted?: boolean
 }) {
   useLanguage()
   const [open, setOpen] = useState(!thread.resolved)
+  const [changing, setChanging] = useState(false)
   const [first, ...replies] = thread.comments
   const where = thread.path
     ? location
-      ? `${thread.path}${thread.line ? `:${thread.line}` : ''}`
+      ? thread.path
       : thread.line
         ? t('Comment on line {0}', { '0': thread.line })
         : t('Comment on this file')
     : t('Review comment')
+  // Folded, the header says who started it and how far it went, as the open thread would show.
+  const summary = [
+    location && thread.path && thread.line ? t('line {0}', { '0': thread.line }) : '',
+    !open && first?.author ? first.author : '',
+    !open && replies.length ? (replies.length === 1 ? t('1 reply') : t('{0} replies', { '0': replies.length })) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const setStatus = onWrite
+    ? (resolve: boolean) =>
+        onWrite({ kind: 'thread-status', threadId: thread.id, status: resolve ? 'resolved' : 'active' })
+    : undefined
   return (
-    <article className="overflow-hidden rounded-(--radius-m) border border-line bg-card">
-      <Button
-        variant="ghost"
-        aria-expanded={open}
-        className="h-auto w-full justify-start gap-2 rounded-none border-b border-line px-3 py-1.5 text-left font-normal hover:bg-hover"
-        onClick={() => setOpen((value) => !value)}
-      >
-        <ChevronRight
-          size={13}
-          className={cn('flex-none text-muted-foreground transition-transform', open && 'rotate-90')}
-        />
-        <span className={cn('min-w-0 flex-1 truncate text-caption text-muted-foreground', location && 'font-mono')}>
-          {where}
-        </span>
-        {!open && first && (
-          <span className="min-w-0 max-w-[40%] truncate text-caption text-muted-foreground">
-            {first.author} ·{' '}
-            {thread.comments.length === 1 ? t('1 comment') : t('{0} comments', { '0': thread.comments.length })}
+    <article className="overflow-hidden rounded-(--radius-m) shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className={cn('flex h-[30px] items-center gap-1 bg-(--sunken) pr-1.5', open && 'border-b border-(--line)')}>
+        <Button
+          variant="ghost"
+          aria-expanded={open}
+          className="h-full min-w-0 flex-1 justify-start gap-2 rounded-none bg-transparent pr-1 pl-3 text-left font-normal hover:bg-transparent aria-expanded:bg-transparent"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <ChevronRight
+            size={12}
+            className={cn(
+              'flex-none text-(--text-3) transition-transform motion-reduce:transition-none',
+              open && 'rotate-90',
+            )}
+          />
+          {location && thread.path && <FileText size={13} className="flex-none text-(--text-3)" aria-hidden="true" />}
+          <span className={cn('min-w-0 shrink truncate text-caption text-muted-foreground', location && 'font-mono')}>
+            {where}
           </span>
+          <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{summary}</span>
+          {thread.outdated && <span className={TAG}>{t('Outdated')}</span>}
+          {thread.resolved && <span className={TAG}>{t('Resolved')}</span>}
+        </Button>
+        {setStatus && thread.resolvable && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="flex-none"
+            disabled={changing}
+            onClick={() => {
+              setChanging(true)
+              void setStatus(!thread.resolved).finally(() => setChanging(false))
+            }}
+          >
+            {thread.resolved ? t('Unresolve') : t('Resolve')}
+          </Button>
         )}
-        {thread.outdated && (
-          <span className="flex-none rounded-full border border-line px-2 text-caption text-muted-foreground">
-            {t('Outdated')}
-          </span>
-        )}
-        {thread.resolved && (
-          <span className="flex-none rounded-full border border-line px-2 text-caption text-muted-foreground">
-            {t('Resolved')}
-          </span>
-        )}
-      </Button>
+      </div>
       {open && first && (
-        <div className="flex flex-col gap-3 p-3">
-          <div className="flex flex-col gap-1.5">
-            <CommentHead comment={first} size={26} actions={commentActions?.(first)} />
-            <div className="min-w-0 pl-[34px]">
-              <PullRequestMarkdown>{first.body}</PullRequestMarkdown>
-            </div>
-          </div>
+        <div className="flex flex-col gap-3 px-3 pt-2.5 pb-2">
+          <Comment comment={first} actions={commentActions?.(first)} />
           {replies.length > 0 && (
             // Replies hang from a line under the first comment's picture, as one conversation.
-            <div className="ml-[12px] flex flex-col gap-3 border-l border-line pl-[21px]">
+            <div className="ml-[8px] flex flex-col gap-3 border-l border-(--line) pl-[17px]">
               {replies.map((reply) => (
-                <div key={reply.id} className="flex flex-col gap-1">
-                  <CommentHead comment={reply} size={22} actions={commentActions?.(reply)} />
-                  <div className="min-w-0 pl-[30px]">
-                    <PullRequestMarkdown>{reply.body}</PullRequestMarkdown>
-                  </div>
-                </div>
+                <Comment key={reply.id} comment={reply} actions={commentActions?.(reply)} />
               ))}
             </div>
           )}
           {onWrite && (
-            <ThreadReply
-              resolved={thread.resolved}
-              resolvable={thread.resolvable}
-              onReply={(body) => onWrite({ kind: 'reply', threadId: thread.id, body })}
-              onStatus={(resolve) =>
-                onWrite({ kind: 'thread-status', threadId: thread.id, status: resolve ? 'resolved' : 'active' })
-              }
-            />
+            <div className="pl-[18px]">
+              <ThreadReply
+                resolved={thread.resolved}
+                resolvable={thread.resolvable}
+                onReply={(body) => onWrite({ kind: 'reply', threadId: thread.id, body })}
+                onStatus={setStatus}
+                aside={
+                  drafted && (
+                    <span className="inline-flex min-w-0 items-center gap-1 truncate text-caption text-(--text-3)">
+                      <Sparkles size={12} className="flex-none" aria-hidden="true" />
+                      {t('Reply drafted by Ramu · check and send')}
+                    </span>
+                  )
+                }
+              />
+            </div>
           )}
         </div>
       )}

@@ -1,17 +1,19 @@
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { StatusGlyph } from '@/components/status-glyph'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
 import { useQueries } from '@tanstack/react-query'
-import { CircleX, Eye, GitMerge, GitPullRequest, MessageSquare, RefreshCw, type LucideIcon } from '@/icons'
+import { Clock, Eye, GitPullRequest, MessageSquare, RefreshCw, User, type LucideIcon } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
-import { RowButton } from '@/components/row-button'
+import { Row } from '@/components/list-row'
+import { PageHeader } from '@/components/page-header'
+import { ChipMenu } from '@/components/chip-menu'
+import { CHIP_CLASS } from '@/components/button-classes'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import type { ForgeService, PullRequestSummary, RepositoryPullRequests } from '@ramu/shared/types'
-import { forgeBrand } from '@ramu/shared/brands'
-import { BrandIcon } from '@/components/brand-icon'
 import {
   PULL_REQUEST_GROUPS,
   PULL_REQUEST_GROUP_LABEL,
@@ -44,19 +46,17 @@ import { RepositoryAccessNotices } from './RepositoryAccessNotices'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { queryInvokerFor } from './hostQuery'
 import { errorText } from '../lib/errors'
-import { PullRequestIcon, StageChip } from './PullRequestIcon'
+import { PullRequestIcon, StageWord } from './PullRequestIcon'
 import { PullRequestView } from './PullRequestView'
-import { ListGroup, SectionEmpty, SectionList } from '../navigation/SectionLayout'
+import { SectionEmpty } from '../navigation/SectionLayout'
 
 const ALL = ''
 const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
 const GROUP_ICONS: Record<PullRequestListGroup, LucideIcon> = {
   review: Eye,
-  changes: MessageSquare,
-  checks: CircleX,
-  merge: GitMerge,
-  open: GitPullRequest,
+  yours: User,
+  waiting: Clock,
 }
 
 /** The order last chosen on this device; storage may be unavailable, which leaves the default. */
@@ -148,15 +148,23 @@ function ChecksMark({ checks }: { checks: PullRequestSummary['checks'] }) {
 const repoLabel = (row: Pick<PullRequestRow, 'projectName' | 'repoName'>) =>
   row.projectName === row.repoName ? row.repoName : `${row.projectName} / ${row.repoName}`
 
+/** Where focus is typing, so the page's single keys (/ and Enter) leave it alone. */
+const typing = (target: EventTarget | null) =>
+  target instanceof Element &&
+  !!target.closest(
+    'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="menu"], .monaco-editor, .xterm',
+  )
+
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. A pull request whose repository several hosts have shows once. Choosing one shows it in full beside
- * the list, read from and acted on at the host it is on.
+ * that is yours. Open ones are grouped Needs your review, Yours and Waiting on others, one row each ending on its stage
+ * in a word. A pull request whose repository several hosts have shows once. Choosing one shows it in full beside the
+ * list, read from and acted on at the host it is on.
  */
 export function PullRequestsPage() {
   useLanguage()
-  const { activeHost } = useHostSelection()
+  const { activeHost, select } = useHostSelection()
   // The list shows open pull requests by what they need, or the merged and closed ones newest first.
   const [state, setState] = useState<'open' | 'closed'>('open')
   // `pending` holds a host's repository until that host's list arrives and gives it a key.
@@ -270,6 +278,16 @@ export function PullRequestsPage() {
   const settled = lists.some(({ query }) => query.isSuccess) && !loading
   // A host that is offline or could not answer has a notice above the list; the other hosts' pull requests still show.
   const unreachable = lists.filter(({ host, query }) => host.status !== 'connected' || query.isError)
+  const updatedAt = Math.max(0, ...lists.map(({ query }) => query.dataUpdatedAt))
+  const openCount = open.reduce(
+    (total, { query }) =>
+      total +
+      (query.data ?? []).reduce(
+        (count, repo) => count + repo.pullRequests.filter((pr) => pr.state === 'open').length,
+        0,
+      ),
+    0,
+  )
 
   const refresh = async () => {
     setRefreshing(true)
@@ -280,104 +298,107 @@ export function PullRequestsPage() {
     }
   }
 
+  /** Opens the thread working on a pull request, on the host it is on; false when no thread works on it. */
+  const openThread = (entry: MergedPullRequestRow) => {
+    const thread = entry.threads.at(-1)
+    if (!thread) return false
+    select(entry.host, { kind: 'task', taskId: thread.taskId })
+    return true
+  }
+
   const row = (entry: MergedPullRequestRow) => {
     const { pr } = entry
     const thread = entry.threads.at(-1)
-    const active = selected?.pr.url === pr.url
+    const group = pullRequestGroupOf(entry)
     const elsewhere = entry.sources.slice(1).map((source) => hostName(source.host))
     // The stage already says when checks are failing or running; the mark adds it only when the stage is about something else.
     const checksAside =
       entry.stage !== 'checks-failing' &&
       entry.stage !== 'checks-pending' &&
       (pr.checks === 'failure' || pr.checks === 'pending')
+    const waiting = pullRequestWaitingDetail(entry.stage, pr.waiting, t)
     return (
-      <RowButton
+      <Row
+        key={pr.url}
         data-pr-url={pr.url}
-        stacked
-        className="py-1.5"
-        aria-selected={active}
-        title={pr.title}
-        onClick={() => {
-          setAsking(null)
-          setSelected(entry)
-        }}
-      >
-        <span className="flex w-full min-w-0 items-center gap-2">
-          <PullRequestIcon pr={pr} stage={entry.stage} />
-          <span className="min-w-0 flex-1 truncate text-foreground">{pr.title}</span>
-          {pr.additions !== undefined && pr.deletions !== undefined && (
+        tooltip={[pr.title, pr.author, thread ? t('In {0}', { '0': thread.title }) : '', pr.labels?.join(', ') ?? '']
+          .filter(Boolean)
+          .join(' · ')}
+        lead={<PullRequestIcon pr={pr} size={15} />}
+        title={
+          // The reference stays beside the title, which gives way first, as the mockup's rows read.
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className={cn('min-w-0 truncate', pr.draft && 'text-muted-foreground')}>{pr.title}</span>
             <span
-              className="flex-none text-caption tabular-nums"
-              title={t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })}
-            >
-              <span className="text-ok">+{pr.additions}</span> <span className="text-bad">−{pr.deletions}</span>
-            </span>
-          )}
-          <span className="flex-none text-caption text-muted-foreground tabular-nums">{timeAgo(pr.updatedAt)}</span>
-        </span>
-        <span className="flex w-full min-w-0 items-center gap-2 pl-[21px] text-caption text-muted-foreground">
-          {/* Everything but the host shares what is left of the line and gives way, least important first. */}
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-            <BrandIcon brand={forgeBrand(entry.service)} size={11} className="flex-none" />
-            <span
-              className="min-w-[56px] shrink truncate"
+              className="flex-none text-caption text-(--text-3)"
               title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}
             >
-              {repoLabel(entry)} {pullRequestRef(entry.service, pr.number)}
+              {entry.repoName} {pullRequestRef(entry.service, pr.number)}
             </span>
+          </span>
+        }
+        aside={
+          <>
             {checksAside && <ChecksMark checks={pr.checks} />}
             {!!pr.openThreads && (
-              <span className="inline-flex flex-none items-center gap-0.5" title={t('Open review threads')}>
-                <MessageSquare size={10} aria-hidden="true" />
+              <span className="inline-flex items-center gap-0.5 tabular-nums" title={t('Open review threads')}>
+                <MessageSquare size={12} aria-hidden="true" />
                 {pr.openThreads}
               </span>
             )}
-            {pr.labels?.slice(0, 2).map((label) => (
-              <span
-                key={label}
-                title={label}
-                className="min-w-0 max-w-[96px] shrink-[2] truncate rounded-(--radius-xs) bg-hover px-1.5 text-micro leading-4"
-              >
-                {label}
-              </span>
-            ))}
-            {(pr.author || thread || pr.waiting) && (
-              <span className="min-w-0 shrink-[3] truncate">
-                {[
-                  pr.author,
-                  thread ? t('In {0}', { '0': thread.title }) : '',
-                  // On whom it waits and for what, beside the short stage at the line's end.
-                  pullRequestWaitingDetail(entry.stage, pr.waiting, t) ?? '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            )}
-          </span>
-          {/* Where it stands, always at the line's end so a list of them scans down one column. */}
-          <StageChip stage={entry.stage} reviewed={reviewedByYou(pr, entry.stage)} />
-          {manyHosts && (
+            {/* Where it stands, always at the row's end so a list of them scans down one column. */}
+            <StageWord
+              stage={entry.stage}
+              reviewed={reviewedByYou(pr, entry.stage)}
+              asked={pr.group === 'review'}
+              yours={group === 'review' || group === 'yours'}
+              title={waiting ?? undefined}
+            />
             <span
-              className="inline-flex max-w-[112px] flex-none items-center gap-1"
+              className="w-16 text-right font-mono text-[length:11.5px] tabular-nums"
+              title={
+                pr.additions !== undefined && pr.deletions !== undefined
+                  ? t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })
+                  : undefined
+              }
+            >
+              {pr.additions !== undefined && pr.deletions !== undefined && (
+                <>
+                  <span className="text-ok">+{pr.additions}</span> <span className="text-bad">−{pr.deletions}</span>
+                </>
+              )}
+            </span>
+            <span
+              className="inline-flex w-3.5 justify-center"
               title={
                 elsewhere.length
                   ? t('Opens on {0}. Also on {1}', { '0': hostName(entry.host), '1': elsewhere.join(', ') })
                   : onHost(entry.host)
               }
             >
-              <DeviceIcon name={hostName(entry.host)} size={11} />
-              <span className="min-w-0 truncate">{hostName(entry.host)}</span>
-              {elsewhere.length > 0 && <span className="flex-none tabular-nums">+{elsewhere.length}</span>}
+              <DeviceIcon name={hostName(entry.host)} size={13} />
             </span>
-          )}
-        </span>
-      </RowButton>
+          </>
+        }
+        meta={<span className="inline-block w-7 text-right">{timeAgo(pr.updatedAt)}</span>}
+        selected={selected?.pr.url === pr.url}
+        onClick={() => {
+          setAsking(null)
+          setSelected(entry)
+        }}
+      />
     )
   }
 
+  const root = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  /** Up and down move through the list, opening each pull request as a mail list does. */
+  const searchRef = useRef<HTMLDivElement>(null)
+  /** Up and down move through the list, opening each pull request as a mail list does; Enter opens its thread. */
   const move = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter' && selected && !typing(event.target) && openThread(selected)) {
+      event.preventDefault()
+      return
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     if (!rows.length) return
     event.preventDefault()
@@ -386,9 +407,28 @@ export function PullRequestsPage() {
     const index = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + step))
     const next = rows[index]!
     setSelected(next)
-    // Focus scrolls the row into view; one in a folded group stays selected without it.
     listRef.current?.querySelector<HTMLElement>(`[data-pr-url="${CSS.escape(next.pr.url)}"]`)?.focus()
   }
+  // `/` searches from anywhere on the page, as the hint at the list's foot says.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const node = root.current
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (!node?.isConnected || !node.getClientRects().length || typing(event.target)) return
+      event.preventDefault()
+      searchRef.current?.querySelector('input')?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  // The chosen row stays in view however it was chosen; nothing scrolls smoothly, since keys may have moved it.
+  const selectedUrl = selected?.pr.url
+  useLayoutEffect(() => {
+    if (!selectedUrl) return
+    listRef.current
+      ?.querySelector(`[data-pr-url="${CSS.escape(selectedUrl)}"]`)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [selectedUrl])
 
   const services = [...new Set(repositories.map((repo) => repo.service ?? 'github'))]
   // One option per repository, however many hosts have it.
@@ -433,123 +473,156 @@ export function PullRequestsPage() {
   )
 
   return (
-    <>
-      <SectionList
-        label={t('Pull requests')}
-        actions={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('Refresh pull requests')}
-            title={t('Refresh')}
-            disabled={refreshing}
-            onClick={() => void refresh()}
-          >
-            <RefreshCw size={14} className={cn((refreshing || fetching) && 'animate-spin')} />
-          </Button>
+    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader
+        title={
+          <>
+            <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
+              <GitPullRequest size={16} className="text-muted-foreground" aria-hidden="true" />
+              {t('Pull requests')}
+            </h1>
+            <SegmentedControl
+              aria-label={t('Show')}
+              className="ml-2 flex-none"
+              value={[state]}
+              onValueChange={(values) => {
+                const next = values[0]
+                if (next !== 'open' && next !== 'closed') return
+                setState(next)
+                setSelected(null)
+              }}
+            >
+              <SegmentedItem value="open">
+                {t('Open')}
+                {openCount > 0 && <span className="text-micro text-(--text-3) tabular-nums">{openCount}</span>}
+              </SegmentedItem>
+              <SegmentedItem value="closed">{t('Merged and closed')}</SegmentedItem>
+            </SegmentedControl>
+          </>
         }
-        toolbar={
-          <div className="flex flex-col gap-1.5 px-0.5">
-            <SearchField
-              value={search}
-              onChange={setSearch}
-              label={t('Search pull requests')}
-              placeholder={t('Search title, author, branch or repository')}
-            />
-            <div className="flex items-center gap-1.5">
-              <Dropdown
-                label={t('Show')}
-                value={state}
-                options={[
-                  { value: 'open', label: t('Open pull requests') },
-                  { value: 'closed', label: t('Merged and closed') },
-                ]}
-                onChange={(value) => {
-                  setState(value === 'closed' ? 'closed' : 'open')
-                  setSelected(null)
-                }}
-                className="min-w-0 flex-1"
+        actions={
+          <>
+            {updatedAt > 0 && (
+              <span className="truncate text-caption text-(--text-3)" title={new Date(updatedAt).toLocaleString()}>
+                {t('Updated {0}', { '0': timeAgo(updatedAt) })}
+              </span>
+            )}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('Refresh pull requests')}
+              title={t('Refresh')}
+              disabled={refreshing}
+              onClick={() => void refresh()}
+            >
+              <RefreshCw
+                size={14}
+                className={cn((refreshing || fetching) && 'animate-spin motion-reduce:animate-none')}
               />
-              <Dropdown
-                label={t('Sort')}
-                value={sort}
-                options={[
-                  { value: 'updated', label: t('Recently updated') },
-                  { value: 'readiness', label: t('Closest to merging') },
-                ]}
-                onChange={(value) => {
-                  const next = value === 'readiness' ? 'readiness' : 'updated'
-                  setSort(next)
-                  try {
-                    localStorage.setItem(SORT_KEY, next)
-                  } catch {
-                    // The choice still applies until the page closes.
-                  }
-                }}
-                className="min-w-0 flex-1"
+            </Button>
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1">
+        <section
+          aria-label={t('Pull requests')}
+          className="flex min-h-0 w-[min(620px,50%)] min-w-[360px] flex-none flex-col border-r border-(--line)"
+        >
+          <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
+            <div ref={searchRef} className="min-w-0 flex-1">
+              <SearchField
+                value={search}
+                onChange={setSearch}
+                label={t('Search pull requests')}
+                placeholder={t('Search title, author, branch or repository')}
+                compact
               />
             </div>
             {uniqueRepos.length > 1 && (
               <Combobox
+                bare
                 label={t('Repository')}
                 searchPlaceholder={t('Search repositories')}
                 value={repoKey}
                 options={repoOptions}
+                className={cn(CHIP_CLASS, 'max-w-44')}
                 onChange={(value) => {
                   setRepoKey(value)
                   setSelected(null)
                 }}
               />
             )}
+            <ChipMenu
+              label={t('Sort')}
+              value={sort}
+              options={[
+                { value: 'updated', label: t('Recently updated') },
+                { value: 'readiness', label: t('Closest to merging') },
+              ]}
+              onChange={(value) => {
+                const next = value === 'readiness' ? 'readiness' : 'updated'
+                setSort(next)
+                try {
+                  localStorage.setItem(SORT_KEY, next)
+                } catch {
+                  // The choice still applies until the page closes.
+                }
+              }}
+            />
           </div>
-        }
-      >
-        <div ref={listRef} className="flex flex-col gap-px" onKeyDown={move}>
-          <RepositoryAccessNotices
-            repos={attention}
-            hosts={unreachable.map(({ host, query }) => ({
-              host,
-              error: host.status === 'connected' ? errorText(query.error) : null,
-              onRetry: () => void query.refetch(),
-            }))}
-            hostName={hostName}
-            manyHosts={manyHosts}
-            onRetry={() => void refresh()}
-            retrying={refreshing}
-          />
-          {loading && !rows.length && <ContentSkeleton />}
-          {state === 'closed'
-            ? rows.map((entry) => <div key={entry.pr.url}>{row(entry)}</div>)
-            : groups.map(({ group, rows: grouped }) => (
-                <ListGroup
-                  key={group}
-                  id={`pulls:${group}`}
-                  title={t(PULL_REQUEST_GROUP_LABEL[group])}
-                  icon={GROUP_ICONS[group]}
-                  count={grouped.length}
-                >
-                  {grouped.map((entry) => (
-                    <div key={entry.pr.url}>{row(entry)}</div>
-                  ))}
-                </ListGroup>
-              ))}
-          {empty}
-        </div>
-      </SectionList>
-      <section aria-label={t('Pull request')} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {selected ? (
-          <>
-            {manyHosts && (
-              <div className="flex flex-none items-center gap-1 px-3 pt-2">
-                <PullRequestHost
-                  row={selected}
-                  name={hostName}
-                  where={onHost}
-                  connected={connected}
-                  onChange={(source) => setSelected({ ...selected, ...source })}
-                />
-              </div>
+          <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
+            <div className="flex flex-col gap-1 pt-2">
+              <RepositoryAccessNotices
+                repos={attention}
+                hosts={unreachable.map(({ host, query }) => ({
+                  host,
+                  error: host.status === 'connected' ? errorText(query.error) : null,
+                  onRetry: () => void query.refetch(),
+                }))}
+                hostName={hostName}
+                manyHosts={manyHosts}
+                onRetry={() => void refresh()}
+                retrying={refreshing}
+              />
+            </div>
+            {loading && !rows.length && <ContentSkeleton />}
+            {state === 'closed' ? (
+              <div className="flex flex-col pt-2">{rows.map(row)}</div>
+            ) : (
+              groups.map(({ group, rows: grouped }) => {
+                const Icon = GROUP_ICONS[group]
+                return (
+                  <section key={group} aria-label={t(PULL_REQUEST_GROUP_LABEL[group])} className="flex flex-col">
+                    <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
+                      <Icon size={13} className="text-(--text-3)" aria-hidden="true" />
+                      {t(PULL_REQUEST_GROUP_LABEL[group])}
+                      <span className="font-normal text-(--text-3) tabular-nums">{grouped.length}</span>
+                    </h2>
+                    {grouped.map(row)}
+                  </section>
+                )
+              })
             )}
+            {empty}
+          </div>
+          <footer className="flex h-9 flex-none items-center gap-3.5 border-t border-(--line) px-5 text-caption text-(--text-3)">
+            <span className="flex items-center gap-1.5">
+              <kbd>↑</kbd>
+              <kbd>↓</kbd>
+              {t('move')}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <kbd>/</kbd>
+              {t('search')}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <kbd>↵</kbd>
+              {t('open thread')}
+            </span>
+          </footer>
+        </section>
+        <section aria-label={t('Pull request')} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {selected ? (
             <HostContent
               key={`${selected.host}\n${selected.pr.url}`}
               host={selected.host}
@@ -563,6 +636,15 @@ export function PullRequestsPage() {
                 askReviewers={asking === selected.pr.url}
                 onConnected={(place) => setSelected({ ...selected, ...place, outside: false })}
                 taskId={projectCtx(selected.projectId)}
+                place={
+                  <PullRequestHost
+                    row={selected}
+                    name={hostName}
+                    where={onHost}
+                    connected={connected}
+                    onChange={(source) => setSelected({ ...selected, ...source })}
+                  />
+                }
                 view={{
                   kind: 'pull-request',
                   id: `pull-request:${selected.pr.url}`,
@@ -573,16 +655,16 @@ export function PullRequestsPage() {
                 }}
               />
             </HostContent>
-          </>
-        ) : (
-          <SectionEmpty
-            icon={<GitPullRequest />}
-            title={t('Choose a pull request')}
-            detail={t('It opens here with its checks, review threads and merge.')}
-          />
-        )}
-      </section>
-    </>
+          ) : (
+            <SectionEmpty
+              icon={<GitPullRequest />}
+              title={t('Choose a pull request')}
+              detail={t('It opens here with its checks, review threads and merge.')}
+            />
+          )}
+        </section>
+      </div>
+    </div>
   )
 }
 
@@ -608,7 +690,7 @@ function PullRequestHost({
   )
   if (choices.length < 2)
     return (
-      <span className="ml-auto inline-flex min-w-0 items-center gap-1.5 px-1.5 text-caption text-muted-foreground">
+      <span className={cn(CHIP_CLASS, 'max-w-[220px] bg-hover shadow-none hover:bg-hover')}>
         <DeviceIcon name={name(row.host)} size={12} />
         <span className="truncate">{where(row.host)}</span>
       </span>
@@ -624,7 +706,7 @@ function PullRequestHost({
         const source = choices.find((entry) => entry.host === host)
         if (source) onChange(source)
       }}
-      className="ml-auto max-w-[220px]"
+      className={cn(CHIP_CLASS, 'max-w-[220px] min-h-6 bg-hover shadow-none')}
     />
   )
 }
