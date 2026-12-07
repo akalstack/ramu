@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { Pause, Play, ShieldCheck, X } from '../icons'
 import { GOAL_LIMIT_CHOICES, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
-import { goalContinues, isUserPaused } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay, useT } from '../i18n'
 import { GoalVerifySheet } from './GoalVerifySheet'
-import { Button, T } from './ui'
+import { Button, ClampedText, T } from './ui'
 import { ChoiceRow } from './SettingRows'
 
 /**
@@ -40,6 +40,7 @@ export function GoalSheet({
   // Stopped at its turn limit, blocked or paused: Resume starts it again, with a turn limit's count from zero.
   const resumable = !goalContinues(goal)
   const limit = goalTurnLimit(goal, { maxTurns: defaultLimit })
+  const reason = goalReason(goal.reason)
   return (
     <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.l }}>
       <View style={{ gap: space.s }}>
@@ -53,9 +54,9 @@ export function GoalSheet({
             .filter(Boolean)
             .join(' · ')}
         </T>
-        <T style={{ lineHeight: 22 }} copyable>
-          {goal.objective}
-        </T>
+        {/* An objective runs to thousands of characters: six lines keep the limit and actions below within reach. */}
+        <ClampedText text={goal.objective} style={{ lineHeight: 22 }} />
+        {reason ? <ClampedText text={reason} size={font.control} tone="text2" /> : null}
       </View>
       {goal.verify ? (
         <View style={{ gap: space.xs }}>

@@ -9,7 +9,7 @@ import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { space } from '../theme'
-import { Sheet, T, type Icon } from './ui'
+import { ClampedText, Sheet, T, type Icon } from './ui'
 import { ActivityPill } from './ActivityPill'
 import { OverflowRow } from './OverflowRow'
 import { ActivityList, ActivityRow, OfflineCard, WorkingSheet } from './ActivitySheets'
@@ -233,7 +233,11 @@ export function ThreadActivity({
         {(opened === 'goal' || opened === 'queue') && !online ? (
           <View style={{ padding: space.m }}>
             <T tone="text2">{say('Reconnect to use these controls.')}</T>
-            <T>{opened === 'goal' ? chat.goal?.objective : chat.queue.map((q) => q.text).join('\n\n')}</T>
+            {opened === 'goal' ? (
+              <ClampedText text={chat.goal?.objective ?? ''} />
+            ) : (
+              <T>{chat.queue.map((q) => q.text).join('\n\n')}</T>
+            )}
           </View>
         ) : null}
         {online && opened === 'goal' && chat.goal ? (
