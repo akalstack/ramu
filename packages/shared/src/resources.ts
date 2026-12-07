@@ -115,6 +115,8 @@ export interface HostResources {
   description?: string
   /** Test device platforms ready on this host. */
   testDevices?: ('ios' | 'android')[]
+  /** How many agents **Agents running at once** lets run on Automatic here, from this host's memory. */
+  automaticAgents?: number
 }
 
 export interface ProcessRow {

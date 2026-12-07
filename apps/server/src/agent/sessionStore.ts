@@ -359,6 +359,28 @@ export class SessionStore {
     return rows.map((row) => row.seq)
   }
 
+  /**
+   * The newest message the person wrote themselves (not a report, a message from Ramu or a channel) in the turn running
+   * now, sent at or after `since`: a turn that ended after it has passed, so what runs later (a goal continuation, a
+   * report's turn) answers nobody. Null when the turn running now was not started or steered by the person.
+   */
+  personMessageThisTurn(id: string, since: number): { seq: number; first: boolean } | null {
+    const ended = this.db
+      .prepare(
+        "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'result' AND json_extract(event, '$.agentId') IS NULL",
+      )
+      .get(id) as { seq: number | null }
+    const row = this.db
+      .prepare(
+        `SELECT seq FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'user'
+         AND json_extract(event, '$.agentId') IS NULL AND json_extract(event, '$.from') IS NULL
+         AND json_extract(event, '$.joined') IS NULL AND json_extract(event, '$.at') >= ? ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(id, ended.seq ?? -1, since) as { seq: number } | undefined
+    if (!row) return null
+    return { seq: row.seq, first: this.userMessageSeqs(id)[0] === row.seq }
+  }
+
   /** Everything asked of the person in this session and what became of it. */
   requestEvents(id: string): AgentEvent[] {
     return this.eventsOfKinds(id, REQUEST_KINDS)

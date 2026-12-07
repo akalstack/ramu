@@ -31,10 +31,11 @@ export function threadHolds({
   return (taskId: string): ThreadHold | null => {
     const turn = turns.get(taskId)
     if (turn) return turn
-    if (!admission?.waiting(taskId)) return null
+    const wait = admission?.waitOf(taskId)
+    if (!wait) return null
     const mains = agents.list(taskId).filter((session) => !session.parentId)
     if (mains.some((session) => WORKING_STATES.has(session.state))) return null
-    return mains.length ? { kind: 'room', host, next: true } : { kind: 'room', host }
+    return { kind: 'room', host, ...(mains.length ? { next: true } : {}), ...wait }
   }
 }
 

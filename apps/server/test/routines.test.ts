@@ -159,6 +159,21 @@ describe('durable dispatch', () => {
     expect(service.runs(s.id)[0]).toMatchObject({ status: 'running', taskId: run!.taskId })
     admission.stop()
   })
+  it('holds a run while as many agents run as may, even with the processor free, until one ends', async () => {
+    let running = 4
+    const admission = new AdmissionQueue({ pressure: () => null, running: () => running, limit: () => 4 })
+    service.admission = admission
+    const s = service.save(input({ kind: 'daily', time: '09:00' }), undefined, at('2026-10-09T00:00:00Z'))
+    await service.tick(at('2026-10-10T03:00:00Z'))
+    expect(start).not.toHaveBeenCalled()
+    const [run] = service.runs(s.id)
+    expect(admission.waitOf(run!.taskId!)).toEqual({ position: 1, why: 'agents', running: 4, limit: 4 })
+    running = 3
+    admission.pump()
+    await service.tick(at('2026-10-10T03:01:00Z'))
+    expect(start).toHaveBeenCalledTimes(1)
+    admission.stop()
+  })
   it('refuses a thread from another project', () => {
     db.exec(`INSERT INTO projects (id, name, created_at) VALUES ('other', 'Other', 0);
              INSERT INTO tasks (id, project_id, title, mode, status, created_at)

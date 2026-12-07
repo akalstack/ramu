@@ -104,8 +104,20 @@ export type TitleSource = 'prompt' | 'ai' | 'provider' | 'manual'
 export type ThreadHold =
   | { kind: 'screen'; position: number }
   | { kind: 'app'; app: string; position: number }
-  /** `next`: the thread already ran and its next turn (a goal's continuation) waits, rather than its start. */
-  | { kind: 'room'; host: 'mac' | 'computer'; next?: boolean }
+  /**
+   * `next`: the thread already ran and its next turn (a goal's continuation) waits, rather than its start. `why`,
+   * `position`, `running` and `limit` say why it waits and where it is in line; an older host leaves them out.
+   */
+  | {
+      kind: 'room'
+      host: 'mac' | 'computer'
+      next?: boolean
+      position?: number
+      /** As many agents run as may, or the host is low on memory, or its processor is saturated. */
+      why?: 'agents' | 'memory' | 'processor'
+      running?: number
+      limit?: number
+    }
 
 export interface Task {
   id: string

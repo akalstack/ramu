@@ -38,6 +38,7 @@ import { Button, Card, Divider, Row, SectionLabel, Sheet, T, Toggle } from './ui
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SettingHighlight, useSettingTargetTitle } from './SettingHighlight'
 import { useSay } from '../i18n'
+import { useBackgroundWork } from '../runtime/backgroundWork'
 
 type Host = ReturnType<typeof useHostSettings>
 type Linked = ReturnType<typeof useLinkedSettings>
@@ -402,6 +403,8 @@ function MutedRow({
 
 /** One computer-side row, drawn from its definition and the live value. */
 function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disabled?: boolean }) {
+  const say = useSay()
+  const automaticAgents = useBackgroundWork().of(host.computerId).resources?.automaticAgents
   if (row.path === '$models.defaultBarMode' && row.kind === 'choice')
     return (
       <ModelFlowRow
@@ -457,6 +460,15 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
     )
   const schema =
     host.state.status === 'ready' ? host.state.settings.find((s) => s.path === row.path)?.schema : undefined
+  // Automatic says how many it lets run on this host, as on the desktop.
+  const options =
+    row.path === 'agentsAtOnce' && automaticAgents
+      ? row.options.map((option) =>
+          option.value === null
+            ? { ...option, label: say('Automatic ({0} on this host)', { 0: automaticAgents }) }
+            : option,
+        )
+      : row.options
   // An unset setting shows as its unset choice; choosing it removes the setting rather than storing null.
   const unset = row.unsetLabel !== undefined
   const shown = unset && (value === undefined || value === null) ? null : value
@@ -467,7 +479,7 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
       value={shown}
       options={[
         ...(unset ? [{ value: null, label: row.unsetLabel! }] : []),
-        ...allowedOptions(row.options, schema, shown === null ? undefined : shown),
+        ...allowedOptions(options, schema, shown === null ? undefined : shown),
       ]}
       disabled={disabled}
       onChange={(next) => host.set(row.path, unset && next === null ? undefined : next)}

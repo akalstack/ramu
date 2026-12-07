@@ -12171,6 +12171,7 @@ test('a choice with an unset option shows it while unset and removes the setting
     '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': { ...settingsModel, visibleGroups: () => [{ title: null, rows: [row] }] },
+    '../runtime/backgroundWork': { useBackgroundWork: () => ({ of: () => ({ resources: null }) }) },
   })
   const sets = []
   let value
@@ -12202,6 +12203,39 @@ test('a choice with an unset option shows it while unset and removes the setting
     [row.path, 'integrated'],
     [row.path, undefined],
   ])
+})
+
+test('Agents running at once names how many Automatic lets run on that host', () => {
+  const row = {
+    path: 'agentsAtOnce',
+    kind: 'choice',
+    title: 'Agents running at once',
+    options: [
+      { value: null, label: 'Automatic' },
+      { value: 4, label: '4' },
+    ],
+  }
+  const read = (resources) => {
+    const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
+      '../runtime/useLinkedSettings': noLinkedHosts,
+      '../runtime/store': { useStore: () => ({ language: 'en' }) },
+      '../runtime/settingsModel': { ...settingsModel, visibleGroups: () => [{ title: null, rows: [row] }] },
+      '../runtime/backgroundWork': {
+        useBackgroundWork: () => ({ of: (id) => (id === 'mac' ? { resources } : { resources: null }) }),
+      },
+    })
+    const host = {
+      computerId: 'mac',
+      state: { status: 'ready', settings: [{ path: row.path, value: null }], marks: [] },
+      read: () => null,
+      set: () => {},
+    }
+    const element = nodes(HostGroups({ section: 'system', host })).find((node) => node.props?.row)
+    return Array.from(element.type(element.props).props.options, (option) => option.label)
+  }
+  assert.deepEqual(read({ automaticAgents: 4 }), ['Automatic (4 on this host)', '4'])
+  // A host that does not say keeps the plain label.
+  assert.deepEqual(read(null), ['Automatic', '4'])
 })
 
 test('every toast sits near the bottom within reach and can be closed, errors included', () => {

@@ -58,6 +58,22 @@ describe('threadStatus', () => {
     expect(room).toMatchObject({ kind: 'waiting', full: 'Waiting for room on this Mac' })
     expect(room?.next).toContain('Start now')
     expect(statusTone(room!)).toBe('neutral')
+    // A host that says why reads as the reason and the place in line.
+    expect(
+      threadStatus(
+        task({ hold: { kind: 'room', host: 'mac', why: 'agents', position: 2, running: 4, limit: 4 } }),
+        true,
+      ),
+    ).toMatchObject({
+      full: 'Waiting for room · {0} of {1} agents running · number {2} in line',
+      values: { 0: 4, 1: 4, 2: 2 },
+    })
+    expect(
+      threadStatus(
+        task({ hold: { kind: 'room', host: 'mac', next: true, why: 'processor', position: 1, running: 1, limit: 4 } }),
+        false,
+      ),
+    ).toMatchObject({ full: 'Next turn waits · processor busy · number {0} in line', values: { 0: 1 } })
     // A question for the person still comes first.
     expect(
       threadStatus(

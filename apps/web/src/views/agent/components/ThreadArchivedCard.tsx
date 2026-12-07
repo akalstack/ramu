@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Archive, CircleCheck } from '@/icons'
+import { Archive, CircleCheck, Play } from '@/icons'
 import { notifyError } from '../../../chat/Notifications'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { t, useLanguage } from '../../../i18n'
@@ -56,6 +56,17 @@ export function ThreadArchivedCard({
           {t('Undo')}
         </Button>
       )}
+    </div>
+  )
+}
+
+/** A thread this one started waited for room on its host and has started by itself since. */
+export function ThreadStartedLaterNote({ event }: { event: Extract<AgentEvent, { kind: 'thread-room-started' }> }) {
+  useLanguage()
+  return (
+    <div className="my-1 flex min-w-0 items-center gap-2 text-caption text-muted-foreground">
+      <Play size={14} className="flex-none" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{t('“{0}” started.', { 0: event.title })}</span>
     </div>
   )
 }

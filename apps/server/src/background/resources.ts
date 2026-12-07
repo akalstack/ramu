@@ -4,6 +4,7 @@ import { availableParallelism, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import {
   attributeProcesses,
+  automaticAgentLimit,
   idleAgents,
   isLowMemory,
   nextCpuLoad,
@@ -145,6 +146,7 @@ export class ResourceService {
       ...(this.load ? { load: this.load } : {}),
       ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
+      automaticAgents: automaticAgentLimit(totalmem()),
     }
   }
 

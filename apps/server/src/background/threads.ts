@@ -56,7 +56,7 @@ import {
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
-import type { AdmissionQueue } from './admission'
+import type { AdmissionQueue, Admitted } from './admission'
 import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
@@ -321,14 +321,19 @@ export interface StartOptions {
    * once and each agent starts by itself when its turn comes; `wait` returns once they have started.
    */
   room?: 'later' | 'wait'
+  /** The turn that starts these answers the person's latest message; see `RoomStart.requested`. */
+  requested?: true
 }
+
+/** How recent the person's message must be for a turn's starts to count as their own request. */
+const PERSON_TURN_MS = 30 * 60_000
 
 /** A start waiting for room, kept per thread so it still starts after a restart. */
 const ROOM_START = 'room-start:'
 
 /** What an agent hears about a thread whose start waits for room, so it neither retries nor tells the person to open it. */
 const WAITING_FOR_ROOM =
-  'Its start waits for room on this host, which is busy: its agent starts by itself when there is room, or when the person chooses Start now on its card. It cannot take messages until then; do not start it again.'
+  'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. It cannot take messages until then; do not start it again or check on it.'
 
 /** A thread that archived itself, kept until its turn ends so it is still archived after a restart. */
 const ARCHIVE_AFTER_TURN = 'thread-archive-after-turn:'
@@ -367,6 +372,8 @@ const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it
 interface RoomStart {
   args: unknown[]
   goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith'>
+  /** A turn answering the person asked for it: it goes ahead of unattended work and only low memory holds it. */
+  requested?: true
 }
 
 /** Everything a paired host may send when its agent asks for a thread here, each field bounded. */
@@ -487,7 +494,7 @@ export class ThreadService {
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting'>
 
   /** The agent of a thread whose start waited for room, once there is room (or the person chose Start now). */
-  private launchWaiting(taskId: string): void {
+  private launchWaiting(taskId: string, how?: Admitted): void {
     const key = `${ROOM_START}${taskId}`
     const waiting = this.workspace.getAppState<RoomStart | null>(key, null)
     if (!waiting) return
@@ -499,15 +506,37 @@ export class ThreadService {
       this.admission &&
       !this.admission.enter(
         taskId,
-        () => this.launchWaiting(taskId),
+        (admitted) => this.launchWaiting(taskId, admitted),
         () => this.wantsRoom(taskId),
+        waiting.requested ? 'requested' : 'unattended',
       )
     )
       return
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
     void this.launch(taskId, waiting)
+      .then(() => {
+        if (how === 'room') this.tellStarted(taskId)
+      })
       .catch((error: unknown) => console.error(`A thread waiting for room did not start: ${messageOf(error)}`))
       .finally(() => this.changed())
+  }
+
+  /**
+   * A start that waited for room went ahead by itself: one line in the chat or thread that launched it, so nobody has
+   * to check on it. The line does not wake that agent.
+   */
+  private tellStarted(taskId: string): void {
+    const link = this.db
+      .prepare('SELECT source_task_id, source_session_id FROM thread_links WHERE target_task_id = ?')
+      .get(taskId) as Pick<LinkRow, 'source_task_id' | 'source_session_id'> | undefined
+    if (!link?.source_task_id) return
+    try {
+      const mains = this.agents.list(link.source_task_id).filter((session) => !session.parentId)
+      const target = mains.find((session) => session.id === link.source_session_id) ?? mains.at(-1)
+      if (target) this.agents.threadStartedLater(target.id, { taskId, title: this.workspace.getTask(taskId).title })
+    } catch {
+      // The launching thread is gone; the started thread's own row says it runs.
+    }
   }
 
   /**
@@ -921,6 +950,7 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
             context: this.contextOf(caller, callerTask),
             depth,
             room: 'later',
+            ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
           })
           this.agents.threadsStarted(sessionId, started)
           return {
@@ -2849,13 +2879,15 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
         const start: RoomStart = {
           args: [task.id, brief, options.settings, ...(entry.attachments?.length ? [entry.attachments] : [])],
           goal: { goal: entry.goal, readOnly: entry.readOnly, projectId: entry.projectId, checkWith: entry.checkWith },
+          ...(options.requested ? { requested: true as const } : {}),
         }
         const valid = () => this.wantsRoom(task.id)
-        if (options.room === 'wait') await this.admission?.wait(task.id, undefined, valid)
+        const kind = options.requested ? 'requested' : 'unattended'
+        if (options.room === 'wait') await this.admission?.wait(task.id, undefined, valid, kind)
         if (
           options.room === 'later' &&
           this.admission &&
-          !this.admission.enter(task.id, () => this.launchWaiting(task.id), valid)
+          !this.admission.enter(task.id, (how) => this.launchWaiting(task.id, how), valid, kind)
         ) {
           // Its card says it waits for room, with Start now; the agent starts by itself when there is room.
           this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
@@ -2976,6 +3008,21 @@ In Ramu's chat, when one request needs changes in several projects (such as a ne
         `This thread has sent ${MAX_MESSAGES_PER_HOUR} messages to other threads in the last hour. Ask the person before sending more.`,
       )
     this.messages.set(sessionId, [...recent, now])
+  }
+
+  /**
+   * Whether the caller's turn running now answers a message the person wrote in the last half hour: what it starts is
+   * the person's own request, which neither the agent limit nor a busy processor holds. A turn nobody started in that
+   * moment (a goal continuation, a report, a routine, the brief a thread or routine was started with) waits its turn.
+   */
+  private answersPerson(sessionId: string, taskId: string): boolean {
+    const message = this.agents.personMessageThisTurn(sessionId, Date.now() - PERSON_TURN_MS)
+    if (!message) return false
+    if (!message.first) return true
+    // A thread another thread or a watcher started, and a routine's run, open with a brief nobody wrote just now.
+    const started = this.db.prepare('SELECT 1 FROM thread_links WHERE target_task_id = ?').get(taskId)
+    const routine = this.db.prepare('SELECT 1 FROM routine_runs WHERE task_id = ? LIMIT 1').get(taskId)
+    return !started && !routine
   }
 
   private depthOf(taskId: string): number {

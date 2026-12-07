@@ -98,6 +98,10 @@ const catalogs = [
   // A provider's error may name a login; another host must never see it.
   { provider: 'claude-code', error: 'Signed out of me@example.com', models: [{ ...opus, efforts: [...opus.efforts] }] },
 ] as ProviderCatalog[]
+/** The person's message in the caller's turn running now, as the session store reads it; null for a turn nobody started. */
+let personTurn: { seq: number; first: boolean } | null = null
+/** Lines saying a waiting thread started by itself, by the session they were written in. */
+let startedLater: { id: string; taskId: string; title: string }[] = []
 let remoteStatus: Record<string, unknown> = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
 
 type Project = Awaited<ReturnType<Workspace['addProjectFromFolder']>>['project']
@@ -149,6 +153,8 @@ beforeEach(async () => {
   calls = []
   goals = []
   advisorStep = null
+  personTurn = null
+  startedLater = []
   const root = mkdtempSync(join(tmpdir(), 'ramu-agent-threads-'))
   for (const name of ['api', 'web']) mkdirSync(join(root, name))
   apiRoot = join(root, 'api')
@@ -172,6 +178,8 @@ beforeEach(async () => {
     },
     list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
     events: (id: string) => events.get(id) ?? [],
+    personMessageThisTurn: () => personTurn,
+    threadStartedLater: (id: string, thread: { taskId: string; title: string }) => startedLater.push({ id, ...thread }),
     launchSettings: () => ({ advisor: advisorStep !== null }),
     advisorStep: () => advisorStep,
     requestPermission: vi.fn(
@@ -367,6 +375,91 @@ describe('waiting for room', () => {
     expect(admission.startNow(id)).toBe(false)
     expect(admission.waiting(id)).toBe(false)
     expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
+    admission.stop()
+  })
+})
+
+describe('starts the person asked for', () => {
+  const full = () => {
+    // Four agents at work on a host that allows four, and the processor saturated as well.
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: false, cpu: true }),
+      running: () => 4,
+      limit: () => 4,
+    })
+    service.admission = admission
+    return admission
+  }
+
+  it('starts a thread at once when the caller’s turn answers the person’s latest message, however busy the host', async () => {
+    const admission = full()
+    await callerIn(api)
+    personTurn = { seq: 3, first: false }
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Fix the waiting for room feature' }],
+    })
+    expect(out.started[0].note).toBeUndefined()
+    expect(calls).toContain('agent.start')
+    expect(admission.queued()).toEqual([])
+    admission.stop()
+  })
+
+  it('holds a requested thread only while memory is low, ahead of unattended work, and says when it started', async () => {
+    let memory = true
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory, cpu: true }),
+      running: () => 4,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    const routine = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Unattended part' }] }))
+      .started[0].threadId as string
+    personTurn = { seq: 3, first: false }
+    const asked = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Blank conversation view' }] }))
+      .started[0].threadId as string
+    expect(admission.queued()).toEqual([asked, routine])
+    expect(admission.waitOf(asked)).toMatchObject({ position: 1, why: 'memory' })
+    // Memory recovers: the requested thread starts by itself and the caller gets one line; the other still waits.
+    memory = false
+    admission.pump()
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    expect(sessions.get('started-1')!.taskId).toBe(asked)
+    await vi.waitFor(() => expect(startedLater).toEqual([{ id: 'caller', taskId: asked, title: expect.any(String) }]))
+    expect(admission.queued()).toEqual([routine])
+    // Start now on the other is the person's own doing, so no line is written for it.
+    admission.startNow(routine)
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+    expect(startedLater).toHaveLength(1)
+    admission.stop()
+  })
+
+  it('holds a thread the caller starts in a turn nobody started just now, such as a goal continuation', async () => {
+    const admission = full()
+    await callerIn(api)
+    personTurn = null
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Carry on with the next part' }] })
+    expect(out.started[0].note).toContain('waits for room')
+    expect(calls).not.toContain('agent.start')
+    expect(admission.queued()).toEqual([out.started[0].threadId])
+    admission.stop()
+  })
+
+  it('holds starts from the brief a thread was started with, which nobody wrote just now', async () => {
+    const admission = full()
+    const { task } = await callerIn(api)
+    db.prepare(
+      'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run('link', 'group', null, null, task.id, 1, Date.now())
+    personTurn = { seq: 1, first: true }
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Split this further' }] })
+    expect(out.started[0].note).toContain('waits for room')
+    expect(calls).not.toContain('agent.start')
+    // The person writing to that thread afterwards is their own request again.
+    personTurn = { seq: 9, first: false }
+    const asked = await tools('caller').call('thread_start', { threads: [{ prompt: 'Now do this' }] })
+    expect(asked.started[0].note).toBeUndefined()
+    expect(calls).toContain('agent.start')
     admission.stop()
   })
 })

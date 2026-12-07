@@ -20,9 +20,13 @@ export function SystemSettings({
   const invoke = useSettingsInvoke()
   const toggleProps = { draft, onChange, busy }
   const [awakeSupported, setAwakeSupported] = useState(true)
+  const [automaticAgents, setAutomaticAgents] = useState<number | null>(null)
   useEffect(() => {
     void invoke('background.keepAwake')
       .then((status) => setAwakeSupported(status.supported))
+      .catch(() => {})
+    void invoke('resources.host')
+      .then((host) => setAutomaticAgents(host.automaticAgents ?? null))
       .catch(() => {})
   }, [invoke])
   return (
@@ -34,7 +38,7 @@ export function SystemSettings({
         <SettingsLabel
           title={t('Agents running at once')}
           help={t(
-            'Past this, routine runs, threads Ramu starts and goal continuations wait for room, and start by themselves in order. Threads you start always start. They also wait while memory is low or the processor stays busy. Automatic follows this host’s memory.',
+            'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.',
           )}
         />
         <Dropdown
@@ -42,7 +46,11 @@ export function SystemSettings({
           value={draft.agentsAtOnce === null ? 'auto' : String(draft.agentsAtOnce)}
           disabled={busy}
           options={[
-            { value: 'auto', label: t('Automatic') },
+            {
+              value: 'auto',
+              label:
+                automaticAgents === null ? t('Automatic') : t('Automatic ({0} on this host)', { 0: automaticAgents }),
+            },
             ...[1, 2, 3, 4, 6, 8, 12, 16].map((count) => ({ value: String(count), label: String(count) })),
           ]}
           onChange={(value) => onChange({ ...draft, agentsAtOnce: value === 'auto' ? null : Number(value) })}

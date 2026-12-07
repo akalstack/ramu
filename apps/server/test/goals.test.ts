@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog, UsageReading } from '@ramu/shared/types'
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
+import { AdmissionQueue } from '../src/background/admission'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
 import { turnActivity } from '../src/agent/goalEvidence'
@@ -200,6 +201,39 @@ describe('Ramu goals', () => {
     expect(service.getGoal(id)?.maxTurns).toBe(3)
     expect(service.setGoalTurnLimit(id, 'default').maxTurns).toBeUndefined()
     expect(service.setGoalTurnLimit(id, null).maxTurns).toBeNull()
+  })
+
+  it('holds a continuation while the host runs as many agents as it may, and never counts it as the person asking', async () => {
+    const admission = new AdmissionQueue({ pressure: () => null, running: () => 4, limit: () => 4 })
+    service.admission = admission
+    // The person's opening message is the turn running now; starts from it are their own request.
+    expect(service.personMessageThisTurn(id, 0)).toMatchObject({ first: true })
+    service.setGoal(id, 'Implement and verify login')
+    done()
+    expect(service.personMessageThisTurn(id, 0)).toBeNull()
+    await tick()
+    expect(prompts).toHaveLength(1)
+    expect(admission.queued()).toEqual(['t'])
+    // Its turn once given room is a continuation, not the person's: nothing it starts skips the line.
+    admission.startNow('t')
+    await tick()
+    expect(prompts).toHaveLength(2)
+    expect(service.personMessageThisTurn(id, 0)).toBeNull()
+    // A report from another thread starts a turn nobody asked for either.
+    done()
+    await service.send(id, 'Thread finished', [], undefined, true, undefined, false, {
+      kind: 'thread-report',
+      taskId: 'other',
+      title: 'Other',
+      outcome: 'completed',
+    })
+    expect(service.personMessageThisTurn(id, 0)).toBeNull()
+    // The person writing again is their request, until it is older than asked for.
+    done()
+    await service.send(id, 'Also start a thread for the docs')
+    expect(service.personMessageThisTurn(id, 0)).toMatchObject({ first: false })
+    expect(service.personMessageThisTurn(id, Date.now() + 1)).toBeNull()
+    admission.stop()
   })
 
   it('continues idle unfinished work, keeps user history intact, and stops at the cap', async () => {

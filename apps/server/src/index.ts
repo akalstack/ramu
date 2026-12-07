@@ -30,10 +30,11 @@ import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
-import { AdmissionQueue } from './background/admission'
+import { AdmissionQueue, agentsAtWork } from './background/admission'
 import { desktopAppOf } from './background/appUpdates'
 import { ServerService } from './background/servers'
 import { automaticAgentLimit, type ProcessRoot } from '@ramu/shared/resources'
+import { isRamuChat } from '@ramu/shared/workThreads'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { eventMessages, writeEvent } from './remote/eventStream'
 import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
@@ -1084,12 +1085,19 @@ const resources: ResourceService = new ResourceService(
  * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
  * use.
  */
+/** Ramu's chat and its topics: the person's own conversation, whose work runs in the threads it starts. */
+const inRamuChat = (taskId: string) => {
+  try {
+    return isRamuChat(workspace.getTask(taskId))
+  } catch {
+    return false
+  }
+}
 const admission: AdmissionQueue = new AdmissionQueue(
   {
     pressure: () => resources.pressure(),
     running: () =>
-      agents.all().filter((session) => !session.parentId && ['starting', 'running'].includes(session.state)).length +
-      new Set(testDevices.processes().map((device) => device.id)).size,
+      agentsAtWork(agents.all(), inRamuChat) + new Set(testDevices.processes().map((device) => device.id)).size,
     limit: () =>
       workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce ??
       automaticAgentLimit(totalmem()),

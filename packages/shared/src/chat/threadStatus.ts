@@ -29,6 +29,29 @@ export interface ThreadStatus {
 
 /** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
 export function holdStatus(hold: ThreadHold): ThreadStatus {
+  if (hold.kind === 'room' && hold.why && hold.position) {
+    const full = {
+      agents: hold.next
+        ? 'Next turn waits · {0} of {1} agents running · number {2} in line'
+        : 'Waiting for room · {0} of {1} agents running · number {2} in line',
+      memory: hold.next
+        ? 'Next turn waits · low on memory · number {0} in line'
+        : 'Waiting for room · low on memory · number {0} in line',
+      processor: hold.next
+        ? 'Next turn waits · processor busy · number {0} in line'
+        : 'Waiting for room · processor busy · number {0} in line',
+    }[hold.why]
+    return {
+      kind: 'waiting',
+      short: hold.next ? 'Next turn waits' : 'Waiting for room',
+      full,
+      values:
+        hold.why === 'agents' ? { 0: hold.running ?? 0, 1: hold.limit ?? 0, 2: hold.position } : { 0: hold.position },
+      next: hold.next
+        ? 'It continues by itself when there is room, or choose Continue now.'
+        : 'It starts by itself when there is room, or choose Start now.',
+    }
+  }
   if (hold.kind === 'room')
     return hold.next
       ? {

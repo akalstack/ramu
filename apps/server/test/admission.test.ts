@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { HostPressure } from '@ramu/shared/resources'
-import { AdmissionQueue } from '../src/background/admission'
+import { AdmissionQueue, agentsAtWork, PROCESSOR_WAIT_MS } from '../src/background/admission'
 
 const queues: AdmissionQueue[] = []
 afterEach(() => {
@@ -137,4 +137,96 @@ it('stops saying a start waits once it is no longer wanted, and Start now on it 
   expect(queue.startNow('thread')).toBe(false)
   expect(woken).not.toHaveBeenCalled()
   expect(queue.queued()).toEqual([])
+})
+
+it('says why a start waits and where it is in line', () => {
+  const { state, queue } = host({ running: 4, limit: 4 })
+  queue.enter('a', () => {})
+  queue.enter('b', () => {})
+  expect(queue.waitOf('b')).toEqual({ position: 2, why: 'agents', running: 4, limit: 4 })
+  // Room on the count, but the processor stays saturated: that is the reason now.
+  state.running = 1
+  state.pressure = { memory: false, cpu: true }
+  expect(queue.waitOf('a')).toMatchObject({ position: 1, why: 'processor' })
+  state.pressure = low
+  expect(queue.waitOf('a')).toMatchObject({ why: 'memory' })
+  expect(queue.waitOf('not-waiting')).toBeNull()
+})
+
+it('never counts Ramu’s chat, helpers or resting agents against the limit', () => {
+  const chat = (taskId: string) => taskId === 'ramu'
+  const sessions = [
+    { taskId: 'ramu', parentId: null, state: 'running' },
+    { taskId: 'a', parentId: null, state: 'running' },
+    { taskId: 'a', parentId: 'main-a', state: 'running' },
+    { taskId: 'b', parentId: null, state: 'starting' },
+    { taskId: 'c', parentId: null, state: 'idle' },
+    // Waiting on the person holds no slot either.
+    { taskId: 'd', parentId: null, state: 'needs-input' },
+  ] as const
+  expect(agentsAtWork(sessions, chat)).toBe(2)
+  // The chat at work plus three threads on a host that allows four: a fourth thread still has room.
+  const busy = ['ramu', 'a', 'b', 'c'].map((taskId) => ({ taskId, parentId: null, state: 'running' }) as const)
+  const queue = new AdmissionQueue({ pressure: () => null, running: () => agentsAtWork(busy, chat), limit: () => 4 })
+  queues.push(queue)
+  expect(queue.enter('d', () => {})).toBe(true)
+})
+
+it('puts starts the person asked for ahead of unattended ones, first come first served within each', () => {
+  const { state, queue } = host({ pressure: low, limit: 4 })
+  queue.enter('routine', () => {})
+  queue.enter('asked-1', () => {}, undefined, 'requested')
+  queue.enter('goal', () => {})
+  queue.enter('asked-2', () => {}, undefined, 'requested')
+  expect(queue.queued()).toEqual(['asked-1', 'asked-2', 'routine', 'goal'])
+  // Only low memory holds a requested start, and it says so.
+  expect(queue.waitOf('asked-2')).toMatchObject({ position: 2, why: 'memory' })
+  state.pressure = null
+  state.running = 4
+  queue.pump()
+  // Memory is back: both requested starts go although four agents run; the routine and the goal still wait.
+  expect(queue.queued()).toEqual(['routine', 'goal'])
+})
+
+it('lets a requested start through a full host and a busy processor, but not low memory', () => {
+  const { state, queue } = host({ pressure: { memory: false, cpu: true }, running: 4, limit: 4 })
+  expect(queue.enter('routine', () => {})).toBe(false)
+  // It passes the routine waiting ahead of it.
+  expect(queue.enter('asked', () => {}, undefined, 'requested')).toBe(true)
+  state.pressure = low
+  expect(queue.enter('asked-later', () => {}, undefined, 'requested')).toBe(false)
+  expect(queue.waitOf('asked-later')).toMatchObject({ position: 1, why: 'memory' })
+})
+
+it('lets a start held only by a busy processor go after twenty minutes, never one held by memory or a full host', () => {
+  const { state, queue } = host({ pressure: { memory: false, cpu: true }, running: 1, limit: 4 })
+  const woken: string[] = []
+  queue.enter('routine', (how) => woken.push(how))
+  state.clock += PROCESSOR_WAIT_MS - 1
+  queue.pump()
+  expect(woken).toEqual([])
+  state.clock += 1
+  queue.pump()
+  expect(woken).toEqual(['room'])
+  // Memory pressure or a full count still hold, however long it waited.
+  queue.enter('memory', () => woken.push('memory'))
+  queue.enter('full', () => woken.push('full'))
+  state.pressure = low
+  state.clock += PROCESSOR_WAIT_MS
+  queue.pump()
+  state.pressure = { memory: false, cpu: true }
+  state.running = 4
+  queue.pump()
+  expect(woken).toEqual(['room'])
+})
+
+it('tells a woken start whether the line gave it room or the person chose Start now', () => {
+  const { state, queue } = host({ pressure: low })
+  const how: string[] = []
+  queue.enter('a', (admitted) => how.push(`a:${admitted}`))
+  queue.enter('b', (admitted) => how.push(`b:${admitted}`))
+  queue.startNow('b')
+  state.pressure = null
+  queue.pump()
+  expect(how).toEqual(['b:start-now', 'a:room'])
 })

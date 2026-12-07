@@ -157,6 +157,7 @@ beforeEach(async () => {
     },
     list: (taskId: string) => [...sessions.values()].filter((entry) => entry.taskId === taskId),
     events: (id: string) => events.get(id) ?? [],
+    personMessageThisTurn: () => null,
     launchSettings: () => ({ advisor: false }),
     requestPermission: async () => true,
     catalog: async () => [],

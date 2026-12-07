@@ -18,7 +18,7 @@ import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
 import { TestDeviceWaitCard } from '../../../chat/TestDeviceWaitCard'
 import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
-import { ThreadArchivedCard } from './ThreadArchivedCard'
+import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
 import { AgentContentView } from '../../../chat/AgentContentView'
@@ -170,6 +170,8 @@ export function EventRow({
     case 'thread-archived':
     case 'thread-done':
       return <ThreadArchivedCard event={e} />
+    case 'thread-room-started':
+      return <ThreadStartedLaterNote event={e} />
     case 'thread-offer':
       return <ThreadOffer event={e} sessionId={sessionId} />
     case 'work-split':

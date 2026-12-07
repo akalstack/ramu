@@ -9892,8 +9892,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This computer is busy': 'Komputer ini sedang sibuk',
   'Stop {0} idle agents': 'Hentikan {0} agen yang menganggur',
   'Agents running at once': 'Agen yang berjalan sekaligus',
-  'Past this, routine runs, threads Ramu starts and goal continuations wait for room, and start by themselves in order. Threads you start always start. They also wait while memory is low or the processor stays busy. Automatic follows this host’s memory.':
-    'Lewat dari ini, jalannya rutinitas, thread yang dimulai Ramu, dan lanjutan goal menunggu tempat, lalu mulai sendiri sesuai urutan. Thread yang Anda mulai selalu langsung berjalan. Semua itu juga menunggu saat memori hampir habis atau prosesor terus sibuk. Otomatis mengikuti memori host ini.',
+  'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.':
+    'Lewat dari ini, jalannya rutinitas, lanjutan goal, dan thread yang dimulai agen atau pemantau atas inisiatif sendiri menunggu tempat, lalu mulai sendiri sesuai urutan; semua itu juga menunggu saat memori hampir habis atau prosesor terus sibuk. Thread yang Anda mulai selalu langsung berjalan; thread yang dimulai agen karena Anda baru saja memintanya didahulukan dan hanya menunggu saat memori hampir habis. Chat Ramu tidak dihitung. Otomatis mengikuti memori host ini.',
+  'Automatic ({0} on this host)': 'Otomatis ({0} di host ini)',
+  'Waiting for room · {0} of {1} agents running · number {2} in line':
+    'Menunggu tempat · {0} dari {1} agen berjalan · urutan ke-{2}',
+  'Waiting for room · processor busy · number {0} in line': 'Menunggu tempat · prosesor sibuk · urutan ke-{0}',
+  'Waiting for room · low on memory · number {0} in line': 'Menunggu tempat · memori hampir habis · urutan ke-{0}',
+  'Next turn waits · {0} of {1} agents running · number {2} in line':
+    'Giliran berikutnya menunggu · {0} dari {1} agen berjalan · urutan ke-{2}',
+  'Next turn waits · processor busy · number {0} in line':
+    'Giliran berikutnya menunggu · prosesor sibuk · urutan ke-{0}',
+  'Next turn waits · low on memory · number {0} in line':
+    'Giliran berikutnya menunggu · memori hampir habis · urutan ke-{0}',
+  'Change how many agents run at once': 'Ubah jumlah agen yang berjalan sekaligus',
+  '“{0}” started.': '“{0}” sudah dimulai.',
+  'Agents at once…': 'Agen sekaligus…',
   'Publish an update?': 'Publikasikan pembaruan?',
   'Publish {0}?': 'Publikasikan {0}?',
   'Publish update': 'Publikasikan pembaruan',

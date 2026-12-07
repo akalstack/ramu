@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Clock, Play } from '@/icons'
+import { Clock, Play, Settings } from '@/icons'
 import {
   cpuBreakdown,
   cpuPercent,
@@ -68,15 +68,32 @@ export function StartNowButton({
  */
 export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly: boolean }) {
   useLanguage()
+  const { id: hostId } = useHost()
   const action = roomAction(task)
   if (!action || task?.hold?.kind !== 'room') return null
   const waiting = holdStatus(task.hold)
   return (
     <div className={LINE_CLASS} role="status">
       <Clock size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">
-        {t(waiting.full)} <span className="text-muted-foreground">{t(waiting.next!)}</span>
+      <span className="min-w-0 flex-1 truncate" title={`${t(waiting.full, waiting.values)} ${t(waiting.next!)}`}>
+        {t(waiting.full, waiting.values)} <span className="text-muted-foreground">{t(waiting.next!)}</span>
       </span>
+      {/* How many may run at once is the one thing the person can change about why it waits. */}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="flex-none text-muted-foreground"
+        title={t('Change how many agents run at once')}
+        onClick={() =>
+          window.dispatchEvent(
+            new CustomEvent('ramu:settings', {
+              detail: { section: 'system', target: 'Agents running at once', host: hostId },
+            }),
+          )
+        }
+      >
+        <Settings size={14} /> {t('Agents at once…')}
+      </Button>
       {!readOnly && <StartNowButton taskId={task.id} action={action} />}
     </div>
   )

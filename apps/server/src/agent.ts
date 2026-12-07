@@ -534,6 +534,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'live', card })
   }
 
+  /** A thread this one started waited for room and has now started by itself: one line, which wakes nobody. */
+  threadStartedLater(sessionId: string, thread: { taskId: string; title: string }): void {
+    this.record(sessionId, { kind: 'thread-room-started', ...thread })
+  }
+
   /** Threads this thread's agent started appear in it as one card that opens each of them. */
   threadsStarted(sessionId: string, threads: StartedThread[]): void {
     this.record(sessionId, { kind: 'threads-started', threads })
@@ -972,6 +977,10 @@ export class AgentService {
 
   userMessageSeqs(...args: Parameters<SessionStore['userMessageSeqs']>) {
     return this.parts.store.userMessageSeqs(...args)
+  }
+
+  personMessageThisTurn(...args: Parameters<SessionStore['personMessageThisTurn']>) {
+    return this.parts.store.personMessageThisTurn(...args)
   }
 
   eventCount(...args: Parameters<SessionStore['eventCount']>) {
