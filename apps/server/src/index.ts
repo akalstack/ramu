@@ -102,6 +102,7 @@ import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
 import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
 import { registerBackgroundTerminalTools } from './agent/backgroundTerminalTools'
+import { ResourceTools } from './agent/resourceTools'
 import { CommandWakes } from './agent/commandWakes'
 import { adoptWorktreeDefault } from './workspace/checkoutDefault'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
@@ -1150,6 +1151,25 @@ const threadRoots = (): ProcessRoot[] => {
   ]
 }
 const servers = new ServerService(threadRoots)
+// Only agents resting between turns with nothing waiting on them: stopping pauses a goal and holds the queue, so a
+// thread whose goal carries on or that has messages queued keeps its agent. The check may be a minute old.
+const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
+  const stopped = new Set<string>()
+  for (const session of agents.all())
+    if (
+      taskIds.includes(session.taskId) &&
+      session.state === 'idle' &&
+      !goalContinues(agents.getGoal(session.id)) &&
+      !agents.queued(session.id).length &&
+      !agents.queuePaused(session.id) &&
+      !admission.waiting(session.taskId)
+    ) {
+      await agents.stopAndWait(session.id)
+      stopped.add(session.taskId)
+    }
+  for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
+  return [...stopped]
+}
 const resources: ResourceService = new ResourceService(
   {
     roots: threadRoots,
@@ -1193,21 +1213,7 @@ const resources: ResourceService = new ResourceService(
         return 0
       }
     },
-    // Only agents resting between turns with nothing waiting on them: stopping pauses a goal and holds the queue, so a
-    // thread whose goal carries on or that has messages queued keeps its agent. The check may be a minute old.
-    stopAgents: async (taskIds) => {
-      for (const session of agents.all())
-        if (
-          taskIds.includes(session.taskId) &&
-          session.state === 'idle' &&
-          !goalContinues(agents.getGoal(session.id)) &&
-          !agents.queued(session.id).length &&
-          !agents.queuePaused(session.id) &&
-          !admission.waiting(session.taskId)
-        )
-          await agents.stopAndWait(session.id)
-      for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
-    },
+    stopAgents: stopIdleAgents,
     // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
     // again. A person's own terminals are never touched.
     stopServers: async (taskIds) => {
@@ -2345,6 +2351,7 @@ const threads = new ThreadService(
 )
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 threads.admission = admission
+threads.hostResources = () => resources.host()
 threads.lifecycleFacts = lifecycleFacts
 threads.deliveries = {
   delivered: (taskId) => {
@@ -3113,6 +3120,14 @@ async function performInvoke(
       value = { ...threads.projectsForHost(device), hostName: hostNames.display(), room: admission.spare() }
     else if (method === 'hostThreads.models')
       value = await threads.modelsForHost(device, z.string().max(80).nullish().parse(args?.[0]))
+    // What the host is using, with only the threads that host started here named.
+    else if (method === 'hostThreads.resources')
+      value = await resourceTools.forHost(
+        device.id,
+        z
+          .object({ detail: z.boolean().optional(), threadId: z.string().min(1).max(100).optional() })
+          .parse(args?.[0] ?? {}),
+      )
     else if (method === 'hostThreads.stop')
       value = await threads.stopForHost(device, z.string().min(1).max(100).parse(args?.[0]))
     else if (method === 'hostThreads.message') {
@@ -3238,6 +3253,33 @@ let remoteError: string | null = null
 /** Who holds the port while `remoteError` is EADDRINUSE, when it could be found. */
 let remoteHolder: PortHolder | null = null
 let remoteRetry: NodeJS.Timeout | undefined
+// What agents read and free of this host's resources, each stop through the path the person's own Stop takes.
+const resourceTools = new ResourceTools({
+  snapshot: (fresh) => resources.snapshot(fresh),
+  host: () => resources.host(),
+  servers: () => servers.list(),
+  stopServer: (taskId, pid, port) => servers.stop(taskId, pid, port),
+  stopDaemons: (taskId) => servers.stopDaemons(taskId),
+  stopIdleAgents,
+  stopAgent: async (sessionId) => {
+    pullRequestWatches.stopForSession(sessionId)
+    await agents.stopAndWait(sessionId)
+  },
+  stopCommand: (taskId, id) => void terminals.stopBackground(taskId, id),
+  closeTerminal: (id) => terminals.close(id),
+  stopDevice: async (taskId) => {
+    testDeviceScreens.revoke(taskId)
+    await testDevices.releaseThread(taskId)
+  },
+  sessions: () => agents.all(),
+  task: (taskId) => workspace.getTask(taskId),
+  projectName: (projectId) => workspace.listProjects().find((project) => project.id === projectId)?.name,
+  related: (taskId) => threads.related(taskId),
+  ownedByHost: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
+  hostName: () => hostNames.display(),
+  remotes: () => agentHosts.list().map(({ id, name }) => ({ id, name })),
+  remote: (id, method, args) => agentHosts.invoke(id, method, args),
+})
 // Per-agent bearer credentials bind tool calls to their originating chat, including no-project chats.
 const toolTokens = new ToolTokens()
 const sessions = new Map<
@@ -3397,6 +3439,11 @@ const mcpHttp = createServer(async (req, res) => {
     },
   )
   threads.register(server, source.id)
+  resourceTools.register(
+    server,
+    () => agents.get(source.id),
+    (detail, signal) => agents.requestPermission(source.id, 'Stopping resources', detail, signal),
+  )
   const chore = choreThread(db, source.taskId)
   if (chore === 'chat' && !isReadOnlyThread(db, source.taskId))
     registerTopicTools(server, {

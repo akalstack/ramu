@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import {
+  agentSafeName,
+  roomNeeded,
   heaviestThreads,
   nextCpuLoad,
   cpuBreakdown,
@@ -303,4 +305,28 @@ it('lists the heaviest threads by CPU or memory, leaving out ones that use none'
   ]
   expect(heaviestThreads(threads, 'cpu', 2).map((thread) => thread.taskId)).toEqual(['b', 'd'])
   expect(heaviestThreads(threads, 'memory').map((thread) => thread.taskId)).toEqual(['a', 'd', 'b'])
+})
+
+it('names processes for agents without environment assignments or credentials', () => {
+  expect(agentSafeName('API_KEY=sk-live-abc123 pnpm dev')).toBe('pnpm dev')
+  expect(agentSafeName('node')).toBe('node')
+  expect(agentSafeName('ghp_0123456789abcdefghijABCDEFGHIJ012345')).not.toContain('ghp_0123456789')
+  expect(agentSafeName('')).toBe('process')
+})
+
+it('says how much room a waiting start needs, by why it waits', () => {
+  const gb = 1024 ** 3
+  expect(roomNeeded({ why: 'agents', position: 1, running: 6, limit: 6 }, {})).toMatch(
+    /^room for 1 more agent \(6 of 6/,
+  )
+  expect(roomNeeded({ why: 'agents', position: 3, running: 6, limit: 6 }, {})).toMatch(/^room for 3 more agents/)
+  expect(
+    roomNeeded(
+      { why: 'memory', position: 1, running: 2, limit: 6 },
+      { memory: { totalBytes: 32 * gb, availableBytes: 1.5 * gb } },
+    ),
+  ).toMatch(/^about 512 MB more free memory \(1\.5 GB is free, under 2\.0 GB counts as low\)/)
+  expect(
+    roomNeeded({ why: 'processor', position: 1, running: 2, limit: 6 }, { load: { average: 12, cores: 8 } }),
+  ).toMatch(/load 12 on 8 cores, under 6 counts as calm/)
 })

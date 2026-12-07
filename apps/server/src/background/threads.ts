@@ -83,6 +83,7 @@ import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { isRamuChat } from '@ramu/shared/workThreads'
+import { roomNeeded, type HostResources } from '@ramu/shared/resources'
 import { observedChecks } from '@ramu/shared/workCards'
 import { ORCHESTRATOR_DECISIONS } from '../agent/guidance'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
@@ -696,6 +697,8 @@ export class ThreadService {
 
   /** Where starts nobody made in that moment wait while the host is under pressure. */
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'waitOf' | 'move'>
+  /** The host's memory and load, so a thread waiting for room is told how much it needs. */
+  hostResources?: () => Pick<HostResources, 'memory' | 'load'>
   /** What a thread's lifecycle state needs from Git and its transcript; set once the host has it. */
   lifecycleFacts?: Pick<LifecycleFactsService, 'observe'>
 
@@ -4567,7 +4570,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     if (wait)
       return {
         reason: 'admission',
-        detail: `Waiting for room on this host · ${englishOrdinal(wait.position)} in line, ${roomReason(wait)}; it starts by itself, or when the person chooses Start now. thread_message adds to its brief.`,
+        detail: `Waiting for room on this host · ${englishOrdinal(wait.position)} in line, ${roomReason(wait)}; it needs ${roomNeeded(wait, this.hostResources?.() ?? {})}. It starts by itself, or when the person chooses Start now; resources_status shows what takes the room. thread_message adds to its brief.`,
         position: wait.position,
       }
     return null

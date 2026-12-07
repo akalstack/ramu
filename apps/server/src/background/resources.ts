@@ -67,8 +67,8 @@ export interface ResourceSources {
   idleThreads(): Set<string>
   /** How long ago the thread last moved, in milliseconds. */
   idleFor?(taskId: string): number
-  /** Stops these threads' agents; each starts again with its thread's next message. */
-  stopAgents?(taskIds: string[]): Promise<void>
+  /** Stops these threads' agents; each starts again with its thread's next message. Returns the threads it stopped. */
+  stopAgents?(taskIds: string[]): Promise<string[]>
   /** Stops the dev servers, bundlers and watchers these threads left running; the agent may start them again. */
   stopServers?(taskIds: string[]): Promise<void>
   /** Room for agents and the line waiting for it, from the line for room. */
@@ -139,8 +139,12 @@ export class ResourceService {
     clearInterval(this.timer)
   }
 
-  /** The processes, with each thread's idleness read now: a cached reading must not offer to stop a thread that started. */
-  async snapshot(): Promise<ResourceSnapshot> {
+  /**
+   * The processes, with each thread's idleness read now: a cached reading must not offer to stop a thread that started.
+   * `fresh` reads again, so what a stop freed is measured rather than remembered.
+   */
+  async snapshot(fresh = false): Promise<ResourceSnapshot> {
+    if (fresh && !this.reading) this.cached = null
     const value =
       this.cached && Date.now() - this.cached.at < FRESH_MS
         ? this.cached.value

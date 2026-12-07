@@ -115,3 +115,9 @@ it.skipIf(!posix)('reports a failed exit, and closing a viewer leaves a running 
   service.closeTask('a')
   expect(service.listBackground('a')).toEqual([])
 })
+
+it.skipIf(!posix)('names a running command without the environment assignments in front of it', () => {
+  const { service } = make()
+  service.launchBackground('a', null, tmpdir(), 'API_TOKEN=abc123 DEBUG=1 sleep 300')
+  expect(service.processes().find((entry) => entry.taskId === 'a')?.name).toBe('sleep')
+})

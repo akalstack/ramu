@@ -1,5 +1,6 @@
 // What Ramu's work uses on a host. Pure parsing and attribution, so the service stays a thin reader and tests need no `ps`.
-import { processOwners, type ThreadServer } from './servers'
+import { redactSecrets } from './secrets'
+import { processOwners, serverUrl, type ThreadServer } from './servers'
 
 export interface HostMemory {
   totalBytes: number
@@ -451,3 +452,192 @@ export function lowMemoryDetail(low: LowMemory): { text: string; values: Record<
   )
   return lines
 }
+
+/**
+ * A process or agent name as an agent may read it: environment assignments in front of a command (`TOKEN=… npm run
+ * dev`) dropped and anything else that looks like a credential redacted, so a name never carries a secret.
+ */
+export function agentSafeName(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(word))
+  return redactSecrets(words.join(' ')).slice(0, 80) || 'process'
+}
+
+/** The processor counts as calm again below this load, so a start held by it needs the load under this many cores' worth. */
+const calmLoad = (cores: number) => Math.round(CPU_CALM * cores * 10) / 10
+
+/**
+ * How much room a start waiting in line needs before it goes, in the words agents read: agent slots for a full host,
+ * free memory for a low one, a lower load for a busy processor. `running` and `limit` are the line's own figures.
+ */
+export function roomNeeded(
+  wait: { why: 'agents' | 'memory' | 'processor'; position: number; running: number; limit: number },
+  host: { memory?: HostMemory | null; load?: { average: number; cores: number } },
+): string {
+  if (wait.why === 'agents') {
+    const slots = Math.max(1, Math.ceil(wait.running - wait.limit + wait.position))
+    return `room for ${slots} more agent${slots === 1 ? '' : 's'} (${wait.running} of ${wait.limit} run): a working thread finishing or a test device stopping frees one, a dev server or heavy command stopping frees half`
+  }
+  if (wait.why === 'memory') {
+    if (!host.memory) return 'more free memory; stopping idle agents frees it'
+    const threshold = Math.min(host.memory.totalBytes * 0.1, 2 * GB)
+    const short = Math.max(0, threshold - host.memory.availableBytes)
+    return `about ${memorySize(Math.max(short, 64 * MB))} more free memory (${memorySize(host.memory.availableBytes)} is free, under ${memorySize(threshold)} counts as low); stopping idle agents frees it`
+  }
+  if (!host.load) return 'the processor to calm down; a start held only by it goes after waiting 20 minutes'
+  return `the processor to calm down: load ${host.load.average} on ${host.load.cores} cores, under ${calmLoad(host.load.cores)} counts as calm; a start held only by it goes after waiting 20 minutes`
+}
+
+/** What a caller may see of one thread: its title and project, or null to count it only among the others. */
+export interface ReportedThread {
+  title: string
+  project?: string
+  activity: ThreadActivity
+}
+
+export interface ResourceReportInput {
+  host: string
+  current: boolean
+  snapshot: ResourceSnapshot
+  pressure?: HostPressure | null
+  load?: { average: number; cores: number }
+  servers: readonly ThreadServer[]
+  describe(taskId: string): ReportedThread | null
+  /** Every thread's processes and servers, not only the heaviest few. */
+  detail?: boolean
+  /** Only this thread, with its processes and servers. */
+  threadId?: string
+}
+
+/** How many threads a summary names, heaviest first; the rest are on request. */
+const SUMMARY_THREADS = 5
+
+/**
+ * One host's resources as an agent reads them: compact figures first (memory, CPU, room and who waits for it, Ramu's
+ * total, idle agents), then the heaviest threads, and each thread's processes and servers only when asked. Threads the
+ * caller may not see are added up as `otherThreads`, never named. Names are made safe with `agentSafeName`; no command
+ * line or environment is read here.
+ */
+export function resourceReport(input: ResourceReportInput) {
+  const { snapshot } = input
+  const cores = snapshot.cores ?? input.load?.cores ?? 1
+  const memory = snapshot.memory
+  const totals = ramuTotalUsage(snapshot)
+  const cpu = cpuBreakdown(totals.threadCpu, totals.ramuCpu, snapshot.hostCpu, cores)
+  const seen = snapshot.threads.flatMap((thread) => {
+    const about = input.describe(thread.taskId)
+    return about ? [{ thread, about }] : []
+  })
+  const hidden = snapshot.threads.filter((thread) => !seen.some((entry) => entry.thread === thread))
+  const idle = idleAgents(seen.map((entry) => entry.thread))
+  const chosen = input.threadId
+    ? seen.filter((entry) => entry.thread.taskId === input.threadId)
+    : input.detail
+      ? seen
+      : seen.slice(0, SUMMARY_THREADS)
+  const full = !!input.detail || !!input.threadId
+  const threads = chosen.map(({ thread, about }) => {
+    const servers = input.servers.filter((server) => server.taskId === thread.taskId)
+    return {
+      threadId: thread.taskId,
+      title: about.title,
+      ...(about.project ? { project: about.project } : {}),
+      activity: about.activity,
+      memory: memorySize(thread.rssBytes),
+      cpu: cpuPercent(thread.cpu, cores),
+      ...(thread.idle ? { idle: true } : {}),
+      ...(full
+        ? {
+            processes: thread.items.map((item) => ({
+              kind: item.kind,
+              id: item.id,
+              name: item.kind === 'agent' ? 'agent' : agentSafeName(item.name),
+              memory: memorySize(item.rssBytes),
+            })),
+            servers: servers.map((server) => ({
+              pid: server.pid,
+              port: server.port,
+              process: agentSafeName(server.process),
+              ...(server.daemon ? { daemon: server.daemon } : server.web ? { url: serverUrl(server) } : {}),
+              ...(server.orphaned ? { orphaned: true } : {}),
+            })),
+          }
+        : {
+            processes: thread.items.length,
+            ...(servers.length ? { servers: servers.length } : {}),
+          }),
+    }
+  })
+  const room = snapshot.room
+  const waiting = room?.waiting.filter((entry) => input.describe(entry.taskId)) ?? []
+  const running = room ? Math.floor(room.used) : 0
+  return {
+    host: input.host,
+    ...(input.current ? { current: true } : {}),
+    memory: memory
+      ? {
+          used: memorySize(memory.totalBytes - memory.availableBytes),
+          total: memorySize(memory.totalBytes),
+          free: memorySize(memory.availableBytes),
+          ...(isLowMemory(memory) ? { low: true } : {}),
+        }
+      : null,
+    cpu: {
+      used: cpuPercent(cpu.used, cores),
+      cores,
+      ...(input.load ? { load: input.load.average } : {}),
+      ...(input.pressure?.cpu ? { saturated: true } : {}),
+    },
+    ...(room
+      ? {
+          room: {
+            used: room.used,
+            limit: room.limit,
+            automatic: room.automatic,
+            takenBy: {
+              agents: room.agents,
+              testDevices: room.devices,
+              heavyCommands: room.heavyCommands,
+              devServers: room.servers,
+            },
+            waiting: waiting.map((entry) => ({
+              threadId: entry.taskId,
+              title: entry.title,
+              position: entry.position,
+              why: entry.why,
+              needs: roomNeeded(
+                { why: entry.why, position: entry.position, running, limit: room.limit },
+                { memory, ...(input.load ? { load: input.load } : {}) },
+              ),
+            })),
+            ...(room.waiting.length > waiting.length ? { otherWaiting: room.waiting.length - waiting.length } : {}),
+          },
+        }
+      : {}),
+    ramu: {
+      memory: memorySize(totals.totalBytes),
+      cpu: cpuPercent(totals.totalCpu, cores),
+      threads: memorySize(totals.threadBytes),
+      service: memorySize(totals.ramuBytes),
+    },
+    idleAgents: { count: idle.taskIds.length, memory: memorySize(idle.bytes), threadIds: idle.taskIds },
+    threads,
+    ...(!full && seen.length > chosen.length ? { moreThreads: seen.length - chosen.length } : {}),
+    ...(hidden.length
+      ? {
+          otherThreads: {
+            count: hidden.length,
+            memory: memorySize(hidden.reduce((sum, thread) => sum + thread.rssBytes, 0)),
+            cpu: cpuPercent(
+              hidden.reduce((sum, thread) => sum + thread.cpu, 0),
+              cores,
+            ),
+          },
+        }
+      : {}),
+  }
+}
+
+export type ResourceReport = ReturnType<typeof resourceReport>

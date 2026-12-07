@@ -48,6 +48,7 @@ const ALIASES: Record<string, string> = {
   routine: 'calendar recurring reminder cron',
   review: 'diff feedback discussion',
   advisor: 'advice consult opinion',
+  resources: 'memory cpu processor ram load room slow busy idle stop free kill process server usage',
   session: 'history transcript checkpoint',
   request: 'secret token password credential key pin login',
   theme: 'palette colors colours appearance dark light look style',

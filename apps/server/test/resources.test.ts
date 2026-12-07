@@ -163,6 +163,7 @@ it('stops idle agents on its own only while low, only of threads idle a while, a
   const idleFor: Record<string, number> = { a: 30 * 60_000, b: 60_000 }
   const stopAgents = vi.fn(async (taskIds: string[]) => {
     running = new Set([...running].filter((id) => !taskIds.includes(id)))
+    return taskIds
   })
   const service = new ResourceService(
     {

@@ -39,7 +39,11 @@ const MAX_COMMAND = 4000
 
 /** A command's leading words, without arguments that may carry paths or secrets: `pnpm dev`, not its flags. */
 function commandName(command: string): string {
-  const words = command.trim().split(/\s+/)
+  // Leading `KEY=value` assignments may carry a secret, and say nothing about what runs.
+  const words = command
+    .trim()
+    .split(/\s+/)
+    .filter((word, at, all) => !all.slice(0, at + 1).every((each) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(each)))
   const program = basename(words[0] ?? '')
   const task = words[1]
   return task && /^[a-z][a-z:_-]*$/i.test(task) ? `${program} ${task}` : program

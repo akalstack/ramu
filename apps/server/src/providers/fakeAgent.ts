@@ -152,6 +152,8 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
     for (const match of text.matchAll(/<tool-call>([\s\S]*?)<\/tool-call>/g)) {
       const request = JSON.parse(match[1]!) as { name: string; arguments?: Record<string, unknown> }
       const result = await call({ name: request.name, arguments: request.arguments ?? {} })
+      // The host's log carries each result, so an end-to-end check can read what the tool returned.
+      console.error(`Fake tool ${request.name}: ${JSON.stringify(result.content)}`)
       if (result.isError) throw new Error(JSON.stringify(result.content))
     }
     const body = text.match(/<review-comments>\s*([\s\S]*?)\s*<\/review-comments>/)?.[1]

@@ -142,6 +142,8 @@ const KNOWN = new Set([
   'pull_request_view',
   'recording_pictures',
   'recording_stop',
+  'resources_free',
+  'resources_status',
   'review_drafts',
   'settings_change',
   'settings_find',
@@ -412,6 +414,17 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       ])
     case 'files_undo':
       return reply('Undid a chore step', 'Undoing a chore step', 'wrench')
+    case 'resources_status':
+      return reply('Read resources', 'Reading resources', 'search', text(args.host))
+    case 'resources_free': {
+      const stopped = Array.isArray(data.stopped) ? data.stopped.length : 0
+      return reply(
+        'Freed resources',
+        'Freeing resources',
+        'wrench',
+        stopped && text(data.freed) ? `${stopped} · ${text(data.freed)}` : undefined,
+      )
+    }
     case 'live_status':
       return reply('Read the live app', 'Reading the live app', 'search', text(args.project))
     case 'ci_setup':
