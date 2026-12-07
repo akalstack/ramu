@@ -188,3 +188,21 @@ export function mergedIssueRows(lists: readonly { host: string; list: IssueList 
     }
   return [...rows.values()].sort((a, b) => b.issue.updatedAt - a.issue.updatedAt)
 }
+
+/** Tracker words for work under way, compared without case as whole words. */
+const STARTED_ISSUE_WORDS = /\b(in progress|in review|doing|started|active)\b/i
+
+/** How far along an issue is, from its state and the tracker's own word, for the ring beside its status. */
+export function issueProgress(issue: Pick<TrackedIssue, 'state' | 'status'>): 'todo' | 'started' | 'done' {
+  if (issue.state === 'closed') return 'done'
+  return STARTED_ISSUE_WORDS.test(issue.status) ? 'started' : 'todo'
+}
+
+/** Issue rows grouped by the tracker they come from, in the order each tracker first appears in the list. */
+export function issuesByTracker<T extends { issue: Pick<TrackedIssue, 'tracker'> }>(
+  rows: readonly T[],
+): { tracker: string; rows: T[] }[] {
+  const groups = new Map<string, T[]>()
+  for (const row of rows) groups.set(row.issue.tracker, [...(groups.get(row.issue.tracker) ?? []), row])
+  return [...groups].map(([tracker, grouped]) => ({ tracker, rows: grouped }))
+}
