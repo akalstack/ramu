@@ -1697,9 +1697,9 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                   freeze={sendScroll.freeze}
                   // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
                   applyWorkaroundForContentInsetHitTestBug
-                  // An empty home chat opens on the day's brief instead of a blank page above the message box.
+                  // An empty home chat opens on the day's brief, as the desktop opens it on Ramu's start.
                   ListEmptyComponent={
-                    ramu && !chat.sessionId ? (
+                    ramu && (!chat.sessionId || loadState === 'empty') ? (
                       <HomeToday />
                     ) : pending.length ? null : (
                       <ConversationState
