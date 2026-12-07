@@ -2,62 +2,42 @@
 import { placeThread } from '@ramu/shared/navigation'
 import type { Chat, Computer } from './types'
 
-/** The device setting (kept in drafts) that remembers which hosts' groups the person opened or closed in Ramu's list. */
-export const RAMU_HOSTS_OPEN_KEY = 'ramu-hosts-open'
+/** The device setting (kept in drafts) naming the host Ramu's list shows, or `all` for every host at once. */
+export const RAMU_HOSTS_VIEW_KEY = 'ramu-hosts-view'
 
-/** One host's part of Ramu's list. */
-export interface RamuHostGroup {
+/** One host in Ramu's list. */
+export interface RamuHost {
   id: string
   name: string
   online: boolean
-  /** Chats there with something waiting on the person; a closed group shows the count on its heading. */
+  /** Chats there with something waiting on the person, shown on the host's chip and heading. */
   needs: number
-  open: boolean
 }
 
 /**
- * The hosts Ramu's list shows, in order: the selected host first, then the others that are online, then those that are
+ * The hosts Ramu's list covers, in order: the selected host first, then the others that are online, then those that are
  * not, each in pairing order. A revoked pairing is left out, since nothing there can be read any more.
- *
- * With a single host its list is always open and drawn without a heading. Otherwise the person's own choice for a host
- * wins; without one the selected host is open and another opens only when something there needs the person, so the
- * list stays short. A host that is not online, other than the first, stays closed: there is nothing to read.
  */
-export function ramuHostGroups(input: {
+export function ramuHosts(input: {
   computers: readonly Pick<Computer, 'id' | 'name' | 'status'>[]
   selected: string
   needs: (computerId: string) => number
-  saved: Readonly<Record<string, boolean>>
-}): RamuHostGroup[] {
+}): RamuHost[] {
   const rank = (pc: Pick<Computer, 'id' | 'status'>) => (pc.id === input.selected ? 0 : pc.status === 'online' ? 1 : 2)
-  const hosts = input.computers.filter((pc) => pc.status !== 'revoked').sort((a, b) => rank(a) - rank(b))
-  // The first host leads even when the selected one was revoked, so the list never opens with every group closed.
-  const lead = hosts[0]?.id
-  return hosts.map((pc) => {
-    const online = pc.status === 'online'
-    const needs = input.needs(pc.id)
-    const leads = pc.id === lead
-    const open = hosts.length === 1 || (!online && !leads ? false : (input.saved[pc.id] ?? (leads || needs > 0)))
-    return { id: pc.id, name: pc.name, online, needs, open }
-  })
+  return input.computers
+    .filter((pc) => pc.status !== 'revoked')
+    .sort((a, b) => rank(a) - rank(b))
+    .map((pc) => ({ id: pc.id, name: pc.name, online: pc.status === 'online', needs: input.needs(pc.id) }))
 }
 
-/** The person's open-or-closed choices as kept in drafts; anything unreadable counts as no choice. */
-export function savedHostsOpen(raw: string | undefined): Record<string, boolean> {
-  try {
-    const parsed: unknown = JSON.parse(raw ?? '{}')
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    return Object.fromEntries(
-      Object.entries(parsed).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'),
-    )
-  } catch {
-    return {}
-  }
+/**
+ * The host the list shows, as the person last picked it from the host chips, or null for every host. A pick of a host
+ * that is gone, or anything unreadable, shows every host, as does a single host, which needs no choosing.
+ */
+export function ramuHostView(raw: string | undefined, hosts: readonly Pick<RamuHost, 'id'>[]): string | null {
+  if (hosts.length < 2 || !raw || raw === 'all') return null
+  return hosts.some((host) => host.id === raw) ? raw : null
 }
-
-/** The kept choices with one host's group opened or closed, ready to save back to drafts. */
-export const withHostOpen = (raw: string | undefined, computerId: string, open: boolean): string =>
-  JSON.stringify({ ...savedHostsOpen(raw), [computerId]: open })
 
 /**
  * The route to one of Ramu's chats (`key` is a topic id, or the main chat's), on the host it belongs to. The host goes

@@ -9868,7 +9868,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Main chat': 'Chat utama',
   'New topic': 'Topik baru',
   'New topic on {0}': 'Topik baru di {0}',
-  Chats: 'Chat',
   Chat: 'Obrolan',
   'This topic was closed.': 'Topik ini sudah ditutup.',
   'Nothing has happened here for a week. Close this topic?': 'Seminggu tidak ada kegiatan di sini. Tutup topik ini?',

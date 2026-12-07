@@ -1,28 +1,20 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { RamuChatInfo, RamuTopic, TopicFolder } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
-import { ChevronRight, Hash, Layers, MessagesSquare, Plus } from '../icons'
+import { Hash, Layers, MessagesSquare, Network, Plus } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import { ago, useSay } from '../i18n'
+import { ago, useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { EVERYTHING } from '../runtime/ramuTopics'
-import {
-  RAMU_HOSTS_OPEN_KEY,
-  ramuChatRoute,
-  ramuHostGroups,
-  savedHostsOpen,
-  withHostOpen,
-  type RamuHostGroup,
-} from '../runtime/ramuHosts'
+import { RAMU_HOSTS_VIEW_KEY, ramuChatRoute, ramuHostView, ramuHosts, type RamuHost } from '../runtime/ramuHosts'
 import { Header, HeaderButton, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
-import { Disclosure } from './Motion'
-import { Card, ConnectionDot, CountBadge, Divider, Row, SectionLabel, T, ToneMark, tap, toneColor } from './ui'
+import { Chip, ConnectionDot, CountBadge, Divider, ROW_INSET, Row, SectionLabel, T, tap, toneColor } from './ui'
 import { NewTopicSheet, TopicSettingsSheet } from './TopicSheets'
 import { closeTopicAsk } from './RamuChat'
 
@@ -31,40 +23,45 @@ const TOPIC_REFRESH_MS = 15_000
 
 /**
  * Ramu's chats on every paired host, as the desktop lists them: each host's main chat, the person's own topics, New
- * topic, each folder, then Channels. With several hosts each has its own group under its name, the selected one first;
- * with one the list is drawn without a heading.
+ * topic, each folder, then Channels. With several hosts the chip row picks one, or All hosts lists each under its name,
+ * the selected one first. Every host's list stays loaded and is read again in the background, so a pick shows its
+ * chats at once.
  */
 export function RamuHome() {
   const say = useSay()
+  const t = useT()
   const router = useRouter()
   const store = useStore()
   const needsYou = useBackgroundWork().needsYou
   const edge = useScrolledUnderBar(40)
   const [creatingOn, setCreatingOn] = useState<string | null>(null)
-  const savedOpen = store.drafts[RAMU_HOSTS_OPEN_KEY]
-  const groups = ramuHostGroups({
+  const hosts = ramuHosts({
     computers: store.computers,
     selected: store.selected,
     needs: (id) => {
       const counts = topicNeedsYou(needsYou, id)
       return Object.values(counts.topics).reduce((sum, count) => sum + count, counts.main)
     },
-    saved: savedHostsOpen(savedOpen),
   })
+  const view = ramuHostView(store.drafts[RAMU_HOSTS_VIEW_KEY], hosts)
+  const multi = hosts.length > 1
+  const shown = view ? hosts.filter((host) => host.id === view) : hosts
+  // The chips keep pairing order, so a host's chip stays where the person tapped it.
+  const chips = store.computers.flatMap((pc) => hosts.filter((host) => host.id === pc.id))
   const writable = (id: string) => store.isOnline(id) && store.computers.find((pc) => pc.id === id)?.access !== 'viewer'
-  const lead = groups[0]
+  const lead = shown[0]
   const createTopic = async (title: string) => {
     if (!creatingOn) return
     const made = await store.invoke(creatingOn, 'ramuChat.topicCreate', { title })
     setCreatingOn(null)
-    // The host's group reads its topics again once the list is back on screen.
+    // The host's list reads its topics again once it is back on screen.
     router.push(ramuChatRoute(made.id, creatingOn))
   }
-  const toggle = (group: RamuHostGroup) => {
-    tap()
-    store.setDraft(RAMU_HOSTS_OPEN_KEY, withHostOpen(savedOpen, group.id, !group.open))
+  // As the host chip does on the other tabs, picking a host here also makes it the selected one.
+  const pick = (id: string | null) => {
+    if (id) store.select(id)
+    store.setDraft(RAMU_HOSTS_VIEW_KEY, id ?? 'all')
   }
-  const grouped = groups.length > 1
   return (
     <Screen>
       <Header
@@ -72,13 +69,13 @@ export function RamuHome() {
         large
         scrollEdge
         collapsed={edge.scrolled}
-        title={say('Chats')}
+        title={say('Chat')}
         right={
           lead && writable(lead.id) ? (
             <HeaderButton
               actionId="ramu-new-topic"
               icon={Plus}
-              label={grouped ? say('New topic on {0}', { 0: lead.name }) : say('New topic')}
+              label={multi ? say('New topic on {0}', { 0: lead.name }) : say('New topic')}
               systemIcon="plus"
               onPress={() => setCreatingOn(lead.id)}
             />
@@ -86,22 +83,49 @@ export function RamuHome() {
         }
       />
       <PageScrollView
+        fullWidth
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: space.xl * 3, gap: space.m }}
+        contentContainerStyle={{ paddingBottom: space.xl * 3 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >
-        <LargeTitle>{say('Chats')}</LargeTitle>
-        {groups.map((group) =>
-          grouped ? (
-            <View key={group.id}>
-              <HostHeading group={group} onToggle={() => toggle(group)} />
-              {group.open ? <HostChats computerId={group.id} onNewTopic={() => setCreatingOn(group.id)} /> : null}
+        <LargeTitle>{say('Chat')}</LargeTitle>
+        {multi ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={{ paddingHorizontal: space.l, paddingVertical: space.m, gap: space.s }}
+          >
+            <Chip label={t.allHosts} icon={Network} selected={!view} onPress={() => pick(null)} />
+            {chips.map((host) => (
+              <Chip
+                key={host.id}
+                label={host.name}
+                status={store.computers.find((pc) => pc.id === host.id)?.status}
+                badge={host.needs}
+                maxLabelWidth={150}
+                accessibilityLabel={[host.name, host.online ? '' : say('Offline')].filter(Boolean).join(', ')}
+                selected={view === host.id}
+                onPress={() => pick(host.id)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+        {/* Every host stays mounted, hidden when another is picked, so switching never waits on a host. */}
+        {hosts.map((host) => {
+          const visible = shown.includes(host)
+          return (
+            <View key={host.id} style={visible ? undefined : { display: 'none' }}>
+              <HostChats
+                computerId={host.id}
+                heading={multi && !view ? host : null}
+                first={host === shown[0]}
+                onNewTopic={() => setCreatingOn(host.id)}
+              />
             </View>
-          ) : (
-            <HostChats key={group.id} computerId={group.id} onNewTopic={() => setCreatingOn(group.id)} />
-          ),
-        )}
+          )
+        })}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
       <NewTopicSheet open={creatingOn !== null} onClose={() => setCreatingOn(null)} onCreate={createTopic} />
@@ -109,55 +133,55 @@ export function RamuHome() {
   )
 }
 
-/**
- * A host's name over its group, opening or closing it. A closed group still says how much waits on the person there;
- * a host that is not online is dimmed and cannot be opened, since there is nothing to read.
- */
-function HostHeading({ group, onToggle }: { group: RamuHostGroup; onToggle: () => void }) {
+/** A host's name over its chats when every host is listed, with its connection and whether it can be read. */
+function HostHeading({ host, first }: { host: RamuHost; first: boolean }) {
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
-  const status = store.computers.find((pc) => pc.id === group.id)?.status ?? 'offline'
-  const waiting = !group.open && group.needs ? say('{0} need you', { 0: group.needs }) : ''
+  const status = store.computers.find((pc) => pc.id === host.id)?.status ?? 'offline'
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[group.name, group.online ? waiting : say('Offline')].filter(Boolean).join(', ')}
-      accessibilityState={{ expanded: group.open, disabled: !group.online }}
-      disabled={!group.online}
-      onPress={onToggle}
-      style={({ pressed }) => ({
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={[host.name, host.online ? '' : say('Offline')].filter(Boolean).join(', ')}
+      style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.s,
-        minHeight: 44,
         paddingHorizontal: space.l,
-        paddingTop: space.s,
-        opacity: group.online ? 1 : 0.5,
-        backgroundColor: pressed ? c.pressed : 'transparent',
-      })}
+        paddingTop: first ? space.s : space.l,
+        paddingBottom: space.xs,
+        marginTop: first ? 0 : space.s,
+        borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,
+        borderTopColor: c.line,
+      }}
     >
       <ConnectionDot status={status} />
-      <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {group.name}
+      <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+        {host.name}
       </T>
-      {group.online ? <Disclosure open={group.open} size={13} color={c.muted} /> : null}
-      <View style={{ flex: 1 }} />
-      {group.online ? (
-        waiting ? (
-          <CountBadge count={group.needs} />
-        ) : null
-      ) : (
+      {host.online ? null : (
         <T size={font.caption} tone="muted">
           {say('Offline')}
         </T>
       )}
-    </Pressable>
+    </View>
   )
 }
 
 /** One host's chats: the main chat, the person's topics and New topic, each folder, then Channels. */
-function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic: () => void }) {
+function HostChats({
+  computerId,
+  heading,
+  first,
+  onNewTopic,
+}: {
+  computerId: string
+  /** The host's name over its chats, when every host is listed. */
+  heading: RamuHost | null
+  first: boolean
+  onNewTopic: () => void
+}) {
   const say = useSay()
   const { c } = useTheme()
   const router = useRouter()
@@ -219,14 +243,20 @@ function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic:
   }
   const layout = listLayout(topics, folders)
   const byId = new Map(topics.map((topic) => [topic.id, topic]))
+  const editing = topics.find((entry) => entry.id === editingId) ?? null
+  const mark = (Glyph: typeof Plus) => <Glyph size={16} color={toneColor(c, 'muted')} />
   const topicRow = (id: string, index: number) => {
     const topic = byId.get(id)!
     return (
       <View key={id}>
-        {index ? <Divider inset={space.l + 32 + space.m} /> : null}
+        {index ? <Divider inset={ROW_INSET} /> : null}
         <ChatRow
           icon={
-            topic.icon?.trim() ? <T size={16}>{topic.icon.trim()}</T> : <TopicGlyph channel={isChannelTopic(topic)} />
+            topic.icon?.trim() ? (
+              <T size={15}>{topic.icon.trim()}</T>
+            ) : (
+              mark(isChannelTopic(topic) ? MessagesSquare : Hash)
+            )
           }
           title={topic.title}
           status={status(topic.taskId)}
@@ -239,47 +269,40 @@ function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic:
       </View>
     )
   }
-  const editing = topics.find((entry) => entry.id === editingId) ?? null
   return (
-    <View style={{ gap: space.m }}>
-      {!online ? (
-        <T tone="muted" accessibilityRole="text" style={{ paddingHorizontal: space.xl }}>
+    <View>
+      {heading ? <HostHeading host={heading} first={first} /> : null}
+      {!online && !heading ? (
+        <T tone="muted" accessibilityRole="text" style={{ paddingHorizontal: space.l, paddingVertical: space.s }}>
           {say('Host is offline')}
         </T>
       ) : null}
-      <Card style={{ marginHorizontal: space.l }}>
-        <ChatRow
-          icon={<Layers size={16} color={toneColor(c, 'muted')} />}
-          title={say('Main chat')}
-          status={status(main?.taskId)}
-          badge={counts.main}
-          onPress={() => open(EVERYTHING)}
-        />
-        {layout.top.map((id) => topicRow(id, 1))}
-        {viewer || !online ? null : (
-          <>
-            <Divider inset={space.l + 32 + space.m} />
-            <ChatRow
-              icon={<Plus size={16} color={toneColor(c, 'muted')} />}
-              title={say('New topic')}
-              muted
-              onPress={onNewTopic}
-            />
-          </>
-        )}
-      </Card>
+      <ChatRow
+        icon={mark(Layers)}
+        title={say('Main chat')}
+        status={status(main?.taskId)}
+        badge={counts.main}
+        onPress={() => open(EVERYTHING)}
+      />
+      {layout.top.map((id) => topicRow(id, 1))}
+      {viewer || !online ? null : (
+        <>
+          <Divider inset={ROW_INSET} />
+          <ChatRow icon={mark(Plus)} title={say('New topic')} muted onPress={onNewTopic} />
+        </>
+      )}
       {layout.folders
         .filter((entry) => entry.topicIds.length)
         .map((entry) => (
           <View key={entry.id}>
             <SectionLabel>{folders.find((folder) => folder.id === entry.id)?.title ?? ''}</SectionLabel>
-            <Card style={{ marginHorizontal: space.l }}>{entry.topicIds.map(topicRow)}</Card>
+            {entry.topicIds.map(topicRow)}
           </View>
         ))}
       {layout.channels.length ? (
         <View>
           <SectionLabel>{say('Channels')}</SectionLabel>
-          <Card style={{ marginHorizontal: space.l }}>{layout.channels.map(topicRow)}</Card>
+          {layout.channels.map(topicRow)}
         </View>
       ) : null}
       <TopicSettingsSheet
@@ -300,13 +323,7 @@ function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic:
   )
 }
 
-function TopicGlyph({ channel }: { channel: boolean }) {
-  const { c } = useTheme()
-  const Glyph = channel ? MessagesSquare : Hash
-  return <Glyph size={16} color={toneColor(c, 'muted')} />
-}
-
-/** One chat in Ramu's list: its mark, its name, how it stands, and what waits on the person there. */
+/** One chat in Ramu's list, as a full-width row like every other list: its mark, its name, how it stands, and what waits on the person there. */
 function ChatRow({
   icon,
   title,
@@ -326,7 +343,6 @@ function ChatRow({
   onLongPress?: () => void
   accessibilityHint?: string
 }) {
-  const { c } = useTheme()
   return (
     <Row
       onPress={onPress}
@@ -334,8 +350,8 @@ function ChatRow({
       {...(accessibilityHint ? { accessibilityHint } : {})}
       accessibilityLabel={[title, status].filter(Boolean).join(', ')}
     >
-      <ToneMark>{icon}</ToneMark>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ width: 16, alignItems: 'center' }}>{icon}</View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T numberOfLines={1} tone={muted ? 'muted' : undefined}>
           {title}
         </T>
@@ -346,7 +362,6 @@ function ChatRow({
         ) : null}
       </View>
       {badge ? <CountBadge count={badge} /> : null}
-      {muted ? null : <ChevronRight size={16} color={c.muted} />}
     </Row>
   )
 }

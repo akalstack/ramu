@@ -20,7 +20,7 @@ export default function RamuScreen() {
   const host = store.computers.find((pc) => pc.id === store.selected)
   return (
     <Screen>
-      <Header title={say('Chats')} back={false} />
+      <Header title={say('Chat')} back={false} />
       <View style={{ flex: 1, justifyContent: 'center', padding: space.l, gap: space.l }}>
         <Nothing
           icon={Monitor}
