@@ -1,5 +1,7 @@
 import { ordinal, type Ordinal } from '../i18n'
 import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
+import type { UsageReading } from '../types/usage'
+import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
 
@@ -113,6 +115,30 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
     full: 'Waiting for the screen · number {0} in line',
     values: { 0: hold.position },
   }
+}
+
+/**
+ * A waiting start whose model is at a usage limit: the limit, as the message box's chip names it, then what the thread
+ * does if it still is once there is room (moves down the fallback order, or waits for the reset). Catalog keys with
+ * their values; `window` is the reading's window label and `resets` its reset time, both already in the reader's words.
+ */
+export function limitedStartNote(
+  reading: Pick<UsageReading, 'provider'>,
+  autoFallback: boolean | undefined,
+  window: string,
+  resets: string | null,
+): { text: string; values?: Record<string, string> }[] {
+  const name = providerName(reading.provider)
+  return [
+    resets
+      ? { text: '{0} {1} limit reached, resets {2}', values: { 0: name, 1: window, 2: resets } }
+      : { text: '{0} {1} limit reached', values: { 0: name, 1: window } },
+    {
+      text: autoFallback
+        ? 'If it still is when there is room, it starts on the next model in your fallback order.'
+        : 'If it still is when there is room, it waits for the reset. Pick another model below to start on that instead.',
+    },
+  ]
 }
 
 /**

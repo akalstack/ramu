@@ -9888,6 +9888,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} still working': '{0} masih bekerja',
   '“{0}” moved to the topic “{1}”.': '“{0}” pindah ke topik “{1}”.',
   'Move to front': 'Pindah ke depan',
+  '{0} {1} limit reached, resets {2}': 'Batas {1} {0} tercapai, reset {2}',
+  '{0} {1} limit reached': 'Batas {1} {0} tercapai',
+  'If it still is when there is room, it starts on the next model in your fallback order.':
+    'Jika masih begitu saat ada ruang, thread ini mulai dengan model berikutnya di urutan cadanganmu.',
+  'If it still is when there is room, it waits for the reset. Pick another model below to start on that instead.':
+    'Jika masih begitu saat ada ruang, thread ini menunggu reset. Pilih model lain di bawah untuk mulai dengan model itu.',
   'Cancel start': 'Batalkan mulai',
   'Marks it done; Undo puts it back in its place.': 'Menandainya selesai; Urungkan mengembalikannya ke tempatnya.',
   'Waiting options': 'Opsi menunggu',

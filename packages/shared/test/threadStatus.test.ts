@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { englishOrdinal, translate } from '../src/i18n'
 import {
   holdStatus,
+  limitedStartNote,
   queuedCall,
   marksGoal,
   newerTaskSnapshot,
@@ -309,5 +310,24 @@ describe('heavy commands waiting for room', () => {
     expect(queuedCall(hold, 'call-1')?.values).toMatchObject({ 2: { ordinal: 3 }, 3: 'pnpm test' })
     expect(queuedCall(hold, 'call-2')).toBeNull()
     expect(queuedCall({ kind: 'screen', position: 1 }, 'call-1')).toBeNull()
+  })
+})
+
+describe('limitedStartNote', () => {
+  const words = (parts: ReturnType<typeof limitedStartNote>, language: 'en' | 'id' = 'en') =>
+    parts.map((part) => translate(language, part.text, part.values)).join('. ')
+
+  it('names the limit and says the start moves down the fallback order', () => {
+    expect(words(limitedStartNote({ provider: 'claude-code' }, true, 'weekly', 'Wed 12:59'))).toBe(
+      'Claude weekly limit reached, resets Wed 12:59. If it still is when there is room, it starts on the next model in your fallback order.',
+    )
+  })
+
+  it('says the start waits for the reset when it may not switch, and reads in Indonesian', () => {
+    const parts = limitedStartNote({ provider: 'claude-code' }, false, 'mingguan', null)
+    expect(words(parts)).toContain('it waits for the reset')
+    expect(words(parts, 'id')).toBe(
+      'Batas mingguan Claude tercapai. Jika masih begitu saat ada ruang, thread ini menunggu reset. Pilih model lain di bawah untuk mulai dengan model itu.',
+    )
   })
 })

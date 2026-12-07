@@ -93,7 +93,13 @@ import { translate } from '@ramu/shared/i18n'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
-import { ParkedBrief, parkedChoice, parkedSettings, useParkedThread } from '../../../components/ParkedThread'
+import {
+  ParkedBrief,
+  parkedChoice,
+  parkedSettings,
+  useParkedThread,
+  WaitingNotice,
+} from '../../../components/ParkedThread'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
@@ -1887,6 +1893,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                               {startSwitch}
                             </T>
                           ) : null}
+                          {ramu ? null : <WaitingNotice chat={chat} parked={parked.data} readOnly={viewer} />}
                           <ThreadActivity
                             inlineStatus
                             onShowRequest={showRequest}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Clock, GitBranch, Pencil, X } from '@/icons'
+import { Clock, Gauge, GitBranch, Pencil, X } from '@/icons'
+import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
+import { ownPeak } from '@ramu/shared/providers/routing'
 import type { AgentSettings, ParkedThread, Task } from '@ramu/shared/types'
 import { Message, MessageContent } from '@/components/ui/message'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,6 +14,9 @@ import { Composer } from '../composer/Composer'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
+import { useAppSettings } from '../settings/AppSettings'
+import { useAccountUsage, useUsage, windowLabel } from '../settings/Usage'
+import { useModelSets } from '../models/ModelSets'
 import { AgentControls } from './AgentControls'
 import { HostNotes } from './HostNotes'
 import { MarkdownText } from './MarkdownText'
@@ -115,6 +120,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
         ) : (
           <HostNotes task={task} readOnly={false} />
         )}
+        <StartLimitNote settings={parked.settings} />
         <div className="mx-auto w-full max-w-(--chat-column-width) px-4 [&_.composer]:w-full">
           <Composer
             scopeId={task.id}
@@ -188,5 +194,34 @@ function BriefCard({
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * The model a waiting thread starts with is at a usage limit: says so, and what the thread does if it still is once
+ * there is room, under the place in line, as the phone does.
+ */
+function StartLimitNote({ settings }: { settings: AgentSettings }) {
+  useLanguage()
+  const selected = useUsage()
+  const all = useAccountUsage()
+  const { preferences } = useAppSettings()
+  const { catalogs } = useModelSets()
+  const peak = ownPeak(all.length ? all : selected, settings, preferences.providerBinaries, catalogs)
+  if (peak?.status !== 'limited') return null
+  const resets = peak.resetsAt
+    ? new Date(peak.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    : null
+  const [head, then] = limitedStartNote(peak, settings.autoFallback, windowLabel(peak).toLowerCase(), resets)
+  return (
+    <div
+      className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-start gap-2 px-4 text-control text-warn"
+      role="status"
+    >
+      <Gauge size={14} className="mt-0.5 flex-none" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        {t(head!.text, head!.values)}. {t(then!.text)}
+      </span>
+    </div>
   )
 }

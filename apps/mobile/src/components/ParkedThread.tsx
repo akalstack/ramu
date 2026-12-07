@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { TextInput, View } from 'react-native'
-import type { AgentSettings, ParkedThread } from '@ramu/shared/types'
-import { Clock, GitBranch, Pencil, X } from '../icons'
+import { holdStatus, limitedStartNote, roomAction } from '@ramu/shared/chat/threadStatus'
+import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
+import { usageWindow } from '@ramu/shared/usage/presentation'
+import { CircleSlash, Clock, GitBranch, Hourglass, Pencil, Play, X } from '../icons'
 import { useSay } from '../i18n'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
+import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
+import { useNearLimit } from './UsageLimitChip'
 import { Markdown } from './Markdown'
 import { UserBubble } from './Transcript'
 import { useSheetInputStyle } from './SheetOptions'
@@ -169,4 +173,109 @@ export function ParkedBrief({
       ))}
     </View>
   )
+}
+
+const NO_CHOICE: ModelChoice = { provider: 'claude-code', model: '', effort: '' }
+
+/**
+ * Above the message box while the thread waits, as the desktop's host notes: why it waits and its place in line, what
+ * happens next, and Start now and Cancel start. A start whose model is at a usage limit also says what that limit does
+ * once there is room, so the limit chip below and the place in line never read as two unrelated stories.
+ */
+export function WaitingNotice({
+  chat,
+  parked,
+  readOnly,
+}: {
+  chat: Chat
+  parked: ParkedThread | null
+  readOnly: boolean
+}) {
+  const { c } = useTheme()
+  const say = useSay()
+  const store = useStore()
+  const latest = useLatestStore()
+  // Only a start not yet made is read: a thread already running shows its limit in the message box's own tray.
+  const reading = useNearLimit(chat.computerId, parked ? parkedChoice(parked) : NO_CHOICE, !!parked)
+  const hold = chat.hold
+  const status = hold ? holdStatus(hold) : null
+  const limited = parked && reading?.status === 'limited' ? reading : null
+  if (!status && !limited) return null
+  const action = roomAction(chat)
+  const cancellable = !chat.sessionId && hold?.kind === 'room' && !hold.next
+  const run = async (work: () => Promise<unknown>) => {
+    try {
+      await work()
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return (
+    <View
+      accessibilityRole="summary"
+      style={{ paddingHorizontal: space.l, paddingVertical: space.xs, gap: space.xs }}
+      testID="waiting-notice"
+    >
+      {status ? (
+        <View style={{ flexDirection: 'row', gap: space.s }}>
+          <View style={{ paddingTop: 2 }}>
+            <Hourglass size={14} color={c.muted} />
+          </View>
+          <T size={font.caption} tone="soft" style={{ flex: 1 }}>
+            {say(status.full, status.values)}
+            {status.next ? ` · ${say(status.next)}` : ''}
+          </T>
+        </View>
+      ) : null}
+      {limited ? (
+        <T size={font.caption} tone="warn" accessibilityRole="alert">
+          {limitLine(limited, parked!.settings.autoFallback, say, store.language)}
+        </T>
+      ) : null}
+      {!readOnly && (action || cancellable) ? (
+        <View style={{ flexDirection: 'row', gap: space.s }}>
+          {action ? (
+            <Button
+              kind="secondary"
+              icon={Play}
+              title={say(action === 'continue' ? 'Continue now' : 'Start now')}
+              onPress={() => void run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId))}
+            />
+          ) : null}
+          {cancellable ? (
+            <Button
+              kind="ghost"
+              icon={CircleSlash}
+              title={say('Cancel start')}
+              onPress={() =>
+                void run(async () => {
+                  await store.invoke(chat.computerId, 'tasks.done', chat.taskId, true)
+                  offerThreadUndo(latest(), chat, 'done')
+                })
+              }
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+/** "Claude weekly limit reached, resets Wed 12:59. If it still is when there is room, …" */
+function limitLine(
+  reading: UsageReading,
+  autoFallback: boolean | undefined,
+  say: ReturnType<typeof useSay>,
+  language: 'en' | 'id',
+) {
+  const resets = reading.resetsAt
+    ? new Date(reading.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    : null
+  const [head, then] = limitedStartNote(
+    reading,
+    autoFallback,
+    usageWindow(reading, false, language).toLowerCase(),
+    resets,
+  )
+  return `${say(head!.text, head!.values)}. ${say(then!.text)}`
 }
