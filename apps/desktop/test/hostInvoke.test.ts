@@ -255,6 +255,11 @@ describe('isSettingsActionAllowed', () => {
     for (const operation of ['deploy.setLiveAddress', 'deploy.setProductionDatabase', 'abilities.again'])
       expect(isSettingsActionAllowed(operation)).toBe(false)
   })
+  it('lets Settings read the chosen host’s resources for Agents running at once, and nothing else there', () => {
+    expect(isSettingsActionAllowed('resources.host')).toBe(true)
+    for (const operation of ['resources.snapshot', 'resources.stopIdle', 'resources.hostx'])
+      expect(isSettingsActionAllowed(operation)).toBe(false)
+  })
   it('keeps thread, file and unlisted project actions out', () => {
     for (const operation of ['agent.start', 'files.write', 'projects.remove', 'settings.permissions.add', 'rulesx', 42])
       expect(isSettingsActionAllowed(operation)).toBe(false)
