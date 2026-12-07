@@ -1,6 +1,19 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { ChevronDown, MemoryStick, Square, X } from '@/icons'
+import {
+  Bot,
+  Briefcase,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  ExternalLink,
+  Globe,
+  Layers,
+  MemoryStick,
+  Smartphone,
+  Square,
+  SquareTerminal,
+} from '@/icons'
 import {
   cpuBreakdown,
   cpuPercent,
@@ -20,22 +33,27 @@ import {
   type ResourceItem,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import type { ThreadServer } from '@ramu/shared/servers'
+import { roomAction } from '@ramu/shared/chat/threadStatus'
+import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { MeterLegend, MeterTrack, type LegendEntry } from '@/components/meter'
+import { PageHeader } from '@/components/page-header'
 import { RowButton } from '@/components/row-button'
-import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { Separator } from '@/components/ui/separator'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { StatusGlyph } from '@/components/status-glyph'
 import { notifyError } from './Notifications'
-import { useStatusPanel } from './notificationCenter'
 import { t, useLanguage } from '../i18n'
 import { invokeOn, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
+import { RamuGlyph } from '../Brand'
+import { useEscapeLeavesThread } from '../navigation/leaveThread'
 import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
-import { useHost } from '../workspace/HostProvider'
-import { ServerRow, useOpenServer } from './ThreadServers'
+import { HostProvider, useHost } from '../workspace/HostProvider'
+import { useWorkspace } from '../workspace/workspace'
+import { StartNowButton } from './HostNotes'
+import { serverOrigin, useOpenServer } from './ThreadServers'
 import { StorageSection } from './StorageSection'
 import { cn } from 'cn'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
@@ -46,24 +64,35 @@ const anyHost = invokeOn as unknown as Invoke
 
 const POLL_MS = 5000
 
-/** A request to show Resources on one host, from Needs you's low-disk row; counted so the same host can be asked again. */
-let request: { hostId: string; count: number } = { hostId: '', count: 0 }
-const requestListeners = new Set<() => void>()
-const subscribeRequests = (listener: () => void) => {
-  requestListeners.add(listener)
-  return () => requestListeners.delete(listener)
+/**
+ * Resources is a page of Work drawn over the pane: whether it is open, the host asked for (empty for the browsing
+ * host), and a count so the same host can be asked again, which scrolls to Storage. Kept on this device only.
+ */
+let page: { open: boolean; hostId: string; count: number } = { open: false, hostId: '', count: 0 }
+const pageListeners = new Set<() => void>()
+const subscribePage = (listener: () => void) => {
+  pageListeners.add(listener)
+  return () => pageListeners.delete(listener)
+}
+const publishPage = (next: typeof page) => {
+  page = next
+  for (const listener of pageListeners) listener()
 }
 
-/** Opens Resources on that host's tab, scrolled to Storage. */
-export function openResources(hostId: string) {
-  request = { hostId, count: request.count + 1 }
-  for (const listener of requestListeners) listener()
+/** Opens the Resources page, on that host's figures when one is named (Needs you's low-disk row names it). */
+export function openResources(hostId = '') {
+  publishPage({ open: true, hostId: hostId || page.hostId, count: hostId ? page.count + 1 : page.count })
 }
 
-const useResourcesRequest = () => useSyncExternalStore(subscribeRequests, () => request)
+/** Leaves the Resources page; the shell calls it when the person picks a place in the sidebar. */
+export function closeResources() {
+  if (page.open) publishPage({ ...page, open: false })
+}
+
+const useResourcesPage = () => useSyncExternalStore(subscribePage, () => page)
 
 /**
- * Figures for every connected owner host, read only while this hook is mounted, so a closed panel runs no `ps`. The
+ * Figures for every connected owner host, read only while this hook is mounted, so a closed page runs no `ps`. The
  * browsing filter only puts its host first: what a machine holds matters whichever host's threads are being browsed.
  */
 function useResources() {
@@ -128,79 +157,48 @@ function useResources() {
   }
 }
 
-const percent = (part: number, whole: number) => `${whole > 0 ? Math.min(100, (part / whole) * 100) : 0}%`
-
-/** One part of a stacked bar, with its legend entry. */
-interface Part {
-  key: string
-  label: string
-  value: number
-  text: string
-  className: string
-}
-
-/**
- * One reading of the host: the headline figure, a bar with a hairline between its parts (Ramu's threads in the accent,
- * Ramu itself lighter, other apps neutral, the rest the empty track), and one legend line naming each part with its
- * unit. Parts at zero stay in the legend, dimmed, so the line keeps its shape between readings.
- */
-function Meter({
+/** One reading: its icon, name and headline, the 4px meter of its parts, and the legend naming each part. */
+function ResourceMeter({
+  icon,
   title,
   total,
   headline,
   detail,
   warning,
   parts,
+  note,
 }: {
+  icon: ReactNode
   title: string
   total: number
   headline: string
-  detail: string
+  detail?: string
   warning?: string
-  parts: Part[]
+  parts: (LegendEntry & { value: number })[]
+  /** Said at the legend's end, such as where the limit comes from. */
+  note?: string
 }) {
-  const shown = parts.filter((part) => part.key !== 'free' && part.value > 0)
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-2">
-        <span className="text-caption font-medium text-muted-foreground">{title}</span>
-        {warning && (
-          <Pill tone="warn" size="caption" className="font-medium">
-            {warning}
-          </Pill>
-        )}
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-1.5 text-control">
+        <span className="flex flex-none text-(--text-3) [&_svg]:size-3.5" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="font-medium text-foreground">{title}</span>
+        {warning && <Pill tone="warn">{warning}</Pill>}
         <span className="ml-auto flex items-baseline gap-1.5 tabular-nums" role="status">
-          <span className="text-control font-semibold text-foreground">{headline}</span>
-          <span className="text-caption text-muted-foreground">{detail}</span>
+          <span className="font-semibold text-foreground">{headline}</span>
+          {detail && <span className="text-caption text-(--text-3)">{detail}</span>}
         </span>
       </div>
-      <div
-        role="img"
-        aria-label={[`${headline} ${detail}`, ...parts.map((part) => `${part.label} ${part.text}`)].join(', ')}
-        className="flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full bg-foreground/8"
-      >
-        {shown.map((part) => (
-          <span
-            key={part.key}
-            className={cn('h-full min-w-[3px] first:rounded-l-full', part.className)}
-            style={{ width: percent(part.value, total) }}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-x-3.5 gap-y-0.5 text-caption text-muted-foreground tabular-nums">
-        {parts.map((part) => (
-          <span key={part.key} className={cn('inline-flex items-center gap-1.5', part.value <= 0 && 'opacity-50')}>
-            <span
-              aria-hidden="true"
-              className={cn(
-                'size-2 flex-none rounded-full',
-                part.key === 'free' ? 'border border-foreground/30' : part.className,
-              )}
-            />
-            {part.label}
-            <span className="text-muted-foreground">{part.text}</span>
-          </span>
-        ))}
+      <MeterTrack
+        total={total}
+        label={[`${headline} ${detail ?? ''}`.trim(), ...parts.map((part) => `${part.label} ${part.text}`)].join(', ')}
+        parts={parts.filter((part) => part.className)}
+      />
+      <div className="flex flex-wrap items-baseline gap-x-3.5">
+        <MeterLegend entries={parts.map((part) => ({ ...part, off: part.value <= 0 }))} />
+        {note && <span className="ml-auto text-caption text-(--text-3)">{note}</span>}
       </div>
     </div>
   )
@@ -216,55 +214,62 @@ const WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
 /**
  * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
  * limit, which follows its memory, cores and load unless the person chose one. The threads waiting for room follow,
- * first in line first, each with why it waits.
+ * first in line first, each with why it waits and Start now.
  */
-function RoomMeter({ room }: { room: HostRoom }) {
+function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; tasks: readonly Task[] }) {
   const half = (count: number) => count / 2
-  const parts: Part[] = [
-    { key: 'agents', label: t('Agents'), value: room.agents, text: String(room.agents), className: 'bg-primary' },
-    {
-      key: 'devices',
-      label: t('Test devices'),
-      value: room.devices,
-      text: String(room.devices),
-      className: 'bg-primary/60',
-    },
-    {
-      key: 'heavy',
-      label: t('Builds and tests'),
-      value: half(room.heavyCommands),
-      text: String(room.heavyCommands),
-      className: 'bg-foreground/45',
-    },
-    {
-      key: 'servers',
-      label: t('Dev servers'),
-      value: half(room.servers),
-      text: String(room.servers),
-      className: 'bg-foreground/25',
-    },
-  ]
   const used = Math.round(room.used * 10) / 10
   return (
-    <div className="flex flex-col gap-2">
-      <Meter
+    <div className="flex flex-col gap-1.5">
+      <ResourceMeter
+        icon={<Layers />}
         title={t('Room for agents')}
         total={Math.max(room.limit, room.used)}
         headline={t('{0} of {1}', { 0: used, 1: room.limit })}
-        detail={room.automatic ? t('limit set by the host’s memory, cores and load') : t('limit you chose')}
+        note={room.automatic ? t('limit set by the host’s memory, cores and load') : t('limit you chose')}
         {...(room.waiting.length ? { warning: t('{0} waiting', { 0: room.waiting.length }) } : {})}
-        parts={parts}
+        parts={[
+          { key: 'agents', label: t('Agents'), value: room.agents, text: String(room.agents), className: 'bg-(--run)' },
+          {
+            key: 'devices',
+            label: t('Test devices'),
+            value: room.devices,
+            text: String(room.devices),
+            className: 'bg-(--run)/70',
+          },
+          {
+            key: 'heavy',
+            label: t('Builds and tests'),
+            value: half(room.heavyCommands),
+            text: String(half(room.heavyCommands)),
+            className: 'bg-(--run)/45',
+          },
+          {
+            key: 'servers',
+            label: t('Dev servers'),
+            value: half(room.servers),
+            text: String(half(room.servers)),
+            className: 'bg-(--line-2)',
+          },
+        ]}
       />
       {room.waiting.length > 0 && (
-        <ol className="m-0 flex list-none flex-col gap-0.5 p-0 text-caption text-muted-foreground">
-          {room.waiting.slice(0, 5).map((entry) => (
-            <li key={entry.taskId} className="flex gap-1.5">
-              <span className="tabular-nums">{entry.position}.</span>
-              <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
-              <span className="flex-none">{t(WAIT_REASONS[entry.why])}</span>
-            </li>
-          ))}
-        </ol>
+        <HostProvider hostId={hostId}>
+          <ol className="m-0 flex list-none flex-col p-0">
+            {room.waiting.slice(0, 5).map((entry) => {
+              const task = tasks.find((candidate) => candidate.id === entry.taskId)
+              return (
+                <li key={entry.taskId} className="flex h-7 items-center gap-2 text-caption text-(--text-3)">
+                  <span className="tabular-nums">{entry.position}.</span>
+                  <StatusGlyph status="idle" size={12} label={null} />
+                  <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
+                  <span className="min-w-0 flex-none truncate">{t(WAIT_REASONS[entry.why])}</span>
+                  <StartNowButton taskId={entry.taskId} action={roomAction(task) ?? 'start'} />
+                </li>
+              )
+            })}
+          </ol>
+        </HostProvider>
       )}
     </div>
   )
@@ -292,9 +297,10 @@ function HostMeters({
   const split = memory ? memoryBreakdown(memory, threadBytes, ramuBytes) : null
   const low = memory ? isLowMemory(memory) : false
   return (
-    <div className="flex flex-col gap-4">
+    <>
       {memory && split && (
-        <Meter
+        <ResourceMeter
+          icon={<MemoryStick />}
           title={t('Memory')}
           total={memory.totalBytes}
           headline={memorySize(memory.totalBytes - memory.availableBytes)}
@@ -320,13 +326,14 @@ function HostMeters({
               label: t('Other apps'),
               value: split.other,
               text: memorySize(split.other),
-              className: low ? 'bg-need/70' : 'bg-foreground/25',
+              className: low ? 'bg-need/70' : 'bg-(--line-2)',
             },
             { key: 'free', label: t('Available'), value: split.free, text: memorySize(split.free), className: '' },
           ]}
         />
       )}
-      <Meter
+      <ResourceMeter
+        icon={<Cpu />}
         title={t('CPU')}
         total={cpu.capacity}
         headline={cpuPercent(cpu.used, cores)}
@@ -345,61 +352,61 @@ function HostMeters({
             label: t('Other apps'),
             value: cpu.other,
             text: cpuPercent(cpu.other, cores),
-            className: 'bg-foreground/25',
+            className: 'bg-(--line-2)',
           },
-          {
-            key: 'free',
-            label: t('Idle'),
-            value: cpu.idle,
-            text: cpuPercent(cpu.idle, cores),
-            className: '',
-          },
+          { key: 'free', label: t('Idle'), value: cpu.idle, text: cpuPercent(cpu.idle, cores), className: '' },
         ]}
       />
-    </div>
+    </>
   )
 }
 
-/** A thread's or Ramu's memory and CPU, on the same scale as the bars above. */
-function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu: number; cores: number; busy?: boolean }) {
+/** Memory and CPU on one line, on the same scale as the meters above; the CPU turns amber while it is busy. */
+function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu?: number; cores: number; busy?: boolean }) {
   return (
-    <span className="flex flex-none flex-col items-end text-caption tabular-nums leading-tight">
-      <span className="text-muted-foreground">{memorySize(bytes)}</span>
-      <span className={busy ? 'text-need' : 'text-muted-foreground'}>
-        {t('{0} CPU', { 0: cpuPercent(cpu, cores) })}
-      </span>
+    <span className="w-[100px] flex-none text-right text-caption tabular-nums text-(--text-2)">
+      {memorySize(bytes)}
+      {cpu !== undefined && <span className={busy ? 'text-need' : 'text-(--text-3)'}> · {cpuPercent(cpu, cores)}</span>}
     </span>
   )
 }
 
-function ItemRow({
-  hostId,
-  thread,
-  item,
-  onStopped,
+const ITEM_ICON: Record<ResourceItem['kind'], ReactNode> = {
+  agent: <Bot />,
+  terminal: <SquareTerminal />,
+  command: <SquareTerminal />,
+  device: <Smartphone />,
+}
+
+/** One line under an open thread: what it is, on the thread's tree line, with its stop button at the end. */
+function SubRow({
+  icon,
+  children,
+  figures,
+  actions,
 }: {
-  hostId: string
-  thread: ThreadResources
-  item: ResourceItem
-  onStopped: () => void
+  icon: ReactNode
+  children: ReactNode
+  figures?: ReactNode
+  actions: ReactNode
 }) {
-  const [method, ...args] = stopItemCall(thread.taskId, item)
-  const name = item.kind === 'agent' ? t('Agent') : item.name
   return (
-    <div className="flex min-h-8 items-center gap-2 pl-3 text-caption text-muted-foreground">
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      <span className="flex-none tabular-nums text-muted-foreground">{memorySize(item.rssBytes)}</span>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="flex-none"
-        aria-label={t('Stop {0}', { 0: name })}
-        title={t('Stop {0}', { 0: name })}
-        onClick={() => void anyHost(hostId, method, ...args).then(onStopped, (error) => notifyError(errorText(error)))}
-      >
-        <Square size={11} />
-      </Button>
+    <div className="relative flex h-[30px] items-center gap-2 pr-2 pl-[34px] text-caption text-(--text-2) before:absolute before:inset-y-0 before:left-4 before:w-px before:bg-(--line)">
+      <span className="flex flex-none text-(--text-3) [&_svg]:size-[13px]" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {figures}
+      {actions}
     </div>
+  )
+}
+
+function StopButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="icon-xs" className="flex-none" aria-label={label} title={label} onClick={onClick}>
+      <Square size={11} />
+    </Button>
   )
 }
 
@@ -409,6 +416,7 @@ const ACTIVITY: Record<'working' | 'idle' | 'left-running', { text: string; tone
   'left-running': { text: 'Left running', tone: 'warn' },
 }
 
+/** A thread on one 36px row (what it is doing, its figures and Stop); opening it lists what it runs beneath. */
 function ThreadRow({
   hostId,
   thread,
@@ -452,38 +460,39 @@ function ThreadRow({
   const name = resourceThreadName(task?.title, thread)
   const title = name.copy ? t(name.text) : name.text
   const parts = thread.items.length + servers.length + (daemons.length ? 1 : 0)
+  // The browser pane belongs to the host on screen; another host's server opens in the person's browser.
+  const openOne = (server: ThreadServer, external: boolean) =>
+    hostId === active ? openServer(server, external) : local && openServer(server, true)
   return (
-    <li className="flex flex-col rounded-(--radius-s) bg-fill">
-      <div className="flex min-h-12 items-center gap-2.5 px-2.5 py-1.5">
+    <li className="flex flex-col">
+      <div
+        className={cn(
+          'flex h-9 items-center gap-2 rounded-(--radius-row) pr-1.5 hover:bg-hover',
+          open && 'bg-(--selected) hover:bg-(--selected)',
+        )}
+      >
         <RowButton
-          className="min-w-0 flex-1 gap-2 p-0 hover:bg-transparent"
-          aria-expanded={open}
+          className="h-9 min-w-0 flex-1 gap-2 py-0 pr-0 pl-2 hover:bg-transparent"
+          aria-expanded={parts > 0 ? open : undefined}
           aria-label={t('Show what {0} uses', { 0: title })}
+          disabled={!parts}
           onClick={() => setOpen((value) => !value)}
         >
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-control text-foreground" title={title}>
-              {title}
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-              <Pill tone={ACTIVITY[activity].tone} size="caption" className="px-1.5 py-0 font-medium">
-                {t(ACTIVITY[activity].text)}
-              </Pill>
-              {busy && <span className="flex-none text-need">{t('Busy')}</span>}
-              {servers.length > 0 && (
-                <span className="truncate">
-                  {servers.length === 1 ? t('1 server') : t('{0} servers', { 0: servers.length })}
-                </span>
-              )}
-              {daemons.length > 0 && <span className="truncate">{t('{0} build daemons', { 0: daemons.length })}</span>}
-              {parts > 0 && (
-                <ChevronDown
-                  size={12}
-                  aria-hidden="true"
-                  className={cn('flex-none transition-transform motion-reduce:transition-none', !open && '-rotate-90')}
-                />
-              )}
-            </span>
+          <span className="flex w-4 flex-none justify-center text-(--text-3)" aria-hidden="true">
+            {parts > 0 && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
+          </span>
+          <span className="min-w-0 max-w-[50%] flex-[0_1_auto] truncate text-control text-foreground" title={title}>
+            {title}
+          </span>
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-caption text-(--text-3)">
+            <Pill tone={ACTIVITY[activity].tone}>{t(ACTIVITY[activity].text)}</Pill>
+            {busy && <span className="flex-none text-need">{t('Busy')}</span>}
+            {servers.length > 0 && (
+              <span className="truncate">
+                {servers.length === 1 ? t('1 server') : t('{0} servers', { 0: servers.length })}
+              </span>
+            )}
+            {daemons.length > 0 && <span className="truncate">{t('{0} build daemons', { 0: daemons.length })}</span>}
           </span>
         </RowButton>
         <Figures bytes={thread.rssBytes} cpu={thread.cpu} cores={cores} busy={busy} />
@@ -513,46 +522,74 @@ function ThreadRow({
         )}
       </div>
       {open && parts > 0 && (
-        <div className="flex flex-col border-t border-line px-2.5 py-1">
-          {thread.items.map((item) => (
-            <ItemRow key={item.id} hostId={hostId} thread={thread} item={item} onStopped={onStopped} />
-          ))}
-          {daemons.length > 0 && (
-            <div className="flex min-h-8 items-center gap-2 pl-3 text-caption text-muted-foreground">
-              <span
-                className="min-w-0 flex-1 truncate"
-                title={t('Kept up between builds; Ramu stops them once the thread has rested ten minutes.')}
+        <div className="flex flex-col">
+          {thread.items.map((item) => {
+            const [method, ...args] = stopItemCall(thread.taskId, item)
+            const itemName = item.kind === 'agent' ? t('Agent') : item.name
+            return (
+              <SubRow
+                key={item.id}
+                icon={ITEM_ICON[item.kind]}
+                figures={<Figures bytes={item.rssBytes} cores={cores} />}
+                actions={
+                  <StopButton
+                    label={t('Stop {0}', { 0: itemName })}
+                    onClick={() =>
+                      void anyHost(hostId, method, ...args).then(onStopped, (error) => notifyError(errorText(error)))
+                    }
+                  />
+                }
               >
+                <span className={cn(item.kind !== 'agent' && 'font-mono')}>{itemName}</span>
+              </SubRow>
+            )
+          })}
+          {daemons.length > 0 && (
+            <SubRow
+              icon={<Layers />}
+              actions={<StopButton label={t('Stop build daemons')} onClick={() => daemons.forEach(stopServer)} />}
+            >
+              <span title={t('Kept up between builds; Ramu stops them once the thread has rested ten minutes.')}>
                 {t('Build daemons')} · {daemonNames.join(', ')}
               </span>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="flex-none"
-                aria-label={t('Stop build daemons')}
-                title={t('Stop build daemons')}
-                onClick={() => daemons.forEach(stopServer)}
+            </SubRow>
+          )}
+          {servers.map((server) => {
+            const address = serverUrl(server).replace('http://', '')
+            return (
+              <SubRow
+                key={`${server.pid}:${server.port}`}
+                icon={<Globe />}
+                actions={
+                  <>
+                    {server.web && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="flex-none gap-1"
+                        title={
+                          local
+                            ? t('Open in the browser pane. ⌘-click for your browser.')
+                            : t('Open in the browser pane.')
+                        }
+                        onClick={(event) => openOne(server, event.metaKey || event.ctrlKey)}
+                      >
+                        {t('Open')}
+                        <ExternalLink size={11} aria-hidden="true" />
+                      </Button>
+                    )}
+                    <StopButton label={t('Stop {0}', { 0: address })} onClick={() => stopServer(server)} />
+                  </>
+                }
               >
-                <Square size={11} />
-              </Button>
-            </div>
-          )}
-          {servers.length > 0 && (
-            <ul className="my-0 flex list-none flex-col p-0">
-              {servers.map((server) => (
-                <ServerRow
-                  key={`${server.pid}:${server.port}`}
-                  server={server}
-                  local={local}
-                  // The browser pane belongs to the host on screen; another host's server opens in the person's browser.
-                  onOpen={(entry, external) =>
-                    hostId === active ? openServer(entry, external) : local && openServer(entry, true)
-                  }
-                  onStop={stopServer}
-                />
-              ))}
-            </ul>
-          )}
+                <span className="font-mono">{address}</span>{' '}
+                <span className="text-(--text-3)">
+                  {serverOrigin(server)}
+                  {server.orphaned && <span className="text-need"> · {t('Outlived what started it')}</span>}
+                </span>
+              </SubRow>
+            )
+          })}
         </div>
       )}
     </li>
@@ -577,9 +614,8 @@ function StopIdleAgents({
   if (!idle.taskIds.length) return null
   return (
     <Button
-      variant="ghost"
-      size="xs"
-      className="h-6 min-h-6 px-1.5 text-caption text-muted-foreground"
+      variant="outline"
+      size="sm"
       disabled={stopping}
       title={t('Each starts again with its thread’s next message. Servers and terminals keep running.')}
       onClick={() => {
@@ -597,173 +633,199 @@ function StopIdleAgents({
 }
 
 /**
- * Each host's memory and CPU against everything running on it, then what Ramu's threads hold, heaviest first, with
- * Ramu's own share last. Multiple connected hosts switch one at a time via tabs so the panel stays compact.
+ * Resources, a page of Work: a host switch in the header; on the left the host's memory, CPU and room for agents as
+ * meters, then what Ramu's threads hold, heaviest first, with Ramu's own share last; Storage and Free up space on the
+ * right. Drawn over the pane while open; opening a thread or a place, or Esc, leaves it.
  */
-function ResourcesPanel() {
+export function ResourcesPage() {
   useLanguage()
+  const state = useResourcesPage()
+  const ws = useWorkspace()
+  // Opening a thread or another place from anywhere (the palette, a notification) leaves the page.
+  const where = `${ws.ui.sidebar}:${ws.ui.activeTaskId ?? ''}`
+  const openedAt = useRef(where)
+  useEffect(() => {
+    if (!state.open) openedAt.current = where
+    else if (where !== openedAt.current) closeResources()
+  }, [state.open, where])
+  useEscapeLeavesThread(state.open, closeResources)
+  if (!state.open) return null
+  return (
+    <div className="absolute inset-0 z-20 flex flex-col overflow-hidden rounded-[inherit] bg-surface">
+      <ResourcesPanel asked={state} />
+    </div>
+  )
+}
+
+function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } }) {
   const resources = useResources()
   const computers = useComputers()
   const overviews = useHostOverviews(resources.snapshots.map((entry) => entry.id))
-  const asked = useResourcesRequest()
   const [selected, setSelected] = useState(asked.hostId)
   useEffect(() => {
     if (asked.hostId) setSelected(asked.hostId)
   }, [asked])
-  const name = (id: string) => computers?.computers.find((computer) => computer.id === id)?.name ?? ''
-  if (!resources.snapshots.length)
-    return <p className="m-0 px-4 py-4 text-caption text-muted-foreground">{t('Reading resources…')}</p>
+  const name = (id: string) => computers?.computers.find((computer) => computer.id === id)?.name || t('This host')
   const activeIndex = Math.max(
     0,
     resources.snapshots.findIndex((entry) => entry.id === selected),
   )
-  const active = resources.snapshots[activeIndex]!
+  const active = resources.snapshots[activeIndex]
+  const header = (
+    <PageHeader
+      title={
+        <>
+          <Button
+            variant="ghost"
+            className="-ml-2 gap-1.5 px-2 font-normal text-(--text-2)"
+            onClick={() => {
+              closeResources()
+              window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'threads' }))
+            }}
+          >
+            <Briefcase size={15} aria-hidden="true" />
+            {t('Work')}
+          </Button>
+          <ChevronRight size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
+          <h1 className="m-0 text-control font-semibold text-foreground">{t('Resources')}</h1>
+          {resources.snapshots.length > 1 && (
+            <SegmentedControl
+              aria-label={t('Hosts')}
+              className="ml-3 min-w-0 overflow-x-auto"
+              value={active ? [active.id] : []}
+              onValueChange={(values) => {
+                if (values[0]) setSelected(values[0])
+              }}
+            >
+              {resources.snapshots.map((entry) => (
+                <SegmentedItem key={entry.id} value={entry.id} className="flex-none">
+                  <span className="size-1.5 flex-none rounded-full bg-(--ok)" aria-hidden="true" />
+                  {name(entry.id)}
+                  <span className="text-caption font-normal tabular-nums text-(--text-3)">
+                    {entry.data.threads.length}
+                  </span>
+                </SegmentedItem>
+              ))}
+            </SegmentedControl>
+          )}
+        </>
+      }
+      actions={<span className="text-caption whitespace-nowrap text-(--text-3)">{t('Live · every 5 s')}</span>}
+    />
+  )
+  if (!active)
+    return (
+      <>
+        {header}
+        <p className="m-0 px-6 py-4 text-caption text-muted-foreground" role="status">
+          {t('Reading resources…')}
+        </p>
+      </>
+    )
   const totals = ramuTotalUsage(active.data, active.id === resources.current ? resources.appUsage : undefined)
   const cores = Math.max(1, active.data.cores ?? 1)
-  const body = (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-h-[min(520px,calc(100vh-160px))]">
-      <div key={active.id} className="flex flex-col gap-4 px-4 py-3.5">
-        <div className="flex items-center gap-2.5 rounded-(--radius-s) bg-fill px-3 py-2.5">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-control font-medium text-foreground">{t('Ramu total')}</span>
-            <span className="truncate text-caption text-muted-foreground tabular-nums">
-              {t('Threads {0} · App & service {1}', {
-                0: memorySize(totals.threadBytes),
-                1: memorySize(totals.ramuBytes),
-              })}
-            </span>
-          </span>
-          <span className="flex flex-none flex-col items-end text-caption tabular-nums leading-tight" role="status">
-            <span className="text-control font-semibold text-foreground">{memorySize(totals.totalBytes)}</span>
-            <span className="text-muted-foreground">{t('{0} CPU', { 0: cpuPercent(totals.totalCpu, cores) })}</span>
-          </span>
-        </div>
-        <HostMeters
-          memory={active.data.memory}
-          threadBytes={totals.rawThreadBytes}
-          ramuBytes={totals.rawRamuBytes}
-          threadCpu={totals.threadCpu}
-          ramuCpu={totals.ramuCpu}
-          hostCpu={active.data.hostCpu}
-          cores={cores}
-        />
-        {active.data.room && <RoomMeter room={active.data.room} />}
-        <StorageSection hostId={active.id} focus={asked.hostId === active.id ? asked.count : 0} />
-        <div className="flex flex-col gap-1.5">
-          <div className="flex min-h-6 items-center gap-1.5">
-            <h4 className="m-0 flex flex-1 items-baseline gap-1.5 text-caption font-medium text-muted-foreground">
-              {t('Running in threads')}
-              {active.data.threads.length > 0 && <span className="tabular-nums">{active.data.threads.length}</span>}
-            </h4>
-            <StopIdleAgents hostId={active.id} threads={active.data.threads} onStopped={active.refetch} />
-          </div>
-          {active.data.threads.length ? (
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-              {active.data.threads.map((thread) => (
-                <ThreadRow
-                  key={thread.taskId}
-                  hostId={active.id}
-                  thread={thread}
-                  cores={cores}
-                  task={overviews[activeIndex]?.data?.tasks.find((task) => task.id === thread.taskId)}
-                  servers={active.servers.filter((server) => server.taskId === thread.taskId)}
-                  onStopped={active.refetch}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="m-0 rounded-(--radius-s) border border-dashed border-line px-2.5 py-2 text-caption text-muted-foreground">
-              {t('No thread is running anything')}
-            </p>
-          )}
-          <div className="mt-1 flex min-h-10 items-center gap-2.5 px-2.5">
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-control text-muted-foreground">{t('Ramu')}</span>
-              <span className="truncate text-caption text-muted-foreground">
-                {t('The service, the app and its browser')}
+  const tasks = overviews[activeIndex]?.data?.tasks ?? []
+  return (
+    <>
+      {header}
+      <div
+        key={active.id}
+        className="grid min-h-0 flex-1 grid-cols-[minmax(0,540px)_minmax(0,1fr)] overflow-hidden max-[1100px]:grid-cols-1 max-[1100px]:overflow-y-auto"
+      >
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain border-r border-line px-5 py-4 max-[1100px]:overflow-visible max-[1100px]:border-r-0">
+          <div className="flex h-12 flex-none items-center gap-2.5 rounded-(--radius-m) bg-(--sunken) px-3 shadow-[inset_0_0_0_1px_var(--line)]">
+            <RamuGlyph size={14} className="flex-none text-foreground" />
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="truncate text-control font-medium text-foreground">{t('Ramu total')}</span>
+              <span className="truncate text-caption text-(--text-3) tabular-nums">
+                {t('Threads {0} · App & service {1}', {
+                  0: memorySize(totals.threadBytes),
+                  1: memorySize(totals.ramuBytes),
+                })}
               </span>
             </span>
-            <Figures bytes={totals.rawRamuBytes} cpu={totals.ramuCpu} cores={cores} />
+            <span className="flex flex-none flex-col items-end leading-tight tabular-nums" role="status">
+              <span className="text-body font-semibold text-foreground">{memorySize(totals.totalBytes)}</span>
+              <span className="text-caption text-(--text-3)">
+                {t('{0} CPU', { 0: cpuPercent(totals.totalCpu, cores) })}
+              </span>
+            </span>
+          </div>
+          <HostMeters
+            memory={active.data.memory}
+            threadBytes={totals.rawThreadBytes}
+            ramuBytes={totals.rawRamuBytes}
+            threadCpu={totals.threadCpu}
+            ramuCpu={totals.ramuCpu}
+            hostCpu={active.data.hostCpu}
+            cores={cores}
+          />
+          {active.data.room && <RoomMeter hostId={active.id} room={active.data.room} tasks={tasks} />}
+          <div className="flex flex-col">
+            <div className="mb-0.5 flex h-7 items-center gap-1.5">
+              <h3 className="m-0 flex flex-1 items-baseline gap-1.5 text-caption font-semibold text-(--text-3)">
+                {t('Running in threads')}
+                {active.data.threads.length > 0 && (
+                  <span className="font-normal tabular-nums">{active.data.threads.length}</span>
+                )}
+              </h3>
+              <StopIdleAgents hostId={active.id} threads={active.data.threads} onStopped={active.refetch} />
+            </div>
+            {active.data.threads.length ? (
+              <ul className="m-0 flex list-none flex-col p-0">
+                {active.data.threads.map((thread) => (
+                  <ThreadRow
+                    key={thread.taskId}
+                    hostId={active.id}
+                    thread={thread}
+                    cores={cores}
+                    task={tasks.find((task) => task.id === thread.taskId)}
+                    servers={active.servers.filter((server) => server.taskId === thread.taskId)}
+                    onStopped={active.refetch}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="m-0 flex h-9 items-center px-2 text-caption text-(--text-3)">
+                {t('No thread is running anything')}
+              </p>
+            )}
+            <div className="mt-1 flex h-9 items-center gap-2 pr-1.5 pl-2">
+              <span className="flex w-4 flex-none justify-center">
+                <RamuGlyph size={13} className="text-foreground" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-control text-(--text-2)">
+                {t('Ramu')}
+                <span className="ml-1.5 text-caption text-(--text-3)">{t('The service, the app and its browser')}</span>
+              </span>
+              <Figures bytes={totals.rawRamuBytes} cpu={totals.ramuCpu} cores={cores} />
+              {/* Holds the Stop column's width, so Ramu's figures line up with the threads' above. */}
+              <span className="w-[58px] flex-none" />
+            </div>
           </div>
         </div>
+        <div className="flex min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain px-6 py-4 max-[1100px]:overflow-visible">
+          <StorageSection hostId={active.id} focus={asked.hostId === active.id ? asked.count : 0} />
+        </div>
       </div>
-    </div>
-  )
-  return (
-    <section className="flex min-h-0 flex-1 flex-col" aria-label={t('Resources')}>
-      {resources.snapshots.length > 1 ? (
-        <Tabs value={active.id} onValueChange={setSelected} className="min-h-0 flex-1 gap-0">
-          <TabsList
-            variant="line"
-            aria-label={t('Hosts')}
-            className="h-9! w-full flex-none justify-start gap-4 overflow-x-auto overflow-y-hidden border-b border-line px-4 py-0"
-          >
-            {resources.snapshots.map((entry) => (
-              <TabsTrigger key={entry.id} value={entry.id} className="flex-none gap-1.5 px-0.5 text-control">
-                <span>{name(entry.id) || t('This host')}</span>
-                {entry.data.threads.length > 0 && (
-                  <span className="text-caption tabular-nums text-muted-foreground">{entry.data.threads.length}</span>
-                )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {body}
-        </Tabs>
-      ) : (
-        body
-      )}
-    </section>
+    </>
   )
 }
 
-/**
- * Memory and what holds it, per host and thread, from the status bar beside notifications, where running work is
- * stopped too. The figures are read only while the panel is open.
- */
+/** The status bar's way to Resources, beside notifications: it opens the page, and closes it again while it is open. */
 export function ResourcesStatus() {
   useLanguage()
-  const [open, setOpen] = useState(false)
-  const panelRef = useStatusPanel('resources', open)
-  const asked = useResourcesRequest()
-  useEffect(() => {
-    if (asked.count) setOpen(true)
-  }, [asked])
+  const { open } = useResourcesPage()
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            className="min-w-7 flex-none h-[22px] min-h-[22px] border-0 rounded-(--radius-s) bg-transparent px-1.5 py-0 text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:text-foreground aria-expanded:bg-hover [&_svg]:size-3.5"
-          />
-        }
-        aria-label={t('Resources')}
-        title={t('Resources')}
-      >
-        <MemoryStick data-icon="inline-start" />
-      </PopoverTrigger>
-      <PopoverContent
-        ref={panelRef}
-        side="top"
-        align="end"
-        sideOffset={8}
-        className="flex flex-col w-[460px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-48px)] overflow-hidden gap-0 p-0 rounded-(--radius-m) bg-card text-foreground text-body ring-0 shadow-(--shadow-float)"
-      >
-        <PopoverHeader className="flex-row flex-none items-center gap-3 px-3.5 py-2.5">
-          <PopoverTitle className="m-0 flex-1 text-control leading-5 font-semibold">{t('Resources')}</PopoverTitle>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="size-6 min-h-6 border-0 bg-transparent hover:bg-transparent shadow-none text-muted-foreground hover:text-foreground"
-            aria-label={t('Close resources')}
-            onClick={() => setOpen(false)}
-          >
-            <X data-icon="inline-start" />
-          </Button>
-        </PopoverHeader>
-        <Separator />
-        {open && <ResourcesPanel />}
-      </PopoverContent>
-    </Popover>
+    <Button
+      variant="ghost"
+      className="min-w-7 flex-none h-[22px] min-h-[22px] border-0 rounded-(--radius-s) bg-transparent px-1.5 py-0 text-muted-foreground hover:bg-hover hover:text-foreground aria-pressed:text-foreground aria-pressed:bg-hover [&_svg]:size-3.5"
+      aria-label={t('Resources')}
+      aria-pressed={open}
+      title={t('Resources')}
+      onClick={() => (open ? closeResources() : openResources())}
+    >
+      <MemoryStick data-icon="inline-start" />
+    </Button>
   )
 }

@@ -57,7 +57,15 @@ const rows = (html: string) =>
     text: match[0].replace(/<[^>]+>/g, ' '),
   }))
 
-it('previews every removable item with what removal means, checking only safe ones', () => {
+/** Each group's heading text and the labels of the rows under it. */
+const groups = (html: string) =>
+  [...html.matchAll(/<section[\s\S]*?<\/section>/g)].map((match) => ({
+    heading: /<h5[\s\S]*?<\/h5>/.exec(match[0])![0].replace(/<[^>]+>/g, ' '),
+    need: /<h5[^>]*text-need/.test(match[0]),
+    rows: rows(match[0]).map((row) => row.text),
+  }))
+
+it('previews every removable item, checking only safe ones', () => {
   const html = renderToStaticMarkup(
     createElement(FreeUpSpace, { hostId: 'h', items, onClose: () => {}, onFreed: () => {} }),
   )
@@ -66,8 +74,21 @@ it('previews every removable item with what removal means, checking only safe on
   expect(row('Finished booking page').checked).toBe(true)
   expect(row('Unpushed experiment').checked).toBe(false)
   expect(row('Unpushed experiment').text).toContain('Not pushed')
-  expect(row('Unpushed experiment').text).toContain('Its changes are kept in Git')
   expect(row('Ramu’s trash').checked).toBe(false)
-  expect(row('Ramu’s trash').text).toContain('Can’t be undone')
-  expect(html).toContain('Frees about 3.0 GB')
+  expect(html).toContain('Frees about 3.0 GB · 1 checked')
+})
+
+it('groups items under what removing them does, the group holding unsaved work in the need colour', () => {
+  const html = renderToStaticMarkup(
+    createElement(FreeUpSpace, { hostId: 'h', items, onClose: () => {}, onFreed: () => {} }),
+  )
+  const shown = groups(html)
+  expect(shown.map((group) => group.heading.trim().split(/\s{2,}/)[0])).toEqual([
+    'Its commits stay on the remote or the default branch',
+    'Its changes are kept in Git, so a thread can bring them back',
+    'Can’t be undone',
+  ])
+  expect(shown.map((group) => group.need)).toEqual([false, true, false])
+  expect(shown[1]!.rows.join(' ')).toContain('Unpushed experiment')
+  expect(html).toContain('Checking one asks you to confirm again; its changes stay in Git.')
 })

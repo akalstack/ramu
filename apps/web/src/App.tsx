@@ -1,5 +1,5 @@
 import { useDesktopPresence } from './views/agent/lib/threadViewing'
-import { ResourcesStatus } from './chat/ResourcesStatus'
+import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
 import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
 import { receivePluginLink } from './plugins/pluginLinks'
@@ -865,6 +865,7 @@ function Shell() {
       current={currentPlace}
       counts={{ running: runningEverywhere, needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
+        closeResources()
         if (place === 'ramu') {
           selectTopic(shownHost, null)
           if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
@@ -969,7 +970,7 @@ function Shell() {
               <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)]">
                 {openTopic && ramuChatId && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
                 {openTopic && ramuChatId && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
-                <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
+                <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
                   {/* Each place's own list (Work's threads, pull requests, routines…) draws into this column at the
                     page's start; it shows only while the place on screen has one, so the sidebar never changes. */}
                   <div
@@ -1031,6 +1032,7 @@ function Shell() {
                         tools={taskId === ramuChatId ? chatTools : undefined}
                       />
                     ))}
+                  <ResourcesPage />
                 </div>
                 {ramuChatId && <ChoreSteps key={`chores:${shownHost}:${ramuChatId}`} taskId={ramuChatId} />}
                 <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
