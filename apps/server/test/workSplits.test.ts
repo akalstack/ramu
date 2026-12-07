@@ -572,7 +572,7 @@ describe('requests across projects', () => {
     expect(splits.read(splitId)).toMatchObject({ conflicts: [], clean: ['web'] })
   })
 
-  it('offers Reply to a running thread doing the same work, and starts nothing until Start anyway', async () => {
+  it('shows the person Reply and Start anyway only when the agent asks, and starts nothing until Start anyway', async () => {
     await ramuChat()
     const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
     session('busy', running.id)
@@ -580,9 +580,12 @@ describe('requests across projects', () => {
       { kind: 'user', text: 'Add a deliveryEta field to GET /orders/{id} in the API.' } as AgentEvent,
     ])
     const out = await tools('chat')('thread_start', {
-      threads: [{ prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api' }],
+      threads: [
+        { prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api', askPerson: true },
+      ],
     })
     expect(out).toMatchObject({ started: [], matched: [{ runningThread: 'Add deliveryEta to orders' }] })
+    expect(out.possibleDuplicates).toBeUndefined()
     expect(starts).toBe(0)
     const { splitId } = shown.at(-1)!
     expect(splits.read(splitId).parts).toMatchObject([
@@ -597,13 +600,66 @@ describe('requests across projects', () => {
 
     // Asked again, the person chooses Start anyway this time.
     await tools('chat')('thread_start', {
-      threads: [{ prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api' }],
+      threads: [
+        { prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api', askPerson: true },
+      ],
     })
     const again = shown.at(-1)!.splitId
     await splits.act(again, { kind: 'start-anyway', partId: 'part-1' })
     expect(starts).toBe(1)
     expect(partOf(again, 'part-1').state).toBe('running')
     expect(ws.listTasks(api.id).map((task) => task.id)).toContain(partOf(again, 'part-1').taskId)
+  })
+
+  it('returns a likely duplicate to the agent with that thread’s id and brief to message it, without a card', async () => {
+    await ramuChat()
+    const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
+    session('busy', running.id)
+    events.set('busy', [
+      { kind: 'user', text: 'Add a deliveryEta field to GET /orders/{id} in the API.' } as AgentEvent,
+    ])
+    const out = await tools('chat')('thread_start', {
+      threads: [{ prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api' }],
+    })
+    expect(out).toMatchObject({
+      started: [],
+      possibleDuplicates: [
+        {
+          title: 'Add a deliveryEta field to the GET /orders/{id} response.',
+          runningThread: {
+            threadId: running.id,
+            title: 'Add deliveryEta to orders',
+            brief: 'Add a deliveryEta field to GET /orders/{id} in the API.',
+          },
+        },
+      ],
+    })
+    expect(out.note).toMatch(/thread_message/)
+    expect(out.matched).toBeUndefined()
+    expect(shown).toEqual([])
+    expect(starts).toBe(0)
+  })
+
+  it('starts a thread despite a running match when the agent found it to be other work', async () => {
+    await ramuChat()
+    const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
+    session('busy', running.id)
+    events.set('busy', [
+      { kind: 'user', text: 'Add a deliveryEta field to GET /orders/{id} in the API.' } as AgentEvent,
+    ])
+    const out = await tools('chat')('thread_start', {
+      threads: [
+        {
+          prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
+          project: 'api',
+          notDuplicateOf: running.id,
+        },
+      ],
+    })
+    expect(out.started).toHaveLength(1)
+    expect(out.possibleDuplicates).toBeUndefined()
+    expect(shown).toEqual([])
+    expect(starts).toBe(1)
   })
 
   it('starts unrelated work at once, as before', async () => {
@@ -619,7 +675,7 @@ describe('requests across projects', () => {
     expect(shown).toEqual([])
   })
 
-  it('holds only the same request asked again, not other work in the same area as a running thread', async () => {
+  it('flags only the same request asked again, not other work in the same area as a running thread', async () => {
     await ramuChat()
     const running = await ws.createTask({
       projectId: web.id,
@@ -656,10 +712,13 @@ describe('requests across projects', () => {
       ],
     })
     expect(out.started).toHaveLength(2)
-    expect(out.matched).toMatchObject([{ runningThread: 'Fix clipped host picker in web sidebar' }])
-    expect(splits.read(shown.at(-1)!.splitId).parts).toMatchObject([
-      { job: 'Web sidebar host picker is clipped', match: { taskId: running.id } },
+    expect(out.possibleDuplicates).toMatchObject([
+      {
+        title: 'Web sidebar host picker is clipped',
+        runningThread: { threadId: running.id, title: 'Fix clipped host picker in web sidebar' },
+      },
     ])
+    expect(shown).toEqual([])
   })
 
   it('runs mobile on the phone host: it starts there with the api diff, reports back, and the pull requests link each other', async () => {

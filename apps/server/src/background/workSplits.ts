@@ -171,6 +171,16 @@ export interface WorkSplitHost {
   changed: () => void
 }
 
+/** Enough of a running thread's brief for an agent to tell whether new work is the same. */
+const MATCH_BRIEF_CHARS = 2000
+
+/** A running thread that may already do a thread about to start: what the asking agent compares the new work with. */
+export interface RunningMatch {
+  taskId: string
+  title: string
+  brief: string
+}
+
 const titleOf = (prompt: string) => clipText(prompt.trim().split('\n')[0]!.trim() || 'New thread', 60)
 const live = (part: StoredPart) => !part.replied
 const pairKey = (parts: readonly [string, string]) => parts.join(':')
@@ -265,41 +275,54 @@ export class WorkSplits {
       )
       if (!planned || planned.projectId === NO_PROJECT)
         throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
-      parts.push({ ...base, projectId: planned.projectId, match: this.matching(planned.projectId, part.prompt, job) })
+      parts.push({
+        ...base,
+        projectId: planned.projectId,
+        match: this.matching(planned.projectId, part.prompt, job)?.taskId ?? null,
+      })
     }
     return this.save(chat, input.request, parts, settings)
   }
 
   /**
-   * Before Ramu's chat starts threads: those whose brief matches a running thread in the same project are held on one
-   * card offering Reply and Start anyway, and the rest start as asked. Null when none matches.
+   * For each thread Ramu's chat is about to start, the running thread in its project that may already do that work, or
+   * null. `notDuplicateOf` names a running thread the asking agent already compared and found to be other work.
+   */
+  runningMatches(
+    entries: readonly { projectId: string; prompt: string; title?: string; notDuplicateOf?: string }[],
+  ): (RunningMatch | null)[] {
+    return entries.map((entry) =>
+      entry.projectId === NO_PROJECT
+        ? null
+        : this.matching(
+            entry.projectId,
+            entry.prompt,
+            entry.title?.trim() || titleOf(entry.prompt),
+            entry.notDuplicateOf,
+          ),
+    )
+  }
+
+  /**
+   * Holds threads whose agent could not tell whether a running thread already does them on one card for the person,
+   * offering Reply and Start anyway.
    */
   hold(
     chat: { taskId: string; sessionId: string | null },
-    entries: readonly { projectId: string; prompt: string; title?: string }[],
+    entries: readonly { index: number; projectId: string; prompt: string; title?: string; match: string }[],
     settings: AgentSettings,
-  ): { split: WorkSplit; held: number[] } | null {
-    const held: number[] = []
-    const parts: StoredPart[] = []
-    entries.forEach((entry, index) => {
-      if (entry.projectId === NO_PROJECT) return
-      const job = entry.title?.trim() || titleOf(entry.prompt)
-      const match = this.matching(entry.projectId, entry.prompt, job)
-      if (!match) return
-      held.push(index)
-      parts.push({
-        id: `part-${index + 1}`,
-        job,
-        prompt: entry.prompt,
-        projectId: entry.projectId,
-        needs: [],
-        shares: [],
-        taskId: null,
-        match,
-      })
-    })
-    if (!held.length) return null
-    return { split: this.save(chat, parts[0]!.job, parts, settings), held }
+  ): WorkSplit {
+    const parts: StoredPart[] = entries.map((entry) => ({
+      id: `part-${entry.index + 1}`,
+      job: entry.title?.trim() || titleOf(entry.prompt),
+      prompt: entry.prompt,
+      projectId: entry.projectId,
+      needs: [],
+      shares: [],
+      taskId: null,
+      match: entry.match,
+    }))
+    return this.save(chat, parts[0]!.job, parts, settings)
   }
 
   private save(
@@ -332,16 +355,17 @@ export class WorkSplits {
    * the new prompt. A long prompt is never held against a short title, whose few words any brief about that area
    * contains. The project's name is in most briefs there, so it says nothing about the work.
    */
-  private matching(projectId: string, prompt: string, title: string): string | null {
+  private matching(projectId: string, prompt: string, title: string, skip?: string): RunningMatch | null {
     const project = this.host.workspace.listProjects().find((entry) => entry.id === projectId)?.name ?? ''
     for (const task of this.host.workspace.listTasks(projectId).reverse()) {
-      if (task.status === 'archived') continue
+      if (task.status === 'archived' || task.id === skip) continue
       const mains = this.host.agents.list(task.id).filter((session) => !session.parentId)
       const latest = mains.at(-1)
       if (!latest || !BUSY.has(latest.state)) continue
       const first = this.host.agents.events(mains[0]!.id).find((event) => event.kind === 'user' && !event.agentId)
       const brief = first?.kind === 'user' ? first.text : ''
-      if (briefsMatch(title, task.title, project) || briefsMatch(prompt, brief, project)) return task.id
+      if (briefsMatch(title, task.title, project) || briefsMatch(prompt, brief, project))
+        return { taskId: task.id, title: task.title, brief: clipText(brief, MATCH_BRIEF_CHARS) }
     }
     return null
   }
@@ -491,7 +515,7 @@ export class WorkSplits {
         const prompt = action.prompt?.trim() || target.prompt
         const job = action.job?.trim() ? clipText(action.job.trim(), 200) : target.job
         const local = moved || !target.host
-        const match = local ? this.matching(projectId, prompt, job) : null
+        const match = local ? (this.matching(projectId, prompt, job)?.taskId ?? null) : null
         this.update(id, (stored) => {
           const entry = unstarted(part(stored))
           Object.assign(entry, { projectId, prompt, job, match })
