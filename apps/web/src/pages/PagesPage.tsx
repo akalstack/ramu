@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppWindow, CircleAlert, FileUp, Pin } from '@/icons'
+import { AppWindow, CircleAlert, FileText, Pin, Upload } from '@/icons'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
 import { ARTIFACT_KINDS, declaredCapabilities } from '@ramu/shared/artifacts'
 import { appendPage, mergedPages } from '@ramu/shared/paging'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { ListRow, SectionList } from '../navigation/SectionLayout'
-import { SearchInput } from '../SearchInput'
+import { Row, RowSection } from '@/components/list-row'
+import { PageHeader } from '@/components/page-header'
+import { SearchField } from '@/components/search-field'
+import { InlineNote } from '@/components/inline-note'
 import { timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { HostProvider, useHost } from '../workspace/HostProvider'
@@ -218,171 +220,188 @@ export function PagesPage() {
   const loadMore = () => {
     for (const entry of connected) if (lists[entry.id]?.next) lists[entry.id]!.loadMore()
   }
+  const row = (item: ShownArtifact) => {
+    const { page, host } = item
+    const uses = declaredCapabilities(page.capabilities)
+    return (
+      <Row
+        key={shownKey(item)}
+        lead={<span aria-hidden>{page.icon}</span>}
+        title={page.title}
+        reason={
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
+            <span className="truncate">
+              {[
+                artifactKindLabel(page.kind),
+                page.projectId ? lists[host]?.projects.get(page.projectId) : null,
+                manyHosts ? hostName(host) : null,
+                uses.includes('records') ? t('Records') : null,
+                uses.includes('ai') ? t('AI') : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            {page.lastError && (
+              <span className="flex flex-none items-center gap-1 text-(--bad)">
+                · <CircleAlert size={11} aria-hidden="true" />
+                {t('Has an error')}
+              </span>
+            )}
+          </span>
+        }
+        meta={
+          <span className="flex items-center gap-2">
+            {page.pinned && <Pin size={12} className="flex-none" aria-label={t('Pinned')} />}
+            {timeAgo(page.changedAt)}
+          </span>
+        }
+        selected={open?.id === page.id && open.host === host}
+        onClick={() => setOpen({ id: page.id, host })}
+      />
+    )
+  }
+  const pinnedShown = shown.filter((item) => item.page.pinned)
+  const recentShown = shown.filter((item) => !item.page.pinned)
+  // A count is only given once every host has sent its whole list; a partial one would read as the total.
+  const complete = connected.every((entry) => !lists[entry.id]?.next)
   return (
-    <>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {feeds}
-      <SectionList
-        label={t('Artifacts')}
+      <PageHeader
+        title={
+          <>
+            <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
+              <FileText size={16} className="text-muted-foreground" />
+              {t('Docs')}
+            </h1>
+            <span className="min-w-0 truncate text-control text-(--text-3)">
+              {t('Apps, docs and diagrams agents made for you to keep')}
+            </span>
+          </>
+        }
         actions={
           <Button
             variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-foreground"
-            aria-label={t('Import an artifact…')}
+            size="sm"
             title={t('Import an artifact…')}
             disabled={viewOnly || !targetReady}
             onClick={() => setImporting(true)}
           >
-            <FileUp size={15} />
+            <Upload size={13} />
+            {t('Import')}
           </Button>
         }
-        toolbar={
-          (any || chips) && (
-            <div className="flex flex-col gap-1.5">
+      />
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 w-[min(460px,42%)] min-w-[300px] flex-none flex-col border-r border-(--line)">
+          {(any || chips) && (
+            <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
               {any && (
-                <SearchInput
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t('Search artifacts')}
-                  aria-label={t('Search artifacts')}
-                />
+                <SearchField value={query} onChange={setQuery} label={t('Search docs')} size="sm" className="flex-1" />
               )}
               {chips && (
                 <ChoiceChips
-                  size="sm"
-                  className="flex-wrap gap-1"
+                  className="flex-none flex-nowrap gap-1.5"
                   aria-label={t('Kind')}
                   value={[kind]}
                   onValueChange={(values) => values[0] && setKind(values[0] as ArtifactKind | 'all' | 'pinned')}
                 >
-                  <ChoiceChip value="all" className="px-2">
-                    {t('All')}
-                  </ChoiceChip>
+                  <ChoiceChip value="all">{t('All')}</ChoiceChip>
                   {anyPinned && (
-                    <ChoiceChip value="pinned" className="gap-1.5 px-2">
+                    <ChoiceChip value="pinned">
                       <Pin size={12} aria-hidden />
                       {t('Pinned')}
                     </ChoiceChip>
                   )}
                   {kinds.length > 1 &&
                     kinds.map((entry) => (
-                      <ChoiceChip key={entry} value={entry} className="gap-1.5 px-2">
-                        <ArtifactKindMark kind={entry} size={13} named={false} />
+                      <ChoiceChip key={entry} value={entry}>
+                        <ArtifactKindMark kind={entry} size={12} named={false} />
                         {artifactKindLabel(entry)}
                       </ChoiceChip>
                     ))}
                 </ChoiceChips>
               )}
             </div>
-          )
-        }
-      >
-        {offline.map((entry) => (
-          <p
-            key={entry.id}
-            role="status"
-            className="m-0 flex items-center gap-1.5 px-2 py-1 text-caption text-muted-foreground"
-          >
-            {manyHosts && <DeviceIcon name={entry.name} size={12} />}
-            {[
-              manyHosts ? entry.name : '',
-              t('{0}. Its artifacts show when it is back.', { '0': statusText(entry.status) }),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        ))}
-        {loading && !any && <ContentSkeleton />}
-        {any && !shown.length && (
-          <p role="status" className="m-0 px-2 py-6 text-center text-control text-muted-foreground">
-            {t('No matches')}
-          </p>
+          )}
+          <div aria-label={t('Docs')} className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-2 pb-4">
+            {offline.map((entry) => (
+              <InlineNote
+                key={entry.id}
+                className="mb-1"
+                icon={manyHosts ? <DeviceIcon name={entry.name} size={13} /> : undefined}
+              >
+                {[
+                  manyHosts ? entry.name : '',
+                  t('{0}. Its artifacts show when it is back.', { '0': statusText(entry.status) }),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </InlineNote>
+            ))}
+            {loading && !any && <ContentSkeleton />}
+            {any && !shown.length && (
+              <p role="status" className="m-0 px-2 py-6 text-center text-control text-muted-foreground">
+                {t('No matches')}
+              </p>
+            )}
+            {/* A plain list rather than a virtual one: a few hundred rows draw at once, and the virtual list fell into
+                an endless layout loop here (React error 185) that left the page blank. The next page is on its way a
+                screen before the end. */}
+            {pinnedShown.length > 0 && (
+              <RowSection title={t('Pinned')} count={pinnedShown.length}>
+                {pinnedShown.map(row)}
+              </RowSection>
+            )}
+            {recentShown.length > 0 && (
+              <RowSection title={t('Recent')} {...(complete ? { count: recentShown.length } : {})}>
+                {recentShown.map(row)}
+              </RowSection>
+            )}
+            <EndSentinel onReach={loadMore} />
+          </div>
+        </div>
+        {importing && (
+          <HostProvider hostId={target}>
+            <ImportPageDialog onClose={() => setImporting(false)} />
+          </HostProvider>
         )}
-        {/* A plain list rather than a virtual one: a few hundred rows draw at once, and the virtual list fell into an
-            endless layout loop here (React error 185) that left the page blank. The next page is on its way a screen
-            before the end. */}
-        {shown.map((item) => {
-          const { page, host } = item
-          const uses = declaredCapabilities(page.capabilities)
-          return (
-            <ListRow
-              key={shownKey(item)}
-              selected={open?.id === page.id && open.host === host}
-              onClick={() => setOpen({ id: page.id, host })}
-              icon={
-                <span aria-hidden className="text-[14px] leading-none">
-                  {page.icon}
-                </span>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {open ? (
+            <HostContent
+              key={`${open.host}\n${open.id}`}
+              host={open.host}
+              fallback={
+                <div className="flex-1 p-6">
+                  <ContentSkeleton />
+                </div>
               }
-              title={page.title}
-              status={
-                <span className="flex min-w-0 items-center gap-1">
-                  <ArtifactKindMark kind={page.kind} size={11} className="flex-none" named={false} />
-                  <span className="truncate">
-                    {[
-                      artifactKindLabel(page.kind),
-                      page.projectId ? lists[host]?.projects.get(page.projectId) : null,
-                      manyHosts ? hostName(host) : null,
-                      uses.includes('records') ? t('Records') : null,
-                      uses.includes('ai') ? t('AI') : null,
-                      timeAgo(page.changedAt),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                  {page.lastError && (
-                    <span className="flex flex-none items-center gap-1 text-bad">
-                      · <CircleAlert size={11} aria-hidden="true" />
-                      {t('Has an error')}
-                    </span>
-                  )}
-                </span>
-              }
-              trailing={
-                page.pinned && <Pin size={12} className="flex-none text-muted-foreground" aria-label={t('Pinned')} />
-              }
-            />
-          )
-        })}
-        <EndSentinel onReach={loadMore} />
-      </SectionList>
-      {importing && (
-        <HostProvider hostId={target}>
-          <ImportPageDialog onClose={() => setImporting(false)} />
-        </HostProvider>
-      )}
-      {open ? (
-        <HostContent
-          key={`${open.host}\n${open.id}`}
-          host={open.host}
-          fallback={
-            <div className="flex-1 p-6">
-              <ContentSkeleton />
-            </div>
-          }
-        >
-          <PageView artifactId={open.id} onBack={() => setOpen(null)} />
-        </HostContent>
-      ) : (
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <AppWindow />
-            </EmptyMedia>
-            <EmptyTitle>{!loading && !any ? t('No artifacts yet') : t('Choose an artifact')}</EmptyTitle>
-            <EmptyDescription>
-              {!loading && !any
-                ? t(
-                    'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on a page shown in a thread.',
-                  )
-                : t(
-                    'Apps, docs and diagrams agents made for you to keep. Open them here or on your phone, and ask in any thread to change one.',
-                  )}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )}
-    </>
+            >
+              <PageView artifactId={open.id} onBack={() => setOpen(null)} />
+            </HostContent>
+          ) : (
+            <Empty className="flex-1">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <AppWindow />
+                </EmptyMedia>
+                <EmptyTitle>{!loading && !any ? t('No artifacts yet') : t('Choose an artifact')}</EmptyTitle>
+                <EmptyDescription>
+                  {!loading && !any
+                    ? t(
+                        'Ask an agent for something to keep, like “a tracker for …”, or choose Keep as artifact on a page shown in a thread.',
+                      )
+                    : t(
+                        'Apps, docs and diagrams agents made for you to keep. Open them here or on your phone, and ask in any thread to change one.',
+                      )}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 

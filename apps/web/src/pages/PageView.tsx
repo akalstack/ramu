@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   Bug,
+  Globe,
   MessageSquarePlus,
   Monitor,
   MoreHorizontal,
@@ -17,6 +17,7 @@ import type { InteractiveDocument, InteractiveState } from '@ramu/shared/interac
 import { editableSource, type ArtifactInfo, type ArtifactRun, type ArtifactVersion } from '@ramu/shared/artifacts'
 import { interactiveExport } from '@ramu/shared/interactiveExport'
 import { Button } from '../components/desktop-button'
+import { SegmentedControl, SegmentedItem } from '../components/choice-group'
 import { EmojiPicker } from '@/components/emoji-picker'
 import { Input } from '../components/desktop-input'
 import { Textarea } from '@/components/ui/textarea'
@@ -277,6 +278,16 @@ export function PageView({
       // A page with records or AI needs a server of its own: Make it a project explains and offers that.
       onSelect: () => setDialog({ kind: page.capabilities.records || page.capabilities.ai ? 'project' : 'publish' }),
     },
+    // While the live site is behind, the banner links it; once it is current, this is the way to it.
+    ...(page.published && !outdated
+      ? [
+          {
+            key: 'live',
+            label: t('Open live site'),
+            onSelect: () => window.open(page.published!.url, '_blank', 'noreferrer'),
+          },
+        ]
+      : []),
     {
       key: 'project',
       label: t('Make it a project…'),
@@ -340,34 +351,17 @@ export function PageView({
   ]
   return (
     <div className="flex h-full w-full min-w-0 flex-col">
-      <header className="flex min-h-11 flex-none items-center gap-1.5 border-b border-border px-3">
-        {!inWindow && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={GHOST_ICON_BUTTON_CLASS}
-            aria-label={t('Back to Artifacts')}
-            onClick={onBack}
-          >
-            <ArrowLeft size={15} />
-          </Button>
+      <header className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-2.5 pl-5">
+        {inWindow && (
+          <span aria-hidden className="text-[17px] leading-none">
+            {page.icon}
+          </span>
         )}
-        <span aria-hidden className="text-[17px] leading-none">
-          {page.icon}
-        </span>
-        <ArtifactKindMark kind={page.kind} size={13} className="flex-none text-muted-foreground" />
-        <h1 className="m-0 min-w-0 truncate text-body font-semibold">{page.title}</h1>
-        <span className="flex-none text-caption text-muted-foreground">v{page.version}</span>
-        {page.published && (
-          <a
-            className="min-w-0 truncate text-caption text-muted-foreground underline"
-            href={page.published.url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {page.published.url.replace(/^https:\/\//, '')}
-          </a>
-        )}
+        <ArtifactKindMark kind={page.kind} size={14} className="flex-none text-(--text-3)" />
+        <h1 className="m-0 min-w-0 truncate text-control font-semibold" title={page.title}>
+          {page.title}
+        </h1>
+        <span className="flex-none text-caption text-(--text-3)">v{page.version}</span>
         <div className="ml-auto flex flex-none items-center gap-0.5">
           {bridge.refresh && (
             <RefreshStatus at={bridge.refresh.at} running={bridge.refresh.running} onRefresh={bridge.refreshNow} />
@@ -376,7 +370,7 @@ export function PageView({
           {page.kind === 'doc' && !editing && document && editableSource(document) !== null && (
             <Button
               variant="ghost"
-              className={GHOST_TEXT_BUTTON_CLASS}
+              size="sm"
               disabled={viewOnly || !document}
               title={t('Change the words yourself; the agent keeps your edit when it revises')}
               onClick={() => {
@@ -396,7 +390,7 @@ export function PageView({
             <Button
               key={name}
               variant="ghost"
-              className={GHOST_TEXT_BUTTON_CLASS}
+              size="sm"
               disabled={viewOnly || !!bridge.running || !page.grants.ai}
               title={run.prompt}
               onClick={() =>
@@ -408,8 +402,9 @@ export function PageView({
           ))}
           <Button
             variant="ghost"
-            className={GHOST_TEXT_BUTTON_CLASS}
+            size="sm"
             aria-pressed={picking}
+            className="aria-pressed:bg-fill-hover aria-pressed:text-foreground"
             disabled={viewOnly || !ready}
             title={t('Point at something in the artifact and say what to change')}
             onClick={() => {
@@ -422,28 +417,28 @@ export function PageView({
           </Button>
           <Button
             variant="ghost"
-            className={GHOST_TEXT_BUTTON_CLASS}
+            size="sm"
             disabled={viewOnly}
+            title={t('Ask about this artifact')}
             onClick={() => setDialog({ kind: 'thread', prompt: '', title: t('Ask about this artifact') })}
           >
-            <MessageSquarePlus size={13} /> {t('Ask about this')}
+            <MessageSquarePlus size={13} /> {t('Ask')}
           </Button>
-          <div role="group" aria-label={t('Preview width')} className="mx-1 flex items-center rounded-md bg-fill p-0.5">
+          <SegmentedControl
+            className="mx-1"
+            aria-label={t('Preview width')}
+            value={[viewport]}
+            onValueChange={(values) => {
+              const next = VIEWPORTS.find((entry) => entry.id === values[0])
+              if (next) setViewport(next.id)
+            }}
+          >
             {VIEWPORTS.map(({ id, label, Icon }) => (
-              <Button
-                key={id}
-                variant="ghost"
-                size="icon-sm"
-                aria-pressed={viewport === id}
-                aria-label={t(label)}
-                title={t(label)}
-                className={`${GHOST_ICON_BUTTON_CLASS} size-6 min-h-0 aria-pressed:bg-raised aria-pressed:text-foreground`}
-                onClick={() => setViewport(id)}
-              >
-                <Icon size={13} />
-              </Button>
+              <SegmentedItem key={id} value={id} aria-label={t(label)} title={t(label)} className="w-[26px] px-0">
+                <Icon size={14} />
+              </SegmentedItem>
             ))}
-          </div>
+          </SegmentedControl>
           <Menu
             label={t('Artifact actions')}
             icon={<MoreHorizontal size={14} />}
@@ -484,16 +479,29 @@ export function PageView({
           </Button>
         </div>
       )}
-      {outdated && (
-        <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-caption text-muted-foreground">
-          <span className="flex-1">
+      {outdated && page.published && (
+        <div
+          role="status"
+          className="flex min-h-[34px] flex-none items-center gap-2 border-b border-(--line) bg-(--sunken) py-1 pr-2.5 pl-5 text-caption text-muted-foreground"
+        >
+          <Globe size={13} className="flex-none" aria-hidden />
+          <span className="flex-none">
             {t('The live site shows v{live}; this artifact is at v{version}.', {
-              live: page.published!.version,
+              live: page.published.version,
               version: page.version,
             })}
           </span>
+          <a
+            className="min-w-0 truncate text-inherit underline"
+            href={page.published.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {page.published.url.replace(/^https:\/\//, '')}
+          </a>
+          <span className="min-w-0 flex-1" />
           {!viewOnly && (
-            <Button variant="ghost" className={GHOST_TEXT_BUTTON_CLASS} onClick={() => setDialog({ kind: 'publish' })}>
+            <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'publish' })}>
               {t('Update live site')}
             </Button>
           )}
