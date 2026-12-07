@@ -773,6 +773,14 @@ describe('thread_start', () => {
     ).toContain('The race is in')
   })
 
+  it('stops the threads a thread started when that thread is stopped', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })
+    sessions.get('started-1')!.state = 'running'
+    expect(await service.stopChildren(task.id)).toEqual({ stopped: 1 })
+    expect(interrupted).toEqual(['started-1'])
+  })
+
   it('stops the threads it started from their card, and Undo marks them done', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })

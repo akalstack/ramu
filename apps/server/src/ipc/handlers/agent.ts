@@ -457,9 +457,13 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     },
     'agent.stop': {
       args: z.tuple([id]),
-      run: (s: string) => {
+      run: async (s: string) => {
         ctx.pullRequestWatches?.stopForSession(s)
-        return agents.stopAndWait(s)
+        const taskId = agents.get(s).taskId
+        const result = await agents.stopAndWait(s)
+        // Threads it started stop with it; Ramu's chat's threads are the person's and keep going.
+        await ctx.threads?.stopChildren(taskId).catch(() => {})
+        return result
       },
     },
     'agent.rewind': {

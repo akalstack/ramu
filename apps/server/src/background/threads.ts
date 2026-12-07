@@ -965,6 +965,31 @@ export class ThreadService {
     return { stopped }
   }
 
+  /**
+   * Stopping a thread for good stops the threads it started, and theirs, so nothing it set going keeps running without
+   * it. Ramu's chat is the exception: the threads it starts are the person's own work, which goes on without the chat.
+   */
+  async stopChildren(taskId: string): Promise<{ stopped: number }> {
+    try {
+      if (isRamuChat(this.workspace.getTask(taskId))) return { stopped: 0 }
+    } catch {
+      return { stopped: 0 }
+    }
+    const children: string[] = []
+    const queue = [taskId]
+    while (queue.length) {
+      const rows = this.db
+        .prepare('SELECT target_task_id AS id FROM thread_links WHERE source_task_id = ?')
+        .all(queue.shift()!) as { id: string }[]
+      for (const { id } of rows)
+        if (!children.includes(id) && id !== taskId) {
+          children.push(id)
+          queue.push(id)
+        }
+    }
+    return children.length ? this.stopStarted(children, false) : { stopped: 0 }
+  }
+
   /** The person changes a parked thread's brief, or the model, effort and access its agent starts with. */
   editParked(taskId: string, edit: { prompt?: string; settings?: AgentSettings }): ParkedThread {
     return this.updateParked(taskId, (start) => ({
