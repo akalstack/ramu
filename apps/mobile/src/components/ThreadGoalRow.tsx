@@ -20,7 +20,7 @@ import { confirmClearGoal } from './confirmClearGoal'
 import { GoalPips } from './GoalPips'
 import { GoalSheet } from './GoalSheet'
 import { StatusGlyph } from './StatusGlyph'
-import { Button, Sheet, T, tap } from './ui'
+import { Button, ClampedText, Sheet, T, tap } from './ui'
 
 /** The goal settings' limit this host's goals start with. */
 function useDefaultLimit(chat: Chat) {
@@ -94,7 +94,7 @@ export function ThreadGoalRow({ chat }: { chat: Chat }) {
         ) : (
           <View style={{ padding: space.l, gap: space.s }}>
             <T tone="text2">{say('Reconnect to use these controls.')}</T>
-            <T>{goal.objective}</T>
+            <ClampedText text={goal.objective} />
           </View>
         )}
       </Sheet>
@@ -174,7 +174,7 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
         )}
         {goal ? (
           <View style={{ gap: space.xs }}>
-            <T size={font.control}>{goal.objective}</T>
+            <ClampedText text={goal.objective} size={font.control} />
             <T
               size={font.caption}
               tone={goal.status === 'blocked' ? 'need' : goal.status === 'completed' ? 'ok' : 'text2'}

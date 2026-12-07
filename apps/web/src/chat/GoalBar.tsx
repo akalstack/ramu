@@ -17,6 +17,7 @@ import {
 } from '@/icons'
 import { ChatActivityButton } from './ChatActivity'
 import { Button } from '@/components/desktop-button'
+import { ClampedText } from '@/components/clamped-text'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
@@ -56,16 +57,12 @@ function GoalDetails({
   const fallback = preferences.goals.maxTurns
   const limit = goalTurnLimit(goal, preferences.goals)
   const value = goal.maxTurns === undefined ? 'default' : goal.maxTurns === null ? 'none' : String(goal.maxTurns)
+  const reason = goalReason(goal.reason)
   return (
     <div className="goal-details flex flex-col gap-1.5 pl-[22px]">
-      <p className="goal-objective-full m-0 whitespace-pre-wrap [overflow-wrap:anywhere] select-text text-foreground">
-        {goal.objective}
-      </p>
-      {goalReason(goal.reason) && (
-        <p className="goal-reason m-0 text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
-          {goalReason(goal.reason)}
-        </p>
-      )}
+      {/* An objective runs to thousands of characters: six lines keep the state, checks and limit below in view. */}
+      <ClampedText text={goal.objective} className="goal-objective-full text-foreground" />
+      {reason && <ClampedText text={reason} className="goal-reason text-muted-foreground" />}
       <GoalFacts goal={goal} />
       {goal.status !== 'completed' && <GoalQuickCheck goal={goal} onToggle={onQuickCheck} />}
       <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">

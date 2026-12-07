@@ -173,6 +173,7 @@ export function NeedsYouRow({
   mark,
   title,
   meta,
+  metaTitle,
   at,
   trailing,
   onOpen,
@@ -187,6 +188,8 @@ export function NeedsYouRow({
   mark?: ReactNode
   title: ReactNode
   meta?: ReactNode
+  /** The whole of a detail the one line cuts short, such as why a goal is blocked, shown on hover. */
+  metaTitle?: string
   /** When it last changed; shown as its age unless `trailing` replaces it. */
   at?: number
   trailing?: ReactNode
@@ -220,7 +223,11 @@ export function NeedsYouRow({
       {mark}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-foreground">{title}</span>
-        {meta && <span className="block truncate text-caption text-muted-foreground">{meta}</span>}
+        {meta && (
+          <span className="block truncate text-caption text-muted-foreground" title={metaTitle}>
+            {meta}
+          </span>
+        )}
       </span>
       {trailing ?? (
         <span className="min-w-6 flex-none text-right text-caption text-muted-foreground tabular-nums">

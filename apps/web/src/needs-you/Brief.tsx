@@ -221,6 +221,7 @@ function BriefRowView({
           {where && !detail && ` · ${where}`}
         </>
       }
+      metaTitle={content.detail}
       at={content.at}
       disabled={!online}
       onOpen={open}

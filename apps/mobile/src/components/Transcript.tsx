@@ -148,7 +148,7 @@ import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/share
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { fileLinkChecksFor, useOpenFile } from '../runtime/openFile'
-import { Button, Card, Chip, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
+import { Button, Card, Chip, ClampedText, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure, Shimmer } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
@@ -2421,9 +2421,9 @@ function ToolRow({
                   <T size={font.caption} tone="text2" style={{ width: 64 }}>
                     {translate(storeLanguage, fact.label)}
                   </T>
-                  <T size={font.caption} tone="text2" style={{ flex: 1 }} numberOfLines={4}>
-                    {fact.value}
-                  </T>
+                  <View style={{ flex: 1 }}>
+                    <ClampedText text={fact.value} lines={4} size={font.caption} tone="text2" />
+                  </View>
                 </View>
               ))}
             </View>
@@ -3501,12 +3501,8 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
       </Pressable>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
-          {item.objective ? <T>{item.objective}</T> : null}
-          {item.detail ? (
-            <T size={font.caption} tone={warn ? 'need' : 'text2'} copyable={item.detail}>
-              {item.detail}
-            </T>
-          ) : null}
+          {item.objective ? <ClampedText text={item.objective} /> : null}
+          {item.detail ? <ClampedText text={item.detail} size={font.caption} tone={warn ? 'need' : 'text2'} /> : null}
         </View>
       </Collapse>
     </View>
@@ -3540,12 +3536,8 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
       </Pressable>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
-          <T>{item.objective}</T>
-          {item.detail ? (
-            <T size={font.caption} tone="text2" copyable={item.detail}>
-              {item.detail}
-            </T>
-          ) : null}
+          <ClampedText text={item.objective} />
+          {item.detail ? <ClampedText text={item.detail} size={font.caption} tone="text2" /> : null}
         </View>
       </Collapse>
     </View>

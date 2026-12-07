@@ -3,6 +3,7 @@ import { BottomSearch } from './BottomSearch'
 import type { SheetSearchProps } from './NativeSheet'
 import { NativeSheet } from './NativeSheet'
 import { pastScrollEdge } from '../runtime/scrollSurface'
+import { clampToggle } from '../runtime/textClamp'
 import {
   createContext,
   useContext,
@@ -131,6 +132,56 @@ export function T({
         own,
       ]}
     />
+  )
+}
+
+/**
+ * Long plain text (a goal's objective, why it stands where it does) held to `lines` lines, selectable, with its line
+ * breaks kept and Show more / Show less under it only when lines are hidden. It opens in place and only on a tap.
+ */
+export function ClampedText({
+  text,
+  lines = 6,
+  ...props
+}: Omit<ComponentProps<typeof T>, 'children' | 'numberOfLines'> & { text: string; lines?: number }) {
+  const say = useSay()
+  const [open, setOpen] = useState(false)
+  const [measured, setMeasured] = useState<number | null>(null)
+  const toggle = clampToggle(measured, lines, open)
+  return (
+    <View>
+      {/* The whole text laid out unseen at the same width counts its lines, which the clamped copy cannot report. */}
+      <T
+        {...props}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        pointerEvents="none"
+        style={[props.style, { position: 'absolute', left: 0, right: 0, opacity: 0 }]}
+        onTextLayout={(event) => setMeasured(event.nativeEvent.lines.length)}
+      >
+        {text}
+      </T>
+      <T {...props} selectable numberOfLines={open ? undefined : lines}>
+        {text}
+      </T>
+      {toggle ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          hitSlop={8}
+          style={{ alignSelf: 'flex-start', paddingTop: space.xs }}
+          onPress={() => {
+            tap()
+            setOpen((value) => !value)
+          }}
+        >
+          <T size={font.caption} weight="600" tone="accent">
+            {toggle === 'less' ? say('Show less') : say('Show more')}
+          </T>
+        </Pressable>
+      ) : null}
+    </View>
   )
 }
 
