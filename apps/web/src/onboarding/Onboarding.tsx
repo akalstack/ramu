@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { cn } from 'cn'
+import { History } from '@/icons'
 import { providerEnabled, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -259,11 +260,11 @@ export function Onboarding() {
               </Button>
             ))}
           </nav>
-          <p className="m-0 mb-1 text-caption text-muted-foreground">
+          <p className="m-0 mb-1 text-caption text-(--text-3)">
             {t('Welcome to Ramu')} · {t('Step {0} of {1}', { 0: step + 1, 1: STEP_KINDS.length })} · {t(text.name)}
           </p>
           <DialogTitle className="m-0 text-heading font-semibold tracking-[-0.01em]">{t(text.title)}</DialogTitle>
-          <p id="onboarding-lead" className="m-0 mt-1.5 text-muted-foreground">
+          <p id="onboarding-lead" className="m-0 mt-1.5 text-control text-muted-foreground">
             {t(text.lead)}
           </p>
         </div>
@@ -271,12 +272,13 @@ export function Onboarding() {
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-4">
           {key === 'agents' && (
             <section
-              className="mb-4 flex flex-wrap items-center gap-2 rounded-(--radius-m) bg-fill p-3"
+              className="mb-2.5 flex flex-wrap items-center gap-2 rounded-(--radius-m) bg-sunken px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--line)]"
               aria-label={t('Restore your settings?')}
             >
+              <History size={16} className="flex-none text-(--text-3)" />
               <div className="min-w-0 flex-1">
-                <strong className="text-control">{t('Restore your settings?')}</strong>
-                <p className="m-0 text-caption text-muted-foreground">
+                <strong className="block font-semibold">{t('Restore your settings?')}</strong>
+                <p className="m-0 text-caption text-(--text-3)">
                   {t(
                     'Bring theme, models, rules and identities from a backup or another of your hosts. Nothing changes until you review it.',
                   )}
@@ -322,7 +324,7 @@ export function Onboarding() {
             {error}
           </p>
         )}
-        <div className="flex flex-none items-center gap-2 border-t border-(--line) px-6 py-3.5">
+        <div className="flex h-14 flex-none items-center gap-2 border-t border-(--line) px-6">
           <Button variant="ghost" disabled={busy} onClick={() => void finish()}>
             {t('Set up later')}
           </Button>
@@ -339,6 +341,7 @@ export function Onboarding() {
             onClick={() => void go(step + 1)}
           >
             {last ? t('Start working') : t('Continue')}
+            <kbd aria-hidden>↩</kbd>
           </Button>
         </div>
       </DialogContent>

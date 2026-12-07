@@ -16,6 +16,7 @@ import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { invoke } from '../../ipc'
 import type { MenuEntry } from '../../Menu'
+import { formatKeys } from '../../commands'
 import type { useWorkspace } from '../../workspace/workspace'
 import { baseName, parentOf } from './paths'
 import { explorerClipboard, type PlaceSource, type TreeAction } from './shared'
@@ -45,6 +46,16 @@ type Ctx = {
   fail: (reason: unknown) => void
 }
 
+/** The keys the tree answers to (`onTreeKey` in RepoTree), shown beside the items they run. */
+export const treeKeys = () => ({
+  cut: formatKeys('mod+x'),
+  copy: formatKeys('mod+c'),
+  paste: formatKeys('mod+v'),
+  rename: 'F2',
+  // The tree deletes on ⌘⌫ on a Mac and on Delete elsewhere.
+  delete: formatKeys('mod') === '⌘' ? '⌘⌫' : 'Delete',
+})
+
 /** Context menu of a tree row: a multi-selection gets bulk actions, a single entry the full set. */
 export function explorerMenuEntries({
   ws,
@@ -72,6 +83,7 @@ export function explorerMenuEntries({
   const fromSystem =
     systemFiles.length > 0 && !(clip && (clip.systemFiles === undefined || systemFiles.join('\n') === clip.systemFiles))
   const pasting = fromSystem ? systemFiles : (clip?.paths ?? [])
+  const KEYS = treeKeys()
   const downloadEntry = (entries: DirEntry[]) =>
     isLocal
       ? []
@@ -99,6 +111,7 @@ export function explorerMenuEntries({
               {targets.length} {t(' items')}
             </>
           ),
+          keys: KEYS.cut,
           onSelect: () =>
             setClip(
               targets.map((entry) => entry.path),
@@ -114,6 +127,7 @@ export function explorerMenuEntries({
               {targets.length} {t(' items')}
             </>
           ),
+          keys: KEYS.copy,
           onSelect: () =>
             setClip(
               targets.map((entry) => entry.path),
@@ -140,6 +154,7 @@ export function explorerMenuEntries({
               {t('Delete {0} items…', { '0': targets.length })}
             </>
           ),
+          keys: KEYS.delete,
           disabled: busy,
           danger: true,
           onSelect: () => deletePicked(target),
@@ -205,6 +220,7 @@ export function explorerMenuEntries({
                     {t('Cut')}
                   </>
                 ),
+                keys: KEYS.cut,
                 onSelect: () => setClip([target.path], true),
               },
               {
@@ -215,6 +231,7 @@ export function explorerMenuEntries({
                     {t('Copy')}
                   </>
                 ),
+                keys: KEYS.copy,
                 onSelect: () => setClip([target.path], false),
               },
             ]
@@ -232,6 +249,7 @@ export function explorerMenuEntries({
             </>
           ),
           disabled: busy || !pasting.length,
+          keys: KEYS.paste,
           onSelect: () => void paste(pasteDir),
         },
         ...(target.path
@@ -295,6 +313,7 @@ export function explorerMenuEntries({
                     {t('Rename…')}
                   </>
                 ),
+                keys: KEYS.rename,
                 disabled: busy,
                 onSelect: () => begin({ type: 'rename', entry: target }),
               },
@@ -306,6 +325,7 @@ export function explorerMenuEntries({
                     {t('Delete…')}
                   </>
                 ),
+                keys: KEYS.delete,
                 disabled: busy,
                 danger: true,
                 onSelect: () => deletePicked(target),

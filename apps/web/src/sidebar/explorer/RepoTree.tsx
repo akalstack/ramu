@@ -30,6 +30,12 @@ import { TreeRow, type TreeRowHandlers } from './TreeRow'
 import { useRepoListing } from './useRepoListing'
 import { useHost } from '../../workspace/HostProvider'
 import { useChatMadeFiles } from '../../ramu/ChatChanges'
+import type { GitMark } from './gitMarks'
+import { useGitMarks } from './useGitMarks'
+import { NewEntryField } from './NewEntryField'
+
+/** A folder holding a change somewhere below it reads as modified, as Source Control's folders do. */
+const FOLDER_MARK: GitMark = { letter: 'M', tone: 'modified' }
 
 export function RepoTree({
   taskId,
@@ -45,6 +51,7 @@ export function RepoTree({
 }) {
   useLanguage()
   const made = useChatMadeFiles()
+  const marks = useGitMarks(taskId, binding)
   const ws = useWorkspace()
   const host = useHost()
   const { invoke } = host
@@ -461,6 +468,8 @@ export function RepoTree({
     setError(null)
     setName(next.type === 'rename' ? next.entry.name : '')
     setAction(next)
+    // The new name is typed inside the folder it goes in, so that folder opens.
+    if (next.type === 'create' && !open.has(next.parent)) toggle(next.parent)
   }
   const multi = picked.length > 1 && picked.includes(target.path)
   const targets = multi ? pickedEntries : [target]
@@ -616,37 +625,89 @@ export function RepoTree({
     },
   }
 
+  const markOf = (entry: DirEntry): GitMark | undefined =>
+    marks.files.get(entry.path) ?? (entry.kind === 'dir' && marks.dirs.has(entry.path) ? FOLDER_MARK : undefined)
+  /** Files deleted from the working tree keep a row in their folder until committed; it opens their diff. */
+  const deletedRows = (dir: string, listed: DirEntry[]) =>
+    marks.deleted
+      .filter((path) => parentOf(path) === dir && !listed.some((entry) => entry.path === path))
+      .map((path) => (
+        <TreeRow
+          key={`deleted:${path}`}
+          entry={{ name: baseName(path), path, kind: 'file' }}
+          depth={depthOf(path)}
+          repoId={binding.repoId}
+          isOpen={false}
+          isSelected={false}
+          isPicked={false}
+          isDropTarget={false}
+          mark={marks.files.get(path)}
+          handlers={deletedHandlers}
+        />
+      ))
+  const depthOf = (path: string) => path.split('/').length
+  const deletedHandlers: TreeRowHandlers = {
+    ...handlers,
+    onContextMenu: (event) => event.preventDefault(),
+    onContextKey: () => {},
+    onDragStart: (event) => event.preventDefault(),
+    onOpenPinned: (e) =>
+      ws.openView(taskId, { kind: 'diff', repoId: binding.repoId, path: e.path, staged: 'all', preview: false }),
+    onClick: (_event, e) => ws.openView(taskId, { kind: 'diff', repoId: binding.repoId, path: e.path, staged: 'all' }),
+  }
+  const newField = (dir: string, depth: number) =>
+    action?.type === 'create' && action.parent === dir ? (
+      <NewEntryField
+        kind={action.kind}
+        depth={depth}
+        name={name}
+        setName={setName}
+        nameInput={nameInput}
+        busy={busy}
+        error={error}
+        onCancel={() => {
+          if (!busy) setAction(null)
+        }}
+        onConfirm={() => void confirmAction()}
+      />
+    ) : null
+
   const render = (dir: string, depth: number) =>
     children[dir] === undefined ? (
       <TreeLoading depth={depth} />
     ) : (
-      children[dir].map((e) => {
-        const isFile = e.kind !== 'dir'
-        return (
-          <div key={e.path}>
-            <TreeRow
-              entry={e}
-              depth={depth}
-              repoId={binding.repoId}
-              isOpen={open.has(e.path)}
-              isSelected={isFile && e.path === selectedPath}
-              isPicked={picked.includes(e.path) && (isFile || showFolderSelection)}
-              isDropTarget={dropDir === e.path}
-              isMade={isFile && made.has(e.path)}
-              rowRef={isFile && e.path === selectedPath ? selectedRow : undefined}
-              handlers={handlers}
-            />
-            {e.kind === 'dir' && open.has(e.path) && (
-              <div
-                className={TREE_CHILDREN_CLASS}
-                style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
-              >
-                {render(e.path, depth + 1)}
-              </div>
-            )}
-          </div>
-        )
-      })
+      <>
+        {newField(dir, depth)}
+        {children[dir].map((e) => {
+          const isFile = e.kind !== 'dir'
+          return (
+            <div key={e.path}>
+              <TreeRow
+                entry={e}
+                depth={depth}
+                repoId={binding.repoId}
+                isOpen={open.has(e.path)}
+                isSelected={isFile && e.path === selectedPath}
+                isPicked={picked.includes(e.path) && (isFile || showFolderSelection)}
+                isDropTarget={dropDir === e.path}
+                isMade={isFile && made.has(e.path)}
+                mark={markOf(e)}
+                rowRef={isFile && e.path === selectedPath ? selectedRow : undefined}
+                handlers={handlers}
+              />
+              {e.kind === 'dir' && open.has(e.path) && (
+                <div
+                  className={TREE_CHILDREN_CLASS}
+                  style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
+                >
+                  {render(e.path, depth + 1)}
+                </div>
+              )}
+            </div>
+          )
+        })}
+        {deletedRows(dir, children[dir])}
+      </>
     )
 
   return (
@@ -663,7 +724,7 @@ export function RepoTree({
       }}
     >
       {context.menu}
-      {action && (
+      {action && action.type !== 'create' && (
         <ActionDialog
           action={action}
           repoName={binding.repoName}
@@ -699,9 +760,14 @@ export function RepoTree({
         title={binding.cwd}
       >
         <TreeCaret open={open.has('')} />
-        <span className="strong font-semibold">{binding.repoName}</span>
-        <span className="muted text-muted-foreground small text-caption">
-          {binding.folderOnly ? 'folder' : binding.mode === 'worktree' ? binding.taskBranch : 'checkout'}
+        <span className="strong flex-none font-semibold text-foreground">{binding.repoName}</span>
+        <span className="muted min-w-0 truncate text-caption text-(--text-3)">
+          {[
+            computers ? hostName(host.id) : null,
+            binding.folderOnly ? t('folder') : binding.mode === 'worktree' ? binding.taskBranch : t('checkout'),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
       </Button>
       {open.has('') && (

@@ -615,12 +615,19 @@ kbd,
 .explorer-panel :is(.tree-row, .tree-root):hover:not(:disabled) {
   @apply bg-hover;
 }
-.explorer-panel .tree-row:is(.picked, .selected),
-.explorer-panel .tree-row:is(.picked, .selected):hover:not(:disabled) {
-  @apply bg-accent;
+/* The open file takes the selected fill; other picked rows the hover fill with a hairline, so both read at once. */
+.explorer-panel .tree-row.selected,
+.explorer-panel .tree-row.selected:hover:not(:disabled) {
+  @apply [background:var(--selected)];
+}
+.explorer-panel .tree-row.picked:not(.selected),
+.explorer-panel .tree-row.picked:not(.selected):hover:not(:disabled) {
+  @apply [background:var(--hover)];
+  @apply [box-shadow:inset_0_0_0_1px_var(--line-2)];
 }
 .explorer-panel :is(.tree-row, .tree-root).drop-target {
   @apply bg-brand-wash;
+  @apply [box-shadow:inset_0_0_0_1px_color-mix(in_srgb,_var(--accent)_45%,_transparent)];
 }
 /* Composite translucent feedback only for headers that sit above other rows. */
 .explorer-panel :is(.tree-root, .tree-folder-sticky):hover:not(:disabled) {
@@ -1064,6 +1071,14 @@ body {
 [data-slot='switch'] ~ input[type='checkbox']::after,
 [data-slot='switch'] > input::after {
   @apply [content:none];
+}
+/* The neutral switch (DIRECTION.md): on is the ink with a surface thumb, since violet means running work. */
+[data-slot='switch'].switch-ink[data-checked] {
+  @apply [background:var(--text)];
+}
+[data-slot='switch'].switch-ink > [data-slot='switch-thumb'] {
+  @apply [background:var(--surface)];
+  @apply [box-shadow:0_1px_2px_rgb(0_0_0/0.2)];
 }
 
 /* Floating menus: translucent so the blur behind them shows. On by default, no setting needed. */

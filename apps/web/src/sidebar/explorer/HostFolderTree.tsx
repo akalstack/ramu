@@ -198,7 +198,7 @@ export function HostFolderTree({ taskId, filePath }: { taskId: string; filePath:
           title={absolute(root)}
         >
           <TreeCaret open={open.has(root)} />
-          <span className="strong font-semibold">{t('Outside the project')}</span>
+          <span className="strong font-semibold text-foreground">{t('Outside the project')}</span>
           <span className="muted text-muted-foreground small text-caption min-w-0 overflow-hidden text-ellipsis">
             {absolute(root)}
           </span>

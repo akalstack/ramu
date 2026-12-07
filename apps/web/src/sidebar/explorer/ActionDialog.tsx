@@ -6,7 +6,7 @@ import { t, useLanguage } from '../../i18n'
 import { Dialog } from '../../Menu'
 import type { TreeAction } from './shared'
 
-/** Confirms creating, renaming or deleting entries in a repository tree. */
+/** Confirms renaming or deleting entries in a repository tree; new entries are named in place (`NewEntryField`). */
 export function ActionDialog({
   action,
   repoName,
@@ -18,7 +18,7 @@ export function ActionDialog({
   onCancel,
   onConfirm,
 }: {
-  action: TreeAction
+  action: Exclude<TreeAction, { type: 'create' }>
   repoName: string
   name: string
   setName: (name: string) => void
@@ -32,16 +32,8 @@ export function ActionDialog({
   const { viewOnly, canWrite } = useHostWriteAccess()
   return (
     <Dialog
-      title={
-        action.type === 'create'
-          ? action.kind === 'file'
-            ? t('New file')
-            : t('New folder')
-          : action.type === 'rename'
-            ? t('Rename')
-            : t('Delete permanently?')
-      }
-      confirmLabel={action.type === 'create' ? t('Create') : action.type === 'rename' ? t('Rename') : t('Delete')}
+      title={action.type === 'rename' ? t('Rename') : t('Delete permanently?')}
+      confirmLabel={action.type === 'rename' ? t('Rename') : t('Delete')}
       danger={action.type === 'delete'}
       busy={busy}
       confirmDisabled={viewOnly}
@@ -80,10 +72,7 @@ export function ActionDialog({
               }}
             />
           </label>
-          <p className="muted text-muted-foreground small text-caption">
-            {repoName}
-            {action.type === 'create' && action.parent ? ` / ${action.parent}` : ''}
-          </p>
+          <p className="muted text-muted-foreground small text-caption">{repoName}</p>
         </>
       )}
     </Dialog>

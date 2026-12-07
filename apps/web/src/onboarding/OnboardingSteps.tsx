@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, Check, ExternalLink, GitPullRequest, Laptop, QrCode, Smartphone, Sunrise } from '@/icons'
+import { Bell, Check, ExternalLink, GitPullRequest, Laptop, QrCode, RefreshCw, Smartphone, Sunrise } from '@/icons'
 import { briefTimes } from '@ramu/shared/morningBrief'
 import { Dropdown } from '../Menu'
-import { cn } from 'cn'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AgentSettings, NetworkStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { RowButton } from '@/components/row-button'
-import { Badge } from '@/components/ui/badge'
-import { Switch } from '@/components/ui/switch'
 import { accessModes } from '../chat/AgentControls'
 import { invoke, ramu } from '../ipc'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
-import { Group, Row } from './parts'
+import { Choice, Group, Row, SetupSwitch } from './parts'
 import { AccountSignIn } from './SignInRows'
 import { LoadingDots } from '@/components/loading-dots'
 import { PairingCode } from '../settings/PairingCode'
@@ -91,7 +87,7 @@ export function AgentsStep({
       )}
       {/* The choice comes first; the list below is where an agent is signed in or turned on to join it. */}
       {leads.length > 0 && (
-        <h3 id="onboarding-default-agent" className="m-0 text-caption font-medium text-muted-foreground">
+        <h3 id="onboarding-default-agent" className="m-0 mt-1 text-caption font-medium text-(--text-3)">
           {t('Default agent')}
         </h3>
       )}
@@ -99,7 +95,7 @@ export function AgentsStep({
         <div
           role="radiogroup"
           aria-labelledby="onboarding-default-agent"
-          className="overflow-hidden rounded-(--radius-m) bg-fill [&>*+*]:border-t [&>*+*]:border-(--line)"
+          className="overflow-hidden rounded-(--radius-m) shadow-[inset_0_0_0_1px_var(--line)] [&>*+*]:border-t [&>*+*]:border-(--line)"
         >
           {leads.map((provider) => (
             <Choice
@@ -117,12 +113,12 @@ export function AgentsStep({
         </div>
       )}
       {statuses !== null && (
-        <h3 className="m-0 mt-2 text-caption font-medium text-muted-foreground">
+        <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">
           {leads.length ? t('Agents on this host') : t('Sign in to an agent to choose your default')}
         </h3>
       )}
       {statuses === null ? (
-        <p className="m-0 text-caption text-muted-foreground" role="status">
+        <p className="m-0 text-caption text-(--text-3)" role="status">
           {t('Looking for installed agents…')}
         </p>
       ) : (
@@ -152,14 +148,15 @@ export function AgentsStep({
               >
                 {!on ? null : status.installed ? (
                   status.signIn?.default?.signedIn ? (
-                    <Check size={16} className="text-brand" aria-label={t('Signed in')} />
+                    <Check size={16} className="text-ok" aria-label={t('Signed in')} />
                   ) : (
-                    <Button variant="secondary" onClick={() => void signIn(status)}>
+                    <Button size="sm" variant="secondary" onClick={() => void signIn(status)}>
                       {t('Sign in')}
                     </Button>
                   )
                 ) : (
                   <Button
+                    size="sm"
                     variant="ghost"
                     onClick={() => void ramu.invoke('app.openExternal', status.docsUrl).catch(() => {})}
                   >
@@ -167,7 +164,7 @@ export function AgentsStep({
                     <ExternalLink size={13} />
                   </Button>
                 )}
-                <Switch
+                <SetupSwitch
                   aria-label={t('Use {0}', { 0: providerName(status.provider) })}
                   title={lastOn ? t('At least one agent stays on') : undefined}
                   checked={on}
@@ -181,6 +178,7 @@ export function AgentsStep({
       )}
       <div className="flex flex-wrap items-center gap-3">
         <Button
+          size="sm"
           variant="ghost"
           disabled={checking}
           onClick={() => {
@@ -188,46 +186,11 @@ export function AgentsStep({
             void onRefresh().finally(() => setChecking(false))
           }}
         >
+          <RefreshCw size={14} />
           {checking ? t('Checking…') : t('Check again')}
         </Button>
       </div>
     </div>
-  )
-}
-
-/** A radio row: the choice, a short note and the check, as Settings cards show a selection. */
-function Choice({
-  selected,
-  title,
-  note,
-  onSelect,
-}: {
-  selected: boolean
-  title: ReactNode
-  note?: ReactNode
-  onSelect(): void
-}) {
-  return (
-    <RowButton
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={cn('gap-3 rounded-none px-4 py-2.5 text-foreground', selected && 'bg-hover')}
-    >
-      <span className="min-w-0 flex-1">
-        <strong className="flex items-center gap-2 font-medium">{title}</strong>
-        {note && <span className="mt-0.5 block text-caption leading-[18px] text-muted-foreground">{note}</span>}
-      </span>
-      <span
-        aria-hidden
-        className={cn(
-          'flex size-4 flex-none items-center justify-center rounded-full border',
-          selected ? 'border-primary bg-primary text-primary-foreground' : 'border-(--edge)',
-        )}
-      >
-        {selected && <Check size={11} strokeWidth={3} />}
-      </span>
-    </RowButton>
   )
 }
 
@@ -242,11 +205,11 @@ export function ReviewStep({ on, onChange, second }: { on: boolean; onChange(on:
         <Row
           title={
             <>
-              <GitPullRequest size={15} className="text-muted-foreground" />
+              <GitPullRequest size={14} className="flex-none text-(--text-3)" />
               {t('Review my changes before pull requests')}
-              <Badge variant="outline" className="font-normal">
+              <span className="h-[18px] flex-none rounded-(--radius-chip) px-1.5 text-micro leading-[18px] font-medium text-(--text-3) shadow-[inset_0_0_0_1px_var(--line-2)]">
                 {t('Uses more tokens')}
-              </Badge>
+              </span>
             </>
           }
           help={
@@ -259,10 +222,14 @@ export function ReviewStep({ on, onChange, second }: { on: boolean; onChange(on:
                 )
           }
         >
-          <Switch aria-label={t('Review my changes before pull requests')} checked={on} onCheckedChange={onChange} />
+          <SetupSwitch
+            aria-label={t('Review my changes before pull requests')}
+            checked={on}
+            onCheckedChange={onChange}
+          />
         </Row>
       </Group>
-      <p className="m-0 text-caption text-muted-foreground">
+      <p className="m-0 text-caption text-(--text-3)">
         {t('Other features that spend tokens keep their defaults. Change any of them later in Settings.')}
       </p>
     </div>
@@ -292,54 +259,65 @@ export function AwayStep({
   onError(message: string): void
 }) {
   return (
-    <div className="flex flex-col gap-4">
-      <Group>
-        <Row
-          title={
-            <>
-              <Laptop size={15} className="text-muted-foreground" />
-              {t('Keep working while I’m away')}
-            </>
-          }
-          help={t(
-            'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.',
-          )}
-        >
-          <Switch aria-label={t('Keep working while I’m away')} checked={keepWorking} onCheckedChange={onKeepWorking} />
-        </Row>
-        <Row
-          title={
-            <>
-              <Bell size={15} className="text-muted-foreground" />
-              {t('Notifications')}
-            </>
-          }
-          help={t('Tell me when an agent finishes, needs input or fails.')}
-        >
-          <Switch aria-label={t('Notifications')} checked={notify} onCheckedChange={onNotify} />
-        </Row>
-        <Row
-          title={
-            <>
-              <Sunrise size={15} className="text-muted-foreground" />
-              {t('Morning brief')}
-            </>
-          }
-          help={t('What finished overnight, what waits on you and today’s routines, once a day.')}
-        >
-          <Dropdown
-            label={t('Morning brief')}
-            value={brief}
-            options={[
-              { value: 'off', label: t('Off') },
-              ...briefTimes(brief).map((time) => ({ value: time, label: time })),
-            ]}
-            onChange={onBrief}
-          />
-        </Row>
-      </Group>
-      <ReachStep onError={onError} />
-    </div>
+    <ReachStep
+      onError={onError}
+      settings={
+        <>
+          <Row
+            title={
+              <>
+                <Laptop size={14} className="flex-none text-(--text-3)" />
+                {t('Keep working while I’m away')}
+              </>
+            }
+            reason={t('starts at login, stays awake on power')}
+            tooltip={t(
+              'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.',
+            )}
+          >
+            <SetupSwitch
+              aria-label={t('Keep working while I’m away')}
+              checked={keepWorking}
+              onCheckedChange={onKeepWorking}
+            />
+          </Row>
+          <Row
+            title={
+              <>
+                <Bell size={14} className="flex-none text-(--text-3)" />
+                {t('Notifications')}
+              </>
+            }
+            reason={t('finishes, needs input or fails')}
+            tooltip={t('Tell me when an agent finishes, needs input or fails.')}
+          >
+            <SetupSwitch aria-label={t('Notifications')} checked={notify} onCheckedChange={onNotify} />
+          </Row>
+          <Row
+            title={
+              <>
+                <Sunrise size={14} className="flex-none text-(--text-3)" />
+                {t('Morning brief')}
+              </>
+            }
+            reason={t('once a day')}
+            tooltip={t('What finished overnight, what waits on you and today’s routines, once a day.')}
+          >
+            <div className="w-24 flex-none">
+              <Dropdown
+                label={t('Morning brief')}
+                value={brief}
+                options={[
+                  { value: 'off', label: t('Off') },
+                  ...briefTimes(brief).map((time) => ({ value: time, label: time })),
+                ]}
+                onChange={onBrief}
+              />
+            </div>
+          </Row>
+        </>
+      }
+    />
   )
 }
 
@@ -361,7 +339,7 @@ export function AccessStep({ access, onAccess }: { access: Access; onAccess(acce
               selected={access === key}
               title={
                 <>
-                  <Icon size={15} className="text-muted-foreground" />
+                  <Icon size={14} className="flex-none text-(--text-3)" />
                   {t(label)}
                 </>
               }
@@ -371,7 +349,7 @@ export function AccessStep({ access, onAccess }: { access: Access; onAccess(acce
           ))}
         </div>
       </Group>
-      <p className="m-0 text-caption text-muted-foreground">
+      <p className="m-0 text-caption text-(--text-3)">
         {t('Commands that can destroy work, and production deploys, ask first in every mode.')}
       </p>
     </div>
@@ -383,7 +361,14 @@ export function AccessStep({ access, onAccess }: { access: Access; onAccess(acce
  * and shows a QR code the phone's camera opens, then says which device paired. The Ramu account stays the way to
  * connect from anywhere.
  */
-function ReachStep({ onError }: { onError(message: string): void }) {
+function ReachStep({
+  onError,
+  settings,
+}: {
+  onError(message: string): void
+  /** The step's other rows; the phone's row joins their group until its code shows. */
+  settings: ReactNode
+}) {
   const [status, setStatus] = useState<NetworkStatus | null>(null)
   const [showing, setShowing] = useState(false),
     [busy, setBusy] = useState(false)
@@ -420,9 +405,12 @@ function ReachStep({ onError }: { onError(message: string): void }) {
   }
   if (!status)
     return (
-      <p className="m-0 text-caption text-muted-foreground" role="status">
-        {t('Checking this host…')}
-      </p>
+      <div className="flex flex-col gap-3">
+        <Group>{settings}</Group>
+        <p className="m-0 text-caption text-(--text-3)" role="status">
+          {t('Checking this host…')}
+        </p>
+      </div>
     )
   const offer = pairing.offer
   const url = offer ? defaultPairUrl(offer.urls) : undefined
@@ -430,29 +418,35 @@ function ReachStep({ onError }: { onError(message: string): void }) {
     <div className="flex flex-col gap-3">
       {!showing ? (
         <Group>
+          {settings}
           <Row
             title={
               <>
-                <Smartphone size={15} className="text-muted-foreground" />
+                <Smartphone size={14} className="flex-none text-(--text-3)" />
                 {t('Your phone')}
               </>
             }
+            reason={t('follow threads and answer approvals')}
+            tooltip={t('Pair it once to follow threads, review changes and answer approvals from your phone.')}
             help={
               pairingNetwork(status)
                 ? t(
-                    'Pair it once to follow threads, review changes and answer approvals from your phone. This lets devices on your network or VPN reach this host. Ramu does not encrypt that connection, so use a network you trust.',
+                    'Devices on your network or VPN can reach this host. Ramu does not encrypt that connection, so use a network you trust.',
                   )
-                : t('Pair it once to follow threads, review changes and answer approvals from your phone.')
+                : undefined
             }
           >
-            <Button variant="default" disabled={busy} onClick={() => void show()}>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void show()}>
               <QrCode size={14} />
               {t('Show pairing code')}
             </Button>
           </Row>
         </Group>
-      ) : !ready ? (
-        <p className="m-0 text-caption text-muted-foreground" role="status">
+      ) : (
+        <Group>{settings}</Group>
+      )}
+      {!showing ? null : !ready ? (
+        <p className="m-0 text-caption text-(--text-3)" role="status">
           {status.error ? (
             <ListenError
               status={status}
@@ -470,13 +464,15 @@ function ReachStep({ onError }: { onError(message: string): void }) {
             <Row
               title={
                 <>
-                  <Check size={15} className="text-primary" />
+                  <Check size={14} className="flex-none text-ok" />
                   {t('{0} is paired', { 0: pairing.joined.name })}
                 </>
               }
               help={t('It can use this host now. Manage it in Settings › Hosts and phones.')}
             >
-              <Button onClick={pairing.renew}>{t('Pair another')}</Button>
+              <Button size="sm" variant="secondary" onClick={pairing.renew}>
+                {t('Pair another')}
+              </Button>
             </Row>
           </Group>
           {/* Paired, the phone needs this host after a restart too. */}
@@ -495,7 +491,7 @@ function ReachStep({ onError }: { onError(message: string): void }) {
           </p>
         </>
       ) : (
-        <p className="m-0 text-caption text-muted-foreground" role={pairing.error ? 'alert' : 'status'}>
+        <p className="m-0 text-caption text-(--text-3)" role={pairing.error ? 'alert' : 'status'}>
           {pairing.error ?? t('Making the code…')}
         </p>
       )}

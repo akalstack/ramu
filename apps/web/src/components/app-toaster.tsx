@@ -26,6 +26,8 @@ export type AppToastData = {
   secondary?: { label: string; onClick: () => void }
   /** Opens what the toast is about (a thread, a pull request); it shows as an Open chip beside the title. */
   open?: () => void
+  /** How far work in progress has got, from 0 to 1; a 4px track under the title shows it. */
+  progress?: number
 }
 
 /** The app-wide toast manager (shadcn's). Add, update, close and promise toasts from anywhere. */
@@ -86,6 +88,20 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
               </div>
             ) : (
               <ToastTitle />
+            )}
+            {data?.progress !== undefined && (
+              <span
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(data.progress * 100)}
+                className="my-0.5 block h-1 overflow-hidden rounded-full bg-(--line)"
+              >
+                <span
+                  className="block h-full rounded-full bg-muted-foreground"
+                  style={{ width: `${Math.min(100, Math.max(0, data.progress * 100))}%` }}
+                />
+              </span>
             )}
             <ToastDescription />
             {(data?.secondary || item.actionProps) && (

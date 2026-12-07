@@ -3,9 +3,10 @@ import { Folder, FolderOpen } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { visibleName } from '@ramu/shared/text'
 import type { DirEntry } from '@ramu/shared/types'
-import { FILE_ROW, FileRowLabel } from '../FileRow'
+import { FileRowLabel } from '../FileRow'
 import { TreeCaret } from './TreeCaret'
 import { t } from '../../i18n'
+import type { GitMark } from './gitMarks'
 
 export type TreeRowHandlers = {
   onContextMenu: (event: MouseEvent<HTMLButtonElement>, entry: DirEntry) => void
@@ -19,6 +20,8 @@ export type TreeRowHandlers = {
   onClick: (event: MouseEvent<HTMLButtonElement>, entry: DirEntry) => void
 }
 
+const MARK_LABEL = { added: 'Added', modified: 'Modified', deleted: 'Deleted' } as const
+
 /** One file or folder line of a repository tree. */
 export function TreeRow({
   entry: e,
@@ -29,6 +32,7 @@ export function TreeRow({
   isPicked,
   isDropTarget,
   isMade = false,
+  mark,
   rowRef,
   handlers,
 }: {
@@ -41,6 +45,8 @@ export function TreeRow({
   isDropTarget: boolean
   /** Ramu's chat made this file: a brand dot marks it, as its reply links it. */
   isMade?: boolean
+  /** Its Git state, or a folder's when something below it changed. */
+  mark?: GitMark
   rowRef?: Ref<HTMLButtonElement>
   handlers: TreeRowHandlers
 }) {
@@ -49,7 +55,7 @@ export function TreeRow({
       variant="tree"
       ref={rowRef}
       data-path={`${repoId}:${e.path}`}
-      className={`tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.selected]:bg-accent [&.selected]:text-foreground [&.selected]:[box-shadow:none] [&.selected:hover]:bg-accent [&.selected:hover]:text-foreground [&.selected:hover]:[box-shadow:none] [&:focus-visible]:[outline-color:var(--line-2)] [&[draggable='true']]:[-webkit-user-drag:element] [&.picked]:bg-accent [&.picked]:text-foreground [&.drop-target]:bg-brand-wash [&.drop-target]:[box-shadow:none] ${FILE_ROW} w-full bg-transparent [border:none] p-[3px_4px] text-left justify-start${e.kind === 'dir' && isOpen ? ' tree-folder-sticky' : ''}${isSelected ? ' selected' : ''}${isPicked ? ' picked' : ''}${isDropTarget ? ' drop-target' : ''}`}
+      className={`tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:focus-visible]:[outline-color:var(--line-2)] [&[draggable='true']]:[-webkit-user-drag:element] flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap w-full bg-transparent [border:none] p-[3px_8px_3px_4px] text-left justify-start text-foreground${mark ? ` mark-${mark.tone}` : ''} [&.mark-added]:text-ok [&.mark-deleted]:text-bad [&.mark-added_svg]:text-ok [&.mark-deleted_svg]:text-bad [&.mark-deleted_.file+span]:line-through [&.mark-deleted_.file+span]:decoration-[color-mix(in_srgb,var(--bad)_50%,transparent)]${e.kind === 'dir' && isOpen ? ' tree-folder-sticky' : ''}${isSelected ? ' selected' : ''}${isPicked ? ' picked' : ''}${isDropTarget ? ' drop-target' : ''}`}
       aria-expanded={e.kind === 'dir' ? isOpen : undefined}
       aria-current={isSelected ? 'page' : undefined}
       onContextMenu={(event) => handlers.onContextMenu(event, e)}
@@ -99,8 +105,16 @@ export function TreeRow({
         <FileRowLabel path={e.path} name={visibleName(e.name)} />
       )}
       {isMade && (
-        <span className="ml-auto mr-1 size-1.5 flex-none rounded-full bg-brand" title={t('Made by the chat')}>
+        <span className="ml-1.5 size-1.5 flex-none rounded-full bg-brand" title={t('Made by the chat')}>
           <span className="sr-only">{t('Made by the chat')}</span>
+        </span>
+      )}
+      {mark && (
+        <span
+          className={`ml-auto flex-none pl-2 font-mono text-micro font-medium ${mark.tone === 'added' ? 'text-ok' : mark.tone === 'deleted' ? 'text-bad' : 'text-muted-foreground'}`}
+          title={t(MARK_LABEL[mark.tone])}
+        >
+          {mark.letter}
         </span>
       )}
     </Button>
