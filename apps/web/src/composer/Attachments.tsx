@@ -258,6 +258,7 @@ function AttachmentPreview({
           ([-1, 1] as const).map((direction) => (
             <Button
               key={direction}
+              data-image-chrome
               variant="secondary"
               size="icon"
               className={cn(

@@ -13621,7 +13621,7 @@ test('the image viewer says an image was saved or copied, or why not, above the 
     },
     'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    '../runtime/imageGallery': { restHeight: (height) => height },
+    '../runtime/imageGallery': { restBox: (screen) => screen },
   })
   const press = async (label) => {
     const tree = nodes(hookHarness().render(() => ImageViewer({ images: [{ uri: 'a' }], index: 0, onClose() {} })))

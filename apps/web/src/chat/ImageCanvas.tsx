@@ -3,13 +3,57 @@ import { ChevronDown, Minimize2, Minus, Plus, RotateCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'
-import { fitView, keepInFrame, MAX_SCALE, MIN_SCALE, stepScale, zoomTo, type ImageView, type Size } from './imageView'
+import {
+  fitView,
+  keepInFrame,
+  MAX_SCALE,
+  MIN_SCALE,
+  stepScale,
+  zoomTo,
+  type ImageView,
+  type Insets,
+  type Size,
+} from './imageView'
 
 const TOOL =
   'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover'
 /** Scaled up this far, a picture is being looked at by its pixels, so they are drawn sharp. */
 const PIXELS_FROM = 4
 const PAN_STEP = 60
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/**
+ * How far the chrome drawn over the canvas reaches in from each of its edges: its own zoom bar, and anything its viewer
+ * lays over it marked `data-image-chrome`, such as the arrows to the next picture. Each piece counts against the edge it
+ * takes the least room to clear.
+ */
+function chromeInsets(canvas: HTMLElement): Insets {
+  const box = canvas.getBoundingClientRect()
+  // A dialog that opens by growing scales everything in it for a moment; the insets are in the canvas's own pixels.
+  const zoom = box.width / canvas.offsetWidth || 1
+  const insets = { ...NO_INSETS }
+  for (const piece of (canvas.parentElement ?? canvas).querySelectorAll<HTMLElement>('[data-image-chrome]')) {
+    const r = piece.getBoundingClientRect()
+    if (
+      !r.width ||
+      !r.height ||
+      r.right <= box.left ||
+      r.left >= box.right ||
+      r.bottom <= box.top ||
+      r.top >= box.bottom
+    )
+      continue
+    const reach = {
+      top: r.bottom - box.top,
+      right: box.right - r.left,
+      bottom: box.bottom - r.top,
+      left: r.right - box.left,
+    }
+    const edge = (Object.keys(reach) as (keyof Insets)[]).reduce((a, b) => (reach[b] < reach[a] ? b : a))
+    insets[edge] = Math.max(insets[edge], Math.ceil(reach[edge] / zoom))
+  }
+  return insets
+}
 
 /**
  * A picture on a canvas that moves as in Figma: scrolling or dragging pans, a pinch or ⌘/Ctrl and scroll zooms where
@@ -31,8 +75,10 @@ export function ImageCanvas({
   onStep?: (direction: 1 | -1) => void
 }) {
   useLanguage()
+  const canvasRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const [frame, setFrame] = useState<Size>({ width: 0, height: 0 })
+  const [insets, setInsets] = useState<Insets>(NO_INSETS)
   const [natural, setNatural] = useState<Size | null>(null)
   const [rotation, setRotation] = useState(0)
   // Null while fitted, which follows the frame.
@@ -40,21 +86,36 @@ export function ImageCanvas({
   const [dragging, setDragging] = useState(false)
   const turned = rotation % 180 !== 0
   const image = natural && (turned ? { width: natural.height, height: natural.width } : natural)
-  const fitted = image && frame.width ? fitView(image, frame) : null
-  const view = moved && image ? keepInFrame(moved, image, frame) : fitted
+  const fitted = image && frame.width ? fitView(image, frame, insets) : null
+  const view = moved && image ? keepInFrame(moved, image, frame, insets) : fitted
 
+  // The frame and the chrome over it are measured again whenever either changes size, as the window does.
   useEffect(() => {
+    const canvas = canvasRef.current
     const element = frameRef.current
-    if (!element) return
-    const observer = new ResizeObserver(() => setFrame({ width: element.clientWidth, height: element.clientHeight }))
+    if (!canvas || !element) return
+    const measure = () => {
+      setFrame((current) =>
+        current.width === element.clientWidth && current.height === element.clientHeight
+          ? current
+          : { width: element.clientWidth, height: element.clientHeight },
+      )
+      const next = chromeInsets(canvas)
+      setInsets((current) =>
+        (Object.keys(next) as (keyof Insets)[]).every((edge) => current[edge] === next[edge]) ? current : next,
+      )
+    }
+    const observer = new ResizeObserver(measure)
     observer.observe(element)
+    for (const piece of (canvas.parentElement ?? canvas).querySelectorAll('[data-image-chrome]'))
+      observer.observe(piece)
     return () => observer.disconnect()
   }, [])
 
   const change = (next: (view: ImageView) => ImageView) =>
     setMoved((current) => {
       const from = current ?? fitted
-      return from && image ? keepInFrame(next(from), image, frame) : current
+      return from && image ? keepInFrame(next(from), image, frame, insets) : current
     })
   const zoom = (scale: (current: number) => number, at?: { x: number; y: number }) =>
     change((current) => zoomTo(current, scale(current.scale), at))
@@ -116,7 +177,7 @@ export function ImageCanvas({
 
   const percent = view ? `${Math.round(view.scale * 100)}%` : '…'
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-surface">
+    <div ref={canvasRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-surface">
       <div
         ref={frameRef}
         role="region"
@@ -170,6 +231,7 @@ export function ImageCanvas({
       <div
         role="toolbar"
         aria-label={t('Zoom')}
+        data-image-chrome
         className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-(--radius-m) border border-(--edge) bg-raised p-1 [box-shadow:var(--shadow-float)]"
       >
         <Button

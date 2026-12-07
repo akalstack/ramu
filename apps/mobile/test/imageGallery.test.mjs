@@ -11,7 +11,7 @@ import {
   imageSource,
   maxScale,
   panLimit,
-  restHeight,
+  restBox,
 } from '../src/runtime/imageGallery.ts'
 
 test('the viewer swipes through a thread’s images in reading order, each once', () => {
@@ -71,9 +71,21 @@ test('a pinch stops at fit and at the closest zoom instead of going past them', 
   assert.equal(clampScale(6), 5)
 })
 
-test('an image rests between the bars, or takes a screen too short for them', () => {
-  assert.equal(restHeight(874, 111), 652)
-  assert.equal(restHeight(402, 85), 402)
+test('an image rests whole between the bars and inside the notch, upright or on its side', () => {
+  // Upright: the taller of the two bars is kept clear at both ends, so the picture stays centred.
+  assert.deepEqual(restBox({ width: 402, height: 874 }, { top: 111, bottom: 98, left: 0, right: 0 }), {
+    width: 402,
+    height: 652,
+  })
+  // On its side the bars still never cover it, and the notch's side is kept clear at both.
+  assert.deepEqual(restBox({ width: 874, height: 402 }, { top: 52, bottom: 85, left: 62, right: 62 }), {
+    width: 750,
+    height: 232,
+  })
+  assert.deepEqual(restBox({ width: 10, height: 10 }, { top: 52, bottom: 85, left: 0, right: 0 }), {
+    width: 10,
+    height: 1,
+  })
 })
 
 test('a zoomed image is drawn at its own detail, within what the phone can hold', () => {

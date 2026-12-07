@@ -31,7 +31,7 @@ import {
   doubleTapScale,
   maxScale,
   panLimit,
-  restHeight,
+  restBox,
   type GalleryImage,
 } from '../runtime/imageGallery'
 import { font, space } from '../theme'
@@ -79,7 +79,10 @@ export function ImageViewer({
   if (edges.width !== width) setEdges({ width, top: insets.top, bottom: insets.bottom })
   else if (insets.top > edges.top || insets.bottom > edges.bottom)
     setEdges({ width, top: Math.max(insets.top, edges.top), bottom: Math.max(insets.bottom, edges.bottom) })
-  const rest = restHeight(height, Math.max(edges.top + TOP_BAR, edges.bottom + BOTTOM_BAR))
+  const rest = restBox(
+    { width, height },
+    { top: edges.top + TOP_BAR, bottom: edges.bottom + BOTTOM_BAR, left: insets.left, right: insets.right },
+  )
   const zoom = (next: boolean) => {
     if (next === zoomed) return
     setZoomed(next)
@@ -312,8 +315,8 @@ function ZoomableImage({
   image: Pick<GalleryImage, 'uri' | 'alt'>
   width: number
   height: number
-  /** The height the image fits when it is not zoomed. */
-  rest: number
+  /** The room the image fits when it is not zoomed, clear of the bars and the notch. */
+  rest: { width: number; height: number }
   active: boolean
   drag: SharedValue<number>
   onZoom(zoomed: boolean): void
@@ -341,9 +344,12 @@ function ZoomableImage({
       alive = false
     }
   }, [image.uri])
-  const ratio = size ? size.width / size.height : width / rest
+  const ratio = size ? size.width / size.height : rest.width / rest.height
   // The image's size at rest; zoom and pan are measured against it.
-  const fit = ratio > width / rest ? { width, height: width / ratio } : { width: rest * ratio, height: rest }
+  const fit =
+    ratio > rest.width / rest.height
+      ? { width: rest.width, height: rest.width / ratio }
+      : { width: rest.height * ratio, height: rest.height }
   const fill = width / fit.width
   // The zoom at which one of the picture's pixels fills one of the screen's.
   const native = size ? size.width / PixelRatio.getPixelSizeForLayoutSize(fit.width) : Infinity

@@ -38,12 +38,18 @@ export const maxScale = (fill: number, native = Infinity) =>
   Math.max(Math.min(MAX_SCALE, native * PAST_NATIVE), fill * 2, DOUBLE_TAP_SCALE)
 
 /**
- * The height an image rests in: between the bars, so they never cover it. Both ends leave the same room, which keeps
- * it centred on the screen. A screen too short for that (a phone on its side) gives it the whole height instead.
+ * The room an image rests in: between the bars, so they never cover it, and inside the screen's rounded corners and
+ * notch at the sides. Opposite ends leave the same room, which keeps it centred on the screen. A phone on its side has
+ * little height between the bars, but the picture still fits there whole rather than under them.
  */
-export function restHeight(height: number, bar: number): number {
-  const between = height - 2 * bar
-  return between >= height * 0.6 ? between : height
+export function restBox(
+  screen: { width: number; height: number },
+  chrome: { top: number; bottom: number; left: number; right: number },
+): { width: number; height: number } {
+  return {
+    width: Math.max(1, screen.width - 2 * Math.max(chrome.left, chrome.right)),
+    height: Math.max(1, screen.height - 2 * Math.max(chrome.top, chrome.bottom)),
+  }
 }
 
 /** The most an image is drawn above its resting size for detail, which bounds the memory it takes. */
