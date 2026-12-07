@@ -2,6 +2,7 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { describeRamuTool } from '@ramu/shared/chat/ramuTools'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { ShadowPre } from './ShadowPre'
+import { ClampedText } from '@/components/clamped-text'
 import { TOOL_SECTION_LABEL_CLASS } from '../styles'
 import { type ToolResult, type ToolUse } from '../types'
 
@@ -29,8 +30,9 @@ export function RamuToolBody({
           {row.facts.map((fact) => (
             <div key={fact.label} className="flex gap-3">
               <dt className="flex-none w-16 text-muted-foreground">{translate(fact.label)}</dt>
-              <dd className="m-0 min-w-0 max-h-24 overflow-auto whitespace-pre-wrap break-words text-muted-foreground">
-                {fact.value}
+              {/* A goal's reason runs long: a few lines with Show more instead of a box that scrolls inside the row. */}
+              <dd className="m-0 min-w-0 flex-1">
+                <ClampedText text={fact.value} lines={4} className="text-muted-foreground" />
               </dd>
             </div>
           ))}

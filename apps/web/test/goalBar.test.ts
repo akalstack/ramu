@@ -135,3 +135,17 @@ it('keeps the goal readable while disabling its mutation controls for a viewer',
   )
   expect(editor).toMatch(/<input[^>]*disabled=""/)
 })
+
+it('shows a long objective and reason whole but clamped, with line breaks kept, under the goal state', () => {
+  const objective = `Release 1.4:\n${'ship the migration and its rollback, '.repeat(36)}`
+  const reason = `Waiting on CI.\n${'the e2e suite is still running, '.repeat(20)}`
+  const html = renderToStaticMarkup(
+    createElement(GoalPanel, { goal: goal({ objective, reason, status: 'blocked' }), onControl: vi.fn() }),
+  )
+  expect(html.indexOf('goal-status')).toBeLessThan(html.indexOf(objective))
+  expect(html).toContain(objective)
+  expect(html).toContain(reason)
+  expect(html.match(/-webkit-line-clamp:6/g)).toHaveLength(2)
+  expect(html.match(/whitespace-pre-wrap[^"]*select-text/g)).toHaveLength(2)
+  expect(html).toContain('continuation turns')
+})
