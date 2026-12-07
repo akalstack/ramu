@@ -2395,6 +2395,8 @@ const channels = new ChannelService(
 )
 // A new topic opens a thread or forum topic in the chat app it was asked from, or in the owner's direct messages.
 ramuTopics.created = (topic, sourceSessionId) => void channels.topicCreated(topic, sourceSessionId).catch(() => {})
+/** How many times in a row the person chose Fix it, per kind of notice and place. */
+const NOTICE_FIX_STREAKS = 'notice-fix-streaks'
 // Fix it on a failing check or a live app that is down: the thread already on it, or a new one in Ramu's name.
 const noticeFixes = new NoticeFixes({
   notices: () => notices.list(),
@@ -2461,8 +2463,23 @@ const noticeFixes = new NoticeFixes({
       .catch((error: unknown) => console.error('Could not start pull request watch:', error))
     return { taskId: started.taskId }
   },
+  streaks: {
+    read: () => workspace.getAppState<Record<string, number>>(NOTICE_FIX_STREAKS, {}),
+    write: (streaks) => workspace.setAppState(NOTICE_FIX_STREAKS, streaks),
+  },
+  asksFirst: (notice) => {
+    let projectId = notice.projectId ?? null
+    try {
+      if (!projectId && notice.repoId) projectId = workspace.getRepository(notice.repoId).projectId
+    } catch {
+      return true
+    }
+    const all = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy ?? {}
+    return !projectId || autonomyTier('thread_start', {}, cleanOverrides(all[projectId])) === 'ask'
+  },
 })
 channelBridge.fixes = noticeFixes
+notices.raised = (notice) => void noticeFixes.noticed(notice)
 // Work asked in a channel conversation gets its answer there, which is its notice.
 mobilePush.originOf = (sessionId) => channels.originOf(sessionId)
 // Every linked host that sees the same event agrees which of them tells the person.
@@ -3054,7 +3071,7 @@ async function performInvoke(
     else if (method === 'hostThreads.checkpoint') value = await threadCheckpoints.receive(device, args?.[0])
     // The host's name rides along, so a host that starts threads here calls it what it calls itself.
     else if (method === 'hostThreads.projects')
-      value = { ...threads.projectsForHost(device), hostName: hostNames.display() }
+      value = { ...threads.projectsForHost(device), hostName: hostNames.display(), room: admission.spare() }
     else if (method === 'hostThreads.models')
       value = await threads.modelsForHost(device, z.string().max(80).nullish().parse(args?.[0]))
     else if (method === 'hostThreads.stop')

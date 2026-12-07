@@ -88,3 +88,40 @@ it('asks a live app’s incident thread, and offers nothing for notices it canno
   expect(await host.fixes.fix('incident:shop')).toEqual({ taskId: 't' })
   expect(host.incidents).toEqual(['shop'])
 })
+
+it('starts a kind of fix by itself after the person chose Fix it on it three times in a row, until they dismiss one', async () => {
+  let streaks: Record<string, number> = {}
+  let asks = false
+  const host = fakeHost({
+    streaks: { read: () => streaks, write: (next) => void (streaks = next) },
+    asksFirst: () => asks,
+  })
+  const failing = (head: string): NeedsYouNotice => ({ ...check, id: `check:${URL}:${head}` })
+  // A new failure before the person has chosen Fix it enough times waits for them.
+  for (const head of ['a', 'b']) {
+    host.notices.push(failing(head))
+    await host.fixes.noticed(failing(head))
+    expect(host.notices.some((entry) => entry.id === failing(head).id)).toBe(true)
+    await host.fixes.fix(failing(head).id)
+  }
+  host.notices.push(failing('c'))
+  await host.fixes.fix(failing('c').id)
+  // The third Fix it in a row: the next failure there starts its fix by itself, once.
+  const before = host.started.length
+  host.notices.push(failing('d'))
+  await host.fixes.noticed(failing('d'))
+  expect(host.started).toHaveLength(before + 1)
+  expect(host.notices.some((entry) => entry.id === failing('d').id)).toBe(false)
+  // A project set to ask first is left to the person.
+  asks = true
+  host.notices.push(failing('e'))
+  await host.fixes.noticed(failing('e'))
+  expect(host.started).toHaveLength(before + 1)
+  // Dismissing one teaches it to wait for the person again.
+  asks = false
+  host.fixes.declined(failing('e').id)
+  host.notices.push(failing('f'))
+  await host.fixes.noticed(failing('f'))
+  expect(host.started).toHaveLength(before + 1)
+  expect(streaks).toEqual({})
+})

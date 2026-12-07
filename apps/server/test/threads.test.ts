@@ -106,6 +106,8 @@ let startedLater: { id: string; taskId: string; title: string }[] = []
 let openQuestions: Map<string, unknown[]>
 let usageReadings: UsageReading[]
 let answered: { id: string; requestId: string; answers: Record<string, string>; note?: string }[]
+/** What the paired host answers about its projects and room, when a test changes it. */
+let hostProjects: Record<string, unknown> | null = null
 let remoteStatus: Record<string, unknown> = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
 
 type Project = Awaited<ReturnType<Workspace['addProjectFromFolder']>>['project']
@@ -144,6 +146,7 @@ beforeEach(async () => {
   sessions = new Map()
   openQuestions = new Map()
   usageReadings = []
+  hostProjects = null
   answered = []
   events = new Map()
   approvals = []
@@ -320,6 +323,7 @@ beforeEach(async () => {
         }
       if (method === 'hostThreads.status') return [remoteStatus]
       if (method === 'hostThreads.stop') return { stopped: true }
+      if (method === 'hostThreads.projects' && hostProjects) return hostProjects
       if (method === 'hostThreads.projects')
         return { platform: 'linux', arch: 'x64', projects: [{ id: 'jobs', name: 'jobs', gitEmail: 'me@vps' }] }
       return { sent: true }
@@ -598,9 +602,59 @@ describe('starts the person asked for', () => {
     expect(calls).toContain('agent.start')
     admission.stop()
   })
+  it('names a paired host with room and the same project for a thread that waits here, without starting there', async () => {
+    const admission = full()
+    await callerIn(api)
+    personTurn = null
+    hostProjects = { platform: 'linux', arch: 'x64', projects: [{ id: 'p9', name: 'API' }], room: 3 }
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Carry on with the next part' }] })
+    expect(out.started[0].note).toContain('vps has room for 3 now and has API')
+    expect(hostCalls.some((call) => call.method === 'hostThreads.start')).toBe(false)
+    // A host with no room, or one that does not say, is not named.
+    hostProjects = { platform: 'linux', arch: 'x64', projects: [{ id: 'p9', name: 'api' }], room: 0 }
+    const full2 = await tools('caller').call('thread_start', { threads: [{ prompt: 'And the part after' }] })
+    expect(full2.started[0].note).not.toContain('vps')
+    admission.stop()
+  })
 })
 
 describe('thread_start', () => {
+  it('estimates a request’s tokens from what threads agents started here used, and reports what one used', async () => {
+    const past = async (index: number, tokens: number) => {
+      const task = await ws.createTask({ projectId: NO_PROJECT, title: `Past ${index}`, mode: 'current' })
+      db.prepare(
+        'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run(`past-${index}`, 'g', null, null, task.id, 1, Date.now())
+      db.prepare(
+        "INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES (?, ?, 'claude-code', '/tmp', 'idle', 1)",
+      ).run(`past-session-${index}`, task.id)
+      db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+        `past-session-${index}`,
+        JSON.stringify({
+          kind: 'result',
+          isError: false,
+          text: '',
+          costUsd: null,
+          tokens: { input: tokens, output: 0 },
+        }),
+      )
+    }
+    await callerIn(api)
+    personTurn = { seq: 3, first: false }
+    // Two threads are too few to go on.
+    await past(1, 200_000)
+    await past(2, 400_000)
+    const early = await tools('caller').call('thread_start', { threads: [{ prompt: 'First part' }] })
+    expect(early.estimate).toBeUndefined()
+    await past(3, 900_000)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Second part' }, { prompt: 'Third part' }],
+    })
+    // The median of the threads that reported, for each of the request's three threads.
+    expect(out.estimate).toContain('About 1.2M tokens for this request so far')
+    expect(out.started[0].estimate).toBe(400_000)
+  })
+
   it('starts one thread in its own project at once in Full access and links both threads', async () => {
     const { task } = await callerIn(api)
     const { call } = tools('caller')

@@ -35,7 +35,17 @@ export interface NoticeFixHost {
     requestId: string
     checkout: { repoId: string; branch: string; fetchRef?: string }
   }): Promise<{ taskId: string }>
+  /** How many times in a row the person chose Fix it, per kind of notice and repository or project. */
+  streaks?: { read(): Record<string, number>; write(streaks: Record<string, number>): void }
+  /** A project the person set to ask before threads start never gets a fix started by itself. */
+  asksFirst?(notice: NeedsYouNotice): boolean
 }
+
+/** After the person chose Fix it this many times in a row on one kind of notice in one place, Ramu starts it itself. */
+export const LEARN_AFTER = 3
+
+/** One kind of notice in one place: failing checks in a repository, or a live app that is down in a project. */
+const streakKey = (notice: NeedsYouNotice) => `${notice.kind}:${notice.repoId ?? notice.projectId ?? ''}`
 
 const briefFor = (url: string, feedback: string) =>
   [
@@ -62,10 +72,43 @@ export class NoticeFixes {
     return this.find(id) !== null
   }
 
+  private readonly tried = new Set<string>()
+
+  private streak(notice: NeedsYouNotice, next: (count: number) => number) {
+    if (!this.host.streaks) return
+    const all = { ...this.host.streaks.read() }
+    const key = streakKey(notice)
+    const count = next(all[key] ?? 0)
+    if (count) all[key] = Math.min(count, 100)
+    else delete all[key]
+    this.host.streaks.write(all)
+  }
+
+  /** The person dismissed a notice Fix it could have dealt with: that kind is not one to start by itself. */
+  declined(id: string): void {
+    const notice = this.find(id)
+    if (notice) this.streak(notice, () => 0)
+  }
+
+  /**
+   * A new notice: when the person chose Fix it on the last few of its kind in the same place and dismissed none, the fix
+   * starts by itself, as they would have started it. Once per notice; a project set to ask first is never started.
+   */
+  async noticed(notice: NeedsYouNotice): Promise<void> {
+    if (!this.host.streaks || this.tried.has(notice.id) || noticeAction(notice) !== 'fix') return
+    if ((this.host.streaks.read()[streakKey(notice)] ?? 0) < LEARN_AFTER) return
+    if (this.host.asksFirst?.(notice)) return
+    this.tried.add(notice.id)
+    await this.fix(notice.id, false).catch((error: unknown) =>
+      console.error('A fix Ramu learned to start did not start:', error),
+    )
+  }
+
   /** Starts the fix and returns the thread doing it, when it is a thread of its own. */
-  async fix(id: string): Promise<{ taskId: string | null }> {
+  async fix(id: string, byPerson = true): Promise<{ taskId: string | null }> {
     const notice = this.find(id)
     if (!notice) throw new Error('That was already dealt with.')
+    if (byPerson) this.streak(notice, (count) => count + 1)
     if (notice.kind === 'incident') {
       await this.host.fixIncident(notice.projectId!)
       return { taskId: notice.taskId || null }

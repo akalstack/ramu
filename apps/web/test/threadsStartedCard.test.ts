@@ -7,6 +7,7 @@ vi.mock('../src/ipc', () => ({ ramu: {} }))
 vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
+  formatLocale: () => 'en',
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
@@ -57,4 +58,16 @@ it('lists a thread on another host without an open button, with its host and wai
   expect(html).not.toContain('<button')
   expect(html).toContain('ramu · on studio · Waiting for studio')
   expect(html).toContain('No provider signed in')
+})
+
+it('says about how many tokens the started threads will use, from what threads here used before', () => {
+  const html = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, {
+      threads: [
+        { taskId: 'local-1', title: 'API', projectName: 'ramu', estimate: 400_000 },
+        { taskId: 'local-2', title: 'Web', projectName: 'ramu', estimate: 400_000 },
+      ],
+    }),
+  )
+  expect(html).toContain('about 800K tokens')
 })

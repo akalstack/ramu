@@ -73,8 +73,13 @@ export class NeedsYouNotices {
 
   /** Adds a notice raised by the host itself rather than by a chat, such as a usage limit. */
   raise(notice: NeedsYouNotice): void {
+    const fresh = !this.items.some((item) => item.id === notice.id)
     this.set([notice, ...this.items.filter((item) => item.id !== notice.id)].slice(0, 50))
+    if (fresh) this.raised?.(notice)
   }
+
+  /** Told of each notice the host raises that was not already listed, so Fix it can start what it learned to. */
+  raised?: (notice: NeedsYouNotice) => void
 
   dismiss(id: string): void {
     if (this.items.some((item) => item.id === id)) this.set(this.items.filter((item) => item.id !== id))

@@ -10551,6 +10551,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   "Provider for a project's threads": 'Penyedia untuk thread proyek',
   'Threads agents start in this project run only on this provider, whatever the others have left. Any provider lets Ramu pick by size and room.':
     'Thread yang dimulai agen di proyek ini hanya berjalan di penyedia ini, berapa pun sisa yang lain. Penyedia apa saja membiarkan Ramu memilih menurut ukuran dan ruang.',
+  'about {0} tokens': 'sekitar {0} token',
+  'From what threads agents started on this host used over the last 30 days':
+    'Dari pemakaian thread yang dimulai agen di host ini selama 30 hari terakhir',
   'Any provider': 'Penyedia apa saja',
   'Never move threads onto a paid login': 'Jangan pindahkan thread ke login berbayar',
   'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.':

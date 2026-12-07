@@ -21,7 +21,7 @@ import { InlineAction } from '@/components/inline-action'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
-import { t, useLanguage } from '../../../i18n'
+import { formatLocale, t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
@@ -118,11 +118,27 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
   useLanguage()
   const ws = useWorkspace()
   const title = threads.length === 1 ? t('Started a thread') : t('Started {0} threads', { '0': threads.length })
+  const estimate = threads.reduce((sum, thread) => sum + (thread.estimate ?? 0), 0)
   return (
     <div className="my-1 text-control" role="group" aria-label={title}>
       <div className="flex min-h-7 items-center gap-2 px-1.5 text-muted-foreground">
         <GitFork size={14} className="flex-none" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-medium text-soft">{title}</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-soft">
+          {title}
+          {estimate > 0 && (
+            <span
+              className="font-normal text-muted-foreground"
+              title={t('From what threads agents started on this host used over the last 30 days')}
+            >
+              {' · '}
+              {t('about {0} tokens', {
+                '0': new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(
+                  estimate,
+                ),
+              })}
+            </span>
+          )}
+        </span>
         <StartedThreadsActions threads={threads} />
       </div>
       <ul className="m-0 ml-3 flex list-none flex-col [border-left:1px_solid_var(--line)] py-0 pr-0 pl-1.5">

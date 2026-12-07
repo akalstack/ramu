@@ -280,6 +280,16 @@ export class AdmissionQueue {
     return { position: ahead + 1, why, running: Math.floor(running), limit }
   }
 
+  /**
+   * How many more agents could start here right now, after the threads already waiting: none under pressure. A paired
+   * host reads it to see whether work waiting there could run here instead.
+   */
+  spare(): number {
+    if (this.sources.pressure()) return 0
+    const waiting = this.line.filter((entry) => entry.valid()).length
+    return Math.max(0, Math.floor(this.sources.limit() - this.running()) - waiting)
+  }
+
   /** Threads waiting for room, first in line first. */
   queued(): string[] {
     return this.line.map((entry) => entry.taskId)

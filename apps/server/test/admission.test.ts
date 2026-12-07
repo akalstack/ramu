@@ -296,3 +296,19 @@ it('spaces starts the person asked for while the load is above the cores, and le
   expect(queue.queued()).toEqual([])
   expect(queue.enter('third', () => {}, undefined, 'requested')).toBe(true)
 })
+
+it('says how many more agents could start here after the line, and none under pressure', () => {
+  const { queue, state } = host({ running: 1, limit: 4 })
+  expect(queue.spare()).toBe(3)
+  state.pressure = { memory: true, cpu: false }
+  queue.enter(
+    'waiting',
+    () => {},
+    () => true,
+    'unattended',
+  )
+  expect(queue.spare()).toBe(0)
+  state.pressure = null
+  state.running = 3
+  expect(queue.spare()).toBe(0)
+})

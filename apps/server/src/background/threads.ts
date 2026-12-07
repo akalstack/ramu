@@ -119,6 +119,8 @@ const HOST_PROJECTS = z.object({
       }),
     )
     .max(1000),
+  /** How many more agents could start there now; older hosts leave it out. */
+  room: z.number().int().min(0).max(1000).optional(),
 })
 
 type HostProject = z.infer<typeof HOST_PROJECTS>['projects'][number]
@@ -402,6 +404,20 @@ const RACE_FOLLOW_UP =
 
 /** A model named in a brief: @ and its handle at the start of a line. */
 const BRIEF_MODEL = /(?:^|\n)[ \t]*@([\w.:-]+)/
+
+/** How far back a new start's usage estimate looks at the threads agents started here. */
+const TYPICAL_WINDOW_MS = 30 * 24 * 3_600_000
+
+/** Tokens in a short form an agent reads at a glance: 840k, 1.2M. */
+const compactTokens = (tokens: number) =>
+  tokens >= 1_000_000
+    ? `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+    : tokens >= 1000
+      ? `${Math.round(tokens / 1000)}k`
+      : String(tokens)
+
+/** How long a paired host gets to say whether it has room before a waiting thread's note leaves it out. */
+const OFFLOAD_ASK_MS = 3000
 
 /** Why a thread waits in the line for room, in the words thread tools give. */
 function roomReason(wait: AdmissionWait): string {
@@ -3830,6 +3846,8 @@ ${ORCHESTRATOR_DECISIONS}`,
       room: 'later',
       ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
     })
+    const typical = this.typicalTokens()
+    if (typical) for (const entry of started) if (!entry.error) entry.estimate = typical
     this.agents.threadsStarted(sessionId, started)
     await Promise.all(
       started.map((entry, index) => {
@@ -3860,6 +3878,11 @@ ${ORCHESTRATOR_DECISIONS}`,
       }),
       ...(continued.length ? { continued } : {}),
       ...(matched ? { matched } : {}),
+      ...(typical
+        ? {
+            estimate: `About ${compactTokens(typical * (already + planned.length))} tokens for this request so far, from what threads agents started here used over the last 30 days (${compactTokens(typical)} each, typically).`,
+          }
+        : {}),
       note: hinted
         ? `${POSSIBLE_MATCH_NOTE} Each thread reports back here when it finishes or needs input.`
         : 'Each thread reports back here when it finishes or needs input.',
@@ -4127,7 +4150,9 @@ ${ORCHESTRATOR_DECISIONS}`,
             taskId: task.id,
             title,
             projectName: entry.projectName,
-            note: `${WAITING_FOR_ROOM} ${this.waitingFor(task.id)?.detail ?? ''}`.trim(),
+            note: [WAITING_FOR_ROOM, this.waitingFor(task.id)?.detail, await this.offloadHint(entry.projectName)]
+              .filter(Boolean)
+              .join(' '),
             ...routed(entry),
           })
           continue
@@ -4469,6 +4494,39 @@ ${ORCHESTRATOR_DECISIONS}`,
     } catch {
       return new Map()
     }
+  }
+
+  /**
+   * A paired host with room and a project of the same name, for a thread that waits for room here. Only named: starting
+   * there is the agent's call and always asks the person, since the brief leaves this host.
+   */
+  private async offloadHint(projectName: string): Promise<string> {
+    const hosts = this.remote?.hosts.list() ?? []
+    if (!hosts.length) return ''
+    const wanted = projectName.trim().toLowerCase()
+    const answers = await Promise.all(
+      hosts.slice(0, 8).map(async (host) => {
+        try {
+          const answer = HOST_PROJECTS.parse(
+            await Promise.race([
+              this.remote!.hosts.invoke(host.id, 'hostThreads.projects', []),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), OFFLOAD_ASK_MS).unref()),
+            ]),
+          )
+          const project = answer.projects.find(
+            (entry) =>
+              entry.name.toLowerCase() === wanted || entry.aliases?.some((alias) => alias.toLowerCase() === wanted),
+          )
+          return project && answer.room ? { host: host.name, project: project.name, room: answer.room } : null
+        } catch {
+          return null
+        }
+      }),
+    )
+    const best = answers.filter((answer) => answer !== null).sort((a, b) => b.room - a.room)[0]
+    return best
+      ? `${best.host} has room for ${best.room} now and has ${best.project}: to run it there instead, cancel this one with thread_update (state "cancel") and call thread_start with host "${best.host}" (the person approves a start on another host).`
+      : ''
   }
 
   /** Why a thread with no agent yet has not started. */
@@ -5023,8 +5081,10 @@ ${ORCHESTRATOR_DECISIONS}`,
    * work outside the agreed files without reading the diff.
    */
   private async completionLine(taskId: string): Promise<string> {
+    const used = this.tokensOf([taskId]).get(taskId)
+    const usage = used ? `Used about ${compactTokens(used)} tokens.` : ''
     const files = await this.ownWork(taskId)
-    if (!files.length) return ''
+    if (!files.length) return usage
     const total = files.length
     const scope = scopeOf(this.workspace, taskId)
     const outside = scope.length ? files.filter((file) => !inScope(file, scope)) : []
@@ -5035,9 +5095,39 @@ ${ORCHESTRATOR_DECISIONS}`,
           ? `Outside its declared scope (${scope.join(', ')}): ${outside.slice(0, 10).join(', ')}${outside.length > 10 ? ', …' : ''}.`
           : 'All within its declared scope.'
         : '',
+      usage,
     ]
       .filter(Boolean)
       .join(' ')
+  }
+
+  /** Tokens each thread's agents used over their finished turns, where the provider reported them. */
+  private tokensOf(taskIds: readonly string[]): Map<string, number> {
+    if (!taskIds.length) return new Map()
+    const rows = this.db
+      .prepare(
+        `SELECT s.task_id AS taskId,
+           SUM(COALESCE(json_extract(e.event, '$.tokens.input'), 0) + COALESCE(json_extract(e.event, '$.tokens.output'), 0)) AS tokens
+         FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
+         WHERE json_extract(e.event, '$.kind') = 'result' AND s.task_id IN (${taskIds.map(() => '?').join(', ')})
+         GROUP BY s.task_id`,
+      )
+      .all(...taskIds) as { taskId: string; tokens: number | null }[]
+    return new Map(rows.flatMap((row) => (row.tokens ? [[row.taskId, row.tokens] as const] : [])))
+  }
+
+  /**
+   * The median tokens a thread an agent started here used over the last 30 days, or null with fewer than three that
+   * reported any: a guess from this host's own history, never a price.
+   */
+  private typicalTokens(): number | null {
+    const targets = this.db
+      .prepare(
+        'SELECT target_task_id AS taskId FROM thread_links WHERE created_at >= ? AND target_task_id IS NOT NULL ORDER BY created_at DESC LIMIT 200',
+      )
+      .all(Date.now() - TYPICAL_WINDOW_MS) as { taskId: string }[]
+    const used = [...this.tokensOf(targets.map((row) => row.taskId)).values()].sort((a, b) => a - b)
+    return used.length >= 3 ? used[Math.floor(used.length / 2)]! : null
   }
 
   /**
