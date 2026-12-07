@@ -179,6 +179,8 @@ export interface RunningMatch {
   taskId: string
   title: string
   brief: string
+  /** Its checkout's branch, for building on it with after. */
+  branch: string | null
 }
 
 const titleOf = (prompt: string) => clipText(prompt.trim().split('\n')[0]!.trim() || 'New thread', 60)
@@ -365,7 +367,12 @@ export class WorkSplits {
       const first = this.host.agents.events(mains[0]!.id).find((event) => event.kind === 'user' && !event.agentId)
       const brief = first?.kind === 'user' ? first.text : ''
       if (briefsMatch(title, task.title, project) || briefsMatch(prompt, brief, project))
-        return { taskId: task.id, title: task.title, brief: clipText(brief, MATCH_BRIEF_CHARS) }
+        return {
+          taskId: task.id,
+          title: task.title,
+          brief: clipText(brief, MATCH_BRIEF_CHARS),
+          branch: this.checkout(task.id)?.taskBranch ?? null,
+        }
     }
     return null
   }

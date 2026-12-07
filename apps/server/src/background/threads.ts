@@ -405,6 +405,10 @@ const PART_ID = z
     'In Ramu’s chat, makes this thread a part of one request on one card (see the tool description): a short lowercase name such as "api", which needs refers to.',
   )
 
+/** What an agent does with a started thread that a running thread may already cover. */
+const POSSIBLE_MATCH_NOTE =
+  'possibleMatch names a running thread that may already do that work. If it is the same work, archive the new thread with thread_archive and send what is new to the running one with thread_message. Next time, pass notDuplicateOf with a thread you compared and found different, or askPerson true when only the person can tell.'
+
 const thread = z.object({
   prompt: z.string().min(1).max(100_000),
   title: z.string().max(200).optional(),
@@ -475,7 +479,7 @@ const thread = z.object({
     .boolean()
     .optional()
     .describe(
-      "In Ramu's chat, after thread_start returned possibleDuplicates and you cannot tell from the person's words and the running thread's brief whether it is the same work: the person sees a card with Reply and Start anyway instead.",
+      "In Ramu's chat, when only the person can tell whether a running thread already does this: if one in the project may, nothing starts and the person sees a card with Reply and Start anyway. Otherwise it starts as usual.",
     ),
 })
 
@@ -857,7 +861,7 @@ With continue (the default) the work goes on in the new project toward a goal ch
       {
         description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.
 In Ramu's chat, when one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
-In Ramu's chat, a thread that a running thread in its project may already do is not started: it comes back in possibleDuplicates with that thread's id, title and brief, and you decide. The same work: send what is new to it with thread_message. Different work: call thread_start again with notDuplicateOf set to its threadId. Only when the person's words leave it unclear, call again with askPerson true: the person then decides on a card with Reply and Start anyway.`,
+In Ramu's chat, before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. A started thread that a running thread in its project may already do comes back with possibleMatch (its id, title, brief and branch); words in common are only a hint, so nothing is held. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Reply and Start anyway when one may match and only the person can tell.`,
         inputSchema: {
           threads: z.array(thread).min(1).max(MAX_THREADS_PER_CALL),
           request: z
@@ -918,8 +922,8 @@ In Ramu's chat, a thread that a running thread in its project may already do is 
             if (into) continued.push(into)
             else fresh.push(entry)
           }
-          // In Ramu's chat, work a running thread may already do goes back to the agent to compare: it replies to that
-          // thread, starts anyway with notDuplicateOf, or asks the person on a card with askPerson.
+          // In Ramu's chat, a running thread that may already do the work is a hint for the agent: words in common
+          // alone were wrong too often to hold anything. Only askPerson puts it on a card for the person.
           const matches = this.splits && isRamuChat(callerTask) ? this.splits.runningMatches(fresh) : []
           const askPerson = fresh.flatMap((entry, index) =>
             matches[index] && entry.askPerson ? [{ ...entry, index, match: matches[index].taskId }] : [],
@@ -927,44 +931,23 @@ In Ramu's chat, a thread that a running thread in its project may already do is 
           const held = askPerson.length
             ? this.splits!.hold({ taskId: caller.taskId, sessionId }, askPerson, settings)
             : null
-          const matched = held?.parts.map((part) => ({ title: part.job, runningThread: part.match?.job ?? '' }))
-          const possibleDuplicates = fresh.flatMap((entry, index) => {
-            const match = matches[index]
-            return match && !entry.askPerson
-              ? [
-                  {
-                    title: entry.title?.trim() || entry.prompt.trim().split('\n')[0]!.slice(0, 60),
-                    runningThread: { threadId: match.taskId, title: match.title, brief: match.brief },
-                  },
-                ]
-              : []
-          })
-          const planned = fresh.filter((_entry, index) => !matches[index])
-          const waiting = {
-            ...(matched ? { matched } : {}),
-            ...(possibleDuplicates.length ? { possibleDuplicates } : {}),
+          const matched = held && {
+            cardId: held.id,
+            threads: held.parts.map((part) => ({ title: part.job, runningThread: part.match?.job ?? '' })),
           }
-          const duplicateNote = possibleDuplicates.length
-            ? "Not started: a running thread may already do possibleDuplicates. Compare each with its brief. The same work: send what is new to that thread with thread_message. Different work: call thread_start again for it with notDuplicateOf set to that threadId. Only when you cannot tell from the person's words: call it again with askPerson true, and the person decides on a card."
-            : ''
+          const toStart = fresh.flatMap((entry, index) =>
+            matches[index] && entry.askPerson ? [] : [{ entry, match: matches[index] ?? null }],
+          )
+          const planned = toStart.map(({ entry }) => entry)
           if (!planned.length)
             return {
               started: [],
               ...(continued.length ? { continued } : {}),
-              ...waiting,
-              note: [
-                duplicateNote,
-                matched
-                  ? 'The person sees a card with Reply, which sends it to that thread, and Start anyway.'
-                  : continued.length
-                    ? 'Sent to the thread already working on that subject; it reports back here.'
-                    : '',
-              ]
-                .filter(Boolean)
-                .join(' '),
-              next: possibleDuplicates.length
-                ? 'Decide each possible duplicate now.'
-                : 'End your turn and do not poll.',
+              ...(matched ? { matched } : {}),
+              note: matched
+                ? 'The person sees a card with Reply, which sends it to that thread, and Start anyway. Change it with card_update or withdraw it with card_cancel while they have not acted.'
+                : 'Sent to the thread already working on that subject; it reports back here.',
+              next: 'End your turn and do not poll.',
             }
           if (!this.preApproved(caller, planned)) {
             const allowed = await this.agents.requestPermission(
@@ -1001,16 +984,31 @@ In Ramu's chat, a thread that a running thread in its project may already do is 
             ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
           })
           this.agents.threadsStarted(sessionId, started)
+          const hinted = toStart.some(({ match }) => match)
           return {
-            started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
+            started: started.map((entry, index) => {
+              const match = toStart[index]?.match
+              return {
+                threadId: entry.taskId,
+                ...entry,
+                ...(match
+                  ? {
+                      possibleMatch: {
+                        threadId: match.taskId,
+                        title: match.title,
+                        brief: match.brief,
+                        branch: match.branch,
+                      },
+                    }
+                  : {}),
+              }
+            }),
             ...(continued.length ? { continued } : {}),
-            ...waiting,
-            note: [duplicateNote, 'Each thread reports back here when it finishes or needs input.']
-              .filter(Boolean)
-              .join(' '),
-            next: possibleDuplicates.length
-              ? 'Decide each possible duplicate now, then end your turn.'
-              : 'End your turn and do not poll; use thread_status only if the person asks.',
+            ...(matched ? { matched } : {}),
+            note: hinted
+              ? `${POSSIBLE_MATCH_NOTE} Each thread reports back here when it finishes or needs input.`
+              : 'Each thread reports back here when it finishes or needs input.',
+            next: 'End your turn and do not poll; use thread_status only if the person asks.',
           }
         }),
     )

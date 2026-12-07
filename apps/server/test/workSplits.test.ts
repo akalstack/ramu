@@ -584,8 +584,10 @@ describe('requests across projects', () => {
         { prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api', askPerson: true },
       ],
     })
-    expect(out).toMatchObject({ started: [], matched: [{ runningThread: 'Add deliveryEta to orders' }] })
-    expect(out.possibleDuplicates).toBeUndefined()
+    expect(out).toMatchObject({
+      started: [],
+      matched: { cardId: shown.at(-1)!.splitId, threads: [{ runningThread: 'Add deliveryEta to orders' }] },
+    })
     expect(starts).toBe(0)
     const { splitId } = shown.at(-1)!
     expect(splits.read(splitId).parts).toMatchObject([
@@ -611,7 +613,7 @@ describe('requests across projects', () => {
     expect(ws.listTasks(api.id).map((task) => task.id)).toContain(partOf(again, 'part-1').taskId)
   })
 
-  it('returns a likely duplicate to the agent with that thread’s id and brief to message it, without a card', async () => {
+  it('starts work a running thread may already do, naming that thread as a hint instead of holding it', async () => {
     await ramuChat()
     const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
     session('busy', running.id)
@@ -621,26 +623,22 @@ describe('requests across projects', () => {
     const out = await tools('chat')('thread_start', {
       threads: [{ prompt: 'Add a deliveryEta field to the GET /orders/{id} response.', project: 'api' }],
     })
-    expect(out).toMatchObject({
-      started: [],
-      possibleDuplicates: [
-        {
-          title: 'Add a deliveryEta field to the GET /orders/{id} response.',
-          runningThread: {
-            threadId: running.id,
-            title: 'Add deliveryEta to orders',
-            brief: 'Add a deliveryEta field to GET /orders/{id} in the API.',
-          },
+    expect(out.started).toMatchObject([
+      {
+        possibleMatch: {
+          threadId: running.id,
+          title: 'Add deliveryEta to orders',
+          brief: 'Add a deliveryEta field to GET /orders/{id} in the API.',
         },
-      ],
-    })
+      },
+    ])
     expect(out.note).toMatch(/thread_message/)
     expect(out.matched).toBeUndefined()
     expect(shown).toEqual([])
-    expect(starts).toBe(0)
+    expect(starts).toBe(1)
   })
 
-  it('starts a thread despite a running match when the agent found it to be other work', async () => {
+  it('names no possible match for a running thread the agent found to be other work', async () => {
     await ramuChat()
     const running = await ws.createTask({ projectId: api.id, title: 'Add deliveryEta to orders', mode: 'current' })
     session('busy', running.id)
@@ -657,7 +655,7 @@ describe('requests across projects', () => {
       ],
     })
     expect(out.started).toHaveLength(1)
-    expect(out.possibleDuplicates).toBeUndefined()
+    expect(out.started[0].possibleMatch).toBeUndefined()
     expect(shown).toEqual([])
     expect(starts).toBe(1)
   })
@@ -675,7 +673,7 @@ describe('requests across projects', () => {
     expect(shown).toEqual([])
   })
 
-  it('flags only the same request asked again, not other work in the same area as a running thread', async () => {
+  it('hints only at the same request asked again, not other work in the same area as a running thread', async () => {
     await ramuChat()
     const running = await ws.createTask({
       projectId: web.id,
@@ -711,13 +709,10 @@ describe('requests across projects', () => {
         },
       ],
     })
-    expect(out.started).toHaveLength(2)
-    expect(out.possibleDuplicates).toMatchObject([
-      {
-        title: 'Web sidebar host picker is clipped',
-        runningThread: { threadId: running.id, title: 'Fix clipped host picker in web sidebar' },
-      },
-    ])
+    expect(out.started).toHaveLength(3)
+    expect(out.started.map((entry: { possibleMatch?: { threadId: string } }) => entry.possibleMatch?.threadId)).toEqual(
+      [undefined, undefined, running.id],
+    )
     expect(shown).toEqual([])
   })
 
