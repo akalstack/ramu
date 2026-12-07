@@ -101,59 +101,51 @@ function ShareRow({
   /** An item-specific action beside the switch. */
   extra?: ReactNode
 }) {
+  const from = t('From {places}', { places: fromText(sources) })
   return (
-    // The meta line runs the row's full width, so where it comes from does not wrap after a word or two.
-    <SettingsRow className="[&_>_span:first-child_.block]:max-w-none!">
-      <span className="flex items-start gap-3">
-        {icon && (
-          <span
-            aria-hidden
-            className="mt-0.5 flex size-8 flex-none items-center justify-center rounded-(--radius-s) bg-fill text-muted-foreground"
-          >
-            {icon}
-          </span>
-        )}
-        <span className="min-w-0 flex-1">
-          <strong className="block min-w-0 truncate">{name}</strong>
-          <span
-            className={`block truncate text-caption text-muted-foreground ${mono ? 'font-mono' : ''}`}
-            title={detail}
-          >
-            {detail}
-          </span>
-          <span className="block small text-caption text-muted-foreground">
-            {reach(item)} · {t('From {places}', { places: fromText(sources) })}
-            {!!item.exceptions && (
-              <>
-                {' '}
-                ·{' '}
-                {t(item.exceptions === 1 ? 'Different in 1 project' : 'Different in {count} projects', {
-                  count: item.exceptions,
-                })}
-              </>
-            )}
-            {onReset && item.shareScope === 'project' && (
-              <>
-                {' · '}
-                <InlineAction disabled={disabled} onClick={onReset}>
-                  {t('Use the all-projects setting')}
-                </InlineAction>
-              </>
-            )}
-          </span>
+    // One 36px row, as every list in Connectors and skills: where it comes from is on the reach text's hover.
+    <div className="settings-row -mx-2 flex h-9 min-w-0 items-center gap-2.5 rounded-(--radius-row) px-2 whitespace-nowrap hover:bg-hover">
+      {icon && (
+        <span
+          aria-hidden
+          className="flex size-6 flex-none items-center justify-center rounded-(--radius-chip) bg-fill text-muted-foreground [&_svg]:size-3.5"
+        >
+          {icon}
         </span>
+      )}
+      <strong className="flex-none truncate font-medium [max-width:40%]">{name}</strong>
+      <span
+        className={`min-w-0 flex-1 truncate text-caption text-(--text-3) ${mono ? 'font-mono' : ''}`}
+        title={detail}
+      >
+        {detail}
       </span>
-      <span className="flex flex-none items-center gap-3">
-        {extra}
-        <ProviderStrip providers={providers} />
-        <Switch
-          aria-label={label}
-          checked={item.shared}
-          disabled={disabled || !!item.shareBlocked || !item.nativeProviders.length}
-          onCheckedChange={onShare}
-        />
+      <span className="min-w-0 max-w-[40%] flex-initial truncate text-caption text-muted-foreground" title={from}>
+        {reach(item)}
+        {!!item.exceptions && (
+          <>
+            {' · '}
+            {t(item.exceptions === 1 ? 'Different in 1 project' : 'Different in {count} projects', {
+              count: item.exceptions,
+            })}
+          </>
+        )}
       </span>
-    </SettingsRow>
+      {onReset && item.shareScope === 'project' && (
+        <InlineAction disabled={disabled} onClick={onReset}>
+          {t('Use the all-projects setting')}
+        </InlineAction>
+      )}
+      {extra}
+      <ProviderStrip providers={providers} />
+      <Switch
+        size="sm"
+        aria-label={label}
+        checked={item.shared}
+        disabled={disabled || !!item.shareBlocked || !item.nativeProviders.length}
+        onCheckedChange={onShare}
+      />
+    </div>
   )
 }
 
@@ -398,7 +390,7 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
   const count = kind === 'mcp' ? (data?.mcp.length ?? 0) : (data?.skills.length ?? 0)
   return (
     <section
-      className="mt-8 flex flex-col"
+      className="mt-4 flex flex-col"
       aria-label={t(kind === 'mcp' ? 'In your agents’ config' : 'In your agents’ folders')}
     >
       <SettingsSectionHead

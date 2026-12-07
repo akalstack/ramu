@@ -10,10 +10,6 @@ import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 
-/** A skill Ramu wrote from a finished thread, as opposed to one the person wrote or installed. */
-export const learnedByRamu = (skill: ManagedSkill) =>
-  !skill.installation && !(skill.changedBy === 'user' && !skill.sourceSessionId)
-
 export const LEARNED_STATUSES = ['active', 'disabled', 'archived', 'all'] as const
 export type LearnedStatus = (typeof LEARNED_STATUSES)[number]
 export const LEARNED_STATUS_LABELS: Record<LearnedStatus, string> = {

@@ -71,7 +71,7 @@ it('offers one switch per server and says who gets it now', () => {
     ],
   })
   expect(html).toContain('Share atlassian with every provider and account')
-  expect(html).toContain('Only in Codex · From ~/.codex/config.toml')
+  expect(html).toContain('title="From ~/.codex/config.toml">Only in Codex<')
   expect(html).toContain('Shared with every provider and account')
   expect(html).toContain('Available in Claude, Codex, OpenCode, Cursor, Antigravity')
   expect(html).not.toContain('X-Key')
