@@ -61,6 +61,7 @@ import { ClaudeStreamPump } from './agent/claudeStreamPump'
 import { SessionStarter } from './agent/sessionStarter'
 import { RestartRecovery } from './agent/restartRecovery'
 import { CommandWakes, withHeld } from './agent/commandWakes'
+import type { CommandQueue } from './background/commandQueue'
 import { ContextUsageTracker } from './agent/contextUsage'
 import type { AgentHost, Collaborators } from './agent/hosts'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
@@ -169,6 +170,8 @@ export class AgentService {
   admission?: Pick<import('./background/admission').AdmissionQueue, 'enter'>
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
+  /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
+  commandQueue?: CommandQueue
 
   private providerQuery: QueryFn = (args) =>
     this.queryFn({ ...args, options: { ...args.options, pathToClaudeCodeExecutable: claudeExecutable() } })
@@ -324,6 +327,8 @@ export class AgentService {
       requestStop: (...a) => parts.recorder.requestStop(...a),
       turnResult: (...a) => parts.recorder.turnResult(...a),
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
+      commandQueue: () => this.commandQueue,
+      backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
       shutdown: () => this.shutdown,
       get startingSends() {
         return parts.dispatcher.startingSends

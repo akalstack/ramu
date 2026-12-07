@@ -152,6 +152,11 @@ export interface AppPreferences extends WorkspaceDefaults {
    * memory. Turns the person starts always start.
    */
   agentsAtOnce: number | null
+  /**
+   * How many heavy commands agents start (installs, test suites, builds) run at once before the rest wait for room;
+   * null is a quarter of this host's cores.
+   */
+  heavyCommandsAtOnce: number | null
   testDevices: TestDevicePreferences
   fallback: FallbackPreferences
   /** Which provider runs each ability for threads on other providers. */
@@ -235,6 +240,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   appAutoUpdate: true,
   keepAwake: false,
   agentsAtOnce: null,
+  heavyCommandsAtOnce: null,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
   abilities: DEFAULT_ABILITY_PREFERENCES,

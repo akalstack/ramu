@@ -25,12 +25,15 @@ export function threadHolds({
   computer,
   admission,
   agents,
-}: Pick<HandlerContext, 'computer' | 'admission' | 'agents'>) {
+  commandQueue,
+}: Pick<HandlerContext, 'computer' | 'admission' | 'agents' | 'commandQueue'>) {
   const turns = computer?.holds() ?? new Map<string, ThreadHold>()
   const host = process.platform === 'darwin' ? 'mac' : 'computer'
   return (taskId: string): ThreadHold | null => {
     const turn = turns.get(taskId)
     if (turn) return turn
+    const command = commandQueue?.holdOf(taskId)
+    if (command) return command
     const wait = admission?.waitOf(taskId)
     if (!wait) return null
     const mains = agents.list(taskId).filter((session) => !session.parentId)
@@ -68,6 +71,7 @@ export function threadOps({
   hostBrowser,
   servers,
   admission,
+  commandQueue,
   ship,
 }: HandlerContext) {
   /**
@@ -161,7 +165,7 @@ export function threadOps({
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
-    const holdOf = threadHolds({ computer, admission, agents })
+    const holdOf = threadHolds({ computer, admission, agents, commandQueue })
     return tasks.map((task) => {
       const sessions = sessionsByTask.get(task.id) ?? []
       const main = sessions.at(-1)

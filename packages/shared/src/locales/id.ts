@@ -9929,6 +9929,21 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change how many agents run at once': 'Ubah jumlah agen yang berjalan sekaligus',
   '“{0}” started.': '“{0}” sudah dimulai.',
   'Agents at once…': 'Agen sekaligus…',
+  'Waiting for room · {0} ahead': 'Menunggu tempat · {0} di depan',
+  'Waiting for room · next in line': 'Menunggu tempat · giliran berikutnya',
+  'Waiting for room to run {1} · {0} ahead · {2} of {3} heavy commands running':
+    'Menunggu tempat untuk menjalankan {1} · {0} di depan · {2} dari {3} perintah berat berjalan',
+  'Waiting for room to run {1} · next in line · {2} of {3} heavy commands running':
+    'Menunggu tempat untuk menjalankan {1} · giliran berikutnya · {2} dari {3} perintah berat berjalan',
+  '{4} heavy commands waiting for room · {0} ahead of the first':
+    '{4} perintah berat menunggu tempat · {0} di depan yang pertama',
+  'It runs by itself when a heavy command ends, or choose Start now.':
+    'Ini berjalan sendiri saat sebuah perintah berat selesai, atau pilih Mulai sekarang.',
+  'Change how many heavy commands run at once': 'Ubah jumlah perintah berat yang berjalan sekaligus',
+  'Heavy commands at once…': 'Perintah berat sekaligus…',
+  'Heavy commands at once': 'Perintah berat sekaligus',
+  'Installs, full test suites and builds that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, a typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.':
+    'Lewat dari ini, instalasi, seluruh rangkaian tes, dan build yang dimulai agen bergiliran agar host tetap responsif; sisanya menunggu tempat lalu berjalan sendiri sesuai urutan, dan Mulai sekarang menjalankannya seketika. Satu file tes, typecheck, atau server dev tidak pernah menunggu. Perintah yang Anda jalankan sendiri tidak pernah menunggu. Otomatis adalah seperempat jumlah inti prosesor host ini.',
   'Publish an update?': 'Publikasikan pembaruan?',
   'Publish {0}?': 'Publikasikan {0}?',
   'Publish update': 'Publikasikan pembaruan',

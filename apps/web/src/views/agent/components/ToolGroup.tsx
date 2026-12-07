@@ -18,6 +18,8 @@ import { toolFailure } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning, toolVerb } from '@ramu/shared/chat/toolStatus'
+import { queuedCall } from '@ramu/shared/chat/threadStatus'
+import { useOptionalWorkspace } from '../../../workspace/workspace'
 import { type ToolResult, type ToolUse } from '../types'
 import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
@@ -81,6 +83,12 @@ function toolRow(t: ToolUse, r: ToolResult | undefined, cwd: string, active: boo
   return { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line }
 }
 
+/** The live group's headline while its newest call waits for room: what it will run and how many are ahead. */
+function queuedHeadline(hold: Parameters<typeof queuedCall>[0], toolUseId: string): string | null {
+  const queued = queuedCall(hold, toolUseId)
+  return queued ? translate(queued.full, queued.values) : null
+}
+
 /**
  * What a failed call said, under its row while the row is closed. A command keeps its exit code and last output lines
  * in monospace; any other tool says its error once, in plain words. Opening the row shows the whole output instead.
@@ -134,6 +142,8 @@ export function ToolGroup({
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
+  // A heavy command waiting for room on the host says so on its row instead of reading as running.
+  const hold = useOptionalWorkspace()?.task(taskId ?? '')?.hold
   const status = toolActivity(tools, (tool) => {
     const result = results.get(tool.toolUseId)
     return failedResult(tool, result) || tool.status === 'failed'
@@ -154,11 +164,16 @@ export function ToolGroup({
   const lastThought = live && !thought ? entries.findLast((entry) => entry.kind === 'thinking') : undefined
   const lastFailed = tools.findLast((tool) => failedResult(tool, results.get(tool.toolUseId)))
   const lastFailedLine = lastFailed ? toolFailure(results.get(lastFailed.toolUseId)?.summary).lines.at(-1) : undefined
+  const waitingHeadline =
+    running && toolIsRunning(results.get(primaryTool.toolUseId), active)
+      ? queuedHeadline(hold, primaryTool.toolUseId)
+      : null
   const headline = thought
     ? thoughtLine(thought.text, true) || translate('Thinking')
     : running || live
       ? // The call itself, as its row reads ("Running pnpm test"), never a count of one.
-        primaryTool.title?.trim() || toolRow(primaryTool, results.get(primaryTool.toolUseId), cwd, active).line
+        (waitingHeadline ??
+        (primaryTool.title?.trim() || toolRow(primaryTool, results.get(primaryTool.toolUseId), cwd, active).line))
       : describeTools(tools, results, active, cwd)
   // Only a new paragraph of thought fades in. The next call, or the summary once the group settles, takes the line's
   // place at once, as in T3 Code: a fade on every call made a busy turn flicker.
@@ -198,7 +213,10 @@ export function ToolGroup({
             <span ref={headlineFade} className="flex min-w-0">
               {/* Only a call still running, or the thought the agent is having now, pulses: a call that finished stops at
                   once, so a quick one never starts to shimmer after it ended while the group waits for the next step. */}
-              <ActivityText active={running || !!thought} className="tool-group-label truncate text-left">
+              <ActivityText
+                active={(running || !!thought) && !waitingHeadline}
+                className="tool-group-label truncate text-left"
+              >
                 {headline}
               </ActivityText>
             </span>
@@ -275,7 +293,8 @@ export function ToolGroup({
                     : !r || r.running
                       ? 'Stopped'
                       : 'Completed'
-              const movable = !!onBackground && t.name === 'Bash' && toolRunning
+              const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
+              const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
               return (
                 <Collapsible
                   key={t.toolUseId}
@@ -288,12 +307,20 @@ export function ToolGroup({
                       content={r?.content ?? t.content}
                       className={`tool-icon flex-none ${failed ? 'text-bad' : 'text-muted-foreground'}`}
                     />
-                    <ActivityText active={toolRunning} className={TOOL_SUMMARY_CLASS}>
-                      {line}
+                    <ActivityText active={toolRunning && !queued} className={TOOL_SUMMARY_CLASS}>
+                      {queued ? summary : line}
                     </ActivityText>
                     {file && <FileToolCounts added={file.added} removed={file.removed} />}
                     {state === 'Failed' && (
                       <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
+                    )}
+                    {queued && (
+                      <span
+                        className="tool-state text-caption flex-none text-muted-foreground"
+                        title={`${translate(queued.full, queued.values)} ${translate(queued.next!)}`}
+                      >
+                        {translate(queued.short, queued.values)}
+                      </span>
                     )}
                     {(state === 'Pending' || state === 'Stopped') && (
                       <span className="tool-state text-caption flex-none text-muted-foreground">

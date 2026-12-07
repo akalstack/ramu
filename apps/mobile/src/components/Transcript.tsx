@@ -27,6 +27,7 @@ import { FileIcon } from './FileIcon'
 import { isModelFile, ModelTile } from './ModelViewer'
 import { translate, type Language } from '@ramu/shared/i18n'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
+import { queuedCall } from '@ramu/shared/chat/threadStatus'
 import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { DiffLines } from './DiffLines'
 import { changedFile } from '../runtime/diff'
@@ -1866,6 +1867,8 @@ function ToolGroup({
   )
   const shown = live && !running ? (item.tools.at(-1) ?? current) : current
   const words = shown ? toolWords(shown, language, shown.status === 'in_progress') : null
+  // A heavy command waiting for room on the host says so, and how many are ahead, instead of reading as running.
+  const queued = shown?.status === 'in_progress' ? queuedCall(chat.hold, shown.id) : null
   // The live group's newest step may be a thought, so its headline reads what the agent is considering now.
   const latest = item.entries.at(-1)
   const thought = live && !running && latest?.kind === 'thinking' ? latest : undefined
@@ -1875,30 +1878,32 @@ function ToolGroup({
   const lastThoughtLine = lastThought ? thoughtEnding(lastThought.text) : ''
   const headline = thought
     ? thoughtLine(thought.text, true) || say('Thinking')
-    : live || running || failed
-      ? `${words?.verb ?? ''} ${words?.subject ?? ''}`.trim()
-      : // A settled group reads as the desktop's does: "Ran pnpm test, Read 3 files".
-        summarizeTools(
-          item.tools.map((tool) => ({
-            name: tool.source.name,
-            running: tool.status === 'in_progress',
-            kind: tool.source.kind,
-            subject: tool.file?.name ?? tool.source.summary,
-            ...(tool.file?.verb === 'Wrote' ? { write: true } : {}),
-            ...(tool.source.title ? { title: tool.source.title } : {}),
-            ...(tool.ramu && tool.source.ramu
-              ? {
-                  ramu: {
-                    key: tool.source.ramu,
-                    done: tool.ramu.done,
-                    running: tool.ramu.running,
-                    subject: tool.ramu.subject,
-                  },
-                }
-              : {}),
-          })),
-          say,
-        )
+    : queued
+      ? say(queued.full, queued.values)
+      : live || running || failed
+        ? `${words?.verb ?? ''} ${words?.subject ?? ''}`.trim()
+        : // A settled group reads as the desktop's does: "Ran pnpm test, Read 3 files".
+          summarizeTools(
+            item.tools.map((tool) => ({
+              name: tool.source.name,
+              running: tool.status === 'in_progress',
+              kind: tool.source.kind,
+              subject: tool.file?.name ?? tool.source.summary,
+              ...(tool.file?.verb === 'Wrote' ? { write: true } : {}),
+              ...(tool.source.title ? { title: tool.source.title } : {}),
+              ...(tool.ramu && tool.source.ramu
+                ? {
+                    ramu: {
+                      key: tool.source.ramu,
+                      done: tool.ramu.done,
+                      running: tool.ramu.running,
+                      subject: tool.ramu.subject,
+                    },
+                  }
+                : {}),
+            })),
+            say,
+          )
   const lastFailed = item.tools.findLast((tool) => tool.status === 'failed')
   const lastFailedWords = lastFailed ? toolWords(lastFailed, language, false) : { verb: '', subject: '' }
   const lastFailedLine = lastFailed ? toolFailure(lastFailed.detail).lines.at(-1) : undefined
@@ -1928,7 +1933,7 @@ function ToolGroup({
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* The line changes in place: the next call, a new paragraph of thought or the summary once the group settles
               takes its place at once, so the row never seems to jump between tools. */}
-          <ActivityText active={running > 0 || live}>{headline}</ActivityText>
+          <ActivityText active={(running > 0 || live) && !queued}>{headline}</ActivityText>
         </View>
         {failed > 0 ? (
           // A quiet mark, as in T3 Code: the tinted icon and this cross say it failed; the words stay the tool's own.

@@ -96,12 +96,13 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, splitAction]),
       run: (splitId: string, action: WorkSplitAction) => splits().act(splitId, action),
     },
-    // Start now: a start waiting for room on this host goes ahead at once, whatever the host's pressure.
+    // Start now: a start, or heavy commands, waiting for room on this host go ahead at once, whatever its pressure.
     'threads.startNow': {
       args: z.tuple([id]),
       run: (threadId: string) => {
         ctx.workspace.getTask(threadId)
-        return { started: ctx.admission?.startNow(threadId) ?? false }
+        const commands = ctx.commandQueue?.startNow(threadId) ?? false
+        return { started: (ctx.admission?.startNow(threadId) ?? false) || commands }
       },
     },
     'threads.unfollow': {

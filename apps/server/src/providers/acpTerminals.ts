@@ -1,6 +1,8 @@
 import { realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
+import { heavyCommand } from '@ramu/shared/heavyCommands'
+import { launchWhenRoom, type CommandQueue } from '../background/commandQueue'
 
 type Wire = Record<string, any>
 
@@ -13,6 +15,7 @@ export interface AcpTerminalService {
 
 export interface AcpTerminalScope {
   taskId: string
+  sessionId: string
   repoId: string | null
   cwd: string
 }
@@ -105,11 +108,15 @@ export class AcpTerminalHost {
   async handle(method: string, params: Wire, signal: AbortSignal = this.stopped.signal): Promise<Wire> {
     switch (method) {
       case 'terminal/create': {
-        const info = this.service.launchBackground(
-          this.scope.taskId,
-          this.scope.repoId,
-          this.cwd(params.cwd),
-          this.command(params),
+        const cwd = this.cwd(params.cwd)
+        const command = this.command(params)
+        // Heavy commands wait their turn with other threads' before the agent gets its terminal.
+        const { info } = await launchWhenRoom(
+          heavy?.queue,
+          { taskId: this.scope.taskId, sessionId: this.scope.sessionId, command },
+          !!heavy && !!heavyCommand(command, heavy.projectCommands(this.scope.cwd)),
+          signal,
+          () => this.service.launchBackground(this.scope.taskId, this.scope.repoId, cwd, command),
         )
         this.owned.set(info.id, (this.owned.get(info.id) ?? 0) + 1)
         return { terminalId: info.id }
@@ -146,9 +153,17 @@ export class AcpTerminalHost {
 }
 
 let service: AcpTerminalService | undefined
-/** Registered once by the server so a session can be given terminals without the runner knowing the host. */
-export function setAcpTerminalService(next: AcpTerminalService | undefined) {
+let heavy: { queue: CommandQueue; projectCommands: (cwd: string) => string[] } | undefined
+/**
+ * Registered once by the server so a session can be given terminals without the runner knowing the host, with where
+ * heavy commands wait for room.
+ */
+export function setAcpTerminalService(
+  next: AcpTerminalService | undefined,
+  queue?: { queue: CommandQueue; projectCommands: (cwd: string) => string[] },
+) {
   service = next
+  heavy = queue
 }
 export function acpTerminalHostFor(scope: AcpTerminalScope): AcpTerminalHost | undefined {
   return service ? new AcpTerminalHost(service, scope) : undefined

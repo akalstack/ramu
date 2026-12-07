@@ -32,6 +32,8 @@ import { currentBranch } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
 import { AdmissionQueue, agentsAtWork } from './background/admission'
+import { CommandQueue } from './background/commandQueue'
+import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
 import { ServerService } from './background/servers'
 import { automaticAgentLimit, type ProcessRoot } from '@ramu/shared/resources'
@@ -134,7 +136,7 @@ import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from 
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
-import { homedir, totalmem, uptime as systemUptime } from 'node:os'
+import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
 import { NoticeClaims } from './background/noticeClaims'
@@ -298,7 +300,7 @@ import { RuleFiles } from './rules/ruleFiles'
 import { PluginService } from './plugins/service'
 import { ToolSuggestions, registerSuggestTool } from './plugins/toolSuggestions'
 import { SkillDirectory } from './memory/skillDirectory'
-import { loadProjectConfig } from './workspace/projectConfig'
+import { loadProjectConfig, projectHeavyCommands } from './workspace/projectConfig'
 import { STACK_MANIFESTS, detectStack } from '@ramu/shared/toolSuggestions'
 import { AccountService } from './account/service'
 import { exportSettings } from './ipc/handlers/settingsTransfer'
@@ -851,6 +853,13 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
   look()
 }
 let admissionReady = false
+// Heavy commands agents start wait here for room; the person changes how many run at once in Settings → System.
+const commandQueue = new CommandQueue(
+  () =>
+    workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce ??
+    automaticHeavyLimit(availableParallelism()),
+  () => send('workspace:changed', {}),
+)
 // Its host is read lazily: the agent service and the terminals are made below.
 const commandWakes = new CommandWakes({
   commands: (taskId) => terminals.listBackground(taskId),
@@ -880,6 +889,13 @@ const agents = new AgentService(
     // Commands the turn said it waits on are held at its end (see CommandWakes); a stopped turn holds none.
     if (event.kind === 'state' && ['starting', 'running'].includes(event.state)) commandWakes.turnStarted(sessionId)
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandWakes.release(sessionId)
+    // A turn that ended gives back the room its heavy calls held, except for background commands still running.
+    if (event.kind === 'state' && event.state === 'idle')
+      commandQueue.turnEnded(
+        sessionId,
+        ({ agentId }) => !!agentId && agents.task(sessionId, agentId)?.status === 'running',
+      )
+    if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandQueue.leave(sessionId)
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)
       try {
@@ -1028,14 +1044,16 @@ const terminals = new TerminalService(
   (id, code) => {
     send('term:exit', { id, code })
     commandWakes.exited(id, code)
+    commandQueue.terminalExited(id)
     // A command a thread waited on ended: if nothing picks the work up again, the Live Activity says it is done.
     mobileLiveActivities.observe()
   },
   (taskId) => send('term:changed', { taskId }),
   new SqliteBackgroundTerminalHistory(db),
 )
-setAcpTerminalService(terminals)
+setAcpTerminalService(terminals, { queue: commandQueue, projectCommands: projectHeavyCommands })
 agents.commandWakes = commandWakes
+agents.commandQueue = commandQueue
 const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-devices:enabled', false) === true, {
   projectName: (id) => workspace.listProjects().find((project) => project.id === id)?.name ?? null,
   projectOf: (taskId) => {
@@ -2515,6 +2533,7 @@ const dispatcher = createDispatcher(
     terminals,
     resources,
     admission,
+    commandQueue,
     servers,
     testDevices,
     agents,
@@ -3095,6 +3114,7 @@ const mcpHttp = createServer(async (req, res) => {
     source,
     () => agents.get(source.id),
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
+    { queue: commandQueue, projectCommands: () => projectHeavyCommands(agents.get(source.id).cwd) },
   )
   if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))

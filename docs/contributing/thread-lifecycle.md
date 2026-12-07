@@ -57,7 +57,8 @@ The person should be able to start several threads, leave, and come back to a sh
 
 ### Capacity
 
-- `ResourceService` (`background/resources.ts`) checks memory and CPU every 60 s; admission uses it. Commands themselves are never queued: five threads can each start `pnpm install` and a full test run at once.
+- `ResourceService` (`background/resources.ts`) checks memory and CPU every 60 s; admission uses it.
+- Heavy commands agents start wait in the host's `CommandQueue` (item 9).
 
 ## Target
 
@@ -81,7 +82,7 @@ New threads, including the ones agents and Ramu's chat start, get their own work
 - **Server:** `startForRamu` and `startOffered` no longer force the current checkout; they follow the project default. Projects that can't have a worktree (no Git, no commits) still fall back to the checkout, and read-only threads still read their caller's checkout.
 - **UI:** **Settings → Git → Default workspace for new threads** explains why worktrees are the default; the thread header shows a branch chip (own worktree) or **Shared checkout**, on the desktop beside the title and on the phone in the header's subtitle.
 - **Tests:** `apps/server/test/checkoutDefault.test.ts`, the `startForRamu` worktree case in `threads.test.ts`.
-- **Cost to watch:** each worktree needs its own dependency install. Item 9 queues those installs; until then, the first turn of a worktree thread is slower.
+- **Cost to watch:** each worktree needs its own dependency install. Item 9 queues those installs, so they run a few at a time instead of all at once.
 
 ### 3. One lifecycle state
 
@@ -133,12 +134,17 @@ Delivered work leaves the open list as soon as its report arrives but stays find
 - **UI:** where the report arrived, a card "Delivered, so "…" moved to Done." with **Undo** (desktop `ThreadArchivedCard`; the phone shows the same line), or "Archived "…"." with **Undo** for a throwaway thread. Archived threads are found with the **Archived** filter.
 - **Tests:** `apps/server/test/threads.test.ts` (pushed work moves to Done with the card, no new work stays open, a read-only review is archived, busy threads are left), `packages/shared/test/threadCleanup.test.ts` for the 7-day archive.
 
-### 9. Capacity for heavy commands
+### 9. Capacity for heavy commands — built
 
-- A per-host `CommandQueue` for heavy commands: installs (`pnpm|npm|yarn install`, `pip install`, `pod install`), full test suites and builds, recognised from the command line (shared `heavyCommand()`), and project `ramu.json` actions marked `heavy`.
-- At most N run at once (default: cores / 4, at least 1); the rest wait, and the agent's tool call says its place in line. Installs in new worktrees of the same repository share the package store.
-- **UI:** **Waiting for room · 2nd in line** on the command row and the thread state.
-- **Tests:** queue order, a stopped thread leaves the queue, light commands never wait.
+Parallel threads no longer all run full installs, test suites and builds at once: the host runs a few and the rest wait their turn, each saying so on its row.
+
+- **Recognising:** `heavyCommand(command, projectCommands)` (`packages/shared/src/heavyCommands.ts`) reads each `&&`/`||`/`;`/`|` part past env assignments and wrappers (`timeout`, `env`, `nice`…): installs (`pnpm|npm|yarn|bun install|i|ci|add`, bare `yarn`, `pip install`, `pod install`, `bundle install`, `uv sync`, `poetry install`), test suites (package scripts `test`, `test:*`, `check`, `ci`, `verify`, `e2e`; `vitest`, `jest`, `pytest`, `go test`, `cargo test`, `playwright test`, `gradle test`, `mvn test`, `turbo`/`nx` test targets) and builds (`build`/`dist`/`package`/`compile` scripts, `cargo build`, `go build`, `xcodebuild`, `next|vite|astro build`, `tsc -b`, `docker build`, `eas build`, `make`). A test run narrowed to files or names (`*.test.ts`, `::`, `-t`, `-k`, `-run`, `--grep`) and anything watching or serving (`--watch`, `watch`, `dev`, `serve`, `start`) is light. `projectHeavyCommands()` (`workspace/projectConfig.ts`) adds the checkout's `ramu.json` actions with `heavy: true` and its `stack.build`/`stack.test`.
+- **Data:** no schema change; the line lives in memory, since a restart also ends the commands. App preference `heavyCommandsAtOnce` (null: `automaticHeavyLimit(cores)` = cores / 4, at least 1, reported as `automaticHeavyCommands` by `resources.host`). `ThreadHold` gains `{ kind: 'command', commands: { id, command, ahead, toolUseId? }[], running, limit }`; `ProjectAction` gains `heavy`.
+- **Server:** `CommandQueue` (`background/commandQueue.ts`), first come, first served. Claude Code: `heavyCommandHooks` (`agent/heavyCommandHooks.ts`) holds a heavy `Bash` call in `PreToolUse` (6 h hook timeout) until it gets room, then passes a note on how long it waited as `additionalContext`; `PostToolUse`/`PostToolUseFailure` give the room back, or keep it for a call that runs in the background (`run_in_background`, or `backgroundTaskId` in the response) until that `local_bash` task ends (`AgentTasks.updateTask` → `taskEnded`). A turn that ends (`idle`) gives back rooms of calls that never reported their end; a stopped or failed session leaves the line (its waiting calls are refused) and gives back its rooms. `background_terminal_launch` and ACP `terminal/create` go through `launchWhenRoom()`, which holds the room until the terminal exits and launches anyway after 55 minutes, under providers' one-hour tool timeout; the launch result carries `waitedForRoom`. Codex's own shell commands are not held. `threads.startNow` also lets a thread's waiting heavy commands through.
+- **UI:** `holdStatus` reads a command hold as **Waiting for room · 2 ahead** (or **next in line**), in full **Waiting for room to run pnpm test · 2 ahead · 2 of 2 heavy commands running**, with "It runs by itself when a heavy command ends, or choose Start now."; `roomAction` offers **Start now** while the agent works. So thread rows, cards and split chips on both apps show it. On the desktop the command's row shows the command with **Waiting for room · 2 ahead** in place of a running shimmer (`queuedCall`), the status line says it briefly, and the line above the message box names it with **Heavy commands at once…** and **Start now**. On the phone the tool group's headline says it in full, and the thread's actions offer **Start now**. **Settings → Keep working while away → Heavy commands at once** on both.
+- **Installs across worktrees:** pnpm, npm, yarn and bun already share their package store or cache across checkouts; the line runs installs of new worktrees a few at a time, so later ones find the store warm.
+- **Tests:** `packages/shared/test/heavyCommands.test.ts` (heavy and light commands, project commands, the automatic limit), `apps/server/test/commandQueue.test.ts` (order and limit, a stopped thread leaves the line, a stopped session gives back its room, Start now, background commands hold their room, a call's room freed at turn end, launches through Ramu's terminals, light commands never wait, a waiting call refused when stopped), `packages/shared/test/threadStatus.test.ts` (command hold status, Start now while running, the queued call).
+- **With item 3:** once `lifecycle` lands, a command hold becomes `waiting.on = 'room'` with the queued commands as its reference.
 
 ## UI/UX
 
@@ -151,7 +157,7 @@ One chip, shared by list rows, the thread header, cards in Ramu's chat and the p
 - **Waiting on you**: the question or approval, answered in place.
 - **Waiting on "Other thread"**: opens that thread.
 - **Checks running · 2**: the commands' names, live count; opens **Background commands**.
-- **Waiting for room · 3rd in line**: with **Start now**.
+- **Waiting for room · 3 ahead**: with **Start now**; a thread start counts agents, a heavy command counts heavy commands (built for heavy commands as a hold, item 9).
 
 ### Thread header
 
@@ -185,7 +191,7 @@ A delivered thread moves to Done with an **Undo** card where its report arrived 
 
 - **Moving existing hosts to worktrees:** the migration also moves a host whose person once chose **Current checkout** on purpose, since saved settings can't tell that from the old default. They choose it again once and it sticks.
 - **Delivery default:** `pr` (nothing merged or pushed without the person) until a project sets `merge` or `push`.
-- **Heavy command limit:** cores / 4 trades speed for a responsive Mac; projects can raise it.
+- **Heavy command limit:** cores / 4 trades speed for a responsive Mac. It is a host setting (**Heavy commands at once**), not a project one, since the room is the host's; a project only marks which of its commands are heavy.
 
 ## Checks
 

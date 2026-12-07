@@ -63,15 +63,16 @@ export function StartNowButton({
 }
 
 /**
- * A thread waiting for room on its host, to start or for its next turn: one line above the message box, with Start now
- * or Continue now. Never while its agent is at work or waits on the person.
+ * A thread waiting for room on its host, to start, for its next turn or to run its heavy commands: one line above the
+ * message box, with Start now or Continue now. Never while its agent waits on the person.
  */
 export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly: boolean }) {
   useLanguage()
   const { id: hostId } = useHost()
   const action = roomAction(task)
-  if (!action || task?.hold?.kind !== 'room') return null
+  if (!action || (task?.hold?.kind !== 'room' && task?.hold?.kind !== 'command')) return null
   const waiting = holdStatus(task.hold)
+  const commands = task.hold.kind === 'command'
   return (
     <div className={LINE_CLASS} role="status">
       <Clock size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
@@ -83,16 +84,20 @@ export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly
         size="sm"
         variant="ghost"
         className="flex-none text-muted-foreground"
-        title={t('Change how many agents run at once')}
+        title={commands ? t('Change how many heavy commands run at once') : t('Change how many agents run at once')}
         onClick={() =>
           window.dispatchEvent(
             new CustomEvent('ramu:settings', {
-              detail: { section: 'system', target: 'Agents running at once', host: hostId },
+              detail: {
+                section: 'system',
+                target: commands ? 'Heavy commands at once' : 'Agents running at once',
+                host: hostId,
+              },
             }),
           )
         }
       >
-        <Settings size={14} /> {t('Agents at once…')}
+        <Settings size={14} /> {commands ? t('Heavy commands at once…') : t('Agents at once…')}
       </Button>
       {!readOnly && <StartNowButton taskId={task.id} action={action} />}
     </div>

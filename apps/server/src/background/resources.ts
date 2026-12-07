@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { availableParallelism, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
+import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
 import {
   attributeProcesses,
   automaticAgentLimit,
@@ -147,6 +148,7 @@ export class ResourceService {
       ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       automaticAgents: automaticAgentLimit(totalmem()),
+      automaticHeavyCommands: automaticHeavyLimit(availableParallelism()),
     }
   }
 

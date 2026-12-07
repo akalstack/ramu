@@ -1,0 +1,150 @@
+/**
+ * What makes a command heavy: it installs dependencies, runs a whole test suite or builds a project. These are the
+ * commands that, started by several threads at once, keep a host's processor and disk saturated for minutes, so the
+ * host runs only a few at a time and the rest wait their turn. Anything else (a single test file, a typecheck, git,
+ * a dev server or a watcher) never waits.
+ */
+export type HeavyKind = 'install' | 'test' | 'build' | 'project'
+
+const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun'])
+/** Words that only run what follows them. */
+const WRAPPERS = new Set(['env', 'time', 'nice', 'nohup', 'caffeinate', 'command', 'exec'])
+/** Package-manager options that take a value as the next word. */
+const VALUE_FLAGS = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '-w', '--cwd'])
+const INSTALL_VERBS = new Set(['install', 'i', 'ci', 'add'])
+const TEST_SCRIPT = /^(test|tests|check|ci|verify|e2e)(:.+)?$/
+const BUILD_SCRIPT = /^(build|dist|package|compile)(:.+)?$/
+/** Runs that keep going until stopped hold no turn: they never end, so they would keep their room forever. */
+const WATCHING = /(^|\s)(--watch|--watchAll|watch|dev|serve|start)(\s|$)|--watch=/
+/** A run narrowed to some files or names is a quick check, not the suite. */
+const NARROWED =
+  /(\.(test|spec)\.[cm]?[jt]sx?\b|_test\.(go|py)\b|\btest_\w+\.py\b|::|(^|\s)(-t|-k|-run|--grep|--testNamePattern)(\s|=|$))/
+
+function words(segment: string): string[] {
+  const all = segment
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/^['"]|['"]$/g, ''))
+    .filter(Boolean)
+  let start = 0
+  // `FOO=1 timeout 600 pnpm test` runs pnpm test.
+  while (start < all.length) {
+    const word = all[start]!
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word) || WRAPPERS.has(word)) start += 1
+    else if (word === 'timeout' || word === 'gtimeout') start += 2
+    else break
+  }
+  return all.slice(start)
+}
+
+/** The script or subcommand a package manager runs, past its options: `pnpm --filter web run build` gives `build`. */
+function packageVerb(args: string[]): { verb: string; rest: string[] } | null {
+  let index = 0
+  while (index < args.length && args[index]!.startsWith('-')) index += VALUE_FLAGS.has(args[index]!) ? 2 : 1
+  let verb = args[index]
+  if (verb === 'run' || verb === 'run-script') {
+    index += 1
+    while (index < args.length && args[index]!.startsWith('-')) index += 1
+    verb = args[index]
+  }
+  return verb === undefined ? null : { verb, rest: args.slice(index + 1) }
+}
+
+function runnerKind(name: string, args: string[]): HeavyKind | null {
+  const sub = args.find((arg) => !arg.startsWith('-'))
+  switch (name) {
+    case 'vitest':
+    case 'jest':
+    case 'pytest':
+    case 'mocha':
+      return 'test'
+    case 'playwright':
+      return sub === 'test' ? 'test' : null
+    case 'go':
+    case 'cargo':
+    case 'swift':
+      return sub === 'test' ? 'test' : sub === 'build' ? 'build' : null
+    case 'pip':
+    case 'pip3':
+    case 'pod':
+    case 'bundle':
+    case 'poetry':
+      return sub === 'install' ? 'install' : null
+    case 'uv':
+      return sub === 'sync' || (sub === 'pip' && args.includes('install')) ? 'install' : null
+    case 'xcodebuild':
+      return args.includes('test') ? 'test' : 'build'
+    case 'gradle':
+    case './gradlew':
+    case 'gradlew':
+      return sub === 'test' || sub === 'check' ? 'test' : sub && /^(build|assemble)/.test(sub) ? 'build' : null
+    case 'mvn':
+    case './mvnw':
+      return sub === 'test' || sub === 'verify' ? 'test' : sub === 'package' || sub === 'install' ? 'build' : null
+    case 'docker':
+      return sub === 'build' || (sub === 'compose' && args.includes('build')) ? 'build' : null
+    case 'eas':
+      return sub === 'build' ? 'build' : null
+    case 'turbo':
+    case 'nx': {
+      const target = args.find((arg) => /^(test|build|check)(:|$)/.test(arg))
+      return target ? (target.startsWith('build') ? 'build' : 'test') : null
+    }
+    case 'next':
+    case 'vite':
+    case 'astro':
+    case 'electron-builder':
+      return sub === 'build' || name === 'electron-builder' ? 'build' : null
+    case 'tsc':
+      return args.includes('-b') || args.includes('--build') ? 'build' : null
+    default:
+      return null
+  }
+}
+
+function segmentKind(segment: string): HeavyKind | null {
+  if (WATCHING.test(segment)) return null
+  const all = words(segment)
+  const [name, ...args] = all
+  if (!name) return null
+  let kind: HeavyKind | null
+  if (PACKAGE_MANAGERS.has(name)) {
+    const run = packageVerb(args)
+    // `yarn` on its own installs.
+    if (!run) return name === 'yarn' ? 'install' : null
+    if (INSTALL_VERBS.has(run.verb) || (name === 'yarn' && run.verb === 'add')) kind = 'install'
+    else if (TEST_SCRIPT.test(run.verb)) kind = 'test'
+    else if (BUILD_SCRIPT.test(run.verb)) kind = 'build'
+    else if (run.verb === 'exec' || run.verb === 'dlx') kind = runnerKind(run.rest[0] ?? '', run.rest.slice(1))
+    else kind = runnerKind(run.verb, run.rest)
+  } else if (name === 'npx' || name === 'bunx') kind = runnerKind(args[0] ?? '', args.slice(1))
+  else if (name === 'python' || name === 'python3')
+    kind = args[0] === '-m' ? runnerKind(args[1] ?? '', args.slice(2)) : null
+  else if (name === 'make') kind = args.every((arg) => /^(all|build|test|check|-j\d*)$/.test(arg)) ? 'build' : null
+  else kind = runnerKind(name, args)
+  return kind === 'test' && NARROWED.test(segment) ? null : kind
+}
+
+const normalize = (command: string) => command.trim().replace(/\s+/g, ' ')
+
+/**
+ * Whether a command line is heavy, and what kind: any of its `&&`, `||`, `;` or `|` parts installing, testing the
+ * whole suite or building. `project` lists the project's own commands marked heavy (`ramu.json` actions with
+ * `heavy: true`, the stack's build and test); a line running one of them counts too.
+ */
+export function heavyCommand(command: string, project: readonly string[] = []): HeavyKind | null {
+  const segments = command.split(/&&|\|\||[;|\n]/)
+  const kinds = segments.map(segmentKind).filter((kind): kind is HeavyKind => kind !== null)
+  if (kinds.length) return kinds.includes('install') ? 'install' : kinds.includes('build') ? 'build' : 'test'
+  const line = normalize(command)
+  const own = segments.map(normalize)
+  return project.some((entry) => {
+    const wanted = normalize(entry)
+    return !!wanted && (line === wanted || own.includes(wanted))
+  })
+    ? 'project'
+    : null
+}
+
+/** How many heavy commands run at once on a host by default: a quarter of its cores, at least one. */
+export const automaticHeavyLimit = (cores: number): number => Math.max(1, Math.floor(cores / 4))

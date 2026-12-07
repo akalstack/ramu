@@ -16,7 +16,7 @@ const fake = () => {
   }
   return { service, calls, finish: () => (state = 'exited') }
 }
-const scope = { taskId: 'a', repoId: null, cwd: '/work/repo' }
+const scope = { taskId: 'a', sessionId: 's', repoId: null, cwd: '/work/repo' }
 
 it('creates a managed command in the checkout and quotes arguments', async () => {
   const { service, calls } = fake()
@@ -85,7 +85,7 @@ it('allows folders that merely start with dots and refuses a link that leaves th
   mkdirSync(join(dir, '..cache'))
   symlinkSync(outside, join(dir, 'escape'))
   const { service } = fake()
-  const host = new AcpTerminalHost(service, { taskId: 'a', repoId: null, cwd: dir })
+  const host = new AcpTerminalHost(service, { taskId: 'a', sessionId: 's', repoId: null, cwd: dir })
   await expect(host.handle('terminal/create', { command: 'ls', cwd: '..cache' })).resolves.toBeDefined()
   await expect(host.handle('terminal/create', { command: 'ls', cwd: 'escape' })).rejects.toThrow('checkout')
 })

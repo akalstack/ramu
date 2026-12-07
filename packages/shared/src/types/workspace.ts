@@ -32,6 +32,8 @@ export interface ProjectAction {
   command: string
   /** Optional shortcut in Ramu's key format, e.g. `mod+shift+r`. */
   keys?: string
+  /** Agents running this command wait for room on the host, as for installs, test suites and builds. */
+  heavy?: boolean
   /** Repository-defined action; absent for a locally saved override. */
   source?: 'ramu.json' | '.ramu/config.json'
 }
@@ -123,6 +125,24 @@ export type ThreadHold =
       running?: number
       limit?: number
     }
+  /**
+   * Heavy commands of this thread (installs, test suites, builds) waiting for room on the host, first in line first.
+   * `ahead` counts the heavy commands of any thread before each; `running` of `limit` run now.
+   */
+  | {
+      kind: 'command'
+      commands: QueuedCommand[]
+      running: number
+      limit: number
+    }
+
+/** One heavy command waiting its turn. `toolUseId` is the agent's call that runs it, when the provider names one. */
+export interface QueuedCommand {
+  id: string
+  command: string
+  ahead: number
+  toolUseId?: string
+}
 
 export interface Task {
   id: string

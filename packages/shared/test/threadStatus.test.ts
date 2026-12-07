@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  holdStatus,
+  queuedCall,
   marksGoal,
   newerTaskSnapshot,
   roomAction,
@@ -246,5 +248,47 @@ describe('roomAction', () => {
     expect(next).toMatchObject({ full: 'Next turn waits for room on this Mac' })
     expect(next?.next).toContain('Continue now')
     expect(threadStatus(task({ status: 'running', hold: { kind: 'room', host: 'mac' } }), false)?.kind).toBe('working')
+  })
+})
+
+describe('heavy commands waiting for room', () => {
+  const hold: NonNullable<Task['hold']> = {
+    kind: 'command',
+    commands: [
+      { id: 'q1', command: 'pnpm test', ahead: 2, toolUseId: 'call-1' },
+      { id: 'q2', command: 'pnpm build', ahead: 3 },
+    ],
+    running: 2,
+    limit: 2,
+  }
+
+  it('reads as waiting for room, with how many are ahead, while the agent works', () => {
+    expect(threadStatus(task({ status: 'running', hold }), false)).toMatchObject({
+      kind: 'waiting',
+      short: 'Waiting for room · {0} ahead',
+      values: { 0: 2, 4: 2 },
+    })
+    const one = { ...hold, commands: [{ id: 'q', command: 'pnpm install', ahead: 0 }] }
+    expect(holdStatus(one)).toMatchObject({
+      short: 'Waiting for room · next in line',
+      full: 'Waiting for room to run {1} · next in line · {2} of {3} heavy commands running',
+      values: { 1: 'pnpm install' },
+    })
+  })
+
+  it('still asks for the person’s answer first', () => {
+    expect(
+      threadStatus(
+        task({ status: 'needs-input', hold, inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] } }),
+        false,
+      )?.kind,
+    ).toBe('approval')
+  })
+
+  it('offers Start now even while the agent works, and marks the call that waits', () => {
+    expect(roomAction({ status: 'running', hold })).toBe('start')
+    expect(queuedCall(hold, 'call-1')?.values).toMatchObject({ 0: 2, 1: 'pnpm test' })
+    expect(queuedCall(hold, 'call-2')).toBeNull()
+    expect(queuedCall({ kind: 'screen', position: 1 }, 'call-1')).toBeNull()
   })
 })

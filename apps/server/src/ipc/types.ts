@@ -73,6 +73,8 @@ export interface Services {
   resources?: import('../background/resources').ResourceService
   /** Turns nobody started just now, waiting for room while the host is under pressure. */
   admission?: import('../background/admission').AdmissionQueue
+  /** Agents' heavy commands (installs, test suites, builds) waiting for room on the host. */
+  commandQueue?: import('../background/commandQueue').CommandQueue
   servers?: import('../background/servers').ServerService
   testDevices?: import('../testDevice/testDevices').TestDevices
   recordings?: import('../recording/recorder').Recordings

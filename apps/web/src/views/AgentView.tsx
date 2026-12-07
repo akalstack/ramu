@@ -510,8 +510,9 @@ export const AgentView = memo(function AgentView({
   // Until the thread reports more than starting, the line keeps saying what the start is doing (setup, the agent).
   // Waiting its turn on the screen or an app says why the turn is not moving, in place of "Working".
   const turnHold = thread?.hold && thread.hold.kind !== 'room' ? holdStatus(thread.hold) : null
+  // Heavy commands waiting for room are named in full on the line above the message box, so this says it briefly.
   const statusLabel = turnHold
-    ? translate(turnHold.full, turnHold.values)
+    ? translate(thread?.hold?.kind === 'command' ? turnHold.short : turnHold.full, turnHold.values)
     : openingShown && (!session || session.state === 'starting')
       ? openingShown.status
       : activityLabel && translate(activityLabel)

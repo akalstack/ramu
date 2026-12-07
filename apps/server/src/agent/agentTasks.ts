@@ -20,7 +20,10 @@ export interface AgentTasksHost
     Pick<SessionRecorder, 'finalize' | 'record' | 'syncTaskStatus'>,
     Pick<SessionRegistry, 'live' | 'runners'>,
     Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningEditors' | 'hasRunningTasks' | 'task'>,
-    Pick<NativeSubagents, 'continueNative'> {}
+    Pick<NativeSubagents, 'continueNative'> {
+  /** A background command ended, so the room it held for a heavy command frees. */
+  backgroundCommandEnded(id: string, agentId: string, toolUseId?: string): void
+}
 
 /** The sub-agents and background commands inside a chat: recording their state and stopping or messaging them. */
 export class AgentTasks {
@@ -49,6 +52,8 @@ export class AgentTasks {
     this.host.record(id, { ...next, kind: 'agent', ...(current?.at ? { at: current.at } : {}) })
     // The sidebar shows a chat as working while its agents run, and settles when they finish.
     if (this.host.syncTaskStatus(id)) this.host.emit(id, { kind: 'state', state: this.host.get(id).state })
+    if (current?.status === 'running' && next.status !== 'running' && next.taskType === 'local_bash')
+      this.host.backgroundCommandEnded(id, agentId, next.toolUseId)
     // The last sub-agent finished after the turn: capture the changes now. Other chats wait for every task to end.
     if (current?.status === 'running' && next.status !== 'running' && this.host.get(id).state === 'idle') {
       if (!this.host.hasRunningEditors(id)) this.host.finalize(id)

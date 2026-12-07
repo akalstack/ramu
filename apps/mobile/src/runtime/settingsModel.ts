@@ -815,6 +815,18 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
             ...[1, 2, 3, 4, 6, 8, 12, 16].map((count) => ({ value: count, label: String(count) })),
           ],
         },
+        {
+          kind: 'choice',
+          path: 'heavyCommandsAtOnce',
+          title: 'Heavy commands at once',
+          help: 'Installs, full test suites and builds that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, a typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.',
+          words:
+            'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
+          options: [
+            { value: null, label: 'Automatic' },
+            ...[1, 2, 3, 4, 6, 8].map((count) => ({ value: count, label: String(count) })),
+          ],
+        },
       ],
     },
     {

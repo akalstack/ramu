@@ -11,6 +11,8 @@ export const projectActionSchema = z.object({
   name: z.string().trim().min(1).max(60),
   command: z.string().trim().min(1).max(4000),
   keys: z.string().max(40).optional(),
+  /** Agents running this command wait for room on the host, as they do for installs, test suites and builds. */
+  heavy: z.boolean().optional(),
 })
 
 const shipRounds = z.number().int().min(0).max(MAX_SHIP_ROUNDS)
@@ -94,6 +96,18 @@ export interface ProjectConfigResult {
   source?: 'ramu.json' | '.ramu/config.json'
   config: ProjectConfig
   error?: string
+}
+
+/**
+ * The project's own commands agents' runs of which count as heavy: actions marked `heavy`, and the stack's build and
+ * test. Read from the checkout the agent works in.
+ */
+export function projectHeavyCommands(root: string | null): string[] {
+  const { config } = loadProjectConfig(root)
+  return [
+    ...(config.actions ?? []).filter((action) => action.heavy).map((action) => action.command),
+    ...[config.stack?.build, config.stack?.test].filter((command): command is string => !!command),
+  ]
 }
 
 /** A read never runs commands, creates folders or allocates a workspace. Primary file wins, even if invalid. */

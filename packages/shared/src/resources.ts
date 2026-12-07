@@ -117,6 +117,8 @@ export interface HostResources {
   testDevices?: ('ios' | 'android')[]
   /** How many agents **Agents running at once** lets run on Automatic here, from this host's memory. */
   automaticAgents?: number
+  /** How many heavy commands **Heavy commands at once** lets run on Automatic here, from this host's cores. */
+  automaticHeavyCommands?: number
 }
 
 export interface ProcessRow {

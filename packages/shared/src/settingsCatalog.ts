@@ -423,6 +423,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.',
     words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
   },
+  {
+    section: 'system',
+    title: 'Heavy commands at once',
+    path: 'heavyCommandsAtOnce',
+    help: 'Installs, full test suites and builds that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, a typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.',
+    words: 'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
+  },
   { section: 'system', title: 'Background service', words: 'daemon login startup' },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
   { section: 'about', title: 'Report a problem', words: 'bug issue feedback github support help' },

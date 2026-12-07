@@ -37,6 +37,8 @@ import {
 import { choreThread, projectRoots } from '../workspace/ramuFolder'
 import { topicGuidance } from '../background/ramuTopics'
 import { ramuFileHooks } from './ramuFiles'
+import { heavyCommandHooks } from './heavyCommandHooks'
+import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
 import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
@@ -120,6 +122,7 @@ export interface SessionProcessHost
   usage(): AgentService['usage']
   providerTitle(): AgentService['providerTitle']
   reviewHooks(): AgentService['reviewHooks']
+  commandQueue(): AgentService['commandQueue']
 }
 
 /** The provider process behind a session: launching it, halting it, interrupting it and failing it. */
@@ -548,7 +551,7 @@ export class SessionProcess {
         )
         if (connection) runner.setTools?.(connection)
         if (runner.setTerminals && providerAdapter(s.provider).native?.terminals) {
-          const terminals = acpTerminalHostFor({ taskId: s.taskId, repoId: null, cwd: s.cwd })
+          const terminals = acpTerminalHostFor({ taskId: s.taskId, sessionId: id, repoId: null, cwd: s.cwd })
           if (terminals) runner.setTerminals(terminals)
         }
         this.launchServers.set(id, this.serversNow(s, connection))
@@ -631,6 +634,11 @@ export class SessionProcess {
             ramuFileHooks(s),
             chore === 'chat' ? projectFolderHooks(s.cwd, () => projectRoots(this.db)) : undefined,
             chore && !readOnly ? administratorAskHooks() : undefined,
+            !readOnly && this.host.commandQueue()
+              ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
+                  projectHeavyCommands(s.cwd),
+                )
+              : undefined,
           ),
         }),
         spawnClaudeCodeProcess: claudeSpawn(id),

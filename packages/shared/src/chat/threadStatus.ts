@@ -1,6 +1,7 @@
 import type { ChatGoal } from '../types/goal'
-import type { Task, ThreadHold, TitleSource } from '../types/workspace'
+import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
 import { goalHold } from './goalHold'
+import { commandLine } from './commandLine'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
 export interface ThreadStatus {
@@ -27,8 +28,43 @@ export interface ThreadStatus {
   next?: string
 }
 
+/**
+ * A heavy command waiting for room: how many are ahead, as its row and the thread's state both say it. `running` of
+ * `limit` run now.
+ */
+export function queuedCommandStatus(command: QueuedCommand, running: number, limit: number): ThreadStatus {
+  const name = commandLine(command.command, 60)
+  return {
+    kind: 'waiting',
+    short: command.ahead ? 'Waiting for room · {0} ahead' : 'Waiting for room · next in line',
+    full: command.ahead
+      ? 'Waiting for room to run {1} · {0} ahead · {2} of {3} heavy commands running'
+      : 'Waiting for room to run {1} · next in line · {2} of {3} heavy commands running',
+    values: { 0: command.ahead, 1: name, 2: running, 3: limit },
+    next: 'It runs by itself when a heavy command ends, or choose Start now.',
+  }
+}
+
+/** The thread's queued command an agent's call runs, so the call's row can say it waits; null when it does not. */
+export function queuedCall(hold: ThreadHold | null | undefined, toolUseId: string): ThreadStatus | null {
+  if (hold?.kind !== 'command') return null
+  const command = hold.commands.find((entry) => entry.toolUseId === toolUseId)
+  return command ? queuedCommandStatus(command, hold.running, hold.limit) : null
+}
+
 /** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
 export function holdStatus(hold: ThreadHold): ThreadStatus {
+  if (hold.kind === 'command') {
+    const first = hold.commands[0]!
+    const status = queuedCommandStatus(first, hold.running, hold.limit)
+    return hold.commands.length > 1
+      ? {
+          ...status,
+          full: '{4} heavy commands waiting for room · {0} ahead of the first',
+          values: { ...status.values, 4: hold.commands.length },
+        }
+      : status
+  }
   if (hold.kind === 'room' && hold.why && hold.position) {
     const full = {
       agents: hold.next
@@ -84,10 +120,12 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
 
 /**
  * What a thread's start control offers, from the same task its sidebar row reads: **Start now** while its first turn
- * waits for room, **Continue now** while a later turn does, and nothing once its agent is at work or waits on the
+ * or a heavy command waits for room, **Continue now** while a later turn does, and nothing once its agent is at work or waits on the
  * person, so a card or notice read before the thread started never offers to start it again.
  */
 export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): 'start' | 'continue' | null {
+  // Heavy commands wait while the agent works: Start now runs them at once.
+  if (task?.hold?.kind === 'command') return 'start'
   if (task?.hold?.kind !== 'room' || task.status === 'running' || task.status === 'needs-input') return null
   return task.hold.next ? 'continue' : 'start'
 }
