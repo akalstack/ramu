@@ -10783,4 +10783,37 @@ export const indonesian: Readonly<Record<string, string>> = {
   edit: 'ubah',
   'new routine': 'rutinitas baru',
   Missed: 'Terlewat',
+  'Needs your review': 'Perlu review-mu',
+  'Waiting on others': 'Menunggu orang lain',
+  '1 reply': '1 balasan',
+  '{0} replies': '{0} balasan',
+  'line {0}': 'baris {0}',
+  'Approved by {0}': 'Disetujui oleh {0}',
+  'approved by {0}': 'disetujui oleh {0}',
+  'Changes requested by {0}': 'Perubahan diminta oleh {0}',
+  '{0} of {1} approvals': '{0} dari {1} persetujuan',
+  'Merges it with the choices under Merge below.': 'Menggabungkannya dengan pilihan di bagian Merge di bawah.',
+  'An agent reads the failing checks and pushes a fix to this branch.':
+    'Agen membaca check yang gagal dan mendorong perbaikan ke branch ini.',
+  'An agent reads the open review threads and pushes the fixes to this branch.':
+    'Agen membaca thread review yang terbuka dan mendorong perbaikannya ke branch ini.',
+  'An agent reviews it in a new thread and drafts comments for you to check.':
+    'Agen me-review-nya di thread baru dan menyusun komentar untuk kamu periksa.',
+  'The thread working on it merges the base branch in, so you can resolve the conflicts there.':
+    'Thread yang mengerjakannya menggabungkan branch dasar, supaya kamu bisa menyelesaikan konfliknya di sana.',
+  'Merges the base branch into this branch.': 'Menggabungkan branch dasar ke branch ini.',
+  'Its reviewers are asked once it is ready.': 'Reviewer-nya diminta begitu siap.',
+  'Merge once checks pass': 'Merge setelah check lolos',
+  'Merge when ready': 'Merge saat siap',
+  'Reply drafted by Ramu · check and send': 'Balasan disusun oleh Ramu · periksa lalu kirim',
+  'Assigned to you, mentioning you or in your projects': 'Ditugaskan ke kamu, menyebutmu, atau di proyekmu',
+  'Choose the project': 'Pilih proyek',
+  'Starts it in {0}': 'Memulainya di {0}',
+  'This host has no project to start it in': 'Host ini tidak punya proyek untuk memulainya',
+  "Start a thread opens a new thread in its project with the issue's brief already written.":
+    'Mulai thread membuka thread baru di proyeknya dengan ringkasan issue yang sudah ditulis.',
+  '{0} open': '{0} terbuka',
+  '{0} closed': '{0} ditutup',
+  '{0} issues': '{0} issue',
+  'search': 'cari',
 }

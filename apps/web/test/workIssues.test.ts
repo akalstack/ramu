@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergedIssueRows, type IssueList, type TrackedIssue } from '@ramu/shared/issues'
+import { issueProgress, issuesByTracker, mergedIssueRows, type IssueList, type TrackedIssue } from '@ramu/shared/issues'
 import { workTabsShown } from '@ramu/shared/types'
 
 const issue = (url: string, updatedAt: number, projectId: string | null = null): TrackedIssue => ({
@@ -50,5 +50,22 @@ describe('Work → Issues', () => {
       ['https://x.test/3', 'server', null],
       ['https://x.test/1', 'server', 'api'],
     ])
+  })
+
+  it('groups rows by tracker in the order each first appears', () => {
+    const row = (tracker: string, url: string) => ({ issue: { ...issue(url, 0), tracker } })
+    const groups = issuesByTracker([row('jira', 'a'), row('github', 'b'), row('jira', 'c')])
+    expect(groups.map((group) => [group.tracker, group.rows.map((entry) => entry.issue.url)])).toEqual([
+      ['jira', ['a', 'c']],
+      ['github', ['b']],
+    ])
+  })
+
+  it('reads how far along an issue is from its state and the tracker’s word', () => {
+    expect(issueProgress({ state: 'open', status: 'In Progress' })).toBe('started')
+    expect(issueProgress({ state: 'open', status: 'In review' })).toBe('started')
+    expect(issueProgress({ state: 'open', status: 'Todo' })).toBe('todo')
+    expect(issueProgress({ state: 'open', status: 'Backlog' })).toBe('todo')
+    expect(issueProgress({ state: 'closed', status: 'In Progress' })).toBe('done')
   })
 })

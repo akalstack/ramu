@@ -17,10 +17,12 @@ import {
   PULL_REQUEST_STAGE_LABEL,
   PULL_REQUEST_STAGE_TONE,
   pullRequestGlyph,
+  pullRequestStageWord,
   type PullRequestTone,
 } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
 import { Pill, TONE_TEXT as APP_TONE_TEXT, type Tone } from '@/components/tone'
+import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
 
 /** Pull request tones are app tones; `muted` is the app's neutral. */
@@ -122,6 +124,50 @@ export function PullRequestIcon({
           aria-hidden="true"
         />
       )}
+    </span>
+  )
+}
+
+/** A stage word's colour, from the theme's status roles. */
+const WORD_TONE: Record<PullRequestTone, string> = {
+  ok: 'text-ok',
+  warn: 'text-need',
+  bad: 'text-bad',
+  muted: 'text-(--text-3)',
+  accent: 'text-brand',
+}
+
+/**
+ * The stage as one coloured word at a row's end or under a pull request's title (DIRECTION.md): amber, red or green
+ * only while the next step is the person's, the third text colour while it waits on others, and the running ring while
+ * checks run or an agent works on it.
+ */
+export function StageWord({
+  stage,
+  reviewed = false,
+  asked = false,
+  yours = true,
+  title,
+  className,
+}: {
+  stage: PullRequestStage
+  /** The person has reviewed it as it stands (`reviewedByYou`). */
+  reviewed?: boolean
+  /** Their review was asked for and is still owed, which reads as "Review requested" rather than a wait. */
+  asked?: boolean
+  /** Whether its next step is the person's; otherwise it reads quietly whatever the stage. */
+  yours?: boolean
+  title?: string
+  className?: string
+}) {
+  const word = pullRequestStageWord(stage, { reviewed, asked, yours })
+  return (
+    <span
+      className={cn('inline-flex flex-none items-center gap-1 whitespace-nowrap', WORD_TONE[word.tone], className)}
+      title={title}
+    >
+      {word.running && <StatusGlyph status="running" size={12} label={null} />}
+      {t(word.label)}
     </span>
   )
 }

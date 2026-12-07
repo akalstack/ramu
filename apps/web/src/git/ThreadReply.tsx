@@ -1,29 +1,33 @@
-import { useState } from 'react'
-import { CheckCircle2, CornerDownRight, RotateCcw } from '@/icons'
+import { useState, type ReactNode } from 'react'
+import { CornerDownRight } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
 import { t, useLanguage } from '../i18n'
 
 /**
- * Answering a review thread where it is read: Reply opens a box under its last comment, and Resolve closes the thread
- * (Reopen brings it back) in the same row, so a review is answered without leaving the pull request.
+ * Answering a review thread where it is read: Reply opens a box under its last comment, where the reply can also
+ * resolve the thread, so a review is answered without leaving the pull request. Resolve on its own sits in the
+ * thread's header.
  */
 export function ThreadReply({
   resolved,
   resolvable,
   onReply,
   onStatus,
+  aside,
 }: {
   resolved: boolean
   resolvable: boolean
   /** Posts the reply; resolves false when it failed, keeping the text. */
   onReply: (body: string) => Promise<boolean>
   onStatus?: (resolve: boolean) => Promise<boolean>
+  /** Beside Reply while the box is closed, such as a note that Ramu drafted a reply. */
+  aside?: ReactNode
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
   const [body, setBody] = useState('')
-  const [busy, setBusy] = useState<'reply' | 'status' | null>(null)
+  const [busy, setBusy] = useState<'reply' | null>(null)
   const send = async (andResolve: boolean) => {
     setBusy('reply')
     const posted = await onReply(body.trim())
@@ -36,31 +40,12 @@ export function ThreadReply({
   }
   if (!open)
     return (
-      <div className="flex items-center gap-2">
-        {/* Reads as the field it opens, so answering is one click on the obvious place. */}
-        <Button
-          variant="ghost"
-          className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-s) border border-line bg-field px-3 font-normal text-muted-foreground hover:bg-field hover:text-muted-foreground"
-          onClick={() => setOpen(true)}
-        >
-          <CornerDownRight size={13} className="flex-none" />
-          <span className="truncate">{t('Write a reply…')}</span>
+      <div className="flex min-w-0 items-center gap-1">
+        <Button variant="ghost" size="sm" className="flex-none" onClick={() => setOpen(true)}>
+          <CornerDownRight size={13} />
+          {t('Reply')}
         </Button>
-        {resolvable && onStatus && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="flex-none"
-            disabled={busy !== null}
-            onClick={() => {
-              setBusy('status')
-              void onStatus(!resolved).finally(() => setBusy(null))
-            }}
-          >
-            {resolved ? <RotateCcw size={13} /> : <CheckCircle2 size={13} />}
-            {resolved ? t('Unresolve') : t('Resolve')}
-          </Button>
-        )}
+        {aside}
       </div>
     )
   return (
