@@ -4,6 +4,7 @@ import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullReques
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { LowMemory } from './resources'
 import type { GoneQuietItem, NotUrgentClass, NotUrgentTarget } from './goneQuiet'
+import { laterKey } from '@ramu/shared/needsYouLater'
 
 // Shared desktop/mobile Needs you: what needs you, what is running, learning, and finished work.
 // Keep derivation independent of rendering and apply host scope before limits or counts.
@@ -38,6 +39,9 @@ export interface NeedsYouChat {
   /** The thread's project, which a Not urgent rule can be about. */
   projectId?: string
 }
+
+/** What "until it changes" compares for a thread's row: its last activity, which moves with anything new in it. */
+export const chatFingerprint = (chat: Pick<NeedsYouChat, 'lastActiveAt'>) => String(chat.lastActiveAt)
 
 /** `owner/name` of a pull request's repository, from its address. */
 export const repoOfUrl = (url: string) => /^[^/]+:\/\/[^/]+\/([^/]+\/[^/]+)/.exec(url)?.[1]
@@ -197,9 +201,11 @@ export function buildNeedsYou(input: {
    * are left out of every list and count and kept apart in `offline`. Omitted means every host is reachable.
    */
   online?: (computerId: string) => boolean
-  /** A Not urgent rule on the host hides this. */
+  /** A learned rule on the host hides this. */
   notUrgent?: (computerId: string, target: NotUrgentTarget) => boolean
-  /** What has gone quiet on reachable hosts, with Not urgent rules already applied. */
+  /** The person put this item in Later on its host, and it has not come back yet (see `needsYouLater.ts`). */
+  later?: (computerId: string, key: string, fingerprint: string) => boolean
+  /** What has gone quiet on reachable hosts, with learned rules and Later already applied. */
   quiet?: { computerId: string; item: GoneQuietItem }[]
   now?: number
 }) {
@@ -229,6 +235,7 @@ export function buildNeedsYou(input: {
   }
   const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt
   const notUrgent = (chat: NeedsYouChat, kind: 'blocker' | 'failure' | 'pull-request') => {
+    if (input.later?.(chat.computerId, laterKey.thread(chat.taskId, kind), chatFingerprint(chat))) return true
     if (!input.notUrgent) return false
     const target = chatTarget(chat, kind)
     return !!target && input.notUrgent(chat.computerId, target)
@@ -269,7 +276,10 @@ export function buildNeedsYou(input: {
       .sort(newestFirst)
   const pullRequests = pullRequestsOf(live)
   // A memory reading is only true while the host answers.
-  const lowMemory = (input.lowMemory ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
+  const lowMemory = (input.lowMemory ?? []).filter(
+    (entry) =>
+      inScope(entry.computerId) && online(entry.computerId) && !input.later?.(entry.computerId, laterKey.memory(), ''),
+  )
   const scopedReviews = (input.reviews ?? []).filter((review) => inScope(review.computerId))
   const waitingJobs = waitingReviews(scopedReviews.map((review) => review.job))
   const learningReviews = waitingJobs.flatMap((job) => scopedReviews.filter((review) => review.job === job))
@@ -463,6 +473,18 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
 }
 
 export const briefRowHost = (row: BriefRow) => (row.kind === 'low-memory' ? row.memory.computerId : row.chat.computerId)
+
+/** What Later keeps for a row: its key, what "until it changes" compares, and the kind a repeated Later learns. */
+export function briefRowLater(row: BriefRow): { key: string; fingerprint: string; target?: NotUrgentTarget } {
+  if (row.kind === 'low-memory')
+    return { key: laterKey.memory(), fingerprint: '', target: { class: 'memory', scope: {}, since: 0 } }
+  const target = chatTarget(row.chat, row.kind)
+  return {
+    key: laterKey.thread(row.chat.taskId, row.kind),
+    fingerprint: chatFingerprint(row.chat),
+    ...(target ? { target } : {}),
+  }
+}
 
 /** Threads finished since the last visit, for the Brief's one summary line. */
 export const finishedSince = (model: Pick<NeedsYouModel, 'completed'>, visit: number) =>

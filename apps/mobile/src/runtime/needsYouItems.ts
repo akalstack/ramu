@@ -1,40 +1,161 @@
-// Needs you's one count, so the tab's badge, the app icon, the home
-// chat and the screen's own tab always say the same number. No React Native in here, so it is unit tested.
+// Needs you's triage list and its one count, so the tab's badge, the app icon, the home chat and the screen's Waiting
+// tab always say the same number. No React Native in here, so it is unit tested.
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
-import { briefRows, type NeedsYouModel } from '@ramu/shared/needsYou'
-import { needsYouCount, rowsByPlace, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
+import type { CheckpointCopy } from '@ramu/shared/continuation'
+import { quietFingerprint, quietTargets, type GoneQuietItem, type NotUrgentTarget } from '@ramu/shared/goneQuiet'
+import { briefRowHost, briefRowLater, briefRows, type BriefRow, type NeedsYouModel } from '@ramu/shared/needsYou'
+import { laterKey } from '@ramu/shared/needsYouLater'
+import {
+  NEEDS_YOU_ORDER,
+  TRIAGE_OF_PLACE,
+  TRIAGE_ORDER,
+  placeOfRow,
+  type NeedsYouPlace,
+  type TriageGroup,
+} from '@ramu/shared/needsYouOrder'
+import type { HeldThread } from '@ramu/shared/threadCleanup'
+
+/** Whether the person put an item in Later on its host and it has not come back yet. */
+export type LaterCheck = (host: string, key: string, fingerprint: string) => boolean
+
+/** What Later keeps for an item: the host that keeps it, its key, what "until it changes" compares, and its kind. */
+export interface LaterHandle {
+  host: string
+  key: string
+  fingerprint: string
+  target?: NotUrgentTarget
+}
+
+/** One item on Waiting, of any kind, with where it goes and how it is put in Later. */
+export type TriageItem = (
+  | { kind: 'row'; row: BriefRow }
+  | { kind: 'held'; held: HeldThread }
+  | { kind: 'stranded'; copy: CheckpointCopy; hosts: string[] }
+  | { kind: 'notice'; notice: NeedsYouNotice }
+  | { kind: 'quiet'; item: GoneQuietItem }
+) & {
+  /** Unique on the screen. */
+  id: string
+  place: NeedsYouPlace
+  host: string
+  /** When it started waiting, or 0 when unknown. */
+  at: number
+  later: LaterHandle
+}
+
+const NOTICE_PLACES: Partial<Record<NeedsYouNotice['kind'], NeedsYouPlace>> = {
+  incident: 'incidents',
+  artifact: 'pages',
+  reminder: 'reminders',
+}
 
 /**
- * How many things wait on the person: thread rows by group, live apps down, what pinned pages raised, due reminders and gone quiet items on `host`
- * (every host when null), and the threads held by cleanup and stranded on an offline host.
+ * Everything that waits on the person on `host` (every host when null), in Needs you's one order: thread rows (already
+ * without what is in Later, by the model), threads held by cleanup, threads stranded on an offline host, live apps
+ * down, what pinned pages raised, due reminders and what has gone quiet. Held threads, stranded threads and notices
+ * in Later are left out here.
  */
-export function needsYouItemCount(input: {
+export function triageItems(input: {
   model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory' | 'quiet'>
   notices: Readonly<Record<string, readonly NeedsYouNotice[] | undefined>>
   host: string | null
-  held: number
-  stranded: number
-}) {
-  const groups = rowsByPlace(briefRows(input.model))
-  // As the Live apps down and Reminders sections list them: every host's, or the picked host's.
-  const notices = (kind: NeedsYouNotice['kind']) =>
-    Object.entries(input.notices).reduce(
-      (sum, [id, list]) =>
-        !input.host || id === input.host ? sum + (list ?? []).filter((notice) => notice.kind === kind).length : sum,
-      0,
-    )
-  const counts: Partial<Record<NeedsYouPlace, number>> = {
-    questions: groups.questions.length,
-    approvals: groups.approvals.length,
-    held: input.held,
-    stranded: input.stranded,
-    incidents: notices('incident'),
-    pages: notices('artifact'),
-    failed: groups.failed.length,
-    reviews: groups.reviews.length,
-    other: groups.other.length,
-    reminders: notices('reminder'),
-    quiet: input.model.quiet.length,
+  held: readonly { host: string; held: HeldThread }[]
+  stranded: readonly { copy: CheckpointCopy; hosts: string[] }[]
+  later?: LaterCheck
+}): TriageItem[] {
+  const later = input.later ?? (() => false)
+  const inScope = (id: string) => !input.host || id === input.host
+  const items: TriageItem[] = []
+  for (const row of briefRows(input.model)) {
+    const host = briefRowHost(row)
+    const handle = briefRowLater(row)
+    items.push({
+      kind: 'row',
+      row,
+      id: `row:${host}:${handle.key}`,
+      place: placeOfRow(row),
+      host,
+      at: row.kind === 'low-memory' ? 0 : row.chat.lastActiveAt,
+      later: { host, ...handle },
+    })
   }
-  return needsYouCount(counts)
+  for (const { host, held } of input.held) {
+    if (!inScope(host)) continue
+    const handle = { host, key: laterKey.held(held.taskId), fingerprint: `${held.reason}:${held.due}` }
+    if (later(host, handle.key, handle.fingerprint)) continue
+    items.push({
+      kind: 'held',
+      held,
+      id: `held:${host}:${held.taskId}`,
+      place: 'held',
+      host,
+      at: held.at,
+      later: handle,
+    })
+  }
+  for (const { copy, hosts } of input.stranded) {
+    const key = laterKey.stranded(copy.hostId, copy.taskId)
+    // Its own host is offline, so Later is kept on a host that can continue it.
+    if (hosts.some((host) => later(host, key, ''))) continue
+    const host = hosts[0]!
+    items.push({
+      kind: 'stranded',
+      copy,
+      hosts,
+      id: `stranded:${copy.hostId}:${copy.taskId}`,
+      place: 'stranded',
+      host,
+      at: copy.recordedAt,
+      later: { host, key, fingerprint: '' },
+    })
+  }
+  for (const [host, list] of Object.entries(input.notices)) {
+    if (!inScope(host)) continue
+    for (const notice of list ?? []) {
+      const place = NOTICE_PLACES[notice.kind]
+      if (!place || (place === 'pages' && !notice.artifactId)) continue
+      const handle = { host, key: laterKey.notice(notice.id), fingerprint: String(notice.at) }
+      if (later(host, handle.key, handle.fingerprint)) continue
+      items.push({
+        kind: 'notice',
+        notice,
+        id: `notice:${host}:${notice.id}`,
+        place,
+        host,
+        at: notice.at,
+        later: handle,
+      })
+    }
+  }
+  for (const { computerId: host, item } of input.model.quiet) {
+    const target = quietTargets(item)[0]!
+    items.push({
+      kind: 'quiet',
+      item,
+      id: `quiet:${host}:${item.id}`,
+      place: 'quiet',
+      host,
+      at: item.since,
+      later: {
+        host,
+        key: laterKey.quiet(item.id),
+        fingerprint: quietFingerprint(item),
+        target: { ...target, ...(item.repo ? { label: item.repo } : {}) },
+      },
+    })
+  }
+  const rank = (item: TriageItem) => NEEDS_YOU_ORDER.indexOf(item.place)
+  // Thread rows keep their urgency order; the rest are newest first within their place. Sorting is stable.
+  return items.sort((a, b) => rank(a) - rank(b) || (a.kind === 'row' && b.kind === 'row' ? 0 : b.at - a.at))
 }
+
+/** Waiting's groups in order, each with its items, leaving out empty ones. */
+export function triageGroups(items: readonly TriageItem[]): { group: TriageGroup; items: TriageItem[] }[] {
+  return TRIAGE_ORDER.map((group) => ({
+    group,
+    items: items.filter((item) => TRIAGE_OF_PLACE[item.place] === group),
+  })).filter((entry) => entry.items.length)
+}
+
+/** How many things wait on the person: Waiting's items, each once. */
+export const needsYouItemCount = (input: Parameters<typeof triageItems>[0]) => triageItems(input).length

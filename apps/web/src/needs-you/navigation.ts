@@ -1,10 +1,9 @@
-import { needsYouTabOf } from '@ramu/shared/needsYou'
-
 const TAB_KEY = 'ramu.needs-you-tab'
 
-/** Needs you's tabs. Running and finished threads are in Work, so a saved tab from Needs you opens the first one. */
-export type NeedsYouTab = 'brief' | 'learned'
+/** Needs you's tabs. Running and finished threads are in Work; any older saved tab opens Waiting. */
+export type NeedsYouTab = 'waiting' | 'later' | 'learned'
 
-export const savedNeedsYouTab = (): NeedsYouTab =>
-  needsYouTabOf(localStorage.getItem(TAB_KEY)) === 'learned' ? 'learned' : 'brief'
+export const needsYouTab = (value: unknown): NeedsYouTab =>
+  value === 'later' || value === 'learned' ? value : 'waiting'
+export const savedNeedsYouTab = (): NeedsYouTab => needsYouTab(localStorage.getItem(TAB_KEY))
 export const saveNeedsYouTab = (tab: NeedsYouTab) => localStorage.setItem(TAB_KEY, tab)

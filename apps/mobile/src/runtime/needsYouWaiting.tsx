@@ -3,7 +3,7 @@ import { continuable, type CheckpointCopy } from '@ramu/shared/continuation'
 import type { HeldThread } from '@ramu/shared/threadCleanup'
 import { useBackgroundWork } from './backgroundWork'
 import type { NeedsYouModel } from './needsYou'
-import { needsYouItemCount } from './needsYouItems'
+import { needsYouItemCount, triageItems } from './needsYouItems'
 import { useStore } from './store'
 
 /**
@@ -95,18 +95,28 @@ export const useStranded = () => useContext(WaitingContext).stranded
 export const useHeldThreads = () => useContext(WaitingContext).held
 
 /**
- * Needs you's one count, as the tab's badge, the app icon and the screen show it: of every host, or of the screen's
- * `model` and the host its host chip picked (null for every host).
+ * Needs you's Waiting items: of every host, or of the screen's `model` and the host its host chip picked (null for
+ * every host). What is in Later is left out.
  */
+export function useTriageItems(scope?: { host: string | null; model: NeedsYouModel }) {
+  return triageItems(useTriageInput(scope))
+}
+
+/** Needs you's one count, as the tab's badge, the app icon and the screen's Waiting tab show it. */
 export function useNeedsYouCount(scope?: { host: string | null; model: NeedsYouModel }) {
+  return needsYouItemCount(useTriageInput(scope))
+}
+
+function useTriageInput(scope?: { host: string | null; model: NeedsYouModel }) {
   const store = useStore()
-  const every = useBackgroundWork().needsYou
+  const auto = useBackgroundWork()
   const { stranded, held } = useContext(WaitingContext)
-  return needsYouItemCount({
-    model: scope?.model ?? every,
+  return {
+    model: scope?.model ?? auto.needsYou,
     notices: store.notices,
     host: scope?.host ?? null,
-    held: scope?.host ? held.entries.filter((entry) => entry.host === scope.host).length : held.entries.length,
-    stranded: stranded.entries.length,
-  })
+    held: held.entries,
+    stranded: stranded.entries,
+    later: auto.later,
+  }
 }

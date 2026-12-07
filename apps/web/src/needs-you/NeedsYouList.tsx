@@ -13,7 +13,6 @@ import {
   Inbox,
   MemoryStick,
   MessageCircleQuestion,
-  ShieldCheck,
   Sparkles,
   WifiOff,
 } from '@/icons'
@@ -25,7 +24,7 @@ import { useLearningReviews } from '../learning/learningQueries'
 import { rowRequest } from '../sidebar/projects/NeedsYouAction'
 import { useNeedsYouModel } from './useNeedsYou'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { NEEDS_YOU_ORDER, NEEDS_YOU_PLACE_TITLES, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
+import { placesOf, TRIAGE_ORDER, TRIAGE_TITLES, type NeedsYouPlace, type TriageGroup } from '@ramu/shared/needsYouOrder'
 import { useNeedsYouItems } from './useNeedsYouItems'
 import { heldDetail } from '../ramu/briefText'
 import { quietWhy } from './GoneQuiet'
@@ -39,26 +38,19 @@ import { openPage } from '../pages/openPage'
 /** Asks the overview in Needs you's center to show one of its tabs. */
 export const NEEDS_YOU_TAB_EVENT = 'ramu:needs-you-tab'
 
-const PLACE_ICONS: Record<NeedsYouPlace, typeof CircleAlert> = {
-  questions: MessageCircleQuestion,
-  approvals: ShieldCheck,
-  held: GitBranch,
-  stranded: CloudOff,
-  incidents: Rocket,
-  pages: Pin,
+const GROUP_ICONS: Record<TriageGroup, typeof CircleAlert> = {
+  decide: MessageCircleQuestion,
   failed: CircleX,
-  reviews: GitPullRequest,
-  other: CircleAlert,
-  reminders: BellRing,
+  review: GitPullRequest,
   quiet: BellOff,
 }
 
 /**
- * Needs you's list: everything waiting on the person across hosts, in the page's order and under the page's groups, so
- * the first row's count, the page's tab and the rail's badge are one number. A thread is listed once under its most
- * urgent reason, as the thread list's own row with its one-click answers; opening one shows it in the center on its
- * request. Held, stranded and live-app rows open their thread, and reminders open the page where their actions are.
- * What has gone quiet, what was learned and what was last seen on offline hosts follow, uncounted.
+ * Needs you's list beside a thread opened from it: everything waiting on the person across hosts, under Waiting's groups
+ * (Decide, Failed, Ready for review, Gone quiet), so the first row's count, the Waiting tab and the rail's badge are one
+ * number, and Next and Previous thread walk it. A thread is listed once under its most urgent reason, as the thread
+ * list's own row; opening one shows it in the center on its request. The first row goes back to the inbox. What was
+ * learned and what was last seen on offline hosts follow, uncounted.
  */
 export function NeedsYouList() {
   useLanguage()
@@ -73,7 +65,7 @@ export function NeedsYouList() {
   const hostName = (id: string) => (many ? (computers.find((computer) => computer.id === id)?.name ?? '') : '')
   const overview = () => ws.showSection('needs-you', null)
   const { activeHost, select } = useHostSelection()
-  const openTab = (tab: 'brief' | 'learned') => {
+  const openTab = (tab: 'waiting' | 'learned') => {
     saveNeedsYouTab(tab)
     window.dispatchEvent(new Event(NEEDS_YOU_TAB_EVENT))
     overview()
@@ -188,7 +180,7 @@ export function NeedsYouList() {
         icon={<BellOff />}
         title={item.title}
         status={meta(quietWhy(item), hostName(computerId))}
-        onClick={() => (item.taskId ? openThread(computerId, item.taskId) : openTab('brief'))}
+        onClick={() => (item.taskId ? openThread(computerId, item.taskId) : openTab('waiting'))}
       />
     )),
   }
@@ -208,21 +200,22 @@ export function NeedsYouList() {
           )
         }
         selected={!ws.ui.activeTaskId}
-        onClick={() => openTab('brief')}
+        onClick={() => openTab('waiting')}
       />
-      {NEEDS_YOU_ORDER.map((place) =>
-        drawn[place].length ? (
+      {TRIAGE_ORDER.map((group) => {
+        const rows = placesOf(group).flatMap((place) => drawn[place])
+        return rows.length ? (
           <ListGroup
-            key={place}
-            id={`needs-you:${place}`}
-            title={t(NEEDS_YOU_PLACE_TITLES[place])}
-            icon={PLACE_ICONS[place]}
-            count={drawn[place].length}
+            key={group}
+            id={`needs-you:${group}`}
+            title={t(TRIAGE_TITLES[group])}
+            icon={GROUP_ICONS[group]}
+            count={rows.length}
           >
-            {drawn[place]}
+            {rows}
           </ListGroup>
-        ) : null,
-      )}
+        ) : null
+      })}
       {learned > 0 && (
         // Counted on its own tab, not with what waits on the person.
         <ListRow

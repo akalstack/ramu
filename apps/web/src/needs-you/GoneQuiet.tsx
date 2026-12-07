@@ -2,14 +2,13 @@ import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
   quietReasonText,
-  quietTargets,
   ruleText,
   type GoneQuietItem,
   type NotUrgentRule,
-  type NotUrgentTarget,
   type QuietSnapshot,
 } from '@ramu/shared/goneQuiet'
-import { BellOff, GitPullRequest, Mail, MessageCircleQuestion } from '@/icons'
+import { laterUntilText, type LaterEntry, type LaterRequest } from '@ramu/shared/needsYouLater'
+import { BellOff, Clock, Sparkles } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { invokeOn, invokeUncachedOn, ramu } from '../ipc'
@@ -22,11 +21,13 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { FeedSection, NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
+import { notify } from '@/components/app-toaster'
+import { TOAST_MS } from '../chat/notificationCenter'
 
 const quietKey = (host: string) => ipcQueryKeyOn(host, 'threads.quiet')
 
 /**
- * Every reachable host's gone quiet items and Not urgent rules. A host that refuses (a viewer, or one from before Gone
+ * Every reachable host's gone quiet items, learned rules and Later list. A host that refuses (a viewer, or one from before Gone
  * quiet) adds nothing.
  */
 export function useQuietSnapshots(): { computerId: string; snapshot: QuietSnapshot }[] {
@@ -57,61 +58,11 @@ export function quietWhy(item: GoneQuietItem, now = Date.now()) {
   return `${t(reason.text, reason.values)} · ${sinceText(item.since)}`
 }
 
-/**
- * **Not urgent** on a Needs you row: the row goes, everything like it waits longer before it shows, and the rule is in
- * Learned to undo. `label` names the project or repository the rule is about.
- */
-export function NotUrgentButton({
-  host,
-  target,
-  disabled,
-}: {
-  host: string
-  target: NotUrgentTarget | null
-  disabled?: boolean
-}) {
-  useLanguage()
-  const viewOnly = useViewOnly()
-  const [busy, setBusy] = useState(false)
-  if (!target || viewOnly) return null
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      disabled={disabled || busy}
-      title={t('Hide this and wait longer before showing things like it. Undo in Learned.')}
-      onClick={() => {
-        setBusy(true)
-        void invokeOn(host, 'threads.notUrgent', target)
-          .then(() => refresh(host))
-          .catch((error) => notifyError(errorText(error)))
-          .finally(() => setBusy(false))
-      }}
-    >
-      <BellOff size={12} />
-      {t('Not urgent')}
-    </Button>
-  )
-}
-
-const MARKS = { 'pull-request': GitPullRequest, mail: Mail, thread: MessageCircleQuestion } as const
-
-/**
- * Gone quiet: pull requests, sent mail and threads that started and then stalled, each with why and since when,
- * opening where its next step is. Threads Needs you already lists carry the reason on their own row instead.
- */
-export function GoneQuietSection({
-  items,
-  where,
-}: {
-  items: { computerId: string; item: GoneQuietItem }[]
-  where: (computerId: string, item: GoneQuietItem) => string
-}) {
-  useLanguage()
+/** Where a gone quiet item's next step is: the pull request's review, the mail in its mailbox, or the thread. */
+export function useOpenQuiet() {
   const { select, activeHost } = useHostSelection()
   const ws = useWorkspace()
-  if (!items.length) return null
-  const open = (host: string, item: GoneQuietItem) => {
+  return (host: string, item: GoneQuietItem) => {
     if (item.kind === 'pull-request' && item.url && host === activeHost) showPullRequest(ws, item.url, false, false)
     else if (item.kind === 'mail' && item.url) void ramu.invoke('app.openExternal', item.url).catch(() => {})
     else if (item.taskId)
@@ -122,39 +73,119 @@ export function GoneQuietSection({
         ...(item.sessionId ? { sessionId: item.sessionId } : {}),
       })
   }
+}
+
+/** A gone quiet item's step for Needs you's detail pane: why it waits and Open, where its next step is. */
+export function QuietDetail({ host, item }: { host: string; item: GoneQuietItem }) {
+  useLanguage()
+  const open = useOpenQuiet()
   return (
-    <FeedSection title={t('Gone quiet')} count={items.length}>
+    <NeedsYouRow
+      title={item.title || t('(no subject)')}
+      meta={quietWhy(item)}
+      at={item.since}
+      onOpen={() => open(host, item)}
+      actions={
+        <Button size="xs" onClick={() => open(host, item)}>
+          {t('Open')}
+        </Button>
+      }
+    />
+  )
+}
+
+/** The line a learned rule's toast and row say, in the person's language. */
+const ruleLine = (rule: NotUrgentRule) => {
+  const line = ruleText(rule)
+  return t(line.text, line.values)
+}
+
+/**
+ * **Later** on an item: it leaves Waiting on every device until its time or until it changes. When the host learns a
+ * rule from a repeat, a toast says what it learned, with Undo.
+ */
+export function putLater(host: string, request: LaterRequest) {
+  return invokeOn(host, 'threads.later', request)
+    .then(({ rule }) => {
+      void refresh(host)
+      if (rule)
+        notify.add({
+          timeout: TOAST_MS.info,
+          title: t('Learned: {0}', { 0: ruleLine(rule) }),
+          actionProps: { children: t('Undo'), onClick: () => void forgetRule(host, rule.id) },
+        })
+    })
+    .catch((error) => notifyError(errorText(error)))
+}
+
+const forgetRule = (host: string, ruleId: string) =>
+  invokeOn(host, 'threads.forgetRule', ruleId)
+    .then(() => refresh(host))
+    .catch((error) => notifyError(errorText(error)))
+
+/** When a Later entry comes back, in the person's language. */
+export function laterWhen(entry: Pick<LaterEntry, 'until'>, now = Date.now()) {
+  const when = laterUntilText(entry, now)
+  return t(when.text, {
+    0: when.date ? new Date(when.date).toLocaleDateString(formatLocale(), { month: 'short', day: 'numeric' }) : '',
+  })
+}
+
+/** Later's tab: every reachable host's items put away, soonest back first, each with **Bring back**. */
+export function LaterList({
+  hosts,
+  where,
+}: {
+  hosts: { computerId: string; snapshot: QuietSnapshot }[]
+  where: (computerId: string) => string
+}) {
+  useLanguage()
+  const viewOnly = useViewOnly()
+  const [busy, setBusy] = useState<string | null>(null)
+  const entries = hosts
+    .flatMap(({ computerId, snapshot }) => (snapshot.later ?? []).map((entry) => ({ computerId, entry })))
+    .sort((a, b) => (a.entry.until ?? Infinity) - (b.entry.until ?? Infinity) || b.entry.createdAt - a.entry.createdAt)
+  if (!entries.length) return null
+  const back = (computerId: string, entry: LaterEntry) => {
+    setBusy(entry.id)
+    void invokeOn(computerId, 'threads.bringBack', entry.id)
+      .then(() => refresh(computerId))
+      .catch((error) => notifyError(errorText(error)))
+      .finally(() => setBusy(null))
+  }
+  return (
+    <FeedSection title={t('Later')} count={entries.length}>
       <NeedsYouList>
-        {items.map(({ computerId, item }) => {
-          const Icon = MARKS[item.kind]
-          return (
-            <NeedsYouRow
-              key={`${computerId}:${item.id}`}
-              mark={
-                <NeedsYouMark tone="neutral">
-                  <Icon />
-                </NeedsYouMark>
-              }
-              title={item.title || t('(no subject)')}
-              meta={[quietWhy(item), where(computerId, item)].filter(Boolean).join(' · ')}
-              at={item.since}
-              onOpen={() => open(computerId, item)}
-              actions={
-                <NotUrgentButton
-                  host={computerId}
-                  target={{ ...quietTargets(item)[0]!, ...(item.repo ? { label: item.repo } : {}) }}
-                />
-              }
-            />
-          )
-        })}
+        {entries.map(({ computerId, entry }) => (
+          <NeedsYouRow
+            key={`${computerId}:${entry.id}`}
+            mark={
+              <NeedsYouMark tone="neutral">
+                <Clock />
+              </NeedsYouMark>
+            }
+            title={entry.title || t('(no subject)')}
+            meta={[laterWhen(entry), where(computerId)].filter(Boolean).join(' · ')}
+            at={entry.createdAt}
+            actions={
+              !viewOnly && (
+                <Button variant="secondary" size="xs" disabled={busy !== null} onClick={() => back(computerId, entry)}>
+                  {t('Bring back')}
+                </Button>
+              )
+            }
+          />
+        ))}
       </NeedsYouList>
     </FeedSection>
   )
 }
 
-/** Learned's Not urgent rules on every reachable host, each with Undo, so a wrong guess about urgency is one click away. */
-export function NotUrgentRules({
+/**
+ * Learned's rules on every reachable host, each with Undo, so a wrong guess about what can wait is one click away. Rules
+ * the older Not urgent made are listed the same way.
+ */
+export function LearnedRules({
   hosts,
   where,
 }: {
@@ -170,37 +201,34 @@ export function NotUrgentRules({
   if (!rules.length) return null
   const undo = (computerId: string, rule: NotUrgentRule) => {
     setBusy(rule.id)
-    void invokeOn(computerId, 'threads.undoNotUrgent', rule.id)
-      .then(() => refresh(computerId))
-      .catch((error) => notifyError(errorText(error)))
-      .finally(() => setBusy(null))
+    void forgetRule(computerId, rule.id).finally(() => setBusy(null))
   }
   return (
-    <FeedSection title={t('Not urgent')} count={rules.length}>
+    <FeedSection title={t('Rules')} count={rules.length}>
       <NeedsYouList>
-        {rules.map(({ computerId, rule }) => {
-          const line = ruleText(rule)
-          return (
-            <NeedsYouRow
-              key={`${computerId}:${rule.id}`}
-              mark={
-                <NeedsYouMark tone="neutral">
-                  <BellOff />
-                </NeedsYouMark>
-              }
-              title={t(line.text, line.values)}
-              meta={[t('You marked this not urgent'), where(computerId)].filter(Boolean).join(' · ')}
-              at={rule.updatedAt}
-              actions={
-                !viewOnly && (
-                  <Button variant="secondary" size="xs" disabled={busy !== null} onClick={() => undo(computerId, rule)}>
-                    {t('Undo')}
-                  </Button>
-                )
-              }
-            />
-          )
-        })}
+        {rules.map(({ computerId, rule }) => (
+          <NeedsYouRow
+            key={`${computerId}:${rule.id}`}
+            mark={<NeedsYouMark tone="neutral">{rule.laterCount ? <Sparkles /> : <BellOff />}</NeedsYouMark>}
+            title={ruleLine(rule)}
+            meta={[
+              rule.laterCount
+                ? t('You put this in Later {0} times', { 0: rule.laterCount })
+                : t('You marked this not urgent before'),
+              where(computerId),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            at={rule.updatedAt}
+            actions={
+              !viewOnly && (
+                <Button variant="secondary" size="xs" disabled={busy !== null} onClick={() => undo(computerId, rule)}>
+                  {t('Undo')}
+                </Button>
+              )
+            }
+          />
+        ))}
       </NeedsYouList>
     </FeedSection>
   )

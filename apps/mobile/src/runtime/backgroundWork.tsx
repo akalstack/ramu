@@ -7,7 +7,9 @@ import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from
 import { useStore } from './store'
 import { buildNeedsYou, type NeedsYouModel } from './needsYou'
 import { connectionPending } from './hostConnection'
-import { quietInput, type NotUrgentTarget, type QuietSnapshot } from '@ramu/shared/goneQuiet'
+import { quietInput, type NotUrgentRule, type QuietSnapshot } from '@ramu/shared/goneQuiet'
+import type { LaterRequest } from '@ramu/shared/needsYouLater'
+import type { LaterCheck } from './needsYouItems'
 
 // What the computers keep beyond threads: what Ramu learned (learning reviews), and routines. Every online computer is read
 // at once (Needs you shows what needs you on all of them) and refreshed when the computer says its background work changed.
@@ -21,7 +23,7 @@ export interface BackgroundWork {
   routines: Routine[]
   runs: RoutineRun[]
   resources: HostResources | null
-  /** What has gone quiet and the Not urgent rules; null where the host refuses or predates them. */
+  /** What has gone quiet, the learned rules and the Later list; null where the host refuses or predates them. */
   quiet: QuietSnapshot | null
   loaded: boolean
   error: string | null
@@ -39,6 +41,8 @@ const empty: BackgroundWork = {
 interface BackgroundWorkStore {
   of(computerId: string): BackgroundWork
   needsYou: NeedsYouModel
+  /** Whether an item is in Later on its host, for what the model does not hold (held threads, notices). */
+  later: LaterCheck
   /** The moment threads count as finished "since your last visit" from. */
   visit: number
   failureSeen: (chat: { id: string; lastActiveAt: number }) => boolean
@@ -47,9 +51,12 @@ interface BackgroundWorkStore {
   reload(computerId: string): Promise<void>
   /** Apply, dismiss or undo a learning review; resolves with how many items Undo left because they changed since. */
   actLearning(computerId: string, action: 'apply' | 'dismiss' | 'undo', jobId: string): Promise<number>
-  /** **Not urgent** on a Needs you row, and **Undo** on the rule it made. */
-  notUrgent(computerId: string, target: NotUrgentTarget): Promise<void>
-  undoNotUrgent(computerId: string, ruleId: string): Promise<void>
+  /** **Later** on a Needs you item; resolves with the rule it taught, when putting the same kind away again did. */
+  putLater(computerId: string, request: LaterRequest): Promise<NotUrgentRule | null>
+  /** **Bring back** in Later. */
+  bringBack(computerId: string, entryId: string): Promise<void>
+  /** **Undo** on a learned rule. */
+  forgetRule(computerId: string, ruleId: string): Promise<void>
   saveRoutine(computerId: string, input: RoutineInput, id?: string): Promise<Routine>
   pauseRoutine(computerId: string, id: string, paused: boolean): Promise<void>
   deleteRoutine(computerId: string, id: string): Promise<void>
@@ -159,7 +166,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
       }
       const off = storeRef.current.subscribe(id, (...[channel]) => {
         if (channel === 'background:changed') soon(['routines'])
-        // A Not urgent rule ends when its memory note is forgotten.
+        // A learned rule ends when its memory note is forgotten.
         else if (channel === 'memory:changed') soon(['learning', 'quiet'])
       })
       return () => {
@@ -174,6 +181,11 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<BackgroundWorkStore>(() => {
     const failureSeen = (chat: { id: string; lastActiveAt: number }) => failures[chat.id] === chat.lastActiveAt
+    // Learned rules and the Later list of every host, applied to its rows here and to the rest by the screen.
+    const quiet = quietInput(
+      quietHosts(store.computers, (id) => state[id]),
+      Date.now(),
+    )
     const call = <T,>(id: string, run: (invoke: typeof store.invoke) => Promise<T>) => run(storeRef.current.invoke)
     const api: BackgroundWorkStore = {
       of: (id) => state[id] ?? empty,
@@ -189,6 +201,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           saveFailuresSeen(next)
           return next
         }),
+      later: quiet.later,
       needsYou: buildNeedsYou({
         chats: store.chats,
         online: (id) => connectionPending(store.computers.find((c) => c.id === id)?.status),
@@ -200,10 +213,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           const low = state[c.id]?.resources?.low
           return low ? [{ computerId: c.id, low }] : []
         }),
-        ...quietInput(
-          quietHosts(store.computers, (id) => state[id]),
-          Date.now(),
-        ),
+        ...quiet,
       }),
       reload: (id) => load(id),
       actLearning: async (id, action, jobId) => {
@@ -217,16 +227,23 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           void load(id, ['learning'])
         }
       },
-      notUrgent: async (id, target) => {
+      putLater: async (id, request) => {
         try {
-          await call(id, (invoke) => invoke(id, 'threads.notUrgent', target))
+          return (await call(id, (invoke) => invoke(id, 'threads.later', request))).rule
         } finally {
           void load(id, ['quiet'])
         }
       },
-      undoNotUrgent: async (id, ruleId) => {
+      bringBack: async (id, entryId) => {
         try {
-          await call(id, (invoke) => invoke(id, 'threads.undoNotUrgent', ruleId))
+          await call(id, (invoke) => invoke(id, 'threads.bringBack', entryId))
+        } finally {
+          void load(id, ['quiet'])
+        }
+      },
+      forgetRule: async (id, ruleId) => {
+        try {
+          await call(id, (invoke) => invoke(id, 'threads.forgetRule', ruleId))
         } finally {
           void load(id, ['quiet'])
         }

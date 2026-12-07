@@ -26,6 +26,17 @@ import { useOpenThread } from './paneContext'
 import { BriefReplySheet } from './BriefReplySheet'
 import { Card, Divider, IconButton, Row, T, ToneMark, tap, toneColor, type Icon } from './ui'
 
+/** The brief's one line: "8 finished, 2 running, across 2 hosts". */
+export function briefLine(card: NonNullable<ReturnType<typeof combineBriefs>>, say: ReturnType<typeof useSay>) {
+  const summary = [
+    card.finishedCount ? say('{0} finished', { 0: card.finishedCount }) : '',
+    card.runningCount ? say('{0} running', { 0: card.runningCount }) : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return card.hosts > 1 && summary ? say('{0}, across {1} hosts', { 0: summary, 1: card.hosts }) : summary
+}
+
 /** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
 const BRIEF_REFRESH_MS = 60_000
 
@@ -134,13 +145,7 @@ export function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostB
     tap()
     router.navigate({ pathname: '/work', params: { tab: 'work', filter } })
   }
-  const summary = [
-    card.finishedCount ? say('{0} finished', { 0: card.finishedCount }) : '',
-    card.runningCount ? say('{0} running', { 0: card.runningCount }) : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
-  const line = card.hosts > 1 && summary ? say('{0}, across {1} hosts', { 0: summary, 1: card.hosts }) : summary
+  const line = briefLine(card, say)
   const dismissable = card.days.some(({ host }) => writable(host))
   const cleanup = card.cleanup
   const undoHosts = cleanup ? cleanup.undoHosts.filter(writable) : []

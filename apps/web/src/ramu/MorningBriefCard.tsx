@@ -25,6 +25,34 @@ import { showUsage } from '../usage/showUsage'
 /** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
 const BRIEF_REFRESH_MS = 60_000
 
+/** Every given host's brief, combined into one card, or null while none has one. */
+export function useCombinedBrief(hosts: string[]) {
+  const briefs = useQueries({
+    queries: hosts.map((host) => ({
+      queryKey: ipcQueryKeyOn(host, 'threads.brief'),
+      queryFn: () => queryInvokerFor(host)('threads.brief'),
+      refetchInterval: BRIEF_REFRESH_MS,
+    })),
+  })
+  return combineBriefs(
+    hosts.flatMap((host, index) => {
+      const brief = briefs[index]?.data
+      return brief ? [{ host, brief }] : []
+    }),
+  )
+}
+
+/** The brief's one line: "3 finished, 2 running, across 2 hosts". */
+export function briefLine(card: NonNullable<ReturnType<typeof combineBriefs>>) {
+  const summary = [
+    card.finishedCount ? t('{0} finished', { 0: card.finishedCount }) : '',
+    card.runningCount ? t('{0} running', { 0: card.runningCount }) : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return card.hosts > 1 && summary ? t('{0}, across {1} hosts', { 0: summary, 1: card.hosts }) : summary
+}
+
 /**
  * Today's morning brief from every host in `hosts`, as one compact card: a line of what finished and what runs, a few
  * of the newest finished threads with the rest in the Done list, what needs a fix, the mail and meetings of the
@@ -40,19 +68,7 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
   const viewOnly = useViewOnly()
   const computers = useComputers()?.computers ?? []
   const [busy, setBusy] = useState(false)
-  const briefs = useQueries({
-    queries: hosts.map((host) => ({
-      queryKey: ipcQueryKeyOn(host, 'threads.brief'),
-      queryFn: () => queryInvokerFor(host)('threads.brief'),
-      refetchInterval: BRIEF_REFRESH_MS,
-    })),
-  })
-  const card = combineBriefs(
-    hosts.flatMap((host, index) => {
-      const brief = briefs[index]?.data
-      return brief ? [{ host, brief }] : []
-    }),
-  )
+  const card = useCombinedBrief(hosts)
   if (!card) return null
   // Rows name their host only when there is more than one to tell apart.
   const many = computers.length > 1
@@ -95,13 +111,7 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
         {alert.action === 'usage' ? t('Open Usage') : alert.action === 'review' ? t('Review') : t('Open')}
       </Button>
     )
-  const summary = [
-    card.finishedCount ? t('{0} finished', { 0: card.finishedCount }) : '',
-    card.runningCount ? t('{0} running', { 0: card.runningCount }) : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
-  const line = card.hosts > 1 && summary ? t('{0}, across {1} hosts', { 0: summary, 1: card.hosts }) : summary
+  const line = briefLine(card)
   const link = (label: string, onClick: () => void) => (
     <Button variant="link" size="xs" className="h-auto gap-0.5 p-0 text-caption" onClick={onClick}>
       {label}

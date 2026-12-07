@@ -7,12 +7,21 @@ import {
   quietThreadItems,
   ruleFor,
   ruleText,
+  sameKind,
   type GoneQuietItem,
   type NotUrgentRule,
   type NotUrgentTarget,
   type QuietSnapshot,
   type QuietThread,
 } from '@ramu/shared/goneQuiet'
+import {
+  LATER_LEARN_AFTER,
+  LATER_LEARN_WINDOW_MS,
+  liveLater,
+  MAX_LATER,
+  type LaterEntry,
+  type LaterRequest,
+} from '@ramu/shared/needsYouLater'
 import type { QuietUntilNeeded } from '@ramu/shared/chat/noticeRouting'
 import type { UnansweredMail } from '../connectors/suites/watch'
 
@@ -38,7 +47,12 @@ export interface GoneQuietHost {
   changed(): void
 }
 
-const RULES_KEY = 'not-urgent-rules'
+const RULES_KEY = 'learned-rules'
+/** Where rules made by Not urgent were kept before Later; read once and moved to `RULES_KEY`. */
+const OLD_RULES_KEY = 'not-urgent-rules'
+const LATER_KEY = 'needs-you-later'
+/** Each Later with a kind and place, kept for `LATER_LEARN_WINDOW_MS` so a repeat can be learned. */
+const LATER_HISTORY_KEY = 'needs-you-later-history'
 const STATE_KEY = 'gone-quiet'
 /** Items the person was already told about, kept so a restart does not tell them again. */
 const TOLD_MAX = 500
@@ -56,7 +70,7 @@ const EMPTY: State = { checkedAt: null, mail: [], told: [] }
 /**
  * Gone quiet, from the host's own state with no model call: pull requests of its threads waiting on review or checks,
  * threads waiting on the person, and (read on Quiet until needed's interval) mail the person sent without a reply.
- * Not urgent rules are kept here with a memory note each, and every device applies them.
+ * The Later list and learned rules are kept here, each rule with a memory note, and every device applies them.
  */
 export class GoneQuiet {
   private checking: Promise<void> | null = null
@@ -67,11 +81,26 @@ export class GoneQuiet {
     return { ...EMPTY, ...this.host.getState<Partial<State>>(STATE_KEY, {}) }
   }
 
+  /** Every stored rule, moving Not urgent's rules over the first time. */
+  private allRules(): NotUrgentRule[] {
+    const old = this.host.getState<NotUrgentRule[] | null>(OLD_RULES_KEY, null)
+    if (old) {
+      const current = this.host.getState<NotUrgentRule[]>(RULES_KEY, [])
+      const merged = [...current, ...old.filter((rule) => !current.some((entry) => entry.id === rule.id))]
+      this.host.setState(RULES_KEY, merged.slice(-MAX_NOT_URGENT_RULES))
+      this.host.setState(OLD_RULES_KEY, null)
+    }
+    return this.host.getState<NotUrgentRule[]>(RULES_KEY, [])
+  }
+
   /** The rules still in force: one whose memory note was forgotten is over. */
   rules(): NotUrgentRule[] {
-    return this.host
-      .getState<NotUrgentRule[]>(RULES_KEY, [])
-      .filter((rule) => !rule.memoryId || this.host.remembered(rule.memoryId))
+    return this.allRules().filter((rule) => !rule.memoryId || this.host.remembered(rule.memoryId))
+  }
+
+  /** What is in Later and not yet back. */
+  later(now = Date.now()): LaterEntry[] {
+    return liveLater(this.host.getState<LaterEntry[]>(LATER_KEY, []), now)
   }
 
   async snapshot(now = Date.now()): Promise<QuietSnapshot> {
@@ -87,7 +116,7 @@ export class GoneQuiet {
       }),
       ...(mail ? state.mail.map(mailItem) : []),
     ].sort((a, b) => b.since - a.since)
-    return { items, rules: this.rules(), checkedAt: mail ? state.checkedAt : null, mail }
+    return { items, rules: this.rules(), later: this.later(now), checkedAt: mail ? state.checkedAt : null, mail }
   }
 
   /** Reads mail and tells the person what newly went quiet, once Quiet until needed's interval has passed. */
@@ -110,7 +139,11 @@ export class GoneQuiet {
     this.host.setState(STATE_KEY, { ...this.state(), checkedAt: now, mail })
     const { items, rules } = await this.snapshot(now)
     const told = new Set(this.state().told)
-    const fresh = items.filter((item) => !told.has(toldKey(item)) && !hiddenByRule(rules, quietTargets(item), now))
+    const later = new Set(this.later(now).map((entry) => entry.key))
+    const fresh = items.filter(
+      (item) =>
+        !told.has(toldKey(item)) && !hiddenByRule(rules, quietTargets(item), now) && !later.has(`quiet:${item.id}`),
+    )
     const next = [...told, ...fresh.map(toldKey)].slice(-TOLD_MAX)
     this.host.setState(STATE_KEY, { ...this.state(), told: next })
     if (fresh.length) this.host.notify(fresh)
@@ -118,11 +151,56 @@ export class GoneQuiet {
   }
 
   /**
-   * **Not urgent**: hides what the person marked and everything like it until it has waited longer, with a memory note
-   * saying so. Marking the same kind of thing again extends its rule.
+   * **Later**: puts one item away until its time comes or it changes. Putting the same kind of thing, in the same place,
+   * away `LATER_LEARN_AFTER` times within `LATER_LEARN_WINDOW_MS` learns a rule, returned so the device can offer Undo.
    */
-  notUrgent(target: NotUrgentTarget, now = Date.now()): NotUrgentRule {
-    const all = this.host.getState<NotUrgentRule[]>(RULES_KEY, [])
+  putLater(request: LaterRequest, now = Date.now()): { entry: LaterEntry; rule: NotUrgentRule | null } {
+    const entry: LaterEntry = {
+      id: randomUUID(),
+      key: request.key,
+      title: request.title,
+      until: request.until,
+      fingerprint: request.fingerprint,
+      createdAt: now,
+      ...(request.target ? { target: request.target } : {}),
+    }
+    const kept = this.later(now).filter((existing) => existing.key !== request.key)
+    this.host.setState(LATER_KEY, [...kept, entry].slice(-MAX_LATER))
+    let rule: NotUrgentRule | null = null
+    const target = request.target
+    if (target) {
+      const history = this.host
+        .getState<{ target: NotUrgentTarget; key: string; at: number }[]>(LATER_HISTORY_KEY, [])
+        .filter((past) => now - past.at < LATER_LEARN_WINDOW_MS)
+      const same = history.filter((past) => past.key !== request.key && sameKind(past.target, target))
+      const next = [...history.filter((past) => past.key !== request.key), { target, key: request.key, at: now }]
+      if (same.length + 1 >= LATER_LEARN_AFTER && !ruleFor(this.rules(), target)) {
+        rule = this.learn(target, same.length + 1, now)
+        this.host.setState(
+          LATER_HISTORY_KEY,
+          next.filter((past) => !sameKind(past.target, target)),
+        )
+      } else this.host.setState(LATER_HISTORY_KEY, next.slice(-MAX_LATER))
+    }
+    this.host.changed()
+    return { entry, rule }
+  }
+
+  /** **Bring back** in Later: the item shows on Waiting again now. */
+  bringBack(entryId: string, now = Date.now()): void {
+    this.host.setState(
+      LATER_KEY,
+      this.later(now).filter((entry) => entry.id !== entryId),
+    )
+    this.host.changed()
+  }
+
+  /**
+   * A learned rule: hides what the person kept putting away, and everything like it, until it has waited longer, with a
+   * memory note saying so. Learning the same kind of thing again extends its rule.
+   */
+  learn(target: NotUrgentTarget, laterCount: number, now = Date.now()): NotUrgentRule {
+    const all = this.allRules()
     const existing = ruleFor(this.rules(), target)
     const days = Math.max(existing?.days ?? 0, notUrgentDays(target.since, now))
     const rule: NotUrgentRule = existing
@@ -134,6 +212,7 @@ export class GoneQuiet {
           days,
           createdAt: now,
           updatedAt: now,
+          laterCount,
           ...(target.label ? { label: target.label } : {}),
         }
     const line = ruleText(rule)
@@ -147,7 +226,7 @@ export class GoneQuiet {
 
   /** **Undo** in Learned: the rule ends, its memory note is archived, and what it hid shows again. */
   undo(ruleId: string): void {
-    const all = this.host.getState<NotUrgentRule[]>(RULES_KEY, [])
+    const all = this.allRules()
     const rule = all.find((entry) => entry.id === ruleId)
     if (!rule) return
     if (rule.memoryId) this.host.forget(rule.memoryId)

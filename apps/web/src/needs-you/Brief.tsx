@@ -1,23 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import { ChevronRight } from '@/icons'
 import {
-  blockerTally,
-  blockerTallyLine,
-  BRIEF_ROWS,
   briefRowHost,
   briefRowLook,
   briefRows,
   finishedSince,
-  TALLY_MIN_THREADS,
   type BriefRow,
   type NeedsYouBlocker,
 } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import { Button } from '@/components/desktop-button'
-import { BriefMarkIcon, NeedsYouList, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
+import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { PendingInput } from './PendingInput'
@@ -31,9 +26,8 @@ import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
 import { useNeedsYouModel } from './useNeedsYou'
-import { placeOfRow, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
-import { chatTarget, repoOfUrl } from '@ramu/shared/needsYou'
-import { GoneQuietSection, NotUrgentButton, quietWhy } from './GoneQuiet'
+import { repoOfUrl } from '@ramu/shared/needsYou'
+import { quietWhy } from './GoneQuiet'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
@@ -57,7 +51,7 @@ export function blockerLabel(blocker: NeedsYouBlocker): string {
   }
 }
 
-interface RowContent {
+export interface RowContent {
   taskId?: string
   sessionId?: string | null
   /** The request Open scrolls to, in `sessionId`. */
@@ -72,7 +66,7 @@ interface RowContent {
   at?: number
   /** Why it has gone quiet, when it has: “Waiting on you for 2 days · since 5 Dec”. */
   quiet?: string
-  /** Where a Not urgent rule from this row applies, by name. */
+  /** Where a rule learned from this row applies, by name. */
   label?: string
 }
 
@@ -95,7 +89,9 @@ function BriefRowView({
   const { select, activeHost } = useHostSelection()
   const ws = useWorkspace()
   const [busy, setBusy] = useState(false)
-  const [expanded, setExpanded] = useState(false)
+  // In the detail pane a question's answer form is open from the start, and its header already says where it is.
+  const detail = useContext(NeedsYouDetail)
+  const [expanded, setExpanded] = useState(detail)
   const run = (work: () => Promise<unknown>) => {
     setBusy(true)
     void work()
@@ -198,26 +194,12 @@ function BriefRowView({
         </Button>
       ))}
     </>
-  ) : request ? (
+  ) : request && !detail ? (
     <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
       {expanded ? t('Hide') : t('Answer')}
     </Button>
   ) : null
   const look = briefRowLook(row)
-  const target =
-    row.kind === 'low-memory'
-      ? null
-      : chatTarget(
-          row.chat,
-          row.kind === 'failure' ? 'failure' : row.kind === 'pull-request' ? 'pull-request' : 'blocker',
-        )
-  const notUrgent = target && (
-    <NotUrgentButton
-      host={hostId}
-      target={{ ...target, ...(content.label ? { label: content.label } : {}) }}
-      disabled={!online}
-    />
-  )
   // The row opens its thread; actions beside it finish the step without leaving Needs you.
   return (
     <NeedsYouRow
@@ -229,20 +211,13 @@ function BriefRowView({
           {/* The thread's other reasons, which its own page shows once this one is handled. */}
           {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
           {content.quiet && ` · ${content.quiet}`}
-          {where && ` · ${where}`}
+          {where && !detail && ` · ${where}`}
         </>
       }
       at={content.at}
       disabled={!online}
       onOpen={open}
-      actions={
-        actions || notUrgent ? (
-          <>
-            {actions || null}
-            {notUrgent}
-          </>
-        ) : null
-      }
+      actions={actions || null}
     >
       {expanded && request && <PendingInput sessionId={request.sessionId} taskId={content.taskId} />}
     </NeedsYouRow>
@@ -250,7 +225,7 @@ function BriefRowView({
 }
 
 /** The rows that answer "what needs me?", most urgent first, with what each row says and where it lives. */
-function useBriefRows() {
+export function useBriefRows() {
   const { model, hosts, computers, visit } = useNeedsYouModel({ everyHost: true })
   const rows = useMemo(() => briefRows(model), [model])
   const lastSeen = useMemo(() => briefRows(model.offline), [model])
@@ -328,69 +303,13 @@ function useBriefRows() {
     item.taskId
       ? where(hostId, item.taskId)
       : [item.mailbox, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : ''].filter(Boolean).join(' · ')
-  return { model, rows, lastSeen, finished, view, quietWhere }
+  return { model, rows, lastSeen, finished, view, quietWhere, content, where, keyOf }
 }
 
-/**
- * Thread rows of Needs you in the groups given, most urgent first: the page draws questions and approvals first, then
- * held, stranded and live-app rows, then this again for failures, pull requests and the rest. `lead` adds the line of
- * facts the tab's count leaves out (what waits by kind, what finished since the last visit).
- */
-export function Brief({ places, lead = false }: { places: readonly NeedsYouPlace[]; lead?: boolean }) {
+/** One thread row's step for Needs you's detail pane, found by `useBriefRows().keyOf`; nothing once it is dealt with. */
+export function BriefDetail({ rowKey }: { rowKey: string }) {
   useLanguage()
-  const { model, rows: all, finished, view } = useBriefRows()
-  const rows = all.filter((row) => places.includes(placeOfRow(row)))
-  const [expanded, setExpanded] = useState(false)
-  const shown = expanded ? rows : rows.slice(0, BRIEF_ROWS)
-  const facts = lead
-    ? [
-        model.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(model.waiting), t) : '',
-        finished ? t('{0} finished since your last visit.', { 0: finished }) : '',
-      ].filter(Boolean)
-    : []
-  if (!rows.length && !facts.length) return null
-  return (
-    // The tab already counts these, so the list needs no heading; only facts the count leaves out get a line.
-    <section className="flex flex-col gap-2" aria-label={t('Needs you')}>
-      {facts.length > 0 && (
-        <p className="m-0 text-caption text-muted-foreground" role="status">
-          {facts.join(' · ')}
-        </p>
-      )}
-      {rows.length > 0 && <NeedsYouList>{shown.map(view)}</NeedsYouList>}
-      {rows.length > shown.length && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start text-caption text-muted-foreground"
-          onClick={() => setExpanded(true)}
-        >
-          {t('See all')} · {rows.length}
-          <ChevronRight size={12} />
-        </Button>
-      )}
-    </section>
-  )
-}
-
-/** What has gone quiet: waiting for days, listed under what is urgent and not counted with it. */
-export function BriefGoneQuiet() {
-  useLanguage()
-  const { model, quietWhere } = useBriefRows()
-  return <GoneQuietSection items={model.quiet} where={quietWhere} />
-}
-
-/** What this window last saw waiting on hosts it cannot reach; not counted, since the host may have dealt with it. */
-export function BriefLastSeen() {
-  useLanguage()
-  const { lastSeen, view } = useBriefRows()
-  if (!lastSeen.length) return null
-  return (
-    <section className="flex flex-col gap-2" aria-label={t('Last seen on offline hosts')}>
-      <h2 className="m-0 text-caption font-medium text-muted-foreground">
-        {t('Last seen on offline hosts')} · {lastSeen.length}
-      </h2>
-      <NeedsYouList>{lastSeen.map(view)}</NeedsYouList>
-    </section>
-  )
+  const { rows, lastSeen, view, keyOf } = useBriefRows()
+  const row = [...rows, ...lastSeen].find((entry) => keyOf(entry) === rowKey)
+  return row ? view(row) : null
 }

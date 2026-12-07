@@ -1,53 +1,36 @@
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { AppWindow } from '../icons'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { artifactNoticeEntries } from '../runtime/reminders'
-import { font, useTheme } from '../theme'
-import { Section } from './NeedsYouParts'
-import { Divider, ROW_INSET, Row, T, tap } from './ui'
+import { space } from '../theme'
+import { Button } from './ui'
 
 /**
- * What a pinned page raised with its notify capability (a budget passed, say), one row per page, as on the desktop.
- * Opening the page puts its row away on every device.
+ * What a pinned page raised with its notify capability (a budget passed, say), as on the desktop: **Open** shows the
+ * page and **Done** puts the notice away; either takes it off every device.
  */
-export function ArtifactNotices({ host }: { host: string | null }) {
+export function PageActions({ host, notice, acted }: { host: string; notice: NeedsYouNotice; acted: () => void }) {
   const say = useSay()
-  const { c } = useTheme()
   const store = useStore()
   const router = useRouter()
-  const entries = artifactNoticeEntries(store.notices).filter((entry) => !host || entry.host === host)
-  if (!entries.length) return null
-  const multi = store.computers.length > 1
   return (
-    <Section title={say('Pinned pages')} count={entries.length}>
-      <View>
-        {entries.map(({ host: id, notice }, index) => (
-          <View key={`${id}:${notice.id}`}>
-            {index ? <Divider inset={ROW_INSET} /> : null}
-            <Row
-              style={{ paddingVertical: 11 }}
-              onPress={() => {
-                tap()
-                router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: id, id: notice.artifactId! } })
-              }}
-            >
-              <AppWindow size={16} color={c.need} />
-              <View style={{ flex: 1 }}>
-                <T weight="500" numberOfLines={2}>
-                  {notice.title}
-                </T>
-                <T size={font.caption} tone="text2" numberOfLines={1}>
-                  {[notice.body, multi ? store.computers.find((computer) => computer.id === id)?.name : '']
-                    .filter(Boolean)
-                    .join(' · ')}
-                </T>
-              </View>
-            </Row>
-          </View>
-        ))}
-      </View>
-    </Section>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+      <Button
+        title={say('Open')}
+        onPress={() => {
+          acted()
+          router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: host, id: notice.artifactId! } })
+        }}
+      />
+      <Button
+        kind="secondary"
+        title={say('Done')}
+        onPress={() => {
+          acted()
+          store.dismissNotice(host, notice.id)
+        }}
+      />
+    </View>
   )
 }

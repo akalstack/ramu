@@ -984,8 +984,8 @@ function Shell() {
                     {((landing && !ws.composing) || ui.sidebar === 'work') && <WorkOverview />}
                   </SectionMount>
                   <SectionMount section="needs-you" active={section === 'needs-you'}>
-                    <NeedsYouList />
-                    {!threadShown && <NeedsYouPage />}
+                    {/* The inbox holds its own list; a thread opened from it keeps that list beside it. */}
+                    {threadShown ? <NeedsYouList /> : <NeedsYouPage />}
                   </SectionMount>
                   <SectionMount section="pulls" active={section === 'pulls'}>
                     <PullRequestsPage />

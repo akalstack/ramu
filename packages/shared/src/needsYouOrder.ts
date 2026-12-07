@@ -45,6 +45,44 @@ export const NEEDS_YOU_PLACE_TITLES: Record<NeedsYouPlace, string> = {
   quiet: 'Gone quiet',
 }
 
+/**
+ * The triage inbox's groups on Waiting, in order. Every kind of item maps to one: what asks for a decision, what broke,
+ * what is ready for the person to look at, and what has stalled.
+ */
+export type TriageGroup = 'decide' | 'failed' | 'review' | 'quiet'
+
+export const TRIAGE_ORDER: readonly TriageGroup[] = ['decide', 'failed', 'review', 'quiet']
+
+export const TRIAGE_TITLES: Record<TriageGroup, string> = {
+  decide: 'Decide',
+  failed: 'Failed',
+  review: 'Ready for review',
+  quiet: 'Gone quiet',
+}
+
+/**
+ * Where each place goes. Questions, approvals and sign-ins, threads cleanup held (keep, push or discard), stopped goals
+ * and a host low on memory (the rest) and due reminders all ask for a decision. Failures, threads stuck on an offline
+ * host and live apps down are broken. Pull requests waiting on the person and what a pinned page raised are ready to
+ * look at.
+ */
+export const TRIAGE_OF_PLACE: Record<NeedsYouPlace, TriageGroup> = {
+  questions: 'decide',
+  approvals: 'decide',
+  held: 'decide',
+  other: 'decide',
+  reminders: 'decide',
+  failed: 'failed',
+  stranded: 'failed',
+  incidents: 'failed',
+  reviews: 'review',
+  pages: 'review',
+  quiet: 'quiet',
+}
+
+/** The places of a group, in the one Needs you order. */
+export const placesOf = (group: TriageGroup) => NEEDS_YOU_ORDER.filter((place) => TRIAGE_OF_PLACE[place] === group)
+
 /** Where a thread's row goes: what it asks, its failure, its pull request, or the rest (goals and memory). */
 export function placeOfRow(row: BriefRow): NeedsYouPlace {
   if (row.kind === 'failure') return 'failed'

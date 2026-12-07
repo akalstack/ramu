@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { needsYouItemCount } from '../src/runtime/needsYouItems.ts'
+import { needsYouItemCount, triageGroups, triageItems } from '../src/runtime/needsYouItems.ts'
 import { buildNeedsYou } from '../src/runtime/needsYou.ts'
 
 const NOW = new Date(2026, 9, 17, 15, 0, 0).getTime()
@@ -16,6 +16,14 @@ const chat = (over = {}) => ({
 })
 const notice = (kind, over = {}) => ({ id: `n${++n}`, kind, title: kind, body: '', at: NOW, ...over })
 const quietItem = (over = {}) => ({ id: `q${++n}`, kind: 'mail', title: 'Reply', since: NOW - 4 * 86_400_000, ...over })
+const held = (host, over = {}) => ({
+  host,
+  held: { taskId: `h${++n}`, title: 'Held', projectId: 'p', reason: 'uncommitted', due: 'archive', at: NOW, ...over },
+})
+const stranded = () => ({
+  copy: { taskId: `s${++n}`, hostId: 'away', hostName: 'Away', title: 'Stuck', running: true, recordedAt: NOW },
+  hosts: ['mac'],
+})
 
 test('Needs you counts thread rows, held and stranded threads, live apps down, pinned pages, reminders and gone quiet items once each', () => {
   const model = buildNeedsYou({
@@ -29,12 +37,62 @@ test('Needs you counts thread rows, held and stranded threads, live apps down, p
   }
   // One waiting, one failed, two held, one stranded, one incident, one pinned page, two reminders and one gone quiet
   // item; the brief and other notices are not counted.
-  assert.equal(needsYouItemCount({ model, notices, host: null, held: 2, stranded: 1 }), 10)
+  const input = { model, notices, host: null, held: [held('mac'), held('mini')], stranded: [stranded()] }
+  assert.equal(needsYouItemCount(input), 10)
 })
 
-test('A host picked on the screen counts only its own notices', () => {
+test('A host picked on the screen counts only its own notices and held threads', () => {
   const model = buildNeedsYou({ now: NOW, chats: [] })
   const notices = { mac: [notice('reminder'), notice('incident')], mini: [notice('reminder')] }
-  assert.equal(needsYouItemCount({ model, notices, host: 'mini', held: 0, stranded: 0 }), 1)
-  assert.equal(needsYouItemCount({ model, notices: {}, host: null, held: 0, stranded: 0 }), 0)
+  const input = { model, notices, host: 'mini', held: [held('mac')], stranded: [] }
+  assert.equal(needsYouItemCount(input), 1)
+  assert.equal(needsYouItemCount({ ...input, notices: {}, host: null, held: [] }), 0)
+})
+
+test('Waiting groups items as Decide, Failed, Ready for review and Gone quiet, in that order', () => {
+  const model = buildNeedsYou({
+    now: NOW,
+    chats: [
+      chat({ status: 'failed' }),
+      chat({ status: 'needs-input', inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] } }),
+    ],
+    quiet: [{ computerId: 'mac', item: quietItem() }],
+  })
+  const notices = { mac: [notice('incident'), notice('reminder'), notice('artifact', { artifactId: 'p' })] }
+  const items = triageItems({ model, notices, host: null, held: [held('mac')], stranded: [stranded()] })
+  const groups = triageGroups(items)
+  assert.deepEqual(
+    groups.map(({ group, items: rows }) => [group, rows.map((item) => item.place)]),
+    [
+      ['decide', ['approvals', 'held', 'reminders']],
+      ['failed', ['stranded', 'incidents', 'failed']],
+      ['review', ['pages']],
+      ['quiet', ['quiet']],
+    ],
+  )
+})
+
+test('Items in Later leave Waiting and its count until they come back', () => {
+  const model = buildNeedsYou({ now: NOW, chats: [] })
+  const reminder = notice('reminder')
+  const one = held('mac')
+  const lost = stranded()
+  const input = { model, notices: { mac: [reminder] }, host: null, held: [one], stranded: [lost] }
+  const kept = new Set([
+    `mac|notice:${reminder.id}|${reminder.at}`,
+    `mac|held:${one.held.taskId}|uncommitted:archive`,
+    `mac|stranded:away:${lost.copy.taskId}|`,
+  ])
+  const later = (host, key, fingerprint) => kept.has(`${host}|${key}|${fingerprint}`)
+  assert.equal(needsYouItemCount({ ...input, later }), 0)
+  // The reminder changed (a new time): it is back.
+  const again = { ...reminder, at: NOW + 1 }
+  assert.equal(needsYouItemCount({ ...input, notices: { mac: [again] }, later }), 1)
+  // What Later keeps names the host that keeps it; a stranded thread's is a host that can continue it.
+  assert.deepEqual(
+    triageItems(input)
+      .map((item) => `${item.later.host}|${item.later.key}`)
+      .sort(),
+    [`mac|held:${one.held.taskId}`, `mac|notice:${reminder.id}`, `mac|stranded:away:${lost.copy.taskId}`].sort(),
+  )
 })

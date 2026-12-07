@@ -1,8 +1,9 @@
 /**
  * Gone quiet: what started and then stalled without anyone asking for the person, found from the host's own state with
  * no model call. A pull request a Ramu thread opened that has waited on review or checks for days, mail the person sent
- * that nobody answered, a thread that has waited on the person for more than a day. And Not urgent: the person's
- * correction, kept as a rule (with a memory note) that hides what it matches until it has waited longer.
+ * that nobody answered, a thread that has waited on the person for more than a day. And learned rules: putting the same
+ * kind of thing in Later twice is kept as a rule (with a memory note) that hides what it matches until it has waited
+ * longer. Rules made by the older Not urgent are the same rules.
  */
 import {
   blockerClass,
@@ -13,6 +14,7 @@ import {
   type NeedsYouChat,
 } from '@ramu/shared/needsYou'
 import type { PullRequestStage } from './types'
+import { laterEntryFor, laterKey, laterPredicate, type LaterEntry } from '@ramu/shared/needsYouLater'
 
 const DAY = 86_400_000
 
@@ -45,10 +47,12 @@ export interface GoneQuietItem {
   blocker?: NeedsYouBlockerKind
 }
 
-/** What a host answers for Needs you: its gone quiet items and every Not urgent rule, applied by the device. */
+/** What a host answers for Needs you: its gone quiet items, its learned rules and its Later list, applied by the device. */
 export interface QuietSnapshot {
   items: GoneQuietItem[]
   rules: NotUrgentRule[]
+  /** What the person put in Later and has not come back yet. */
+  later: LaterEntry[]
   /** When mail was last read; null before the first read or with no mailbox signed in. */
   checkedAt: number | null
   /** A mailbox is on and signed in, so unanswered mail can be listed at all. */
@@ -94,9 +98,11 @@ export interface NotUrgentRule {
   label?: string
   /** The memory note that carries the rule to agents; forgetting the note ends the rule. */
   memoryId?: string
+  /** How many times the person put this kind of thing in Later before the rule was learned. */
+  laterCount?: number
 }
 
-/** One thing a person can call not urgent: its class, where it is, and since when it waits. */
+/** One thing a rule can be about: its class, where it is, and since when it waits. */
 export interface NotUrgentTarget {
   class: NotUrgentClass
   scope: NotUrgentScope
@@ -114,13 +120,17 @@ const covers = (rule: NotUrgentScope, item: NotUrgentScope) =>
   (!rule.projectId || rule.projectId === item.projectId) &&
   (!rule.to || rule.to.toLowerCase() === item.to?.toLowerCase())
 
-/** The rule a target already has, so a second Not urgent on the same kind of thing extends it rather than adding one. */
+/** Whether two targets are the same kind of thing in the same place, as one rule would cover both. */
+export const sameKind = (a: Pick<NotUrgentTarget, 'class' | 'scope'>, b: Pick<NotUrgentTarget, 'class' | 'scope'>) =>
+  a.class === b.class && sameScope(a.scope, b.scope)
+
+/** The rule a target already has, so learning the same kind of thing again extends it rather than adding one. */
 export const ruleFor = (rules: readonly NotUrgentRule[], target: Pick<NotUrgentTarget, 'class' | 'scope'>) =>
-  rules.find((rule) => rule.class === target.class && sameScope(rule.scope, target.scope))
+  rules.find((rule) => sameKind(rule, target))
 
 /**
- * How long a target is not urgent once the person says so: three more days than it has waited, so something that
- * waited four days is not shown again before seven.
+ * How long a learned rule holds a target back: three more days than it has waited, so something that waited four days
+ * is not shown again before seven.
  */
 export const notUrgentDays = (since: number, now: number) => Math.floor(Math.max(0, now - since) / DAY) + 3
 
@@ -167,31 +177,31 @@ export function ruleText(rule: Pick<NotUrgentRule, 'class' | 'scope' | 'days' | 
 }
 
 const RULE_SCOPED: Record<NotUrgentClass, string> = {
-  'pull-request-review': 'Pull requests in {0} waiting on review aren’t urgent for {1} days',
-  'pull-request-checks': 'Pull requests in {0} waiting on checks aren’t urgent for {1} days',
-  mail: 'Mail to {0} without a reply isn’t urgent for {1} days',
-  thread: 'Threads in {0} waiting on you aren’t urgent for {1} days',
-  'pull-request': 'Pull requests in {0} that need you aren’t urgent for {1} days',
-  failure: 'Failed threads in {0} aren’t urgent for {1} days',
-  approval: 'Approvals in {0} aren’t urgent for {1} days',
-  question: 'Questions in {0} aren’t urgent for {1} days',
-  connector: 'Sign-ins in {0} aren’t urgent for {1} days',
-  goal: 'Stopped goals in {0} aren’t urgent for {1} days',
-  memory: 'Low memory isn’t urgent for {1} days',
+  'pull-request-review': 'Pull requests in {0} waiting on review wait {1} days before they show',
+  'pull-request-checks': 'Pull requests in {0} waiting on checks wait {1} days before they show',
+  mail: 'Mail to {0} without a reply waits {1} days before it shows',
+  thread: 'Threads in {0} waiting on you wait {1} days before they show',
+  'pull-request': 'Pull requests in {0} that need you wait {1} days before they show',
+  failure: 'Failed threads in {0} wait {1} days before they show',
+  approval: 'Approvals in {0} wait {1} days before they show',
+  question: 'Questions in {0} wait {1} days before they show',
+  connector: 'Sign-ins in {0} wait {1} days before they show',
+  goal: 'Stopped goals in {0} wait {1} days before they show',
+  memory: 'Low memory waits {1} days before it shows',
 }
 
 const RULE_ANY: Record<NotUrgentClass, string> = {
-  'pull-request-review': 'Pull requests waiting on review aren’t urgent for {1} days',
-  'pull-request-checks': 'Pull requests waiting on checks aren’t urgent for {1} days',
-  mail: 'Mail without a reply isn’t urgent for {1} days',
-  thread: 'Threads waiting on you aren’t urgent for {1} days',
-  'pull-request': 'Pull requests that need you aren’t urgent for {1} days',
-  failure: 'Failed threads aren’t urgent for {1} days',
-  approval: 'Approvals aren’t urgent for {1} days',
-  question: 'Questions aren’t urgent for {1} days',
-  connector: 'Sign-ins aren’t urgent for {1} days',
-  goal: 'Stopped goals aren’t urgent for {1} days',
-  memory: 'Low memory isn’t urgent for {1} days',
+  'pull-request-review': 'Pull requests waiting on review wait {1} days before they show',
+  'pull-request-checks': 'Pull requests waiting on checks wait {1} days before they show',
+  mail: 'Mail without a reply waits {1} days before it shows',
+  thread: 'Threads waiting on you wait {1} days before they show',
+  'pull-request': 'Pull requests that need you wait {1} days before they show',
+  failure: 'Failed threads wait {1} days before they show',
+  approval: 'Approvals wait {1} days before they show',
+  question: 'Questions wait {1} days before they show',
+  connector: 'Sign-ins wait {1} days before they show',
+  goal: 'Stopped goals wait {1} days before they show',
+  memory: 'Low memory waits {1} days before it shows',
 }
 
 /** The row's reason, in English with placeholders, for the caller's `t()`; `{0}` is whole days waited. */
@@ -292,10 +302,17 @@ export function quietInput(hosts: { computerId: string; snapshot: QuietSnapshot 
     quiet: visibleQuiet(hosts, now),
     notUrgent: (computerId: string, target: NotUrgentTarget) =>
       hiddenByRule(rules.get(computerId) ?? [], [target], now),
+    later: laterPredicate(
+      hosts.map(({ computerId, snapshot }) => ({ computerId, later: snapshot.later })),
+      now,
+    ),
   }
 }
 
-/** The gone quiet items no rule hides, from every host, newest wait first. */
+/** What "until it changes" compares for a gone quiet item: the start of its wait. */
+export const quietFingerprint = (item: Pick<GoneQuietItem, 'since'>) => String(item.since)
+
+/** The gone quiet items no rule hides and none put in Later, from every host, newest wait first. */
 export function visibleQuiet(
   hosts: { computerId: string; snapshot: QuietSnapshot }[],
   now: number,
@@ -303,7 +320,11 @@ export function visibleQuiet(
   return hosts
     .flatMap(({ computerId, snapshot }) =>
       snapshot.items
-        .filter((item) => !hiddenByRule(snapshot.rules, quietTargets(item), now))
+        .filter(
+          (item) =>
+            !hiddenByRule(snapshot.rules, quietTargets(item), now) &&
+            !laterEntryFor(snapshot.later ?? [], laterKey.quiet(item.id), quietFingerprint(item), now),
+        )
         .map((item) => ({ computerId, item })),
     )
     .sort((a, b) => b.item.since - a.item.since)

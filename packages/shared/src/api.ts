@@ -1456,12 +1456,20 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.briefSend'(itemId: string, draft: string): { taskId: string }
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
-  /** What has gone quiet on the host (pull requests, sent mail, waiting threads) and every Not urgent rule. */
+  /** What has gone quiet on the host (pull requests, sent mail, waiting threads), its learned rules and its Later list. */
   'threads.quiet'(): import('./goneQuiet').QuietSnapshot
-  /** **Not urgent** on a Needs you row: hides it and everything like it for a while, and remembers why. */
-  'threads.notUrgent'(target: import('./goneQuiet').NotUrgentTarget): import('./goneQuiet').NotUrgentRule
-  /** **Undo** on a Not urgent rule in Learned: what it hid shows again, and its memory note is archived. */
-  'threads.undoNotUrgent'(ruleId: string): void
+  /**
+   * **Later** on a Needs you item: puts it away until its time or until it changes. A repeat on the same kind of thing
+   * learns a rule, returned so the device can offer Undo.
+   */
+  'threads.later'(request: import('./needsYouLater').LaterRequest): {
+    entry: import('./needsYouLater').LaterEntry
+    rule: import('./goneQuiet').NotUrgentRule | null
+  }
+  /** **Bring back** in Later: the item shows on Waiting again now. */
+  'threads.bringBack'(entryId: string): void
+  /** **Undo** on a learned rule: what it hid shows again, and its memory note is archived. */
+  'threads.forgetRule'(ruleId: string): void
   /** **Keep**: cleanup never touches the thread again. */
   'threads.keep'(taskId: string): void
   /** **Push**: pushes the branches of a held thread's worktrees. */

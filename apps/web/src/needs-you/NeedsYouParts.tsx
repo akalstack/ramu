@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import { createContext, useContext, type ReactElement, type ReactNode } from 'react'
 import {
   CircleAlert,
   GitMerge,
@@ -150,6 +150,12 @@ export function NeedsYouList({ children, label }: { children: ReactNode; label?:
 }
 
 /**
+ * Set by Needs you's detail pane: a row drawn inside it is the selected item's step (its details, its actions and any
+ * answer form, always open) rather than a row of a list, since the list beside it already names the item.
+ */
+export const NeedsYouDetail = createContext(false)
+
+/**
  * Every Needs you row, on every tab: a mark, the title over one line of details, and the age (or a state) at the far
  * right. The row opens what it is about; `actions` sit beside it and `children` (an answer form) under it.
  */
@@ -186,6 +192,19 @@ export function NeedsYouRow({
   label?: string
   children?: ReactNode
 }) {
+  const detail = useContext(NeedsYouDetail)
+  if (detail)
+    return (
+      <div className="flex flex-col gap-3" data-triage-step="">
+        {meta && <p className="m-0 text-[length:var(--font-body)] text-muted-foreground">{meta}</p>}
+        {actions && (
+          <div className="flex flex-wrap items-center gap-2" data-triage-actions="">
+            {actions}
+          </div>
+        )}
+        {children}
+      </div>
+    )
   const content = (
     <>
       {mark}

@@ -3,16 +3,15 @@ import { Pressable, View } from 'react-native'
 import type { CheckpointCopy } from '@ramu/shared/continuation'
 import { CloudOff } from '../icons'
 import { useSay } from '../i18n'
-import { useContinuable, useStranded } from '../runtime/needsYouWaiting'
+import { useContinuable } from '../runtime/needsYouWaiting'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { Section } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
-import { Divider, ROW_INSET, Row, T, tap } from './ui'
+import { T, tap } from './ui'
 
-function useLost() {
+export function useLost() {
   const say = useSay()
   return (copy: CheckpointCopy) =>
     say('Continues from the checkpoint at {0}; work on {1} after it is lost.', {
@@ -27,7 +26,7 @@ function useLost() {
 }
 
 /** **Continue on ‹host›** for each online host that can, opening the new thread once it starts. */
-function ContinueActions({ copy, hosts, done }: { copy: CheckpointCopy; hosts: string[]; done: () => void }) {
+export function ContinueActions({ copy, hosts, done }: { copy: CheckpointCopy; hosts: string[]; done: () => void }) {
   const say = useSay()
   const store = useStore()
   const openThread = useOpenThread()
@@ -89,47 +88,5 @@ export function CheckpointNotice({ chat }: { chat: Chat }) {
       </View>
       <ContinueActions copy={offer.copy} hosts={offer.hosts} done={reload} />
     </View>
-  )
-}
-
-/** Needs you: threads that were working when their host went offline, each with Continue on every host that can. */
-export function StrandedThreads() {
-  const say = useSay()
-  const { c } = useTheme()
-  const store = useStore()
-  const openThread = useOpenThread()
-  const lost = useLost()
-  const { entries, reload } = useStranded()
-  if (!entries.length) return null
-  return (
-    <Section title={say('Stuck on an offline host')} count={entries.length}>
-      <View>
-        {entries.map(({ copy, hosts }, index) => {
-          const home = store.computers.find((pc) => pc.hostId === copy.hostId)
-          return (
-            <View key={copy.taskId}>
-              {index ? <Divider inset={ROW_INSET} /> : null}
-              <Row
-                onPress={home ? () => openThread(store.resolveChat(home.id, copy.taskId)) : undefined}
-                style={{ paddingVertical: 11 }}
-              >
-                <CloudOff size={16} color={c.need} />
-                <View style={{ flex: 1 }}>
-                  <T weight="500" numberOfLines={2}>
-                    {copy.title}
-                  </T>
-                  <T size={font.caption} tone="text2" numberOfLines={3}>
-                    {[say('{0} is offline', { 0: copy.hostName }), copy.projectName, lost(copy)].join(' · ')}
-                  </T>
-                </View>
-              </Row>
-              <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
-                <ContinueActions copy={copy} hosts={hosts} done={reload} />
-              </View>
-            </View>
-          )
-        })}
-      </View>
-    </Section>
   )
 }

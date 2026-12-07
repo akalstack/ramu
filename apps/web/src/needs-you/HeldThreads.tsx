@@ -13,14 +13,14 @@ import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
-import { NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
+import { NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 import { heldDetail } from '../ramu/briefText'
 
 /**
- * Threads past their cleanup time that cleanup left alone because their work is not committed and pushed, from every
- * connected host, each once with **Keep**, **Push** and **Discard**. Absent while there are none.
+ * A thread past its cleanup time that cleanup left alone because its work is not committed and pushed, with **Keep**,
+ * **Push** and **Discard**, for Needs you's detail pane. `only` is `<host>:<task>`; absent once it is dealt with.
  */
-export function HeldThreads() {
+export function HeldThreads({ only }: { only: string }) {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const hosts = computers.filter((computer) => computer.status === 'connected').map((computer) => computer.id)
@@ -36,7 +36,9 @@ export function HeldThreads() {
   })
   const [busy, setBusy] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<{ host: string; held: HeldThread } | null>(null)
-  const held = hosts.flatMap((host, index) => (lists[index]?.data ?? []).map((entry) => ({ host, held: entry })))
+  const held = hosts
+    .flatMap((host, index) => (lists[index]?.data ?? []).map((entry) => ({ host, held: entry })))
+    .filter(({ host, held: entry }) => `${host}:${entry.taskId}` === only)
   if (!held.length) return null
   const act = (
     host: string,
@@ -52,57 +54,54 @@ export function HeldThreads() {
   const hostName = (host: string) =>
     computers.length > 1 ? computers.find((computer) => computer.id === host)?.name : undefined
   return (
-    <section className="flex flex-col gap-2" aria-label={t('Held from cleanup')}>
-      <h2 className="m-0 text-caption font-medium text-muted-foreground">{t('Held from cleanup')}</h2>
-      <NeedsYouList>
-        {held.map(({ host, held: entry }) => {
-          const disabled = busy !== null || viewOnly
-          return (
-            <NeedsYouRow
-              key={`${host}:${entry.taskId}`}
-              mark={
-                <NeedsYouMark tone="warn">
-                  <GitBranch />
-                </NeedsYouMark>
-              }
-              title={entry.title}
-              meta={[heldDetail(entry), hostName(host)].filter(Boolean).join(' · ')}
-              at={entry.at}
-              onOpen={() => select(host, { kind: 'task', taskId: entry.taskId, section: 'needs-you' })}
-              actions={
-                <>
+    <>
+      {held.map(({ host, held: entry }) => {
+        const disabled = busy !== null || viewOnly
+        return (
+          <NeedsYouRow
+            key={`${host}:${entry.taskId}`}
+            mark={
+              <NeedsYouMark tone="warn">
+                <GitBranch />
+              </NeedsYouMark>
+            }
+            title={entry.title}
+            meta={[heldDetail(entry), hostName(host)].filter(Boolean).join(' · ')}
+            at={entry.at}
+            onOpen={() => select(host, { kind: 'task', taskId: entry.taskId, section: 'needs-you' })}
+            actions={
+              <>
+                <Button
+                  size="xs"
+                  disabled={disabled}
+                  title={t('Cleanup never touches this thread again')}
+                  onClick={() => void act(host, entry, 'threads.keep')}
+                >
+                  {t('Keep')}
+                </Button>
+                {entry.reason === 'unpushed' && (
                   <Button
+                    variant="secondary"
                     size="xs"
                     disabled={disabled}
-                    title={t('Cleanup never touches this thread again')}
-                    onClick={() => void act(host, entry, 'threads.keep')}
+                    onClick={() => void act(host, entry, 'threads.pushHeld')}
                   >
-                    {t('Keep')}
+                    {t('Push')}
                   </Button>
-                  {entry.reason === 'unpushed' && (
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      disabled={disabled}
-                      onClick={() => void act(host, entry, 'threads.pushHeld')}
-                    >
-                      {t('Push')}
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    disabled={disabled}
-                    onClick={() => setDiscarding({ host, held: entry })}
-                  >
-                    {t('Discard')}
-                  </Button>
-                </>
-              }
-            />
-          )
-        })}
-      </NeedsYouList>
+                )}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={disabled}
+                  onClick={() => setDiscarding({ host, held: entry })}
+                >
+                  {t('Discard')}
+                </Button>
+              </>
+            }
+          />
+        )
+      })}
       {discarding && (
         <Dialog
           title={t('Discard this thread and its changes?')}
@@ -117,6 +116,6 @@ export function HeldThreads() {
           <p>{t('Deletes the thread, its worktree and the changes in it. This can’t be undone.')}</p>
         </Dialog>
       )}
-    </section>
+    </>
   )
 }

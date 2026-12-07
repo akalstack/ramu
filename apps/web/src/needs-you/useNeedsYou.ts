@@ -22,14 +22,15 @@ export function useNeedsYouModel({
   const quiet = useQuietSnapshots()
   const visit = lastVisit()
   const status = (id: string) => computers?.computers.find((computer) => computer.id === id)?.status
+  const fromHosts = quietInput(quiet, Date.now())
   const model = buildNeedsYou({
     ...needsYouInput(hosts),
     computerId: everyHost ? null : (computers?.scope ?? null),
     failureSeen,
     online: (id) => status(id) === 'connected' || status(id) === 'connecting',
     ...(reviews ? { reviews } : {}),
-    // Each host's Not urgent rules hide its rows, and its gone quiet items count as the rest do.
-    ...quietInput(quiet, Date.now()),
+    // Each host's learned rules and Later list hide its rows, and its gone quiet items count as the rest do.
+    ...fromHosts,
   })
-  return { model, hosts, computers, visit, quiet }
+  return { model, hosts, computers, visit, quiet, later: fromHosts.later }
 }

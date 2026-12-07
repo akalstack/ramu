@@ -14,39 +14,24 @@ import {
   ShieldCheck,
   Target,
 } from '../icons'
-import {
-  chatTarget,
-  repoOfUrl,
-  blockerTally,
-  blockerTallyLine,
-  BRIEF_ROWS,
-  briefRowHost,
-  briefRowLook,
-  briefRows,
-  finishedSince,
-  TALLY_MIN_THREADS,
-  type BriefMark,
-  type BriefRow,
-  type NeedsYouModel,
-} from '@ramu/shared/needsYou'
+import { briefRowHost, briefRowLook, type BriefMark, type BriefRow } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
-import { placeOfRow, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
-import { useBackgroundWork } from '../runtime/backgroundWork'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { InputRequests } from './InputRequests'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { useOpenThread } from './paneContext'
-import { NotUrgentButton, quietWhy } from './GoneQuiet'
+import { quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
 import { Button, Divider, ROW_INSET, T, paletteTone, tap } from './ui'
+import { showError } from '../runtime/toast'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
   failed: CircleAlert,
@@ -61,31 +46,17 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
-export function BriefRowView({
-  row,
-  divider,
-  where,
-  compact = false,
-  others = 0,
-  quiet,
-}: {
-  row: BriefRow
-  divider: boolean
-  /** Why the row's thread has gone quiet, when it has. */
-  quiet?: GoneQuietItem
-  where: (chat: Chat) => string
-  /** One line that opens the thread, for above a message box: the step itself is taken in that thread. */
-  compact?: boolean
-  /** With `compact`: how many more things need the person besides this one. */
-  others?: number
-}) {
+/**
+ * What a thread's Needs you row says and the steps it offers, for the home chat's rows and for Needs you's sheet. `acted`
+ * runs once a step starts, so a sheet can close as the row leaves.
+ */
+export function useBriefRow(row: BriefRow, acted?: () => void) {
   const say = useSay()
   const { c } = useTheme()
   const openThread = useOpenThread()
   const router = useRouter()
   const store = useStore()
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const hostId = briefRowHost(row)
   const taskId = row.kind === 'low-memory' ? '' : row.chat.taskId
@@ -96,14 +67,20 @@ export function BriefRowView({
   const run = (work: () => Promise<unknown>) => {
     setBusy(true)
     setError('')
+    acted?.()
     void work()
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
+      .catch((reason: unknown) => {
+        const text = reason instanceof Error ? reason.message : String(reason)
+        if (acted) showError(text)
+        else setError(text)
+      })
       .finally(() => setBusy(false))
   }
   // A step that changes the thread (done, an answer) takes the row out of the list at once; the host confirms after,
   // and a refusal brings it back with Try again.
   const act = (patch: ThreadPatch, work: () => Promise<unknown>, kind: string) => {
     if (!chat) return run(work)
+    acted?.()
     void runChatAction(() => store, chat.id, patch, work, `${chat.id}:${kind}`)
   }
   // A pull request whose next step is yours opens in its review, where that step is; everything else opens its thread.
@@ -145,7 +122,21 @@ export function BriefRowView({
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
   const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.need : c.text2
-  const actions = viewOnly ? null : row.kind === 'failure' ? (
+  const allow = (scope: 'once' | 'thread') =>
+    request &&
+    act(
+      { answered: request.requestId },
+      () => invoke(hostId, 'agent.replyPermission', request.sessionId, request.requestId, true, undefined, scope),
+      `answer:${request.requestId}`,
+    )
+  const deny = () =>
+    request &&
+    act(
+      { answered: request.requestId },
+      () => invoke(hostId, 'agent.replyPermission', request.sessionId, request.requestId, false, undefined, 'once'),
+      `answer:${request.requestId}`,
+    )
+  const failureActions = (
     <>
       <Button title={say('Retry')} disabled={off} onPress={() => run(() => retryThread(invoke, { hostId, taskId }))} />
       <Button
@@ -165,6 +156,9 @@ export function BriefRowView({
         }
       />
     </>
+  )
+  const actions = viewOnly ? null : row.kind === 'failure' ? (
+    failureActions
   ) : row.kind === 'low-memory' ? (
     row.memory.low.idleThreads.length ? (
       <Button
@@ -179,17 +173,7 @@ export function BriefRowView({
   ) : row.kind === 'pull-request' && row.chat.pullRequest && pullRequestNeedsReviewer(row.chat.pullRequest) ? (
     <Button title={say('Request review')} disabled={!online} onPress={go} />
   ) : request?.kind === 'approval' ? (
-    <Button
-      title={say('Allow once')}
-      disabled={off}
-      onPress={() =>
-        act(
-          { answered: request.requestId },
-          () => invoke(hostId, 'agent.replyPermission', request.sessionId, request.requestId, true, undefined, 'once'),
-          `answer:${request.requestId}`,
-        )
-      }
-    />
+    <Button title={say('Allow once')} disabled={off} onPress={() => allow('once')} />
   ) : request?.choices ? (
     <>
       {request.open ? <ActionPlaceButton place={request.open} /> : null}
@@ -212,30 +196,58 @@ export function BriefRowView({
         />
       ))}
     </>
-  ) : request ? (
-    <Button
-      kind="secondary"
-      title={open ? say('Hide') : say('Answer')}
-      disabled={!online}
-      onPress={() => setOpen((value) => !value)}
-    />
   ) : null
-  const place = chat ? where(chat) : ''
-  const target =
-    row.kind === 'low-memory' || viewOnly
-      ? null
-      : chatTarget(
-          row.chat,
-          row.kind === 'failure' ? 'failure' : row.kind === 'pull-request' ? 'pull-request' : 'blocker',
-        )
-  const label =
-    row.kind === 'pull-request' && row.chat.pullRequest
-      ? repoOfUrl(row.chat.pullRequest.url)
-      : store.projects.find((project) => project.computerId === hostId && project.id === chat?.projectId)?.name
-  const notUrgent = target ? (
-    <NotUrgentButton host={hostId} target={{ ...target, ...(label ? { label } : {}) }} disabled={!online} />
-  ) : null
-  const gone = quiet ? quietWhy(quiet, say, store.language) : ''
+  return {
+    say,
+    c,
+    store,
+    chat,
+    computer,
+    viewOnly,
+    online,
+    off,
+    busy,
+    error,
+    request,
+    title,
+    detail,
+    look,
+    Mark,
+    toneColor,
+    actions,
+    go,
+    allow,
+    deny,
+  }
+}
+
+/** A thread's Needs you row on the home chat: tapping it opens the thread, and its usual step sits under it. */
+export function BriefRowView({
+  row,
+  divider,
+  where,
+  compact = false,
+  others = 0,
+}: {
+  row: BriefRow
+  divider: boolean
+  where: (chat: Chat) => string
+  /** One line that opens the thread, for above a message box: the step itself is taken in that thread. */
+  compact?: boolean
+  /** With `compact`: how many more things need the person besides this one. */
+  others?: number
+}) {
+  const { say, c, chat, request, title, detail, look, Mark, toneColor, actions, go, error, online } = useBriefRow(row)
+  const [open, setOpen] = useState(false)
+  const answer =
+    request && !request.choices && request.kind !== 'approval' ? (
+      <Button
+        kind="secondary"
+        title={open ? say('Hide') : say('Answer')}
+        disabled={!online}
+        onPress={() => setOpen((value) => !value)}
+      />
+    ) : null
   if (compact)
     return (
       <Pressable
@@ -274,6 +286,8 @@ export function BriefRowView({
         {chat ? <ChevronRight size={14} color={c.text3} /> : null}
       </Pressable>
     )
+  const place = chat ? where(chat) : ''
+  const steps = actions || answer
   // Tapping the row opens the thread; the buttons under it finish the step from here.
   return (
     <View>
@@ -293,7 +307,7 @@ export function BriefRowView({
           gap: space.m,
           paddingHorizontal: space.l,
           paddingTop: space.m,
-          paddingBottom: actions || notUrgent || error ? space.s : space.m,
+          paddingBottom: steps || error ? space.s : space.m,
           backgroundColor: pressed ? c.pressed : 'transparent',
         })}
       >
@@ -307,23 +321,22 @@ export function BriefRowView({
               {detail}
             </T>
             {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
-            {gone ? ` · ${gone}` : ''}
             {place ? ` · ${place}` : ''}
           </T>
         </View>
         {chat ? <ChevronRight size={16} color={c.text3} /> : null}
       </Pressable>
-      {error || actions || notUrgent || (open && chat) ? (
+      {error || steps || (open && chat) ? (
         <View style={{ paddingLeft: ROW_INSET, paddingRight: space.l, paddingBottom: space.m, gap: space.s }}>
           {error ? (
             <T size={font.caption} tone="bad">
               {error}
             </T>
           ) : null}
-          {actions || notUrgent ? (
+          {steps ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
               {actions}
-              {notUrgent}
+              {answer}
             </View>
           ) : null}
           {open && chat ? <InputRequests chat={chat} /> : null}
@@ -334,83 +347,108 @@ export function BriefRowView({
 }
 
 /**
- * Thread rows of Needs you in the groups given, most urgent first, with the usual step one tap away: the screen draws
- * questions and approvals first, then stranded threads and live apps down, then this again for failures, pull requests
- * and the rest. `lead` adds the line of facts the tab's count leaves out (what waits by kind, what finished since the
- * last visit).
+ * Needs you's sheet for a thread's row: what it asks in full and its steps. An approval shows its command and why with
+ * **Allow once**, **Always in thread** and **Deny**; a question its answer form; the rest their usual steps and the
+ * way into the thread. `acted` closes the sheet once a step starts.
  */
-export function NeedsYouBrief({
-  model,
-  where,
-  places,
-  lead = false,
-}: {
-  model: NeedsYouModel
-  where: (chat: Chat) => string
-  places: readonly NeedsYouPlace[]
-  lead?: boolean
-}) {
-  const say = useSay()
-  const auto = useBackgroundWork()
-  const [all, setAll] = useState(false)
-  const rows = briefRows(model).filter((row) => places.includes(placeOfRow(row)))
-  const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
-  const finished = finishedSince(model, auto.visit)
-  const facts = lead
-    ? [
-        model.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(model.waiting), say) : '',
-        finished ? say('{0} finished since your last visit.', { 0: finished }) : '',
-      ].filter(Boolean)
-    : []
-  if (!rows.length && !facts.length) return null
+export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: GoneQuietItem; acted: () => void }) {
+  const {
+    say,
+    c,
+    store,
+    chat,
+    request,
+    title,
+    detail,
+    look,
+    Mark,
+    toneColor,
+    actions,
+    go,
+    off,
+    viewOnly,
+    allow,
+    deny,
+  } = useBriefRow(row, acted)
+  const permission =
+    request?.kind === 'approval'
+      ? chat?.items.find(
+          (item): item is Extract<typeof item, { kind: 'permission' }> =>
+            item.kind === 'permission' && item.id === request.requestId && item.decision === undefined,
+        )
+      : undefined
+  // Outward actions, new projects and host links have their own steps; their full card answers them.
+  const plain = !!permission && !permission.outward && !permission.projectLocation && !permission.hostLink
+  const code = permission?.view.details?.kind === 'code' ? permission.view.details.text : permission?.command
+  const why =
+    permission?.view.reason ?? (permission?.view.summary?.kind === 'text' ? permission.view.summary.text : null)
+  const gone = quiet ? quietWhy(quiet, say, store.language) : ''
+  const open = () => {
+    tap()
+    acted()
+    go()
+  }
   return (
-    <View style={{ gap: space.s }}>
-      {facts.length ? (
-        <T tone="text2" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
-          {facts.join(' · ')}
+    <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <Mark size={18} color={toneColor} />
+        <T size={font.heading} weight="600" style={{ flex: 1 }}>
+          {permission ? say(permission.view.question.text, permission.view.question.values) : title}
         </T>
-      ) : null}
-      <View>
-        {shown.map((row, index) => (
-          <BriefRowView
-            key={rowKey(row)}
-            row={row}
-            divider={index > 0}
-            where={where}
-            quiet={
-              row.kind === 'low-memory' ? undefined : model.quietOnRows.get(`${row.chat.computerId}:${row.chat.taskId}`)
-            }
-          />
-        ))}
       </View>
-      {rows.length > shown.length ? (
-        <Button
-          kind="ghost"
-          title={`${say('See all')} · ${rows.length}`}
-          onPress={() => setAll(true)}
-          style={{ alignSelf: 'flex-start', marginHorizontal: space.l }}
-        />
+      <T size={font.control} tone="text2">
+        <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
+          {permission ? title : detail}
+        </T>
+        {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
+        {gone ? ` · ${gone}` : ''}
+      </T>
+      {plain && code ? (
+        <View
+          style={{
+            borderRadius: radius.m,
+            borderWidth: 1,
+            borderColor: c.line,
+            backgroundColor: c.fill,
+            padding: space.m,
+          }}
+        >
+          <T mono size={font.control} selectable numberOfLines={6}>
+            {code}
+          </T>
+        </View>
+      ) : null}
+      {plain && why ? <T tone="text2">{why}</T> : null}
+      {request?.kind === 'approval' && plain && !viewOnly ? (
+        <View style={{ gap: space.s }}>
+          <Button title={say('Allow once')} disabled={off} onPress={() => allow('once')} style={{ minHeight: 50 }} />
+          <View style={{ flexDirection: 'row', gap: space.s }}>
+            <Button
+              kind="secondary"
+              title={say('Always in this thread')}
+              disabled={off}
+              onPress={() => allow('thread')}
+              style={{ flex: 1 }}
+            />
+            <Button kind="danger" title={say('Deny')} disabled={off} onPress={deny} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : request && chat ? (
+        <InputRequests chat={chat} />
+      ) : actions ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View>
+      ) : null}
+      {chat ? (
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={open} style={{ alignSelf: 'center' }}>
+          <T size={font.control} tone="text2">
+            {request?.kind === 'approval'
+              ? say('Open thread to reply instead')
+              : row.kind === 'pull-request'
+                ? say('Open the review')
+                : say('Open thread')}
+          </T>
+        </Pressable>
       ) : null}
     </View>
   )
 }
-
-/** What this phone last saw waiting on hosts it cannot reach; not counted, since the host may have dealt with it since. */
-export function NeedsYouLastSeen({ model, where }: { model: NeedsYouModel; where: (chat: Chat) => string }) {
-  const say = useSay()
-  const lastSeen = briefRows(model.offline)
-  if (!lastSeen.length) return null
-  return (
-    <View>
-      <T tone="text2" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-        {`${say('Last seen on offline hosts')} · ${lastSeen.length}`}
-      </T>
-      {lastSeen.map((row, index) => (
-        <BriefRowView key={rowKey(row)} row={row} divider={index > 0} where={where} />
-      ))}
-    </View>
-  )
-}
-
-const rowKey = (row: BriefRow) =>
-  JSON.stringify([row.kind, briefRowHost(row), row.kind === 'low-memory' ? '' : row.chat.taskId])

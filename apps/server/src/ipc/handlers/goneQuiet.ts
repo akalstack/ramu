@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { NOT_URGENT_CLASSES, type NotUrgentTarget, type QuietThread } from '@ramu/shared/goneQuiet'
+import { NOT_URGENT_CLASSES, type QuietThread } from '@ramu/shared/goneQuiet'
+import type { LaterRequest } from '@ramu/shared/needsYouLater'
 import { needsYouInput } from '@ramu/shared/hostOverview'
 import { DEFAULT_QUIET_UNTIL_NEEDED } from '@ramu/shared/chat/noticeRouting'
 import { GoneQuiet } from '../../background/goneQuiet'
@@ -24,7 +25,15 @@ const target = z.object({
   label: z.string().max(200).optional(),
 })
 
-/** Gone quiet and Not urgent in Needs you: the host's own state and a few mail headers, no model call. */
+const later = z.object({
+  key: z.string().min(1).max(500),
+  title: z.string().max(300),
+  until: z.number().int().nonnegative().nullable(),
+  fingerprint: z.string().max(200),
+  target: target.optional(),
+})
+
+/** Gone quiet, Later and learned rules in Needs you: the host's own state and a few mail headers, no model call. */
 export const registerGoneQuietHandlers: RegisterHandlers = (ctx) => {
   const { host, workspace, agents, memory, plugins, pullRequestIndex, loadPreferences, notifyAlert } = ctx
   const { threadSummaries } = threadOps(ctx)
@@ -51,8 +60,8 @@ export const registerGoneQuietHandlers: RegisterHandlers = (ctx) => {
         projectId: rule.scope.projectId ?? null,
         kind: 'feedback' as const,
         title: `In Needs you: ${text}`.slice(0, 160),
-        content: `The person marked this as not urgent in Needs you on ${day}: ${text}. Ramu hides what matches until it has waited that long; Undo in Needs you → Learned ends it.`,
-        tags: ['not-urgent'],
+        content: `The person kept putting this in Later in Needs you, so on ${day} Ramu learned: ${text}. Ramu hides what matches until it has waited that long; Undo in Needs you → Learned ends it.`,
+        tags: ['needs-you-later'],
         importance: 2,
         expiresAt: null,
       }
@@ -91,7 +100,8 @@ export const registerGoneQuietHandlers: RegisterHandlers = (ctx) => {
   setInterval(tick, QUIET_EVERY).unref()
   return {
     'threads.quiet': { args: z.tuple([]), run: () => quiet.snapshot() },
-    'threads.notUrgent': { args: z.tuple([target]), run: (input: NotUrgentTarget) => quiet.notUrgent(input) },
-    'threads.undoNotUrgent': { args: z.tuple([id]), run: (ruleId: string) => quiet.undo(ruleId) },
+    'threads.later': { args: z.tuple([later]), run: (input: LaterRequest) => quiet.putLater(input) },
+    'threads.bringBack': { args: z.tuple([id]), run: (entryId: string) => quiet.bringBack(entryId) },
+    'threads.forgetRule': { args: z.tuple([id]), run: (ruleId: string) => quiet.undo(ruleId) },
   }
 }

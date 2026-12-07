@@ -15,11 +15,11 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { onHostEvent, useWorkspace } from '../workspace/workspace'
-import { NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
+import { NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 import { finishReminder, snoozeChoices, snoozeReminder } from './reminderActions'
 
-/** Reminders from every connected host's routines, each with Done, Snooze and Open. Absent while there are none. */
-export function Reminders() {
+/** A reminder from a host's routine, with Done, Snooze and Open, for Needs you's detail pane. `only` is `<host>:<notice>`. */
+export function Reminders({ only }: { only: string }) {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const hosts = computers.filter((computer) => computer.status === 'connected').map((computer) => computer.id)
@@ -51,7 +51,7 @@ export function Reminders() {
     .flatMap((host, index) =>
       (lists[index]?.data ?? []).filter((notice) => notice.kind === 'reminder').map((notice) => ({ host, notice })),
     )
-    .sort((a, b) => b.notice.at - a.notice.at)
+    .filter(({ host, notice }) => `${host}:${notice.id}` === only)
   if (!reminders.length) return null
   const act = (host: string, notice: NeedsYouNotice, work: () => Promise<void>) => {
     setBusy(`${host}:${notice.id}`)
@@ -68,58 +68,55 @@ export function Reminders() {
   const hostName = (host: string) =>
     computers.length > 1 ? computers.find((computer) => computer.id === host)?.name : undefined
   return (
-    <section className="flex flex-col gap-2" aria-label={t('Reminders')}>
-      <h2 className="m-0 text-caption font-medium text-muted-foreground">{t('Reminders')}</h2>
-      <NeedsYouList>
-        {reminders.map(({ host, notice }) => {
-          const disabled = busy !== null || viewOnly
-          return (
-            <NeedsYouRow
-              key={`${host}:${notice.id}`}
-              mark={
-                <NeedsYouMark tone="warn">
-                  <BellRing />
-                </NeedsYouMark>
-              }
-              title={notice.title}
-              meta={[notice.body !== notice.title ? notice.body : '', hostName(host)].filter(Boolean).join(' · ')}
-              at={notice.at}
-              onOpen={() => open(host, notice)}
-              actions={
-                routineReminder(notice) && (
-                  <>
-                    <Button
-                      size="xs"
-                      disabled={disabled}
-                      onClick={() => act(host, notice, () => finishReminder(host, notice))}
-                    >
-                      {t('Done')}
-                    </Button>
-                    <Menu
-                      standard
-                      label={t('Snooze')}
-                      align="end"
-                      disabled={disabled}
-                      className="flex h-6 items-center gap-1 rounded-(--radius-s) px-2 text-caption text-muted-foreground hover:bg-hover hover:text-foreground"
-                      icon={
-                        <>
-                          {t('Snooze')}
-                          <ChevronDown size={12} aria-hidden />
-                        </>
-                      }
-                      items={snoozeChoices().map(({ choice, label }) => ({
-                        key: choice,
-                        label,
-                        onSelect: () => act(host, notice, () => snoozeReminder(host, notice, choice)),
-                      }))}
-                    />
-                  </>
-                )
-              }
-            />
-          )
-        })}
-      </NeedsYouList>
-    </section>
+    <>
+      {reminders.map(({ host, notice }) => {
+        const disabled = busy !== null || viewOnly
+        return (
+          <NeedsYouRow
+            key={`${host}:${notice.id}`}
+            mark={
+              <NeedsYouMark tone="warn">
+                <BellRing />
+              </NeedsYouMark>
+            }
+            title={notice.title}
+            meta={[notice.body !== notice.title ? notice.body : '', hostName(host)].filter(Boolean).join(' · ')}
+            at={notice.at}
+            onOpen={() => open(host, notice)}
+            actions={
+              routineReminder(notice) && (
+                <>
+                  <Button
+                    size="xs"
+                    disabled={disabled}
+                    onClick={() => act(host, notice, () => finishReminder(host, notice))}
+                  >
+                    {t('Done')}
+                  </Button>
+                  <Menu
+                    standard
+                    label={t('Snooze')}
+                    align="end"
+                    disabled={disabled}
+                    className="flex h-6 items-center gap-1 rounded-(--radius-s) px-2 text-caption text-muted-foreground hover:bg-hover hover:text-foreground"
+                    icon={
+                      <>
+                        {t('Snooze')}
+                        <ChevronDown size={12} aria-hidden />
+                      </>
+                    }
+                    items={snoozeChoices().map(({ choice, label }) => ({
+                      key: choice,
+                      label,
+                      onSelect: () => act(host, notice, () => snoozeReminder(host, notice, choice)),
+                    }))}
+                  />
+                </>
+              )
+            }
+          />
+        )
+      })}
+    </>
   )
 }

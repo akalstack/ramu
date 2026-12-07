@@ -111,10 +111,12 @@ it('makes a rule last three days past what the item has waited', () => {
 
 it('says a rule as one line, naming where it applies', () => {
   expect(ruleText(rule({ label: 'acme/app', days: 3 }))).toEqual({
-    text: 'Pull requests in {0} waiting on review aren’t urgent for {1} days',
+    text: 'Pull requests in {0} waiting on review wait {1} days before they show',
     values: { 0: 'acme/app', 1: 3 },
   })
-  expect(ruleText(rule({ class: 'approval', scope: {}, days: 4 })).text).toBe('Approvals aren’t urgent for {1} days')
+  expect(ruleText(rule({ class: 'approval', scope: {}, days: 4 })).text).toBe(
+    'Approvals wait {1} days before they show',
+  )
 })
 
 it('counts gone quiet items once, folds one about a listed thread into its row, and applies rules to rows', () => {
@@ -137,7 +139,7 @@ it('counts gone quiet items once, folds one about a listed thread into its row, 
     projectId: 'p',
     blocker: 'question',
   }
-  const snapshot = { items: [mail, onThread], rules: [], checkedAt: now, mail: true }
+  const snapshot = { items: [mail, onThread], rules: [], later: [], checkedAt: now, mail: true }
   const model = buildNeedsYou({ chats: [asking], ...quietInput([{ computerId: 'host', snapshot }], now), now })
   expect(model.quiet.map((entry) => entry.item.id)).toEqual(['mail:g:1'])
   expect(model.quietOnRows.get('host:ask')?.id).toBe('thread:ask')
@@ -151,6 +153,19 @@ it('counts gone quiet items once, folds one about a listed thread into its row, 
   expect(quiet.waiting).toEqual([])
   expect(quiet.quiet.map((entry) => entry.item.id)).toEqual(['mail:g:1'])
   expect(quiet.needsYou).toBe(1)
+
+  // The mail put in Later until it changes: gone until its wait starts over.
+  const later = {
+    ...snapshot,
+    later: [
+      { id: 'l', key: 'quiet:mail:g:1', title: 'Quote', until: null, fingerprint: String(mail.since), createdAt: now },
+    ],
+  }
+  const away = buildNeedsYou({ chats: [asking], ...quietInput([{ computerId: 'host', snapshot: later }], now), now })
+  expect(away.quiet).toEqual([])
+  const changed = { ...later, items: [{ ...mail, since: now - DAY * 4 }, onThread] }
+  const back = buildNeedsYou({ chats: [asking], ...quietInput([{ computerId: 'host', snapshot: changed }], now), now })
+  expect(back.quiet.map((entry) => entry.item.id)).toEqual(['mail:g:1'])
 })
 
 it('leaves out an unreachable host’s gone quiet items', () => {

@@ -28,8 +28,9 @@ import { t, useLanguage } from '../i18n'
  * person has checked something, such as sensitive data. Typing a reply in the message box instead declines and
  * redirects the agent; the thread view does that, and this card says so.
  *
- * Keys work while focus is in the card, or anywhere outside a text field or dialog when `shortcuts` is set. Nothing
- * here animates, since the keys answer it.
+ * Keys work while focus is in the card, or anywhere outside a text field or dialog when `shortcuts` is set. `keys`
+ * rebinds them where a page has its own (Needs you answers with A and D); `always: null` leaves Always without a key.
+ * Nothing here animates, since the keys answer it.
  */
 export function ApprovalCard({
   question,
@@ -51,6 +52,7 @@ export function ApprovalCard({
   extra,
   footer,
   className,
+  keys = DEFAULT_KEYS,
   ...rest
 }: {
   question: ReactNode
@@ -73,11 +75,12 @@ export function ApprovalCard({
   extra?: ReactNode
   footer?: ReactNode
   className?: string
+  keys?: ApprovalKeys
 } & Omit<React.HTMLAttributes<HTMLElement>, 'children'>) {
   useLanguage()
   const root = useRef<HTMLElement>(null)
-  const actions = useRef({ onAllow, onAlways, onDeny, allowDisabled, busy })
-  actions.current = { onAllow, onAlways, onDeny, allowDisabled, busy }
+  const actions = useRef({ onAllow, onAlways, onDeny, allowDisabled, busy, keys })
+  actions.current = { onAllow, onAlways, onDeny, allowDisabled, busy, keys }
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const card = root.current
@@ -88,19 +91,19 @@ export function ApprovalCard({
         if (!shortcuts || !takesKeys(card)) return
         if (target && (editable(target) || target.closest('[role="dialog"],[role="alertdialog"],[role="menu"]'))) return
       } else if (target && editable(target)) return
-      const { onAllow, onAlways, onDeny, allowDisabled, busy } = actions.current
+      const { onAllow, onAlways, onDeny, allowDisabled, busy, keys: bound } = actions.current
       if (busy) return
       const key = event.key.toLowerCase()
-      if (key === 'enter' && !event.shiftKey) {
+      if (key === bound.allow && !event.shiftKey) {
         // Enter on a focused button presses that button; only the card's own default is allow.
-        if (inside && target?.closest('button')) return
+        if (key === 'enter' && inside && target?.closest('button')) return
         if (allowDisabled) return
         event.preventDefault()
         onAllow()
-      } else if (key === 'a' && !event.shiftKey && onAlways) {
+      } else if (bound.always && key === bound.always && !event.shiftKey && onAlways) {
         event.preventDefault()
         onAlways()
-      } else if (key === 'escape') {
+      } else if (key === bound.deny) {
         event.preventDefault()
         onDeny()
       }
@@ -147,17 +150,17 @@ export function ApprovalCard({
           onClick={onAllow}
         >
           {allowLabel ?? t('Allow once')}
-          <Key primary>↵</Key>
+          <Key primary>{keyLabel(keys.allow)}</Key>
         </Button>
         {onAlways && (
           <Button variant="secondary" className="gap-1.5" disabled={busy} onClick={onAlways}>
             {alwaysLabel ?? t('Always in this thread')}
-            <Key>A</Key>
+            {keys.always && <Key>{keyLabel(keys.always)}</Key>}
           </Button>
         )}
         <Button variant="ghost" className="gap-1.5" disabled={busy} onClick={onDeny}>
           {denyLabel ?? t('Deny')}
-          <Key>esc</Key>
+          <Key>{keyLabel(keys.deny)}</Key>
         </Button>
         {extra}
         {hint && (
@@ -170,6 +173,17 @@ export function ApprovalCard({
     </section>
   )
 }
+
+/** The keys that answer a card, as `KeyboardEvent.key` in lower case. */
+export interface ApprovalKeys {
+  allow: string
+  always: string | null
+  deny: string
+}
+
+const DEFAULT_KEYS: ApprovalKeys = { allow: 'enter', always: 'a', deny: 'escape' }
+
+const keyLabel = (key: string) => (key === 'enter' ? '↵' : key === 'escape' ? 'esc' : key.toUpperCase())
 
 function Key({ children, primary = false }: { children: ReactNode; primary?: boolean }) {
   return (
