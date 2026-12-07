@@ -138,6 +138,24 @@ export const RAMU_EDITOR_COLORS_LIGHT = {
 let customEditorTheme: string | null = null
 export const setCustomEditorTheme = (name: string | null) => (customEditorTheme = name)
 
+const themeListeners = new Set<() => void>()
+let themeVersion = 0
+/**
+ * Sets Monaco's theme and tells code colored outside an editor (`useColorizedLines`) to color itself again: its token
+ * classes index the color map of the theme it was colored under, so a light theme would show them in dark colors.
+ */
+export function applyEditorTheme(setTheme: (name: string) => void, name: string) {
+  setTheme(name)
+  themeVersion++
+  for (const listener of themeListeners) listener()
+}
+/** How many times the editor theme changed, for `useSyncExternalStore`. */
+export const editorThemeVersion = () => themeVersion
+export function subscribeEditorTheme(listener: () => void) {
+  themeListeners.add(listener)
+  return () => void themeListeners.delete(listener)
+}
+
 /** Monaco's theme is global; the name follows the resolved appearance, or the custom theme in use. */
 export const editorThemeName = (appearance: 'light' | 'dark' = resolvedAppearance()) =>
   customEditorTheme ?? (appearance === 'light' ? 'ramu-light' : 'ramu')

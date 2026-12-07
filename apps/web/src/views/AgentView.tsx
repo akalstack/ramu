@@ -19,7 +19,7 @@ import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
 import { helperActive, helperGroups, holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
-import { NO_PROJECT } from '@ramu/shared/types'
+import { NO_PROJECT, goalTurnLimit } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
 import { DeliveryReturnNotice } from '../workspace/ThreadProgress'
 import { RamuStart } from '../ramu/RamuStart'
@@ -42,7 +42,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
-import { GoalBar, GoalLimitNote } from '../chat/GoalBar'
+import { GoalLimitNote } from '../chat/GoalBar'
+import { GoalRow, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
+import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
 import { goalChanges, waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
@@ -174,6 +176,9 @@ import {
 } from './agent/lib/unsentSubmissions'
 
 /** Which side panel a background command opens; a command Ramu runs must not share an id with an agent. */
+/** Device preference: whether threads show the inspector on the right. */
+const INSPECTOR_KEY = 'ramu:thread-inspector'
+
 const panelId = (command: BackgroundCommand) => (command.kind === 'terminal' ? `terminal:${command.id}` : command.id)
 
 /** What a command was given: the command itself and where it runs, or the call that started it. */
@@ -412,6 +417,23 @@ export const AgentView = memo(function AgentView({
   // thread that waits on threads it started shows its follow-ups the same way.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt && !ramuChat ? goal : null
   const followUps = thread?.followUps ?? []
+  // The inspector (Goal, Checks, Changes) stays as the person left it, on this device, for every thread.
+  const [inspectorOpen, setInspectorOpen] = useState(() => localStorage.getItem(INSPECTOR_KEY) !== 'closed')
+  const toggleInspector = useCallback((open?: boolean) => {
+    setInspectorOpen((current) => {
+      const next = open ?? !current
+      localStorage.setItem(INSPECTOR_KEY, next ? 'open' : 'closed')
+      return next
+    })
+  }, [])
+  useEffect(() => {
+    if (!visible) return
+    const toggle = () => toggleInspector()
+    window.addEventListener('ramu:toggle-inspector', toggle)
+    return () => window.removeEventListener('ramu:toggle-inspector', toggle)
+  }, [visible, toggleInspector])
+  const reviewChanges = useReviewChanges(view.sessionId, session?.taskId)
+  useReviewShortcut(reviewChanges, visible)
   const reportError = useCallback((reason: unknown) => setError(errorText(reason)), [setError])
   const autoResume = useAutoResume(view.sessionId, session?.settings ?? {}, setSession, reportError)
   // Assigned once the pending-settings helpers exist below; a retry sends a just-chosen login before trying.
@@ -1302,6 +1324,8 @@ export const AgentView = memo(function AgentView({
             onContinue={() => setConfirmContinue(true)}
             onContinueOnHost={setContinueHost}
             bare={ramuChat}
+            inspectorOpen={inspectorOpen}
+            onToggleInspector={ramuChat ? undefined : () => toggleInspector()}
             onMakePage={() =>
               void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))
             }
@@ -1312,6 +1336,13 @@ export const AgentView = memo(function AgentView({
               )?.text
             }
           />
+          {liveGoal && (
+            <GoalRow
+              goal={liveGoal}
+              limit={goalTurnLimit(liveGoal, preferences.goals)}
+              onOpen={() => toggleInspector(true)}
+            />
+          )}
           <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
             <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
               {mcpOpen && (
@@ -1477,6 +1508,20 @@ export const AgentView = memo(function AgentView({
                       </Button>
                     </div>
                   )}
+                  {/* An approval waits above the message box, where Enter, A and Esc answer it and typing redirects. */}
+                  {pendingApprovals.length > 0 && (
+                    <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) flex-col gap-2 px-4">
+                      {pendingApprovals.map((request) => (
+                        <PermissionRequestCard
+                          key={request.requestId}
+                          event={request}
+                          sessionId={view.sessionId}
+                          pending
+                          outcome={undefined}
+                        />
+                      ))}
+                    </div>
+                  )}
                   {hostOffline ||
                   recording ||
                   commands.length > 0 ||
@@ -1525,25 +1570,6 @@ export const AgentView = memo(function AgentView({
                       {/* Live work and the queue are chips in one row; what needs the person stays a full row above. The goal
                         leads: it lasts the whole thread, so it keeps its place while servers and terminals come and go. */}
                       <TrayStack>
-                        {liveGoal && (
-                          <GoalBar
-                            goal={liveGoal}
-                            waitingOnThreads={goalWaitsOnThreads}
-                            readOnly={viewOnly}
-                            onControl={(action) => {
-                              void act(() => invoke('agent.goal.control', view.sessionId, action))
-                            }}
-                            onVerify={(command) => {
-                              void act(() => invoke('agent.goal.verify', view.sessionId, command))
-                            }}
-                            onLimit={(limit) => {
-                              void act(() => invoke('agent.goal.limit', view.sessionId, limit))
-                            }}
-                            onQuickCheck={(on) => {
-                              void act(() => invoke('agent.goal.quick', view.sessionId, on))
-                            }}
-                          />
-                        )}
                         {followUps.length > 0 && <FollowUpsSection followUps={followUps} readOnly={viewOnly} />}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection
@@ -1833,6 +1859,20 @@ export const AgentView = memo(function AgentView({
                 />
               )}
             </div>
+            {inspectorOpen && !panelOpen && !ramuChat && (
+              <ThreadInspector
+                sessionId={view.sessionId}
+                taskId={session?.taskId}
+                goal={goal}
+                waitingOnThreads={goalWaitsOnThreads}
+                readOnly={viewOnly}
+                onGoalControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
+                onGoalVerify={(command) => void act(() => invoke('agent.goal.verify', view.sessionId, command))}
+                onGoalLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
+                onGoalQuickCheck={(on) => void act(() => invoke('agent.goal.quick', view.sessionId, on))}
+                onClose={() => toggleInspector(false)}
+              />
+            )}
           </div>
         </div>
       </RunCommandProvider>

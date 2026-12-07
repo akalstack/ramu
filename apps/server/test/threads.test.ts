@@ -2441,6 +2441,7 @@ describe('work cards in Ramu’s chat', () => {
       list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
       events: (id: string) => events.get(id) ?? [],
       getGoal: () => goal ?? null,
+      goalPreferences: () => ({ maxTurns: 20 }),
       configure: async (id: string, settings: AgentSettings) => {
         configured.push({ id, settings })
         return sessions.get(id)!

@@ -91,30 +91,24 @@ function queuedHeadline(hold: Parameters<typeof queuedCall>[0], toolUseId: strin
 }
 
 /**
- * What a failed call said, under its row while the row is closed. A command keeps its exit code and last output lines
- * in monospace; any other tool says its error once, in plain words. Opening the row shows the whole output instead.
+ * What a failed call said, at the end of its own row so the row stays one line: a command its exit code and last output
+ * line, any other tool its error. The rest of the output is in the tooltip, and opening the row shows all of it.
  */
-function ToolFailureLines({ output, shell }: { output: string | undefined; shell: boolean }) {
+function ToolFailureNote({ output }: { output: string | undefined }) {
   const { exit, lines } = toolFailure(output)
-  if (!lines.length && exit === undefined) return null
-  if (!shell)
-    return (
-      <div
-        className="tool-failure mb-1 ml-[22px] min-w-0 truncate text-caption text-muted-foreground"
-        title={lines.at(-1)}
-      >
-        {lines.at(-1)}
-      </div>
-    )
+  const last = lines.at(-1)
+  if (!last && exit === undefined)
+    return <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
+  const text = [exit !== undefined ? translate('Exit code {0}', { 0: exit }) : '', last ?? '']
+    .filter(Boolean)
+    .join(' · ')
   return (
-    <div className="tool-failure mb-1 ml-[22px] min-w-0 border-l-2 border-bad/40 pl-2 font-mono text-caption leading-[1.5] text-muted-foreground">
-      {exit !== undefined && <div className="text-bad">{translate('Exit code {0}', { 0: exit })}</div>}
-      {lines.map((line, index) => (
-        <div key={index} className="truncate" title={line}>
-          {line}
-        </div>
-      ))}
-    </div>
+    <span
+      className="tool-failure tool-state min-w-0 flex-initial truncate font-mono text-caption text-bad"
+      title={[exit !== undefined ? translate('Exit code {0}', { 0: exit }) : '', ...lines].filter(Boolean).join('\n')}
+    >
+      {text}
+    </span>
   )
 }
 
@@ -319,9 +313,12 @@ export function ToolGroup({
                       {queued ? summary : line}
                     </ActivityText>
                     {file && <FileToolCounts added={file.added} removed={file.removed} />}
-                    {state === 'Failed' && (
-                      <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
-                    )}
+                    {state === 'Failed' &&
+                      (!toolRunning && !row ? (
+                        <ToolFailureNote output={r?.summary} />
+                      ) : (
+                        <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
+                      ))}
                     {queued && (
                       <span
                         className="tool-state text-caption flex-none text-muted-foreground"
@@ -337,7 +334,6 @@ export function ToolGroup({
                     )}
                     <ChevronRight size={12} className={CARET_CLASS} />
                   </CollapsibleTrigger>
-                  {failed && !toolRunning && !row && <ToolFailureLines output={r?.summary} shell={bash} />}
                   <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
                     <div className={TOOL_CARD_CLASS}>
                       {!row && movable && (

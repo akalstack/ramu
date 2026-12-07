@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../src/types'
 import {
+  cardGlyph,
+  cardProgress,
+  goalPips,
   checkName,
   cardChangeable,
   changedFiles,
@@ -331,5 +334,42 @@ describe('threadCardAction', () => {
     expect(threadCardAction({ status: 'ready-for-review', executionState: 'idle' })).toBe('review')
     expect(threadCardAction({ status: 'idle', executionState: 'idle' })).toBe('open')
     expect(threadCardAction({ status: 'failed', executionState: 'failed' })).toBe('open')
+  })
+})
+
+describe('the live strip', () => {
+  it('draws the glyph from what the thread needs first: you, then a failure, then work, then a result', () => {
+    const waiting = { count: 1, approvals: 1, connectors: 0, requests: [] }
+    expect(cardGlyph({ state: 'running', working: true, waiting })).toBe('needs-you')
+    expect(cardGlyph({ state: 'failed', working: false, waiting: null })).toBe('failed')
+    expect(cardGlyph({ state: 'running', working: true, waiting: null })).toBe('running')
+    expect(cardGlyph({ state: 'idle', working: false, waiting: null, goal: { status: 'completed' } })).toBe('done')
+    expect(cardGlyph({ state: 'idle', working: false, waiting: null })).toBe('idle')
+  })
+
+  it('fills goal pips by turns against the limit, all of them once reached, and none without a limit', () => {
+    expect(goalPips({ turns: 4, limit: 20 })).toEqual({ filled: 1, total: 5 })
+    expect(goalPips({ turns: 11, limit: 20 })).toEqual({ filled: 3, total: 5 })
+    expect(goalPips({ turns: 30, limit: 20 })).toEqual({ filled: 5, total: 5 })
+    expect(goalPips({ turns: 2, limit: null, status: 'completed' })).toEqual({ filled: 5, total: 5 })
+    expect(goalPips({ turns: 2, limit: null })).toBeNull()
+  })
+
+  it('measures the hairline by goal turns, else by checks that passed, and leaves it empty when nothing measured it', () => {
+    const goal = { objective: 'x', status: 'active' as const, checked: null, turns: 5, limit: 20 }
+    expect(cardProgress({ state: 'running', checks: [], goal })).toBe(0.25)
+    expect(
+      cardProgress({
+        state: 'running',
+        goal: null,
+        checks: [
+          { command: 'pnpm test', verdict: 'passed' },
+          { command: 'pnpm lint', verdict: 'failed' },
+          { command: 'x', verdict: 'masked' },
+        ],
+      }),
+    ).toBe(0.5)
+    expect(cardProgress({ state: 'running', checks: [], goal: null })).toBeNull()
+    expect(cardProgress({ state: 'ready-for-review', checks: [], goal: null })).toBe(1)
   })
 })

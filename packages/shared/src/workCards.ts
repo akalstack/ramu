@@ -19,6 +19,7 @@ import type {
   ThreadInputSummary,
 } from './types'
 import type { ThreadStarter } from './workThreads'
+import type { StatusKind } from './tokens'
 
 /**
  * How one check came out, as the host saw it: `passed` only when it exited 0 after the thread's last file edit, its
@@ -103,9 +104,14 @@ export interface WorkCard {
     checked: boolean | null
     /** The latest quick check after a turn, shown as one quiet line; null before the first or when it is off. */
     quick?: { outcome: QuickOutcome; at: number } | null
+    /** Automatic turns taken so far, and the most it may take (null is no limit); absent from older hosts. */
+    turns?: number
+    limit?: number | null
   } | null
   /** What the thread waits for on its host: its turn on the screen or an app, or room to start (with Start now). */
   hold?: ThreadHold | null
+  /** When the thread last did something, for the strip's time; absent from older hosts. */
+  lastActiveAt?: number
 }
 
 /**
@@ -924,4 +930,50 @@ export function sharedFiles(changed: readonly string[], named: readonly string[]
     return changed.filter((path) => wanted.some((name) => path === name || path.startsWith(`${name}/`)))
   }
   return changed.filter((path) => SHARED_FILE.test(path))
+}
+
+/**
+ * The live strip's status glyph (DIRECTION.md change #5): needs you while the thread waits on the person, failed,
+ * running while it works, done once it finished with a result or reached its goal, and idle otherwise.
+ */
+export function cardGlyph(
+  card: Pick<WorkCard, 'state' | 'working' | 'waiting'> & {
+    goal?: Pick<NonNullable<WorkCard['goal']>, 'status'> | null
+  },
+): StatusKind {
+  if (card.waiting?.count || card.state === 'needs-input') return 'needs-you'
+  if (card.state === 'failed') return 'failed'
+  if (card.working || card.state === 'running') return 'running'
+  if (card.state === 'ready-for-review' || card.goal?.status === 'completed') return 'done'
+  return 'idle'
+}
+
+/** How many pips a goal row draws: few enough to read at a glance, whatever the turn limit. */
+export const GOAL_PIPS = 5
+
+/**
+ * A goal's progress as pips: the automatic turns it has taken against its turn limit, scaled to `GOAL_PIPS`. Null
+ * without a limit, where only "turn N" says how far it got. A reached goal fills every pip.
+ */
+export function goalPips(
+  goal: { turns: number; limit: number | null; status?: string },
+  pips = GOAL_PIPS,
+): { filled: number; total: number } | null {
+  if (goal.status === 'completed') return { filled: pips, total: pips }
+  if (!goal.limit || goal.limit <= 0) return null
+  const ratio = Math.min(1, Math.max(0, goal.turns / goal.limit))
+  return { filled: Math.min(pips, Math.ceil(ratio * pips)), total: pips }
+}
+
+/**
+ * How far the strip's hairline reaches, 0 to 1: a reached goal or a finished thread is full, a goal with a turn limit
+ * shows its turns against it, and otherwise the checks that passed out of those it ran. Null when nothing measures it,
+ * so the hairline stays empty rather than pretending.
+ */
+export function cardProgress(card: Pick<WorkCard, 'state' | 'checks' | 'goal'>): number | null {
+  if (card.goal?.status === 'completed' || card.state === 'ready-for-review') return 1
+  if (card.goal?.limit && card.goal.turns !== undefined) return Math.min(1, card.goal.turns / card.goal.limit)
+  const counted = card.checks.filter((check) => check.verdict !== 'masked')
+  if (!counted.length) return null
+  return counted.filter((check) => check.verdict === 'passed').length / counted.length
 }

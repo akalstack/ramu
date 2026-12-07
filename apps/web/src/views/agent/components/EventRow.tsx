@@ -337,6 +337,7 @@ export function EventRow({
           sessionId={sessionId}
           pending={live && !outcomes.has(e.requestId)}
           outcome={outcome}
+          docked
         />
       )
     }

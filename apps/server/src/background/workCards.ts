@@ -3,7 +3,7 @@ import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { quickCheckState } from '@ramu/shared/chat/goalHistory'
 import type { Identity } from '@ramu/shared/identities'
 import type { AgentSettings, Task, TaskPullRequest, ThreadHold } from '@ramu/shared/types'
-import { NO_PROJECT } from '@ramu/shared/types'
+import { NO_PROJECT, goalTurnLimit } from '@ramu/shared/types'
 import {
   cardChangeable,
   cardOwner,
@@ -23,7 +23,7 @@ import type { ThreadService } from './threads'
 /** What a card is read from on this host. */
 export interface WorkCardHost {
   workspace: Pick<Workspace, 'getTask' | 'listProjects'>
-  agents: Pick<AgentService, 'list' | 'events' | 'getGoal' | 'configure'>
+  agents: Pick<AgentService, 'list' | 'events' | 'getGoal' | 'goalPreferences' | 'configure'>
   reviews: Pick<ReviewService, 'list'>
   threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked' | 'checkoutFiles'>
   identity: (projectId: string) => Identity | null
@@ -99,9 +99,12 @@ export class WorkCards {
             status: goal.status,
             checked: goal.check ? goal.check.ok : null,
             quick: quickCheckState(goal),
+            turns: goal.turns,
+            limit: goalTurnLimit(goal, this.host.agents.goalPreferences()),
           }
         : null,
       hold: this.host.hold(taskId),
+      lastActiveAt: task.lastActiveAt,
     }
   }
 

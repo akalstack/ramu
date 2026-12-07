@@ -7,7 +7,7 @@ import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space } from '../theme'
 import { Button, T } from './ui'
-import { InlineRequests, TranscriptItemView } from './Transcript'
+import { ApprovalsAboveComposer, InlineRequests, TranscriptItemView } from './Transcript'
 /** The same request IDs and draft keys back the transcript, activity sheet and Needs you. */
 export function InputRequests({ chat }: { chat: Chat }) {
   const store = useStore()
@@ -37,21 +37,24 @@ export function InputRequests({ chat }: { chat: Chat }) {
       </View>
     )
   return (
-    <InlineRequests.Provider value>
-      <View style={{ padding: space.m, gap: space.m }}>
-        {requests.map((request) => (
-          <View key={request.id}>
-            <T size={font.caption} tone="text2">
-              {request.requestSource?.name ?? say('Main thread')}
-            </T>
-            {online ? (
-              <TranscriptItemView item={request} chat={chat} />
-            ) : (
-              <T tone="text2">{say('Reconnect to answer this request.')}</T>
-            )}
-          </View>
-        ))}
-      </View>
-    </InlineRequests.Provider>
+    // Answered here in place, even inside a thread screen that shows its own approvals above the message box.
+    <ApprovalsAboveComposer.Provider value={false}>
+      <InlineRequests.Provider value>
+        <View style={{ padding: space.m, gap: space.m }}>
+          {requests.map((request) => (
+            <View key={request.id}>
+              <T size={font.caption} tone="text2">
+                {request.requestSource?.name ?? say('Main thread')}
+              </T>
+              {online ? (
+                <TranscriptItemView item={request} chat={chat} />
+              ) : (
+                <T tone="text2">{say('Reconnect to answer this request.')}</T>
+              )}
+            </View>
+          ))}
+        </View>
+      </InlineRequests.Provider>
+    </ApprovalsAboveComposer.Provider>
   )
 }

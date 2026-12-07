@@ -1033,7 +1033,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'question':
       return <QuestionCard item={item} chatId={chat.id} />
     case 'permission':
-      return <PermissionCard item={item} chatId={chat.id} />
+      return <PermissionSlot item={item} chatId={chat.id} />
     case 'elicitation':
       return <ElicitationCard item={item} chatId={chat.id} />
     case 'secret':
@@ -2597,6 +2597,36 @@ type QuestionItem = Extract<TranscriptItem, { kind: 'question' }>
  * a sheet would open over a sheet.
  */
 export const InlineRequests = createContext(false)
+
+/**
+ * Set on the thread screen, which shows a waiting approval inline above the message box (DIRECTION.md change #6): the
+ * transcript then leaves it out, so it is answered in one place, and keeps the answered line where it happened.
+ */
+export const ApprovalsAboveComposer = createContext(false)
+
+function PermissionSlot({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'permission' }>; chatId: string }) {
+  const above = useContext(ApprovalsAboveComposer)
+  if (above && item.decision === undefined) return null
+  return <PermissionCard item={item} chatId={chatId} />
+}
+
+/** The thread's waiting approvals, newest last, as the cards the transcript draws; shown above the message box. */
+export function PendingApprovals({ chat }: { chat: Chat }) {
+  const pending = chat.items.filter(
+    (item): item is Extract<TranscriptItem, { kind: 'permission' }> =>
+      item.kind === 'permission' && item.decision === undefined,
+  )
+  if (!pending.length) return null
+  return (
+    <ApprovalsAboveComposer.Provider value={false}>
+      <View style={{ paddingHorizontal: space.s, paddingBottom: space.s, gap: space.s }}>
+        {pending.map((item) => (
+          <PermissionCard key={item.id} item={item} chatId={chat.id} />
+        ))}
+      </View>
+    </ApprovalsAboveComposer.Provider>
+  )
+}
 
 /** Questions that already opened their sheet by themselves, so closing one never brings it back on its own. */
 const autoOpenedQuestions = new Set<string>()

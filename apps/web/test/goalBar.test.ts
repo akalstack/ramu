@@ -24,7 +24,7 @@ vi.mock('@/components/desktop-button', () => ({
     createElement('button', { 'data-variant': variant, ...props }),
 }))
 
-const { GoalFacts, GoalVerifyEditor, GoalBar } = await import('../src/chat/GoalBar')
+const { GoalFacts, GoalVerifyEditor, GoalPanel } = await import('../src/chat/GoalBar')
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   id: 'g1',
@@ -122,7 +122,7 @@ it('offers Save for a command, Remove for a blank field over a command, and no s
 
 it('keeps the goal readable while disabling its mutation controls for a viewer', () => {
   const html = renderToStaticMarkup(
-    createElement(GoalBar, { goal: goal(), onControl: vi.fn(), onVerify: vi.fn(), readOnly: true }),
+    createElement(GoalPanel, { goal: goal(), onControl: vi.fn(), onVerify: vi.fn(), readOnly: true }),
   )
   expect(html).toContain('Login works')
   for (const label of ['Set verification command', 'Pause goal', 'Clear goal']) {

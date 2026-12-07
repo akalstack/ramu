@@ -29,6 +29,7 @@ import {
 import { approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import { FactChip, RequestCardDone, RequestCode, RequestDetails } from '@/components/request-card'
 import { ApprovalCard } from '@/components/approval-card'
+import { StatusGlyph } from '@/components/status-glyph'
 import { GHOST_TEXT_BUTTON_CLASS } from '@/components/button-classes'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { pickHostFolder } from '../../../workspace/addProject'
@@ -49,11 +50,17 @@ export function PermissionRequestCard({
   sessionId,
   pending,
   outcome,
+  elsewhere = false,
+  docked = false,
 }: {
   event: Extract<AgentEvent, { kind: 'permission-request' }>
   sessionId: string
   pending: boolean
   outcome: string | undefined
+  /** Shown outside its thread (a strip in Ramu's chat): no keys, and no message box below it to type into. */
+  elsewhere?: boolean
+  /** The open card sits above the message box (the thread view), so the transcript keeps one quiet line for it. */
+  docked?: boolean
 }) {
   useLanguage()
   const { invoke, id: host } = useHost()
@@ -219,6 +226,7 @@ export function PermissionRequestCard({
       <X size={13} className={outcome === 'denied' ? 'text-bad' : undefined} />,
       translate(outcome === 'denied' ? 'Denied' : outcome ? 'Cancelled' : 'Not answered'),
     )
+  if (docked) return done(<StatusGlyph status="needs-you" size={13} label={null} />, translate('Waiting for you below'))
   const Icon = APPROVAL_ICONS[view.icon]
   const always: MenuEntry[] = [
     ...(e.outward && !sensitive
@@ -283,7 +291,8 @@ export function PermissionRequestCard({
   return (
     <ApprovalCard
       data-activity-request={e.requestId}
-      shortcuts={pending}
+      shortcuts={pending && !elsewhere}
+      hint={!elsewhere}
       busy={busy}
       question={
         <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5">

@@ -238,6 +238,23 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => hasVisibleChat() && !window.getSelection()?.toString().trim(),
     },
     {
+      id: 'chat.inspector',
+      title: t('Toggle inspector'),
+      category: t('Thread'),
+      keys: 'mod+\\',
+      run: () => window.dispatchEvent(new Event('ramu:toggle-inspector')),
+      when: () => [...document.querySelectorAll('.agent-view[data-chat-visible] .inspector-toggle')].some(isShown),
+    },
+    {
+      id: 'chat.review',
+      title: t('Review changes'),
+      category: t('Thread'),
+      keys: 'mod+d',
+      run: () => window.dispatchEvent(new Event('ramu:review-changes')),
+      // The editor adds the next match to its selection with these keys.
+      when: () => !document.activeElement?.closest('.monaco-editor, .xterm') && hasVisibleChat(),
+    },
+    {
       id: 'chat.agents',
       title: t('Show agents'),
       category: t('Thread'),
@@ -620,6 +637,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
   return cmds
 }
 
+const isShown = (element: Element) => element.checkVisibility()
+
 /** Matches a keydown against "mod+shift+p"-style bindings. */
 function matches(e: KeyboardEvent, keys: string): boolean {
   const parts = keys.split('+')
@@ -639,7 +658,13 @@ function matches(e: KeyboardEvent, keys: string): boolean {
   }
   if (named[key]) return e.key === named[key]
   // Use the physical key for symbols so shift and keyboard layouts don't change the binding.
-  const code: Record<string, string> = { '`': 'Backquote', '[': 'BracketLeft', ']': 'BracketRight', '.': 'Period' }
+  const code: Record<string, string> = {
+    '`': 'Backquote',
+    '[': 'BracketLeft',
+    ']': 'BracketRight',
+    '.': 'Period',
+    '\\': 'Backslash',
+  }
   if (code[key]) return e.code === code[key]
   if (/^\d$/.test(key)) return e.code === `Digit${key}`
   // With ⌥ held, macOS changes e.key (⌥B → ∫), so match the physical letter.

@@ -1,7 +1,7 @@
 import { resolvedAppearance } from '../appearance'
 import { effectiveTheme, isCustomTheme, subscribeTheme } from '../theme/themes'
 import { monaco } from './monaco'
-import { editorColorsFor, editorThemeName, setCustomEditorTheme } from './editorTheme'
+import { applyEditorTheme, editorColorsFor, editorThemeName, setCustomEditorTheme } from './editorTheme'
 import { defineEditorTheme } from './shiki'
 
 let version = 0
@@ -19,7 +19,7 @@ export function installEditorTheme() {
     clearTimeout(timer)
     if (!isCustomTheme(theme)) {
       setCustomEditorTheme(null)
-      monaco.editor.setTheme(editorThemeName(appearance))
+      applyEditorTheme(monaco.editor.setTheme, editorThemeName(appearance))
       return
     }
     timer = setTimeout(() => {
@@ -27,7 +27,7 @@ export function installEditorTheme() {
       void defineEditorTheme(name, appearance, editorColorsFor(theme, appearance)).then(() => {
         if (mine !== version) return
         setCustomEditorTheme(name)
-        monaco.editor.setTheme(name)
+        applyEditorTheme(monaco.editor.setTheme, name)
       })
     }, 150)
   }

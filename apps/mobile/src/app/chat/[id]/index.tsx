@@ -39,6 +39,7 @@ import {
   AppWindow,
   BookmarkCheck,
   ArrowUpRight,
+  PanelRight,
 } from '../../../icons'
 import { font, radius, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
@@ -110,12 +111,18 @@ import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
 import {
   CancelPendingSettings,
+  ApprovalsAboveComposer,
   ChatDateLabel,
   MessageMenuProvider,
+  PendingApprovals,
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
 import { AsideNotice } from '../../../components/AsideNotice'
+import { ThreadGoalRow, ThreadInspector } from '../../../components/ThreadGoalRow'
+import { StatusGlyph } from '../../../components/StatusGlyph'
+import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { isLimitHold } from '@ramu/shared/chat/goalHold'
 import { GalleryItem, ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
@@ -226,6 +233,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   const [continueHost, setContinueHost] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
@@ -900,6 +908,12 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   const branch = live?.branch ?? chat.branch
   // A thread on the project's own checkout shares it with every other such thread.
   const sharedCheckout = chat.mode === 'current' && !!branch
+  const goalPinned = !ramu && !chat.doneAt && !chat.pending && !!chat.goal
+  // The thread's state in the one status language, first in the header's line, as on the desktop.
+  const headerStatus = chat.pending
+    ? null
+    : threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
+  const headerGlyph = headerStatus ? <StatusGlyph status={statusKind(headerStatus)} size={11} /> : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const project =
     chat.projectId === STANDALONE ? tr('Standalone') : shown.projects.find((p) => p.id === chat.projectId)?.name
@@ -1008,8 +1022,9 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
   shownRows.current = listRows
   // The "Approval needed" pill points at the request's own card, lit up as a find's match is, rather than a copy of it.
   const showRequest = () => {
-    const index = pageRows.findIndex(isOpenRequest)
-    if (index < 0) return false
+    // A waiting approval shows above the message box already; the transcript holds the other requests.
+    const index = pageRows.findIndex((row) => isOpenRequest(row) && row.kind !== 'permission')
+    if (index < 0) return chat.items.some((item) => item.kind === 'permission' && item.decision === undefined)
     toTop(index, false)
     const at = Date.now()
     setFound({ id: pageRows[index]!.id, at })
@@ -1316,1035 +1331,1072 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
 
   return (
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
-      <Screen covered={!contentScreenFocused}>
-        <Header
-          align="left"
-          back
-          title={ramu ? (ramu.title ?? tr('Main chat')) : chat.title}
-          subtitle={
-            chat.projectId !== STANDALONE ? (
-              // The one line that tells threads apart: the project, then the host when there is more than one, else where
-              // its changes land: its own worktree's branch, or the shared checkout other threads may also change. The
-              // rest (identity, branch, model, origin) is in the details the title opens.
-              <View
-                accessible
-                accessibilityLabel={
-                  severalHosts
-                    ? tr('Project {0} on {1}', { 0: project ?? '', 1: hostName })
-                    : sharedCheckout
-                      ? tr('Project {0}, shared checkout', { 0: project ?? '' })
-                      : branch
-                        ? tr('Project {0}, branch {1}', { 0: project ?? '', 1: branch })
-                        : tr('Project {0}', { 0: project ?? '' })
-                }
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
-              >
-                {chat.startedFrom ? <GitFork size={11} color={c.text2} /> : null}
-                <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {project}
-                </T>
-                {severalHosts ? (
-                  <>
-                    <Monitor size={11} color={c.text2} />
-                    <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                      {hostName}
-                    </T>
-                  </>
-                ) : sharedCheckout ? (
-                  <>
-                    <FolderGit2 size={11} color={c.text2} />
-                    <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                      {tr('Shared checkout')}
-                    </T>
-                  </>
-                ) : branch ? (
-                  <>
-                    <GitBranch size={11} color={c.text2} />
-                    <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                      {branch}
-                    </T>
-                  </>
-                ) : null}
-                <View accessible accessibilityLabel={`${hostName} · ${hostStatus}`}>
-                  <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
-                </View>
-              </View>
-            ) : (
-              <View
-                accessible
-                accessibilityLabel={`${hostName} · ${hostStatus}`}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
-              >
-                <Monitor size={11} color={c.text2} />
-                <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {hostName}
-                </T>
-                <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
-              </View>
-            )
-          }
-          onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
-          right={
-            !chat.pending ? (
-              <>
-                {chat.projectId !== STANDALONE ? (
-                  <HeaderButton
-                    icon={GitBranch}
-                    label={tr('Source Control')}
-                    systemIcon="arrow.triangle.branch"
-                    onPress={() => {
-                      // Files edited outside a turn (an editor, the terminal) count too, so the status is read again.
-                      setRefresh((n) => n + 1)
-                      setSheet(true)
-                    }}
-                  />
-                ) : (
-                  <HeaderButton
-                    icon={Folder}
-                    label={tr('Explorer')}
-                    systemIcon="folder"
-                    onPress={() =>
-                      router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx: chat.taskId } })
-                    }
-                  />
-                )}
-                {ramu ? (
-                  <>
-                    {/* Ramu's chat replaces the thread menu, so its terminal in the Ramu folder gets its own button. */}
-                    <HeaderButton
-                      icon={SquareTerminal}
-                      label={tr('Terminal')}
-                      systemIcon="terminal"
-                      onPress={openTerminal}
-                    />
-                    {ramu.right}
-                  </>
-                ) : (
-                  <HeaderMenu
-                    label={tr('Thread actions')}
-                    onPress={() => setActions('menu')}
-                    actions={[
-                      // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
-                      ...chatExtras
-                        .filter((extra) => extra.onPress)
-                        .map((extra) => ({
-                          label: extra.label,
-                          onPress: extra.onPress!,
-                          icon: extra.symbol,
-                          // Continue and Tools share one section, each a row that opens its own submenu.
-                          section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
-                          submenu: submenus[extra.group],
-                        })),
-                      ...(!viewOnly
-                        ? [
-                            {
-                              label: say_(chat.pinnedAt !== null ? 'Unpin' : 'Pin to top'),
-                              icon: (chat.pinnedAt !== null ? 'pin.slash' : 'pin') as 'pin',
-                              section: 'thread',
-                              onPress: () => {
-                                if (viewerNow()) return
-                                void runChatAction(
-                                  () => latestStore.current,
-                                  chat.id,
-                                  { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
-                                  () =>
-                                    latestStore.current.invoke(
-                                      chat.computerId,
-                                      'tasks.pin',
-                                      chat.taskId,
-                                      chat.pinnedAt === null,
-                                    ),
-                                  `${chat.id}:pin`,
-                                )
-                              },
-                            },
-                            {
-                              label: say_('Rename'),
-                              icon: 'pencil' as const,
-                              section: 'thread',
-                              onPress: () => {
-                                if (!viewerNow()) setActions('rename')
-                              },
-                            },
-                            {
-                              label: say_('Schedule a message…'),
-                              icon: 'calendar.badge.clock' as const,
-                              section: 'thread',
-                              onPress: () => {
-                                if (viewerNow()) return
-                                router.push({
-                                  pathname: '/routine-edit',
-                                  params: { computer: chat.computerId, thread: chat.id },
-                                })
-                              },
-                            },
-                            ...(chat.settings && chat.titleGenerationState !== 'pending' && !offline
-                              ? [
-                                  {
-                                    label:
-                                      chat.titleGenerationState === 'failed' ? t.retryTitleGeneration : t.renameWithAI,
-                                    icon: 'sparkles' as const,
-                                    section: 'thread',
-                                    onPress: () => {
-                                      if (viewerNow()) return
-                                      void latestStore.current
-                                        .invoke(
-                                          chat.computerId,
-                                          'tasks.generateTitle',
-                                          chat.taskId,
-                                          chat.settings!,
-                                          true,
-                                        )
-                                        .then(() => store.refresh(chat.computerId))
-                                        .catch((error) => showError(String(error)))
-                                    },
-                                  },
-                                ]
-                              : []),
-                            {
-                              label: say_(chat.status === 'archived' ? 'Unarchive' : 'Archive'),
-                              icon: 'archivebox' as const,
-                              section: 'thread',
-                              onPress: () => {
-                                if (viewerNow()) return
-                                const archiving = chat.status !== 'archived'
-                                void runChatAction(
-                                  () => latestStore.current,
-                                  chat.id,
-                                  { status: archiving ? 'archived' : 'idle' },
-                                  () =>
-                                    latestStore.current.invoke(
-                                      chat.computerId,
-                                      'tasks.archive',
-                                      chat.taskId,
-                                      archiving,
-                                    ),
-                                  `${chat.id}:archive`,
-                                ).then((changed) => {
-                                  // Archiving leaves the thread, as the sheet's Archive does.
-                                  if (!changed || !archiving) return
-                                  offerThreadUndo(latestStore.current, chat, 'archived')
-                                  goBackOrHome(router)
-                                })
-                              },
-                            },
-                          ]
-                        : []),
-                      ...(!viewOnly
-                        ? [
-                            {
-                              label: say_('Delete…'),
-                              icon: 'trash' as const,
-                              destructive: true,
-                              section: 'danger',
-                              onPress: () => {
-                                if (!viewerNow())
-                                  void confirmChatDeletion(latestStore.current, chat, () => goBackOrHome(router))
-                              },
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
-                )}
-              </>
-            ) : null
-          }
-        />
-        <PlanUsageSheet
-          hosts={[chat.computerId]}
-          open={usageOpen}
-          onClose={() => setUsageOpen(false)}
-          provider={chat.provider}
-          accountId={chat.settings?.accountId}
-          context={
-            <View style={{ padding: space.m }}>
-              <ContextMeter computerId={chat.computerId} sessionId={chat.sessionId} />
-            </View>
-          }
-        />
-        <MessageMenuProvider
-          actions={{
-            readOnly: viewOnly,
-            showQuote: findQuote,
-            goTo: (itemId) => {
-              const index = pageRows.findIndex((row) => row.id === itemId)
-              if (index < 0) return
-              // A row not laid out yet can refuse to be scrolled to.
-              try {
-                scroll.current?.scrollToIndex({ index, animated: true, viewPosition: 0 })
-              } catch {}
-            },
-            // Quote: "> line" blocks appended to the draft, as the desktop's Quote does.
-            quote: (text) => {
-              const key = `${chat.computerId}:chat:${chat.taskId || chat.id}`
-              const current = latest().drafts[key] ?? ''
-              const quoted = text
-                .trim()
-                .split('\n')
-                .map((line) => `> ${line}`)
-                .join('\n')
-              const next = current.trim() ? `${current.replace(/\s+$/, '')}\n\n${quoted}\n\n` : `${quoted}\n\n`
-              store.setDraft(key, next)
-              setRestore((r) => ({ text: next, n: (r?.n ?? 0) + 1 }))
-            },
-            // Quote in new chat: opens New chat in this project with the passage already quoted in the box.
-            // Puts back every file the agent changed after this message, after showing which ones.
-            undo: async (seq) => {
-              if (viewerNow() || !chat.sessionId) return
-              try {
-                const preview = await store.invoke(chat.computerId, 'reviews.chatUndoPreview', chat.sessionId, seq)
-                const ready = preview.files.filter((f) => f.status === 'ready')
-                const blocked = preview.files.filter((f) => f.status === 'conflict')
-                if (!ready.length)
-                  return Alert.alert(
-                    tr('Nothing to undo'),
-                    preview.files.map((f) => `${f.path}: ${f.reason}`).join('\n') ||
-                      tr('The agent has not changed files since this message.'),
-                  )
-                Alert.alert(
-                  ready.length === 1 ? tr('Undo 1 file?') : tr('Undo {count} files?', { count: ready.length }),
-                  `${ready
-                    .map((f) => `${f.repoName}/${f.path}${f.remove ? ` (${tr('delete')})` : ''}`)
-                    .slice(0, 8)
-                    .join(
-                      '\n',
-                    )}${blocked.length ? `\n\n${tr('{count} changed since and will be left alone.', { count: blocked.length })}` : ''}`,
-                  [
-                    { text: tr('Cancel'), style: 'cancel' },
-                    {
-                      text: tr('Undo'),
-                      style: 'destructive',
-                      onPress: () =>
-                        !viewerNow() &&
-                        void latestStore.current
-                          .invoke(
-                            chat.computerId,
-                            'reviews.chatUndoApply',
-                            preview.token,
-                            ready.map((f) => f.fileId),
-                          )
-                          .then(() => say(tr('Restored the files')))
-                          .catch((e) => showError(e instanceof Error ? e.message : String(e))),
-                    },
-                  ],
-                )
-              } catch (error) {
-                Alert.alert(tr('Could not undo'), error instanceof Error ? error.message : String(error))
-              }
-            },
-            // Edit from here, as on the desktop: the thread rewinds to before this message (stopping the agent first),
-            // the agent's file changes since can be put back, and the message returns to the box to change and send.
-            edit: async (seq, text, files) => {
-              if (viewerNow() || !chat.sessionId) return
-              if (!store.isOnline(chat.computerId)) {
-                Alert.alert(
-                  tr('Edit from here?'),
-                  tr('Reconnect to {0} to edit from here.', { 0: computer?.name ?? '' }),
-                )
-                return
-              }
-              const sessionId = chat.sessionId
-              try {
-                const done = await editFromHere({
-                  invoke: (method, ...args) =>
-                    looseInvoke(latestStore.current.invoke)(chat.computerId, method, ...args),
-                  sessionId,
-                  seq,
-                  stillWritable: () => !viewerNow(),
-                  confirm: (revertable) =>
-                    new Promise((resolve) =>
-                      Alert.alert(
-                        tr('Edit from here?'),
-                        tr(
-                          running
-                            ? 'Stops the agent and rewinds the thread to before this message. Your prompt and attachments return to the message box.'
-                            : 'Rewinds the thread to before this message. Your prompt and attachments return to the message box.',
-                        ),
-                        [
-                          { text: tr('Cancel'), style: 'cancel', onPress: () => resolve(null) },
-                          ...(revertable
-                            ? [
-                                {
-                                  text:
-                                    revertable === 1
-                                      ? tr('Revert 1 file too')
-                                      : tr('Revert {0} files too', { 0: revertable }),
-                                  onPress: () => resolve('revert' as const),
-                                },
-                              ]
-                            : []),
-                          { text: tr('Edit from here'), onPress: () => resolve('keep' as const) },
-                        ],
-                        { cancelable: true, onDismiss: () => resolve(null) },
-                      ),
-                    ),
-                })
-                if (done !== 'rewound') return
-                void latestStore.current.refresh(chat.computerId)
-                setEditing({ seq, files: [] })
-                // Its files come back in the box with its text, to remove or add to before sending.
-                setRestore((r) => ({ text: visibleText(text), files, n: (r?.n ?? 0) + 1 }))
-              } catch (error) {
-                Alert.alert(tr('Edit from here?'), error instanceof Error ? error.message : String(error))
-              }
-            },
-            quoteNew: (text) =>
-              router.push({
-                pathname: '/new',
-                // Named too, since a thread in no project has none to tell its host by.
-                params: { computer: chat.computerId, project: chat.projectId, quote: text.slice(0, 20_000) },
-              }),
-            aside: (text, from) => {
-              if (!viewerNow() && chat.sessionId)
-                router.push({
-                  pathname: '/chat/[id]/aside',
-                  params: { id: chat.id, quote: text.slice(0, 20_000), from },
-                })
-            },
-          }}
-        >
-          <OpenThreadViewer.Provider value={setTool}>
-            <CancelPendingSettings.Provider value={() => setStaged(null)}>
-              <ImageGalleryProvider items={listRows.map((row) => row.id)}>
-                <PageKeyboardLegendList
-                  key={chat.id}
-                  ref={scroll}
-                  // As T3 Code's feed: the list owns its insets. The bar above it is the top inset; the message box, the
-                  // gap over it and the keyboard are its end, which it keeps in view itself.
-                  contentInsetAdjustmentBehavior="never"
-                  automaticallyAdjustsScrollIndicatorInsets={false}
-                  contentInset={topInset ? { top: topInset } : undefined}
-                  scrollIndicatorInsets={{ top: topInset, bottom: 0 }}
-                  contentInsetEndAdjustment={endInset}
-                  keyboardOffset={keyboardSlack}
-                  keyboardLiftBehavior="whenAtEnd"
-                  freeze={sendScroll.freeze}
-                  // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
-                  applyWorkaroundForContentInsetHitTestBug
-                  // An empty home chat opens on the day's brief, as the desktop opens it on Ramu's start.
-                  ListEmptyComponent={
-                    ramu && (!chat.sessionId || loadState === 'empty') ? (
-                      <HomeToday />
-                    ) : parked.data ? (
-                      <ParkedBrief
-                        parked={parked.data}
-                        computerId={chat.computerId}
-                        readOnly={viewer}
-                        onSave={(prompt) => parked.edit({ prompt })}
-                        onRemove={(index) => void parked.unqueue(index)}
-                      />
-                    ) : pending.length ? null : (
-                      <ConversationState
-                        state={loadState}
-                        error={openError}
-                        hostName={hostName}
-                        onRetry={retryOpening}
-                      />
-                    )
+      <ApprovalsAboveComposer.Provider value>
+        <Screen covered={!contentScreenFocused}>
+          <Header
+            align="left"
+            back
+            title={ramu ? (ramu.title ?? tr('Main chat')) : chat.title}
+            subtitle={
+              chat.projectId !== STANDALONE ? (
+                // The one line that tells threads apart: the project, then the host when there is more than one, else where
+                // its changes land: its own worktree's branch, or the shared checkout other threads may also change. The
+                // rest (identity, branch, model, origin) is in the details the title opens.
+                <View
+                  accessible
+                  accessibilityLabel={
+                    severalHosts
+                      ? tr('Project {0} on {1}', { 0: project ?? '', 1: hostName })
+                      : sharedCheckout
+                        ? tr('Project {0}, shared checkout', { 0: project ?? '' })
+                        : branch
+                          ? tr('Project {0}, branch {1}', { 0: project ?? '', 1: branch })
+                          : tr('Project {0}', { 0: project ?? '' })
                   }
-                  ListHeaderComponent={
-                    <View style={{ gap: space.s, paddingBottom: space.m }}>
-                      {chat.branchNamingFallback ? (
-                        <T size={font.caption} tone="text2">
-                          {t.branchNamingFallback}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
+                >
+                  {headerGlyph}
+                  {chat.startedFrom ? <GitFork size={11} color={c.text2} /> : null}
+                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {project}
+                  </T>
+                  {severalHosts ? (
+                    <>
+                      <Monitor size={11} color={c.text2} />
+                      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {hostName}
+                      </T>
+                    </>
+                  ) : sharedCheckout ? (
+                    <>
+                      <FolderGit2 size={11} color={c.text2} />
+                      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {tr('Shared checkout')}
+                      </T>
+                    </>
+                  ) : branch ? (
+                    <>
+                      <GitBranch size={11} color={c.text2} />
+                      <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {branch}
+                      </T>
+                      {live?.changed ? (
+                        <T size={font.caption} tone="text3" style={{ fontVariant: ['tabular-nums'] }}>
+                          {tr('{0} changed', { 0: live.changed })}
                         </T>
                       ) : null}
-                      {hiddenTurns > 0 ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => {
-                            tap()
-                            setTurnsShown((n) => n + TURN_PAGE)
-                          }}
-                          style={{
-                            alignSelf: 'center',
-                            minHeight: 44,
-                            paddingHorizontal: space.l,
-                            borderRadius: radius.full,
-                            justifyContent: 'center',
-                            backgroundColor: c.fill,
-                          }}
-                        >
-                          <T size={font.control} weight="500" tone="text2">
-                            {tr('Show earlier turns')}
-                          </T>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  }
-                  data={listRows}
-                  // The rows on their way also read these from the screen.
-                  extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
-                  viewabilityConfig={contentViewability}
-                  onViewableItemsChanged={contentViewabilityChanged}
-                  // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
-                  maintainVisibleContentPosition
-                  keyExtractor={rowKey}
-                  renderItem={renderRow}
-                  // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
-                  // A message on its way is measured as the sent message it becomes.
-                  // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
-                  // moving it to another recycled container, which flashed the row as the group formed.
-                  getItemType={(item) =>
-                    item.kind === 'pending' || item.kind === 'steering'
-                      ? 'user'
-                      : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
-                        ? 'work'
-                        : item.kind
-                  }
-                  estimatedItemSize={260}
-                  drawDistance={400}
-                  // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
-                  initialScrollAtEnd
-                  alignItemsAtEnd
-                  // Stuck to the end without motion while the reader is there, as T3 Code keeps its feed: a new row, a row
-                  // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
-                  // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
-                  // only at the very end.
-                  maintainScrollAtEnd={{
-                    animated: false,
-                    on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-                  }}
-                  maintainScrollAtEndThreshold={0}
-                  onReady={() => setListReady(true)}
-                  ItemSeparatorComponent={RowSeparator}
-                  refreshControl={
-                    chat?.taskId ? (
-                      <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />
-                    ) : undefined
-                  }
-                  style={{ flex: 1 }}
-                  contentContainerStyle={{ padding: space.l }}
-                  onScroll={(event) => {
-                    const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
-                    settleReveal()
-                    // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
-                    const gap =
-                      contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
-                    setAway(gap > AWAY_GAP)
-                    setScrolled(contentOffset.y > 8 - topInset)
-                  }}
-                  scrollEventThrottle={16}
-                  onScrollBeginDrag={() => scrollBusy.set(true)}
-                  onScrollEndDrag={(event) => {
-                    if (!event.nativeEvent.velocity?.y) scrollBusy.set(false)
-                  }}
-                  onMomentumScrollEnd={() => scrollBusy.set(false)}
-                  keyboardDismissMode="on-drag"
-                  keyboardShouldPersistTaps="handled"
-                  ListFooterComponent={
-                    // The running turn's status at its end, as on the desktop: a shimmering label, unless the newest row
-                    // (reasoning, or a tool group at work) already says what the agent is doing on a line of its own.
-                    lastShowsWork ? null : (
-                      <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                        <WorkingLine inline timed={!turnCounts} chat={chat} sending={pending.length > 0} />
-                      </View>
-                    )
-                  }
-                />
-              </ImageGalleryProvider>
-              {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
-              <OpeningCover visible={!revealed} color={c.window} top={topInset} bottom={composerHeight} />
-              {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
-              {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
-              {finding ? (
-                <ChatFindBar
-                  rows={pageRows}
-                  onJump={jumpToMatch}
-                  onClose={() => {
-                    setFinding(false)
-                    // The highlight belongs to the find; closing it leaves plain text.
-                    setFound(null)
-                  }}
-                />
-              ) : null}
-              <KeyboardLift keyboard={keyboard}>
-                <BottomFade height={composerHeight * 0.75} color={c.page} />
-                {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
-                <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
-                  {chat.status === 'archived' && !viewer ? (
-                    // An archived thread takes no messages; it is unarchived first, which is offered right here.
-                    <Glass
-                      radius={radius.xl}
-                      style={{
-                        marginHorizontal: space.s + 2,
-                        padding: space.m,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: space.m,
+                    </>
+                  ) : null}
+                  <View accessible accessibilityLabel={`${hostName} · ${hostStatus}`}>
+                    <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+                  </View>
+                </View>
+              ) : (
+                <View
+                  accessible
+                  accessibilityLabel={`${hostName} · ${hostStatus}`}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
+                >
+                  {headerGlyph}
+                  <Monitor size={11} color={c.text2} />
+                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {hostName}
+                  </T>
+                  <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+                </View>
+              )
+            }
+            onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
+            right={
+              !chat.pending ? (
+                <>
+                  {!ramu ? (
+                    <HeaderButton
+                      icon={PanelRight}
+                      label={tr('Goal, checks and changes')}
+                      systemIcon="sidebar.right"
+                      onPress={() => setInspectorOpen(true)}
+                    />
+                  ) : null}
+                  {chat.projectId !== STANDALONE ? (
+                    <HeaderButton
+                      icon={GitBranch}
+                      label={tr('Source Control')}
+                      systemIcon="arrow.triangle.branch"
+                      onPress={() => {
+                        // Files edited outside a turn (an editor, the terminal) count too, so the status is read again.
+                        setRefresh((n) => n + 1)
+                        setSheet(true)
                       }}
-                    >
-                      <Archive size={18} color={c.text2} />
-                      <T tone="text2" style={{ flex: 1 }}>
-                        {tr('This thread is archived.')}
-                      </T>
-                      <Button
-                        kind="secondary"
-                        title={tr('Unarchive')}
-                        onPress={() =>
-                          void runChatAction(
-                            () => latestStore.current,
-                            chat.id,
-                            { status: 'idle' },
-                            () => latestStore.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, false),
-                            `${chat.id}:archive`,
-                          )
-                        }
-                      />
-                    </Glass>
+                    />
                   ) : (
-                    <Composer
-                      activity={
-                        <>
-                          {ramu?.above}
-                          {startSwitch ? (
-                            <T
-                              size={font.caption}
-                              tone="need"
-                              accessibilityRole="alert"
-                              style={{ paddingHorizontal: space.l, paddingVertical: space.xs }}
-                            >
-                              {startSwitch}
-                            </T>
-                          ) : null}
-                          <ThreadActivity
-                            inlineStatus
-                            onShowRequest={showRequest}
-                            // A done thread's goal is paused with it; it shows again when the thread is reopened. Ramu's
-                            // chat and its topics use no goals, so one set there before never shows.
-                            chat={chat.doneAt || ramu ? { ...chat, goal: null } : chat}
-                            onEditQueued={offline ? undefined : editQueued}
-                            leading={
-                              <>
-                                {/* Ramu's chat brings its follow-ups with its pills; any other thread shows its own here. */}
-                                {ramu ? (
-                                  ramu.pills
-                                ) : (
-                                  <RamuFollowUps computerId={chat.computerId} taskId={chat.taskId} />
-                                )}
-                                <AsideNotice
-                                  chat={chat}
-                                  onOpen={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
-                                />
-                                <BrowserNotice chat={chat} tabs={browserTabs.tabs} onOpen={() => setTool('browser')} />
-                                <RecordingNotice chat={chat} />
-                                <CheckpointNotice chat={chat} />
-                                <ComputerUseNotice chat={chat} onOpen={setTool} />
-                              </>
-                            }
-                            actions={[
-                              ...(toolActivity.terminal
-                                ? [{ label: tr('Terminal'), icon: SquareTerminal, onPress: openTerminal }]
-                                : []),
-                            ]}
-                          >
-                            <ThreadServers
-                              key={`servers:${chat.computerId}:${chat.taskId}`}
-                              chat={chat}
-                              open={serversFor === chat.id}
-                              onOpen={() => setServersFor(chat.id)}
-                              onClose={() => setServersFor((current) => (current === chat.id ? null : current))}
-                              onOpenPage={(url) => {
-                                setPageToOpen(url)
-                                // iOS presents the browser only once the sheet has gone.
-                                setTimeout(() => setTool('browser'), 300)
-                              }}
-                            />
-                            <BackgroundTerminals
-                              key={`${chat.computerId}:${chat.taskId}`}
-                              chat={chat}
-                              open={backgroundFor === chat.id}
-                              onOpen={() => setBackgroundFor(chat.id)}
-                              onClose={() => setBackgroundFor((current) => (current === chat.id ? null : current))}
-                            />
-                          </ThreadActivity>
-                        </>
-                      }
-                      running={running}
-                      model={staged?.chatId === chat.id ? staged.model : currentModel}
-                      onModel={changeModel}
-                      onSend={async (text, mode, attachments, context) => {
-                        if (queuedEdit.edit) return queuedEdit.submit(text, attachments)
-                        if (editing) return submitEdit(text, mode, attachments, context)
-                        // Its agent has not started: the message waits with the brief, shown as queued.
-                        if (parked.data) {
-                          if (attachments?.length) {
-                            showError(tr('Files go with a message once its agent starts.'))
-                            return false
-                          }
-                          return (await parked.queue(text)) ? undefined : false
-                        }
-                        const picked = staged?.chatId === chat.id ? staged.model : undefined
-                        if (picked) setStaged(null)
-                        // A thread with no session yet keeps its pick on this device; a started one's goes with the
-                        // message, which shows at once instead of after the host has changed the model.
-                        if (picked && !chat.sessionId)
-                          await store.setModel(chat.id, picked.provider, picked.model, picked.effort, picked.settings)
-                        // As on the desktop, a sent "/mcp" opens this thread's MCP servers instead of reaching the agent.
-                        if (text.trim() === '/mcp' && !attachments?.length) {
-                          setMcpOpen(true)
-                          return
-                        }
-                        // In Ramu's chat, "/new" starts a new session in the same chat, as on the desktop; the next
-                        // message carries the last few exchanges.
-                        if (ramu && text.trim() === '/new' && !attachments?.length) {
-                          if (chat.sessionId)
-                            await store
-                              .invoke(chat.computerId, 'ramuChat.startFresh', chat.taskId)
-                              .catch((reason: unknown) =>
-                                showError(reason instanceof Error ? reason.message : String(reason)),
-                              )
-                          return
-                        }
-                        // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.
-                        const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(text.trim())
-                        if (side && !attachments?.length && chat.sessionId)
-                          // The side chat opens at once and asks it there, continuing the thread's one side chat.
-                          return router.push({
-                            pathname: '/chat/[id]/aside',
-                            params: { id: chat.id, ask: side[1]!.trim() },
-                          })
-                        followSend()
-                        // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
-                        if (compactFirst) await store.send(chat.id, '/compact', 'queue', undefined, undefined, picked)
-                        setKeepHistoryFor(null)
-                        const excerpts = readTerminalDraft(latest().drafts, terminalKey)
-                        const sent = await store.send(
-                          chat.id,
-                          messageWithTerminal(text, excerpts),
-                          mode,
-                          attachments,
-                          context,
-                          compactFirst ? undefined : picked,
-                        )
-                        if (excerpts.length) store.setDraft(terminalKey, '[]')
-                        return sent
-                      }}
-                      extraContent={
-                        readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0
-                      }
-                      header={
-                        (!ramu && chat.hold) ||
-                        readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
-                          <>
-                            {ramu ? null : <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />}
-                            {readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
-                              <TerminalExcerpts draftKey={terminalKey} />
-                            ) : null}
-                          </>
-                        ) : undefined
-                      }
-                      compaction={
-                        compactOffer !== null
-                          ? {
-                              tokens: compactOffer,
-                              compact: compactFirst,
-                              onChange: (compact) => setKeepHistoryFor(compact ? null : chat.id),
-                            }
-                          : undefined
-                      }
-                      taskId={chat.taskId || undefined}
-                      chatId={chat.id}
-                      onMcp={() => setMcpOpen(true)}
-                      onFindQuote={(quote) => findQuote(quote)}
-                      computerId={chat.computerId}
-                      ramuMentions={!!ramu}
-                      draftKey={queuedEdit.draftKey}
-                      nextMessages={nextMessages}
-                      onStop={() => store.stop(chat.id)}
-                      goal={chat.doneAt || ramu ? null : chat.goal}
-                      queue={chat.queue?.filter((message) => message.mode !== 'steer')}
-                      queuePaused={chat.queuePaused}
-                      onResumeQueue={
-                        chat.sessionId
-                          ? () =>
-                              void store
-                                .invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!)
-                                .then(() => store.refresh(chat.computerId))
-                                .catch(() => {})
-                          : undefined
-                      }
-                      onToggleGoal={() => store.toggleGoal(chat.id)}
-                      onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
-                      onVerifyGoal={chat.sessionId ? (command) => store.setGoalVerify(chat.id, command) : undefined}
-                      onRemoveQueued={(q) => store.removeQueued(chat.id, q)}
-                      onSendQueuedNow={offline ? undefined : (q) => store.sendQueuedNow(chat.id, q)}
-                      onSteerQueued={offline ? undefined : (q) => store.steerQueued(chat.id, q)}
-                      onEditQueued={offline ? undefined : editQueued}
-                      onMoveQueued={
-                        offline || !chat.sessionId
-                          ? undefined
-                          : (queuedId: string, delta: -1 | 1) => {
-                              const order = moveQueued(
-                                (chat.queue ?? []).map((message) => message.id),
-                                (chat.queue ?? [])
-                                  .filter((message) => message.mode !== 'steer')
-                                  .map((message) => message.id),
-                                queuedId,
-                                delta,
-                              )
-                              if (!order) return
-                              tap()
-                              void store
-                                .invoke(chat.computerId, 'agent.reorderQueued', chat.sessionId!, order)
-                                .then(() => store.refresh(chat.computerId))
-                                .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-                            }
-                      }
-                      offline={offline}
-                      restore={restore}
-                      limited={!!limit && !running}
-                      resumeLabel={limit && !stopped ? (limit.action === 'resume' ? t.resume : t.tryAgain) : undefined}
-                      onResume={
-                        limit && !running && limit.primary && !stopped
-                          ? () => {
-                              followSend()
-                              void store.retryLimitNow(chat.id)
-                            }
-                          : stopped
-                            ? () => {
-                                followSend()
-                                void store.send(
-                                  chat.id,
-                                  '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>',
-                                  'steer',
-                                )
-                              }
-                            : undefined
-                      }
-                      editing={
-                        queuedEdit.edit
-                          ? {
-                              label: tr(
-                                queuedEdit.edit.kind === 'steer'
-                                  ? 'Editing a steering message · held until you save'
-                                  : 'Editing a queued message · held until you save',
-                              ),
-                            }
-                          : editing
-                            ? { label: tr('Rewound to before your message. Change it and send.') }
-                            : undefined
-                      }
-                      onCancelEdit={() => {
-                        if (queuedEdit.edit) return queuedEdit.cancel()
-                        setEditing(null)
-                        setRestore((r) => ({ text: '', files: [], n: (r?.n ?? 0) + 1 }))
-                      }}
-                      placeholder={
-                        offline
-                          ? tr('Message · sends when {0} is back', { 0: computer?.name ?? tr('the host') })
-                          : limit && !running
-                            ? fill(
-                                t[limitPlaceholderKey(limit)],
-                                limit.resetAt !== undefined
-                                  ? new Date(limit.resetAt).toLocaleTimeString([], {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })
-                                  : '',
-                              )
-                            : ramu
-                              ? tr('Ask Ramu')
-                              : parked.data
-                                ? tr('Add to its brief. Its agent reads this when it starts.')
-                                : undefined
+                    <HeaderButton
+                      icon={Folder}
+                      label={tr('Explorer')}
+                      systemIcon="folder"
+                      onPress={() =>
+                        router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx: chat.taskId } })
                       }
                     />
                   )}
-                </ComposerDock>
-                {/* Floats just above the message box, where Scroll to latest does, and over it when that shows, so
+                  {ramu ? (
+                    <>
+                      {/* Ramu's chat replaces the thread menu, so its terminal in the Ramu folder gets its own button. */}
+                      <HeaderButton
+                        icon={SquareTerminal}
+                        label={tr('Terminal')}
+                        systemIcon="terminal"
+                        onPress={openTerminal}
+                      />
+                      {ramu.right}
+                    </>
+                  ) : (
+                    <HeaderMenu
+                      label={tr('Thread actions')}
+                      onPress={() => setActions('menu')}
+                      actions={[
+                        // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
+                        ...chatExtras
+                          .filter((extra) => extra.onPress)
+                          .map((extra) => ({
+                            label: extra.label,
+                            onPress: extra.onPress!,
+                            icon: extra.symbol,
+                            // Continue and Tools share one section, each a row that opens its own submenu.
+                            section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
+                            submenu: submenus[extra.group],
+                          })),
+                        ...(!viewOnly
+                          ? [
+                              {
+                                label: say_(chat.pinnedAt !== null ? 'Unpin' : 'Pin to top'),
+                                icon: (chat.pinnedAt !== null ? 'pin.slash' : 'pin') as 'pin',
+                                section: 'thread',
+                                onPress: () => {
+                                  if (viewerNow()) return
+                                  void runChatAction(
+                                    () => latestStore.current,
+                                    chat.id,
+                                    { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
+                                    () =>
+                                      latestStore.current.invoke(
+                                        chat.computerId,
+                                        'tasks.pin',
+                                        chat.taskId,
+                                        chat.pinnedAt === null,
+                                      ),
+                                    `${chat.id}:pin`,
+                                  )
+                                },
+                              },
+                              {
+                                label: say_('Rename'),
+                                icon: 'pencil' as const,
+                                section: 'thread',
+                                onPress: () => {
+                                  if (!viewerNow()) setActions('rename')
+                                },
+                              },
+                              {
+                                label: say_('Schedule a message…'),
+                                icon: 'calendar.badge.clock' as const,
+                                section: 'thread',
+                                onPress: () => {
+                                  if (viewerNow()) return
+                                  router.push({
+                                    pathname: '/routine-edit',
+                                    params: { computer: chat.computerId, thread: chat.id },
+                                  })
+                                },
+                              },
+                              ...(chat.settings && chat.titleGenerationState !== 'pending' && !offline
+                                ? [
+                                    {
+                                      label:
+                                        chat.titleGenerationState === 'failed'
+                                          ? t.retryTitleGeneration
+                                          : t.renameWithAI,
+                                      icon: 'sparkles' as const,
+                                      section: 'thread',
+                                      onPress: () => {
+                                        if (viewerNow()) return
+                                        void latestStore.current
+                                          .invoke(
+                                            chat.computerId,
+                                            'tasks.generateTitle',
+                                            chat.taskId,
+                                            chat.settings!,
+                                            true,
+                                          )
+                                          .then(() => store.refresh(chat.computerId))
+                                          .catch((error) => showError(String(error)))
+                                      },
+                                    },
+                                  ]
+                                : []),
+                              {
+                                label: say_(chat.status === 'archived' ? 'Unarchive' : 'Archive'),
+                                icon: 'archivebox' as const,
+                                section: 'thread',
+                                onPress: () => {
+                                  if (viewerNow()) return
+                                  const archiving = chat.status !== 'archived'
+                                  void runChatAction(
+                                    () => latestStore.current,
+                                    chat.id,
+                                    { status: archiving ? 'archived' : 'idle' },
+                                    () =>
+                                      latestStore.current.invoke(
+                                        chat.computerId,
+                                        'tasks.archive',
+                                        chat.taskId,
+                                        archiving,
+                                      ),
+                                    `${chat.id}:archive`,
+                                  ).then((changed) => {
+                                    // Archiving leaves the thread, as the sheet's Archive does.
+                                    if (!changed || !archiving) return
+                                    offerThreadUndo(latestStore.current, chat, 'archived')
+                                    goBackOrHome(router)
+                                  })
+                                },
+                              },
+                            ]
+                          : []),
+                        ...(!viewOnly
+                          ? [
+                              {
+                                label: say_('Delete…'),
+                                icon: 'trash' as const,
+                                destructive: true,
+                                section: 'danger',
+                                onPress: () => {
+                                  if (!viewerNow())
+                                    void confirmChatDeletion(latestStore.current, chat, () => goBackOrHome(router))
+                                },
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  )}
+                </>
+              ) : null
+            }
+          />
+          {/* The goal stays in view while reading; Ramu's chat and its topics use no goals, and a done thread's is held. */}
+          {goalPinned ? <ThreadGoalRow chat={chat} /> : null}
+          {!ramu ? <ThreadInspector chat={chat} open={inspectorOpen} onClose={() => setInspectorOpen(false)} /> : null}
+          <PlanUsageSheet
+            hosts={[chat.computerId]}
+            open={usageOpen}
+            onClose={() => setUsageOpen(false)}
+            provider={chat.provider}
+            accountId={chat.settings?.accountId}
+            context={
+              <View style={{ padding: space.m }}>
+                <ContextMeter computerId={chat.computerId} sessionId={chat.sessionId} />
+              </View>
+            }
+          />
+          <MessageMenuProvider
+            actions={{
+              readOnly: viewOnly,
+              showQuote: findQuote,
+              goTo: (itemId) => {
+                const index = pageRows.findIndex((row) => row.id === itemId)
+                if (index < 0) return
+                // A row not laid out yet can refuse to be scrolled to.
+                try {
+                  scroll.current?.scrollToIndex({ index, animated: true, viewPosition: 0 })
+                } catch {}
+              },
+              // Quote: "> line" blocks appended to the draft, as the desktop's Quote does.
+              quote: (text) => {
+                const key = `${chat.computerId}:chat:${chat.taskId || chat.id}`
+                const current = latest().drafts[key] ?? ''
+                const quoted = text
+                  .trim()
+                  .split('\n')
+                  .map((line) => `> ${line}`)
+                  .join('\n')
+                const next = current.trim() ? `${current.replace(/\s+$/, '')}\n\n${quoted}\n\n` : `${quoted}\n\n`
+                store.setDraft(key, next)
+                setRestore((r) => ({ text: next, n: (r?.n ?? 0) + 1 }))
+              },
+              // Quote in new chat: opens New chat in this project with the passage already quoted in the box.
+              // Puts back every file the agent changed after this message, after showing which ones.
+              undo: async (seq) => {
+                if (viewerNow() || !chat.sessionId) return
+                try {
+                  const preview = await store.invoke(chat.computerId, 'reviews.chatUndoPreview', chat.sessionId, seq)
+                  const ready = preview.files.filter((f) => f.status === 'ready')
+                  const blocked = preview.files.filter((f) => f.status === 'conflict')
+                  if (!ready.length)
+                    return Alert.alert(
+                      tr('Nothing to undo'),
+                      preview.files.map((f) => `${f.path}: ${f.reason}`).join('\n') ||
+                        tr('The agent has not changed files since this message.'),
+                    )
+                  Alert.alert(
+                    ready.length === 1 ? tr('Undo 1 file?') : tr('Undo {count} files?', { count: ready.length }),
+                    `${ready
+                      .map((f) => `${f.repoName}/${f.path}${f.remove ? ` (${tr('delete')})` : ''}`)
+                      .slice(0, 8)
+                      .join(
+                        '\n',
+                      )}${blocked.length ? `\n\n${tr('{count} changed since and will be left alone.', { count: blocked.length })}` : ''}`,
+                    [
+                      { text: tr('Cancel'), style: 'cancel' },
+                      {
+                        text: tr('Undo'),
+                        style: 'destructive',
+                        onPress: () =>
+                          !viewerNow() &&
+                          void latestStore.current
+                            .invoke(
+                              chat.computerId,
+                              'reviews.chatUndoApply',
+                              preview.token,
+                              ready.map((f) => f.fileId),
+                            )
+                            .then(() => say(tr('Restored the files')))
+                            .catch((e) => showError(e instanceof Error ? e.message : String(e))),
+                      },
+                    ],
+                  )
+                } catch (error) {
+                  Alert.alert(tr('Could not undo'), error instanceof Error ? error.message : String(error))
+                }
+              },
+              // Edit from here, as on the desktop: the thread rewinds to before this message (stopping the agent first),
+              // the agent's file changes since can be put back, and the message returns to the box to change and send.
+              edit: async (seq, text, files) => {
+                if (viewerNow() || !chat.sessionId) return
+                if (!store.isOnline(chat.computerId)) {
+                  Alert.alert(
+                    tr('Edit from here?'),
+                    tr('Reconnect to {0} to edit from here.', { 0: computer?.name ?? '' }),
+                  )
+                  return
+                }
+                const sessionId = chat.sessionId
+                try {
+                  const done = await editFromHere({
+                    invoke: (method, ...args) =>
+                      looseInvoke(latestStore.current.invoke)(chat.computerId, method, ...args),
+                    sessionId,
+                    seq,
+                    stillWritable: () => !viewerNow(),
+                    confirm: (revertable) =>
+                      new Promise((resolve) =>
+                        Alert.alert(
+                          tr('Edit from here?'),
+                          tr(
+                            running
+                              ? 'Stops the agent and rewinds the thread to before this message. Your prompt and attachments return to the message box.'
+                              : 'Rewinds the thread to before this message. Your prompt and attachments return to the message box.',
+                          ),
+                          [
+                            { text: tr('Cancel'), style: 'cancel', onPress: () => resolve(null) },
+                            ...(revertable
+                              ? [
+                                  {
+                                    text:
+                                      revertable === 1
+                                        ? tr('Revert 1 file too')
+                                        : tr('Revert {0} files too', { 0: revertable }),
+                                    onPress: () => resolve('revert' as const),
+                                  },
+                                ]
+                              : []),
+                            { text: tr('Edit from here'), onPress: () => resolve('keep' as const) },
+                          ],
+                          { cancelable: true, onDismiss: () => resolve(null) },
+                        ),
+                      ),
+                  })
+                  if (done !== 'rewound') return
+                  void latestStore.current.refresh(chat.computerId)
+                  setEditing({ seq, files: [] })
+                  // Its files come back in the box with its text, to remove or add to before sending.
+                  setRestore((r) => ({ text: visibleText(text), files, n: (r?.n ?? 0) + 1 }))
+                } catch (error) {
+                  Alert.alert(tr('Edit from here?'), error instanceof Error ? error.message : String(error))
+                }
+              },
+              quoteNew: (text) =>
+                router.push({
+                  pathname: '/new',
+                  // Named too, since a thread in no project has none to tell its host by.
+                  params: { computer: chat.computerId, project: chat.projectId, quote: text.slice(0, 20_000) },
+                }),
+              aside: (text, from) => {
+                if (!viewerNow() && chat.sessionId)
+                  router.push({
+                    pathname: '/chat/[id]/aside',
+                    params: { id: chat.id, quote: text.slice(0, 20_000), from },
+                  })
+              },
+            }}
+          >
+            <OpenThreadViewer.Provider value={setTool}>
+              <CancelPendingSettings.Provider value={() => setStaged(null)}>
+                <ImageGalleryProvider items={listRows.map((row) => row.id)}>
+                  <PageKeyboardLegendList
+                    key={chat.id}
+                    ref={scroll}
+                    // As T3 Code's feed: the list owns its insets. The bar above it is the top inset; the message box, the
+                    // gap over it and the keyboard are its end, which it keeps in view itself.
+                    contentInsetAdjustmentBehavior="never"
+                    automaticallyAdjustsScrollIndicatorInsets={false}
+                    contentInset={topInset ? { top: topInset } : undefined}
+                    scrollIndicatorInsets={{ top: topInset, bottom: 0 }}
+                    contentInsetEndAdjustment={endInset}
+                    keyboardOffset={keyboardSlack}
+                    keyboardLiftBehavior="whenAtEnd"
+                    freeze={sendScroll.freeze}
+                    // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
+                    applyWorkaroundForContentInsetHitTestBug
+                    // An empty home chat opens on the day's brief, as the desktop opens it on Ramu's start.
+                    ListEmptyComponent={
+                      ramu && (!chat.sessionId || loadState === 'empty') ? (
+                        <HomeToday />
+                      ) : parked.data ? (
+                        <ParkedBrief
+                          parked={parked.data}
+                          computerId={chat.computerId}
+                          readOnly={viewer}
+                          onSave={(prompt) => parked.edit({ prompt })}
+                          onRemove={(index) => void parked.unqueue(index)}
+                        />
+                      ) : pending.length ? null : (
+                        <ConversationState
+                          state={loadState}
+                          error={openError}
+                          hostName={hostName}
+                          onRetry={retryOpening}
+                        />
+                      )
+                    }
+                    ListHeaderComponent={
+                      <View style={{ gap: space.s, paddingBottom: space.m }}>
+                        {chat.branchNamingFallback ? (
+                          <T size={font.caption} tone="text2">
+                            {t.branchNamingFallback}
+                          </T>
+                        ) : null}
+                        {hiddenTurns > 0 ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              tap()
+                              setTurnsShown((n) => n + TURN_PAGE)
+                            }}
+                            style={{
+                              alignSelf: 'center',
+                              minHeight: 44,
+                              paddingHorizontal: space.l,
+                              borderRadius: radius.full,
+                              justifyContent: 'center',
+                              backgroundColor: c.fill,
+                            }}
+                          >
+                            <T size={font.control} weight="500" tone="text2">
+                              {tr('Show earlier turns')}
+                            </T>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    }
+                    data={listRows}
+                    // The rows on their way also read these from the screen.
+                    extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
+                    viewabilityConfig={contentViewability}
+                    onViewableItemsChanged={contentViewabilityChanged}
+                    // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
+                    maintainVisibleContentPosition
+                    keyExtractor={rowKey}
+                    renderItem={renderRow}
+                    // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
+                    // A message on its way is measured as the sent message it becomes.
+                    // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
+                    // moving it to another recycled container, which flashed the row as the group formed.
+                    getItemType={(item) =>
+                      item.kind === 'pending' || item.kind === 'steering'
+                        ? 'user'
+                        : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
+                          ? 'work'
+                          : item.kind
+                    }
+                    estimatedItemSize={260}
+                    drawDistance={400}
+                    // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
+                    initialScrollAtEnd
+                    alignItemsAtEnd
+                    // Stuck to the end without motion while the reader is there, as T3 Code keeps its feed: a new row, a row
+                    // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
+                    // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
+                    // only at the very end.
+                    maintainScrollAtEnd={{
+                      animated: false,
+                      on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+                    }}
+                    maintainScrollAtEndThreshold={0}
+                    onReady={() => setListReady(true)}
+                    ItemSeparatorComponent={RowSeparator}
+                    refreshControl={
+                      chat?.taskId ? (
+                        <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />
+                      ) : undefined
+                    }
+                    style={{ flex: 1 }}
+                    contentContainerStyle={{ padding: space.l }}
+                    onScroll={(event) => {
+                      const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
+                      settleReveal()
+                      // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
+                      const gap =
+                        contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
+                      setAway(gap > AWAY_GAP)
+                      setScrolled(contentOffset.y > 8 - topInset)
+                    }}
+                    scrollEventThrottle={16}
+                    onScrollBeginDrag={() => scrollBusy.set(true)}
+                    onScrollEndDrag={(event) => {
+                      if (!event.nativeEvent.velocity?.y) scrollBusy.set(false)
+                    }}
+                    onMomentumScrollEnd={() => scrollBusy.set(false)}
+                    keyboardDismissMode="on-drag"
+                    keyboardShouldPersistTaps="handled"
+                    ListFooterComponent={
+                      // The running turn's status at its end, as on the desktop: a shimmering label, unless the newest row
+                      // (reasoning, or a tool group at work) already says what the agent is doing on a line of its own.
+                      lastShowsWork ? null : (
+                        <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                          <WorkingLine inline timed={!turnCounts} chat={chat} sending={pending.length > 0} />
+                        </View>
+                      )
+                    }
+                  />
+                </ImageGalleryProvider>
+                {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
+                <OpeningCover visible={!revealed} color={c.window} top={topInset} bottom={composerHeight} />
+                {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
+                {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
+                {finding ? (
+                  <ChatFindBar
+                    rows={pageRows}
+                    onJump={jumpToMatch}
+                    onClose={() => {
+                      setFinding(false)
+                      // The highlight belongs to the find; closing it leaves plain text.
+                      setFound(null)
+                    }}
+                  />
+                ) : null}
+                <KeyboardLift keyboard={keyboard}>
+                  <BottomFade height={composerHeight * 0.75} color={c.page} />
+                  {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
+                  <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
+                    {chat.status === 'archived' && !viewer ? (
+                      // An archived thread takes no messages; it is unarchived first, which is offered right here.
+                      <Glass
+                        radius={radius.xl}
+                        style={{
+                          marginHorizontal: space.s + 2,
+                          padding: space.m,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: space.m,
+                        }}
+                      >
+                        <Archive size={18} color={c.text2} />
+                        <T tone="text2" style={{ flex: 1 }}>
+                          {tr('This thread is archived.')}
+                        </T>
+                        <Button
+                          kind="secondary"
+                          title={tr('Unarchive')}
+                          onPress={() =>
+                            void runChatAction(
+                              () => latestStore.current,
+                              chat.id,
+                              { status: 'idle' },
+                              () => latestStore.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, false),
+                              `${chat.id}:archive`,
+                            )
+                          }
+                        />
+                      </Glass>
+                    ) : (
+                      <Composer
+                        activity={
+                          <>
+                            <PendingApprovals chat={chat} />
+                            {ramu?.above}
+                            {startSwitch ? (
+                              <T
+                                size={font.caption}
+                                tone="need"
+                                accessibilityRole="alert"
+                                style={{ paddingHorizontal: space.l, paddingVertical: space.xs }}
+                              >
+                                {startSwitch}
+                              </T>
+                            ) : null}
+                            <ThreadActivity
+                              inlineStatus
+                              onShowRequest={showRequest}
+                              // A done thread's goal is paused with it; it shows again when the thread is reopened. Ramu's
+                              // chat and its topics use no goals, so one set there before never shows.
+                              // The pinned goal row replaces the goal's pill; a goal held by a usage limit keeps it.
+                              chat={
+                                chat.doneAt || ramu || (goalPinned && chat.goal && !isLimitHold(chat.goal))
+                                  ? { ...chat, goal: null }
+                                  : chat
+                              }
+                              onEditQueued={offline ? undefined : editQueued}
+                              leading={
+                                <>
+                                  {/* Ramu's chat brings its follow-ups with its pills; any other thread shows its own here. */}
+                                  {ramu ? (
+                                    ramu.pills
+                                  ) : (
+                                    <RamuFollowUps computerId={chat.computerId} taskId={chat.taskId} />
+                                  )}
+                                  <AsideNotice
+                                    chat={chat}
+                                    onOpen={() =>
+                                      router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
+                                    }
+                                  />
+                                  <BrowserNotice
+                                    chat={chat}
+                                    tabs={browserTabs.tabs}
+                                    onOpen={() => setTool('browser')}
+                                  />
+                                  <RecordingNotice chat={chat} />
+                                  <CheckpointNotice chat={chat} />
+                                  <ComputerUseNotice chat={chat} onOpen={setTool} />
+                                </>
+                              }
+                              actions={[
+                                ...(toolActivity.terminal
+                                  ? [{ label: tr('Terminal'), icon: SquareTerminal, onPress: openTerminal }]
+                                  : []),
+                              ]}
+                            >
+                              <ThreadServers
+                                key={`servers:${chat.computerId}:${chat.taskId}`}
+                                chat={chat}
+                                open={serversFor === chat.id}
+                                onOpen={() => setServersFor(chat.id)}
+                                onClose={() => setServersFor((current) => (current === chat.id ? null : current))}
+                                onOpenPage={(url) => {
+                                  setPageToOpen(url)
+                                  // iOS presents the browser only once the sheet has gone.
+                                  setTimeout(() => setTool('browser'), 300)
+                                }}
+                              />
+                              <BackgroundTerminals
+                                key={`${chat.computerId}:${chat.taskId}`}
+                                chat={chat}
+                                open={backgroundFor === chat.id}
+                                onOpen={() => setBackgroundFor(chat.id)}
+                                onClose={() => setBackgroundFor((current) => (current === chat.id ? null : current))}
+                              />
+                            </ThreadActivity>
+                          </>
+                        }
+                        running={running}
+                        model={staged?.chatId === chat.id ? staged.model : currentModel}
+                        onModel={changeModel}
+                        onSend={async (text, mode, attachments, context) => {
+                          if (queuedEdit.edit) return queuedEdit.submit(text, attachments)
+                          if (editing) return submitEdit(text, mode, attachments, context)
+                          // Its agent has not started: the message waits with the brief, shown as queued.
+                          if (parked.data) {
+                            if (attachments?.length) {
+                              showError(tr('Files go with a message once its agent starts.'))
+                              return false
+                            }
+                            return (await parked.queue(text)) ? undefined : false
+                          }
+                          const picked = staged?.chatId === chat.id ? staged.model : undefined
+                          if (picked) setStaged(null)
+                          // A thread with no session yet keeps its pick on this device; a started one's goes with the
+                          // message, which shows at once instead of after the host has changed the model.
+                          if (picked && !chat.sessionId)
+                            await store.setModel(chat.id, picked.provider, picked.model, picked.effort, picked.settings)
+                          // As on the desktop, a sent "/mcp" opens this thread's MCP servers instead of reaching the agent.
+                          if (text.trim() === '/mcp' && !attachments?.length) {
+                            setMcpOpen(true)
+                            return
+                          }
+                          // In Ramu's chat, "/new" starts a new session in the same chat, as on the desktop; the next
+                          // message carries the last few exchanges.
+                          if (ramu && text.trim() === '/new' && !attachments?.length) {
+                            if (chat.sessionId)
+                              await store
+                                .invoke(chat.computerId, 'ramuChat.startFresh', chat.taskId)
+                                .catch((reason: unknown) =>
+                                  showError(reason instanceof Error ? reason.message : String(reason)),
+                                )
+                            return
+                          }
+                          // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.
+                          const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(text.trim())
+                          if (side && !attachments?.length && chat.sessionId)
+                            // The side chat opens at once and asks it there, continuing the thread's one side chat.
+                            return router.push({
+                              pathname: '/chat/[id]/aside',
+                              params: { id: chat.id, ask: side[1]!.trim() },
+                            })
+                          followSend()
+                          // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
+                          if (compactFirst) await store.send(chat.id, '/compact', 'queue', undefined, undefined, picked)
+                          setKeepHistoryFor(null)
+                          const excerpts = readTerminalDraft(latest().drafts, terminalKey)
+                          const sent = await store.send(
+                            chat.id,
+                            messageWithTerminal(text, excerpts),
+                            mode,
+                            attachments,
+                            context,
+                            compactFirst ? undefined : picked,
+                          )
+                          if (excerpts.length) store.setDraft(terminalKey, '[]')
+                          return sent
+                        }}
+                        extraContent={
+                          readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0
+                        }
+                        header={
+                          (!ramu && chat.hold) ||
+                          readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
+                            <>
+                              {ramu ? null : <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />}
+                              {readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
+                                <TerminalExcerpts draftKey={terminalKey} />
+                              ) : null}
+                            </>
+                          ) : undefined
+                        }
+                        compaction={
+                          compactOffer !== null
+                            ? {
+                                tokens: compactOffer,
+                                compact: compactFirst,
+                                onChange: (compact) => setKeepHistoryFor(compact ? null : chat.id),
+                              }
+                            : undefined
+                        }
+                        taskId={chat.taskId || undefined}
+                        chatId={chat.id}
+                        onMcp={() => setMcpOpen(true)}
+                        onFindQuote={(quote) => findQuote(quote)}
+                        computerId={chat.computerId}
+                        ramuMentions={!!ramu}
+                        draftKey={queuedEdit.draftKey}
+                        nextMessages={nextMessages}
+                        onStop={() => store.stop(chat.id)}
+                        // The goal is pinned under the header instead of sitting in the message box's tray.
+                        goal={null}
+                        queue={chat.queue?.filter((message) => message.mode !== 'steer')}
+                        queuePaused={chat.queuePaused}
+                        onResumeQueue={
+                          chat.sessionId
+                            ? () =>
+                                void store
+                                  .invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!)
+                                  .then(() => store.refresh(chat.computerId))
+                                  .catch(() => {})
+                            : undefined
+                        }
+                        onToggleGoal={() => store.toggleGoal(chat.id)}
+                        onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
+                        onVerifyGoal={chat.sessionId ? (command) => store.setGoalVerify(chat.id, command) : undefined}
+                        onRemoveQueued={(q) => store.removeQueued(chat.id, q)}
+                        onSendQueuedNow={offline ? undefined : (q) => store.sendQueuedNow(chat.id, q)}
+                        onSteerQueued={offline ? undefined : (q) => store.steerQueued(chat.id, q)}
+                        onEditQueued={offline ? undefined : editQueued}
+                        onMoveQueued={
+                          offline || !chat.sessionId
+                            ? undefined
+                            : (queuedId: string, delta: -1 | 1) => {
+                                const order = moveQueued(
+                                  (chat.queue ?? []).map((message) => message.id),
+                                  (chat.queue ?? [])
+                                    .filter((message) => message.mode !== 'steer')
+                                    .map((message) => message.id),
+                                  queuedId,
+                                  delta,
+                                )
+                                if (!order) return
+                                tap()
+                                void store
+                                  .invoke(chat.computerId, 'agent.reorderQueued', chat.sessionId!, order)
+                                  .then(() => store.refresh(chat.computerId))
+                                  .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                              }
+                        }
+                        offline={offline}
+                        restore={restore}
+                        limited={!!limit && !running}
+                        resumeLabel={
+                          limit && !stopped ? (limit.action === 'resume' ? t.resume : t.tryAgain) : undefined
+                        }
+                        onResume={
+                          limit && !running && limit.primary && !stopped
+                            ? () => {
+                                followSend()
+                                void store.retryLimitNow(chat.id)
+                              }
+                            : stopped
+                              ? () => {
+                                  followSend()
+                                  void store.send(
+                                    chat.id,
+                                    '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>',
+                                    'steer',
+                                  )
+                                }
+                              : undefined
+                        }
+                        editing={
+                          queuedEdit.edit
+                            ? {
+                                label: tr(
+                                  queuedEdit.edit.kind === 'steer'
+                                    ? 'Editing a steering message · held until you save'
+                                    : 'Editing a queued message · held until you save',
+                                ),
+                              }
+                            : editing
+                              ? { label: tr('Rewound to before your message. Change it and send.') }
+                              : undefined
+                        }
+                        onCancelEdit={() => {
+                          if (queuedEdit.edit) return queuedEdit.cancel()
+                          setEditing(null)
+                          setRestore((r) => ({ text: '', files: [], n: (r?.n ?? 0) + 1 }))
+                        }}
+                        placeholder={
+                          offline
+                            ? tr('Message · sends when {0} is back', { 0: computer?.name ?? tr('the host') })
+                            : limit && !running
+                              ? fill(
+                                  t[limitPlaceholderKey(limit)],
+                                  limit.resetAt !== undefined
+                                    ? new Date(limit.resetAt).toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })
+                                    : '',
+                                )
+                              : ramu
+                                ? tr('Ask Ramu')
+                                : parked.data
+                                  ? tr('Add to its brief. Its agent reads this when it starts.')
+                                  : undefined
+                        }
+                      />
+                    )}
+                  </ComposerDock>
+                  {/* Floats just above the message box, where Scroll to latest does, and over it when that shows, so
                       the transcript never moves for it. */}
-                {syncShown ? (
-                  <View
-                    pointerEvents="none"
+                  {syncShown ? (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        alignItems: 'center',
+                        bottom: composerHeight + space.s + (away ? 34 + space.s : 0),
+                      }}
+                    >
+                      <SyncLine />
+                    </View>
+                  ) : null}
+                  <Presence
+                    visible={away}
+                    fade={false}
+                    // While the agent works it turns into a spinner, so a reader scrolled up still sees the turn is running.
                     style={{
                       position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      alignItems: 'center',
-                      bottom: composerHeight + space.s + (away ? 34 + space.s : 0),
+                      alignSelf: 'center',
+                      bottom: composerHeight + space.s,
                     }}
                   >
-                    <SyncLine />
-                  </View>
-                ) : null}
-                <Presence
-                  visible={away}
-                  fade={false}
-                  // While the agent works it turns into a spinner, so a reader scrolled up still sees the turn is running.
-                  style={{
-                    position: 'absolute',
-                    alignSelf: 'center',
-                    bottom: composerHeight + space.s,
-                  }}
-                >
-                  <NativePressable
-                    accessibilityRole="button"
-                    accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
-                    // The send button's size, so the two round controls match; the slop keeps the target at 44 points.
-                    hitSlop={5}
+                    <NativePressable
+                      accessibilityRole="button"
+                      accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
+                      // The send button's size, so the two round controls match; the slop keeps the target at 44 points.
+                      hitSlop={5}
+                      onPress={() => {
+                        tap()
+                        setAway(false)
+                        toEnd(true)
+                      }}
+                    >
+                      {({ pressed }) => (
+                        <PressGrow pressed={pressed}>
+                          {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
+                          <Glass
+                            floating
+                            radius={radius.full}
+                            style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
+                          >
+                            {running ? (
+                              <LoadingDots color={c.text} />
+                            ) : (
+                              <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
+                            )}
+                          </Glass>
+                        </PressGrow>
+                      )}
+                    </NativePressable>
+                  </Presence>
+                </KeyboardLift>
+              </CancelPendingSettings.Provider>
+            </OpenThreadViewer.Provider>
+          </MessageMenuProvider>
+          {!chat.pending ? (
+            <ChatActionsSheet
+              chat={chat}
+              extras={chatExtras.map((extra) => ({ ...extra, heading: submenus[extra.group]?.title }))}
+              onGone={() => goBackOrHome(router)}
+              open={actions !== 'closed'}
+              rename={actions === 'rename'}
+              onClose={() => setActions('closed')}
+            />
+          ) : null}
+          <BrowserActivity
+            key={`browser:${chat.computerId}:${chat.taskId}`}
+            chat={chat}
+            open={tool === 'browser'}
+            onClose={() => {
+              setTool(null)
+              setPageToOpen(null)
+            }}
+            openUrl={pageToOpen}
+            onOpened={() => setPageToOpen(null)}
+          />
+          <ComputerActivity
+            key={`computer:${chat.computerId}:${chat.taskId}`}
+            chat={chat}
+            open={tool === 'computer'}
+            onClose={() => setTool(null)}
+          />
+          <ComputerActivity
+            key={`device:${chat.computerId}:${chat.taskId}`}
+            chat={chat}
+            open={tool === 'device'}
+            onClose={() => setTool(null)}
+            device
+          />
+          <Sheet open={sheet} onClose={() => setSheet(false)} title={branch || tr('Source control')}>
+            {(
+              [
+                [
+                  {
+                    icon: CircleArrowUp,
+                    title: tr('Commit & push'),
+                    sub:
+                      live && !live.remote
+                        ? tr('This repository has no remote to push to')
+                        : !changed
+                          ? tr('No changes to commit')
+                          : live && live.repos > 1
+                            ? tr('Several repositories: choose one in Source Control')
+                            : changed === 1
+                              ? tr('Commit 1 file with an AI message, then push')
+                              : tr('Commit {count} files with an AI message, then push', { count: changed }),
+                    run: quickCommit,
+                    off: !changed || busy || (live ? !live.remote : false),
+                  },
+                  { icon: CircleArrowUp, title: tr('Push'), sub: pushReason, run: push, off: !canPush || busy },
+                ],
+                // Commit, branches, stashes and history all live on the one Source Control page, so it is one row.
+                [
+                  {
+                    icon: GitBranch,
+                    title: tr('Source Control'),
+                    sub: tr('Commit, switch branches, stash and see history'),
+                    run: openScm,
+                  },
+                  {
+                    icon: GitCompareArrows,
+                    title: tr('Review changes'),
+                    sub: tr('See what each run changed, comment or undo it'),
+                    run: openChanges,
+                  },
+                ],
+              ] as const
+            ).map((group) => (
+              <SheetGroup key={group[0].title}>
+                {group.map((item) => (
+                  <SheetOption
+                    key={item.title}
+                    icon={item.icon}
+                    title={item.title}
+                    help={item.sub}
+                    disabled={'off' in item && item.off}
                     onPress={() => {
-                      tap()
-                      setAway(false)
-                      toEnd(true)
+                      setSheet(false)
+                      setTimeout(item.run, 300)
                     }}
-                  >
-                    {({ pressed }) => (
-                      <PressGrow pressed={pressed}>
-                        {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
-                        <Glass
-                          floating
-                          radius={radius.full}
-                          style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-                        >
-                          {running ? (
-                            <LoadingDots color={c.text} />
-                          ) : (
-                            <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
-                          )}
-                        </Glass>
-                      </PressGrow>
-                    )}
-                  </NativePressable>
-                </Presence>
-              </KeyboardLift>
-            </CancelPendingSettings.Provider>
-          </OpenThreadViewer.Provider>
-        </MessageMenuProvider>
-        {!chat.pending ? (
-          <ChatActionsSheet
-            chat={chat}
-            extras={chatExtras.map((extra) => ({ ...extra, heading: submenus[extra.group]?.title }))}
-            onGone={() => goBackOrHome(router)}
-            open={actions !== 'closed'}
-            rename={actions === 'rename'}
-            onClose={() => setActions('closed')}
+                  />
+                ))}
+              </SheetGroup>
+            ))}
+          </Sheet>
+          <ContinueOnHostSheet chat={chat} targetId={continueHost} onClose={() => setContinueHost(null)} />
+          {!chat.pending ? (
+            <ThreadInfoSheet
+              chat={chat}
+              open={infoOpen}
+              onClose={() => setInfoOpen(false)}
+              host={{ name: hostName, status: hostStatus }}
+              project={project}
+              identity={identity?.name}
+              branch={branch}
+              worktree={!!live?.isolated}
+              onRename={viewOnly ? undefined : () => setActions('rename')}
+              viewOnly={viewOnly}
+              onReview={openChanges}
+              onThread={(taskId) =>
+                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+              }
+              onOrigin={
+                chat.startedFrom?.taskId
+                  ? () =>
+                      router.push({
+                        pathname: '/chat/[id]',
+                        params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
+                      })
+                  : undefined
+              }
+            />
+          ) : null}
+          <SessionCheckpointSheet
+            checkpoint={checkpoint}
+            open={checkpointOpen}
+            onClose={() => setCheckpointOpen(false)}
           />
-        ) : null}
-        <BrowserActivity
-          key={`browser:${chat.computerId}:${chat.taskId}`}
-          chat={chat}
-          open={tool === 'browser'}
-          onClose={() => {
-            setTool(null)
-            setPageToOpen(null)
-          }}
-          openUrl={pageToOpen}
-          onOpened={() => setPageToOpen(null)}
-        />
-        <ComputerActivity
-          key={`computer:${chat.computerId}:${chat.taskId}`}
-          chat={chat}
-          open={tool === 'computer'}
-          onClose={() => setTool(null)}
-        />
-        <ComputerActivity
-          key={`device:${chat.computerId}:${chat.taskId}`}
-          chat={chat}
-          open={tool === 'device'}
-          onClose={() => setTool(null)}
-          device
-        />
-        <Sheet open={sheet} onClose={() => setSheet(false)} title={branch || tr('Source control')}>
-          {(
-            [
-              [
-                {
-                  icon: CircleArrowUp,
-                  title: tr('Commit & push'),
-                  sub:
-                    live && !live.remote
-                      ? tr('This repository has no remote to push to')
-                      : !changed
-                        ? tr('No changes to commit')
-                        : live && live.repos > 1
-                          ? tr('Several repositories: choose one in Source Control')
-                          : changed === 1
-                            ? tr('Commit 1 file with an AI message, then push')
-                            : tr('Commit {count} files with an AI message, then push', { count: changed }),
-                  run: quickCommit,
-                  off: !changed || busy || (live ? !live.remote : false),
-                },
-                { icon: CircleArrowUp, title: tr('Push'), sub: pushReason, run: push, off: !canPush || busy },
-              ],
-              // Commit, branches, stashes and history all live on the one Source Control page, so it is one row.
-              [
-                {
-                  icon: GitBranch,
-                  title: tr('Source Control'),
-                  sub: tr('Commit, switch branches, stash and see history'),
-                  run: openScm,
-                },
-                {
-                  icon: GitCompareArrows,
-                  title: tr('Review changes'),
-                  sub: tr('See what each run changed, comment or undo it'),
-                  run: openChanges,
-                },
-              ],
-            ] as const
-          ).map((group) => (
-            <SheetGroup key={group[0].title}>
-              {group.map((item) => (
-                <SheetOption
-                  key={item.title}
-                  icon={item.icon}
-                  title={item.title}
-                  help={item.sub}
-                  disabled={'off' in item && item.off}
-                  onPress={() => {
-                    setSheet(false)
-                    setTimeout(item.run, 300)
-                  }}
-                />
-              ))}
-            </SheetGroup>
-          ))}
-        </Sheet>
-        <ContinueOnHostSheet chat={chat} targetId={continueHost} onClose={() => setContinueHost(null)} />
-        {!chat.pending ? (
-          <ThreadInfoSheet
-            chat={chat}
-            open={infoOpen}
-            onClose={() => setInfoOpen(false)}
-            host={{ name: hostName, status: hostStatus }}
-            project={project}
-            identity={identity?.name}
-            branch={branch}
-            worktree={!!live?.isolated}
-            onRename={viewOnly ? undefined : () => setActions('rename')}
-            viewOnly={viewOnly}
-            onReview={openChanges}
-            onThread={(taskId) =>
-              router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
-            }
-            onOrigin={
-              chat.startedFrom?.taskId
-                ? () =>
-                    router.push({
-                      pathname: '/chat/[id]',
-                      params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
-                    })
-                : undefined
-            }
-          />
-        ) : null}
-        <SessionCheckpointSheet
-          checkpoint={checkpoint}
-          open={checkpointOpen}
-          onClose={() => setCheckpointOpen(false)}
-        />
-        {chat.sessionId ? (
-          <McpStatusSheet
-            open={mcpOpen}
-            onClose={() => setMcpOpen(false)}
-            computerId={chat.computerId}
-            sessionId={chat.sessionId}
-            readOnly={computer?.access === 'viewer'}
-          />
-        ) : null}
-      </Screen>
+          {chat.sessionId ? (
+            <McpStatusSheet
+              open={mcpOpen}
+              onClose={() => setMcpOpen(false)}
+              computerId={chat.computerId}
+              sessionId={chat.sessionId}
+              readOnly={computer?.access === 'viewer'}
+            />
+          ) : null}
+        </Screen>
+      </ApprovalsAboveComposer.Provider>
     </RunCommandProvider>
   )
 }

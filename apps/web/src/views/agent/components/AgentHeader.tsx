@@ -1,17 +1,25 @@
 import { rankHosts } from '@ramu/shared/continuation'
 import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
-import { useHost } from '../../../workspace/HostProvider'
+import { useHost, useHostConnection } from '../../../workspace/HostProvider'
+import { useWorkspace, useWorkspaceTask } from '../../../workspace/workspace'
+import { useGitChanges } from '../../../git/useGitChangeCount'
+import { StatusGlyph } from '@/components/status-glyph'
+import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import {
   AppWindow,
   Bot,
   ArrowUpRight,
+  ChevronRight,
+  GitBranch,
   GitFork,
+  Laptop,
   LoaderCircle,
   MessageCircle,
   MoreHorizontal,
+  PanelRight,
   Search,
   ShieldQuestion,
 } from '@/icons'
@@ -54,6 +62,8 @@ export function AgentHeader({
   onMakePage,
   latestRequest,
   bare = false,
+  inspectorOpen,
+  onToggleInspector,
 }: {
   history?: React.ReactNode
   sessionId: string
@@ -85,6 +95,9 @@ export function AgentHeader({
   /** Ramu's chat: Find sits in its page title, and it has no project to continue in, aside to ask or checkpoint to save
    * (its chores undo through Ramu's trash), so this row shows only Questions and helpers while there are any. */
   bare?: boolean
+  /** The inspector on the right (Goal, Checks, Changes); absent where the view has none. */
+  inspectorOpen?: boolean
+  onToggleInspector?: () => void
 }) {
   useLanguage()
   const host = useHost()
@@ -141,12 +154,13 @@ export function AgentHeader({
   return (
     <div className={AGENT_HEADER_CLASS}>
       {history}
+      {!bare && taskId && <ThreadTitle taskId={taskId} />}
       <SessionChangesButton sessionId={sessionId} taskId={taskId} />
       {taskId && !readOnly && <CommitPushButton taskId={taskId} />}
       {!bare && <SessionCheckpointButton sessionId={sessionId} />}
       <ThreadOriginChip taskId={taskId} />
       <ThreadFollowersChip taskId={taskId} />
-      {state && STATE_LABEL[state] && (
+      {bare && state && STATE_LABEL[state] && (
         <span
           className={`state [&.running]:text-brand [&.starting]:text-brand [&.needs-input]:text-need [&.failed]:text-bad [&::before]:[content:''] [&::before]:w-1.5 [&::before]:h-1.5 [&::before]:rounded-full [&::before]:[background:var(--text-2)] [&.idle::before]:[background:var(--ok)] [&.running::before]:[background:var(--accent)] [&.running::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.starting::before]:[background:var(--accent)] [&.starting::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.needs-input::before]:[background:var(--need)] [&.failed::before]:[background:var(--bad)] [&:empty]:hidden tabular-nums text-muted-foreground whitespace-nowrap inline-flex items-center gap-1.5 p-[2px_9px_2px_8px] rounded-full bg-hover text-caption ${state}`}
         >
@@ -225,6 +239,19 @@ export function AgentHeader({
           <Search size={14} />
         </Button>
       )}
+      {onToggleInspector && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={`${ICON_BUTTON_CLASS} inspector-toggle aria-pressed:bg-hover aria-pressed:text-foreground`}
+          aria-pressed={!!inspectorOpen}
+          aria-label={translate('Inspector')}
+          title={`${translate('Goal, checks and changes')} (${formatKeys('mod+\\')})`}
+          onClick={onToggleInspector}
+        >
+          <PanelRight size={14} />
+        </Button>
+      )}
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
       {!bare && (
         <Menu
@@ -256,6 +283,51 @@ export function AgentHeader({
               : []),
           ]}
         />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Where the thread is, leading its header: the topic it works in › its title, its status as the one glyph and words,
+ * the host it runs on and its branch. The diff total follows as the Changes button.
+ */
+function ThreadTitle({ taskId }: { taskId: string }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const host = useHost()
+  const { name: hostName } = useHostConnection()
+  const task = useWorkspaceTask(host.id, taskId) ?? ws.task(taskId)
+  const { branch } = useGitChanges(taskId, ws.bindings[taskId] ?? [])
+  if (!task) return null
+  const status = threadStatus(task, false, task.goalState)
+  const kind = status ? statusKind(status) : task.doneAt ? 'done' : 'idle'
+  return (
+    <div className="thread-title mr-auto flex min-w-0 flex-[1_1_0]! items-center gap-1.5 overflow-hidden">
+      {task.topic && (
+        <>
+          <span className="min-w-0 max-w-[160px] truncate text-muted-foreground">{task.topic.title}</span>
+          <ChevronRight size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
+        </>
+      )}
+      <strong className="min-w-0 truncate font-semibold text-foreground" title={task.title}>
+        {task.title}
+      </strong>
+      <span
+        className={`inline-flex flex-none items-center gap-1.5 rounded-(--radius-xs) px-2 py-0.5 text-caption ${kind === 'needs-you' ? 'bg-(--need-wash) text-need' : kind === 'failed' ? 'text-bad' : 'text-muted-foreground'}`}
+      >
+        <StatusGlyph status={kind} size={12} label={null} />
+        {status ? translate(status.short, status.values) : translate(task.doneAt ? 'Done' : 'Idle')}
+      </span>
+      <span className="inline-flex flex-none items-center gap-1 text-caption text-muted-foreground">
+        <Laptop size={13} aria-hidden="true" />
+        {hostName}
+      </span>
+      {branch && (
+        <span className="inline-flex min-w-0 items-center gap-1 text-caption text-muted-foreground" title={branch}>
+          <GitBranch size={13} className="flex-none" aria-hidden="true" />
+          <span className="min-w-0 truncate font-mono">{branch}</span>
+        </span>
       )}
     </div>
   )

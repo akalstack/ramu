@@ -16,13 +16,11 @@ import {
   X,
 } from '@/icons'
 import { ChatActivityButton } from './ChatActivity'
-import { ComposerTraySection } from '../composer/ComposerTraySection'
-import { useTraySection } from '../composer/TrayStack'
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
-import { quickCheckState, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
+import { type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
@@ -59,7 +57,7 @@ function GoalDetails({
   const limit = goalTurnLimit(goal, preferences.goals)
   const value = goal.maxTurns === undefined ? 'default' : goal.maxTurns === null ? 'none' : String(goal.maxTurns)
   return (
-    <div className="goal-details flex flex-col gap-1.5 p-[2px_4px_8px_28px]">
+    <div className="goal-details flex flex-col gap-1.5 pl-[22px]">
       <p className="goal-objective-full m-0 whitespace-pre-wrap [overflow-wrap:anywhere] select-text text-foreground">
         {goal.objective}
       </p>
@@ -224,8 +222,11 @@ export function GoalLimitNote({
   )
 }
 
-/** A goal still in progress: the first row of the tray the composer rests on. */
-export function GoalBar({
+/**
+ * The thread's goal in the inspector (⌘\\): its state, the objective in full, why it stands where it does, its checks,
+ * the quick check line, its turn limit, and Verify, Pause or Resume and Clear. The goal row under the header opens it.
+ */
+export function GoalPanel({
   goal,
   onControl,
   onVerify,
@@ -250,95 +251,57 @@ export function GoalBar({
   const [editing, setEditing] = useState(false)
   // Clearing ends what may be hours of automatic work and cannot be undone, so it is confirmed.
   const [clearing, setClearing] = useState(false)
-  const [expanded, setExpanded] = useTraySection()
-  const { preferences } = useAppSettings()
   const active = goalContinues(goal)
-  const limit = goalTurnLimit(goal, preferences.goals),
-    quick = quickCheckState(goal),
-    quickFailed = !!quick && quick.outcome.kind !== 'passed' && quick.outcome.kind !== 'skipped'
   return (
-    <ComposerTraySection
-      className="goal-bar"
+    <div
+      className="goal-panel flex min-w-0 flex-col gap-1"
       data-status={waitingOnThreads ? 'waiting' : goalState(goal)}
       aria-label={t('Thread goal')}
-      open={expanded}
-      onOpenChange={setExpanded}
-      icon={<StatusGlyph status={goalGlyph(goal, waitingOnThreads)} label={null} className="goal-icon" />}
-      chip={t('Goal')}
-      live={active}
-      title={
-        <span className="flex min-w-0 items-center gap-2">
-          <strong className="goal-status flex-none text-foreground font-medium">
-            {t(waitingOnThreads ? 'Waiting on threads' : goalLabel(goal))}
-          </strong>
-          <span
-            className="goal-objective flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground font-normal"
-            title={goal.objective}
-          >
-            {goal.objective}
-          </span>
-          {/* A failing quick check is worth a glance without opening the goal; a pass stays in the details. */}
-          {quickFailed && (
-            <span className="goal-quick-failed flex-none text-need text-caption" title={quick.command}>
-              {t('Quick check failed')}
-            </span>
-          )}
-          {limit !== null && goal.turns > 0 && (
-            <span
-              className="goal-turns flex-none text-muted-foreground text-caption tabular-nums"
-              title={t('{0} continuation turns · limit {1}', { '0': goal.turns, '1': limit })}
-            >
-              {goal.turns}/{limit}
-            </span>
-          )}
-        </span>
-      }
-      actions={
-        <>
-          {onVerify && goal.status !== 'completed' && (
-            <Button
-              disabled={readOnly}
-              variant="ghost"
-              size="icon-xs"
-              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact) goal-action goal-verify-action [&:hover:not(:disabled)]:text-foreground flex-none text-muted-foreground rounded-(--radius-s)"
-              aria-label={goal.verify ? t('Edit verification command') : t('Set verification command')}
-              title={goal.verify ? t('Edit verification command') : t('Set verification command')}
-              aria-pressed={editing}
-              onClick={() => {
-                setExpanded(true)
-                setEditing((open) => !open)
-              }}
-            >
-              <ShieldCheck size={14} className={goal.verify ? 'text-brand' : undefined} />
-            </Button>
-          )}
-          {goal.status !== 'completed' && (
-            <Button
-              disabled={readOnly}
-              variant="ghost"
-              size="icon-xs"
-              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground flex-none text-muted-foreground rounded-(--radius-s)"
-              aria-label={active ? t('Pause goal') : t('Resume goal')}
-              title={active ? t('Pause goal') : t('Resume goal')}
-              onClick={() => onControl(active ? 'pause' : 'resume')}
-            >
-              {active ? <Pause size={14} /> : <Play size={14} />}
-            </Button>
-          )}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <StatusGlyph status={goalGlyph(goal, waitingOnThreads)} label={null} className="goal-icon" />
+        <strong className="goal-status min-w-0 flex-1 truncate font-medium text-foreground">
+          {t(waitingOnThreads ? 'Waiting on threads' : goalLabel(goal))}
+        </strong>
+        {onVerify && goal.status !== 'completed' && (
           <Button
             disabled={readOnly}
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground flex-none text-muted-foreground rounded-(--radius-s)"
-            aria-label={t('Clear goal')}
-            title={t('Clear goal')}
-            onClick={() => setClearing(true)}
+            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon flex-none justify-center p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground rounded-(--radius-s) goal-verify-action"
+            aria-label={goal.verify ? t('Edit verification command') : t('Set verification command')}
+            title={goal.verify ? t('Edit verification command') : t('Set verification command')}
+            aria-pressed={editing}
+            onClick={() => setEditing((open) => !open)}
           >
-            <X size={14} />
+            <ShieldCheck size={14} className={goal.verify ? 'text-brand' : undefined} />
           </Button>
-        </>
-      }
-    >
+        )}
+        {goal.status !== 'completed' && (
+          <Button
+            disabled={readOnly}
+            variant="ghost"
+            size="icon-xs"
+            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon flex-none justify-center p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground rounded-(--radius-s)"
+            aria-label={active ? t('Pause goal') : t('Resume goal')}
+            title={active ? t('Pause goal') : t('Resume goal')}
+            onClick={() => onControl(active ? 'pause' : 'resume')}
+          >
+            {active ? <Pause size={14} /> : <Play size={14} />}
+          </Button>
+        )}
+        <Button
+          disabled={readOnly}
+          variant="ghost"
+          size="icon-xs"
+          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon flex-none justify-center p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground rounded-(--radius-s)"
+          aria-label={t('Clear goal')}
+          title={t('Clear goal')}
+          onClick={() => setClearing(true)}
+        >
+          <X size={14} />
+        </Button>
+      </div>
       {clearing && (
         <Dialog
           title={t('Clear this goal?')}
@@ -370,7 +333,7 @@ export function GoalBar({
         onLimit={readOnly ? undefined : onLimit}
         onQuickCheck={readOnly ? undefined : onQuickCheck}
       />
-    </ComposerTraySection>
+    </div>
   )
 }
 

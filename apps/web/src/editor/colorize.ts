@@ -1,9 +1,10 @@
 // Syntax colors for code shown outside an editor (chat code blocks, pull request diffs), with the same Shiki grammars
 // and theme as the editor, so code reads the same everywhere in Ramu.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { codeLanguage } from '@ramu/shared/workspace/codeLanguage'
 import { monaco } from './monaco'
 import { loadShikiLanguage } from './shiki'
+import { editorThemeVersion, subscribeEditorTheme } from './editorTheme'
 
 /** Large sources stay plain text: coloring them would hold up the view for little gain. */
 const MAX_COLORIZED = 100_000
@@ -31,9 +32,13 @@ export async function colorizeLines(source: string, hint?: string): Promise<stri
   return html.replace(/<br\/>$/, '').split('<br/>')
 }
 
-/** `colorizeLines` for a component: null until colored, and again whenever the source or hint changes. */
+/**
+ * `colorizeLines` for a component: null until colored, and again whenever the source or hint changes. A new editor
+ * theme (light or dark appearance, a custom theme) colors it again at once, keeping the old colors until then.
+ */
 export function useColorizedLines(source: string, hint?: string): string[] | null {
   const [colored, setColored] = useState<{ source: string; hint?: string; lines: string[] } | null>(null)
+  const theme = useSyncExternalStore(subscribeEditorTheme, editorThemeVersion, editorThemeVersion)
   useEffect(() => {
     let cancelled = false
     colorizeLines(source, hint).then(
@@ -47,6 +52,6 @@ export function useColorizedLines(source: string, hint?: string): string[] | nul
     return () => {
       cancelled = true
     }
-  }, [source, hint])
+  }, [source, hint, theme])
   return colored?.source === source && colored.hint === hint ? colored.lines : null
 }

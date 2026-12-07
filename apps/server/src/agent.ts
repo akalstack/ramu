@@ -675,6 +675,11 @@ export class AgentService {
     return this.parts.goals.getGoal(...args)
   }
 
+  /** The goal settings every goal starts with, such as its turn limit. */
+  goalPreferences() {
+    return this.parts.goals.goalPreferences()
+  }
+
   setGoal(...args: Parameters<GoalManager['setGoal']>) {
     return this.parts.goals.setGoal(...args)
   }

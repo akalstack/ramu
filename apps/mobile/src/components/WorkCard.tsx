@@ -1,34 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { LifecycleChip } from './LifecycleChip'
-import { Linking, Pressable, TextInput, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
-import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import type { QuickOutcome } from '@ramu/shared/chat/goalHistory'
-import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
+import type { AgentSettings, StartedThread, TaskStatus, ThreadInputRequest } from '@ramu/shared/types'
 import {
-  CHECKS_SHOWN,
-  WORK_CHECK_LABELS,
   WORK_GOAL_LABELS,
-  WORK_DEPLOY_LABELS,
-  THREAD_CARD_LABELS,
+  cardGlyph,
+  cardProgress,
   checkSummary,
-  claimLine,
   threadCardAction,
   type WorkCard,
   type WorkCardAnswer,
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
-import { ChevronDown, ChevronRight, CircleAlert, GitFork, GitPullRequest, Rocket, Target } from '../icons'
+import { ChevronRight, Ellipsis, ListChecks, MessageSquare, Play, Square, SquareTerminal, Target } from '../icons'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
+import type { Chat } from '../runtime/types'
+import { choiceReply, stripAskMode } from '../runtime/stripAsk'
 import { font, radius, space, useTheme } from '../theme'
+import { GoalPips } from './GoalPips'
+import { InputRequests } from './InputRequests'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
-import { Button, Card, Sheet, T } from './ui'
+import { Button, Card, IconButton, Sheet, T } from './ui'
 import { StatusGlyph } from './StatusGlyph'
-import type { StatusKind } from '@ramu/shared/tokens'
+
+/** The strip's lines are one fixed height, so the strip never grows (DIRECTION.md change #5). */
+const STRIP_LINE = 30
 
 /** How the goal's latest quick check ended, in the card's few words. */
 const QUICK_OUTCOME: Record<QuickOutcome['kind'], string> = {
@@ -48,7 +49,6 @@ const STATE: Record<TaskStatus, string> = {
   failed: 'Failed',
   archived: 'Archived',
 }
-const FILES_SHOWN = 5
 const ACCESS: AgentSettings['access'][] = ['edits', 'auto', 'full']
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -101,6 +101,7 @@ function useCard(host: string | null, threadId: string | null) {
 
 function StartedCard({ thread, computerId }: { thread: StartedThread; computerId: string }) {
   const say = useSay()
+  const { c } = useTheme()
   const store = useStore()
   const { answer, error, load } = useCard(computerId, thread.taskId || null)
   // The rest of the card is read again as soon as the thread's live state changes, not at the next poll.
@@ -130,31 +131,31 @@ function StartedCard({ thread, computerId }: { thread: StartedThread; computerId
           : say('{0} is not reachable from this device', { 0: elsewhere.host })
       : say('Loading…'))
   return (
-    <Card style={{ padding: space.m, gap: space.xs }}>
-      <T weight="600" numberOfLines={2}>
-        {thread.title}
-      </T>
-      <T size={font.caption} tone="text2">
-        {[thread.projectName, thread.host ? say('on {0}', { 0: thread.host }) : ''].filter(Boolean).join(' · ')}
-      </T>
-      <T size={font.caption} tone={thread.error ? 'bad' : 'text2'}>
-        {note}
-      </T>
+    <Card style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: c.line2 }}>
+      <View
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, minHeight: 48 }}
+      >
+        <StatusGlyph status={thread.error ? 'failed' : 'idle'} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T size={font.control} weight="600" numberOfLines={1}>
+            {thread.title}
+          </T>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
+            {[thread.host, thread.projectName].filter(Boolean).join(' · ')}
+          </T>
+        </View>
+      </View>
+      <View style={{ height: 2, backgroundColor: c.line }} />
+      <StripLine>
+        <T size={font.caption} tone={thread.error ? 'bad' : 'text2'} numberOfLines={1} style={{ flex: 1 }}>
+          {note}
+        </T>
+      </StripLine>
     </Card>
   )
 }
 
-/** A check's verdict as the status glyph; a masked result is unknown, so it stays idle rather than asking. */
-const CHECK_STATUS: Record<WorkCheckVerdict, StatusKind> = {
-  passed: 'done',
-  failed: 'failed',
-  running: 'running',
-  masked: 'idle',
-  stale: 'needs-you',
-  'no-tests': 'needs-you',
-}
-
-/** One thread's card, acting on the host it runs on. */
+/** One thread's live strip, acting on the host it runs on. */
 function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerId: string }) {
   const say = useSay()
   const { c } = useTheme()
@@ -176,7 +177,6 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
   const hold = action === 'start' || action === 'waiting' ? (live ?? card).hold : null
   const status = live?.status ?? card.state
   const [sheet, setSheet] = useState<'change' | 'reply' | null>(null)
-  const [checksOpen, setChecksOpen] = useState(false)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const online = store.isOnline(computerId)
@@ -203,74 +203,93 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         : verdict === 'running' || verdict === 'masked'
           ? c.text2
           : c.need
-  const owner =
-    card.owner.kind === 'routine'
-      ? card.owner.name || say('A routine')
-      : card.owner.kind === 'channel'
-        ? card.owner.name
-        : card.owner.kind === 'ramu'
-          ? 'Ramu'
-          : say('You')
   const settings = card.settings
+  const glyph = cardGlyph({
+    state: status,
+    working,
+    waiting: live ? (live.inputSummary ?? null) : card.waiting,
+    goal: card.goal,
+  })
+  const progress = cardProgress(card)
+  const where = [card.host, card.project.name || say('No project')].join(' · ')
+  // Waiting its turn on the screen or for room says more than the stored state, in the line the step would use.
+  const waitLine = hold ? say(holdStatus(hold).full, holdStatus(hold).values) : null
+  const requests = card.waiting?.requests ?? []
+  const open = () => openThread(store.resolveChat(computerId, card.taskId))
   return (
-    <Card style={{ padding: space.m, gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <GitFork size={16} color={c.text} />
-        <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
-          {card.job}
-        </T>
-        {live ? (
-          <LifecycleChip chat={live} />
-        ) : hold ? (
-          // Its turn on the screen, or room to start, says more than the stored state.
-          <T size={font.caption} tone="text2">
-            {say(holdStatus(hold).full, holdStatus(hold).values)}
+    <Card style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: c.line2 }}>
+      <View
+        accessibilityLabel={`${card.job}, ${say(STATE[status])}`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.m, minHeight: 48 }}
+      >
+        <StatusGlyph status={glyph} />
+        <Pressable accessibilityRole="button" onPress={open} style={{ flex: 1, minWidth: 0, paddingVertical: space.s }}>
+          <T size={font.control} weight="600" numberOfLines={1}>
+            {card.job}
           </T>
-        ) : (
-          <T size={font.caption} tone={status === 'failed' ? 'bad' : action === 'answer' ? 'need' : 'text2'}>
-            {say(
-              action === 'answer' || action === 'running' || action === 'review'
-                ? THREAD_CARD_LABELS[action]
-                : STATE[status],
-            )}
+          <T size={font.caption} tone="text2" numberOfLines={1}>
+            {card.lastActiveAt ? `${where} · ${ago(card.lastActiveAt)}` : where}
           </T>
-        )}
+        </Pressable>
+        {card.sessionId && card.state !== 'archived' && writable ? (
+          <IconButton
+            icon={MessageSquare}
+            label={say('Reply')}
+            size={32}
+            disabled={busy}
+            onPress={() => setSheet('reply')}
+          />
+        ) : null}
+        {action === 'start' && writable ? (
+          <IconButton
+            icon={Play}
+            label={say(hold?.kind === 'room' && hold.next ? 'Continue now' : 'Start now')}
+            size={32}
+            disabled={busy}
+            onPress={() => run(() => store.invoke(computerId, 'threads.startNow', card.taskId))}
+          />
+        ) : working && card.sessionId && writable ? (
+          <IconButton
+            icon={Square}
+            label={say('Stop')}
+            size={32}
+            disabled={busy}
+            onPress={() => run(() => store.invoke(computerId, 'agent.interrupt', card.sessionId!))}
+          />
+        ) : null}
+        {card.changeable && writable ? (
+          <IconButton
+            icon={Ellipsis}
+            label={say('Change')}
+            size={32}
+            disabled={busy}
+            onPress={() => setSheet('change')}
+          />
+        ) : null}
+        <IconButton
+          icon={ChevronRight}
+          label={say('Open')}
+          size={32}
+          onPress={open}
+          style={{ marginRight: space.xs }}
+        />
       </View>
-      <T size={font.caption} tone="text2">
-        {[
-          owner,
-          card.project.name || say('No project'),
-          card.identity?.name ?? '',
-          say('on {0}', { 0: card.host }),
-          settings ? [settings.model, say(ACCESS_LABELS[settings.access])].filter(Boolean).join(' · ') : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </T>
-      {/* What changed is the turn's outcome: listed once the thread stops, not while files are still changing. */}
-      {card.files.length > 0 && !working ? (
-        <View>
-          <T size={font.caption} tone="text2">
-            {card.files.length === 1
-              ? say('1 file changed')
-              : say('{count} files changed', { count: card.files.length })}
-          </T>
-          {card.files.slice(0, FILES_SHOWN).map((file) => (
-            <T key={`${file.repoName}/${file.path}`} size={font.caption} numberOfLines={1}>
-              {file.path}
-            </T>
-          ))}
-          {card.files.length > FILES_SHOWN ? (
-            <T size={font.caption} tone="text2">
-              {say('+{0} more', { 0: card.files.length - FILES_SHOWN })}
-            </T>
-          ) : null}
-        </View>
-      ) : null}
+      {/* The hairline only says what something measured: the goal's turns, or the checks that passed. It never moves on its own. */}
+      <View style={{ height: 2, backgroundColor: c.line }}>
+        {progress !== null ? (
+          <View
+            style={{
+              height: 2,
+              width: `${Math.round(progress * 100)}%`,
+              backgroundColor: glyph === 'done' ? c.ok : c.run,
+            }}
+          />
+        ) : null}
+      </View>
       {card.goal ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <StripLine>
           <Target
-            size={14}
+            size={13}
             color={
               card.goal.status === 'blocked' || card.goal.checked === false
                 ? c.need
@@ -279,129 +298,87 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
                   : c.text2
             }
           />
-          <T size={font.caption} numberOfLines={1} style={{ flex: 1 }}>
-            {say(WORK_GOAL_LABELS[card.goal.status])}
-            {card.goal.checked !== null ? ` · ${say(card.goal.checked ? 'Check passed' : 'Check failed')}` : ''}
-            {card.goal.quick
-              ? ` · ${say('Quick check: {0} · {1}', { '0': say(QUICK_OUTCOME[card.goal.quick.outcome.kind]), '1': ago(card.goal.quick.at) })}`
-              : ''}
-            {' · '}
+          <T size={font.caption} weight="500">
+            {say('Goal')}
+          </T>
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {card.goal.objective}
           </T>
-        </View>
+          {card.goal.turns !== undefined ? (
+            <GoalPips turns={card.goal.turns} limit={card.goal.limit ?? null} status={card.goal.status} />
+          ) : (
+            <T size={font.caption} tone="text3">
+              {say(WORK_GOAL_LABELS[card.goal.status])}
+            </T>
+          )}
+        </StripLine>
       ) : null}
       {working && card.step ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <StatusGlyph status="running" label={null} />
-          <T size={font.caption} tone="text2">
+        <StripLine>
+          <SquareTerminal size={13} color={c.text2} />
+          <T size={font.caption} weight="500">
             {say(card.step.label)}
           </T>
           {card.step.detail ? (
-            <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+            <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flex: 1 }}>
               {card.step.detail}
             </T>
           ) : null}
-        </View>
+        </StripLine>
+      ) : waitLine ? (
+        <StripLine>
+          <StatusGlyph status="idle" size={13} label={null} />
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+            {waitLine}
+          </T>
+        </StripLine>
       ) : null}
-      {card.checks.length > 0 ? (
-        <View style={{ gap: space.xs }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: checksOpen }}
-            onPress={() => setChecksOpen((open) => !open)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'wrap' }}
-          >
-            <T size={font.caption} tone="text2">
-              {say('Checks')}
-            </T>
+      {card.checks.length > 0 || card.goal?.quick || card.unobserved.length ? (
+        <StripLine>
+          <ListChecks size={13} color={c.text2} />
+          <T size={font.caption} weight="500">
+            {say('Checks')}
+          </T>
+          <T size={font.caption} numberOfLines={1} style={{ flex: 1 }}>
             {checkSummary(card.checks).map((part, index) => (
               <T key={part.verdict} size={font.caption} style={{ color: tone(part.verdict) }}>
-                {index > 0 ? '· ' : ''}
+                {index > 0 ? '  ' : ''}
                 {say(part.label, { 0: part.count })}
               </T>
             ))}
-            {checksOpen ? <ChevronDown size={14} color={c.text2} /> : <ChevronRight size={14} color={c.text2} />}
-          </Pressable>
-          {checksOpen ? (
-            <>
-              {card.checks.slice(-CHECKS_SHOWN).map((check) => (
-                <View key={check.command} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                  <StatusGlyph status={CHECK_STATUS[check.verdict]} label={null} />
-                  <T size={font.caption} style={{ color: tone(check.verdict) }}>
-                    {say(WORK_CHECK_LABELS[check.verdict])}
-                  </T>
-                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-                    {check.command}
-                  </T>
-                </View>
-              ))}
-              {card.checks.length > CHECKS_SHOWN ? (
-                <T size={font.caption} tone="text2">
-                  {say('+{0} more in the thread', { 0: card.checks.length - CHECKS_SHOWN })}
-                </T>
-              ) : null}
-            </>
+            {card.goal?.quick ? (
+              <T size={font.caption} tone="text2">
+                {card.checks.length ? '  ' : ''}
+                {say('Quick check: {0} · {1}', {
+                  '0': say(QUICK_OUTCOME[card.goal.quick.outcome.kind]),
+                  '1': ago(card.goal.quick.at),
+                })}
+              </T>
+            ) : null}
+            {card.unobserved.length ? (
+              <T size={font.caption} tone="need">
+                {'  '}
+                {say('{0} not seen by the host', { 0: card.unobserved.length })}
+              </T>
+            ) : null}
+          </T>
+          {settings?.model ? (
+            <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1, maxWidth: '35%' }}>
+              {[settings.model, say(ACCESS_LABELS[settings.access])].join(' · ')}
+            </T>
           ) : null}
-        </View>
+        </StripLine>
       ) : null}
-      {card.unobserved.map((claim) => (
-        <View key={`${claim.kind}:${claim.text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <CircleAlert size={14} color={c.need} />
-          <T size={font.caption} tone="need" style={{ flex: 1 }}>
-            {say(claimLine(claim), { 0: claim.text })}
-          </T>
-        </View>
-      ))}
-      {card.pullRequest ? (
-        <Button
-          kind="ghost"
-          icon={GitPullRequest}
-          title={pullRequestRowDetail(card.pullRequest, say)}
-          onPress={() => void Linking.openURL(card.pullRequest!.url).catch(showError)}
+      {requests.length ? (
+        <StripAsk
+          requests={requests}
+          computerId={computerId}
+          live={live}
+          writable={writable}
+          onOpen={open}
+          onReply={() => setSheet('reply')}
         />
       ) : null}
-      {card.deploy ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Rocket size={14} color={c.text2} />
-          <T size={font.caption} tone="text2">
-            {say(WORK_DEPLOY_LABELS[card.deploy])}
-          </T>
-        </View>
-      ) : null}
-      {card.waiting?.requests.map((request) => (
-        <T key={request.requestId} size={font.caption} tone="need" numberOfLines={2}>
-          {request.title}
-        </T>
-      ))}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-        {card.changeable && writable ? (
-          <Button kind="secondary" title={say('Change')} disabled={busy} onPress={() => setSheet('change')} />
-        ) : null}
-        {card.sessionId && card.state !== 'archived' && writable ? (
-          <Button kind="secondary" title={say('Reply')} disabled={busy} onPress={() => setSheet('reply')} />
-        ) : null}
-        {action === 'start' && writable ? (
-          <Button
-            kind="secondary"
-            title={say(hold?.kind === 'room' && hold.next ? 'Continue now' : 'Start now')}
-            disabled={busy}
-            onPress={() => run(() => store.invoke(computerId, 'threads.startNow', card.taskId))}
-          />
-        ) : null}
-        {working && card.sessionId && writable ? (
-          <Button
-            kind="secondary"
-            title={say('Stop')}
-            disabled={busy}
-            onPress={() => run(() => store.invoke(computerId, 'agent.interrupt', card.sessionId!))}
-          />
-        ) : null}
-        <Button
-          kind="secondary"
-          title={say(action === 'answer' ? 'Answer' : action === 'review' ? 'Review' : 'Open')}
-          onPress={() => openThread(store.resolveChat(computerId, card.taskId))}
-        />
-      </View>
       <Sheet open={sheet === 'reply'} onClose={() => setSheet(null)} title={say('Reply to the thread')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <TextInput
@@ -464,5 +441,101 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         ) : null}
       </Sheet>
     </Card>
+  )
+}
+
+/** One of the strip's fixed lines: one row tall, whatever it says. */
+function StripLine({ children }: { children: ReactNode }) {
+  const { c } = useTheme()
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.s,
+        height: STRIP_LINE,
+        paddingHorizontal: space.m,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: c.line,
+      }}
+    >
+      {children}
+    </View>
+  )
+}
+
+/**
+ * What the thread waits on, answered from the strip as the thread answers it (DIRECTION.md change #4): a single question
+ * with a few choices gets one button per choice, sending the same reply the thread view sends. An approval or a fuller
+ * form shows the thread's own request card, once the phone has the thread; until then it opens the thread.
+ */
+function StripAsk({
+  requests,
+  computerId,
+  live,
+  writable,
+  onOpen,
+  onReply,
+}: {
+  requests: ThreadInputRequest[]
+  computerId: string
+  live: Chat | undefined
+  writable: boolean
+  onOpen: () => void
+  onReply: () => void
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const [busy, setBusy] = useState<string | null>(null)
+  const mode = stripAskMode(requests, { haveThread: !!live, writable })
+  const first = requests[0]!
+  if (mode === 'card' && live) return <InputRequests chat={live} />
+  const answer = (request: ThreadInputRequest, option: string) => {
+    const reply = choiceReply(request, option)
+    if (!reply || busy) return
+    setBusy(request.requestId)
+    void store
+      .invoke(computerId, 'agent.replyQuestion', ...reply)
+      .catch((reason: unknown) => showError(errorText(reason)))
+      .finally(() => setBusy(null))
+  }
+  return (
+    <View
+      style={{
+        paddingHorizontal: space.m,
+        paddingVertical: space.s,
+        gap: space.s,
+        backgroundColor: c.needWash,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: c.line,
+      }}
+    >
+      <T size={font.caption} numberOfLines={2}>
+        <T size={font.caption} weight="600" tone="need">
+          {say(first.kind === 'approval' ? 'Approve' : 'Asks')}
+        </T>
+        {'  '}
+        {first.title}
+      </T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+        {mode === 'choices'
+          ? first.choices!.options.map((option) => (
+              <Button
+                key={option}
+                kind="secondary"
+                title={option}
+                disabled={busy !== null}
+                onPress={() => answer(first, option)}
+              />
+            ))
+          : null}
+        {mode === 'choices' ? <Button kind="ghost" title={say('Reply')} onPress={onReply} /> : null}
+        {mode === 'open' ? <Button kind="secondary" title={say('Open thread to answer')} onPress={onOpen} /> : null}
+        {requests.length > 1 ? (
+          <Button kind="ghost" title={say('+{0} more', { 0: requests.length - 1 })} onPress={onOpen} />
+        ) : null}
+      </View>
+    </View>
   )
 }

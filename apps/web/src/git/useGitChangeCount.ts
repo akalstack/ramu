@@ -12,6 +12,8 @@ export interface GitChanges {
   /** Lines added and removed across the checkout; only loaded when asked for. */
   added: number
   removed: number
+  /** The first repository's branch, null when detached or not read yet. */
+  branch: string | null
 }
 
 /** Watch the active checkout's changes even when Source Control is closed; `lines` also totals added and removed lines. */
@@ -71,6 +73,7 @@ export function useGitChanges(taskId: string | null, bindings: RepositoryBinding
     count: statuses.reduce((sum, result) => sum + new Set(result.data?.entries.map((entry) => entry.path)).size, 0),
     added: stats.reduce((sum, result) => sum + (result.data?.added ?? 0), 0),
     removed: stats.reduce((sum, result) => sum + (result.data?.removed ?? 0), 0),
+    branch: statuses.find((result) => result.data?.branch)?.data?.branch ?? null,
   }
 }
 
