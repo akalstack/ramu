@@ -67,8 +67,9 @@ export function filesSource(
 ): PaletteSource {
   return {
     id: 'files',
-    label: t('Files'),
-    priority: 10,
+    // The open thread's files, after what lives on every host.
+    label: t('Files · this thread'),
+    priority: 70,
     modes: ['all'],
     ...cheap,
     limit: 100,

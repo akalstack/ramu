@@ -43,9 +43,9 @@ it('finds threads on every host and opens each on its own host', () => {
   expect(open).toHaveBeenCalledWith('cloud', 'b')
 })
 
-it('names no host when there is only one', () => {
+it('names the host a thread runs on even when there is only one', () => {
   const found = ask(everyHostThreadsSource([host('mac', 'MacBook', [task('a', 'Fix login')])], vi.fn()), 'login')
-  expect(found.results[0]!.detail).toBe('ramu')
+  expect(found.results[0]!.detail).toBe('ramu · MacBook')
 })
 
 it("finds topics on every host by name, with the topic's emoji", () => {
