@@ -32,3 +32,14 @@ export function hostGroupOpen(
   if (collapsed.includes(keys.closed)) return false
   return shown || needsYou
 }
+
+/**
+ * The markers that keep `hosts` open where the person has made no choice, so switching hosts from the list leaves the
+ * row just chosen where it was instead of folding the group above it.
+ */
+export function keepHostGroupsOpen(collapsed: readonly string[], hosts: readonly string[]): string[] {
+  return hosts
+    .map(hostGroupKeys)
+    .filter((keys) => !collapsed.includes(keys.opened) && !collapsed.includes(keys.closed))
+    .map((keys) => keys.opened)
+}

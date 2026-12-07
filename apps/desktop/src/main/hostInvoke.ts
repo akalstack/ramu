@@ -60,6 +60,10 @@ const DOMAINS = new Set([
   // thread there shows its Servers and the Resources panel covers it.
   'servers',
   'resources',
+  // That host's own Ramu chat, its topics and folders, and the chat-app channels its topics talk to: Ramu's list
+  // shows and opens every connected host's chats, whose agent works on that host.
+  'ramuChat',
+  'channels',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
 const NATIVE = new Set([

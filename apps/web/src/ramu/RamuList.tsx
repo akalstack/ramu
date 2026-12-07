@@ -42,7 +42,7 @@ import { Collapse } from '../sidebar/projects/Collapse'
 import { useRamuChat } from './RamuPage'
 import { NewTopicDialog, TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
 import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
-import { hostGroupKeys, hostGroupOpen, ramuHosts } from './hostGroups'
+import { hostGroupKeys, hostGroupOpen, keepHostGroupsOpen, ramuHosts } from './hostGroups'
 import { dropFolder, dropTopic } from './topicLayout'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 
@@ -178,11 +178,16 @@ function HostChats({
   useLanguage()
   const host = useHost()
   const ws = useWorkspace()
-  const { select } = useHostSelection()
+  const { select, activeHost } = useHostSelection()
+  const chrome = useWorkspaceOf(ownHostId()) ?? ws
   // A thread opened from the list below (or from a chat) shows in the center; choosing a chat puts the chat back.
   const threadOpen = shown && !!ws.ui.activeTaskId
   const openChat = (topicId: string | null) => {
-    if (!shown) select(host.id, { kind: 'ramu' })
+    if (!shown) {
+      for (const key of keepHostGroupsOpen(chrome.ui.collapsed ?? [], [activeHost, host.id]))
+        chrome.setExpanded(key, false)
+      select(host.id, { kind: 'ramu' })
+    }
     selectTopic(host.id, topicId)
     if (threadOpen) ws.showSection('ramu', null)
   }
