@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Computer } from '@ramu/shared/types'
-import { hostGroupKeys, hostGroupOpen, ramuHosts } from '../src/ramu/hostGroups'
+import { hostGroupKeys, hostGroupOpen, keepHostGroupsOpen, ramuHosts } from '../src/ramu/hostGroups'
 
 const computer = (id: string, status: Computer['status'] = 'connected'): Computer =>
   ({ id, name: id, local: id === 'local', url: null, status }) as Computer
@@ -38,5 +38,14 @@ describe('hostGroupOpen', () => {
     expect(hostGroupOpen([opened], 'a', quiet)).toBe(true)
     expect(hostGroupOpen([closed], 'a', { shown: true, needsYou: true })).toBe(false)
     expect(hostGroupOpen([hostGroupKeys('b').opened], 'a', quiet)).toBe(false)
+  })
+})
+
+describe('keepHostGroupsOpen', () => {
+  it('pins open the hosts the person has not chosen for, leaving their own choices alone', () => {
+    const { closed } = hostGroupKeys('b')
+    const added = keepHostGroupsOpen([closed], ['a', 'b'])
+    expect(added).toEqual([hostGroupKeys('a').opened])
+    expect(hostGroupOpen(added, 'a', { shown: false, needsYou: false })).toBe(true)
   })
 })

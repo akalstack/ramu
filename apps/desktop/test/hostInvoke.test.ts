@@ -91,6 +91,20 @@ describe('routeInvoke', () => {
 })
 
 describe('isHostInvokeAllowed', () => {
+  it("opens and works in another connected host's Ramu chat and topics, for the Ramu list's host groups", () => {
+    for (const method of [
+      'ramuChat.get',
+      'ramuChat.topics',
+      'ramuChat.topicFolders',
+      'ramuChat.topicCreate',
+      'ramuChat.topicArrange',
+      'ramuChat.startThread',
+      'channels.list',
+    ]) {
+      expect(isHostInvokeAllowed(method), method).toBe(true)
+      expect(routeInvoke('studio', method, routing()), method).toEqual({ host: 'studio', direct: true })
+    }
+  })
   it("reaches another host's servers and resources, so its threads show Servers and Resources covers it", () => {
     for (const method of ['servers.list', 'servers.stop', 'resources.snapshot', 'resources.host'])
       expect(isHostInvokeAllowed(method)).toBe(true)
