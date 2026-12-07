@@ -31,6 +31,8 @@ export function pullRequestWriteTitle(write: PullRequestWrite): WriteText {
       return { text: 'Comment' }
     case 'reply':
       return { text: 'Reply in thread' }
+    case 'replies':
+      return { text: '{0} replies in threads', values: { '0': String(write.replies.length) } }
     case 'line-comment':
       return { text: 'Comment on {0}', values: { '0': `${write.comment.path}:${write.comment.line}` } }
     case 'review':
@@ -84,6 +86,8 @@ export function pullRequestWriteBody(write: PullRequestWrite): string | null {
       return write.comment.suggestion === undefined
         ? write.comment.body
         : `${write.comment.body}\n\n\`\`\`suggestion\n${write.comment.suggestion}\n\`\`\``
+    case 'replies':
+      return write.replies.map((reply) => reply.body).join('\n\n---\n\n')
     case 'review':
       return write.body || null
     case 'update':

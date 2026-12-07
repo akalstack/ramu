@@ -4,6 +4,8 @@ import { containsKnownSecret } from '../agent/secretGuard'
 import type {
   ForgeService,
   PullRequestCapability,
+  PullRequestRole,
+  PullRequestThread,
   PullRequestWrite,
   PullRequestWriteCard,
   PullRequestWriteItem,
@@ -15,6 +17,7 @@ import {
   unsupportedPullRequestText,
 } from '@ramu/shared/pullRequestSupport'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
+import { isMessage, pullRequestRole, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import { coversPath } from '../agent/covers'
@@ -33,7 +36,16 @@ export interface PullRequestPlace {
   number: number
   title: string
   service: ForgeService
+  /** Who opened it, where the service says. */
+  author: string | null
+  /** The account this checkout reads and writes it as. */
+  account: string | null
+  /** The person's side: their own pull request, or someone else's they review. */
+  role: PullRequestRole
 }
+
+/** How long an identical write counts as a retry of the earlier one rather than something new. */
+const RETRY_WINDOW = 30 * 60_000
 
 /** The capability a write needs, so a service that lacks it is refused before anything is sent. */
 export function capabilityOf(write: PullRequestWrite): PullRequestCapability[] {
@@ -41,6 +53,7 @@ export function capabilityOf(write: PullRequestWrite): PullRequestCapability[] {
     case 'comment':
       return ['comment']
     case 'reply':
+    case 'replies':
       return ['reply']
     case 'line-comment':
       return ['line-comment', ...(write.comment.suggestion !== undefined ? (['suggestion'] as const) : [])]
@@ -114,13 +127,19 @@ const UNDOABLE = new Set<PullRequestWrite['kind']>([
   'reviewers',
 ])
 
-/** Sends one write to the service. Returns the id of a posted comment, so Undo can delete it. */
-export async function performWrite(cwd: string, url: string, write: PullRequestWrite): Promise<string | undefined> {
+/** Sends one write to the service. Returns the id of a posted comment, so Undo can delete it, or a batch's ids. */
+export async function performWrite(
+  cwd: string,
+  url: string,
+  write: PullRequestWrite,
+): Promise<string | string[] | undefined> {
   switch (write.kind) {
     case 'comment':
       return forge.commentOnPullRequest(cwd, url, write.body)
     case 'reply':
       return forge.replyToThread(cwd, url, write.threadId, write.body)
+    case 'replies':
+      return forge.replyBatch(cwd, url, write.replies)
     case 'line-comment':
       return forge.lineComment(cwd, url, write.comment)
     case 'review':
@@ -183,6 +202,8 @@ export function describeWrite(write: PullRequestWrite): string {
       return 'a comment on the pull request'
     case 'reply':
       return 'a reply in a review thread'
+    case 'replies':
+      return `${write.replies.length} replies in review threads, sent together`
     case 'line-comment':
       return `a comment on ${write.comment.path}:${write.comment.line}`
     case 'review':
@@ -242,6 +263,9 @@ export class PullRequestWrites {
    */
   mayDecide: (sessionId: string, action: string) => boolean = () => false
 
+  /** Set by the server: a review went out from a thread, which then follows the author's answers. */
+  reviewed: (sessionId: string, cwd: string, repoId: string, url: string) => void = () => {}
+
   list(): PullRequestWriteCard[] {
     return this.workspace.getAppState<PullRequestWriteCard[]>(KEY, [])
   }
@@ -256,15 +280,32 @@ export class PullRequestWrites {
     this.changed()
   }
 
-  /** The thread's repository a pull request belongs to: a URL is matched to a checkout's remote, a number to the only one. */
-  async place(sessionId: string, reference: string): Promise<PullRequestPlace> {
+  /**
+   * Set by the server: the pull requests linked to a thread, so a tool may leave the pull request out when the thread
+   * works on exactly one.
+   */
+  linked: (taskId: string) => string[] = () => []
+
+  /**
+   * The thread's pull request, named one way everywhere: its link, its number in the thread's only repository, or
+   * nothing for the one pull request linked to the thread.
+   */
+  async place(sessionId: string, reference?: string): Promise<PullRequestPlace> {
     const session = this.agents.get(sessionId)
-    return this.placeIn(
-      this.workspace
-        .listBindings(session.taskId)
-        .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd)),
-      reference,
-    )
+    const bindings = this.workspace
+      .listBindings(session.taskId)
+      .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+    if (!reference?.trim()) {
+      const links = this.linked(session.taskId)
+      if (links.length !== 1)
+        throw new Error(
+          links.length
+            ? `This thread has ${links.length} linked pull requests. Name one by its link: ${links.join(', ')}.`
+            : 'Name the pull request by its link or number; this thread has none linked.',
+        )
+      reference = links[0]!
+    }
+    return this.placeIn(bindings, reference)
   }
 
   /** A pull request of any of a thread's repositories, by its link or number, for linking it to the thread. */
@@ -279,26 +320,39 @@ export class PullRequestWrites {
     if (!bindings.length) throw new Error('This thread has no Git repository to find pull requests in.')
     const number = /^#?(\d{1,9})$/.exec(reference.trim())
     let cwd: string
-    let url: string
     if (number) {
       if (bindings.length > 1)
         throw new Error('This thread has several repositories. Give the pull request’s full link instead of a number.')
       cwd = bindings[0]!.cwd
-      const list = await forge.listPullRequests(cwd, { includeClosed: true })
+    } else {
+      cwd = (await this.bindingFor(bindings, reference.trim())).cwd
+    }
+    const list = await forge.listPullRequests(cwd, { includeClosed: true })
+    let url = reference.trim()
+    if (number) {
       const found = list.pullRequests.find((pr) => pr.number === Number(number[1]))
       if (!found) throw new Error(`No pull request #${number[1]} was found in this repository.`)
       url = found.url
-    } else {
-      url = reference.trim()
-      const binding = await this.bindingFor(bindings, url)
-      cwd = binding.cwd
     }
     const repoId = bindings.find((binding) => binding.cwd === cwd)!.repoId
     const service = await forge.serviceOf(cwd)
     const status = await forge.pullRequestStatus(cwd, url)
     const pr = status.pullRequest
     if (!pr) throw new Error('That pull request could not be read with this repository’s account.')
-    return { cwd, repoId, url: pr.url, number: pr.number, title: pr.title, service }
+    const summary = list.pullRequests.find((entry) => entry.url === pr.url || entry.number === pr.number)
+    const account = list.viewer ?? (await forge.repositoryAccount(cwd).catch(() => null))?.login ?? null
+    const author = summary?.author ?? null
+    return {
+      cwd,
+      repoId,
+      url: pr.url,
+      number: pr.number,
+      title: pr.title,
+      service,
+      author,
+      account,
+      role: summary?.group === 'mine' ? 'author' : pullRequestRole(author, account),
+    }
   }
 
   /** The checkout with a remote naming the pull request's repository. */
@@ -330,7 +384,7 @@ export class PullRequestWrites {
   }
 
   /** The thread's card for this turn on this pull request, or a new one shown in the transcript. */
-  private cardFor(sessionId: string, place: PullRequestPlace, account: string | null): PullRequestWriteCard {
+  private cardFor(sessionId: string, place: PullRequestPlace): PullRequestWriteCard {
     const turnStart = this.agents
       .events(sessionId)
       .filter((event) => event.kind === 'user')
@@ -347,7 +401,8 @@ export class PullRequestWrites {
       number: place.number,
       title: place.title,
       service: place.service,
-      account,
+      account: place.account,
+      role: place.role,
       items: [],
       createdAt: Date.now(),
     }
@@ -362,10 +417,9 @@ export class PullRequestWrites {
    */
   async propose(sessionId: string, reference: string, write: PullRequestWrite): Promise<string> {
     const place = await this.place(sessionId, reference)
-    const refusal = unsupportedWrite(place.service, write)
+    const refusal = unsupportedWrite(place.service, write) ?? roleRefusal(place.role, write)
     if (refusal) throw new Error(refusal)
-    const account = (await forge.repositoryAccount(place.cwd).catch(() => null))?.login ?? null
-    const card = this.cardFor(sessionId, place, account)
+    const card = this.cardFor(sessionId, place)
     this.save({
       ...card,
       items: [
@@ -376,37 +430,172 @@ export class PullRequestWrites {
     return card.id
   }
 
+  /** The comment ids Ramu posted on a pull request, from every card, so threads can say which words were Ramu's. */
+  postedIds(url: string): string[] {
+    return this.list()
+      .filter((card) => card.url === url)
+      .flatMap((card) =>
+        card.items.flatMap((item) =>
+          item.state === 'posted' ? [...(item.postedId ? [item.postedId] : []), ...(item.postedIds ?? [])] : [],
+        ),
+      )
+  }
+
+  /** The same write asked for again a moment ago on this pull request by this thread: a retry, never a second post. */
+  private earlier(sessionId: string, url: string, write: PullRequestWrite) {
+    const same = JSON.stringify(write)
+    const since = Date.now() - RETRY_WINDOW
+    for (const card of this.list().toReversed()) {
+      if (card.sessionId !== sessionId || card.url !== url) continue
+      const item = card.items.findLast(
+        (entry) =>
+          entry.at >= since && ['waiting', 'posted'].includes(entry.state) && JSON.stringify(entry.write) === same,
+      )
+      if (item) return { card, item }
+    }
+    return null
+  }
+
   /**
-   * An agent's write: refused when the service lacks it, posted at once in Full access unless it is a decision, and
-   * otherwise left waiting in the card. Never throws for a failed post: the card keeps the error, and so does the result.
+   * The write with its thread and comment ids checked against the pull request: a comment's id stands for the thread it
+   * is in, and an id the pull request does not have is refused in words naming where ids come from. A reply this account
+   * put on the thread word for word a moment ago is reported instead of posted again.
+   */
+  private async checked(
+    place: PullRequestPlace,
+    write: PullRequestWrite,
+  ): Promise<{ write: PullRequestWrite; already?: string }> {
+    if (write.kind !== 'reply' && write.kind !== 'replies' && write.kind !== 'thread-status') return { write }
+    const [threads, conversation] = await Promise.all([
+      forge.reviewThreads(place.cwd, place.url),
+      forge.pullRequestConversation(place.cwd, place.url).catch(() => []),
+    ])
+    const find = (id: string): PullRequestThread | { id: string } | null => {
+      const thread =
+        threads.find((entry) => entry.id === id) ??
+        threads.find((entry) => entry.comments.some((comment) => comment.id === id))
+      if (thread) return thread
+      const comment = conversation.find((entry) => entry.threadId === id || entry.id === id)
+      return comment?.threadId ? { id: comment.threadId } : null
+    }
+    const resolve = (id: string) => {
+      const found = find(id)
+      if (!found)
+        throw new Error(
+          `Pull request #${place.number} has no review thread or comment ${id}. Use a threadId or commentId from pull_request_threads.`,
+        )
+      return found
+    }
+    const mine = (thread: PullRequestThread | { id: string }, body: string) =>
+      'comments' in thread
+        ? thread.comments.find(
+            (comment) =>
+              !!place.account &&
+              comment.createdAt >= Date.now() - RETRY_WINDOW &&
+              comment.author?.toLowerCase() === place.account.toLowerCase() &&
+              comment.body.trim() === body.trim(),
+          )?.id
+        : undefined
+    if (write.kind === 'thread-status') return { write: { ...write, threadId: resolve(write.threadId).id } }
+    if (write.kind === 'reply') {
+      const thread = resolve(write.threadId)
+      const already = mine(thread, write.body)
+      return { write: { ...write, threadId: thread.id }, ...(already ? { already } : {}) }
+    }
+    const replies = write.replies.map((reply) => ({ ...reply, thread: resolve(reply.threadId) }))
+    if (new Set(replies.map((reply) => reply.thread.id)).size !== replies.length)
+      throw new Error('Two replies go to the same thread. Put them into one reply.')
+    const fresh = replies.filter((reply) => !mine(reply.thread, reply.body))
+    if (!fresh.length) return { write, already: replies.map((reply) => mine(reply.thread, reply.body)!).join(',') }
+    return {
+      write: { kind: 'replies', replies: fresh.map((reply) => ({ threadId: reply.thread.id, body: reply.body })) },
+    }
+  }
+
+  /**
+   * An agent's write: refused when the service lacks it or it makes no sense from the person's side, posted at once in
+   * Full access unless it is a decision or words to people on someone else's pull request, and otherwise left waiting in
+   * the card. The same write asked again soon is the earlier one, never a second post. Never throws for a failed post:
+   * the card keeps the error, and so does the result.
    */
   async request(
     sessionId: string,
-    reference: string,
-    write: PullRequestWrite,
-  ): Promise<{ state: PullRequestWriteItem['state']; what: string; error?: string; cardId: string }> {
+    reference: string | undefined,
+    asked: PullRequestWrite,
+  ): Promise<{
+    state: PullRequestWriteItem['state']
+    what: string
+    error?: string
+    cardId: string
+    role: PullRequestRole
+    duplicate?: boolean
+  }> {
     const place = await this.place(sessionId, reference)
-    const refusal = unsupportedWrite(place.service, write)
+    const refusal = unsupportedWrite(place.service, asked) ?? roleRefusal(place.role, asked)
     if (refusal) throw new Error(refusal)
-    const account = (await forge.repositoryAccount(place.cwd).catch(() => null))?.login ?? null
-    const card = this.cardFor(sessionId, place, account)
-    const item: PullRequestWriteItem = {
-      id: randomUUID(),
-      write,
-      decision: isDecision(write),
-      state: 'waiting',
-      at: Date.now(),
+    const retry = this.earlier(sessionId, place.url, asked)
+    if (retry?.item.state === 'posted')
+      return {
+        state: 'posted',
+        what: describeWrite(asked),
+        cardId: retry.card.id,
+        role: place.role,
+        duplicate: true,
+      }
+    let card: PullRequestWriteCard
+    let item: PullRequestWriteItem
+    if (retry) {
+      // Still waiting: the same item, never a second one, though it may post now if it may.
+      card = retry.card
+      item = retry.item
+    } else {
+      const { write: checkedWrite, already } = await this.checked(place, asked)
+      card = this.cardFor(sessionId, place)
+      if (already) {
+        const ids = already.split(',')
+        this.save({
+          ...card,
+          items: [
+            ...card.items,
+            {
+              id: randomUUID(),
+              write: checkedWrite,
+              decision: false,
+              state: 'posted',
+              ...(ids.length === 1 ? { postedId: ids[0] } : { postedIds: ids }),
+              at: Date.now(),
+            },
+          ],
+        })
+        return {
+          state: 'posted',
+          what: describeWrite(checkedWrite),
+          cardId: card.id,
+          role: place.role,
+          duplicate: true,
+        }
+      }
+      item = {
+        id: randomUUID(),
+        write: checkedWrite,
+        decision: isDecision(checkedWrite),
+        state: 'waiting',
+        at: Date.now(),
+      }
+      this.save({ ...card, items: [...card.items, item] })
     }
-    this.save({ ...card, items: [...card.items, item] })
+    const write = item.write
     const session = this.agents.get(sessionId)
     // The one decision Ship may make: the Git host's own auto-merge, which still waits for its reviews and checks.
     const shipped =
       write.kind === 'action' && write.action.kind === 'auto-merge' && this.mayDecide(sessionId, 'auto-merge')
-    // A comment carrying a card number, an ID number, a credential or a saved secret waits on its card even in Full access.
+    // Words to other people on their pull request always ask; so does a comment carrying a card number, an ID number,
+    // a credential or a saved secret, even in Full access.
     if (
       shipped ||
       (session.settings.access === 'full' &&
         !item.decision &&
+        !(place.role === 'reviewer' && isMessage(write)) &&
         !scanValue(write).length &&
         !containsKnownSecret(JSON.stringify(write)))
     ) {
@@ -417,9 +606,17 @@ export class PullRequestWrites {
         what: describeWrite(write),
         ...(after.error ? { error: after.error } : {}),
         cardId: card.id,
+        role: place.role,
+        ...(retry ? { duplicate: true } : {}),
       }
     }
-    return { state: 'waiting', what: describeWrite(write), cardId: card.id }
+    return {
+      state: 'waiting',
+      what: describeWrite(write),
+      cardId: card.id,
+      role: place.role,
+      ...(retry ? { duplicate: true } : {}),
+    }
   }
 
   private cwdOf(card: PullRequestWriteCard): { cwd: string; taskId: string } {
@@ -458,15 +655,19 @@ export class PullRequestWrites {
       const write = edit ? withBody(item.write, edit.body) : item.write
       if (edit) this.update(cardId, item.id, { write })
       try {
-        const postedId = await performWrite(cwd, card.url, write)
+        const result = await performWrite(cwd, card.url, write)
+        const postedId = typeof result === 'string' ? result : undefined
         latest = this.update(cardId, item.id, {
           state: 'posted',
           error: undefined,
           ...(postedId ? { postedId } : {}),
+          ...(Array.isArray(result) ? { postedIds: result } : {}),
           undoable:
             UNDOABLE.has(write.kind) &&
             (postedId !== undefined || !['comment', 'reply', 'line-comment'].includes(write.kind)),
         })
+        if (write.kind === 'review' && card.role === 'reviewer')
+          this.reviewed(card.sessionId, cwd, card.repoId, card.url)
       } catch (error) {
         latest = this.update(cardId, item.id, { state: 'failed', error: errorText(error) })
       }

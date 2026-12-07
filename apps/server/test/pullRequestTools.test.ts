@@ -1,10 +1,20 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentService } from '../src/agent'
 import type { Workspace } from '../src/workspace/workspace'
 import type { PullRequestIndex } from '../src/background/pullRequestIndex'
 import type { PullRequestWrites } from '../src/background/pullRequestWrites'
 import { registerPullRequestTools } from '../src/background/pullRequestTools'
+import * as forge from '../src/workspace/forge'
+import { git } from '../src/workspace/git'
+
+vi.mock('../src/workspace/forge', () => ({
+  reviewThreads: vi.fn(),
+  pullRequestConversation: vi.fn(),
+  pullRequestStatus: vi.fn(),
+}))
+vi.mock('../src/workspace/git', () => ({ git: vi.fn() }))
 
 type Reply = { isError?: boolean; content: { text: string }[] }
 const url = 'https://github.com/o/r/pull/7'
@@ -113,5 +123,181 @@ it('opens a pull request through Ramu’s own path, moving commits off the base 
 
   expect(await opening('full', true, ['api', 'web']).call({ title: 't', body: 'b' })).toEqual({
     error: 'Pass repository, one of: api, web.',
+  })
+})
+
+const thread = (
+  id: string,
+  comments: [string, string][],
+  extra: Partial<PullRequestThread> = {},
+): PullRequestThread => ({
+  id,
+  path: 'src/a.ts',
+  line: 10,
+  outdated: false,
+  resolved: false,
+  resolvable: true,
+  comments: comments.map(([author, body], index) => ({
+    id: `${id}-${index}`,
+    author,
+    bot: false,
+    trusted: true,
+    body,
+    createdAt: index,
+  })),
+  ...extra,
+})
+
+function tooling(role: 'author' | 'reviewer', service: 'github' | 'bitbucket' = 'github') {
+  const tools = new Map<string, (args: Record<string, unknown>) => Promise<Reply>>()
+  const server = { registerTool: (name: string, _def: unknown, run: never) => tools.set(name, run) }
+  const requested: PullRequestWrite[] = []
+  const place = {
+    cwd: '/repo',
+    repoId: 'repo',
+    url,
+    number: 7,
+    title: 'Fix',
+    service,
+    author: role === 'author' ? 'me' : 'ana',
+    account: 'me',
+    role,
+  }
+  registerPullRequestTools(
+    server as unknown as McpServer,
+    'session',
+    {
+      place: async () => place,
+      postedIds: () => ['ramu-said'],
+      request: async (_session: string, _ref: string | undefined, write: PullRequestWrite) => {
+        requested.push(write)
+        return { state: 'waiting', what: 'x', cardId: 'card', role }
+      },
+    } as unknown as PullRequestWrites,
+    { get: () => ({ taskId: 'task' }) } as unknown as AgentService,
+    { getTask: () => ({ id: 'task' }) } as unknown as Workspace,
+    { link: vi.fn(), linksOf: () => [] } as unknown as PullRequestIndex,
+    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), drafts: { postedIds: () => [] } },
+  )
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const reply = await tools.get(name)!(args)
+    return reply.isError ? { error: reply.content[0]!.text } : JSON.parse(reply.content[0]!.text)
+  }
+  return { call, requested, tools }
+}
+
+beforeEach(() => {
+  vi.mocked(forge.pullRequestConversation).mockResolvedValue([])
+  vi.mocked(forge.pullRequestStatus).mockResolvedValue({
+    availability: 'ready',
+    pullRequest: { url, number: 7, headCommit: 'head' } as never,
+  })
+})
+
+it('says who wrote each comment and which threads wait on the person, from the reviewer’s side', async () => {
+  vi.mocked(forge.reviewThreads).mockResolvedValue([
+    thread('T1', [
+      ['me', 'Handle the empty list.'],
+      ['ana', 'Done.'],
+    ]),
+    {
+      ...thread('T2', [['ana', 'Why?']]),
+      comments: [{ id: 'ramu-said', author: 'me', bot: false, trusted: true, body: 'Ramu wrote this', createdAt: 0 }],
+    },
+    thread('T3', [['bo', 'Nice']], { resolved: true }),
+  ])
+  const { call } = tooling('reviewer')
+  const all = await call('pull_request_threads', {})
+  expect(all).toMatchObject({
+    role: 'reviewer',
+    account: 'me',
+    total: 3,
+    replyOutcomes: ['resolved', 'follow-up', 'question', 'skipped'],
+  })
+  expect(
+    all.threads.map((t: { startedBy: string; awaitingAnswer: boolean }) => [t.startedBy, t.awaitingAnswer]),
+  ).toEqual([
+    ['you', true],
+    ['ramu', false],
+    ['other', false],
+  ])
+  expect(all.threads[0].comments.map((c: { from: string }) => c.from)).toEqual(['you', 'other'])
+  const awaiting = await call('pull_request_threads', { only: 'awaiting' })
+  expect(awaiting.threads.map((t: { threadId: string }) => t.threadId)).toEqual(['T1'])
+})
+
+it('pages long reviews and finds an outdated thread’s line in today’s file', async () => {
+  vi.mocked(forge.reviewThreads).mockResolvedValue(
+    Array.from({ length: 35 }, (_, index) =>
+      thread(
+        `T${index}`,
+        [['ana', 'x']],
+        index === 0 ? { outdated: true, line: null, originalLine: 2, originalCommit: 'old' } : {},
+      ),
+    ),
+  )
+  vi.mocked(git).mockImplementation(async (_cwd, args) =>
+    args[1] === 'old:src/a.ts' ? 'a\nb\nc\nd' : 'new\nlines\na\nb\nc\nd',
+  )
+  const { call } = tooling('author')
+  const first = await call('pull_request_threads', {})
+  expect(first).toMatchObject({ total: 35, page: 1, nextPage: 2, role: 'author' })
+  expect(first.threads).toHaveLength(30)
+  expect(first.threads[0]).toMatchObject({ outdated: true, writtenOnLine: 2, currentLine: 4 })
+  const second = await call('pull_request_threads', { page: 2 })
+  expect(second.threads).toHaveLength(5)
+  expect(second.nextPage).toBeUndefined()
+  expect(second.conversation).toBeUndefined()
+})
+
+it('one comment tool for the pull request and for a line, one edit tool that also deletes, and withdraw as a verdict', async () => {
+  const { call, requested, tools } = tooling('reviewer')
+  expect([...tools.keys()]).not.toContain('pull_request_line_comment')
+  expect([...tools.keys()]).not.toContain('pull_request_delete_comment')
+  expect([...tools.keys()]).not.toContain('pull_request_withdraw_review')
+  await call('pull_request_comment', { body: 'Overall fine.' })
+  await call('pull_request_comment', { body: 'Simpler:', path: 'a.ts', line: 4, suggestion: 'return []' })
+  expect(await call('pull_request_comment', { body: 'x', path: 'a.ts' })).toEqual({
+    error: 'Give both path and line, or neither.',
+  })
+  await call('pull_request_edit_comment', { commentId: 'C1', body: 'Better words.' })
+  await call('pull_request_edit_comment', { commentId: 'C1', delete: true })
+  await call('pull_request_review', { verdict: 'withdraw' })
+  expect(requested).toEqual([
+    { kind: 'comment', body: 'Overall fine.' },
+    { kind: 'line-comment', comment: { path: 'a.ts', line: 4, body: 'Simpler:', suggestion: 'return []' } },
+    { kind: 'edit-comment', commentId: 'C1', body: 'Better words.' },
+    { kind: 'delete-comment', commentId: 'C1' },
+    { kind: 'withdraw-review' },
+  ])
+})
+
+it('replies one at a time or several together, with suggestions in the service’s form', async () => {
+  const { call, requested } = tooling('reviewer')
+  const waiting = await call('pull_request_reply', { threadId: 'T1', body: 'Try this', suggestion: 'x()' })
+  expect(waiting.meaning).toMatch(/someone else’s pull request always wait/)
+  await call('pull_request_reply', {
+    replies: [
+      { threadId: 'T1', body: 'One' },
+      { threadId: 'T2', body: 'Two' },
+    ],
+  })
+  expect(requested).toEqual([
+    { kind: 'reply', threadId: 'T1', body: 'Try this\n\n```suggestion\nx()\n```' },
+    {
+      kind: 'replies',
+      replies: [
+        { threadId: 'T1', body: 'One' },
+        { threadId: 'T2', body: 'Two' },
+      ],
+    },
+  ])
+  expect(await call('pull_request_reply', { body: 'no thread' })).toEqual({
+    error: 'Give threadId and body, or replies.',
+  })
+  expect(
+    await tooling('reviewer', 'bitbucket').call('pull_request_reply', { threadId: 'T1', body: 'a', suggestion: 'b' }),
+  ).toEqual({
+    error: 'Bitbucket has no suggested changes.',
   })
 })

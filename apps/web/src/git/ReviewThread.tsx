@@ -9,6 +9,16 @@ import { CommentAvatar } from './CommentAvatar'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { ThreadReply } from './ThreadReply'
 
+/** Marks the person's own comments, and the ones Ramu posted as them, so whose words are whose reads at a glance. */
+export function CommentSourceTag({ comment }: { comment: Pick<PullRequestComment, 'source'> }) {
+  if (comment.source !== 'you' && comment.source !== 'ramu') return null
+  return (
+    <span className="flex-none rounded-full border border-line px-1.5 text-caption text-muted-foreground">
+      {comment.source === 'ramu' ? t('Ramu for you') : t('You')}
+    </span>
+  )
+}
+
 function CommentHead({ comment, size, actions }: { comment: PullRequestComment; size: number; actions?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -19,6 +29,7 @@ function CommentHead({ comment, size, actions }: { comment: PullRequestComment; 
           {t('bot')}
         </span>
       )}
+      <CommentSourceTag comment={comment} />
       {!comment.trusted && <span className="flex-none text-caption text-warn">{t('From outside the project')}</span>}
       {comment.createdAt > 0 && (
         <time

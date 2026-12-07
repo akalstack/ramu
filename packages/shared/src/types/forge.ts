@@ -304,8 +304,18 @@ export interface PullRequestThread {
   resolved: boolean
   /** Whether Ramu can mark it resolved on this service. */
   resolvable: boolean
+  /** The line it was written on, where the service keeps it; differs from `line` once the code moved. */
+  originalLine?: number | null
+  /** The commit it was written on, where the service says, so an outdated thread can be found in today's file. */
+  originalCommit?: string
   comments: PullRequestComment[]
 }
+
+/** Which side of a pull request the person is on; see `pullRequestRoles`. */
+export type PullRequestRole = 'author' | 'reviewer'
+
+/** Who wrote a comment: the person by hand, Ramu as them, or someone else; see `pullRequestRoles`. */
+export type CommentSource = 'you' | 'ramu' | 'other'
 
 export interface PullRequestComment {
   id: string
@@ -318,10 +328,16 @@ export interface PullRequestComment {
   createdAt: number
   /** The author's picture on the service, shown through the host (`forge.avatar`); absent where it needs a sign-in. */
   avatarUrl?: string
+  /** Who wrote it from the person's view, where the host could tell: them by hand, Ramu as them, or someone else. */
+  source?: CommentSource
 }
 
-/** What the agent decided about one thread. `skipped` posts nothing. */
-export type ReviewReplyOutcome = 'fixed' | 'no-change' | 'question' | 'skipped'
+/**
+ * What the agent decided about one thread. On the person's own pull request: `fixed`, `no-change` or `question`. On
+ * someone else's, as its reviewer: `resolved` (the author addressed it; the thread is resolved), `follow-up` (it is not
+ * addressed yet; reopened when resolved) or `question`. `skipped` posts nothing.
+ */
+export type ReviewReplyOutcome = 'fixed' | 'no-change' | 'question' | 'skipped' | 'resolved' | 'follow-up'
 
 export interface ReviewReplyDraft {
   threadId: string
@@ -446,10 +462,15 @@ export interface PullRequestConversationComment extends PullRequestComment {
 
 export type ReviewVerdict = 'comment' | 'approve' | 'request-changes'
 
-/** Replies to the open threads of the person's own pull request, waiting to be checked and sent. */
+/**
+ * Replies to open review threads, waiting to be checked and sent: answers to reviewers on the person's own pull
+ * request, or as its reviewer, answers to the author on someone else's.
+ */
 export interface ReviewReplyBatch {
   kind: 'replies'
   id: string
+  /** The person's side; absent on rounds saved before reviewers had rounds, which were all the author's. */
+  role?: PullRequestRole
   url: string
   number: number
   repoId: string
@@ -487,6 +508,8 @@ export type PullRequestDraftBatch = ReviewReplyBatch | ReviewDraftBatch
 export type PullRequestWrite =
   | { kind: 'comment'; body: string }
   | { kind: 'reply'; threadId: string; body: string }
+  /** Several replies sent together: one review where the service has pending reviews, one by one elsewhere. */
+  | { kind: 'replies'; replies: { threadId: string; body: string }[] }
   | { kind: 'line-comment'; comment: Omit<ReviewCommentDraft, 'id'> }
   | { kind: 'review'; verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] }
   /** `active` reopens a thread; the rest close it, Azure DevOps keeping which status. */
@@ -510,6 +533,8 @@ export interface PullRequestWriteItem {
   state: PullRequestWriteState
   /** The id the service gave a posted comment: what Undo deletes, and proof it is never posted twice. */
   postedId?: string
+  /** Every id a batch of replies got, so Ramu knows them as its own. */
+  postedIds?: string[]
   /** Posted, and the service can take it back. */
   undoable?: boolean
   error?: string
@@ -527,6 +552,8 @@ export interface PullRequestWriteCard {
   service: ForgeService
   /** The account it posts as; null when the service did not say. */
   account: string | null
+  /** The person's side of this pull request, so the card says when it posts on someone else's. */
+  role?: PullRequestRole
   items: PullRequestWriteItem[]
   createdAt: number
 }

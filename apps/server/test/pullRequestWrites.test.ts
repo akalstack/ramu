@@ -18,6 +18,11 @@ vi.mock('../src/workspace/forge', () => ({
   submitReview: vi.fn(),
   setThreadStatus: vi.fn(),
   pullRequestAction: vi.fn(),
+  reviewThreads: vi.fn(),
+  pullRequestConversation: vi.fn(),
+  replyToThread: vi.fn(),
+  replyBatch: vi.fn(),
+  reactToComment: vi.fn(),
 }))
 
 const URL = 'https://github.com/o/r/pull/7'
@@ -59,16 +64,31 @@ beforeEach(() => {
     pullRequest: { number: 7, title: 'Fix', url: URL, state: 'open' } as never,
   })
   vi.mocked(forge.commentOnPullRequest).mockResolvedValue('IC_1')
+  // Someone else's pull request unless a test says otherwise: ana opened it, the person (me) reviews it.
+  othersPullRequest()
+  vi.mocked(forge.reviewThreads).mockResolvedValue([])
+  vi.mocked(forge.pullRequestConversation).mockResolvedValue([])
 })
+
+function othersPullRequest() {
+  vi.mocked(forge.listPullRequests).mockResolvedValue({
+    availability: 'ready',
+    viewer: 'me',
+    pullRequests: [{ number: 7, url: URL, author: 'ana', group: 'review' } as never],
+  })
+}
+
+function ownPullRequest() {
+  vi.mocked(forge.listPullRequests).mockResolvedValue({
+    availability: 'ready',
+    viewer: 'me',
+    pullRequests: [{ number: 7, url: URL, author: 'me', group: 'mine' } as never],
+  })
+}
 afterEach(() => db.close())
 
 it('keeps writes from one turn in one card and posts nothing until the person posts', async () => {
   const approval = await writes.request('session', URL, { kind: 'review', verdict: 'approve', body: '', comments: [] })
-  vi.mocked(forge.listPullRequests).mockResolvedValue({
-    availability: 'ready',
-    viewer: 'me',
-    pullRequests: [{ number: 7, url: URL } as never],
-  })
   const thanks = await writes.request('session', '#7', { kind: 'comment', body: 'Thanks!' })
   expect(approval.state).toBe('waiting')
   expect(thanks.cardId).toBe(approval.cardId)
@@ -83,12 +103,16 @@ it('keeps writes from one turn in one card and posts nothing until the person po
   expect(forge.commentOnPullRequest).toHaveBeenCalledTimes(1)
 })
 
-it('posts conversation writes at once in Full access and offers Undo, but approvals still wait', async () => {
+it('on the person’s own pull request, posts conversation writes at once in Full access and offers Undo, but merges still wait', async () => {
+  ownPullRequest()
   session.settings.access = 'full'
   const reply = await writes.request('session', URL, { kind: 'comment', body: 'Fixed in the last commit.' })
-  const approval = await writes.request('session', URL, { kind: 'review', verdict: 'approve', body: '', comments: [] })
-  expect(reply.state).toBe('posted')
-  expect(approval.state).toBe('waiting')
+  const merge = await writes.request('session', URL, {
+    kind: 'action',
+    action: { kind: 'merge', method: 'squash', deleteBranch: true },
+  })
+  expect(reply).toMatchObject({ state: 'posted', role: 'author' })
+  expect(merge.state).toBe('waiting')
   const card = writes.get(reply.cardId)!
   const posted = card.items.find((item) => item.state === 'posted')!
   expect(posted.undoable).toBe(true)
@@ -116,6 +140,7 @@ it('lets a shipping thread turn on the Git host’s auto-merge without the perso
 })
 
 it('keeps something Ramu drafted waiting for Post, even in Full access', async () => {
+  ownPullRequest()
   session.settings.access = 'full'
   const cardId = await writes.propose('session', URL, { kind: 'comment', body: '@ana ready for review.' })
   expect(forge.commentOnPullRequest).not.toHaveBeenCalled()
@@ -198,4 +223,165 @@ it('finds a repository cloned into the folder a thread covers', async () => {
   expect(writes.get(cardId)!.items[0]).toMatchObject({ state: 'waiting' })
   session.covers = ['/work']
   await expect(writes.request('session', URL, { kind: 'comment', body: 'Fixed.' })).rejects.toThrow(/no Git repository/)
+})
+
+it('asks before posting words on someone else’s pull request, even in Full access, but settles threads at once', async () => {
+  session.settings.access = 'full'
+  vi.mocked(forge.reviewThreads).mockResolvedValue([
+    {
+      id: 'T1',
+      path: 'a.ts',
+      line: 3,
+      outdated: false,
+      resolved: false,
+      resolvable: true,
+      comments: [{ id: 'C1', author: 'me', bot: false, trusted: true, body: 'Rename?', createdAt: 1 }],
+    },
+  ])
+  const comment = await writes.request('session', URL, { kind: 'comment', body: 'Looks good overall.' })
+  const reply = await writes.request('session', URL, { kind: 'reply', threadId: 'T1', body: 'Thanks, resolved.' })
+  const line = await writes.request('session', URL, {
+    kind: 'line-comment',
+    comment: { path: 'a.ts', line: 3, body: 'Nit' },
+  })
+  const review = await writes.request('session', URL, {
+    kind: 'review',
+    verdict: 'comment',
+    body: 'Two nits.',
+    comments: [],
+  })
+  expect([comment, reply, line, review].map((entry) => [entry.state, entry.role])).toEqual([
+    ['waiting', 'reviewer'],
+    ['waiting', 'reviewer'],
+    ['waiting', 'reviewer'],
+    ['waiting', 'reviewer'],
+  ])
+  expect(forge.commentOnPullRequest).not.toHaveBeenCalled()
+  expect(forge.replyToThread).not.toHaveBeenCalled()
+  // Resolving the reviewer's own thread is not a message to anyone: it goes at once, by a comment's id too.
+  const resolved = await writes.request('session', URL, { kind: 'thread-status', threadId: 'C1', status: 'resolved' })
+  expect(resolved.state).toBe('posted')
+  expect(forge.setThreadStatus).toHaveBeenCalledWith('/repo', URL, 'T1', 'resolved')
+  expect(writes.get(comment.cardId)!.role).toBe('reviewer')
+})
+
+it('a comment carrying a secret waits even on the person’s own pull request in Full access', async () => {
+  ownPullRequest()
+  session.settings.access = 'full'
+  const outcome = await writes.request('session', URL, {
+    kind: 'comment',
+    body: 'Use token ghp_abcdefghijklmnopqrstuvwxyz0123456789 for CI',
+  })
+  expect(outcome.state).toBe('waiting')
+  expect(forge.commentOnPullRequest).not.toHaveBeenCalled()
+})
+
+it('refuses approving or requesting changes on the person’s own pull request', async () => {
+  ownPullRequest()
+  await expect(
+    writes.request('session', URL, { kind: 'review', verdict: 'approve', body: '', comments: [] }),
+  ).rejects.toThrow('You cannot approve your own pull request')
+  await expect(
+    writes.request('session', URL, { kind: 'review', verdict: 'request-changes', body: 'x', comments: [] }),
+  ).rejects.toThrow('You cannot request changes on your own pull request')
+  await expect(writes.request('session', URL, { kind: 'withdraw-review' })).rejects.toThrow(/no review of yours/)
+})
+
+it('never posts twice on a retry: the same write soon after is the earlier one', async () => {
+  ownPullRequest()
+  session.settings.access = 'full'
+  const first = await writes.request('session', URL, { kind: 'comment', body: 'CI is green.' })
+  const again = await writes.request('session', URL, { kind: 'comment', body: 'CI is green.' })
+  expect(first.state).toBe('posted')
+  expect(again).toMatchObject({ state: 'posted', duplicate: true, cardId: first.cardId })
+  expect(forge.commentOnPullRequest).toHaveBeenCalledTimes(1)
+})
+
+it('reports a reply already on the thread instead of posting it again, and names unknown ids clearly', async () => {
+  ownPullRequest()
+  session.settings.access = 'full'
+  vi.mocked(forge.reviewThreads).mockResolvedValue([
+    {
+      id: 'T1',
+      path: 'a.ts',
+      line: 3,
+      outdated: false,
+      resolved: false,
+      resolvable: true,
+      comments: [
+        { id: 'C1', author: 'ana', bot: false, trusted: true, body: 'Rename?', createdAt: 1 },
+        { id: 'C2', author: 'me', bot: false, trusted: true, body: 'Done.', createdAt: Date.now() - 1_000 },
+      ],
+    },
+  ])
+  const outcome = await writes.request('session', URL, { kind: 'reply', threadId: 'T1', body: 'Done.' })
+  expect(outcome).toMatchObject({ state: 'posted', duplicate: true })
+  expect(forge.replyToThread).not.toHaveBeenCalled()
+  expect(writes.postedIds(URL)).toEqual(['C2'])
+  await expect(writes.request('session', URL, { kind: 'reply', threadId: 'nope', body: 'Hi' })).rejects.toThrow(
+    'Pull request #7 has no review thread or comment nope. Use a threadId or commentId from pull_request_threads.',
+  )
+})
+
+it('sends several replies together and remembers every id as Ramu’s', async () => {
+  ownPullRequest()
+  session.settings.access = 'full'
+  const thread = (id: string) => ({
+    id,
+    path: 'a.ts',
+    line: 1,
+    outdated: false,
+    resolved: false,
+    resolvable: true,
+    comments: [{ id: `${id}-c`, author: 'ana', bot: false, trusted: true, body: 'Why?', createdAt: 1 }],
+  })
+  vi.mocked(forge.reviewThreads).mockResolvedValue([thread('T1'), thread('T2')])
+  vi.mocked(forge.replyBatch).mockResolvedValue(['R1', 'R2'])
+  const outcome = await writes.request('session', URL, {
+    kind: 'replies',
+    replies: [
+      { threadId: 'T1-c', body: 'Because of X.' },
+      { threadId: 'T2', body: 'Because of Y.' },
+    ],
+  })
+  expect(outcome.state).toBe('posted')
+  expect(forge.replyBatch).toHaveBeenCalledWith('/repo', URL, [
+    { threadId: 'T1', body: 'Because of X.' },
+    { threadId: 'T2', body: 'Because of Y.' },
+  ])
+  expect(writes.postedIds(URL)).toEqual(['R1', 'R2'])
+  await expect(
+    writes.request('session', URL, {
+      kind: 'replies',
+      replies: [
+        { threadId: 'T1', body: 'a' },
+        { threadId: 'T1-c', body: 'b' },
+      ],
+    }),
+  ).rejects.toThrow('Two replies go to the same thread')
+})
+
+it('takes the thread’s one linked pull request when none is named', async () => {
+  await expect(writes.request('session', undefined, { kind: 'comment', body: 'Hi' })).rejects.toThrow(/none linked/)
+  writes.linked = () => [URL, 'https://github.com/o/r/pull/8']
+  await expect(writes.request('session', undefined, { kind: 'comment', body: 'Hi' })).rejects.toThrow(
+    /2 linked pull requests/,
+  )
+  writes.linked = () => [URL]
+  const outcome = await writes.request('session', undefined, { kind: 'comment', body: 'Hi' })
+  expect(writes.get(outcome.cardId)!.url).toBe(URL)
+})
+
+it('follows the author’s answers after a review of someone else’s pull request goes out', async () => {
+  const reviewed = vi.fn()
+  writes.reviewed = reviewed
+  const { cardId } = await writes.request('session', URL, {
+    kind: 'review',
+    verdict: 'comment',
+    body: 'Nits.',
+    comments: [],
+  })
+  await writes.post(cardId)
+  expect(forge.submitReview).toHaveBeenCalled()
+  expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL)
 })

@@ -1339,6 +1339,7 @@ registerForgeAdapter({
   pullRequestTimeline,
   reviewThreads: pulls.reviewThreads,
   replyToThread: pulls.replyToThread,
+  replyBatch: pulls.replyBatch,
   resolveThread: pulls.resolveThread,
   requestReviews: pulls.requestReviews,
   submitReview: pulls.submitReview,

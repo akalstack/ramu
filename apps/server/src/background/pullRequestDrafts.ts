@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  PullRequestRole,
   ReviewCommentDraft,
   PullRequestDraftBatch,
   ReviewDraftBatch,
@@ -12,19 +13,24 @@ import type {
 } from '@ramu/shared/types'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { coversPath } from '../agent/covers'
+import { outcomeRefusal, REPLY_OUTCOMES, threadStarter, withReplySuggestion } from '@ramu/shared/pullRequestRoles'
+import { supportsPullRequest, unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import {
   deleteComment,
   pullRequestStatus,
+  replyBatch,
   replyToThread,
   requestReviews,
   resolveThread,
   reviewThreads,
+  serviceOf,
+  setThreadStatus,
   submitReview,
 } from '../workspace/forge'
 import { currentBranch, push } from '../workspace/git'
+import type { PullRequestPlace } from './pullRequestWrites'
 
 const KEY = 'pull-request-drafts'
 
@@ -41,23 +47,33 @@ const MAX_COMMENTS = 100
  */
 function mergeComments(
   current: ReviewCommentDraft[],
-  given: { id?: string; path: string; line: number; body: string }[],
+  given: (Omit<ReviewCommentDraft, 'id'> & { id?: string })[],
   remove: string[],
 ): ReviewCommentDraft[] {
   const next = current.filter((comment) => !remove.includes(comment.id))
-  for (const { id, path, line, body } of given) {
+  for (const { id, ...comment } of given) {
     const at = next.findIndex(
-      (comment) => (id !== undefined && comment.id === id) || (comment.path === path && comment.line === line),
+      (entry) => (id !== undefined && entry.id === id) || (entry.path === comment.path && entry.line === comment.line),
     )
-    if (at >= 0) next[at] = { ...next[at]!, path, line, body }
-    else next.push({ id: randomUUID(), path, line, body })
+    if (at >= 0) next[at] = { id: next[at]!.id, ...comment }
+    else next.push({ id: randomUUID(), ...comment })
   }
   return next
 }
 
+/** How a pull request is named in every pull request tool: its link, its number, or nothing for the linked one. */
+const pullRequestInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2000)
+  .optional()
+  .describe('The pull request’s link or number; leave it out for the one pull request linked to this thread.')
+
 /**
- * What agents draft for pull requests: replies to review threads on the person's own pull request, and reviews of
- * someone else's. Nothing reaches the hosting service until the person sends it.
+ * What agents draft for pull requests: replies to review threads (as the author on the person's own pull request, or as
+ * the reviewer answering the author on someone else's) and reviews of someone else's. Nothing reaches the hosting
+ * service until the person sends it.
  */
 export class PullRequestDrafts {
   constructor(
@@ -67,6 +83,13 @@ export class PullRequestDrafts {
     /** The account a repository's pull requests are read as, so the person's own comments are never "reviewers". */
     private readonly viewer: (repoId: string) => string | null = () => null,
   ) {}
+
+  /** Set by the server: finds a thread's pull request the way every pull request tool names one. */
+  locate: (sessionId: string, reference?: string) => Promise<PullRequestPlace> = () =>
+    Promise.reject(new Error('Pull requests are unavailable on this host.'))
+
+  /** Set by the server: a review went out from a thread, which then follows the author's answers. */
+  reviewed: (sessionId: string, cwd: string, repoId: string, url: string) => void = () => {}
 
   /** People to ask for review again: everyone trusted who commented in the round, except the person and bots. */
   reviewersOf(repoId: string, threads: PullRequestThread[]): string[] {
@@ -81,39 +104,40 @@ export class PullRequestDrafts {
     return [...new Set(names)]
   }
 
-  /** The session's checkout of `url`, found among its repositories. */
-  private async checkoutOf(sessionId: string, url: string) {
-    const session = this.agents.get(sessionId)
-    for (const binding of this.workspace.listBindings(session.taskId)) {
-      if (binding.folderOnly || binding.notGit || !coversPath(session.covers, binding.cwd)) continue
-      const status = await pullRequestStatus(binding.cwd, url).catch(() => null)
-      if (status?.pullRequest?.url === url) return { binding, pr: status.pullRequest }
-    }
-    throw new Error('Check out the branch of that pull request in this thread first.')
-  }
-
-  /** The thread's open round for `url`, started from the service's open threads when there is none yet. */
-  private async repliesFor(sessionId: string, url: string): Promise<ReviewReplyBatch> {
-    const batch = this.get(url)
+  /** The thread's open round for a pull request, started from the service's open threads when there is none yet. */
+  private async repliesFor(sessionId: string, place: PullRequestPlace): Promise<ReviewReplyBatch> {
+    const batch = this.get(place.url)
     if (batch?.kind === 'replies' && batch.sessionId === sessionId) return batch
-    const { binding, pr } = await this.checkoutOf(sessionId, url)
-    const threads = (await reviewThreads(binding.cwd, url)).filter((thread) => !thread.resolved)
+    const status = await pullRequestStatus(place.cwd, place.url)
+    // The author answers what is still open; a reviewer follows up on the threads they started, resolved ones too,
+    // since an author may resolve a thread the change does not address.
+    const threads = (await reviewThreads(place.cwd, place.url)).filter((thread) =>
+      place.role === 'author'
+        ? !thread.resolved
+        : threadStarter(thread, place.account, new Set(this.postedIds(place.url))) !== 'other',
+    )
     return this.begin({
-      url,
-      number: pr.number,
-      repoId: binding.repoId,
-      branch: pr.headBranch,
+      url: place.url,
+      number: place.number,
+      repoId: place.repoId,
+      branch: status.pullRequest?.headBranch ?? '',
       sessionId,
+      role: place.role,
       threads,
-      reviewers: this.reviewersOf(binding.repoId, threads),
+      reviewers: place.role === 'author' ? this.reviewersOf(place.repoId, threads) : [],
     })
   }
 
-  private async reviewFor(sessionId: string, url: string): Promise<ReviewDraftBatch> {
-    const batch = this.get(url)
+  private reviewFor(sessionId: string, place: PullRequestPlace): ReviewDraftBatch {
+    const batch = this.get(place.url)
     if (batch?.kind === 'review' && batch.sessionId === sessionId) return batch
-    const { binding, pr } = await this.checkoutOf(sessionId, url)
-    return this.beginReview({ url, number: pr.number, repoId: binding.repoId, sessionId })
+    return this.beginReview({ url: place.url, number: place.number, repoId: place.repoId, sessionId })
+  }
+
+  /** The comment ids posted from reply rounds still kept, so threads can say which words were Ramu's. */
+  postedIds(url: string): string[] {
+    const batch = this.get(url)
+    return batch?.kind === 'replies' ? batch.drafts.flatMap((draft) => (draft.postedId ? [draft.postedId] : [])) : []
   }
 
   list(): PullRequestDraftBatch[] {
@@ -173,13 +197,14 @@ export class PullRequestDrafts {
     repoId: string
     branch: string
     sessionId: string
+    role: PullRequestRole
     threads: PullRequestThread[]
     reviewers: string[]
   }): ReviewReplyBatch {
     const previous = this.get(input.url)
     // A new round keeps drafts the person has not sent yet for threads that are still in it.
     const kept =
-      previous?.kind === 'replies'
+      previous?.kind === 'replies' && (previous.role ?? 'author') === input.role
         ? previous.drafts.filter(
             (draft) => !draft.postedId && input.threads.some((thread) => thread.id === draft.threadId),
           )
@@ -217,18 +242,21 @@ export class PullRequestDrafts {
       'review_drafts',
       {
         description:
-          'Read what is drafted for a pull request in this thread: each review thread with its comments and the current reply and outcome, including edits the person made. Use it before revising drafts when the person asks for changes.',
-        inputSchema: { url: z.string().url().max(2000) },
+          'Read what is drafted for a pull request in this thread, as the author’s replies or as a review: each review thread with its comments and the current reply and outcome, or the review’s verdict, body and comments, including edits the person made. Use it before revising drafts when the person asks for changes.',
+        inputSchema: { pullRequest: pullRequestInput },
       },
-      ({ url }) =>
-        result(() => {
-          const batch = this.get(url)
-          if (!batch || batch.sessionId !== sessionId) return { drafted: false }
+      ({ pullRequest }) =>
+        result(async () => {
+          const place = await this.locate(sessionId, pullRequest)
+          const batch = this.get(place.url)
+          if (!batch || batch.sessionId !== sessionId) return { drafted: false, role: place.role }
           if (batch.kind === 'review')
             return { drafted: true, kind: 'review', verdict: batch.verdict, body: batch.body, comments: batch.comments }
           return {
             drafted: true,
             kind: 'replies',
+            role: batch.role ?? 'author',
+            outcomes: REPLY_OUTCOMES[batch.role ?? 'author'],
             threads: batch.threads.map((thread) => ({
               threadId: thread.id,
               where: thread.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : 'conversation',
@@ -244,44 +272,57 @@ export class PullRequestDrafts {
       'review_reply',
       {
         description:
-          'Record your answer to one review thread of a pull request you were asked to address. outcome: fixed (you committed the change; give the commit), no-change (explain why the code stays), question (ask the reviewer one specific question), skipped (nothing to post). Write reply to the reviewer, briefly, in the first person of the pull request author. Calling it again for the same thread replaces the draft, which is how to revise one when the person asks. Ramu shows the drafts to the person, who sends them; never push or post replies yourself.',
+          'Record your answer to one review thread of a pull request, for the person to check and send; never post or push replies yourself. It works from both sides. On the person’s own pull request, answering its reviewers as the author: fixed (you committed the change; give the commit), no-change (explain why the code stays), question (ask the reviewer one specific question). On someone else’s pull request, as its reviewer answering the author: resolved (their reply or new commits address it; the thread is resolved, and reply may thank them or be empty), follow-up (not addressed yet; say what is still missing, and a resolved thread is reopened), question. skipped posts nothing on either side. suggestion adds a suggested change for the thread’s line. Calling it again for the same thread replaces the draft, which is how to revise one when the person asks. The result names the side and its outcomes.',
         inputSchema: {
-          url: z.string().url().max(2000),
-          threadId: z.string().min(1).max(300),
-          outcome: z.enum(['fixed', 'no-change', 'question', 'skipped']),
+          pullRequest: pullRequestInput,
+          threadId: z.string().min(1).max(300).describe('A threadId or commentId from pull_request_threads.'),
+          outcome: z.enum(['fixed', 'no-change', 'question', 'skipped', 'resolved', 'follow-up']),
           reply: z.string().max(MAX_REPLY),
+          suggestion: z.string().max(MAX_REPLY).optional(),
           commit: z
             .string()
             .regex(/^[0-9a-f]{7,40}$/i)
             .optional(),
         },
       },
-      ({ url, threadId, outcome, reply, commit }) =>
+      ({ pullRequest, threadId, outcome, reply, suggestion, commit }) =>
         result(async () => {
-          const batch = await this.repliesFor(sessionId, url)
-          if (!batch.threads.some((thread) => thread.id === threadId))
-            throw new Error('That review thread is not part of this round. Use a thread id from the feedback.')
-          if (outcome !== 'skipped' && !reply.trim()) throw new Error('Write the reply the reviewer will read.')
-          const draft: ReviewReplyDraft = { threadId, outcome, reply: reply.trim(), commit: commit ?? null }
+          const place = await this.locate(sessionId, pullRequest)
+          const refusal = outcomeRefusal(place.role, outcome)
+          if (refusal) throw new Error(refusal)
+          if (suggestion !== undefined && !supportsPullRequest(place.service, 'suggestion'))
+            throw new Error(unsupportedPullRequestText(place.service, 'suggestion'))
+          const batch = await this.repliesFor(sessionId, place)
+          const thread =
+            batch.threads.find((entry) => entry.id === threadId) ??
+            batch.threads.find((entry) => entry.comments.some((comment) => comment.id === threadId))
+          if (!thread)
+            throw new Error(
+              'That review thread is not part of this round. Use a threadId from the feedback or from pull_request_threads.',
+            )
+          const text = withReplySuggestion(place.service, reply.trim(), suggestion)
+          if (!['skipped', 'resolved'].includes(outcome) && !text.trim())
+            throw new Error('Write the reply the other side will read.')
+          const draft: ReviewReplyDraft = { threadId: thread.id, outcome, reply: text.trim(), commit: commit ?? null }
           this.upsert(
             this.carded(sessionId, {
               ...batch,
-              drafts: [...batch.drafts.filter((entry) => entry.threadId !== threadId), draft],
+              drafts: [...batch.drafts.filter((entry) => entry.threadId !== thread.id), draft],
             }),
           )
           const left = batch.threads.filter(
-            (thread) => thread.id !== threadId && !batch.drafts.some((entry) => entry.threadId === thread.id),
+            (entry) => entry.id !== thread.id && !batch.drafts.some((other) => other.threadId === entry.id),
           ).length
-          return { recorded: true, threadsLeft: left }
+          return { recorded: true, role: place.role, threadsLeft: left }
         }),
     )
     server.registerTool(
       'draft_review',
       {
         description:
-          "Record or revise your review of a pull request you were asked to review. The draft is kept, with the person's edits, until they post it, so a later call or a later review thread builds on it: read it first with review_drafts. verdict (comment, approve or request-changes) and body (a short summary, posted to the author: about the change only, never about your own checkout or checks you could not run) replace the draft's when given. Each of comments (path relative to the repository, line number in the changed file of the new version, body) updates the draft comment with the same id, or else the one on the same path and line, and is added otherwise; comments not listed stay. remove takes the ids of comments to delete. url is the pull request's address; it may be left out in a thread started to review one pull request. Ramu shows the draft to the person, who edits and posts it; never post reviews yourself.",
+          "Record or revise your review of a pull request you were asked to review. The draft is kept, with the person's edits, until they post it, so a later call or a later review thread builds on it: read it first with review_drafts. verdict (comment, approve or request-changes) and body (a short summary, posted to the author: about the change only, never about your own checkout or checks you could not run) replace the draft's when given. Each of comments (path relative to the repository, line number in the changed file of the new version, body, and optionally startLine for a range, side old for the base's version, and suggestion for a suggested change) updates the draft comment with the same id, or else the one on the same path and line, and is added otherwise; comments not listed stay. remove takes the ids of comments to delete. pullRequest names it by link or number, and may be left out in a thread started to review one pull request. It is for someone else's pull request: on the person's own one, answer reviewers with review_reply. After the author answers your review, update the verdict here (approve once everything is addressed). Ramu shows the draft to the person, who edits and posts it; never post reviews yourself.",
         inputSchema: {
-          url: z.string().url().max(2000).optional(),
+          pullRequest: pullRequestInput,
           verdict: z.enum(['comment', 'approve', 'request-changes']).optional(),
           body: z.string().max(20_000).optional(),
           /** What models often call the body; read the same way so a review is not refused for its name. */
@@ -292,7 +333,10 @@ export class PullRequestDrafts {
                 id: z.string().max(100).optional(),
                 path: z.string().min(1).max(1000),
                 line: z.number().int().positive(),
+                startLine: z.number().int().positive().optional(),
+                side: z.enum(['new', 'old']).optional(),
                 body: z.string().min(1).max(MAX_REPLY),
+                suggestion: z.string().max(MAX_REPLY).optional(),
               }),
             )
             .max(60)
@@ -300,11 +344,20 @@ export class PullRequestDrafts {
           remove: z.array(z.string().max(100)).max(100).default([]),
         },
       },
-      ({ url, verdict, body, summary, comments, remove }) =>
+      ({ pullRequest, verdict, body, summary, comments, remove }) =>
         result(async () => {
-          const address = url ?? this.reviewOf(sessionId)?.url
-          if (!address) throw new Error("Give the pull request's url: this thread has no review to draft yet.")
-          const batch = await this.reviewFor(sessionId, address)
+          const place = await this.locate(sessionId, pullRequest ?? this.reviewOf(sessionId)?.url)
+          if (place.role === 'author')
+            throw new Error(
+              'This is your own pull request: you cannot review it. Answer its reviewers with review_reply instead.',
+            )
+          if ((comments ?? []).some((comment) => comment.suggestion !== undefined)) {
+            if (!supportsPullRequest(place.service, 'suggestion'))
+              throw new Error(unsupportedPullRequestText(place.service, 'suggestion'))
+            if ((comments ?? []).some((comment) => comment.suggestion !== undefined && comment.side === 'old'))
+              throw new Error('A suggested change goes on the new version of a line, not the old one.')
+          }
+          const batch = this.reviewFor(sessionId, place)
           const merged = mergeComments(batch.comments, comments ?? [], remove ?? [])
           if (merged.length > MAX_COMMENTS)
             throw new Error(`A review holds at most ${MAX_COMMENTS} comments. Remove some before adding more.`)
@@ -375,8 +428,11 @@ export class PullRequestDrafts {
   }
 
   /**
-   * Pushes (when asked), then posts each checked reply, then resolves and re-requests review. A failed push posts
-   * nothing. Each posted reply is recorded at once, and a reply already on the thread is never posted again.
+   * Sends a round. As the author: pushes (when asked), then posts each checked reply, resolves what was fixed and asks
+   * for review again. As the reviewer: nothing is pushed; replies go out, threads the author addressed are resolved and
+   * ones still open are reopened. Replies go together as one review where the service can, so people are told once. A
+   * failed push posts nothing. Each posted reply is recorded at once, and a reply already on the thread is never posted
+   * again.
    */
   async sendReplies(
     batchId: string,
@@ -387,6 +443,7 @@ export class PullRequestDrafts {
     const found = this.list().find((entry) => entry.id === batchId)
     if (found?.kind !== 'replies')
       throw new Error('These replies were already sent or replaced. Refresh and try again.')
+    const role = found.role ?? 'author'
     let batch: ReviewReplyBatch = {
       ...found,
       drafts: found.drafts.map((draft) => {
@@ -394,14 +451,16 @@ export class PullRequestDrafts {
         return edit ? { ...draft, outcome: edit.outcome, reply: edit.reply.trim().slice(0, MAX_REPLY) } : draft
       }),
     }
+    const wrong = batch.drafts.find((draft) => outcomeRefusal(role, draft.outcome))
+    if (wrong) throw new Error(outcomeRefusal(role, wrong.outcome)!)
     const cwd = this.cwdOf(batch)
-    if ((await currentBranch(cwd)) !== batch.branch)
+    if (role === 'author' && (await currentBranch(cwd)) !== batch.branch)
       throw new Error(`Switch back to ${batch.branch} first. Nothing was pushed or posted.`)
     const status = await pullRequestStatus(cwd, batch.url)
     if (status.pullRequest?.state !== 'open')
       throw new Error('This pull request is no longer open. Nothing was posted.')
     let pushed = false
-    if (input.push) {
+    if (input.push && role === 'author') {
       await push(cwd, batch.branch)
       pushed = true
     }
@@ -416,29 +475,76 @@ export class PullRequestDrafts {
       }
       this.upsert(batch)
     }
-    for (const draft of batch.drafts) {
-      if (draft.outcome === 'skipped' || draft.postedId || !draft.reply) continue
-      if (only && draft.outcome !== only) continue
-      const body =
-        draft.outcome === 'fixed' && draft.commit ? `${draft.reply}\n\nFixed in ${draft.commit}.` : draft.reply
+    const bodyOf = (draft: ReviewReplyDraft) =>
+      draft.outcome === 'fixed' && draft.commit ? `${draft.reply}\n\nFixed in ${draft.commit}.` : draft.reply
+    const due = batch.drafts.filter(
+      (draft) => draft.outcome !== 'skipped' && draft.postedId == null && (!only || draft.outcome === only),
+    )
+    const outgoing: { draft: ReviewReplyDraft; body: string }[] = []
+    for (const draft of due) {
+      const body = bodyOf(draft)
       const thread = threads.find((entry) => entry.id === draft.threadId)
-      const already = thread?.comments.find((comment) => comment.createdAt >= found.createdAt && comment.body === body)
-      try {
-        const id = already?.id ?? (await replyToThread(cwd, batch.url, draft.threadId, body))
-        record(draft.threadId, { postedId: id, error: null })
+      const already = body
+        ? thread?.comments.find((comment) => comment.createdAt >= found.createdAt && comment.body === body)
+        : undefined
+      if (already) {
+        record(draft.threadId, { postedId: already.id, error: null })
         posted++
-        if (!already) postedIds.push(id)
-        if (input.resolveFixed && draft.outcome === 'fixed' && thread?.resolvable && !thread.resolved)
-          await resolveThread(cwd, batch.url, draft.threadId).catch(() => {})
+      } else if (body) outgoing.push({ draft, body })
+    }
+    // One review carries them all where the service has pending reviews; elsewhere each reply goes on its own.
+    if (outgoing.length > 1 && (await serviceOf(cwd)) === 'github') {
+      try {
+        const ids = await replyBatch(
+          cwd,
+          batch.url,
+          outgoing.map(({ draft, body }) => ({ threadId: draft.threadId, body })),
+        )
+        outgoing.forEach(({ draft }, index) => {
+          record(draft.threadId, { postedId: ids[index]!, error: null })
+          postedIds.push(ids[index]!)
+          posted++
+        })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
-        record(draft.threadId, { error: message })
-        failed.push({ threadId: draft.threadId, error: message })
+        for (const { draft } of outgoing) {
+          record(draft.threadId, { error: message })
+          failed.push({ threadId: draft.threadId, error: message })
+        }
       }
+    } else
+      for (const { draft, body } of outgoing) {
+        try {
+          const id = await replyToThread(cwd, batch.url, draft.threadId, body)
+          record(draft.threadId, { postedId: id, error: null })
+          postedIds.push(id)
+          posted++
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          record(draft.threadId, { error: message })
+          failed.push({ threadId: draft.threadId, error: message })
+        }
+      }
+    // Settling threads follows the replies: a thread whose reply failed stays as it was.
+    for (const draft of due) {
+      if (failed.some((entry) => entry.threadId === draft.threadId)) continue
+      const thread = threads.find((entry) => entry.id === draft.threadId)
+      if (!thread?.resolvable) continue
+      const settle = draft.outcome === 'fixed' || draft.outcome === 'resolved'
+      if (settle && input.resolveFixed && !thread.resolved)
+        await resolveThread(cwd, batch.url, draft.threadId).catch(() => {})
+      if (draft.outcome === 'follow-up' && thread.resolved)
+        await setThreadStatus(cwd, batch.url, draft.threadId, 'active').catch(() => {})
     }
+    // A thread settled with no words counts as handled (an empty id), so the round can close.
+    for (const draft of due)
+      if (!draft.reply && draft.outcome === 'resolved' && !failed.some((entry) => entry.threadId === draft.threadId))
+        record(draft.threadId, { postedId: '', error: null })
     // Replies still waiting for the person keep the round open: review is asked for again once they are sent.
-    const waiting = batch.drafts.some((draft) => draft.outcome !== 'skipped' && !draft.postedId && draft.reply)
-    if (input.requestReview && batch.reviewers.length && !failed.length && !waiting)
+    const waiting = batch.drafts.some(
+      (draft) => draft.outcome !== 'skipped' && draft.postedId == null && (draft.reply || draft.outcome === 'resolved'),
+    )
+    if (role === 'author' && input.requestReview && batch.reviewers.length && !failed.length && !waiting)
       await requestReviews(cwd, batch.url, batch.reviewers).catch((error) =>
         failed.push({ threadId: '', error: error instanceof Error ? error.message : String(error) }),
       )
@@ -453,7 +559,8 @@ export class PullRequestDrafts {
   async sendFixed(sessionId: string): Promise<{ url: string; number: number; commentIds: string[] }[]> {
     const sent: { url: string; number: number; commentIds: string[] }[] = []
     for (const batch of this.list()) {
-      if (batch.kind !== 'replies' || batch.sessionId !== sessionId) continue
+      // Only the author's own fixes go out on their own; answers to someone else's pull request wait for the person.
+      if (batch.kind !== 'replies' || batch.sessionId !== sessionId || (batch.role ?? 'author') !== 'author') continue
       if (!batch.drafts.some((draft) => draft.outcome === 'fixed' && !draft.postedId && draft.reply)) continue
       try {
         const result = await this.sendReplies(
@@ -482,18 +589,21 @@ export class PullRequestDrafts {
     throw new Error('The pull request’s checkout is gone. Delete the replies on the Git host instead.')
   }
 
+  /** Posts a drafted review; the thread that drafted it then follows the author's answers to it. */
   async sendReview(
     batchId: string,
-    review: { verdict: ReviewVerdict; body: string; comments: { path: string; line: number; body: string }[] },
+    review: { verdict: ReviewVerdict; body: string; comments: Omit<ReviewCommentDraft, 'id'>[] },
   ): Promise<void> {
     const batch = this.list().find((entry) => entry.id === batchId)
     if (batch?.kind !== 'review') throw new Error('This review was already posted or replaced. Refresh and try again.')
-    await submitReview(this.cwdOf(batch), batch.url, {
+    const cwd = this.cwdOf(batch)
+    await submitReview(cwd, batch.url, {
       verdict: review.verdict,
       body: review.body.trim(),
       comments: review.comments.map((comment) => ({ ...comment, id: randomUUID() })),
     })
     this.discard(batch.id)
+    this.reviewed(batch.sessionId, cwd, batch.repoId, batch.url)
   }
 
   /** Batches whose thread is gone go with it. */

@@ -483,3 +483,72 @@ describe('shipping threads', () => {
     expect(after).toHaveBeenCalledOnce()
   })
 })
+
+describe('the reviewer’s side', () => {
+  // The person (me) reviewed ana's pull request; the index knows who reads it.
+  const index = (group: 'mine' | 'review' = 'review') =>
+    ({
+      viewer: () => 'me',
+      known: () => [{ repoId: 'repo', pr: { url: pr.url, group } }],
+      link: vi.fn(),
+    }) as never
+  const begin = vi.fn()
+  beforeEach(() => {
+    pr.checks = []
+    begin.mockReset()
+    service.index = index()
+    service.drafts = { begin, get: () => null, reviewersOf: () => ['should-not-be-asked'] } as never
+  })
+
+  it('hears the author answer threads the person started, and nothing in other people’s threads', async () => {
+    threads = [thread('mine', [comment('m1', 'me')]), thread('others', [comment('o1', 'bo')])]
+    await watch()
+    await service.tick(0)
+    // The person's own comments are not news.
+    expect(enqueue).not.toHaveBeenCalled()
+    threads[0]!.comments.push(comment('m2', 'ana'))
+    threads[1]!.comments.push(comment('o2', 'ana'))
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    const text = enqueue.mock.calls[0]![1] as string
+    expect(text).toContain('The author answered your review on pull request #7')
+    expect(text).toContain('Thread id: mine')
+    expect(text).not.toContain('Thread id: others')
+    expect(text).toContain('Do not change files, commit or push')
+    expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Replies to your review on {0}' })
+    expect(begin).toHaveBeenCalledWith(expect.objectContaining({ role: 'reviewer', reviewers: [] }))
+    // The same answer never starts a second round.
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows up once on new commits while the person’s threads are still open', async () => {
+    threads = [thread('mine', [comment('m1', 'me')]), thread('done', [comment('d1', 'me')], true)]
+    await watch()
+    await service.tick(0)
+    expect(enqueue).not.toHaveBeenCalled()
+    pr.headCommit = 'sha2'
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    const text = enqueue.mock.calls[0]![1] as string
+    expect(text).toContain('The author pushed new commits to pull request #7')
+    expect(text).toContain('Thread id: mine')
+    expect(text).not.toContain('Thread id: done')
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    // Once every thread of the person's is settled, a push asks for nothing.
+    threads[0]!.resolved = true
+    pr.headCommit = 'sha3'
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays on the author’s side for the person’s own pull request', async () => {
+    service.index = index('mine')
+    threads = [thread('t1', [comment('c1', 'ana')])]
+    await watch()
+    await service.tick(0)
+    expect(enqueue.mock.calls[0]![1]).toContain('Address the open review feedback')
+    expect(begin).toHaveBeenCalledWith(expect.objectContaining({ role: 'author', reviewers: ['should-not-be-asked'] }))
+  })
+})

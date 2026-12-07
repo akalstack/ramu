@@ -1580,6 +1580,20 @@ pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
+pullRequestWrites.linked = (taskId) =>
+  pullRequestIndex
+    .linksOf(workspace.getTask(taskId))
+    .filter((pr) => pr.state === 'open')
+    .map((pr) => pr.url)
+pullRequestDrafts.locate = (sessionId, reference) => pullRequestWrites.place(sessionId, reference)
+// After a review goes out, the thread that wrote it hears the author's answers and later pushes, unless another
+// thread already follows that pull request or its branch is not checked out there.
+const followReview = (sessionId: string, cwd: string, repoId: string, url: string) => {
+  if (pullRequestWatches.following(cwd, url)) return
+  void pullRequestWatches.watch(cwd, repoId, url, sessionId, 'reviewer').catch(() => {})
+}
+pullRequestWrites.reviewed = followReview
+pullRequestDrafts.reviewed = followReview
 const ship = new ShipService(
   workspace,
   agents,

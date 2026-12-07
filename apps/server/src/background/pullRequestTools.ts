@@ -3,7 +3,19 @@ import { z } from 'zod'
 import { firstParagraph } from '@ramu/shared/approvalCard'
 import { coversPath } from '../agent/covers'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
-import { PULL_REQUEST_REACTIONS, PULL_REQUEST_SUPPORT } from '@ramu/shared/pullRequestSupport'
+import {
+  PULL_REQUEST_REACTIONS,
+  PULL_REQUEST_SUPPORT,
+  unsupportedPullRequestText,
+} from '@ramu/shared/pullRequestSupport'
+import {
+  awaitsAnswer,
+  commentSource,
+  mapOutdatedLine,
+  REPLY_OUTCOMES,
+  threadStarter,
+  withReplySuggestion,
+} from '@ramu/shared/pullRequestRoles'
 import type {
   ForgeStatus,
   PullRequestDraft,
@@ -18,9 +30,10 @@ import type { PullRequestWrites } from './pullRequestWrites'
 import type { PullRequestIndex } from './pullRequestIndex'
 import type { PullRequestWatchService } from './pullRequestWatches'
 import { gitOutgoing, outgoingFindings } from '../agent/secretGuard'
+import { git } from '../workspace/git'
 
 const GUIDE =
-  'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. In Full access comments, replies, line comments, resolving, reactions, reviewers and edits post at once and the card offers Undo; otherwise they wait for the person to press Post. Approving, requesting changes, withdrawing a review, merging, closing and changing the base branch always wait for the person, in every mode: say it is waiting, never claim it was done. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
+  'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. Name a pull request the same way in every tool: its link, its number in the thread’s only repository, or nothing for the one pull request linked to the thread. Name a thread by the threadId pull_request_threads gives, or by any commentId in it. Results say role: author on the person’s own pull request (answer reviewers, push fixes; never approve it), reviewer on someone else’s (review, answer the author, resolve; never push fixes to it). In Full access, on the person’s own pull request, comments, replies, resolving, reactions, reviewers and edits post at once and the card offers Undo; otherwise they wait for the person to press Post. Comments, replies and reviews on someone else’s pull request always wait for the person, and so do approving, requesting changes, withdrawing a review, merging, closing and changing the base branch, in every mode: say it is waiting, never claim it was done. Asking for the same write again soon returns the earlier one instead of posting twice. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
 
 /**
  * The full guide sits on the reading tools an agent calls first; every write repeats only what it must not get wrong,
@@ -34,10 +47,19 @@ const reference = z
   .trim()
   .min(1)
   .max(2000)
-  .describe('The pull request’s link, or its number in this thread’s repository.')
+  .optional()
+  .describe('The pull request’s link or number; leave it out for the one pull request linked to this thread.')
 const text = z.string().trim().min(1).max(20_000)
 const people = z.array(z.string().trim().min(1).max(200)).max(30)
-const commentId = z.string().trim().min(1).max(300).describe('A comment id from pull_request_threads.')
+const commentId = z.string().trim().min(1).max(300).describe('A commentId from pull_request_threads.')
+const threadId = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .describe('A threadId from pull_request_threads, or the commentId of any comment in that thread.')
+/** Review threads per page of pull_request_threads, so a long review does not flood the agent's context. */
+const THREADS_PAGE = 30
 const placement = {
   path: z.string().trim().min(1).max(1000).describe('File path relative to the repository.'),
   line: z.number().int().positive().max(10_000_000),
@@ -68,7 +90,9 @@ export function registerPullRequestTools(
   agents: AgentService,
   workspace: Workspace,
   index: PullRequestIndex,
-  watches: Pick<PullRequestWatchService, 'status' | 'watch'>,
+  watches: Pick<PullRequestWatchService, 'status' | 'watch'> & {
+    drafts?: { postedIds(url: string): string[] } | null
+  },
   opener?: PullRequestOpener,
 ) {
   const result = async (work: () => unknown) => {
@@ -81,24 +105,28 @@ export function registerPullRequestTools(
       }
     }
   }
+  const outcomeOf = (outcome: Awaited<ReturnType<PullRequestWrites['request']>>) => ({
+    ...outcome,
+    meaning:
+      outcome.state === 'posted'
+        ? 'Posted. The card offers Undo where the service can take it back.'
+        : outcome.state === 'failed'
+          ? 'The service refused it; the error is in the card too.'
+          : outcome.role === 'reviewer'
+            ? 'Waiting in the card: words on someone else’s pull request always wait for the person to post them. Nothing was sent yet.'
+            : 'Waiting in the card for the person to post it. Nothing was sent yet.',
+    ...(outcome.duplicate
+      ? { note: 'The same write was asked for a moment ago or is already on the pull request; nothing new was sent.' }
+      : {}),
+  })
   const write = (name: string, description: string, input: z.ZodRawShape, build: (args: never) => PullRequestWrite) =>
     server.registerTool(
       name,
       { description: `${description} ${WRITE_NOTE}`, inputSchema: { pullRequest: reference, ...input } },
-      (args: { pullRequest: string }) =>
-        result(async () => {
-          const outcome = await writes.request(sessionId, args.pullRequest, build(args as never))
-          return {
-            ...outcome,
-            meaning:
-              outcome.state === 'posted'
-                ? 'Posted. The card offers Undo where the service can take it back.'
-                : outcome.state === 'failed'
-                  ? 'The service refused it; the error is in the card too.'
-                  : 'Waiting in the card for the person to post it. Nothing was sent yet.',
-          }
-        }),
+      (args: { pullRequest?: string }) =>
+        result(async () => outcomeOf(await writes.request(sessionId, args.pullRequest, build(args as never)))),
     )
+  const drafts = watches.drafts
 
   server.registerTool(
     'pull_request_list',
@@ -124,6 +152,7 @@ export function registerPullRequestTools(
                 title: pr.title,
                 url: pr.url,
                 author: pr.author,
+                role: pr.group === 'mine' ? 'author' : 'reviewer',
                 stage: pullRequestStage(pr),
                 base: pr.baseBranch,
                 head: pr.headBranch,
@@ -248,7 +277,7 @@ export function registerPullRequestTools(
     {
       description:
         'Removes a pull request from this thread, by its link or number, and keeps the thread’s branch from linking it back. Use it when the person says the thread no longer works on it. Returns the thread’s linked pull requests.',
-      inputSchema: { pullRequest: reference },
+      inputSchema: { pullRequest: reference.unwrap() },
     },
     ({ pullRequest }) =>
       result(async () => {
@@ -285,11 +314,13 @@ export function registerPullRequestTools(
           title: pr.title,
           url: pr.url,
           service: place.service,
+          role: place.role,
+          account: place.account,
           state: pr.state,
           draft: pr.draft,
           base: pr.baseBranch,
           head: pr.headBranch,
-          author: summary?.author ?? null,
+          author: place.author,
           body: body.slice(0, 20_000),
           reviewDecision: pr.reviewDecision,
           requestedReviewers: summary?.requestedReviewers ?? [],
@@ -314,82 +345,176 @@ export function registerPullRequestTools(
   server.registerTool(
     'pull_request_threads',
     {
-      description: `A pull request’s review threads (id, file and line, resolved or outdated, every comment with its author and id) and its conversation comments on no file. Use these ids for replies, resolving, edits and reactions. ${GUIDE}`,
-      inputSchema: { pullRequest: reference },
+      description: `A pull request’s review threads and its conversation comments on no file, a page at a time. Each thread has its threadId, file and line (for an outdated thread, also the line it was written on and where that code is now, when it can be found), whether it is resolved, who started it and whether the latest word is someone else’s; each comment its commentId, author and from: you (the person’s account), ramu (Ramu posting as them) or other. Use these ids for replies, resolving, edits and reactions. only: open threads, or awaiting for those whose latest comment is someone else’s. ${GUIDE}`,
+      inputSchema: {
+        pullRequest: reference,
+        only: z.enum(['all', 'open', 'awaiting']).optional(),
+        page: z.number().int().positive().max(100).optional(),
+      },
     },
-    ({ pullRequest }) =>
+    ({ pullRequest, only, page }) =>
       result(async () => {
         const place = await writes.place(sessionId, pullRequest)
-        const [threads, conversation] = await Promise.all([
+        const [threads, conversation, status] = await Promise.all([
           forge.reviewThreads(place.cwd, place.url),
           forge.pullRequestConversation(place.cwd, place.url),
+          forge.pullRequestStatus(place.cwd, place.url).catch(() => null),
         ])
+        const ramu = new Set([...writes.postedIds(place.url), ...(drafts?.postedIds(place.url) ?? [])])
+        const from = (comment: { id: string; author: string | null }) => commentSource(comment, place.account, ramu)
         const clip = (body: string) => body.slice(0, 4_000)
+        const head = status?.pullRequest?.headCommit
+        const chosen = threads.filter((thread) =>
+          only === 'open'
+            ? !thread.resolved
+            : only === 'awaiting'
+              ? !thread.resolved && awaitsAnswer(thread, place.account, ramu)
+              : true,
+        )
+        const at = page ?? 1
+        const shown = chosen.slice((at - 1) * THREADS_PAGE, at * THREADS_PAGE)
+        // An outdated thread is found again in today's file by its line's text, where the service says which commit
+        // it was written on and the checkout has that commit.
+        const moved = await Promise.all(
+          shown.map((thread) =>
+            thread.path && thread.originalLine && thread.originalCommit && head && thread.originalCommit !== head
+              ? currentLine(place.cwd, thread.path, thread.originalLine, thread.originalCommit, head)
+              : Promise.resolve(undefined),
+          ),
+        )
         return {
-          threads: threads.map((thread) => ({
+          role: place.role,
+          account: place.account,
+          total: chosen.length,
+          page: at,
+          ...(at * THREADS_PAGE < chosen.length ? { nextPage: at + 1 } : {}),
+          threads: shown.map((thread, index) => ({
             threadId: thread.id,
             where: thread.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : 'conversation',
             resolved: thread.resolved,
             outdated: thread.outdated,
+            ...(thread.outdated || moved[index] !== undefined
+              ? {
+                  writtenOnLine: thread.originalLine ?? null,
+                  currentLine: moved[index] ?? null,
+                }
+              : {}),
             resolvable: thread.resolvable,
+            startedBy: threadStarter(thread, place.account, ramu),
+            awaitingAnswer: !thread.resolved && awaitsAnswer(thread, place.account, ramu),
             comments: thread.comments.map((comment) => ({
               commentId: comment.id,
               author: comment.author,
+              from: from(comment),
               body: clip(comment.body),
             })),
           })),
-          conversation: conversation.map((comment) => ({
-            commentId: comment.id,
-            author: comment.author,
-            own: comment.own,
-            body: clip(comment.body),
-          })),
+          ...(at === 1
+            ? {
+                conversation: conversation.map((comment) => ({
+                  commentId: comment.id,
+                  ...(comment.threadId ? { threadId: comment.threadId } : {}),
+                  author: comment.author,
+                  from: from(comment),
+                  body: clip(comment.body),
+                })),
+              }
+            : {}),
+          replyOutcomes: REPLY_OUTCOMES[place.role],
         }
       }),
   )
 
   write(
     'pull_request_comment',
-    'Posts a comment on the pull request itself, on no file, such as test results or a summary.',
-    { body: text },
-    ({ body }: { body: string }) => ({ kind: 'comment', body }),
-  )
-  write(
-    'pull_request_reply',
-    'Replies in a review thread, or under a review’s summary, by threadId from pull_request_threads.',
-    { threadId: z.string().trim().min(1).max(300), body: text },
-    ({ threadId, body }: { threadId: string; body: string }) => ({ kind: 'reply', threadId, body }),
-  )
-  write(
-    'pull_request_line_comment',
-    'Posts one comment on a line or range of the changed code, outside a review, optionally with a suggested change.',
-    { ...placement, body: text },
+    'Posts a comment on the pull request itself, such as test results or a summary, or, with path and line, on a line or range of the changed code outside a review, optionally with a suggested change.',
+    {
+      body: text,
+      path: placement.path.optional(),
+      line: placement.line.optional(),
+      startLine: placement.startLine,
+      side: placement.side,
+      suggestion: placement.suggestion,
+    },
     (args: {
-      path: string
-      line: number
+      body: string
+      path?: string
+      line?: number
       startLine?: number
       side?: 'new' | 'old'
       suggestion?: string
-      body: string
-    }) => ({
-      kind: 'line-comment',
-      comment: args,
-    }),
+    }): PullRequestWrite => {
+      if (args.path === undefined && args.line === undefined) {
+        if (args.suggestion !== undefined || args.startLine !== undefined || args.side !== undefined)
+          throw new Error('A suggested change, range or side needs path and line.')
+        return { kind: 'comment', body: args.body }
+      }
+      if (args.path === undefined || args.line === undefined) throw new Error('Give both path and line, or neither.')
+      return {
+        kind: 'line-comment',
+        comment: {
+          path: args.path,
+          line: args.line,
+          body: args.body,
+          ...(args.startLine !== undefined ? { startLine: args.startLine } : {}),
+          ...(args.side ? { side: args.side } : {}),
+          ...(args.suggestion !== undefined ? { suggestion: args.suggestion } : {}),
+        },
+      }
+    },
+  )
+  server.registerTool(
+    'pull_request_reply',
+    {
+      description: `Replies in review threads, from either side: as the author answering a reviewer, or as the reviewer answering the author. Give threadId and body for one reply, or replies for several, which go out together as one review where the service can, so people are told once. suggestion adds a suggested change for the thread's line. For replies the person checks and sends as a round, with fixes pushed or threads settled, use review_reply instead. ${WRITE_NOTE}`,
+      inputSchema: {
+        pullRequest: reference,
+        threadId: threadId.optional(),
+        body: text.optional(),
+        suggestion: placement.suggestion,
+        replies: z
+          .array(z.object({ threadId, body: text, suggestion: placement.suggestion }))
+          .min(1)
+          .max(50)
+          .optional(),
+      },
+    },
+    (args) =>
+      result(async () => {
+        const place = await writes.place(sessionId, args.pullRequest)
+        const one = (entry: { threadId: string; body: string; suggestion?: string }) => ({
+          threadId: entry.threadId,
+          body: withReplySuggestion(place.service, entry.body, entry.suggestion),
+        })
+        if (args.replies && (args.threadId || args.body))
+          throw new Error('Give threadId and body, or replies, not both.')
+        if (!args.replies && (!args.threadId || !args.body)) throw new Error('Give threadId and body, or replies.')
+        const suggests =
+          args.suggestion !== undefined || !!args.replies?.some((entry) => entry.suggestion !== undefined)
+        if (suggests && !PULL_REQUEST_SUPPORT[place.service].suggestion)
+          throw new Error(unsupportedPullRequestText(place.service, 'suggestion'))
+        const write: PullRequestWrite = args.replies
+          ? args.replies.length === 1
+            ? { kind: 'reply', ...one(args.replies[0]!) }
+            : { kind: 'replies', replies: args.replies.map(one) }
+          : { kind: 'reply', ...one({ threadId: args.threadId!, body: args.body!, suggestion: args.suggestion }) }
+        return outcomeOf(await writes.request(sessionId, place.url, write))
+      }),
   )
   write(
     'pull_request_review',
-    'Submits one review: verdict comment, approve or request-changes, a summary, and line comments with optional suggested changes. Approving and requesting changes always wait for the person. For a review Ramu asked you to draft from the Pull requests page, use draft_review instead.',
+    'Submits one review of someone else’s pull request: verdict comment, approve or request-changes, a summary, and line comments with optional suggested changes; or verdict withdraw to take back this account’s approval or change request. On the person’s own pull request only a comment review is possible. Approving, requesting changes and withdrawing always wait for the person. For a review the person checks and edits before it goes out, use draft_review instead.',
     {
-      verdict: z.enum(['comment', 'approve', 'request-changes']),
-      body: z.string().trim().max(20_000),
+      verdict: z.enum(['comment', 'approve', 'request-changes', 'withdraw']),
+      body: z.string().trim().max(20_000).optional(),
       comments: z
         .array(z.object({ ...placement, body: text }))
         .max(60)
         .optional(),
     },
     (args: {
-      verdict: 'comment' | 'approve' | 'request-changes'
-      body: string
+      verdict: 'comment' | 'approve' | 'request-changes' | 'withdraw'
+      body?: string
       comments?: {
         path: string
         line: number
@@ -398,18 +523,26 @@ export function registerPullRequestTools(
         suggestion?: string
         body: string
       }[]
-    }) => ({
-      kind: 'review',
-      verdict: args.verdict,
-      body: args.body,
-      comments: (args.comments ?? []).map((comment, index) => ({ ...comment, id: String(index) })),
-    }),
+    }): PullRequestWrite => {
+      if (args.verdict === 'withdraw') {
+        if (args.body || args.comments?.length) throw new Error('Withdrawing a review takes no body or comments.')
+        return { kind: 'withdraw-review' }
+      }
+      if (!args.body && !args.comments?.length && args.verdict !== 'approve')
+        throw new Error('Write a summary or at least one line comment.')
+      return {
+        kind: 'review',
+        verdict: args.verdict,
+        body: args.body ?? '',
+        comments: (args.comments ?? []).map((comment, index) => ({ ...comment, id: String(index) })),
+      }
+    },
   )
   write(
     'pull_request_resolve',
-    'Resolves a review thread, or reopens it with status active. On Azure DevOps, wont-fix, by-design and closed are statuses too.',
+    'Resolves a review thread, or reopens (unresolves) it with status active, from either side. On Azure DevOps, wont-fix, by-design and closed are statuses too.',
     {
-      threadId: z.string().trim().min(1).max(300),
+      threadId,
       status: z.enum(['resolved', 'active', 'wont-fix', 'by-design', 'closed']).optional(),
     },
     ({
@@ -426,15 +559,16 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_edit_comment',
-    'Changes the text of a comment this account wrote.',
-    { commentId, body: text },
-    ({ commentId: id, body }: { commentId: string; body: string }) => ({ kind: 'edit-comment', commentId: id, body }),
-  )
-  write(
-    'pull_request_delete_comment',
-    'Deletes a comment this account wrote.',
-    { commentId },
-    ({ commentId: id }: { commentId: string }) => ({ kind: 'delete-comment', commentId: id }),
+    'Changes the text of a comment this account wrote, or with delete true deletes it. Deleting always waits for the person.',
+    { commentId, body: text.optional(), delete: z.boolean().optional() },
+    ({ commentId: id, body, delete: remove }: { commentId: string; body?: string; delete?: boolean }) => {
+      if (remove) {
+        if (body !== undefined) throw new Error('Give body to edit, or delete true, not both.')
+        return { kind: 'delete-comment', commentId: id }
+      }
+      if (body === undefined) throw new Error('Give the new body, or delete true.')
+      return { kind: 'edit-comment', commentId: id, body }
+    },
   )
   write(
     'pull_request_react',
@@ -459,12 +593,6 @@ export function registerPullRequestTools(
       if (!add?.length && !remove?.length) throw new Error('Name someone to add or remove.')
       return { kind: 'reviewers', add: add ?? [], remove: remove ?? [] }
     },
-  )
-  write(
-    'pull_request_withdraw_review',
-    'Takes back this account’s own approval or change request. Always waits for the person.',
-    {},
-    () => ({ kind: 'withdraw-review' }),
   )
   write(
     'pull_request_update',
@@ -531,4 +659,18 @@ export function registerPullRequestTools(
   write('pull_request_rerun_checks', 'Runs the failed checks of the latest commit again.', {}, () => ({
     kind: 'rerun-checks',
   }))
+}
+
+/** Where a line an outdated thread was written on sits in the pull request's head; null when it cannot be found. */
+async function currentLine(cwd: string, path: string, line: number, from: string, head: string) {
+  try {
+    const [before, after] = await Promise.all([
+      git(cwd, ['show', `${from}:${path}`]),
+      git(cwd, ['show', `${head}:${path}`]),
+    ])
+    return mapOutdatedLine(before, after, line)
+  } catch {
+    // The checkout may not have either commit, or the file is gone at the head.
+    return null
+  }
 }

@@ -529,12 +529,14 @@ interface RawThreads {
       author: { login: string } | null
       reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
       reviewThreads: {
+        pageInfo?: { hasNextPage: boolean; endCursor: string | null }
         nodes: {
           id: string
           isResolved: boolean
           isOutdated: boolean
           path: string
           line: number | null
+          originalLine?: number | null
           viewerCanResolve: boolean
           viewerCanUnresolve?: boolean
           comments: {
@@ -544,6 +546,7 @@ interface RawThreads {
               authorAssociation: string
               body: string
               createdAt: string
+              originalCommit?: { oid: string } | null
             }[]
           }
         }[]
@@ -562,6 +565,12 @@ interface RawThreads {
   }
 }
 
+const THREAD_FIELDS = `pageInfo { hasNextPage endCursor }
+        nodes {
+          id isResolved isOutdated path line originalLine viewerCanResolve viewerCanUnresolve
+          comments(first: 100) { nodes { id author { login __typename avatarUrl(size: 64) } authorAssociation body createdAt originalCommit { oid } } }
+        }`
+
 const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
@@ -569,15 +578,26 @@ const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
       author { login }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviewThreads(first: 100) {
-        nodes {
-          id isResolved isOutdated path line viewerCanResolve viewerCanUnresolve
-          comments(first: 50) { nodes { id author { login __typename avatarUrl(size: 64) } authorAssociation body createdAt } }
-        }
+        ${THREAD_FIELDS}
       }
       reviews(last: 30) { nodes { id state body author { login __typename avatarUrl(size: 64) } authorAssociation createdAt } }
     }
   }
 }`
+
+/** The next page of a long pull request's threads. */
+const MORE_THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        ${THREAD_FIELDS}
+      }
+    }
+  }
+}`
+
+/** Thread pages read at most, so a pull request with thousands of threads cannot keep a read going. */
+const THREAD_PAGES = 10
 
 const TRUSTED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
 
@@ -620,6 +640,10 @@ export function parseReviewThreads(raw: NonNullable<RawThreads['repository']['pu
       line: thread.line,
       outdated: thread.isOutdated,
       resolved: thread.isResolved,
+      ...(thread.originalLine !== undefined ? { originalLine: thread.originalLine } : {}),
+      ...(thread.comments.nodes[0]?.originalCommit?.oid
+        ? { originalCommit: thread.comments.nodes[0].originalCommit.oid }
+        : {}),
       // GitHub answers whether the viewer can take the next step, so a resolved thread asks about unresolving.
       resolvable: thread.isResolved ? thread.viewerCanUnresolve === true : thread.viewerCanResolve,
       comments: thread.comments.nodes.map(comment),
@@ -643,8 +667,20 @@ async function readThreads(cwd: string, url: string) {
   const raw = await githubGraphql<RawThreads>(cwd, THREADS_QUERY, { owner, repo, number })
   const pr = raw.repository.pullRequest
   if (!pr) throw new Error(`Pull request #${number} was not found with this account.`)
+  let page = pr.reviewThreads.pageInfo
+  for (let read = 1; page?.hasNextPage && page.endCursor && read < THREAD_PAGES; read++) {
+    const more = await githubGraphql<{
+      repository: { pullRequest: { reviewThreads: RawThreadPage } | null }
+    }>(cwd, MORE_THREADS_QUERY, { owner, repo, number, after: page.endCursor })
+    const next = more.repository.pullRequest?.reviewThreads
+    if (!next) break
+    pr.reviewThreads.nodes.push(...next.nodes)
+    page = next.pageInfo
+  }
   return { owner, repo, number, pr }
 }
+
+type RawThreadPage = NonNullable<RawThreads['repository']['pullRequest']>['reviewThreads']
 
 export async function reviewThreads(cwd: string, url: string): Promise<PullRequestThread[]> {
   return parseReviewThreads((await readThreads(cwd, url)).pr)
@@ -764,6 +800,59 @@ export async function replyToThread(cwd: string, url: string, threadId: string, 
     { id: threadId, body },
   )
   return result.addPullRequestReviewThreadReply.comment.id
+}
+
+/**
+ * Several replies as one review, so the author is told once: a pending review takes each inline thread's reply and is
+ * then submitted as a comment. Replies under review summaries or conversation comments go out on their own, since
+ * GitHub threads none there. When any inline reply fails the pending review is deleted, so nothing half-sent stays.
+ */
+export async function replyBatch(
+  cwd: string,
+  url: string,
+  replies: { threadId: string; body: string }[],
+): Promise<string[]> {
+  const inline = replies.filter(
+    (reply) => !reply.threadId.startsWith('review:') && !reply.threadId.startsWith(COMMENT_THREAD),
+  )
+  const ids = new Map<string, string>()
+  if (inline.length > 1) {
+    const { pr } = await readThreads(cwd, url)
+    const started = await githubGraphql<{ addPullRequestReview: { pullRequestReview: { id: string } } }>(
+      cwd,
+      'mutation($id: ID!) { addPullRequestReview(input: { pullRequestId: $id }) { pullRequestReview { id } } }',
+      { id: pr.id },
+    )
+    const reviewId = started.addPullRequestReview.pullRequestReview.id
+    try {
+      for (const reply of inline) {
+        const result = await githubGraphql<{ addPullRequestReviewThreadReply: { comment: { id: string } } }>(
+          cwd,
+          `mutation($id: ID!, $review: ID!, $body: String!) {
+            addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $id, pullRequestReviewId: $review, body: $body }) { comment { id } }
+          }`,
+          { id: reply.threadId, review: reviewId, body: reply.body },
+        )
+        ids.set(reply.threadId, result.addPullRequestReviewThreadReply.comment.id)
+      }
+      await githubGraphql(
+        cwd,
+        'mutation($id: ID!) { submitPullRequestReview(input: { pullRequestReviewId: $id, event: COMMENT }) { clientMutationId } }',
+        { id: reviewId },
+      )
+    } catch (error) {
+      await githubGraphql(
+        cwd,
+        'mutation($id: ID!) { deletePullRequestReview(input: { pullRequestReviewId: $id }) { clientMutationId } }',
+        { id: reviewId },
+      ).catch(() => {})
+      throw error
+    }
+  }
+  const out: string[] = []
+  for (const reply of replies)
+    out.push(ids.get(reply.threadId) ?? (await replyToThread(cwd, url, reply.threadId, reply.body)))
+  return out
 }
 
 export async function resolveThread(cwd: string, _url: string, threadId: string): Promise<void> {

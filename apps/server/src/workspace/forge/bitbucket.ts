@@ -969,6 +969,7 @@ export function parseComments(
       path: root.inline?.path ?? null,
       line: root.inline?.to ?? root.inline?.from ?? null,
       outdated: root.inline?.outdated === true,
+      ...(root.inline?.to ? { originalLine: root.inline.to } : {}),
       resolved: root.resolution != null,
       resolvable: true,
       comments: [root, ...(replies.get(root.id) ?? [])].map((comment) => {
@@ -989,8 +990,8 @@ export function parseComments(
 async function readComments(a: Access, id: number): Promise<RawComment[]> {
   const comments: RawComment[] = []
   let path: string | null = `/pullrequests/${id}/comments?pagelen=100`
-  // A long review runs to a few pages; five is far past what a thread hands to an agent.
-  for (let page = 0; path && page < 5; page++) {
+  // A long review runs to a few pages; ten is far past what a thread hands to an agent.
+  for (let page = 0; path && page < 10; page++) {
     const result: { values: RawComment[]; next?: string } = await repoApi(a, path)
     comments.push(...result.values)
     path = result.next?.startsWith(API)

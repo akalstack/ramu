@@ -4,6 +4,7 @@ import type {
   ForgeCheck,
   PullRequestFeedbackKind,
   PullRequestInfo,
+  PullRequestRole,
   PullRequestWatchStatus,
   PullRequestThread,
 } from '@ramu/shared/types'
@@ -20,7 +21,7 @@ import {
   resolvedConnectionId,
   reviewThreads,
 } from '../workspace/forge'
-import { reviewThreadsPrompt } from '../workspace/forge/reviewPrompt'
+import { reviewerFollowUpPrompt, reviewThreadsPrompt } from '../workspace/forge/reviewPrompt'
 import type { PullRequestDrafts } from './pullRequestDrafts'
 import type { PullRequestIndex } from './pullRequestIndex'
 import { fingerprint } from './inputGate'
@@ -54,6 +55,13 @@ interface Watch {
    * counts comments in resolved threads as seen and delivers the open ones.
    */
   seen?: string[]
+  /**
+   * The person's side: `author` hears reviewers on their own pull request, `reviewer` hears the author answer the
+   * threads they started on someone else's and new commits after their review. Absent means the author's.
+   */
+  role?: PullRequestRole
+  /** The head commit a reviewer's watch last looked at, so a later push starts a follow-up round once. */
+  head?: string
 }
 
 const PUSHES = 'branch-pushes'
@@ -164,7 +172,13 @@ export class PullRequestWatchService {
     }
   }
 
-  async watch(cwd: string, repoId: string, url: string, sessionId: string | null): Promise<void> {
+  async watch(
+    cwd: string,
+    repoId: string,
+    url: string,
+    sessionId: string | null,
+    role?: PullRequestRole,
+  ): Promise<void> {
     if (!sessionId) {
       this.remove((watch) => watch.cwd === cwd && watch.url === url)
       return
@@ -179,11 +193,34 @@ export class PullRequestWatchService {
     if (existing?.sessionId === sessionId) return
     const connectionId = await resolvedConnectionId(cwd)
     const account = await resolvedAccountChoice(cwd)
-    const watch: Watch = { id: randomUUID(), cwd, repoId, branch, url, sessionId, connectionId, account, delivered: {} }
+    const side = role ?? this.roleOf(url)
+    const watch: Watch = {
+      id: randomUUID(),
+      cwd,
+      repoId,
+      branch,
+      url,
+      sessionId,
+      connectionId,
+      account,
+      delivered: {},
+      ...(side === 'reviewer' ? { role: side, ...(pr.headCommit ? { head: pr.headCommit } : {}) } : {}),
+    }
     this.workspace.setAppState(KEY, [...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
     this.index?.link(this.agents.get(sessionId).taskId, repoId, linkOf(pr))
     this.changed()
     this.nextPoll = 0
+  }
+
+  /** The person's side of a pull request as the last list read it; their own unless it says otherwise. */
+  private roleOf(url: string): PullRequestRole {
+    const known = this.index?.known().find((entry) => entry.pr.url === url)?.pr
+    return known && known.group !== 'mine' ? 'reviewer' : 'author'
+  }
+
+  /** Which watch, if any, follows a pull request in a checkout; for the reviewer's side after a review goes out. */
+  following(cwd: string, url: string): string | null {
+    return this.list().find((watch) => watch.cwd === cwd && watch.url === url)?.sessionId ?? null
   }
 
   private remove(predicate: (watch: Watch) => boolean): void {
@@ -367,7 +404,12 @@ export class PullRequestWatchService {
     const watch = this.list().find((watch) => watch.cwd === cwd && watch.url === pr?.url)
     if (!watch || !pr || pr.state !== 'open') return null
     if (kind === 'reviews') {
-      const open = (await reviewThreads(cwd, watch.url)).filter((thread) => !thread.resolved)
+      const all = await reviewThreads(cwd, watch.url)
+      const viewer = this.index?.viewer(watch.repoId)?.toLowerCase() ?? null
+      const open =
+        watch.role === 'reviewer'
+          ? all.filter((thread) => !!viewer && thread.comments[0]?.author?.toLowerCase() === viewer)
+          : all.filter((thread) => !thread.resolved)
       if (!open.length) throw new Error(`Pull request #${pr.number} has no open review comments.`)
       if (!(await this.deliverReviews(watch, pr, open, null, true)))
         throw new Error('The watch or branch changed while collecting feedback. Refresh and try again.')
@@ -400,6 +442,7 @@ export class PullRequestWatchService {
     signature: string,
     prompt: string,
     manual = false,
+    label?: string,
   ): Promise<boolean> {
     // Fetching logs/reviews can take time: recheck cancellation, ownership and branch before queuing anything.
     if (this.stopping || !this.valid(watch) || (await currentBranch(watch.cwd)) !== watch.branch) return false
@@ -423,7 +466,9 @@ export class PullRequestWatchService {
         watch.sessionId,
         text,
         { cwd: watch.cwd, branch: watch.branch },
-        ramuMessage(kind === 'checks' ? 'Failing checks on {0}' : 'Review comments on {0}', { '0': watch.url }),
+        ramuMessage(label ?? (kind === 'checks' ? 'Failing checks on {0}' : 'Review comments on {0}'), {
+          '0': watch.url,
+        }),
       )
       this.workspace.setAppState(
         KEY,
@@ -451,11 +496,23 @@ export class PullRequestWatchService {
     threads: PullRequestThread[],
     fresh: Set<string> | null,
     manual = false,
+    pushed = false,
   ): Promise<boolean> {
-    const prompt = reviewThreadsPrompt(pr, threads, fresh ?? undefined)
+    const role = watch.role ?? 'author'
+    const prompt =
+      role === 'reviewer'
+        ? reviewerFollowUpPrompt(pr, threads, fresh ?? undefined, pushed)
+        : reviewThreadsPrompt(pr, threads, fresh ?? undefined)
     if (!prompt) return false
     const ids = threads.flatMap((thread) => thread.comments.map((comment) => comment.id))
-    const delivered = await this.deliver(watch, 'reviews', fingerprint(ids), prompt, manual)
+    const signature = fingerprint(pushed ? [...ids, pr.headCommit ?? ''] : ids)
+    const label =
+      role === 'reviewer'
+        ? pushed
+          ? 'New commits after your review of {0}'
+          : 'Replies to your review on {0}'
+        : undefined
+    const delivered = await this.deliver(watch, 'reviews', signature, prompt, manual, label)
     if (!delivered) return false
     this.markSeen(watch.id, ids)
     this.drafts?.begin({
@@ -464,8 +521,9 @@ export class PullRequestWatchService {
       repoId: watch.repoId,
       branch: watch.branch,
       sessionId: watch.sessionId,
+      role,
       threads,
-      reviewers: this.drafts.reviewersOf(watch.repoId, threads),
+      reviewers: role === 'author' ? this.drafts.reviewersOf(watch.repoId, threads) : [],
     })
     return true
   }
@@ -482,9 +540,10 @@ export class PullRequestWatchService {
   }
 
   /**
-   * New comments worth a round: in open threads, from trusted people other than the person, not yet seen, once the
-   * reviewer has gone quiet. While drafted replies wait to be sent, new comments wait too, so the agent is not
-   * interrupted mid-review.
+   * New comments worth a round, once the writer has gone quiet. On the person's own pull request: comments in open
+   * threads from trusted people other than the person. On someone else's, as its reviewer: the author's (or anyone
+   * else's) answers in threads the person started, and a push while those threads are still open, so the review is
+   * followed up. While drafted replies wait to be sent, new comments wait too, so the agent is not interrupted.
    */
   private async pollReviews(watch: Watch, pr: PullRequestInfo): Promise<void> {
     const threads = await reviewThreads(watch.cwd, watch.url)
@@ -499,9 +558,14 @@ export class PullRequestWatchService {
     }
     const seen = new Set(this.list().find((entry) => entry.id === watch.id)?.seen ?? [])
     const viewer = this.index?.viewer(watch.repoId)?.toLowerCase() ?? null
+    const reviewer = (current.role ?? 'author') === 'reviewer'
+    // A reviewer hears only about their own threads; without knowing the account there is nothing to tell apart.
+    if (reviewer && !viewer) return
+    const relevant = reviewer
+      ? threads.filter((thread) => thread.comments[0]?.author?.toLowerCase() === viewer)
+      : threads.filter((thread) => !thread.resolved)
     const fresh = new Set(
-      threads
-        .filter((thread) => !thread.resolved)
+      relevant
         .flatMap((thread) => thread.comments)
         .filter(
           (comment) =>
@@ -509,18 +573,39 @@ export class PullRequestWatchService {
         )
         .map((comment) => comment.id),
     )
-    if (!fresh.size) return
+    const head = pr.headCommit
+    const pushed =
+      reviewer && !!head && !!current.head && head !== current.head && relevant.some((thread) => !thread.resolved)
+    if (reviewer && head && !current.head) this.setHead(watch.id, head)
+    if (!fresh.size && !pushed) {
+      if (reviewer && head && current.head !== head) this.setHead(watch.id, head)
+      return
+    }
     // Still being written: look again at the next poll. Asking by hand (Address review comments) does not wait.
-    const newest = Math.max(
-      ...threads.flatMap((thread) => thread.comments.filter((c) => fresh.has(c.id)).map((c) => c.createdAt)),
-    )
-    if (Date.now() - newest < REVIEW_QUIET_MS) return
+    if (fresh.size) {
+      const newest = Math.max(
+        ...threads.flatMap((thread) => thread.comments.filter((c) => fresh.has(c.id)).map((c) => c.createdAt)),
+      )
+      if (Date.now() - newest < REVIEW_QUIET_MS) return
+    }
     if (this.ship?.held(watch.sessionId, 'reviews')) return
     const waiting = this.drafts?.get(watch.url)
-    if (waiting?.kind === 'replies' && waiting.drafts.some((draft) => !draft.postedId && draft.outcome !== 'skipped'))
+    if (
+      waiting?.kind === 'replies' &&
+      waiting.drafts.some((draft) => draft.postedId == null && draft.outcome !== 'skipped')
+    )
       return
-    const touched = threads.filter((thread) => thread.comments.some((comment) => fresh.has(comment.id)))
-    await this.deliverReviews(watch, pr, touched, fresh)
+    const touched = relevant.filter(
+      (thread) => thread.comments.some((comment) => fresh.has(comment.id)) || (pushed && !thread.resolved),
+    )
+    if (await this.deliverReviews(watch, pr, touched, fresh, false, pushed)) if (head) this.setHead(watch.id, head)
+  }
+
+  private setHead(watchId: string, head: string): void {
+    this.workspace.setAppState(
+      KEY,
+      this.list().map((entry) => (entry.id === watchId ? { ...entry, head } : entry)),
+    )
   }
 
   private suspended(watch: Pick<Watch, 'sessionId'>): boolean {

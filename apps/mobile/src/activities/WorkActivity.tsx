@@ -82,7 +82,7 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
             : 'Limit reached'
           : status === 'input'
             ? id
-              ? 'Perlu Anda'
+              ? 'Perlu kamu'
               : 'Needs you'
             : status === 'failed'
               ? id
@@ -99,7 +99,7 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
     status === 'failed' ? 'failed' : status === 'done' ? 'done' : status === 'working' ? 'working' : 'attention'
   // Only counts that are not zero; with none left the work is simply over.
   const parts: string[] = []
-  if (props.waiting > 0) parts.push(props.waiting + (id ? ' perlu Anda' : ' needs you'))
+  if (props.waiting > 0) parts.push(props.waiting + (id ? ' perlu kamu' : ' needs you'))
   if (props.running > 0) parts.push(props.running + (id ? ' berjalan' : ' running'))
   if (failedCount > 0) parts.push(failedCount + (id ? ' gagal' : ' failed'))
   if (props.running + props.waiting === 0 && doneCount > 0) parts.push(doneCount + (id ? ' selesai' : ' done'))

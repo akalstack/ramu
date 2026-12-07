@@ -17,12 +17,14 @@ import type {
   PullRequestHandoff,
   PullRequestInput,
   PullRequestSummary,
+  ReviewCommentDraft,
   ReviewVerdict,
   SendRepliesInput,
 } from '@ramu/shared/types'
 import { reviewRequestPrompt } from '../../workspace/forge/reviewPrompt'
 import type { DraftEdit } from '../../background/pullRequestDrafts'
 import { performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
+import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import * as forge from '../../workspace/forge'
 import { pullRequestLink } from '../../workspace/forge/githubPulls'
 import { gitlabApi, gitlabSummary } from '../../workspace/forge/gitlab'
@@ -130,7 +132,7 @@ const pullRequestWrite = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('rerun-checks') }),
 ])
-const replyOutcome = z.enum(['fixed', 'no-change', 'question', 'skipped'])
+const replyOutcome = z.enum(['fixed', 'no-change', 'question', 'skipped', 'resolved', 'follow-up'])
 const sendRepliesInput = z.object({
   push: z.boolean(),
   resolveFixed: z.boolean(),
@@ -148,10 +150,12 @@ const reviewInput = z.object({
         path: z.string().min(1).max(1000),
         line: z.number().int().positive(),
         startLine: z.number().int().positive().optional(),
+        side: z.enum(['new', 'old']).optional(),
         body: z.string().min(1).max(8_000),
+        suggestion: z.string().max(8_000).optional(),
       }),
     )
-    .max(60),
+    .max(100),
 })
 
 /** The opening message of a thread that works on a pull request: catch up first, then wait for the person's ask. */
@@ -226,6 +230,15 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     }
   }
   const repoRoot = (repoId: string) => workspace.getRepository(repoId).root
+  /** Who wrote a comment from the person's view: their own account, Ramu posting as them, or someone else. */
+  const sourceOf = (repoId: string, url: string) => {
+    const ramu = new Set([
+      ...(ctx.pullRequestWrites?.postedIds(url) ?? []),
+      ...(ctx.pullRequestDrafts?.postedIds(url) ?? []),
+    ])
+    const viewer = ctx.pullRequestIndex?.viewer(repoId) ?? null
+    return (comment: { id: string; author: string | null }) => commentSource(comment, viewer, ramu)
+  }
   /**
    * Where a pull request's calls run: the thread's checkout, or for a repository no project holds, the checkout whose
    * GitHub account found it, and then only for that repository's pull requests.
@@ -678,7 +691,12 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
-        return redacted(() => forge.reviewThreads(cwd, url))
+        const threads = await redacted(() => forge.reviewThreads(cwd, url))
+        const from = sourceOf(repoId, url)
+        return threads.map((thread) => ({
+          ...thread,
+          comments: thread.comments.map((comment) => ({ ...comment, source: from(comment) })),
+        }))
       },
     },
     'forge.pullRequestHandoff': {
@@ -817,7 +835,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, reviewInput]),
       run: (
         batchId: string,
-        review: { verdict: ReviewVerdict; body: string; comments: { path: string; line: number; body: string }[] },
+        review: { verdict: ReviewVerdict; body: string; comments: Omit<ReviewCommentDraft, 'id'>[] },
       ) => {
         const drafts = ctx.pullRequestDrafts
         if (!drafts) throw new Error('Drafted reviews are unavailable on this host.')
@@ -888,12 +906,15 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl, pullRequestWrite]),
       run: async (taskId: string, repoId: string, url: string, write: PullRequestWrite) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
-        const refusal = unsupportedWrite(await forge.serviceOf(cwd), write)
+        const known = ctx.pullRequestIndex?.known().find((entry) => entry.pr.url === url)?.pr
+        const refusal =
+          unsupportedWrite(await forge.serviceOf(cwd), write) ??
+          (known ? roleRefusal(known.group === 'mine' ? 'author' : 'reviewer', write) : null)
         if (refusal) throw new Error(refusal)
         await guardForge(ctx, taskId, cwd, 'Posting on this pull request')
         const postedId = await redacted(() => performWrite(cwd, url, write))
         ctx.pullRequestIndex?.invalidate(repoId)
-        return postedId ?? null
+        return typeof postedId === 'string' ? postedId : null
       },
     },
     'forge.pullRequestCandidates': {
@@ -914,7 +935,9 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
-        return redacted(() => forge.pullRequestConversation(cwd, url))
+        const comments = await redacted(() => forge.pullRequestConversation(cwd, url))
+        const from = sourceOf(repoId, url)
+        return comments.map((comment) => ({ ...comment, source: from(comment) }))
       },
     },
     'forge.issues': {

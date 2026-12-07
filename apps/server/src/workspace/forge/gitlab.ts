@@ -1147,7 +1147,13 @@ interface RawDiscussionNote {
   resolved?: boolean
   created_at?: string
   author?: RawUser
-  position?: { new_path?: string | null; old_path?: string | null; new_line?: number | null; old_line?: number | null }
+  position?: {
+    new_path?: string | null
+    old_path?: string | null
+    new_line?: number | null
+    old_line?: number | null
+    head_sha?: string | null
+  }
 }
 
 interface RawDiscussion {
@@ -1232,6 +1238,8 @@ export function parseDiscussions(
         path: first.position?.new_path ?? first.position?.old_path ?? null,
         line: first.position?.new_line ?? first.position?.old_line ?? null,
         outdated: false,
+        ...(first.position?.new_line ? { originalLine: first.position.new_line } : {}),
+        ...(first.position?.head_sha ? { originalCommit: first.position.head_sha } : {}),
         resolved: resolvable.length > 0 && resolvable.every((note) => note.resolved),
         resolvable: resolvable.length > 0,
         comments: notes.map((note) => {
@@ -1255,13 +1263,23 @@ export function parseDiscussions(
   })
 }
 
+/** Discussion pages read at most; past a thousand threads the rest are left out rather than read for minutes. */
+const DISCUSSION_PAGES = 10
+
+async function readDiscussions(a: Access, iid: string | number): Promise<RawDiscussion[]> {
+  const all: RawDiscussion[] = []
+  for (let page = 1; page <= DISCUSSION_PAGES; page++) {
+    const batch = await projectApi<RawDiscussion[]>(a, `/merge_requests/${iid}/discussions?per_page=100&page=${page}`)
+    all.push(...batch)
+    if (batch.length < 100) break
+  }
+  return all
+}
+
 export async function reviewThreads(cwd: string, url: string): Promise<PullRequestThread[]> {
   const a = await access(cwd)
   const iid = iidOf(url)
-  const [mr, discussions] = await Promise.all([
-    readMergeRequest(a, url),
-    projectApi<RawDiscussion[]>(a, `/merge_requests/${iid}/discussions?per_page=100`),
-  ])
+  const [mr, discussions] = await Promise.all([readMergeRequest(a, url), readDiscussions(a, iid)])
   const ids = [
     ...new Set(discussions.flatMap((discussion) => discussion.notes.map((note) => note.author?.id ?? -1))),
   ].filter((id) => id >= 0)

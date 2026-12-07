@@ -17,6 +17,19 @@ describe('autonomy policy', () => {
     expect(autonomyTier('not_a_tool')).toBe('ask')
   })
 
+  it('asks before words reach other people on pull requests, from either side, and before deleting a comment', () => {
+    for (const tool of [
+      'pull_request_comment',
+      'pull_request_reply',
+      'pull_request_review',
+      'review_reply',
+      'draft_review',
+    ])
+      expect(autonomyTier(tool)).toBe('ask')
+    expect(autonomyTier('pull_request_edit_comment', { commentId: 'c', delete: true })).toBe('ask')
+    expect(autonomyTier('pull_request_reply', {}, { people: 'automatic' })).toBe('ask')
+  })
+
   it('asks for force and for a publish through Ship', () => {
     expect(autonomyTier('thread_archive', { force: true })).toBe('ask')
     expect(autonomyTier('ship', {})).toBe('automatic')

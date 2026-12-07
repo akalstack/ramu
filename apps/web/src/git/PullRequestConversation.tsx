@@ -16,6 +16,7 @@ import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
+import { CommentSourceTag } from './ReviewThread'
 
 /** One action the person takes on a pull request, through the same server call an agent's card posts with. */
 export function usePullRequestWrite(taskId: string, repoId: string, url: string, onDone: () => void) {
@@ -101,6 +102,7 @@ export function PullRequestConversation({
           <div className="flex items-center gap-1.5 text-control">
             <span className="font-medium">{comment.author ?? t('Someone')}</span>
             {comment.bot && <Pill size="caption">{t('bot')}</Pill>}
+            <CommentSourceTag comment={comment} />
             <span className="ml-auto flex items-center gap-0.5">
               {supportsPullRequest(service, 'reactions') && (
                 <ReactionMenu

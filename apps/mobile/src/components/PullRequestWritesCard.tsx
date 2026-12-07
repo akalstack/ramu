@@ -114,6 +114,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
         {card.account
           ? say('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
           : say('Posts on {0}', { '0': FORGE_NAMES[card.service] })}
+        {card.role === 'reviewer' ? ` · ${say('someone else’s pull request: each comment waits for you')}` : ''}
       </T>
       {card.items.map((item) => (
         <WriteRow

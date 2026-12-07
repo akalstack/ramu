@@ -51,6 +51,8 @@ const setup = () =>
       invalidate,
       tick: async () => {},
       threadsFor: () => [],
+      viewer: () => 'me',
+      known: () => [],
     },
   } as never)
 

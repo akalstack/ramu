@@ -124,9 +124,7 @@ const KNOWN = new Set([
   'project_list',
   'propose_theme',
   'pull_request_comment',
-  'pull_request_delete_comment',
   'pull_request_edit_comment',
-  'pull_request_line_comment',
   'pull_request_list',
   'pull_request_link',
   'pull_request_open',
@@ -142,7 +140,6 @@ const KNOWN = new Set([
   'pull_request_threads',
   'pull_request_update',
   'pull_request_view',
-  'pull_request_withdraw_review',
   'recording_pictures',
   'recording_stop',
   'review_drafts',
@@ -366,23 +363,25 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     case 'pull_request_threads':
       return reply('Read review threads', 'Reading review threads', 'review', text(args.pullRequest))
     case 'pull_request_comment':
-      return reply('Commented on pull request', 'Commenting on pull request', 'review', quote(text(args.body)))
+      return args.path
+        ? reply('Commented on a line', 'Commenting on a line', 'review', quote(text(args.body)))
+        : reply('Commented on pull request', 'Commenting on pull request', 'review', quote(text(args.body)))
     case 'pull_request_reply':
-      return reply('Replied on pull request', 'Replying on pull request', 'review', quote(text(args.body)))
-    case 'pull_request_line_comment':
-      return reply('Commented on a line', 'Commenting on a line', 'review', quote(text(args.body)))
+      return Array.isArray(args.replies) && args.replies.length > 1
+        ? reply('Replied in review threads', 'Replying in review threads', 'review')
+        : reply('Replied on pull request', 'Replying on pull request', 'review', quote(text(args.body)))
     case 'pull_request_edit_comment':
-      return reply('Edited a comment', 'Editing a comment', 'review', quote(text(args.body)))
-    case 'pull_request_delete_comment':
-      return reply('Deleted a comment', 'Deleting a comment', 'review')
+      return args.delete === true
+        ? reply('Deleted a comment', 'Deleting a comment', 'review')
+        : reply('Edited a comment', 'Editing a comment', 'review', quote(text(args.body)))
     case 'pull_request_react':
       return reply('Reacted to a comment', 'Reacting to a comment', 'review')
     case 'pull_request_resolve':
       return reply('Resolved review thread', 'Resolving review thread', 'review')
     case 'pull_request_review':
-      return reply('Reviewed pull request', 'Reviewing pull request', 'review', quote(text(args.body)))
-    case 'pull_request_withdraw_review':
-      return reply('Withdrew review', 'Withdrawing review', 'review')
+      return args.verdict === 'withdraw'
+        ? reply('Withdrew review', 'Withdrawing review', 'review')
+        : reply('Reviewed pull request', 'Reviewing pull request', 'review', quote(text(args.body)))
     case 'pull_request_reviewers':
       return reply('Changed reviewers', 'Changing reviewers', 'review')
     case 'pull_request_update':

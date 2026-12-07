@@ -66,6 +66,11 @@ export interface ForgeAdapter {
   reviewThreads(cwd: string, url: string): Promise<PullRequestThread[]>
   /** Posts a reply under a thread and returns the new comment's id. */
   replyToThread(cwd: string, url: string, threadId: string, body: string): Promise<string>
+  /**
+   * Several replies sent together as one review, so people are told once; returns the new ids in order. Absent where
+   * the service has no pending reviews, so the replies go one by one.
+   */
+  replyBatch?(cwd: string, url: string, replies: { threadId: string; body: string }[]): Promise<string[]>
   /** Marks a thread resolved; a no-op for threads the service cannot resolve. */
   resolveThread(cwd: string, url: string, threadId: string): Promise<void>
   /** Asks these reviewers (logins as the service names them) to review again. */

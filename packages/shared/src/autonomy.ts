@@ -327,16 +327,15 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     id: 'people',
     tier: 'ask',
     label: 'Messages and comments to people',
-    detail: 'Reaches someone other than the person: replies, reviews and comments on others’ pull requests.',
+    detail:
+      'Reaches someone other than the person: replies, reviews and comments on others’ pull requests, and deleting a comment.',
     tools: [
       'pull_request_comment',
-      'pull_request_line_comment',
       'pull_request_reply',
       'pull_request_review',
       'pull_request_react',
       'pull_request_resolve',
       'pull_request_edit_comment',
-      'pull_request_withdraw_review',
       'pull_request_reviewers',
       'review_reply',
       'change_review_reply',
@@ -378,7 +377,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'ask',
     label: 'Deleting remote or lasting data',
     detail: 'Deletes what Ramu cannot restore.',
-    tools: ['pull_request_delete_comment', 'routine_delete', 'skill_remove'],
+    tools: ['routine_delete', 'skill_remove'],
   },
   {
     id: 'computer',

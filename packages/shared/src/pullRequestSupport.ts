@@ -62,7 +62,7 @@ const MISSING: Record<PullRequestCapability, string> = {
   'line-comment': 'line comments',
   suggestion: 'suggested changes',
   approve: 'approvals',
-  'request-changes': 'a “request changes” verdict',
+  'request-changes': '“request changes” verdict',
   'withdraw-review': 'a way to take back a review',
   resolve: 'resolving threads',
   unresolve: 'reopening resolved threads',

@@ -99,6 +99,7 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
         {card.account
           ? t('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
           : t('Posts on {0}', { '0': FORGE_NAMES[card.service] })}
+        {card.role === 'reviewer' ? ` · ${t('someone else’s pull request: each comment waits for you')}` : ''}
       </p>
       {card.items.map((item) => (
         <WriteRow

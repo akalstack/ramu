@@ -5,7 +5,18 @@ import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { PullRequestDrafts } from '../src/background/pullRequestDrafts'
 import { currentBranch, push } from '../src/workspace/git'
-import { pullRequestStatus, replyToThread, requestReviews, resolveThread, reviewThreads } from '../src/workspace/forge'
+import {
+  pullRequestStatus,
+  replyBatch,
+  replyToThread,
+  requestReviews,
+  resolveThread,
+  reviewThreads,
+  serviceOf,
+  setThreadStatus,
+  submitReview,
+} from '../src/workspace/forge'
+import type { PullRequestPlace } from '../src/background/pullRequestWrites'
 
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn(), push: vi.fn() }))
 vi.mock('../src/workspace/forge', () => ({
@@ -15,11 +26,16 @@ vi.mock('../src/workspace/forge', () => ({
   resolveThread: vi.fn(),
   reviewThreads: vi.fn(),
   submitReview: vi.fn(),
+  replyBatch: vi.fn(),
+  serviceOf: vi.fn(),
+  setThreadStatus: vi.fn(),
+  deleteComment: vi.fn(),
 }))
 
 const URL = 'https://github.com/o/r/pull/7'
 let db: Db, ws: Workspace, drafts: PullRequestDrafts, reviewDrafted: ReturnType<typeof vi.fn>
 let threads: PullRequestThread[]
+let place: PullRequestPlace
 const order: string[] = []
 
 const thread = (id: string, author = 'ana'): PullRequestThread => ({
@@ -48,6 +64,19 @@ beforeEach(() => {
     () => 'me',
   )
   threads = [thread('t1'), thread('t2', 'bo')]
+  place = {
+    cwd: '/repo',
+    repoId: 'repo',
+    url: URL,
+    number: 7,
+    title: 'Fix',
+    service: 'github',
+    author: 'me',
+    account: 'me',
+    role: 'author',
+  }
+  drafts.locate = async () => place
+  vi.mocked(serviceOf).mockResolvedValue('github')
   vi.mocked(currentBranch).mockResolvedValue('fix')
   vi.mocked(pullRequestStatus).mockResolvedValue({
     availability: 'ready',
@@ -62,6 +91,7 @@ beforeEach(() => {
     return `posted-${threadId}`
   })
   vi.mocked(resolveThread).mockResolvedValue()
+  vi.mocked(setThreadStatus).mockResolvedValue()
   vi.mocked(requestReviews).mockImplementation(async (_cwd, _url, reviewers) => {
     order.push(`review:${reviewers.join(',')}`)
   })
@@ -75,6 +105,7 @@ function round() {
     repoId: 'repo',
     branch: 'fix',
     sessionId: 'session',
+    role: 'author',
     threads,
     reviewers: drafts.reviewersOf('repo', threads),
   })
@@ -163,6 +194,8 @@ describe('drafted review replies', () => {
   })
 
   it('keeps a failed reply with its error for a retry, and sends the person’s edits', async () => {
+    // A service without pending reviews sends each reply on its own, so one can fail while the other lands.
+    vi.mocked(serviceOf).mockResolvedValue('gitlab')
     const batch = round()
     ws.setAppState('pull-request-drafts', [batch])
     vi.mocked(replyToThread).mockRejectedValueOnce(new Error('HTTP 502'))
@@ -211,6 +244,7 @@ describe('drafted review replies', () => {
       repoId: 'repo',
       branch: 'fix',
       sessionId: 'session',
+      role: 'author',
       threads: [threads[1]!],
       reviewers: [],
     })
@@ -224,6 +258,7 @@ describe('a drafted review', () => {
   type Handler = (args: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>
   const tools: Record<string, Handler> = {}
   beforeEach(() => {
+    place = { ...place, author: 'ana', role: 'reviewer' }
     drafts.register(
       { registerTool: (name: string, _def: unknown, handler: Handler) => (tools[name] = handler) } as never,
       'session',
@@ -239,13 +274,17 @@ describe('a drafted review', () => {
 
   it('leaves one card in the thread that opens the pull request, however often the draft is revised', async () => {
     drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
-    await tools.draft_review!({ url: URL, verdict: 'comment', body: 'First pass.', comments: [] })
-    await tools.draft_review!({ url: URL, verdict: 'approve', body: 'Second pass.', comments: [] })
+    await tools.draft_review!({ pullRequest: URL, verdict: 'comment', body: 'First pass.', comments: [] })
+    await tools.draft_review!({ pullRequest: URL, verdict: 'approve', body: 'Second pass.', comments: [] })
     expect(reviewDrafted).toHaveBeenCalledTimes(1)
     expect(reviewDrafted).toHaveBeenCalledWith('session', { url: URL, number: 7, repoId: 'repo', drafts: 'review' })
   })
 
-  it('asks for the url when the thread has no review to draft', async () => {
+  it('asks for the pull request when the thread has no review to draft', async () => {
+    drafts.locate = async (_session, reference) => {
+      if (!reference) throw new Error('Name the pull request by its link or number; this thread has none linked.')
+      return place
+    }
     const result = await tools.draft_review!({ verdict: 'comment', body: 'x', comments: [] })
     expect(result.isError).toBe(true)
     expect(reviewDrafted).not.toHaveBeenCalled()
@@ -254,7 +293,7 @@ describe('a drafted review', () => {
   it("revises the draft: updates a comment by id or line, adds new ones and keeps the person's edits", async () => {
     drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
     await tools.draft_review!({
-      url: URL,
+      pullRequest: URL,
       verdict: 'comment',
       body: 'First pass.',
       comments: [
@@ -275,7 +314,7 @@ describe('a drafted review', () => {
       ],
     })
     await tools.draft_review!({
-      url: URL,
+      pullRequest: URL,
       comments: [
         { id: test!.id, path: 'b.ts', line: 2, body: 'Missing a test for the empty case.' },
         { path: 'c.ts', line: 9, body: 'Unused import.' },
@@ -289,14 +328,173 @@ describe('a drafted review', () => {
       ['b.ts', 'Missing a test for the empty case.'],
       ['c.ts', 'Unused import.'],
     ])
-    await tools.draft_review!({ url: URL, comments: [], remove: [rename!.id] })
+    await tools.draft_review!({ pullRequest: URL, comments: [], remove: [rename!.id] })
     expect(drafts.get(URL)?.kind === 'review' && (drafts.get(URL) as { comments: unknown[] }).comments).toHaveLength(2)
   })
 
   it('a new review thread builds on the draft it finds instead of starting over', async () => {
     drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
-    await tools.draft_review!({ url: URL, verdict: 'comment', body: 'Kept.', comments: [] })
+    await tools.draft_review!({ pullRequest: URL, verdict: 'comment', body: 'Kept.', comments: [] })
     const again = drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
     expect(again).toMatchObject({ body: 'Kept.' })
+  })
+})
+
+describe('the reviewer’s side of a round', () => {
+  type Handler = (args: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>
+  const tools: Record<string, Handler> = {}
+  const text = async (pending: ReturnType<Handler>) => {
+    const out = await pending
+    return { error: out.isError === true, body: out.content[0]!.text }
+  }
+  beforeEach(() => {
+    // Someone else's pull request: ana opened it, and the person (me) reviewed it.
+    place = { ...place, author: 'ana', role: 'reviewer' }
+    threads = [
+      {
+        ...thread('mine'),
+        comments: [
+          { id: 'mine-c', author: 'me', bot: false, trusted: true, body: 'Handle the empty list.', createdAt: 1 },
+          { id: 'mine-r', author: 'ana', bot: false, trusted: true, body: 'Done in the last push.', createdAt: 2 },
+        ],
+      },
+      {
+        ...thread('closed'),
+        resolved: true,
+        comments: [
+          { id: 'closed-c', author: 'me', bot: false, trusted: true, body: 'Add a test.', createdAt: 1 },
+          { id: 'closed-r', author: 'ana', bot: false, trusted: true, body: 'Not needed.', createdAt: 2 },
+        ],
+      },
+      thread('theirs', 'bo'),
+    ]
+    drafts.register(
+      { registerTool: (name: string, _def: unknown, handler: Handler) => (tools[name] = handler) } as never,
+      'session',
+    )
+  })
+
+  it('takes the threads the person started, resolved ones too, and refuses the author’s outcomes', async () => {
+    const fixed = await text(tools.review_reply!({ threadId: 'mine', outcome: 'fixed', reply: 'x', commit: 'abc1234' }))
+    expect(fixed.error).toBe(true)
+    expect(fixed.body).toContain('do not push fixes')
+    const ok = await text(tools.review_reply!({ threadId: 'mine', outcome: 'resolved', reply: 'Thanks!' }))
+    expect(JSON.parse(ok.body)).toMatchObject({ recorded: true, role: 'reviewer', threadsLeft: 1 })
+    const batch = drafts.get(URL)
+    expect(batch?.kind === 'replies' && batch.role).toBe('reviewer')
+    expect(batch?.kind === 'replies' && batch.threads.map((entry) => entry.id)).toEqual(['mine', 'closed'])
+    // A comment's id names its thread too.
+    const byComment = await text(
+      tools.review_reply!({ threadId: 'closed-r', outcome: 'follow-up', reply: 'Please add the test anyway.' }),
+    )
+    expect(byComment.error).toBe(false)
+    expect(
+      drafts.get(URL)?.kind === 'replies' &&
+        (drafts.get(URL) as { drafts: { threadId: string }[] }).drafts.map((d) => d.threadId),
+    ).toEqual(['mine', 'closed'])
+  })
+
+  it('sends without pushing: replies go as one review, settled threads resolve, reopened ones reopen', async () => {
+    await tools.review_reply!({ threadId: 'mine', outcome: 'resolved', reply: 'Thanks!' })
+    await tools.review_reply!({ threadId: 'closed', outcome: 'follow-up', reply: 'Please add the test anyway.' })
+    vi.mocked(currentBranch).mockResolvedValue('somewhere-else')
+    vi.mocked(replyBatch).mockResolvedValue(['r1', 'r2'])
+    const batch = drafts.get(URL)!
+    const result = await drafts.sendReplies(batch.id, {
+      push: true,
+      resolveFixed: true,
+      requestReview: true,
+      edits: [],
+    })
+    expect(push).not.toHaveBeenCalled()
+    expect(replyToThread).not.toHaveBeenCalled()
+    expect(replyBatch).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(replyBatch).mock.calls[0]![2]).toEqual([
+      { threadId: 'mine', body: 'Thanks!' },
+      { threadId: 'closed', body: 'Please add the test anyway.' },
+    ])
+    expect(resolveThread).toHaveBeenCalledWith('/repo', URL, 'mine')
+    expect(setThreadStatus).toHaveBeenCalledWith('/repo', URL, 'closed', 'active')
+    expect(requestReviews).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ pushed: false, posted: 2, failed: [] })
+    expect(drafts.get(URL)).toBeNull()
+  })
+
+  it('resolves a thread with no words, and a failed batch posts nothing and keeps every draft', async () => {
+    await tools.review_reply!({ threadId: 'mine', outcome: 'resolved', reply: '' })
+    let batch = drafts.get(URL)!
+    await drafts.sendReplies(batch.id, { push: false, resolveFixed: true, requestReview: false, edits: [] })
+    expect(replyBatch).not.toHaveBeenCalled()
+    expect(replyToThread).not.toHaveBeenCalled()
+    expect(resolveThread).toHaveBeenCalledWith('/repo', URL, 'mine')
+    expect(drafts.get(URL)).toBeNull()
+
+    await tools.review_reply!({ threadId: 'mine', outcome: 'question', reply: 'Which push?' })
+    await tools.review_reply!({ threadId: 'closed', outcome: 'follow-up', reply: 'Still missing.' })
+    vi.mocked(replyBatch).mockRejectedValue(new Error('HTTP 502'))
+    batch = drafts.get(URL)!
+    const result = await drafts.sendReplies(batch.id, {
+      push: false,
+      resolveFixed: true,
+      requestReview: false,
+      edits: [],
+    })
+    expect(result.failed.map((entry) => entry.threadId)).toEqual(['mine', 'closed'])
+    expect(setThreadStatus).not.toHaveBeenCalled()
+    expect(drafts.get(URL)?.id).toBe(batch.id)
+  })
+
+  it('a shipping thread never sends answers on someone else’s pull request by itself', async () => {
+    await tools.review_reply!({ threadId: 'mine', outcome: 'resolved', reply: 'Thanks!' })
+    expect(await drafts.sendFixed('session')).toEqual([])
+    expect(replyBatch).not.toHaveBeenCalled()
+  })
+
+  it('posting a drafted review starts following the author’s answers', async () => {
+    const reviewed = vi.fn()
+    drafts.reviewed = reviewed
+    await tools.draft_review!({
+      verdict: 'request-changes',
+      body: 'Two things.',
+      comments: [{ path: 'a.ts', line: 3, startLine: 2, body: 'Simpler:', suggestion: 'return []' }],
+      pullRequest: URL,
+    })
+    const batch = drafts.get(URL)
+    if (batch?.kind !== 'review') throw new Error('No review drafted')
+    expect(batch.comments[0]).toMatchObject({ startLine: 2, suggestion: 'return []' })
+    await drafts.sendReview(batch.id, { verdict: batch.verdict, body: batch.body, comments: batch.comments })
+    expect(vi.mocked(submitReview).mock.calls[0]![2].comments[0]).toMatchObject({ suggestion: 'return []' })
+    expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL)
+  })
+})
+
+describe('the author’s side of a round', () => {
+  type Handler = (args: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>
+  const tools: Record<string, Handler> = {}
+  beforeEach(() => {
+    drafts.register(
+      { registerTool: (name: string, _def: unknown, handler: Handler) => (tools[name] = handler) } as never,
+      'session',
+    )
+  })
+
+  it('answers open threads, refuses the reviewer’s outcomes and refuses reviewing its own pull request', async () => {
+    const wrong = await tools.review_reply!({ threadId: 't1', outcome: 'resolved', reply: 'ok' })
+    expect(wrong.isError).toBe(true)
+    expect(wrong.content[0]!.text).toContain('your own pull request')
+    const ok = await tools.review_reply!({ threadId: 't1', outcome: 'fixed', reply: 'Renamed.', commit: 'abc1234' })
+    expect(JSON.parse(ok.content[0]!.text)).toMatchObject({ recorded: true, role: 'author' })
+    const review = await tools.draft_review!({ verdict: 'approve', body: 'LGTM', comments: [], pullRequest: URL })
+    expect(review.isError).toBe(true)
+    expect(review.content[0]!.text).toContain('cannot review it')
+  })
+
+  it('adds a suggested change in the service’s own form, and refuses one where there is none', async () => {
+    await tools.review_reply!({ threadId: 't1', outcome: 'no-change', reply: 'Or this?', suggestion: 'const a = 1' })
+    const batch = drafts.get(URL)
+    expect(batch?.kind === 'replies' && batch.drafts[0]!.reply).toBe('Or this?\n\n```suggestion\nconst a = 1\n```')
+    place = { ...place, service: 'bitbucket' }
+    const refused = await tools.review_reply!({ threadId: 't2', outcome: 'question', reply: 'x', suggestion: 'y' })
+    expect(refused.content[0]!.text).toBe('Bitbucket has no suggested changes.')
   })
 })

@@ -264,7 +264,7 @@ export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang 
   if (!input.name.trim()) return id ? 'Beri nama jadwal ini.' : 'Give the schedule a name.'
   if (!input.prompt.trim() && !input.message?.trim())
     return id
-      ? 'Tulis apa yang harus dikerjakan agen, atau pesan untuk Anda.'
+      ? 'Tulis apa yang harus dikerjakan agen, atau pesan untuk kamu.'
       : 'Say what the agent should do, or write a message for you.'
   if (!input.prompt.trim() && input.steps?.length)
     return id ? 'Langkah perlu perintah untuk agen.' : 'Steps need something for the agent to do.'

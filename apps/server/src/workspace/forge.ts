@@ -159,6 +159,14 @@ export const listRepositoryPullRequests = (cwd: string, repository: string) =>
 export const reviewThreads = async (cwd: string, url: string) => (await adapterFor(cwd)).reviewThreads(cwd, url)
 export const replyToThread = async (cwd: string, url: string, threadId: string, body: string) =>
   (await adapterFor(cwd)).replyToThread(cwd, url, threadId, body)
+/** Several replies together: one review where the service has pending reviews, one by one elsewhere. */
+export async function replyBatch(cwd: string, url: string, replies: { threadId: string; body: string }[]) {
+  const adapter = await adapterFor(cwd)
+  if (adapter.replyBatch) return adapter.replyBatch(cwd, url, replies)
+  const ids: string[] = []
+  for (const reply of replies) ids.push(await adapter.replyToThread(cwd, url, reply.threadId, reply.body))
+  return ids
+}
 export const resolveThread = async (cwd: string, url: string, threadId: string) =>
   (await adapterFor(cwd)).resolveThread(cwd, url, threadId)
 export const requestReviews = async (cwd: string, url: string, reviewers: string[]) =>
