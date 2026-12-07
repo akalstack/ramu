@@ -22,7 +22,6 @@ import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
 import { RamuStart } from '../ramu/RamuStart'
-import { Spinner } from '@/components/ui/spinner'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { revealFound, revealQuote } from '../lib/revealFound'
 import { quoteRange } from '../lib/quoteRange'
@@ -143,6 +142,8 @@ import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
 import { HostNotes, HostPressureChip } from '../chat/HostNotes'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
+import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
+import { ConversationState } from '../chat/ConversationState'
 import { AsidePanel } from './agent/components/AsidePanel'
 import { CommandPanel } from './agent/components/CommandPanel'
 import { AgentTaskPanel } from './agent/components/AgentTaskPanel'
@@ -231,6 +232,8 @@ export const AgentView = memo(function AgentView({
     syncing,
     error,
     setError,
+    loadError,
+    retry: retryLoad,
   } = useAgentStream(view.sessionId, visible)
   useThreadViewing(host.id, view.sessionId, visible)
   // Something the person did here that failed is a notice, as every other failure is: it is read once and goes,
@@ -333,8 +336,6 @@ export const AgentView = memo(function AgentView({
   const results = useMemo(() => toolResultsOf(events), [events])
   const blocks = useMemo(() => toBlocks(events), [events])
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, hydrating)
-  // Most chats load before a person would notice; only a slow load earns an indicator.
-  const slowHydration = useDelayedStatus(view.sessionId, hydrating || null) !== null
   const goalNotes = useMemo(() => goalChanges(events), [events])
   const latestAssistant = blocks.findLast((block) => block.kind === 'event' && block.event.kind === 'text')
   const live = session ? LIVE.includes(session.state) : false
@@ -592,7 +593,7 @@ export const AgentView = memo(function AgentView({
     if (working) setInterrupted(false)
   }, [working])
   const ws = useWorkspaceActions()
-  const { offline: hostOffline, name: hostName } = useHostConnection()
+  const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
   // A thread opened from what this client holds says so while the host catches it up, so a person does not act on
   // a transcript that may be behind. A first load has its spinner, and a host that is away has its own note below.
   const syncShown =
@@ -1190,6 +1191,15 @@ export const AgentView = memo(function AgentView({
         ]
       : []),
   ]
+  // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
+  // away; never an empty column.
+  const loadState = conversationLoad({
+    shown: transcriptRows.length > 0 || (ramuChat && !hydrating && !!session),
+    loading: hydrating,
+    connecting: hostConnecting,
+    offline: hostOffline && !hostConnecting,
+    error: !!loadError,
+  })
 
   return (
     <CommandThread.Provider value={view.sessionId}>
@@ -1359,15 +1369,12 @@ export const AgentView = memo(function AgentView({
                           }}
                         />
                       ) : (
-                        // The window already carries the brand; a chat that opens at once shows nothing, a slow one a
-                        // small spinner, centred where the transcript's column would be.
-                        slowHydration &&
-                        !turns.length &&
-                        !openingShown && (
-                          <div className="flex flex-1 items-center justify-center px-6 pt-3 pb-7 text-muted-foreground">
-                            <Spinner aria-label={translate('Loading conversation')} />
-                          </div>
-                        )
+                        <ConversationState
+                          state={loadState}
+                          error={loadError}
+                          hostName={hostName}
+                          onRetry={retryLoad}
+                        />
                       )}
                       {syncShown && <ChatSyncStatus label={translate('Syncing messages…')} />}
                     </div>
@@ -1675,15 +1682,17 @@ export const AgentView = memo(function AgentView({
                         alternateDisabled={!session}
                         alternateLabel={opposite === 'queue' ? 'Queue' : 'Steer'}
                         placeholder={
-                          hostOffline
-                            ? translate('Message · sends when {0} is back', { 0: hostName })
-                            : limitView
-                              ? limitPlaceholder(limitView, autoResume.effective.value)
-                              : ramuChat
-                                ? translate('Ask Ramu')
-                                : live || busyAgent
-                                  ? translate('Reply to the agent')
-                                  : translate('Message the agent')
+                          !session && loadState === 'loading'
+                            ? translate('You can write once the conversation loads')
+                            : hostOffline
+                              ? translate('Message · sends when {0} is back', { 0: hostName })
+                              : limitView
+                                ? limitPlaceholder(limitView, autoResume.effective.value)
+                                : ramuChat
+                                  ? translate('Ask Ramu')
+                                  : live || busyAgent
+                                    ? translate('Reply to the agent')
+                                    : translate('Message the agent')
                         }
                         actions={
                           compactOffer !== null && (

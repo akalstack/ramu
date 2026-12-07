@@ -1,4 +1,3 @@
-import { Spinner } from '@/components/ui/spinner'
 import { HostNotes } from '../chat/HostNotes'
 import { startingThreads, useStartingThread } from './startingThreads'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
@@ -14,6 +13,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
 import { Button } from '@/components/desktop-button'
+import { ConversationState } from '../chat/ConversationState'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { NO_PROJECT, type Attachment, type FileContext } from '@ramu/shared/types'
 import { notifyError } from '../chat/Notifications'
@@ -34,7 +34,6 @@ import {
   Minimize2,
   SquareTerminal,
   X,
-  CloudOff,
 } from '@/icons'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ChangeReviewTab } from '../Changes'
@@ -108,6 +107,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     cachedDataOn(host, 'agent.list', taskId) ? taskId : null,
   )
   const [retrying, setRetrying] = useState(false)
+  const reloadSessions = useRef<() => void>(() => {})
   const body = useRef<HTMLDivElement>(null)
   // One terminal instance serves both docks: its host element moves between slots so shells never remount.
   const [chatHost] = useState(() => createPaneHost('chat-slot'))
@@ -160,6 +160,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
           if (!offline) notifyError(errorText(error))
         },
       )
+    reloadSessions.current = () => {
+      setSessionsError(null)
+      void load()
+    }
     void load()
     const off = on('agent:event', ({ event }) => {
       if (event.kind === 'state') void load()
@@ -309,18 +313,19 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}
             {sessionsError && !chatView && (
-              <ThreadUnavailable error={sessionsError} hostName={hostName} taskId={taskId} />
+              <ThreadUnavailable
+                error={sessionsError}
+                hostName={hostName}
+                taskId={taskId}
+                onRetry={() => reloadSessions.current()}
+              />
             )}
             {startingThread && !chatView && <StartingThreadView thread={startingThread} />}
             {!startingThread &&
               !isWorkspaceCtx(taskId) &&
               !chatView &&
               !sessionsError &&
-              sessionsLoadedFor !== taskId && (
-                <div className="flex flex-1 items-center justify-center">
-                  <Spinner className="size-5 text-muted-foreground" aria-label={t('Loading conversation')} />
-                </div>
-              )}
+              sessionsLoadedFor !== taskId && <ConversationState state="loading" hostName={hostName} />}
             {(showLauncherMain || (editorView && !chatView)) &&
               !startingThread &&
               !isWorkspaceCtx(taskId) &&
@@ -1071,27 +1076,23 @@ function ThreadUnavailable({
   error,
   hostName,
   taskId,
+  onRetry,
 }: {
   error: { text: string; offline: boolean }
   hostName: string
   taskId: string
+  onRetry: () => void
 }) {
   useLanguage()
   const { entries, computers } = useContinuable({ taskId })
   const offer = error.offline ? entries[0] : undefined
-  if (!error.offline)
-    return (
-      <p role="alert" className="m-0 p-4 text-control text-bad">
-        {error.text}
-      </p>
-    )
   return (
-    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-      <CloudOff size={22} className="text-muted-foreground" aria-hidden="true" />
-      <p className="m-0 text-control font-medium text-foreground">{t('{0} is not reachable', { '0': hostName })}</p>
-      <p className="m-0 max-w-sm text-caption text-muted-foreground">
-        {t('This thread opens by itself once the host is back. Messages you write meanwhile wait in the composer.')}
-      </p>
+    <ConversationState
+      state={error.offline ? 'offline' : 'error'}
+      error={error.text}
+      hostName={hostName}
+      onRetry={onRetry}
+    >
       {offer && (
         <>
           <p className="m-0 max-w-sm text-caption text-muted-foreground">{lostText(offer.copy)}</p>
@@ -1100,6 +1101,6 @@ function ThreadUnavailable({
           </div>
         </>
       )}
-    </div>
+    </ConversationState>
   )
 }

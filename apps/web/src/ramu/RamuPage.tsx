@@ -10,7 +10,9 @@ import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { notifyError } from '../chat/Notifications'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
+import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
+import { ConversationState } from '../chat/ConversationState'
 
 /** Undo offers the newest few steps of the last half hour; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
@@ -30,13 +32,22 @@ export function useRamuChat(enabled: boolean) {
   })
 }
 
-/** While the chat is being found or made, or when this host cannot run it. */
-export function RamuChatStatus({ error }: { error: unknown }) {
-  useLanguage()
+/** While the chat is being found or made, when it could not be, or when its host is away. */
+export function RamuChatStatus({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { offline, connecting, name } = useHostConnection()
   return (
-    <div className="flex flex-1 items-center justify-center p-6 text-control text-muted-foreground" role="status">
-      {error ? errorText(error) : t('Loading…')}
-    </div>
+    <ConversationState
+      state={conversationLoad({
+        shown: false,
+        loading: true,
+        connecting,
+        offline: offline && !connecting,
+        error: !!error,
+      })}
+      error={error ? errorText(error) : null}
+      hostName={name}
+      onRetry={onRetry}
+    />
   )
 }
 

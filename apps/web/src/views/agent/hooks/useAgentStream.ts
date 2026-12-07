@@ -14,6 +14,7 @@ import { heldTranscript, holdTranscript, lastSeqOf } from '../lib/heldTranscript
 import { followThread } from '../lib/threadFollow'
 import { createStreamRefresh, sameRows, streamWait } from '../lib/streamRefresh'
 import { createTranscriptKeeper } from '../lib/keptTranscripts'
+import { failedFirstRead } from '../lib/firstRead'
 import { storeForHost } from '../../../hostStorage'
 import { keepsOfflineCopy } from '../../../workspace/offlineCopy'
 
@@ -88,6 +89,8 @@ export function useAgentStream(sessionId: string, visible = true) {
   const [events, setEvents] = useState<AgentEvent[]>(() => initial?.events ?? [])
   const [liveText, setLiveText] = useState<AgentEvent | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Why the first read failed while nothing of the chat is on screen: the pane says so with Retry instead of a toast.
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   // A hidden thread's streamed rows wait longer; they are put in before it is drawn again.
   const shown = useRef(visible)
@@ -98,6 +101,7 @@ export function useAgentStream(sessionId: string, visible = true) {
   }, [visible])
 
   const catchUp = useRef<() => void>(() => {})
+  const retryLoad = useRef<() => void>(() => {})
   const readEarlier = useRef<() => Promise<void>>(() => Promise.resolve())
   // Another host streams a thread in full only while it is on screen. What a hidden chat missed is read when it returns,
   // after the host has been told, so nothing falls between that read and the stream.
@@ -116,6 +120,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     setHydrating(!cached)
     setSyncing(false)
     setError(null)
+    setLoadError(null)
     let cancelled = false,
       revision = 0,
       latestState: AgentSessionState | undefined
@@ -190,6 +195,7 @@ export function useAgentStream(sessionId: string, visible = true) {
         // Nothing new: the rows on screen stay the same objects, so a reopened chat renders nothing twice.
         if (changed || !cached) refreshEvents()
         setHydrating(false)
+        setLoadError(null)
       } finally {
         if (announce && --reads === 0 && !cancelled) setSyncing(false)
       }
@@ -220,13 +226,22 @@ export function useAgentStream(sessionId: string, visible = true) {
         refreshEvents()
       }
     }
+    const firstRead = () =>
+      hydrate().catch((e) => {
+        if (cancelled) return
+        const told = failedFirstRead({ away: away.current, held: stored.size > 0 })
+        if (told === 'notice') setError(errorText(e))
+        else if (told === 'pane') setLoadError(errorText(e))
+        setHydrating(false)
+      })
+    retryLoad.current = () => {
+      setLoadError(null)
+      setHydrating(!stored.size)
+      if (!stored.size) void showTail()
+      void firstRead()
+    }
     if (!cached) void showTail()
-    void hydrate().catch((e) => {
-      if (cancelled) return
-      // Away is not a failure of this thread: it reads again on reconnect, and the composer queues meanwhile.
-      if (!away.current) setError(errorText(e))
-      setHydrating(false)
-    })
+    void firstRead()
     const reconnect = on('background:connection', ({ connected }) => {
       if (connected) void hydrate(true).catch(() => {})
     })
@@ -286,6 +301,8 @@ export function useAgentStream(sessionId: string, visible = true) {
 
   /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
   const loadEarlierWork = useCallback(() => readEarlier.current(), [])
+  /** Reads the chat again after its first read failed. */
+  const retry = useCallback(() => retryLoad.current(), [])
 
   return {
     loadEarlierWork,
@@ -300,5 +317,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     syncing,
     error,
     setError,
+    loadError,
+    retry,
   }
 }

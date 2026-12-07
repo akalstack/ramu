@@ -35,11 +35,12 @@ export function useHost(): HostApi {
  * Whether the host this part of the window shows is temporarily unreachable: a thread's own host, not whichever one
  * the window has selected. A rejected pairing never comes back, so it doesn't count.
  */
-export function useHostConnection(): { offline: boolean; name: string } {
+export function useHostConnection(): { offline: boolean; connecting: boolean; name: string } {
   const { id } = useHost()
   const host = useComputers()?.computers.find((computer) => computer.id === id)
   return {
     offline: !!host && host.status !== 'connected' && host.status !== 'rejected',
+    connecting: host?.status === 'connecting',
     name: host?.name ?? t('this host'),
   }
 }

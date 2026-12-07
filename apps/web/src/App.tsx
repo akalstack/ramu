@@ -977,7 +977,9 @@ function Shell() {
                 <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
                   <SectionMount section="ramu" active={ramuPage}>
                     <RamuList topics={ramuTopics.data ?? []} topic={openTopic ?? null} />
-                    {!threadShown && !ramuChatId && <RamuChatStatus error={ramuChat.error} />}
+                    {!threadShown && !ramuChatId && (
+                      <RamuChatStatus error={ramuChat.error} onRetry={() => void ramuChat.refetch()} />
+                    )}
                   </SectionMount>
                   <SectionMount section="threads" active={section === 'threads'}>
                     <SectionList
