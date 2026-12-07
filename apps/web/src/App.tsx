@@ -133,6 +133,8 @@ import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
 import { useNavHistory } from './navigation/useNavHistory'
+import { useEscapeLeavesThread } from './navigation/leaveThread'
+import { cn } from 'cn'
 import { ChatBreadcrumb, ShowInLink } from './navigation/NavHeader'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
@@ -239,6 +241,9 @@ function Shell() {
   const landing = ui.sidebar === 'projects' && !ui.activeTaskId
   const ramuPage = section === 'ramu'
   const threadShown = showsThread(ui, !!ws.composing)
+  // An open thread takes the whole pane, as in the thread mockup: Work's list column steps aside and stays mounted, so
+  // going back finds its filters and scroll where they were. Needs you keeps its list beside the thread it opened.
+  const threadFillsPane = section === 'threads' && threadShown && !ws.composing && !!ui.activeTaskId
   const pageShown = !threadShown
   const topicId = useSelectedTopic(shownHost)
   const navHistory = useNavHistory({
@@ -251,6 +256,8 @@ function Shell() {
     },
     select,
   })
+  // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
+  useEscapeLeavesThread(threadFillsPane, () => navHistory.backOr(() => ws.showSection('projects', null)))
   // In a narrow window the list column folds away and the sidebar toggle brings it back over the same space.
   const narrow = useNarrowWindow()
   const [narrowOpen, setNarrowOpen] = useState(false)
@@ -277,7 +284,9 @@ function Shell() {
     if (section === 'threads' || section === 'needs-you' || section === 'ramu')
       memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
     if (next === section) {
-      if (next === 'threads' && ui.sidebar !== 'projects' && ui.activeTaskId) ws.setSidebar('projects')
+      // Work in the sidebar while one of its threads fills the pane goes back to the list, which kept its filters and scroll.
+      if (threadFillsPane) ws.showSection('projects', null)
+      else if (next === 'threads' && ui.sidebar !== 'projects' && ui.activeTaskId) ws.setSidebar('projects')
       return
     }
     const known = (id: string | null | undefined) => (id && ws.tasks.some((task) => task.id === id) ? id : null)
@@ -965,7 +974,10 @@ function Shell() {
                     page's start; it shows only while the place on screen has one, so the sidebar never changes. */}
                   <div
                     ref={setListColumn}
-                    className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
+                    className={cn(
+                      'section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2',
+                      !threadFillsPane && 'has-[>section:not([hidden])]:flex',
+                    )}
                   />
                   <SectionMount section="ramu" active={ramuPage}>
                     {!threadShown && !ramuChatId && (

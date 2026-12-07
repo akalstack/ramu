@@ -31,7 +31,7 @@ export function useNavHistory({
   ws: WorkspaceApi
   location: NavLocation
   select: (host: string, destination: HostDestination) => void
-}): { back(): void; forward(): void } {
+}): { back(): void; forward(): void; backOr(fallback: () => void): void } {
   const { host, sidebar, taskId, topicId } = location
   useEffect(() => history.record({ host, sidebar, taskId, topicId }), [host, sidebar, taskId, topicId])
 
@@ -70,5 +70,14 @@ export function useNavHistory({
       off()
     }
   }, [])
-  return { back: () => travel.current.back(), forward: () => travel.current.forward() }
+  return {
+    back: () => travel.current.back(),
+    forward: () => travel.current.forward(),
+    // Back, or `fallback` when this window has nothing to go back to.
+    backOr: (fallback) => {
+      const entry = history.back(travel.current.usable)
+      if (entry) travel.current.go(entry)
+      else fallback()
+    },
+  }
 }
