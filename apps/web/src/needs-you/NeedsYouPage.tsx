@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { cn } from 'cn'
+import { KeyHints, type KeyHint } from '@/components/key-hints'
 import { TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
 import { laterUntil, type LaterChoice } from '@ramu/shared/needsYouLater'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -338,7 +338,7 @@ function Waiting({
               />
             )
           )}
-          {!viewOnly && ids.length > 0 && <KeyHints />}
+          {!viewOnly && ids.length > 0 && <KeyHints hints={HINTS} className="mt-auto border-t border-(--line) pt-3" />}
         </div>
       </div>
     </div>
@@ -455,35 +455,10 @@ function LaterChoices({ disabled, onLater }: { disabled: boolean; onLater: (choi
   )
 }
 
-const HINTS: [string[], string][] = [
+const HINTS: KeyHint[] = [
   [['J', 'K'], 'move'],
   [['A'], 'allow or answer'],
   [['D'], 'deny or dismiss'],
   [['L'], 'later'],
   [['↵'], 'open thread'],
 ]
-
-/** The keys, at the foot of the pane. */
-function KeyHints() {
-  useLanguage()
-  return (
-    <footer className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-(--line) pt-3 text-caption text-muted-foreground">
-      {HINTS.map(([keys, label]) => (
-        <span key={label} className="flex items-center gap-1">
-          {keys.map((key) => (
-            <kbd
-              key={key}
-              className={cn(
-                'inline-grid h-[18px] min-w-[18px] place-items-center rounded-(--radius-xs) px-1 font-sans text-[length:10.5px] leading-none',
-                'shadow-[inset_0_0_0_1px_var(--line-2)]',
-              )}
-            >
-              {key}
-            </kbd>
-          ))}
-          {t(label)}
-        </span>
-      ))}
-    </footer>
-  )
-}

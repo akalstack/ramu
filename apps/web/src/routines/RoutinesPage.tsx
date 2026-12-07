@@ -5,11 +5,9 @@ import { errorText } from '../lib/errors'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
-import { Badge } from '@/components/ui/badge'
 import { Dropdown, Menu, timeAgo } from '../Menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/desktop-button'
-import { Pill, type Tone } from '@/components/tone'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { SettingsAdvanced } from '@/components/settings-row'
 import { Textarea } from '@/components/ui/textarea'
@@ -17,8 +15,10 @@ import { Input } from '@/components/ui/input'
 import {
   ArrowRightLeft,
   CalendarClock,
+  ChevronDown,
   ChevronRight,
-  Clock,
+  Laptop,
+  MessageSquare,
   Pause,
   Pencil,
   Play,
@@ -28,18 +28,23 @@ import {
   X,
   Zap,
 } from '@/icons'
-import { WorkingDot } from '../sidebar/projects/TaskStateIcon'
 import { StatusGlyph } from '@/components/status-glyph'
-import { runTone } from '@ramu/shared/routineRuns'
+import { PageHeader } from '@/components/page-header'
+import { Row, RowSection } from '@/components/list-row'
+import { InlineNote } from '@/components/inline-note'
+import { KeyHints, type KeyHint } from '@/components/key-hints'
+import { CHIP_CLASS } from '@/components/button-classes'
+import { runGlyph, runTone } from '@ramu/shared/routineRuns'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { RoutineStepsEditor } from './RoutineSteps'
 import { WebhookFields, WebhookPanel } from './WebhookTrigger'
 import { WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DateTime, Info } from 'luxon'
 import {
   NO_PROJECT,
   type Routine,
+  type RoutineCopy,
   type RoutineInput,
   type RoutineRule,
   type RoutineRun,
@@ -58,18 +63,22 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { notifyError } from '../chat/Notifications'
 import { useHostSelection } from '../workspace/HostSelection'
 import { formatKeys } from '../commands'
-import { ListGroup, ListRow, SectionEmpty, SectionList } from '../navigation/SectionLayout'
+import { SectionEmpty } from '../navigation/SectionLayout'
 import {
   byNextRun,
   describeRule,
   canSaveRoutine,
+  RUN_LABELS,
+  routineLead,
   routineNameFor,
+  routineNextLabel,
   defaultRoutineInput,
   threadRoutineInput,
   onceIso,
   onceLocalValue,
   ruleForKind,
   setWeekday,
+  shortRunTime,
   triggerChoices,
   triggerValue,
 } from './routineForm'
@@ -129,10 +138,23 @@ type RoutinePick = { host: string; id: string }
 /** What the editor holds: a routine to change, a new one, or a new one sending into a thread. */
 type RoutineEditing = { host: string; target: Routine | 'new' | RoutineThread }
 
+/** The keys the list answers to while it or the open routine has focus. */
+const ROUTINE_KEYS: KeyHint[] = [
+  [['↑', '↓'], 'move'],
+  [['R'], 'run now'],
+  [['E'], 'edit'],
+  [[formatKeys('mod+n')], 'new routine'],
+]
+
+/** Whether a key press belongs to a field being typed in, which the list's own keys leave alone. */
+const typing = (target: EventTarget) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || !!target.closest('input, textarea, select, [role="combobox"], [role="menu"]'))
+
 /**
- * Routines: every routine across the listed hosts in the list column, each with its next run and how its last run went,
- * and the chosen one in the center with its runs and actions, or the editor. Each routine lives on, and is fired by,
- * its host; the sidebar's host filter applies here as it does to threads.
+ * Routines: every routine across the listed hosts in a list grouped by host (an offline one listed as last seen), the
+ * copies this host stands by for, and the chosen routine beside the list with its schedule, runs and actions, or the
+ * editor. Each routine lives on, and is fired by, its host; the sidebar's host filter applies here as it does to threads.
  */
 export function RoutinesPage({
   createRequested = false,
@@ -164,6 +186,8 @@ export function RoutinesPage({
   const [picked, setPicked] = useState<RoutinePick | null>(null)
   const [editing, setEditing] = useState<RoutineEditing | null>(null)
   const [filter, setFilter] = useState<'all' | 'reminders'>('all')
+  const [busy, setBusy] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!createRequested) return
     setEditing({ host: newHost, target: 'new' })
@@ -192,27 +216,57 @@ export function RoutinesPage({
   }))
   const loading = hosts.some((host) => !data[host.id]?.known)
   const none = !loading && hosts.every((host) => !data[host.id]?.routines.length)
-  const grouped = listed.filter((host) => host.routines.length).length > 1
-  const pickedData = picked ? data[picked.host] : undefined
-  const pickedRoutine = picked ? pickedData?.routines.find((routine) => routine.id === picked.id) : undefined
-  const pickedHost = hosts.find((host) => host.id === picked?.host)
+  const copies = (showOwn && filter === 'all' && data[own]?.failover?.copies) || []
+  // The list's order, which the arrow keys walk; with nothing chosen the first routine is the one shown.
+  const order = listed.flatMap((host) => host.routines.map((routine) => ({ host: host.id, id: routine.id })))
+  const shown =
+    (picked && order.find((entry) => entry.host === picked.host && entry.id === picked.id)) ?? order[0] ?? null
+  const shownData = shown ? data[shown.host] : undefined
+  const shownRoutine = shown ? shownData?.routines.find((routine) => routine.id === shown.id) : undefined
+  const shownHost = hosts.find((host) => host.id === shown?.host)
+  const blocked = busy || viewOnly || !!shownHost?.offline
 
-  const rows = (host: (typeof listed)[number]) =>
-    host.routines.map((routine) => (
-      <RoutineRow
-        key={`${host.id}:${routine.id}`}
-        routine={routine}
-        lastRun={host.runs.find((run) => run.routineId === routine.id)}
-        selected={!editing && picked?.host === host.id && picked.id === routine.id}
-        onSelect={() => {
-          setEditing(null)
-          setPicked({ host: host.id, id: routine.id })
-        }}
-      />
-    ))
+  const choose = (entry: RoutinePick) => {
+    setEditing(null)
+    setPicked(entry)
+  }
+  const act = async (host: string, work: () => Promise<unknown>) => {
+    setBusy(true)
+    try {
+      await work()
+      await data[host]?.reload()
+    } catch (e) {
+      notifyError(errorText(e), t('Routines'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const runNow = (host: string, routine: Routine) =>
+    void act(host, () => invokerFor(host)('routines.runNow', routine.id))
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (editing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target))
+      return
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && order.length) {
+      event.preventDefault()
+      const at = shown ? order.findIndex((entry) => entry.host === shown.host && entry.id === shown.id) : -1
+      const next = order[Math.min(order.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))]
+      if (!next) return
+      choose(next)
+      list.current?.querySelector<HTMLElement>(`[data-routine="${CSS.escape(`${next.host}:${next.id}`)}"]`)?.focus()
+      return
+    }
+    if (!shown || !shownRoutine || blocked) return
+    if (event.key === 'r' || event.key === 'R') {
+      event.preventDefault()
+      runNow(shown.host, shownRoutine)
+    } else if (event.key === 'e' || event.key === 'E') {
+      event.preventDefault()
+      setEditing({ host: shown.host, target: shownRoutine })
+    }
+  }
 
   return (
-    <>
+    <div className="routines-page flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       {hosts.map((host) => (
         <HostProvider key={host.id} hostId={host.id}>
           {host.id === own ? (
@@ -222,173 +276,235 @@ export function RoutinesPage({
           )}
         </HostProvider>
       ))}
-      <SectionList
-        label={t('Routines')}
+      <PageHeader
+        title={
+          <>
+            <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
+              <CalendarClock size={16} className="text-muted-foreground" />
+              {t('Routines')}
+            </h1>
+            <SegmentedControl
+              className="ml-3"
+              aria-label={t('Show')}
+              value={[filter]}
+              onValueChange={(values) => {
+                if (values[0] === 'all' || values[0] === 'reminders') setFilter(values[0])
+              }}
+            >
+              <SegmentedItem value="all">{t('All')}</SegmentedItem>
+              <SegmentedItem value="reminders">{t('Reminders')}</SegmentedItem>
+            </SegmentedControl>
+          </>
+        }
         actions={
           <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-foreground"
-            aria-label={t('New routine')}
-            title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : `${t('New routine')} (${formatKeys('mod+n')})`}
+            size="sm"
+            title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
             disabled={viewOnly}
             onClick={() => setEditing({ host: newHost, target: 'new' })}
           >
-            <Plus size={16} />
+            <Plus size={13} />
+            {t('New routine')}
+            <kbd>{formatKeys('mod+n')}</kbd>
           </Button>
         }
-        toolbar={
-          <SegmentedControl
-            size="sm"
-            className="self-start"
-            aria-label={t('Show')}
-            value={[filter]}
-            onValueChange={(values) => {
-              if (values[0] === 'all' || values[0] === 'reminders') setFilter(values[0])
-            }}
+      />
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 w-[min(560px,48%)] min-w-[320px] flex-none flex-col border-r border-(--line)">
+          <div
+            ref={list}
+            role="list"
+            aria-label={t('Routines')}
+            className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
           >
-            <SegmentedItem value="all">{t('All')}</SegmentedItem>
-            <SegmentedItem value="reminders">{t('Reminders')}</SegmentedItem>
-          </SegmentedControl>
-        }
-      >
-        {loading && none && <ContentSkeleton rows={3} />}
-        {grouped
-          ? listed
+            {loading && none && <ContentSkeleton rows={3} />}
+            {listed
               .filter((host) => host.routines.length)
               .map((host) => (
-                <ListGroup
+                <RowSection
                   key={host.id}
-                  id={`routines:${host.id}`}
                   title={host.offline ? t('{0} · offline', { 0: host.name }) : host.name}
+                  lead={<HostDot offline={host.offline} />}
                   count={host.routines.length}
                 >
-                  {rows(host)}
-                </ListGroup>
-              ))
-          : listed.flatMap(rows)}
-        {!loading && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
-          <p className="m-0 px-2 py-1 text-caption text-muted-foreground">
-            {t('No reminders. Say "remind me…" in a chat, or give a routine a message for you.')}
-          </p>
-        )}
-      </SectionList>
-      <div className="routines-page flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-5 pb-10">
-          {editing ? (
-            <HostProvider hostId={editing.host}>
-              <RoutineEditor
-                key={editing.target === 'new' ? 'new' : editing.target.id}
-                routine={editing.target === 'new' || !('rule' in editing.target) ? undefined : editing.target}
-                thread={editing.target !== 'new' && !('rule' in editing.target) ? editing.target : undefined}
-                onClose={() => setEditing(null)}
-                onSaved={() => {
-                  const host = editing.host
-                  setEditing(null)
-                  void data[host]?.reload().catch(() => {})
-                }}
-              />
-            </HostProvider>
-          ) : pickedRoutine && picked && pickedData ? (
-            <HostProvider hostId={picked.host}>
-              <RoutineDetail
-                routine={pickedRoutine}
-                runs={pickedData.runs.filter((run) => run.routineId === pickedRoutine.id)}
-                failover={pickedData.failover}
-                offline={!!pickedHost?.offline}
-                hostName={pickedHost?.name ?? ''}
-                reload={pickedData.reload}
-                onEdit={() => setEditing({ host: picked.host, target: pickedRoutine })}
-                onOpenRun={(run) => {
-                  if (run.taskId)
-                    select(picked.host, {
-                      kind: 'task',
-                      taskId: run.taskId,
-                      ...(run.sessionId ? { sessionId: run.sessionId } : {}),
-                    })
-                }}
-              />
-            </HostProvider>
-          ) : none ? (
-            <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
-          ) : (
-            !loading && (
-              <SectionEmpty
-                icon={<CalendarClock />}
-                title={t('Choose a routine')}
-                detail={t('It opens here with its next run, its recent runs and its actions.')}
-              />
-            )
-          )}
-          {!editing && !pickedRoutine && showOwn && data[own]?.failover && data[own].failover.copies.length > 0 && (
-            <StandbyCopies status={data[own].failover} />
+                  {host.offline && (
+                    <InlineNote className="mt-0.5 mb-1">
+                      {t('Offline · last known routines. They run on {0} once it is back.', { 0: host.name })}
+                    </InlineNote>
+                  )}
+                  {host.routines.map((routine) => (
+                    <RoutineRow
+                      key={`${host.id}:${routine.id}`}
+                      id={`${host.id}:${routine.id}`}
+                      routine={routine}
+                      lastRun={host.runs.find((run) => run.routineId === routine.id)}
+                      selected={!editing && shown?.host === host.id && shown.id === routine.id}
+                      onSelect={() => choose({ host: host.id, id: routine.id })}
+                    />
+                  ))}
+                </RowSection>
+              ))}
+            {copies.length > 0 && <StandbyCopies copies={copies} />}
+            {!loading && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
+              <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
+                {t('No reminders. Say "remind me…" in a chat, or give a routine a message for you.')}
+              </p>
+            )}
+          </div>
+          {!viewOnly && order.length > 0 && (
+            <KeyHints hints={ROUTINE_KEYS} className="h-9 flex-none border-t border-(--line) px-5" />
           )}
         </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
+          <div className="flex w-full max-w-[820px] flex-col gap-4 px-7 pt-5 pb-10">
+            {editing ? (
+              <HostProvider hostId={editing.host}>
+                <RoutineEditor
+                  key={editing.target === 'new' ? 'new' : editing.target.id}
+                  routine={editing.target === 'new' || !('rule' in editing.target) ? undefined : editing.target}
+                  thread={editing.target !== 'new' && !('rule' in editing.target) ? editing.target : undefined}
+                  onClose={() => setEditing(null)}
+                  onSaved={() => {
+                    const host = editing.host
+                    setEditing(null)
+                    void data[host]?.reload().catch(() => {})
+                  }}
+                />
+              </HostProvider>
+            ) : shownRoutine && shown && shownData ? (
+              <HostProvider hostId={shown.host}>
+                <RoutineDetail
+                  key={`${shown.host}:${shownRoutine.id}`}
+                  routine={shownRoutine}
+                  runs={shownData.runs.filter((run) => run.routineId === shownRoutine.id)}
+                  failover={shownData.failover}
+                  offline={!!shownHost?.offline}
+                  hostName={shownHost?.name ?? ''}
+                  busy={blocked}
+                  onAct={(work) => act(shown.host, work)}
+                  onRunNow={() => runNow(shown.host, shownRoutine)}
+                  onEdit={() => setEditing({ host: shown.host, target: shownRoutine })}
+                  onOpenRun={(run) => {
+                    if (run.taskId)
+                      select(shown.host, {
+                        kind: 'task',
+                        taskId: run.taskId,
+                        ...(run.sessionId ? { sessionId: run.sessionId } : {}),
+                      })
+                  }}
+                />
+              </HostProvider>
+            ) : none ? (
+              <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
+            ) : (
+              !loading && (
+                <SectionEmpty
+                  icon={<CalendarClock />}
+                  title={t('Choose a routine')}
+                  detail={t('It opens here with its next run, its recent runs and its actions.')}
+                />
+              )
+            )}
+          </div>
+        </div>
       </div>
-    </>
+    </div>
   )
 }
 
-/** A routine in the list: its name, then when it runs next and how its last run went. */
+/** A host's state beside its name: a green dot while it answers, a hollow ring while it is offline. */
+function HostDot({ offline }: { offline: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={
+        offline
+          ? 'size-1.5 flex-none rounded-full shadow-[inset_0_0_0_1.5px_var(--text-3)]'
+          : 'size-1.5 flex-none rounded-full bg-(--ok)'
+      }
+    />
+  )
+}
+
+/** A routine in the list: what starts it or its run under way, its name, how its last run went, and when it runs next. */
 function RoutineRow({
+  id,
   routine: s,
   lastRun,
   selected,
   onSelect,
 }: {
+  id: string
   routine: Routine
   lastRun: RoutineRun | undefined
   selected: boolean
   onSelect: () => void
 }) {
   useLanguage()
-  const webhook = s.rule.kind === 'webhook'
-  const forge = s.rule.kind === 'forge'
   const idle = s.state !== 'active'
-  const next = idle
-    ? s.state === 'paused'
-      ? t('Paused')
-      : t('Completed')
-    : webhook
-      ? t('On request')
-      : forge
-        ? t('On GitHub')
-        : formatRoutineTime(s.nextRunAt, s.timezone)
-  const last = lastRun && t('Last run {status} · {when}', { status: t(lastRun.status), when: timeAgo(lastRun.dueAt) })
+  const lead = routineLead(s, lastRun)
+  const reason = lastRun ? (
+    lastRun.status === 'running' ? (
+      [t('Running'), lastRun.step && runStepText(lastRun.step, t)].filter(Boolean).join(' · ')
+    ) : lastRun.status === 'needs-input' ? (
+      <span className="text-(--need)">{t('Needs input')}</span>
+    ) : runTone(lastRun.status) === 'bad' ? (
+      <>
+        <span className="text-(--bad)">{t('Last run failed')}</span> · {timeAgo(lastRun.dueAt)}
+      </>
+    ) : (
+      t('Last run {status} · {when}', { status: t(lastRun.status), when: timeAgo(lastRun.dueAt) })
+    )
+  ) : s.message?.trim() && !s.prompt.trim() ? (
+    t('Message for you')
+  ) : (
+    describeRule(s.rule, t, weekdayName)
+  )
   return (
-    <ListRow
-      selected={selected}
-      onClick={onSelect}
-      title={s.name}
-      className={idle ? 'text-muted-foreground' : undefined}
-      icon={
-        lastRun?.status === 'running' ? (
-          <WorkingDot label={t('running')} />
-        ) : lastRun?.status === 'needs-input' ? (
+    <Row
+      data-routine={id}
+      lead={
+        lead === 'running' ? (
+          <StatusGlyph status="running" label={t('running')} />
+        ) : lead === 'needs-you' ? (
           <StatusGlyph status="needs-you" label={t('needs-input')} />
-        ) : webhook ? (
-          <Webhook />
-        ) : forge ? (
+        ) : lead === 'webhook' ? (
+          <Webhook size={15} />
+        ) : lead === 'forge' ? (
           <BrandIcon brand="github" />
         ) : (
-          <CalendarClock />
+          <CalendarClock size={15} />
         )
       }
-      status={[next, last].filter(Boolean).join(' · ')}
-      // A run that failed waits on the person to look at it.
-      attention={!!lastRun && runTone(lastRun.status) === 'bad'}
+      title={<span className={idle ? 'text-(--text-3)' : undefined}>{s.name}</span>}
+      reason={reason}
+      meta={routineNextLabel(s, t, formatLocale())}
+      tooltip={s.nextRunAt !== null && !idle ? formatRoutineTime(s.nextRunAt, s.timezone) : undefined}
+      selected={selected}
+      onClick={onSelect}
     />
   )
 }
 
-/** The chosen routine in the center: its card with the runs open, acting on the host it lives on. */
+/** An ISO weekday (1 is Monday) in the reader's language. */
+const weekdayName = (day: number) => Info.weekdays('short', { locale: formatLocale() })[day - 1] ?? String(day)
+
+/** Upcoming runs the detail shows as chips. */
+const UPCOMING = 3
+
+/**
+ * The chosen routine beside the list: where and how it runs, its actions (Run now first), any note about it, its
+ * prompt, its schedule with the next few runs, and its recent runs with a way into each run's thread.
+ */
 function RoutineDetail({
-  routine,
+  routine: s,
   runs,
   failover,
   offline,
   hostName,
-  reload,
+  busy,
+  onAct,
+  onRunNow,
   onEdit,
   onOpenRun,
 }: {
@@ -397,44 +513,334 @@ function RoutineDetail({
   failover: RoutineFailoverStatus | null
   offline: boolean
   hostName: string
-  reload: () => Promise<unknown>
+  /** Acting waits: a change is under way, this device only views, or the routine's host is offline. */
+  busy: boolean
+  onAct: (work: () => Promise<unknown>) => Promise<void>
+  onRunNow: () => void
   onEdit: () => void
   onOpenRun: (run: RoutineRun) => void
 }) {
   useLanguage()
+  const ws = useWorkspace()
+  const { invoke } = useHost()
   const viewOnly = useViewOnly()
-  const [busy, setBusy] = useState(false)
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true)
-    try {
-      await fn()
-      await reload()
-    } catch (e) {
-      notifyError(errorText(e), t('Routines'))
-    } finally {
-      setBusy(false)
+  const webhook = s.rule.kind === 'webhook'
+  const forge = s.rule.kind === 'forge'
+  const timed = !untimedRule(s.rule)
+  // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
+  const history = useCursorPages({
+    key: s.id,
+    // A new run or the newest one changing is what moves the history; the list itself is rebuilt every render.
+    refresh: `${runs.length}:${runs[0]?.id}:${runs[0]?.status}`,
+    load: (cursor) => invoke('routines.runsPage', s.id, cursor, RUN_PAGE),
+    id: (run) => run.id,
+    fallback: () => runs,
+  })
+  const shownRuns = history.loaded ? history.items : runs.slice(0, RUN_PAGE)
+  // The next few times it fires, as the editor previews them; only while it is on and runs by the clock.
+  const [upcoming, setUpcoming] = useState<number[]>([])
+  const ruleKey = JSON.stringify(s.rule)
+  useEffect(() => {
+    if (!timed || s.state !== 'active' || offline) return
+    let disposed = false
+    void invoke('routines.preview', s.rule, s.timezone).then(
+      (dates) => {
+        if (!disposed) setUpcoming(dates.slice(0, UPCOMING))
+      },
+      () => {},
+    )
+    return () => {
+      disposed = true
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the rule's content; the routine object is rebuilt on every reload
+  }, [ruleKey, s.timezone, s.state, timed, offline, invoke])
+  const [requestsOpen, setRequestsOpen] = useState(false)
+  const project =
+    s.projectId === NO_PROJECT
+      ? t('No project')
+      : (ws.projects.find((p) => p.id === s.projectId)?.name ?? t('Unavailable project'))
+  const isolated = s.workspaceId && (ws.workspaces.find((w) => w.id === s.workspaceId)?.name ?? t('Isolated workspace'))
+  const standby = failover?.standbys[s.id]
+  const standbyName = standby ? (failover?.links.find((link) => link.hostId === standby)?.name ?? standby) : null
+  const where =
+    failover &&
+    (standbyName
+      ? t('On {0}, standby {1}', { 0: failover.hostName, 1: standbyName })
+      : t('On {0}', { 0: failover.hostName }))
+  const target = s.targetTaskId
+    ? (ws.tasks.find((task) => task.id === s.targetTaskId)?.title ?? t('This thread'))
+    : null
+  const eachRun = [
+    target ? t('Sends into {0}', { 0: target }) : t('New thread'),
+    s.steps?.length ? t('steps: {0}', { 0: s.steps.length + 1 }) : null,
+    s.readOnly ? t('read only') : t('read and write'),
+  ].filter(Boolean)
+  const sourceOpen = !!s.sourceTaskId && ws.tasks.some((task) => task.id === s.sourceTaskId)
+  const zone = webhook || forge || s.timezone === systemTimezone() ? null : s.timezone
   return (
-    <>
+    <article className="routine-card flex flex-col gap-4" aria-label={s.name}>
+      <header className="flex flex-col gap-2">
+        <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-(--text-3) [&_svg]:size-[13px]">
+          {webhook ? <Webhook /> : forge ? <BrandIcon brand="github" /> : <CalendarClock />}
+          <span>{webhook ? t('On request') : forge ? t('On GitHub') : t('Schedule')}</span>
+          <Sep />
+          <span className="min-w-0 truncate">{project}</span>
+          {isolated && (
+            <>
+              <Sep />
+              <span className="min-w-0 truncate">{isolated}</span>
+            </>
+          )}
+          {where && (
+            <>
+              <Sep />
+              <Laptop />
+              <span className="min-w-0 truncate">{where}</span>
+            </>
+          )}
+        </p>
+        <h1 className="m-0 text-[length:var(--font-heading)] leading-[1.3] font-semibold [overflow-wrap:anywhere]">
+          {s.name}
+        </h1>
+      </header>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          variant="default"
+          className={PRIMARY_ACTION_CLASS}
+          aria-label={t('Run {0} now', { '0': s.name })}
+          title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
+          disabled={busy}
+          onClick={onRunNow}
+        >
+          <Zap size={14} />
+          {t('Run now')}
+          <kbd>R</kbd>
+        </Button>
+        {s.state !== 'completed' && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => void onAct(() => invoke('routines.pause', s.id, s.state !== 'paused'))}
+          >
+            {s.state === 'paused' ? <Play size={14} /> : <Pause size={14} />}
+            {s.state === 'paused' ? t('Resume') : t('Pause')}
+          </Button>
+        )}
+        <Button variant="outline" disabled={busy} onClick={onEdit}>
+          <Pencil size={14} />
+          {t('Edit')}
+          <kbd>E</kbd>
+        </Button>
+        <span className="min-w-0 flex-1" />
+        {!webhook && failover && failover.links.length > 0 && (
+          <Menu
+            label={t('Move {0} to another host', { 0: s.name })}
+            icon={
+              <>
+                <ArrowRightLeft size={13} />
+                {t('Move to')}
+                <ChevronDown size={13} />
+              </>
+            }
+            className="ghost inline-flex h-auto min-h-6 items-center gap-1.5 rounded-(--radius-chip) border-transparent bg-transparent px-2 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover"
+            align="end"
+            disabled={busy}
+            items={[
+              { key: 'heading', heading: t('Move to') },
+              ...failover.links.map((link) => ({
+                key: link.id,
+                label: link.name,
+                onSelect: () => void onAct(() => invoke('routines.move', s.id, link.id)),
+              })),
+            ]}
+          />
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('Delete {0}', { '0': s.name })}
+          title={t('Delete')}
+          disabled={busy}
+          onClick={() => {
+            if (confirm(t('Delete “{name}”? Its run threads will remain.', { name: s.name })))
+              void onAct(() => invoke('routines.delete', s.id))
+          }}
+        >
+          <Trash2 size={14} />
+        </Button>
+      </div>
       {offline && (
-        <p role="status" className="m-0 text-caption text-muted-foreground">
-          {t('Offline · last known routines. They run on {0} once it is back.', { 0: hostName })}
+        <InlineNote>{t('Offline · last known routines. They run on {0} once it is back.', { 0: hostName })}</InlineNote>
+      )}
+      {s.movedFrom && (
+        <InlineNote
+          icon={<ArrowRightLeft className="text-(--need)" />}
+          actions={
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => void onAct(() => invoke('routines.moveBack', s.id))}
+              >
+                {t('Move back')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => void onAct(() => invoke('routines.dismissMoved', s.id))}
+              >
+                {t('Dismiss')}
+              </Button>
+            </>
+          }
+        >
+          {t('{0} moved to {1} while {2} was offline.', {
+            0: s.name,
+            1: failover?.hostName ?? t('this host'),
+            2: s.movedFrom.hostName,
+          })}
+        </InlineNote>
+      )}
+      {s.state === 'paused' && s.pausedReason && (
+        <p className="routine-paused m-0 text-caption text-bad" role="status">
+          {s.pausedReason}
         </p>
       )}
-      <RoutineCard
-        key={routine.id}
-        routine={routine}
-        runs={runs}
-        failover={failover}
-        selected={false}
-        expanded
-        busy={busy || viewOnly || offline}
-        onEdit={onEdit}
-        onAct={act}
-        onOpenRun={onOpenRun}
-      />
+      {(s.prompt.trim() || s.message?.trim()) && (
+        <p className="routine-prompt m-0 rounded-(--radius-row) bg-(--sunken) px-3 py-2.5 text-body leading-[1.55] whitespace-pre-wrap text-foreground shadow-[inset_0_0_0_1px_var(--line)] [overflow-wrap:anywhere]">
+          {s.prompt.trim() || s.message}
+        </p>
+      )}
+      <section aria-label={t('Schedule')} className="flex flex-col">
+        <h2 className="m-0 flex h-[26px] items-center text-caption font-semibold text-(--text-3)">{t('Schedule')}</h2>
+        <dl className="m-0 grid grid-cols-[120px_minmax(0,1fr)] gap-y-0.5">
+          <Fact label={t('Runs')}>
+            {describeRule(s.rule, t, weekdayName)}
+            {zone && <span className="text-(--text-3)"> · {zone}</span>}
+          </Fact>
+          {timed && s.state === 'active' && upcoming.length > 0 && (
+            <Fact label={t('Upcoming')}>
+              <span className="flex flex-wrap gap-1.5">
+                {upcoming.map((at) => (
+                  <span key={at} className={CHIP_CLASS} title={formatRoutineTime(at, s.timezone)}>
+                    {shortRunTime(at, s.timezone, t, formatLocale())}
+                  </span>
+                ))}
+              </span>
+            </Fact>
+          )}
+          {timed && (
+            <Fact label={t('Missed runs')}>
+              <span className="text-muted-foreground">
+                {s.missedPolicy === 'skip' ? t('Skip missed occurrences') : t('Run the latest missed occurrence once')}
+              </span>
+            </Fact>
+          )}
+          <Fact label={t('Each run')}>
+            <span className="text-muted-foreground">{eachRun.join(' · ')}</span>
+          </Fact>
+          {sourceOpen && (
+            <Fact label={t('Started from')}>
+              <Button variant="ghost" size="sm" className="-ml-2" onClick={() => ws.openTask(s.sourceTaskId!)}>
+                <MessageSquare size={13} />
+                {t('Open originating thread')}
+              </Button>
+            </Fact>
+          )}
+          {webhook && (
+            <Fact label={t('Requests')}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-2"
+                aria-expanded={requestsOpen}
+                onClick={() => setRequestsOpen(!requestsOpen)}
+              >
+                {t('Address and requests')}
+                <ChevronRight size={12} className={`transition-transform ${requestsOpen ? 'rotate-90' : ''}`} />
+              </Button>
+            </Fact>
+          )}
+        </dl>
+        {webhook && requestsOpen && (
+          <WebhookPanel routine={s} runs={runs} invoke={invoke} readOnly={viewOnly} onOpenRun={onOpenRun} />
+        )}
+      </section>
+      {shownRuns.length > 0 && (
+        <section aria-label={t('Recent runs')} className="routine-history flex flex-col">
+          <h2 className="m-0 flex h-[26px] items-center gap-1.5 text-caption font-semibold text-(--text-3)">
+            {t('Recent runs')}
+            <span className="font-medium tabular-nums">{runs.length}</span>
+          </h2>
+          {shownRuns.map((r) => (
+            <RunLine key={r.id} run={r} zone={s.timezone} onOpen={() => onOpenRun(r)} />
+          ))}
+          {history.more ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-1.5 -ml-2 self-start"
+              disabled={history.loading}
+              onClick={() => void history.loadMore().catch(() => {})}
+            >
+              {t('Show earlier runs')}
+            </Button>
+          ) : null}
+        </section>
+      )}
+    </article>
+  )
+}
+
+/** The dot between facts on the detail's top line. */
+const Sep = () => (
+  <span aria-hidden className="size-[3px] flex-none rounded-full bg-current opacity-60">
+    {' '}
+  </span>
+)
+
+/** One fact of the schedule: its name in the third text colour, its value beside it. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="flex min-h-7 items-center text-caption text-(--text-3)">{label}</dt>
+      <dd className="m-0 flex min-h-7 min-w-0 items-center text-control">{children}</dd>
     </>
+  )
+}
+
+/** One run on a hairline: its glyph and state, when it was due, what it got to, and its thread. */
+function RunLine({ run: r, zone, onOpen }: { run: RoutineRun; zone: string; onOpen: () => void }) {
+  useLanguage()
+  const what = [
+    r.step && r.status !== 'completed' ? runStepText(r.step, t) : null,
+    r.error,
+    r.retryAt ? `${t('Retry: ')}${shortRunTime(r.retryAt, zone, t, formatLocale())}` : null,
+  ].filter(Boolean)
+  const bad = runTone(r.status) === 'bad'
+  return (
+    <div className="routine-run flex h-8 min-w-0 items-center gap-2.5 border-t border-(--line) text-control first-of-type:border-t-0">
+      <span className={`flex w-[96px] flex-none items-center gap-1.5 text-caption ${bad ? 'text-(--bad)' : ''}`}>
+        <StatusGlyph status={runGlyph(r.status)} label={null} />
+        <span className="truncate">{t(RUN_LABELS[r.status])}</span>
+      </span>
+      <span
+        className="w-[150px] flex-none truncate text-muted-foreground tabular-nums"
+        title={formatRoutineTime(r.dueAt, zone)}
+      >
+        {shortRunTime(r.dueAt, zone, t, formatLocale())}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)" title={what.join(' · ') || undefined}>
+        {what.join(' · ')}
+      </span>
+      {r.taskId && (
+        <Button variant="ghost" size="sm" className="flex-none" onClick={onOpen}>
+          {t('Open thread')}
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -553,336 +959,33 @@ function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () 
   )
 }
 
-const RUN_TEXT = { accent: 'text-primary', warn: 'text-need', bad: 'text-bad', ok: 'text-(--ok)', muted: '' } as const
-/** A run's tone in the app's own state colors. */
-const RUN_PILL = { accent: 'accent', warn: 'warn', bad: 'bad', ok: 'ok', muted: 'neutral' } as const satisfies Record<
-  keyof typeof RUN_TEXT,
-  Tone
->
-const ICON_BTN =
-  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)'
-
 /** Runs a routine's history shows at a time. */
 const RUN_PAGE = 10
 
-/** One routine as a compact card: name, state and next run on top (actions replace the time on hover), then prompt and meta. */
-function RoutineCard({
-  routine: s,
-  runs,
-  failover,
-  selected,
-  expanded = false,
-  busy,
-  onEdit,
-  onAct,
-  onOpenRun,
-}: {
-  routine: Routine
-  runs: RoutineRun[]
-  failover: RoutineFailoverStatus | null
-  selected: boolean
-  /** Shown on its own, with its runs open. */
-  expanded?: boolean
-  busy: boolean
-  onEdit: () => void
-  onAct: (work: () => Promise<unknown>) => Promise<void>
-  onOpenRun: (run: RoutineRun) => void
-}) {
+/**
+ * Routines other hosts run that this host keeps a copy of, to take over while their host is offline. They are listed,
+ * not opened: the routine itself lives on its host.
+ */
+function StandbyCopies({ copies }: { copies: RoutineCopy[] }) {
   useLanguage()
-  const ws = useWorkspace()
-  const { invoke } = useHost()
-  const [open, setOpen] = useState(expanded)
-  // Its whole history from the host while open, a page at a time; the recent list shared by every routine refreshes it.
-  const history = useCursorPages({
-    key: open ? s.id : null,
-    // A new run or the newest one changing is what moves the history; the list itself is rebuilt every render.
-    refresh: `${runs.length}:${runs[0]?.id}:${runs[0]?.status}`,
-    load: (cursor) => invoke('routines.runsPage', s.id, cursor, RUN_PAGE),
-    id: (run) => run.id,
-    fallback: () => runs,
-  })
-  const shownRuns = history.loaded ? history.items : runs.slice(0, RUN_PAGE)
-  const project =
-    s.projectId === NO_PROJECT
-      ? t('No project')
-      : (ws.projects.find((p) => p.id === s.projectId)?.name ?? t('Unavailable project'))
-  const isolated = s.workspaceId && (ws.workspaces.find((w) => w.id === s.workspaceId)?.name ?? t('Isolated workspace'))
-  const webhook = s.rule.kind === 'webhook'
-  const forge = s.rule.kind === 'forge'
-  const viewOnly = useViewOnly()
-  const [requestsOpen, setRequestsOpen] = useState(false)
-  const standby = failover?.standbys[s.id]
-  const standbyName = standby ? (failover?.links.find((link) => link.hostId === standby)?.name ?? standby) : null
-  const meta = [
-    project,
-    isolated,
-    failover &&
-      (standbyName
-        ? t('On {0}, standby {1}', { 0: failover.hostName, 1: standbyName })
-        : t('On {0}', { 0: failover.hostName })),
-    describeRule(s.rule, t, (day) => Info.weekdays('short', { locale: formatLocale() })[day - 1] ?? String(day)),
-    // The zone matters only when it is not the one this computer keeps.
-    webhook || forge || s.timezone === systemTimezone() ? null : s.timezone,
-  ].filter(Boolean)
-  const lastRun = runs[0]
-  const idle = s.state !== 'active'
   return (
-    <article
-      className={`routine-card flex flex-col gap-0.5 rounded-(--radius-m) bg-card px-3 py-2 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:flex [&:hover_.row-time]:hidden [&:focus-within_.row-time]:hidden ${selected ? 'ring-1 ring-(--line-2)' : ''}`}
-    >
-      <div className="flex min-h-7 items-center gap-2">
-        {lastRun?.status === 'running' ? (
-          <WorkingDot label={t('running')} />
-        ) : lastRun?.status === 'needs-input' ? (
-          <StatusGlyph status="needs-you" label={t('needs-input')} />
-        ) : webhook ? (
-          <Webhook size={14} className="flex-none text-muted-foreground" />
-        ) : forge ? (
-          <BrandIcon brand="github" className="flex-none text-muted-foreground" />
-        ) : (
-          <CalendarClock size={14} className="flex-none text-muted-foreground" />
-        )}
-        <strong className={`min-w-0 truncate text-control font-medium ${idle ? 'text-muted-foreground' : ''}`}>
-          {s.name}
-        </strong>
-        {/* Running on time is the normal case and says nothing; a routine that will not fire says why. */}
-        {idle && (
-          <Badge variant="outline" className="flex-none px-1.5 text-caption text-muted-foreground">
-            {s.state === 'paused' ? t('Paused') : t('Completed')}
-          </Badge>
-        )}
-        <span className="min-w-0 flex-1" />
-        <span className="row-time flex flex-none items-center gap-1.5 text-caption text-muted-foreground">
-          {idle ? null : <Clock size={12} />}
-          {webhook
-            ? t('On request')
-            : forge
-              ? t('On GitHub')
-              : idle
-                ? null
-                : formatRoutineTime(s.nextRunAt, s.timezone)}
-        </span>
-        <span className="row-actions hidden flex-none items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className={ICON_BTN}
-            aria-label={t('Run {0} now', { '0': s.name })}
-            title={t('Run now')}
-            disabled={busy}
-            onClick={() => void onAct(() => invoke('routines.runNow', s.id))}
-          >
-            <Zap size={13} />
-          </Button>
-          {s.state !== 'completed' && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className={ICON_BTN}
-              aria-label={`${s.state === 'paused' ? t('Resume') : t('Pause')} ${s.name}`}
-              title={s.state === 'paused' ? t('Resume') : t('Pause')}
-              disabled={busy}
-              onClick={() => void onAct(() => invoke('routines.pause', s.id, s.state !== 'paused'))}
-            >
-              {s.state === 'paused' ? <Play size={13} /> : <Pause size={13} />}
-            </Button>
-          )}
-          {!webhook && failover && failover.links.length > 0 && (
-            <Menu
-              label={t('Move {0} to another host', { 0: s.name })}
-              icon={<ArrowRightLeft size={13} />}
-              className={ICON_BTN}
-              align="end"
-              disabled={busy}
-              items={[
-                { key: 'heading', heading: t('Move to') },
-                ...failover.links.map((link) => ({
-                  key: link.id,
-                  label: link.name,
-                  onSelect: () => void onAct(() => invoke('routines.move', s.id, link.id)),
-                })),
-              ]}
-            />
-          )}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className={ICON_BTN}
-            aria-label={`${t('Edit')} ${s.name}`}
-            title={t('Edit')}
-            disabled={busy}
-            onClick={onEdit}
-          >
-            <Pencil size={13} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className={ICON_BTN}
-            aria-label={t('Delete {0}', { '0': s.name })}
-            title={t('Delete')}
-            disabled={busy}
-            onClick={() => {
-              if (confirm(t('Delete “{name}”? Its run threads will remain.', { name: s.name })))
-                void onAct(() => invoke('routines.delete', s.id))
-            }}
-          >
-            <Trash2 size={13} />
-          </Button>
-        </span>
-      </div>
-      <p className="routine-prompt m-0 truncate text-control text-muted-foreground" title={s.prompt}>
-        {s.prompt}
-      </p>
-      {s.state === 'paused' && s.pausedReason && (
-        <p className="routine-paused m-0 text-caption text-bad" role="status">
-          {s.pausedReason}
-        </p>
-      )}
-      {s.movedFrom && (
-        <div className="flex flex-wrap items-center gap-2 text-caption text-need" role="status">
-          <span className="min-w-0 flex-1">
-            {t('{0} moved to {1} while {2} was offline.', {
-              0: s.name,
-              1: failover?.hostName ?? t('this host'),
-              2: s.movedFrom.hostName,
-            })}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 flex-none px-1.5 text-caption"
-            disabled={busy}
-            onClick={() => void onAct(() => invoke('routines.moveBack', s.id))}
-          >
-            {t('Move back')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 flex-none px-1.5 text-caption text-muted-foreground"
-            disabled={busy}
-            onClick={() => void onAct(() => invoke('routines.dismissMoved', s.id))}
-          >
-            {t('Dismiss')}
-          </Button>
-        </div>
-      )}
-      <div className="flex min-h-6 items-center gap-2 text-caption text-muted-foreground">
-        <span className="min-w-0 truncate">{meta.join(' · ')}</span>
-        {/* How the last run went, without opening the history: a failure should not hide behind a count. */}
-        {lastRun && (
-          <span className={`flex-none ${RUN_TEXT[runTone(lastRun.status)]}`}>
-            {t('Last run {status} · {when}', { status: t(lastRun.status), when: timeAgo(lastRun.dueAt) })}
-            {lastRun.step && lastRun.status !== 'completed' && ` · ${runStepText(lastRun.step, t)}`}
-          </span>
-        )}
-        <span className="min-w-0 flex-1" />
-        {s.sourceTaskId && ws.tasks.some((task) => task.id === s.sourceTaskId) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 flex-none px-1.5 text-caption text-muted-foreground"
-            onClick={() => ws.openTask(s.sourceTaskId!)}
-          >
-            {t('Open originating thread')}
-          </Button>
-        )}
-        {webhook && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 flex-none gap-0.5 bg-transparent px-1.5 text-caption text-muted-foreground"
-            aria-expanded={requestsOpen}
-            onClick={() => setRequestsOpen(!requestsOpen)}
-          >
-            {t('Address and requests')}
-            <ChevronRight size={12} className={`transition-transform ${requestsOpen ? 'rotate-90' : ''}`} />
-          </Button>
-        )}
-        {runs.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 flex-none gap-0.5 bg-transparent px-1.5 text-caption text-muted-foreground"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {t('Recent runs')} · {runs.length}
-            <ChevronRight size={12} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
-          </Button>
-        )}
-      </div>
-      {webhook && requestsOpen && (
-        <WebhookPanel routine={s} runs={runs} invoke={invoke} readOnly={viewOnly} onOpenRun={onOpenRun} />
-      )}
-      {open && (
-        <div className="routine-history mt-1 flex flex-col border-t border-(--line) pt-1">
-          {shownRuns.map((r) => (
-            <div key={r.id} className="routine-run flex min-h-8 items-center gap-2 text-caption">
-              <Pill size="caption" tone={RUN_PILL[runTone(r.status)]}>
-                {t(r.status)}
-              </Pill>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                {formatRoutineTime(r.dueAt, s.timezone)}
-                {r.step && r.status !== 'completed' && <span> · {runStepText(r.step, t)}</span>}
-                {r.error && <span className="text-muted-foreground"> · {r.error}</span>}
-                {r.retryAt && (
-                  <span className="text-muted-foreground">
-                    {' '}
-                    · {t('Retry: ')}
-                    {formatRoutineTime(r.retryAt, s.timezone)}
-                  </span>
-                )}
-              </span>
-              {r.taskId && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 flex-none px-1.5 text-caption text-muted-foreground"
-                  onClick={() => onOpenRun(r)}
-                >
-                  {t('Open thread')}
-                </Button>
-              )}
-            </div>
-          ))}
-          {history.more ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="self-start text-muted-foreground small text-caption"
-              disabled={history.loading}
-              onClick={() => void history.loadMore().catch(() => {})}
-            >
-              {t('Show earlier runs')}
-            </Button>
-          ) : null}
-        </div>
-      )}
-    </article>
-  )
-}
-
-/** Routines other hosts run that this host keeps a copy of, to take over while their host is offline. */
-function StandbyCopies({ status }: { status: RoutineFailoverStatus }) {
-  return (
-    <section className="flex flex-col gap-1.5" aria-label={t('Standing by')}>
-      <h2 className="m-0 mt-4 text-control font-medium text-muted-foreground">{t('Standing by')}</h2>
-      {status.copies.map((copy) => (
-        <div key={copy.id} className="flex flex-col gap-0.5 rounded-(--radius-m) bg-card px-3 py-2">
-          <strong className="min-w-0 truncate text-control font-medium text-muted-foreground">{copy.name}</strong>
-          <span className="text-caption text-muted-foreground">
-            {t('Runs on {0} · last reached {1}', { 0: copy.hostName, 1: timeAgo(copy.lastReachedAt) })}
-          </span>
-          {copy.error && (
-            <span className="text-caption text-bad" role="status">
-              {copy.error}
-            </span>
-          )}
-        </div>
+    <RowSection title={t('Standing by')} count={copies.length}>
+      {copies.map((copy) => (
+        <Row
+          key={copy.id}
+          lead={<ArrowRightLeft size={15} />}
+          title={<span className="text-(--text-3)">{copy.name}</span>}
+          reason={
+            copy.error ? (
+              <span className="text-(--bad)">{copy.error}</span>
+            ) : (
+              t('Runs on {0} · last reached {1}', { 0: copy.hostName, 1: timeAgo(copy.lastReachedAt) })
+            )
+          }
+          tooltip={copy.error ?? undefined}
+        />
       ))}
-    </section>
+    </RowSection>
   )
 }
 

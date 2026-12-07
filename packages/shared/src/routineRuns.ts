@@ -1,4 +1,26 @@
+import type { StatusKind } from './tokens'
 import type { RoutineRun } from './types'
+
+/**
+ * A run's state as one of the five status glyphs: a run under way is running, one waiting on the person needs them, a
+ * broken one failed, a finished one is done, and one that never ran or was called off is idle.
+ */
+export function runGlyph(status: RoutineRun['status']): StatusKind {
+  switch (status) {
+    case 'running':
+    case 'queued':
+      return 'running'
+    case 'needs-input':
+      return 'needs-you'
+    case 'failed':
+    case 'interrupted':
+      return 'failed'
+    case 'completed':
+      return 'done'
+    default:
+      return 'idle'
+  }
+}
 
 export type RunTone = 'ok' | 'warn' | 'bad' | 'accent' | 'muted'
 

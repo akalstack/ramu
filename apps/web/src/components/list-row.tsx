@@ -86,3 +86,32 @@ export function Row({
     </RowButton>
   )
 }
+
+/**
+ * A titled run of rows in a list (DIRECTION.md `.sec`): a 26px caption heading in the third text colour with an
+ * optional lead (a host's dot, a small icon) and a plain count, then its rows.
+ */
+export function RowSection({
+  title,
+  lead,
+  count,
+  children,
+  className,
+}: {
+  title: string
+  lead?: ReactNode
+  count?: number
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <section aria-label={title} className={cn('flex flex-col', className)}>
+      <h2 className="m-0 mt-2.5 flex h-[26px] min-w-0 flex-none items-center gap-1.5 px-2 text-caption font-medium text-(--text-3)">
+        {lead}
+        <span className="min-w-0 truncate">{title}</span>
+        {count !== undefined && <span className="flex-none font-normal tabular-nums">{count}</span>}
+      </h2>
+      {children}
+    </section>
+  )
+}

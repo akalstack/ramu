@@ -9,6 +9,7 @@ import {
   type Routine,
   type RoutineInput,
   type RoutineRule,
+  type RoutineRun,
   type RoutineStep,
 } from '@ramu/shared/types'
 import { stepText } from '@ramu/shared/routineSteps'
@@ -205,6 +206,64 @@ export function byNextRun(routines: Routine[]): Routine[] {
 export const isProblemRun = (status: string) => status === 'failed' || status === 'interrupted'
 
 type Say = (text: string, values?: TranslationValues) => string
+
+/**
+ * A run's time short enough for a row's end or a chip, in the routine's zone: "Today 18:00", "Tomorrow 09:00", the
+ * weekday within the coming week ("Fri 16:00"), then the date ("12 Mar 09:00").
+ */
+export function shortRunTime(
+  at: number,
+  zone: string,
+  say: Say,
+  locale: string,
+  now: DateTime = DateTime.now(),
+): string {
+  const when = DateTime.fromMillis(at, { zone, locale })
+  const days = Math.round(when.startOf('day').diff(now.setZone(zone).startOf('day'), 'days').days)
+  const time = when.toFormat('HH:mm')
+  if (days === 0) return say('Today {time}', { time })
+  if (days === 1) return say('Tomorrow {time}', { time })
+  if (days > 1 && days < 7) return `${when.toFormat('ccc')} ${time}`
+  return when.toFormat('d LLL HH:mm')
+}
+
+/** What a routine's row says at its end: whether it is off, what starts it, or when it runs next. */
+export function routineNextLabel(routine: Routine, say: Say, locale: string, now: DateTime = DateTime.now()): string {
+  if (routine.state === 'paused') return say('Paused')
+  if (routine.state === 'completed') return say('Completed')
+  if (routine.rule.kind === 'webhook') return say('On request')
+  if (routine.rule.kind === 'forge') return say('On GitHub')
+  return routine.nextRunAt === null
+    ? say('No upcoming run')
+    : shortRunTime(routine.nextRunAt, routine.timezone, say, locale, now)
+}
+
+/** A run's state as a label beside its glyph; English copy, looked up with `t()`. */
+export const RUN_LABELS: Record<RoutineRun['status'], string> = {
+  queued: 'Queued',
+  running: 'Running',
+  'needs-input': 'Needs input',
+  completed: 'Completed',
+  failed: 'Failed',
+  missed: 'Missed',
+  interrupted: 'Interrupted',
+  cancelled: 'Cancelled',
+}
+
+/**
+ * The mark leading a routine's row: its last run's glyph while that run is under way or waits on the person, otherwise
+ * what starts it (a request, GitHub, or the clock).
+ */
+export function routineLead(
+  routine: Pick<Routine, 'rule'>,
+  lastRun: Pick<RoutineRun, 'status'> | undefined,
+): 'running' | 'needs-you' | 'webhook' | 'forge' | 'schedule' {
+  if (lastRun?.status === 'running') return 'running'
+  if (lastRun?.status === 'needs-input') return 'needs-you'
+  if (routine.rule.kind === 'webhook') return 'webhook'
+  if (routine.rule.kind === 'forge') return 'forge'
+  return 'schedule'
+}
 
 /**
  * When a routine runs, in a line: "Weekdays at 08:30", "Every 4 hours", "Day 1 of each month at 09:00". A one-time

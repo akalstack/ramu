@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Routine, type RoutineRule } from '@ramu/shared/types'
 import {
   RULE_KINDS,
+  RUN_LABELS,
   byNextRun,
   canSaveRoutine,
   routineNameFor,
@@ -14,13 +15,17 @@ import {
   onceIso,
   onceLocalValue,
   presetOf,
+  routineLead,
+  routineNextLabel,
   ruleForKind,
   setWeekday,
+  shortRunTime,
   splitList,
   triggerChoices,
   triggerValue,
 } from '../src/routines/routineForm'
 import { WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
+import { indonesian } from '@ramu/shared/locales/id'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
 
 const zone = 'Asia/Jakarta' // UTC+7, no daylight saving
@@ -125,6 +130,45 @@ describe('the routine list', () => {
     expect(isProblemRun('interrupted')).toBe(true)
     expect(isProblemRun('completed')).toBe(false)
     expect(isProblemRun('missed')).toBe(false)
+  })
+
+  // Translation left out: the keys are the English copy, with their values filled in.
+  const say = (text: string, values: TranslationValues = {}) =>
+    text.replace(/\{(\w+)\}/g, (_match, key: string) => String(values[key]))
+  const at = (iso: string) => DateTime.fromISO(iso, { zone }).toMillis()
+
+  it('says a run time as today, tomorrow, the weekday within a week, then the date', () => {
+    // `now` is Sunday 18 October 2026, 10:00 in Jakarta.
+    const short = (iso: string) => shortRunTime(at(iso), zone, say, 'en', now)
+    expect(short('2026-10-18T18:00')).toBe('Today 18:00')
+    expect(short('2026-10-19T02:00')).toBe('Tomorrow 02:00')
+    expect(short('2026-10-23T16:00')).toBe('Fri 16:00')
+    expect(short('2026-10-25T09:00')).toBe('25 Oct 09:00')
+  })
+
+  it('ends a row with why a routine will not run, what starts it, or its next time', () => {
+    const base = { state: 'active', timezone: zone, nextRunAt: at('2026-10-19T09:00'), rule: { kind: 'daily' } }
+    const label = (routine: object) => routineNextLabel({ ...base, ...routine } as Routine, say, 'en', now)
+    expect(label({})).toBe('Tomorrow 09:00')
+    expect(label({ state: 'paused' })).toBe('Paused')
+    expect(label({ state: 'completed' })).toBe('Completed')
+    expect(label({ rule: webhookRule(WEBHOOK_PRESETS[0]!) })).toBe('On request')
+    expect(label({ rule: forgeRule('issue-opened') })).toBe('On GitHub')
+    expect(label({ nextRunAt: null })).toBe('No upcoming run')
+  })
+
+  it('names every run state with a label that has an Indonesian entry', () => {
+    for (const label of Object.values(RUN_LABELS)) expect(Object.hasOwn(indonesian, label), label).toBe(true)
+  })
+
+  it('leads a row with a run under way or waiting, otherwise with what starts the routine', () => {
+    const daily = { rule: { kind: 'daily', time: '09:00' } } as Routine
+    expect(routineLead(daily, { status: 'running' })).toBe('running')
+    expect(routineLead(daily, { status: 'needs-input' })).toBe('needs-you')
+    expect(routineLead(daily, { status: 'failed' })).toBe('schedule')
+    expect(routineLead(daily, undefined)).toBe('schedule')
+    expect(routineLead({ rule: forgeRule('issue-opened') }, undefined)).toBe('forge')
+    expect(routineLead({ rule: webhookRule(WEBHOOK_PRESETS[0]!) }, { status: 'completed' })).toBe('webhook')
   })
 })
 
