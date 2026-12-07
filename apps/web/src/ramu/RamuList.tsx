@@ -200,8 +200,10 @@ function HostChats({
     window.addEventListener('ramu:new-topic', open)
     return () => window.removeEventListener('ramu:new-topic', open)
   }, [shown])
+  // Every chat row keeps its second line, so rows don't change height while a host loads or switches.
+  const waiting = host.status === 'offline' ? t('Offline') : t('Loading…')
   const status = (task: Task | undefined, unread = task ? ws.unread.has(task.id) : false) => {
-    if (!task) return undefined
+    if (!task) return waiting
     const state = threadStatus(task, unread)
     return state ? t(state.short) : timeAgo(task.lastActiveAt)
   }
@@ -531,7 +533,12 @@ function TopicRow({
         attention={attention}
         unread={unread}
         selected={selected}
-        className={items.length ? 'pr-8' : undefined}
+        // The menu takes the dot's place only while it shows, so at rest the dot lines up with the main chat's.
+        className={
+          items.length
+            ? 'group-hover/topic:pr-8 group-focus-within/topic:pr-8 group-has-[[aria-expanded=true]]/topic:pr-8'
+            : undefined
+        }
         onClick={onOpen}
         onContextMenu={items.length ? context.onContextMenu : undefined}
         onKeyDown={items.length ? context.onKeyDown : undefined}

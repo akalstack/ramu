@@ -78,11 +78,14 @@ export function RamuHome({ computerId }: { computerId: string }) {
     tap()
     router.push({ pathname: '/topic/[key]', params: { key } })
   }
-  /** How a chat stands in one line: what it is doing or waiting on, else when it was last active. */
+  /**
+   * How a chat stands in one line: what it is doing or waiting on, else when it was last active. The line is always
+   * there, so rows keep their height while the host loads.
+   */
   const status = (taskId: string | undefined) => {
     const id = taskId ? store.resolveChat(computerId, taskId) : null
     const chat = id ? store.chats.find((entry) => entry.id === id) : undefined
-    if (!chat) return undefined
+    if (!chat) return online ? say('Loading…') : say('Offline')
     const state = threadStatus(chat, false)
     return state ? say(state.short) : ago(chat.lastActiveAt)
   }
