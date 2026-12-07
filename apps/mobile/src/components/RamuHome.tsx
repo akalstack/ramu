@@ -1,20 +1,20 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { RamuChatInfo, RamuTopic, TopicFolder } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
-import { Hash, Layers, MessagesSquare, Network, Plus } from '../icons'
+import { Hash, Layers, MessagesSquare, Plus } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import { ago, useSay, useT } from '../i18n'
+import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { EVERYTHING } from '../runtime/ramuTopics'
-import { RAMU_HOSTS_VIEW_KEY, ramuChatRoute, ramuHostView, ramuHosts, type RamuHost } from '../runtime/ramuHosts'
+import { ramuChatRoute, ramuHosts, type RamuHost } from '../runtime/ramuHosts'
 import { Header, HeaderButton, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
-import { Chip, ConnectionDot, CountBadge, Divider, ROW_INSET, Row, SectionLabel, T, tap, toneColor } from './ui'
+import { ConnectionDot, CountBadge, Divider, ROW_INSET, Row, SectionLabel, T, tap, toneColor } from './ui'
 import { NewTopicSheet, TopicSettingsSheet } from './TopicSheets'
 import { closeTopicAsk } from './RamuChat'
 
@@ -23,13 +23,11 @@ const TOPIC_REFRESH_MS = 15_000
 
 /**
  * Ramu's chats on every paired host, as the desktop lists them: each host's main chat, the person's own topics, New
- * topic, each folder, then Channels. With several hosts the chip row picks one, or All hosts lists each under its name,
- * the selected one first. Every host's list stays loaded and is read again in the background, so a pick shows its
- * chats at once.
+ * topic, each folder, then Channels. With several hosts each is a section under its name, the selected one first, so
+ * moving between hosts is scrolling; with one the list is drawn without a heading.
  */
 export function RamuHome() {
   const say = useSay()
-  const t = useT()
   const router = useRouter()
   const store = useStore()
   const needsYou = useBackgroundWork().needsYou
@@ -43,24 +41,15 @@ export function RamuHome() {
       return Object.values(counts.topics).reduce((sum, count) => sum + count, counts.main)
     },
   })
-  const view = ramuHostView(store.drafts[RAMU_HOSTS_VIEW_KEY], hosts)
   const multi = hosts.length > 1
-  const shown = view ? hosts.filter((host) => host.id === view) : hosts
-  // The chips keep pairing order, so a host's chip stays where the person tapped it.
-  const chips = store.computers.flatMap((pc) => hosts.filter((host) => host.id === pc.id))
   const writable = (id: string) => store.isOnline(id) && store.computers.find((pc) => pc.id === id)?.access !== 'viewer'
-  const lead = shown[0]
+  const lead = hosts[0]
   const createTopic = async (title: string) => {
     if (!creatingOn) return
     const made = await store.invoke(creatingOn, 'ramuChat.topicCreate', { title })
     setCreatingOn(null)
     // The host's list reads its topics again once it is back on screen.
     router.push(ramuChatRoute(made.id, creatingOn))
-  }
-  // As the host chip does on the other tabs, picking a host here also makes it the selected one.
-  const pick = (id: string | null) => {
-    if (id) store.select(id)
-    store.setDraft(RAMU_HOSTS_VIEW_KEY, id ?? 'all')
   }
   return (
     <Screen>
@@ -90,42 +79,15 @@ export function RamuHome() {
         scrollEventThrottle={16}
       >
         <LargeTitle>{say('Chat')}</LargeTitle>
-        {multi ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0 }}
-            contentContainerStyle={{ paddingHorizontal: space.l, paddingVertical: space.m, gap: space.s }}
-          >
-            <Chip label={t.allHosts} icon={Network} selected={!view} onPress={() => pick(null)} />
-            {chips.map((host) => (
-              <Chip
-                key={host.id}
-                label={host.name}
-                status={store.computers.find((pc) => pc.id === host.id)?.status}
-                badge={host.needs}
-                maxLabelWidth={150}
-                accessibilityLabel={[host.name, host.online ? '' : say('Offline')].filter(Boolean).join(', ')}
-                selected={view === host.id}
-                onPress={() => pick(host.id)}
-              />
-            ))}
-          </ScrollView>
-        ) : null}
-        {/* Every host stays mounted, hidden when another is picked, so switching never waits on a host. */}
-        {hosts.map((host) => {
-          const visible = shown.includes(host)
-          return (
-            <View key={host.id} style={visible ? undefined : { display: 'none' }}>
-              <HostChats
-                computerId={host.id}
-                heading={multi && !view ? host : null}
-                first={host === shown[0]}
-                onNewTopic={() => setCreatingOn(host.id)}
-              />
-            </View>
-          )
-        })}
+        {hosts.map((host, index) => (
+          <HostChats
+            key={host.id}
+            computerId={host.id}
+            heading={multi ? host : null}
+            first={index === 0}
+            onNewTopic={() => setCreatingOn(host.id)}
+          />
+        ))}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
       <NewTopicSheet open={creatingOn !== null} onClose={() => setCreatingOn(null)} onCreate={createTopic} />
@@ -143,7 +105,12 @@ function HostHeading({ host, first }: { host: RamuHost; first: boolean }) {
     <View
       accessible
       accessibilityRole="header"
-      accessibilityLabel={[host.name, host.online ? '' : say('Offline')].filter(Boolean).join(', ')}
+      accessibilityLabel={[
+        host.name,
+        host.online ? (host.needs ? say('{0} need you', { 0: host.needs }) : '') : say('Offline'),
+      ]
+        .filter(Boolean)
+        .join(', ')}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -160,7 +127,11 @@ function HostHeading({ host, first }: { host: RamuHost; first: boolean }) {
       <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
         {host.name}
       </T>
-      {host.online ? null : (
+      {host.online ? (
+        host.needs ? (
+          <CountBadge count={host.needs} />
+        ) : null
+      ) : (
         <T size={font.caption} tone="muted">
           {say('Offline')}
         </T>

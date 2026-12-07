@@ -2,15 +2,12 @@
 import { placeThread } from '@ramu/shared/navigation'
 import type { Chat, Computer } from './types'
 
-/** The device setting (kept in drafts) naming the host Ramu's list shows, or `all` for every host at once. */
-export const RAMU_HOSTS_VIEW_KEY = 'ramu-hosts-view'
-
 /** One host in Ramu's list. */
 export interface RamuHost {
   id: string
   name: string
   online: boolean
-  /** Chats there with something waiting on the person, shown on the host's chip and heading. */
+  /** Chats there with something waiting on the person, shown on the host's heading. */
   needs: number
 }
 
@@ -28,15 +25,6 @@ export function ramuHosts(input: {
     .filter((pc) => pc.status !== 'revoked')
     .sort((a, b) => rank(a) - rank(b))
     .map((pc) => ({ id: pc.id, name: pc.name, online: pc.status === 'online', needs: input.needs(pc.id) }))
-}
-
-/**
- * The host the list shows, as the person last picked it from the host chips, or null for every host. A pick of a host
- * that is gone, or anything unreadable, shows every host, as does a single host, which needs no choosing.
- */
-export function ramuHostView(raw: string | undefined, hosts: readonly Pick<RamuHost, 'id'>[]): string | null {
-  if (hosts.length < 2 || !raw || raw === 'all') return null
-  return hosts.some((host) => host.id === raw) ? raw : null
 }
 
 /**

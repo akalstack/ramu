@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { homeRoute, ramuChatHost, ramuChatRoute, ramuHostView, ramuHosts } from '../src/runtime/ramuHosts.ts'
+import { homeRoute, ramuChatHost, ramuChatRoute, ramuHosts } from '../src/runtime/ramuHosts.ts'
 
 const host = (id, status = 'online') => ({ id, name: id.toUpperCase(), status })
 const hosts = (computers, { selected = 'a', needs = {} } = {}) =>
@@ -25,17 +25,6 @@ test('revoked hosts are left out, so a revoked selection hands the lead to the n
     ['b', 'c'],
   )
   assert.deepEqual(hosts([host('a', 'revoked')]), [])
-})
-
-test('the picked host is shown alone; every host otherwise', () => {
-  const two = hosts([host('a'), host('b')])
-  assert.equal(ramuHostView('b', two), 'b')
-  assert.equal(ramuHostView('all', two), null)
-  assert.equal(ramuHostView(undefined, two), null)
-  // A host unpaired since it was picked shows every host rather than an empty list.
-  assert.equal(ramuHostView('gone', two), null)
-  // A single host needs no choosing, whatever was picked before.
-  assert.equal(ramuHostView('a', hosts([host('a')])), null)
 })
 
 test('another host’s chat opens on that host, not the selected one', () => {
