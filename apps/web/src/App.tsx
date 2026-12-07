@@ -636,7 +636,7 @@ function Shell() {
   if (ramuChatId) panes.set(ramuChatId, ramuChatId)
   // Its Files, Search and Changes open in its own rail; the Ramu list stays beside it, so they leave the sidebar alone.
   const [chatTool, setChatTool] = useState<WorkspaceTool | null>(null)
-  const chatTools = useMemo(() => ({ tool: chatTool, close: () => setChatTool(null) }), [chatTool])
+  const chatTools = useMemo(() => ({ tool: chatTool, close: () => setChatTool(null), pick: setChatTool }), [chatTool])
 
   // A host keeps many threads open. Each pane mounts the first time it is shown, so bringing a host on screen builds
   // the one thread it opens, not all of them; a pane then stays mounted, keeping its scroll and editors.

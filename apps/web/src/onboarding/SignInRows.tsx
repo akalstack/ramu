@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { UserRound } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { Switch } from '@/components/ui/switch'
 import { invoke } from '../ipc'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
-import { Group, Row } from './parts'
+import { Group, Row, SetupSwitch } from './parts'
 
 /**
  * The optional Ramu account, offered where setup is about reaching this host from other devices: signing in opens
@@ -48,7 +47,7 @@ export function AccountSignIn({ onError }: { onError(message: string): void }) {
             'Your phone and other computers signed in to this account connect with full access, without a code. Change the access in Settings › Hosts and phones.',
           )}
         >
-          <Switch
+          <SetupSwitch
             aria-label={t('Let my signed-in devices connect')}
             checked={account.listed}
             disabled={busy}
@@ -87,7 +86,7 @@ export function AccountSignIn({ onError }: { onError(message: string): void }) {
       <Row
         title={
           <>
-            <UserRound size={15} className="text-muted-foreground" />
+            <UserRound size={14} className="flex-none text-(--text-3)" />
             {t('Ramu account')}
           </>
         }

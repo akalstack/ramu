@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ChevronRight, CircleAlert, EyeOff, RefreshCcw, Settings, WifiOff, type LucideIcon } from '../icons'
+import { ChevronRight, CircleAlert, EyeOff, RefreshCcw, Settings, WifiOff } from '../icons'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import {
@@ -13,12 +13,12 @@ import {
   type AccessGroup,
   type AccessRepo,
 } from '@ramu/shared/pullRequestAccess'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { BrandIcon } from './Logos'
 import { HIDDEN_ACCESS_KEY, hiddenAccess, pullRequestRepoLabel } from '../runtime/pullRequestList'
-import { Button, Card, Chip, Divider, Sheet, T } from './ui'
+import { Button, Card, Divider, GROUP_ROW_INSET, RowAction, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 type Tone = 'text2' | 'need' | 'text'
@@ -41,11 +41,11 @@ function NoticeLine({
   title: string
   detail?: string
   raw?: string
-  action?: { label: string; icon: LucideIcon; onPress: () => void } | null
+  action?: { label: string; onPress: () => void } | null
   onPress?: () => void
 }) {
   const { c } = useTheme()
-  const wash = { text2: c.fill, need: c.needWash, text: c.fill }[tone]
+  const wash = { text2: c.hover, need: c.needWash, text: c.hover }[tone]
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.m }}>
       <Pressable
@@ -56,19 +56,20 @@ function NoticeLine({
         style={({ pressed }) => ({
           flex: 1,
           flexDirection: 'row',
-          alignItems: 'flex-start',
+          alignItems: 'center',
           gap: space.m,
-          paddingLeft: space.l,
+          minHeight: 56,
+          paddingLeft: 14,
           paddingRight: space.s,
-          paddingVertical: space.m,
+          paddingVertical: space.s,
           backgroundColor: pressed && onPress ? c.pressed : 'transparent',
         })}
       >
         <View
           style={{
-            width: 28,
-            height: 28,
-            borderRadius: radius.full,
+            width: 32,
+            height: 32,
+            borderRadius: 9,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: wash,
@@ -77,11 +78,11 @@ function NoticeLine({
           {icon}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T size={font.control} weight="600" tone={tone === 'need' ? 'need' : 'text'} numberOfLines={2}>
+          <T size={font.rowTitle} weight="500" tone={tone === 'need' ? 'need' : 'text'} numberOfLines={2}>
             {title}
           </T>
           {detail ? (
-            <T size={font.caption} tone="text2" numberOfLines={3}>
+            <T size={font.rowSecondary} tone="text2" numberOfLines={3}>
               {detail}
             </T>
           ) : null}
@@ -91,9 +92,9 @@ function NoticeLine({
             </T>
           ) : null}
         </View>
-        {onPress && !action ? <ChevronRight size={16} color={c.text2} style={{ marginTop: 6 }} /> : null}
+        {onPress && !action ? <ChevronRight size={16} color={c.text3} /> : null}
       </Pressable>
-      {action ? <Chip small fill icon={action.icon} label={action.label} onPress={action.onPress} /> : null}
+      {action ? <RowAction label={action.label} onPress={action.onPress} /> : null}
     </View>
   )
 }
@@ -157,7 +158,6 @@ export function PullRequestListNotices({
   }
   const retryAction = (host: string) => ({
     label: retrying.includes(host) ? say('Retrying…') : say('Try again'),
-    icon: RefreshCcw,
     onPress: () => retry(host),
   })
   // Hosting accounts live in that host's Settings → Git; GitLab signs in on the host itself.
@@ -205,9 +205,7 @@ export function PullRequestListNotices({
           detail={meaning(group)}
           raw={rawOf(group)}
           action={
-            canConnect(group)
-              ? { label: say('Connect'), icon: Settings, onPress: () => connect(group.host) }
-              : retryAction(group.host)
+            canConnect(group) ? { label: say('Connect'), onPress: () => connect(group.host) } : retryAction(group.host)
           }
           onPress={() => setOpened(group.key)}
         />
@@ -222,7 +220,6 @@ export function PullRequestListNotices({
             canConnect(group)
               ? {
                   label: group.problem === 'choose-account' ? say('Choose account') : say('Connect'),
-                  icon: Settings,
                   onPress: () => connect(group.host),
                 }
               : null
@@ -238,7 +235,7 @@ export function PullRequestListNotices({
         <Card>
           {lines.map((line, index) => (
             <View key={line.key}>
-              {index ? <Divider inset={space.l + 28 + space.m} /> : null}
+              {index ? <Divider inset={GROUP_ROW_INSET} /> : null}
               {line}
             </View>
           ))}

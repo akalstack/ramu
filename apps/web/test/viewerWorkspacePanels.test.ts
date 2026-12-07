@@ -30,6 +30,7 @@ vi.mock('@/components/ui/input', () => ({
 }))
 import { WorkspaceAccessBoundary } from '../src/components/workspace-access-boundary'
 import { ActionDialog } from '../src/sidebar/explorer/ActionDialog'
+import { NewEntryField } from '../src/sidebar/explorer/NewEntryField'
 import { ConfirmationDialog } from '../src/sidebar/scm/ConfirmationDialog'
 import { RemoteChoiceDialog } from '../src/sidebar/scm/RemoteChoiceDialog'
 beforeEach(() => {
@@ -52,7 +53,7 @@ it('keeps draft content mounted but hidden and inert when workspace access becom
 it('keeps a rename draft read-only and refuses an already-open file confirmation', () => {
   const confirm = vi.fn()
   const props = {
-    action: { type: 'create', kind: 'file', parent: '' } as const,
+    action: { type: 'rename', entry: { name: 'old.txt', path: 'old.txt', kind: 'file' } } as const,
     repoName: 'Repo',
     name: 'kept-name.txt',
     setName: vi.fn(),
@@ -72,6 +73,29 @@ it('keeps a rename draft read-only and refuses an already-open file confirmation
   retained()
   state.inputs.at(-1)!.onKeyDown({ key: 'Enter' })
   expect(confirm).not.toHaveBeenCalled()
+})
+it('keeps a new file name read-only in place and refuses Enter once access becomes view-only', () => {
+  const confirm = vi.fn(),
+    cancel = vi.fn()
+  const props = {
+    kind: 'file',
+    depth: 2,
+    name: 'kept-name.txt',
+    setName: vi.fn(),
+    nameInput: { current: null },
+    busy: false,
+    error: null,
+    onCancel: cancel,
+    onConfirm: confirm,
+  } as const
+  state.viewer = true
+  const html = renderToStaticMarkup(createElement(NewEntryField, props))
+  expect(html).toContain('kept-name.txt')
+  expect(html).toMatch(/readonly=""/i)
+  state.inputs.at(-1)!.onKeyDown({ key: 'Enter' })
+  expect(confirm).not.toHaveBeenCalled()
+  state.inputs.at(-1)!.onKeyDown({ key: 'Escape', preventDefault() {}, stopPropagation() {} })
+  expect(cancel).toHaveBeenCalled()
 })
 it('refuses retained Git branch and remote-choice confirmations after viewer access', () => {
   const confirm = vi.fn(),

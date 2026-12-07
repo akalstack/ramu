@@ -28,12 +28,17 @@ function HeaderButton({
   )
 }
 
-/** Panel header: create, refresh and collapse act on the tree used last through window events. */
-export function ExplorerHeader() {
+/**
+ * Panel header: how many folders the tree shows, then create, refresh and collapse, which act on the tree used last
+ * through window events.
+ */
+export function ExplorerHeader({ folders }: { folders: number }) {
   useLanguage()
   return (
-    <header className="panel-title text-chat font-semibold tracking-[-0.01em] text-foreground m-[4px_0_8px] overflow-hidden text-ellipsis whitespace-nowrap explorer-title [&_.icon]:w-[var(--action-size)] [&_.icon]:h-[var(--action-size)] [&_.icon_>_svg]:w-[var(--icon-size)] [&_.icon_>_svg]:h-[var(--icon-size)] flex items-center gap-1">
-      <span className="grow flex-1 min-w-0 text-left" />
+    <header className="panel-title explorer-title flex h-7 min-h-7 items-center gap-0.5 overflow-hidden whitespace-nowrap pl-1 [&_svg]:size-3.5">
+      <span className="min-w-0 flex-1 truncate text-left text-caption text-(--text-3)">
+        {folders === 1 ? t('1 folder') : t('{0} folders', { 0: folders })}
+      </span>
       <HeaderButton
         title={t('New file')}
         label={t('New file')}

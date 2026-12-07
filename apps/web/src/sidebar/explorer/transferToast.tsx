@@ -28,6 +28,7 @@ export async function withTransferToast<T>(
     title: labels.running,
     description: t('Preparing…'),
     timeout: 0,
+    data: { progress: 0 },
     actionProps: { children: t('Cancel'), onClick: () => controller.abort() },
   })
   let shown = 0
@@ -36,7 +37,11 @@ export async function withTransferToast<T>(
     // Chunks can land many times a second; a few updates a second read as smooth without re-rendering constantly.
     if (now - shown < 200 && progress.bytes < progress.totalBytes) return
     shown = now
-    notify.update(id, { description: describe(progress) })
+    notify.update(id, {
+      // While it runs the toast already says what happens to the originals, as it will once it is done.
+      description: labels.detail ? `${describe(progress)} · ${labels.detail}` : describe(progress),
+      data: { progress: progress.totalBytes ? progress.bytes / progress.totalBytes : 0 },
+    })
   }
   try {
     const result = await run(controller.signal, onProgress)
@@ -46,6 +51,7 @@ export async function withTransferToast<T>(
       description: labels.detail,
       timeout: TOAST_MS.success,
       actionProps: undefined,
+      data: {},
     })
     return result
   } catch (reason) {

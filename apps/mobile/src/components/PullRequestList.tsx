@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Linking, RefreshControl, ScrollView, View } from 'react-native'
+import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { Copy, ExternalLink, FolderGit2, GitPullRequest, Layers, MessageSquare } from '../icons'
+import {
+  ChevronsUpDown,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  FolderGit2,
+  GitPullRequest,
+  Layers,
+  Monitor,
+  MessageSquare,
+  type LucideIcon,
+} from '../icons'
 import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
 import {
   FORGE_NAMES,
-  PULL_REQUEST_FILTERS,
   PULL_REQUEST_FILTER_LABEL,
   inPullRequestFilter,
   matchesPullRequestRow,
   mergedPullRequestRows,
+  pullRequestRef,
   pullRequestRepoKey,
+  reviewedByYou,
   sortPullRequestRows,
   type MergedPullRequestRow,
   type PullRequestFilter,
@@ -20,18 +32,26 @@ import {
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { copyText } from '../runtime/feedback'
-import { space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { LegendList } from '@legendapp/list/react-native'
 import { Header, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from './Screen'
 import { useTabActions } from './Overlays'
 import { Nothing } from './NeedsYouParts'
-import { Chip, Divider, SectionLabel, Sheet, tap } from './ui'
+import { Button, Chip, Divider, GroupLabel, Sheet, T, tap } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { PullRequestListNotices } from './PullRequestListNotices'
-import { offlineHosts, pullRequestRepoLabel as repoLabel } from '../runtime/pullRequestList'
+import {
+  PHONE_PULL_REQUEST_FILTERS,
+  PULL_REQUEST_SECTION_LABEL,
+  offlineHosts,
+  pullRequestSections,
+  pullRequestRepoLabel as repoLabel,
+  type PullRequestSection,
+} from '../runtime/pullRequestList'
+import { ChecksLine, StageText } from './PullRequestParts'
 import { PULL_REQUEST_ROW_TEXT_INSET, PullRequestListRow } from './PullRequestListRow'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { PageLoader } from './PageLoader'
@@ -41,9 +61,14 @@ import { ListPane } from './ListPane'
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
 
 // Remembered for the session, so the list beside an open pull request shows the tab, scope and order you left.
-let lastFilter: PullRequestFilter = 'needs-you'
+let lastFilter: PullRequestFilter = 'open'
 let lastSort: PullRequestSort = 'updated'
 let lastScope: Scope = { kind: 'all' }
+
+/** A list item: a pull request, or the heading of the All open section that follows it. */
+type ListItem =
+  | { kind: 'row'; row: MergedPullRequestRow; first: boolean }
+  | { kind: 'section'; section: PullRequestSection; count: number }
 
 /** Where a pull request opens: its host, project and repository there, and its address. */
 export type PullRequestTarget = { computer: string; project: string; repoId: string; url: string }
@@ -236,39 +261,42 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             accessibilityHint={say('Shows every repository again')}
             onPress={() => {
               setRepo(null)
-              setFilter('needs-you')
+              setFilter('open')
             }}
           />
         ) : null}
-        {PULL_REQUEST_FILTERS.map((entry) => {
+        {PHONE_PULL_REQUEST_FILTERS.map((entry) => {
           const count = entry === 'closed' ? 0 : openRows.filter((row) => inPullRequestFilter(row, entry)).length
           return (
             <Chip
               key={entry}
               label={say(PULL_REQUEST_FILTER_LABEL[entry])}
               count={count || undefined}
+              countTone={entry === 'needs-you' ? 'need' : undefined}
               selected={filter === entry}
               onPress={() => setFilter(entry)}
             />
           )
         })}
+      </ScrollView>
+      {/* Which repositories and in what order, as one quiet line under the filters. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }}>
         {uniqueRepos.length > 1 && !repo ? (
-          <Chip
+          <ToolButton
+            icon={Layers}
             label={scopeLabel}
-            selected={scope.kind !== 'all'}
             accessibilityLabel={say('Search repositories')}
-            chevron
-            maxLabelWidth={160}
             onPress={() => setPicking(true)}
           />
         ) : null}
-        <Chip
+        <View style={{ flex: 1 }} />
+        <ToolButton
+          icon={ChevronsUpDown}
           label={say(sort === 'readiness' ? 'Closest to merging' : 'Recently updated')}
           accessibilityLabel={say('Sort')}
-          chevron
           onPress={() => setSort(sort === 'readiness' ? 'updated' : 'readiness')}
         />
-      </ScrollView>
+      </View>
       {/* Why a host or repository is missing from the list, in one block above it. */}
       <PullRequestListNotices
         repos={attention}
@@ -277,7 +305,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         manyHosts={multi}
         onRetry={(host) => load(host, true)}
       />
-      {rows.length && filter === 'needs-you' ? <SectionLabel>{say('Waiting on you')}</SectionLabel> : null}
+      {rows.length && filter === 'needs-you' ? <GroupLabel>{say('Waiting on you')}</GroupLabel> : null}
     </>
   )
   const empty = waiting ? (
@@ -303,28 +331,47 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       }
     />
   )
+  // All open lists every open pull request under whose move it is; the other filters are one list already.
+  const items: ListItem[] =
+    filter === 'open'
+      ? pullRequestSections(rows).flatMap(({ section, rows: inSection }) => [
+          { kind: 'section' as const, section, count: inSection.length },
+          ...inSection.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 })),
+        ])
+      : rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 }))
   const list = {
-    data: rows,
-    keyExtractor: (row: MergedPullRequestRow) => `${row.host}:${row.pr.url}`,
-    renderItem: ({ item: row, index }: { item: MergedPullRequestRow; index: number }) => (
-      <View>
-        {index ? <Divider inset={PULL_REQUEST_ROW_TEXT_INSET} /> : null}
-        <PullRequestListRow
-          row={row}
-          hostName={multi ? name(row.host) : undefined}
-          elsewhere={row.sources.filter((source) => source.host !== row.host).length}
-          selected={pane?.openUrl === row.pr.url}
-          onOpen={() => open(row)}
-          onMenu={() => {
-            tap()
-            setMenu(row)
-          }}
-        />
-      </View>
-    ),
+    data: items,
+    keyExtractor: (item: ListItem) =>
+      item.kind === 'section' ? `section:${item.section}` : `${item.row.host}:${item.row.pr.url}`,
+    getItemType: (item: ListItem) => item.kind,
+    renderItem: ({ item }: { item: ListItem }) => {
+      if (item.kind === 'section')
+        return (
+          <GroupLabel count={item.count} need={item.section === 'review'}>
+            {say(PULL_REQUEST_SECTION_LABEL[item.section])}
+          </GroupLabel>
+        )
+      const { row } = item
+      return (
+        <View>
+          {item.first ? null : <Divider inset={PULL_REQUEST_ROW_TEXT_INSET} />}
+          <PullRequestListRow
+            row={row}
+            hostName={multi ? name(row.host) : undefined}
+            elsewhere={row.sources.filter((source) => source.host !== row.host).length}
+            selected={pane?.openUrl === row.pr.url}
+            onOpen={() => open(row)}
+            onMenu={() => {
+              tap()
+              setMenu(row)
+            }}
+          />
+        </View>
+      )
+    },
     // The marked row follows the open pull request, which no row's data carries.
     extraData: pane?.openUrl,
-    estimatedItemSize: 76,
+    estimatedItemSize: 60,
     keyboardShouldPersistTaps: 'handled' as const,
     ListEmptyComponent: empty,
     refreshControl,
@@ -387,36 +434,44 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       </Sheet>
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.pr.title}>
         {menu ? (
-          <SheetGroup>
-            {menu.threads.length ? (
+          <>
+            <PullRequestFacts row={menu} hostName={multi ? name(menu.host) : undefined} />
+            <SheetGroup>
+              {menu.threads.length ? (
+                <SheetOption
+                  icon={MessageSquare}
+                  title={say('Open thread')}
+                  help={menu.threads.at(-1)!.title}
+                  onPress={() =>
+                    later(() =>
+                      router.push({
+                        pathname: '/chat/[id]',
+                        params: { id: store.resolveChat(menu.host, menu.threads.at(-1)!.taskId) },
+                      }),
+                    )
+                  }
+                />
+              ) : null}
               <SheetOption
-                icon={MessageSquare}
-                title={say('Open thread')}
-                help={menu.threads.at(-1)!.title}
-                onPress={() =>
-                  later(() =>
-                    router.push({
-                      pathname: '/chat/[id]',
-                      params: { id: store.resolveChat(menu.host, menu.threads.at(-1)!.taskId) },
-                    }),
-                  )
-                }
+                icon={ExternalLink}
+                title={say('Open on {0}', { 0: FORGE_NAMES[menu.service] })}
+                onPress={() => later(() => void Linking.openURL(menu.pr.url).catch(() => {}))}
               />
-            ) : null}
-            <SheetOption
-              icon={ExternalLink}
-              title={say('Open on {0}', { 0: FORGE_NAMES[menu.service] })}
-              onPress={() => later(() => void Linking.openURL(menu.pr.url).catch(() => {}))}
+              <SheetOption
+                icon={Copy}
+                title={say('Copy link')}
+                onPress={() => {
+                  void copyText(menu.pr.url)
+                  setMenu(null)
+                }}
+              />
+            </SheetGroup>
+            <Button
+              title={say('Open pull request')}
+              onPress={() => later(() => open(menu))}
+              style={{ marginHorizontal: space.l, marginTop: space.m, minHeight: 50, borderRadius: 14 }}
             />
-            <SheetOption
-              icon={Copy}
-              title={say('Copy link')}
-              onPress={() => {
-                void copyText(menu.pr.url)
-                setMenu(null)
-              }}
-            />
-          </SheetGroup>
+          </>
         ) : null}
       </Sheet>
     </>
@@ -452,5 +507,116 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       />
       {sheets}
     </Screen>
+  )
+}
+
+/** A quiet control in the line under the filters: an icon, its current choice and a chevron, 44pt tall to press. */
+function ToolButton({
+  icon: Icon,
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: LucideIcon
+  label: string
+  accessibilityLabel: string
+  onPress: () => void
+}) {
+  const { c } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ text: label }}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        paddingHorizontal: 6,
+        borderRadius: radius.row,
+        flexShrink: 1,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Icon size={14} color={c.text3} />
+      <T size={font.rowSecondary} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {label}
+      </T>
+      <ChevronDown size={14} color={c.text3} />
+    </Pressable>
+  )
+}
+
+/**
+ * Everything the 60pt row leaves out, at the top of its detail sheet: where it is and who opened it, then its stage,
+ * checks, open review threads, size and labels.
+ */
+function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostName?: string }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const { pr } = row
+  const elsewhere = row.sources.filter((source) => source.host !== row.host).length
+  const fact = { flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 9 } as const
+  return (
+    <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+        <T size={font.rowSecondary} tone="text2">
+          {[`${repoLabel(row)} ${pullRequestRef(row.service, pr.number)}`, pr.author, FORGE_NAMES[row.service]]
+            .filter(Boolean)
+            .join(' · ')}
+        </T>
+        {hostName ? (
+          <>
+            <T size={font.rowSecondary} tone="text2">
+              {' · '}
+            </T>
+            <Monitor size={13} color={c.text2} />
+            <T size={font.rowSecondary} tone="text2">
+              {`${hostName}${elsewhere ? ` +${elsewhere}` : ''}`}
+            </T>
+          </>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <StageText stage={row.stage} reviewed={reviewedByYou(pr, row.stage)} size={font.control + 1} />
+        {pr.checks ? (
+          <View style={[fact, { borderRadius: radius.row, backgroundColor: c.hover }]}>
+            <ChecksLine checks={pr.checks} />
+          </View>
+        ) : null}
+        <View
+          accessible
+          accessibilityLabel={say('Open review threads')}
+          style={[fact, { borderRadius: radius.row, backgroundColor: c.hover }]}
+        >
+          <MessageSquare size={13} color={c.text2} />
+          <T size={font.control} tone="text2">
+            {String(pr.openThreads ?? 0)}
+          </T>
+        </View>
+        {pr.additions !== undefined && pr.deletions !== undefined ? (
+          <View
+            accessible
+            accessibilityLabel={say('{0} lines added, {1} removed', { 0: pr.additions, 1: pr.deletions })}
+            style={[fact, { borderRadius: radius.row, backgroundColor: c.hover }]}
+          >
+            <T size={font.control} tone="ok">{`+${pr.additions}`}</T>
+            <T size={font.control} tone="bad">{`−${pr.deletions}`}</T>
+          </View>
+        ) : null}
+        {pr.labels?.map((label) => (
+          <View key={label} style={[fact, { borderRadius: radius.row, backgroundColor: c.hover, maxWidth: 160 }]}>
+            <T size={font.control} tone="text2" numberOfLines={1}>
+              {label}
+            </T>
+          </View>
+        ))}
+      </View>
+    </View>
   )
 }

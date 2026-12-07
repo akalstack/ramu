@@ -1083,6 +1083,42 @@ export function searchSettings(
   return (leads ? [...views, ...rows] : [...rows, ...views]).slice(0, 12)
 }
 
+/**
+ * The setting whose current value a section shows on its menu row, with the row's own name where the value alone would
+ * not say what it is about ("Morning brief · 08:00"). Sections with nothing short to show are left out.
+ */
+const SUMMARIES: Partial<Record<SettingsSection, { path: string; named?: true }>> = {
+  workflows: { path: 'goals.mode', named: true },
+  review: { path: 'pullRequestReview.enabled' },
+  memory: { path: 'memory.enabled' },
+  notifications: { path: 'morningBrief', named: true },
+  git: { path: 'defaultCheckoutMode' },
+  'agent-setup': { path: 'defaultAccess', named: true },
+  system: { path: 'keepAwake' },
+}
+
+/**
+ * A section's current value for its row in the menu, as English copy keys to translate and join with " · ": the
+ * choice's own label, or On or Off for a switch. Null when the section has no summary or the host has not said.
+ */
+export function sectionSummary(section: SettingsSection, settings: readonly SharedSetting[]): string[] | null {
+  const summary = SUMMARIES[section]
+  if (!summary) return null
+  const row = (SETTINGS_ROWS[section] ?? []).flatMap((group) => group.rows).find((entry) => entry.path === summary.path)
+  const value = settings.find((setting) => setting.path === summary.path)?.value
+  if (!row || value === undefined) return null
+  const label =
+    row.kind === 'toggle'
+      ? value
+        ? 'On'
+        : 'Off'
+      : row.kind === 'choice'
+        ? row.options.find((option) => option.value === value)?.label
+        : undefined
+  if (label === undefined) return null
+  return summary.named ? [row.title, label] : [label]
+}
+
 /** The store's typed `invoke`, seen as the plain call these helpers make with method names they have checked themselves. */
 export type LooseInvoke = (computerId: string, method: string, ...args: unknown[]) => Promise<unknown>
 export const looseInvoke = (invoke: unknown) => invoke as LooseInvoke

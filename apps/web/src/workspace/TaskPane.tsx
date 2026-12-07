@@ -84,7 +84,7 @@ export const TaskPane = memo(function TaskPane({
   taskId: string
   visible: boolean
   /** Ramu's chat picks its own tool, since its page keeps the Ramu list beside it; threads follow the sidebar's. */
-  tools?: { tool: WorkspaceTool | null; close: () => void }
+  tools?: { tool: WorkspaceTool | null; close: () => void; pick: (tool: WorkspaceTool) => void }
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -318,7 +318,7 @@ export const TaskPane = memo(function TaskPane({
         <SlidePane open={!!workspaceTool}>
           {workspaceTool &&
             (tools ? (
-              <ToolTarget.Provider value={{ taskId, close: tools.close }}>
+              <ToolTarget.Provider value={{ taskId, close: tools.close, pick: tools.pick }}>
                 <WorkspaceRail tool={workspaceTool} />
               </ToolTarget.Provider>
             ) : (

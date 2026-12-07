@@ -31,6 +31,8 @@ export type MenuEntry =
       key: string
       label: ReactNode
       title?: string
+      /** The item's shortcut as shown, quiet at the item's end (`formatKeys('mod+c')`). */
+      keys?: string
       searchChoice?: boolean
       onSelect?: () => void
       submenu?: MenuEntry[]
@@ -207,10 +209,19 @@ function StandardMenuItems({ items }: { items: MenuEntry[] }) {
             onClick={() => it.onSelect?.()}
           >
             {it.label}
+            {it.keys && <MenuKeys keys={it.keys} />}
           </DropdownMenuItem>
         )
       })}
     </DropdownMenuRadioGroup>
+  )
+}
+
+function MenuKeys({ keys }: { keys: string }) {
+  return (
+    <span aria-hidden className="ml-auto pl-4 text-caption text-(--text-3) tabular-nums">
+      {keys}
+    </span>
   )
 }
 
@@ -399,6 +410,7 @@ export function MenuItems({ items, close }: { items: MenuEntry[]; close: () => v
               }}
             >
               {it.label}
+              {it.keys && <MenuKeys keys={it.keys} />}
               {hasSub && (
                 <ChevronRight size={15} className="menu-chevron ml-auto text-muted-foreground! w-3.5! h-3.5!" />
               )}

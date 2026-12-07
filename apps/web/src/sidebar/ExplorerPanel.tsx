@@ -8,6 +8,7 @@ import { RepoTree } from './explorer/RepoTree'
 import { HostFolderTree } from './explorer/HostFolderTree'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { nestedRoots } from './explorer/paths'
+import { treeKeys } from './explorer/menuEntries'
 
 export function ExplorerPanel() {
   useLanguage()
@@ -24,7 +25,7 @@ export function ExplorerPanel() {
   return (
     <WorkspaceAccessBoundary>
       <div className="panel [&_>_.hint]:m-[8px_0_12px] [&_>_.hint]:p-[4px_8px] [&_>_.hint]:leading-[1.55] [&_>_.hint]:[overflow-wrap:anywhere] [&_:is(.scm-empty,_.empty-tasks)]:m-[8px_0] [&_:is(.scm-empty,_.empty-tasks)]:p-2 [&_:is(.scm-empty,_.empty-tasks)]:leading-[1.5] [&_:is(.scm-empty,_.empty-tasks)]:[overflow-wrap:anywhere] p-[2px_8px_16px] explorer-panel [&_>_.explorer-title]:flex-none [&_>_.explorer-context]:flex-none [&_.tree-root-children::before]:hidden [&_.tree-row]:h-7 [&_.tree-row]:min-h-7 [&_.tree-row]:whitespace-nowrap [&_.tree-row]:overflow-hidden [&_.tree-root]:h-7 [&_.tree-root]:min-h-7 [&_.tree-root]:sticky [&_.tree-root]:top-0 [&_.tree-root]:z-40 [&_.tree-root]:mb-0 [&_.tree-root]:whitespace-nowrap [&_.tree-root]:overflow-hidden [&_.tree-folder-sticky]:sticky [&_.tree-folder-sticky]:top-[var(--tree-sticky-top)] [&_.tree-folder-sticky]:z-[var(--tree-sticky-layer)] [&_.tree-name]:flex-initial [&_.tree-name]:min-w-0 [&_.tree-name]:overflow-hidden [&_.tree-name]:text-ellipsis [&_.tree-name]:whitespace-nowrap flex flex-col w-full h-full min-h-0 pb-0">
-        <ExplorerHeader />
+        <ExplorerHeader folders={bindings.length + (outsideFile !== null ? 1 : 0)} />
         <OverlayScrollArea
           className="explorer-scroll-area flex-1 min-h-0"
           viewportClassName="explorer-tree-scroll flex-1 min-h-0 overflow-auto pb-3"
@@ -54,8 +55,32 @@ export function ExplorerPanel() {
             <HostFolderTree key={`${ws.workspaceOf(taskId)}:outside`} taskId={taskId} filePath={outsideFile} />
           )}
         </OverlayScrollArea>
+        <TreeKeys />
       </div>
     </WorkspaceAccessBoundary>
+  )
+}
+
+/** The tree's keys, always in view under it, so the clipboard, rename and delete need no menu to discover. */
+function TreeKeys() {
+  const keys = treeKeys()
+  return (
+    <footer className="-mx-2 flex h-[30px] flex-none items-center justify-between gap-1.5 overflow-hidden border-t border-(--line) px-2 text-micro whitespace-nowrap text-(--text-3)">
+      <span className="inline-flex items-center gap-0.5">
+        <kbd>{keys.copy}</kbd>
+        <kbd>{keys.cut}</kbd>
+        <kbd>{keys.paste}</kbd>
+        {t('clipboard')}
+      </span>
+      <span className="inline-flex items-center gap-0.5">
+        <kbd>{keys.rename}</kbd>
+        {t('rename')}
+      </span>
+      <span className="inline-flex items-center gap-0.5">
+        <kbd>{keys.delete}</kbd>
+        {t('delete')}
+      </span>
+    </footer>
   )
 }
 

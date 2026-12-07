@@ -5,7 +5,9 @@ import { NativeSheet } from './NativeSheet'
 import { pastScrollEdge } from '../runtime/scrollSurface'
 import { clampToggle } from '../runtime/textClamp'
 import {
+  Children,
   createContext,
+  isValidElement,
   useContext,
   useEffect,
   useRef,
@@ -351,8 +353,11 @@ export function Chip({
   status,
   tone: mark,
   badge,
+  countTone,
 }: {
   label: string
+  /** Draws `count` in the amber of what needs you, for a filter whose items all wait on the person. */
+  countTone?: 'need'
   /** How many of the chip's items wait on the person, as a red badge before `count`. */
   badge?: number
   /** Colors the icon and words of a chip that warns. */
@@ -419,7 +424,12 @@ export function Chip({
       </T>
       {badge ? <CountBadge count={badge} /> : null}
       {count ? (
-        <T size={font.caption} tone={tone} style={{ opacity: 0.7, flexShrink: 0, fontVariant: ['tabular-nums'] }}>
+        <T
+          size={font.caption}
+          tone={countTone ?? tone}
+          weight={countTone ? '600' : undefined}
+          style={{ opacity: countTone ? 1 : 0.7, flexShrink: 0, fontVariant: ['tabular-nums'] }}
+        >
           {badgeText(count)}
         </T>
       ) : null}
@@ -493,11 +503,95 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
   )
 }
 
+/**
+ * The name above an inset group, in sentence case so it translates cleanly, with how many rows it holds: amber when
+ * every one waits on the person.
+ */
+export function GroupLabel({ children, count, need }: { children: ReactNode; count?: number; need?: boolean }) {
+  return (
+    <View style={[styles.row, { gap: 6, paddingHorizontal: space.l, paddingTop: 18, paddingBottom: 6 }]}>
+      <T size={font.control} weight="500" tone="text3" accessibilityRole="header">
+        {children}
+      </T>
+      {count ? (
+        <T size={font.control} weight={need ? '600' : '500'} tone={need ? 'need' : 'text3'}>
+          {badgeText(count)}
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
 /** A rounded group on the raised surface, separated from the canvas by shade only. */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme()
   return (
     <View style={[{ backgroundColor: c.raised2, borderRadius: radius.m, overflow: 'hidden' }, style]}>{children}</View>
+  )
+}
+
+/** Where an inset group's row text starts after its 32pt icon tile; the hairlines between its rows begin there. */
+export const GROUP_ROW_INSET = 14 + 32 + space.m
+
+/**
+ * The inset grouped list of the phone's list pages (More, Settings, Pull requests' notices): one card 16pt from the
+ * screen's edges with a 12pt corner, its rows parted by hairlines that start at their text.
+ */
+export function InsetGroup({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme()
+  const rows = Children.toArray(children)
+  return (
+    <View
+      style={[
+        {
+          marginHorizontal: space.l,
+          backgroundColor: c.raised2,
+          borderRadius: radius.m,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: c.line,
+          overflow: 'hidden',
+        },
+        style,
+      ]}
+    >
+      {rows.map((row, index) => (
+        <View key={isValidElement(row) && row.key !== null ? row.key : index}>
+          {index ? <Divider inset={GROUP_ROW_INSET} /> : null}
+          {row}
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/**
+ * A row's own fix beside it (Set up, Update, Connect): accent words on the accent wash, 30pt tall and reaching the 44pt
+ * touch target with slop. It is a sibling of the row it sits in, never inside its press.
+ */
+export function RowAction({ label, onPress }: { label: string; onPress: () => void }) {
+  const { c } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={7}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        height: 30,
+        paddingHorizontal: space.m,
+        borderRadius: radius.row,
+        backgroundColor: c.accentWash,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <T size={font.control + 1} weight="500" tone="accent" numberOfLines={1}>
+        {label}
+      </T>
+    </Pressable>
   )
 }
 
