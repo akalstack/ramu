@@ -6,3 +6,7 @@
 *.icns binary
 *.car binary
 *.woff2 binary
+# Translation catalogs hold one `'English': 'translation',` entry per line, and parallel threads add entries at the same
+# spot. A union merge keeps both sides' lines instead of stopping on a conflict; a key both sides changed shows up as a
+# duplicate property, which the type check rejects.
+packages/shared/src/locales/*.ts merge=union

@@ -1,0 +1,239 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { landBatch, type BatchInput } from '../src/background/lander'
+import { git } from '../src/workspace/git'
+
+let dir: string, origin: string, root: string, workdir: string
+let suites: string[], quick: number
+
+const commit = async (cwd: string, file: string, text: string) => {
+  mkdirSync(join(cwd, file, '..'), { recursive: true })
+  writeFileSync(join(cwd, file), text)
+  await git(cwd, ['add', '-A'])
+  await git(cwd, ['commit', '-q', '-m', file])
+}
+const rev = async (cwd: string, ref: string) => (await git(cwd, ['rev-parse', ref])).trim()
+/** A thread's worktree on its own branch from main, with one commit. */
+const thread = async (name: string, file: string, text: string) => {
+  const cwd = join(dir, name)
+  await git(root, ['worktree', 'add', '-q', '-b', name, cwd, 'main'])
+  if (file) await commit(cwd, file, text)
+  return { id: name, cwd, message: `Add ${name}` }
+}
+const land = (branches: BatchInput['branches'], over: Partial<BatchInput> = {}) =>
+  landBatch({
+    root,
+    workdir,
+    branches,
+    push: true,
+    checks: ['pnpm check'],
+    quickCheck: 'pnpm typecheck',
+    run: async () => {
+      quick++
+      return { ok: true, output: '' }
+    },
+    // The suite fails whenever the candidate has a file named bad.txt.
+    suite: async (cwd, oid) => {
+      suites.push(oid)
+      return existsSync(join(cwd, 'bad.txt'))
+        ? { ok: false, command: 'pnpm check', output: `${'noise\n'.repeat(2000)}FAIL bad.txt is not allowed` }
+        : { ok: true, command: '', output: '' }
+    },
+    ...over,
+  })
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'ramu-lander-'))
+  origin = join(dir, 'origin.git')
+  root = join(dir, 'shop')
+  workdir = join(dir, 'landers', 'shop')
+  suites = []
+  quick = 0
+  await git(dir, ['init', '-q', '--bare', '-b', 'main', origin])
+  await git(dir, ['clone', '-q', origin, root])
+  for (const [key, value] of [
+    ['user.email', 'ana@example.com'],
+    ['user.name', 'Ana'],
+    ['commit.gpgsign', 'false'],
+  ])
+    await git(root, ['config', key!, value!])
+  await git(root, ['checkout', '-q', '-b', 'main'])
+  await commit(root, 'readme.md', 'hello\n')
+  await git(root, ['push', '-q', '-u', 'origin', 'main'])
+  await git(root, ['remote', 'set-head', 'origin', 'main'])
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+describe('landing a batch', () => {
+  it('merges every branch onto main, runs the full suite once, and pushes', async () => {
+    const branches = [
+      await thread('api', 'api.ts', 'api\n'),
+      await thread('web', 'web.ts', 'web\n'),
+      await thread('docs', 'docs.md', 'docs\n'),
+    ]
+    writeFileSync(join(branches[2]!.cwd, 'left.md'), 'left uncommitted\n')
+    const results = await land(branches)
+    expect(suites).toHaveLength(1)
+    const main = await rev(root, 'main')
+    expect(await rev(origin, 'main')).toBe(main)
+    for (const branch of branches)
+      expect(results.get(branch.id)).toMatchObject({ kind: 'landed', oid: main, pushed: true })
+    expect(results.get('docs')).toMatchObject({ files: ['docs.md', 'left.md'] })
+    for (const file of ['api.ts', 'web.ts', 'docs.md', 'left.md']) expect(existsSync(join(root, file))).toBe(true)
+  })
+
+  it('bisects a failing batch, lands the others and hands back the branch at fault with the log’s end', async () => {
+    const branches = [
+      await thread('api', 'api.ts', 'api\n'),
+      await thread('web', 'web.ts', 'web\n'),
+      await thread('broken', 'bad.txt', 'oops\n'),
+      await thread('docs', 'docs.md', 'docs\n'),
+    ]
+    const results = await land(branches)
+    const failed = results.get('broken')
+    expect(failed).toMatchObject({ kind: 'checks', command: 'pnpm check' })
+    expect(failed?.kind === 'checks' && failed.output).toMatch(/FAIL bad\.txt is not allowed$/)
+    expect(failed?.kind === 'checks' && failed.output.length).toBeLessThanOrEqual(4001)
+    for (const id of ['api', 'web', 'docs']) expect(results.get(id)).toMatchObject({ kind: 'landed' })
+    expect(existsSync(join(root, 'bad.txt'))).toBe(false)
+    for (const file of ['api.ts', 'web.ts', 'docs.md']) expect(existsSync(join(root, file))).toBe(true)
+    // The whole batch, two bisect steps, then the rest without the broken branch: far fewer than a run per branch
+    // after each rebase.
+    expect(suites.length).toBeLessThanOrEqual(4)
+  })
+
+  it('hands back a real conflict with its files and lands the rest', async () => {
+    await commit(root, 'readme.md', 'main says\n')
+    await git(root, ['push', '-q', 'origin', 'main'])
+    const clash = await thread('clash', '', '')
+    await git(clash.cwd, ['reset', '-q', '--hard', 'HEAD~1'])
+    await commit(clash.cwd, 'readme.md', 'branch says\n')
+    const fine = await thread('fine', 'fine.ts', 'fine\n')
+    const results = await land([clash, fine])
+    expect(results.get('clash')).toEqual({
+      kind: 'conflict',
+      branch: 'clash',
+      defaultBranch: 'main',
+      files: ['readme.md'],
+    })
+    expect(results.get('fine')).toMatchObject({ kind: 'landed' })
+    expect(readFileSync(join(root, 'readme.md'), 'utf8')).toBe('main says\n')
+  })
+
+  it('reruns only the quick check when main moved under a verified batch without touching its files', async () => {
+    const branches = [await thread('api', 'api.ts', 'api\n'), await thread('web', 'web.ts', 'web\n')]
+    const other = join(dir, 'elsewhere')
+    await git(dir, ['clone', '-q', origin, other])
+    let moved = false
+    const results = await land(branches, {
+      suite: async (_cwd, oid) => {
+        suites.push(oid)
+        // Someone pushes an unrelated change while the suite runs.
+        if (!moved) {
+          moved = true
+          writeFileSync(join(other, 'notes.md'), 'notes\n')
+          await git(other, ['add', '-A'])
+          await git(other, ['-c', 'user.name=Bo', '-c', 'user.email=bo@example.com', 'commit', '-q', '-m', 'notes'])
+          await git(other, ['push', '-q', 'origin', 'HEAD:main'])
+        }
+        return { ok: true, command: '', output: '' }
+      },
+    })
+    expect(suites).toHaveLength(1)
+    expect(quick).toBe(1)
+    for (const id of ['api', 'web']) expect(results.get(id)).toMatchObject({ kind: 'landed', pushed: true })
+    expect(existsSync(join(root, 'notes.md'))).toBe(true)
+  })
+
+  it('runs the full suite again when the commits that moved main touch the batch’s files', async () => {
+    const branches = [await thread('api', 'api.ts', 'api\n')]
+    const other = join(dir, 'elsewhere')
+    await git(dir, ['clone', '-q', origin, other])
+    let moved = false
+    await land(branches, {
+      suite: async (_cwd, oid) => {
+        suites.push(oid)
+        if (!moved) {
+          moved = true
+          writeFileSync(join(other, 'api.ts'), 'api\n')
+          await git(other, ['add', '-A'])
+          await git(other, ['-c', 'user.name=Bo', '-c', 'user.email=bo@example.com', 'commit', '-q', '-m', 'api'])
+          await git(other, ['push', '-q', 'origin', 'HEAD:main'])
+        }
+        return { ok: true, command: '', output: '' }
+      },
+    })
+    expect(suites).toHaveLength(2)
+    expect(quick).toBe(0)
+  })
+})
+
+describe('generated files and catalogs in a batch', () => {
+  const catalog = (entries: string[]) => `export const id = {\n  'Hello': 'Halo',\n${entries.join('')}}\n`
+  /** The generator lists every source file, as rpcResults.generated.ts does from the API's types. */
+  const generate = (cwd: string) =>
+    writeFileSync(
+      join(cwd, 'gen.ts'),
+      ['src/a.ts', 'src/b.ts']
+        .filter((file) => existsSync(join(cwd, file)))
+        .map((file) => `${file}: ${readFileSync(join(cwd, file), 'utf8')}`)
+        .join(''),
+    )
+  const settle = { generated: [{ files: ['gen.ts'], run: 'pnpm gen' }], keyed: ['locales/*.ts'] }
+  const run = async (cwd: string, command: string) => {
+    if (command === 'pnpm gen') generate(cwd)
+    return { ok: true, output: '' }
+  }
+
+  beforeEach(async () => {
+    mkdirSync(join(root, 'src'))
+    mkdirSync(join(root, 'locales'))
+    writeFileSync(join(root, 'src/a.ts'), 'a\n')
+    writeFileSync(join(root, 'locales/id.ts'), catalog([]))
+    generate(root)
+    await commit(root, 'readme.md', 'base\n')
+    await git(root, ['push', '-q', 'origin', 'main'])
+  })
+
+  it('regenerates the generated file from both branches’ sources and keeps both catalogs’ keys', async () => {
+    const one = await thread('one', '', '')
+    writeFileSync(join(one.cwd, 'src/a.ts'), 'a changed\n')
+    writeFileSync(join(one.cwd, 'locales/id.ts'), catalog(["  'One': 'Satu',\n"]))
+    generate(one.cwd)
+    const two = await thread('two', '', '')
+    writeFileSync(join(two.cwd, 'src/b.ts'), 'b\n')
+    writeFileSync(join(two.cwd, 'locales/id.ts'), catalog(["  'Two': 'Dua',\n"]))
+    generate(two.cwd)
+    const results = await land([one, two], { settle, run })
+    expect(results.get('one')).toMatchObject({ kind: 'landed' })
+    expect(results.get('two')).toMatchObject({ kind: 'landed' })
+    const two2 = results.get('two')
+    expect(two2?.kind === 'landed' && two2.settled.sort()).toEqual(['gen.ts', 'locales/id.ts'])
+    expect(readFileSync(join(root, 'gen.ts'), 'utf8')).toBe('src/a.ts: a changed\nsrc/b.ts: b\n')
+    const locale = readFileSync(join(root, 'locales/id.ts'), 'utf8')
+    expect(locale).toContain("'One': 'Satu'")
+    expect(locale).toContain("'Two': 'Dua'")
+  })
+})
+
+describe('Ramu’s own translation catalogs', () => {
+  it('merge by union in any merge, so parallel additions never stop on a conflict', async () => {
+    // The repository's own attribute, so the test follows what is committed.
+    const attributes = readFileSync(join(__dirname, '../../../.gitattributes'), 'utf8')
+    const line = attributes.split('\n').find((entry) => entry.startsWith('packages/shared/src/locales/'))
+    expect(line).toBe('packages/shared/src/locales/*.ts merge=union')
+    writeFileSync(join(root, '.gitattributes'), `${line}\n`)
+    const file = 'packages/shared/src/locales/id.ts'
+    const catalog = (entries: string[]) => `export const indonesian = {\n  'Hello': 'Halo',\n${entries.join('')}}\n`
+    await commit(root, file, catalog([]))
+    const one = await thread('one', file, catalog(["  'Ready': 'Siap',\n"]))
+    await commit(root, file, catalog(["  'Done': 'Selesai',\n"]))
+    await git(one.cwd, ['merge', '-q', '--no-edit', 'main'])
+    const merged = readFileSync(join(one.cwd, file), 'utf8')
+    expect(merged).toContain("'Ready': 'Siap'")
+    expect(merged).toContain("'Done': 'Selesai'")
+    expect(merged).not.toContain('<<<<<<<')
+  })
+})

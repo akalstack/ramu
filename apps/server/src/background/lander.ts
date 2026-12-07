@@ -1,0 +1,356 @@
+// A repository's lander: it takes the threads waiting in the repository's line together, merges their branches onto
+// main in a worktree of its own, and runs the full suite once for the whole batch. A failing batch is bisected so only
+// the branch at fault goes back to its thread; the rest land. Main only ever fast-forwards.
+import { existsSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { bisectBatch, checksAfterUpdate } from '@ramu/shared/landing'
+import type { DeliveryStep } from '@ramu/shared/ship'
+import { clipText } from '@ramu/shared/text'
+import { commitBranchInfo, currentBranch, git, headOid, operation, publishRemote } from '../workspace/git'
+import {
+  fastForward,
+  regenerate,
+  settleConflicts,
+  unmerged,
+  type CheckRun,
+  type ConflictSettling,
+  type LandResult,
+} from './delivery'
+
+/** A thread's branch waiting in the batch. */
+export interface BatchBranch {
+  /** The caller's name for it, used for steps and results. */
+  id: string
+  /** The thread's checkout. */
+  cwd: string
+  /** Its thread's title: the commit message for work it left uncommitted, and the merge's subject. */
+  message: string
+}
+
+/** A suite run on one candidate commit; `command` names what failed. */
+export interface SuiteRun extends CheckRun {
+  command: string
+}
+
+export interface BatchInput {
+  root: string
+  /** The lander's own worktree for this repository; made on first use and reused, so installs stay warm. */
+  workdir: string
+  branches: BatchBranch[]
+  push: boolean
+  /** The full suite: the project's checks, in order. */
+  checks: string[]
+  /** The cheap check run instead when main moved under a verified batch without touching its files. */
+  quickCheck: string | null
+  settle?: ConflictSettling
+  /** Runs one command in a checkout: generators and the quick check. */
+  run(cwd: string, command: string): Promise<CheckRun>
+  /** Runs the full suite on the candidate checked out in `cwd` at `oid`: here, or on the repository's CI. */
+  suite(cwd: string, oid: string, checks: string[]): Promise<SuiteRun>
+  /** Told as each step starts, for every branch it concerns. */
+  onStep?(ids: string[], step: DeliveryStep): void
+}
+
+/** Times main may move under a verified batch before the lander gives up on this round. */
+const ATTEMPTS = 3
+const OUTPUT_TAIL = 4000
+
+interface Merged {
+  branch: BatchBranch
+  name: string
+  /** The candidate after this branch's merge. */
+  oid: string
+  settled: string[]
+}
+
+interface Candidate {
+  oid: string
+  merged: Merged[]
+  conflicts: { branch: BatchBranch; name: string; files: string[] }[]
+  nothing: BatchBranch[]
+  /** A generator that failed while settling or rebuilding; the batch fails like a failing suite. */
+  failed?: SuiteRun
+  /** Conflicts Ramu settled itself across the batch. */
+  settledCount: number
+}
+
+const isAncestor = (cwd: string, older: string, newer: string) =>
+  git(cwd, ['merge-base', '--is-ancestor', older, newer]).then(
+    () => true,
+    () => false,
+  )
+
+const changedFiles = async (cwd: string, from: string, to: string) =>
+  (await git(cwd, ['diff', '--name-only', from, to]).catch(() => '')).split('\n').filter(Boolean)
+
+const clip = (error: unknown) =>
+  clipText((error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim(), 400)
+
+/** The end of a log, where the failure usually is. */
+const tail = (text: string) => {
+  const trimmed = text.trim()
+  return trimmed.length > OUTPUT_TAIL ? `…${trimmed.slice(-OUTPUT_TAIL)}` : trimmed
+}
+
+/**
+ * Lands a batch of threads' branches on the repository's default branch. Each branch gets its own result: landed (with
+ * the commit main moved to), nothing to land, a conflict with its files, a failing check with the log's end, or blocked.
+ */
+export async function landBatch(input: BatchInput): Promise<Map<string, LandResult>> {
+  const results = new Map<string, LandResult>()
+  const { root } = input
+  const defaultBranch = (await commitBranchInfo(root)).defaultBranch
+  const ready: { branch: BatchBranch; name: string }[] = []
+  for (const branch of input.branches) {
+    const prepared = await prepare(branch, defaultBranch)
+    if (typeof prepared === 'string') ready.push({ branch, name: prepared })
+    else results.set(branch.id, prepared)
+  }
+  if (!ready.length || !defaultBranch) return results
+  const { remote } = await publishRemote(root, defaultBranch)
+  const pushing = input.push && remote !== null
+  const remoteRef = remote ? `refs/remotes/${remote}/${defaultBranch}` : null
+  let pending = ready
+  /** A batch that passed but found main moved before it landed, so a clean update needs only the quick check. */
+  let verified: { base: string; oid: string; ids: string } | null = null
+  let moves = 0
+  const step = (items: { branch: BatchBranch }[], name: DeliveryStep) =>
+    input.onStep?.(
+      items.map((item) => item.branch.id),
+      name,
+    )
+
+  while (pending.length) {
+    step(pending, 'merging')
+    const base = await resolveBase()
+    if (typeof base !== 'string' || !base) {
+      for (const item of pending)
+        results.set(item.branch.id, {
+          kind: 'blocked',
+          reason: base && typeof base === 'object' ? base.reason : 'The repository has no main branch to land on.',
+        })
+      break
+    }
+    const candidate = await build(base, pending)
+    for (const conflict of candidate.conflicts)
+      results.set(conflict.branch.id, { kind: 'conflict', branch: conflict.name, defaultBranch, files: conflict.files })
+    for (const branch of candidate.nothing) results.set(branch.id, { kind: 'nothing' })
+    pending = candidate.merged.map(({ branch, name }) => ({ branch, name }))
+    if (!candidate.merged.length) break
+
+    const ids = candidate.merged.map((item) => item.branch.id).join('\0')
+    let outcome: SuiteRun
+    if (candidate.failed) outcome = candidate.failed
+    else if (
+      verified &&
+      verified.ids === ids &&
+      checksAfterUpdate({
+        conflicts: candidate.settledCount,
+        incoming: await changedFiles(root, verified.base, base),
+        own: await changedFiles(root, verified.base, verified.oid),
+      }) === 'quick'
+    ) {
+      step(candidate.merged, 'checking')
+      outcome = input.quickCheck
+        ? { ...(await input.run(input.workdir, input.quickCheck)), command: input.quickCheck }
+        : { ok: true, output: '', command: '' }
+    } else {
+      step(candidate.merged, 'checking')
+      outcome = await input.suite(input.workdir, candidate.oid, input.checks)
+    }
+
+    if (outcome.ok) {
+      step(candidate.merged, 'landing')
+      const landed = await moveMain(candidate.oid)
+      if (landed === 'moved') {
+        verified = { base, oid: candidate.oid, ids }
+        if (++moves >= ATTEMPTS) {
+          for (const item of candidate.merged)
+            results.set(item.branch.id, {
+              kind: 'blocked',
+              reason: `${defaultBranch} kept moving while Ramu landed this work. Try again shortly.`,
+            })
+          break
+        }
+        continue
+      }
+      if (typeof landed === 'object') {
+        for (const item of candidate.merged) results.set(item.branch.id, landed)
+        break
+      }
+      await recordLanded(candidate.merged, candidate.oid, landed)
+      break
+    }
+
+    if (candidate.merged.length === 1) {
+      const only = candidate.merged[0]!
+      results.set(only.branch.id, { kind: 'checks', command: outcome.command, output: tail(outcome.output) })
+      break
+    }
+    // Find the branch at fault, land what passed before it, and try the rest again as a new batch.
+    step(candidate.merged, 'bisecting')
+    const runs = new Map<number, { oid: string; outcome: SuiteRun }>([
+      [candidate.merged.length, { oid: candidate.oid, outcome }],
+    ])
+    const { culprit, passing } = await bisectBatch(candidate.merged.length, async (prefix) => {
+      const part = await build(
+        base,
+        candidate.merged.slice(0, prefix).map(({ branch, name }) => ({ branch, name })),
+      )
+      const result = part.failed ?? (await input.suite(input.workdir, part.oid, input.checks))
+      runs.set(prefix, { oid: part.oid, outcome: result })
+      return result.ok
+    })
+    const fault = candidate.merged[culprit]!
+    const failure = runs.get(culprit + 1)?.outcome ?? outcome
+    results.set(fault.branch.id, { kind: 'checks', command: failure.command, output: tail(failure.output) })
+    const good = candidate.merged.slice(0, passing)
+    const goodRun = runs.get(passing)
+    let next = candidate.merged.slice(culprit + 1)
+    if (good.length && goodRun) {
+      step(good, 'landing')
+      const landed = await moveMain(goodRun.oid)
+      if (typeof landed === 'object') {
+        for (const item of [...good, ...next]) results.set(item.branch.id, landed)
+        break
+      }
+      if (landed === 'moved') next = [...good, ...next]
+      else await recordLanded(good, goodRun.oid, landed)
+    }
+    pending = next.map(({ branch, name }) => ({ branch, name }))
+    verified = null
+  }
+  return results
+
+  /** Commits what a thread left, and names the branch it lands; a result when it cannot join the batch. */
+  async function prepare(branch: BatchBranch, main: string | null): Promise<string | LandResult> {
+    const name = await currentBranch(branch.cwd)
+    if (!name) return { kind: 'blocked', reason: 'The thread’s checkout is not on a branch.' }
+    if (await operation(branch.cwd))
+      return { kind: 'blocked', reason: 'A merge or rebase is in progress in the thread’s checkout.' }
+    if (!main) return { kind: 'blocked', reason: 'The repository has no main branch to land on.' }
+    if (name === main) return { kind: 'blocked', reason: `The thread works on ${main} itself, so it lands on its own.` }
+    if ((await git(branch.cwd, ['status', '--porcelain'])).trim()) {
+      await git(branch.cwd, ['add', '-A'])
+      try {
+        await git(branch.cwd, ['commit', '--quiet', '-m', branch.message])
+      } catch (error) {
+        return { kind: 'checks', command: 'git commit', output: clip(error) }
+      }
+    }
+    return name
+  }
+
+  /** Main as the batch starts from it: the Git host's copy when it is ahead, else this host's. */
+  async function resolveBase(): Promise<string | { reason: string } | null> {
+    const local = (
+      await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${defaultBranch}`]).catch(() => '')
+    ).trim()
+    if (!pushing) return local || null
+    await git(root, ['fetch', '--quiet', '--no-tags', remote!, `+refs/heads/${defaultBranch}:${remoteRef}`]).catch(
+      () => {},
+    )
+    const upstream = (await git(root, ['rev-parse', '--verify', '--quiet', remoteRef!]).catch(() => '')).trim()
+    if (!upstream || !local) return upstream || local || null
+    if (await isAncestor(root, local, upstream)) return upstream
+    if (await isAncestor(root, upstream, local)) return local
+    return {
+      reason: `${defaultBranch} here and on the Git host have both moved on. Bring ${defaultBranch} up to date here, then deliver again.`,
+    }
+  }
+
+  /** Merges each branch in order onto `base` in the lander's worktree, then rebuilds generated files once. */
+  async function build(base: string, items: { branch: BatchBranch; name: string }[]): Promise<Candidate> {
+    await checkoutDetached(root, input.workdir, base)
+    const candidate: Candidate = { oid: base, merged: [], conflicts: [], nothing: [], settledCount: 0 }
+    const cwd = input.workdir
+    for (const item of items) {
+      const head = await headOid(item.branch.cwd)
+      if (!head || (await isAncestor(cwd, head, 'HEAD'))) {
+        candidate.nothing.push(item.branch)
+        continue
+      }
+      const settled: string[] = []
+      try {
+        await git(cwd, ['merge', '--no-ff', '--no-edit', '-m', `${item.branch.message}\n\nMerge ${item.name}`, head])
+      } catch (error) {
+        if (!(await operation(cwd))) {
+          candidate.failed = { ok: false, command: `git merge ${item.name}`, output: clip(error) }
+          break
+        }
+        const files = await unmerged(cwd)
+        // The candidate is main, so main's side of each merge is "ours".
+        const done = await settleConflicts(cwd, { ...input, onStep: undefined }, files, 'ours')
+        if (done !== true) {
+          await git(cwd, ['merge', '--abort']).catch(() => {})
+          if (done === false) candidate.conflicts.push({ ...item, files })
+          else candidate.failed = { ok: false, command: done.command, output: done.output }
+          if (done !== false) break
+          continue
+        }
+        settled.push(...files)
+        candidate.settledCount += files.length
+      }
+      candidate.merged.push({ ...item, oid: (await headOid(cwd))!, settled })
+    }
+    // Generated files follow their sources across the whole batch, conflict or not.
+    if (!candidate.failed && candidate.merged.length && input.settle?.generated.length) {
+      const failed = await regenerate(cwd, input.run, input.settle.generated)
+      if (failed) candidate.failed = { ok: false, command: failed.command, output: failed.output }
+      else if ((await git(cwd, ['status', '--porcelain'])).trim())
+        await git(cwd, ['commit', '--quiet', '-m', 'Regenerate generated files'])
+    }
+    candidate.oid = (await headOid(cwd)) ?? base
+    return candidate
+  }
+
+  /** Pushes the verified candidate when landing pushes, then fast-forwards main here. */
+  async function moveMain(oid: string): Promise<'moved' | boolean | Extract<LandResult, { kind: 'blocked' }>> {
+    if (pushing) {
+      try {
+        await git(root, ['push', '--quiet', remote!, `${oid}:refs/heads/${defaultBranch}`])
+      } catch (error) {
+        if (/\b(rejected|non-fast-forward|fetch first)\b/i.test(String(error))) return 'moved'
+        return { kind: 'blocked', reason: `The push to ${defaultBranch} failed: ${clip(error)}` }
+      }
+      await git(root, ['update-ref', remoteRef!, oid]).catch(() => {})
+      // Pushed is landed; a checkout of main here with changes in the way catches up later.
+      await fastForward(root, defaultBranch!, oid).catch(() => 'moved')
+      return true
+    }
+    const moved = await fastForward(root, defaultBranch!, oid)
+    if (moved === 'done') return false
+    if (moved === 'moved') return 'moved'
+    return { kind: 'blocked', reason: moved }
+  }
+
+  async function recordLanded(items: Merged[], oid: string, pushed: boolean): Promise<void> {
+    for (const item of items) {
+      const files = await changedFiles(input.workdir, `${item.oid}^1`, item.oid)
+      results.set(item.branch.id, {
+        kind: 'landed',
+        branch: item.name,
+        defaultBranch: defaultBranch!,
+        oid,
+        pushed,
+        files,
+        settled: [...new Set(item.settled)],
+      })
+    }
+  }
+}
+
+/** Puts the lander's worktree at `oid`, detached and clean; ignored files such as installed packages stay. */
+async function checkoutDetached(root: string, workdir: string, oid: string): Promise<void> {
+  if (!existsSync(join(workdir, '.git'))) {
+    await mkdir(dirname(workdir), { recursive: true })
+    await git(root, ['worktree', 'prune']).catch(() => {})
+    await git(root, ['worktree', 'add', '--quiet', '--detach', workdir, oid])
+    return
+  }
+  if (await operation(workdir)) await git(workdir, ['merge', '--abort']).catch(() => {})
+  await git(workdir, ['reset', '--quiet', '--hard'])
+  await git(workdir, ['checkout', '--quiet', '--detach', '--force', oid])
+  await git(workdir, ['clean', '-fdq'])
+}

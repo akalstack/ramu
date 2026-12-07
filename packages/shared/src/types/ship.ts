@@ -1,3 +1,4 @@
+import type { FullSuitePlace } from '../landing'
 import type { DeliveryRecommendation, FinishLine, ShipLimits, ShipOptions } from '../ship'
 
 /** A project's Ship settings as its menu shows them. */
@@ -21,6 +22,11 @@ export interface ShipProjectStatus {
   recommended: DeliveryRecommendation
   /** The person chose this project's delivery settings; until then it works as before and offers to choose once. */
   decided: boolean
+  /**
+   * Where the lander runs a batch's full suite: the person's choice on this host, the repositories' committed
+   * `deliver.fullSuite`, and the place that applies (the choice, else the repository's, else this host).
+   */
+  fullSuite: { chosen: FullSuitePlace | null; repository: FullSuitePlace | null; place: FullSuitePlace }
 }
 
 /** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */

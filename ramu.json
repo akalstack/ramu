@@ -1,5 +1,17 @@
 {
   "stack": {
     "quickCheck": "pnpm --filter \"{apps/**}[origin/main]\" --filter \"{packages/**}[origin/main]\" --workspace-concurrency=1 typecheck"
+  },
+  "deliver": {
+    "mode": "push",
+    "checks": ["pnpm install --frozen-lockfile --prefer-offline", "pnpm check", "pnpm test:desktop-smoke"],
+    "fullSuite": "auto",
+    "generated": [
+      {
+        "files": ["packages/shared/src/rpcResults.generated.ts"],
+        "run": "pnpm install --frozen-lockfile --prefer-offline && pnpm --filter @ramu/shared rpc-results"
+      }
+    ],
+    "keyed": ["packages/shared/src/locales/*.ts"]
   }
 }

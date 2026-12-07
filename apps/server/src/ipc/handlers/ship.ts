@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { FINISH_LINES, type FinishLine, type ShipOptions } from '@ramu/shared/ship'
+import { FULL_SUITE_PLACES, type FullSuitePlace } from '@ramu/shared/landing'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -63,6 +64,13 @@ export const registerShipHandlers: RegisterHandlers = (ctx) => {
       ]),
       run: (projectId: string, delivery: { finishLine: FinishLine; options: Partial<ShipOptions> } | null) => {
         ship().setDelivery(project(projectId), delivery)
+        return ship().projectStatus(projectId)
+      },
+    },
+    'ship.setFullSuite': {
+      args: z.tuple([id, z.enum(FULL_SUITE_PLACES).nullable()]),
+      run: (projectId: string, place: FullSuitePlace | null) => {
+        ship().setFullSuite(project(projectId), place)
         return ship().projectStatus(projectId)
       },
     },

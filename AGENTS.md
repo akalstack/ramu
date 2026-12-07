@@ -31,6 +31,10 @@ Run relevant tests and typechecks for affected packages, such as `pnpm --filter 
 
 For desktop-facing changes, run `pnpm build` followed by `pnpm test:desktop-smoke`. Do not rebuild while smoke runs. Keep `scripts/smoke/desktop-smoke.mjs` as the single desktop startup check; do not add another desktop e2e or performance suite. Docs, test-only, mobile-only and site-only changes need no desktop smoke. See [Architecture](docs/contributing/architecture.md#testing) and [Packaging](docs/contributing/packaging.md) for broader validation and packaged-app checks.
 
+## Landing on main
+
+Finished work lands through **Deliver**, not by hand: this repository's `ramu.json` sets `deliver.mode` to `push`, so Ramu's lander merges the threads waiting onto `main`, runs the full suite once for the batch (on CI while the host is busy) and pushes. Before handing over, run the quick check (`stack.quickCheck`) and the tests for what you changed; do not run `pnpm check` for the landing. After updating your branch from `main`, rerun only the quick check when the update had no conflicts and the incoming commits touched none of your files. Never resolve a conflict in `packages/shared/src/rpcResults.generated.ts` by hand: run `pnpm --filter @ramu/shared rpc-results`. Locale catalogs merge by union; a duplicate key after a merge is a type error to fix. See [Deliver](docs/guide/git-hosting.md#deliver).
+
 ## Planning docs
 
 Unfinished work lives only in [the roadmap](docs/roadmap.md). Plans describe unfinished work: the human need and how the delivery makes that person's work easier (steps removed, context carried over, mistakes prevented), the full intended delivery, existing services to extend and acceptance checks. Keep later options separate. Validate with a representative task: the person finishes it with less effort than before.

@@ -245,7 +245,7 @@ export function recommendDelivery(facts: DeliveryFacts): DeliveryRecommendation 
 }
 
 /** What a delivery does now: merging the default branch in, rebuilding generated files, running checks, landing. */
-export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'landing'
+export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'ci' | 'bisecting' | 'landing'
 
 /** Where a thread waits in its repository's line to deliver, as the thread shows it. */
 export interface DeliveryPlace {

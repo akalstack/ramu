@@ -1599,10 +1599,21 @@ const ship = new ShipService(
     },
     recordLive: (projectId, url) => uptime.deployed(projectId, url),
     protectedBranch: (root, branch) => branchProtected(root, branch),
-    runCheck: async (cwd, command) => {
-      const result = await agents.goalProbes.verify(cwd, command, new AbortController().signal)
+    runCheck: async (cwd, command, timeoutMs) => {
+      const result = await agents.goalProbes.verify(cwd, command, new AbortController().signal, timeoutMs)
       return { ok: result.ok, output: result.output }
     },
+    landerDir: (repoId) => join(root, '..', 'landers', repoId),
+    heavy: async (taskId, command, work) => {
+      // The lander's full suite takes its turn with agents' installs, suites and builds rather than piling on.
+      const room = await commandQueue.acquire({ taskId, sessionId: `lander:${taskId}`, command })
+      try {
+        return await work()
+      } finally {
+        commandQueue.release(room.id)
+      }
+    },
+    busy: () => admission.heavyLoad(),
     archiveDelivered: async (taskId) => {
       // A thread the person pinned stays where they put it.
       if (workspace.getTask(taskId).pinnedAt) return

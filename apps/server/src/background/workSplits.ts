@@ -882,7 +882,7 @@ export class WorkSplits {
     if (!first || !later) throw new Error('That part is no longer on the card.')
     const branch = split.facts[first.id]?.branch
     if (!branch) throw new Error(`"${first.job}" has no branch yet.`)
-    const text = `Git cannot merge this branch with the branch ${branch} of the part "${first.job}" of the same request: both change ${conflict.files.join(', ')}. Rebase this branch on ${branch} (fetch it first if it is only on the remote), resolve the conflicts, run the checks again and push.`
+    const text = `Git cannot merge this branch with the branch ${branch} of the part "${first.job}" of the same request: both change ${conflict.files.join(', ')}. Rebase this branch on ${branch} (fetch it first if it is only on the remote), resolve the conflicts, run the checks for the files the conflicts touched and push.`
     await this.message(later, text)
   }
 

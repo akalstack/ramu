@@ -9,6 +9,7 @@ import {
   type FinishLine,
   type ShipOptions,
 } from '@ramu/shared/ship'
+import { fullSuiteChoices, type FullSuitePlace } from '@ramu/shared/landing'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
@@ -74,8 +75,20 @@ export function ShipSection({ projectId }: { projectId: string }) {
       setBusy(false)
     }
   }
+  const setFullSuite = async (place: FullSuitePlace | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      setStatus(await host.invoke('ship.setFullSuite', projectId, place))
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
   if (!status && !error) return null
   const reachable = status ? reachableFinishLines(status) : []
+  const suite = status ? fullSuiteChoices(status, t) : null
   return (
     <section aria-label={t('Ship')} className="flex flex-col gap-2">
       {status && (
@@ -148,6 +161,22 @@ export function ShipSection({ projectId }: { projectId: string }) {
               </label>
             )
           })}
+          {/* The lander's full suite matters only where Ramu lands work on main itself. */}
+          {status.finishLine === 'main' && suite && (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <span className="flex-1 text-caption text-muted-foreground">{t('Full suite before main')}</span>
+                <Dropdown
+                  label={t('Full suite before main')}
+                  disabled={busy}
+                  value={status.fullSuite.chosen ?? SUGGESTED}
+                  onChange={(value) => void setFullSuite(value === SUGGESTED ? null : (value as FullSuitePlace))}
+                  options={suite.choices.map((choice) => ({ value: choice.value ?? SUGGESTED, label: choice.label }))}
+                />
+              </div>
+              <p className="m-0 text-caption text-muted-foreground">{suite.help}</p>
+            </div>
+          )}
         </>
       )}
       {error && (

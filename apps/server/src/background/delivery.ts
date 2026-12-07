@@ -62,7 +62,7 @@ const CHECK_OUTPUT = 4000
 /** Times main may move under a landing (a person's commit, a push from elsewhere) before it gives up. */
 const ATTEMPTS = 3
 
-const ahead = async (cwd: string, base: string, head = 'HEAD') =>
+export const ahead = async (cwd: string, base: string, head = 'HEAD') =>
   Number((await git(cwd, ['rev-list', '--count', `${base}..${head}`]).catch(() => '0')).trim()) || 0
 
 /** The worktree that has `branch` checked out, if any; Git refuses to move a branch under one. */
@@ -130,7 +130,7 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
         } catch (error) {
           if (!(await operation(cwd))) return { kind: 'blocked', reason: clip(error) }
           const files = await unmerged(cwd)
-          const done = await settleConflicts(input, files)
+          const done = await settleConflicts(cwd, input, files, 'theirs')
           if (done === true) {
             settled.push(...files)
             continue
@@ -190,15 +190,21 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
   return { kind: 'blocked', reason: `${defaultBranch} kept moving while Ramu landed this work. Try again shortly.` }
 }
 
-const unmerged = async (cwd: string) =>
+export const unmerged = async (cwd: string) =>
   (await git(cwd, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).split('\n').filter(Boolean)
 
 /**
  * Settles a merge that stopped on conflicts when every conflicted file is one Ramu can settle: a generated file takes
- * the default branch's copy and is rebuilt by its command once all are settled, and a keyed file keeps both sides'
- * keys. Then the merge is committed. False when any file needs a person or the thread; a failing generator is a check.
+ * the default branch's copy (`main` names its side of the merge) and is rebuilt by its command once all are settled,
+ * and a keyed file keeps both sides' keys. Then the merge is committed. False when any file needs a person or the
+ * thread; a failing generator is a check.
  */
-async function settleConflicts(input: LandInput, files: string[]): Promise<true | false | LandResult> {
+export async function settleConflicts(
+  cwd: string,
+  input: Pick<LandInput, 'settle' | 'run' | 'onStep'>,
+  files: string[],
+  main: 'ours' | 'theirs',
+): Promise<true | false | Extract<LandResult, { kind: 'checks' }>> {
   const settle = input.settle
   if (!settle || !files.length) return false
   const generators = settle.generated.filter((entry) => files.some((file) => inScope(file, entry.files)))
@@ -210,26 +216,19 @@ async function settleConflicts(input: LandInput, files: string[]): Promise<true 
         : null,
   )
   if (plan.some((kind) => kind === null)) return false
-  const { cwd } = input
   for (const [index, file] of files.entries()) {
     if (plan[index] === 'keyed') {
       const text = await readFile(join(cwd, file), 'utf8').catch(() => null)
       const merged = text === null ? null : mergeKeyedConflicts(text)
       if (merged === null) return false
       await writeFile(join(cwd, file), merged)
-    } else
-      // In a merge of the default branch into the thread's branch, "theirs" is the default branch.
-      await git(cwd, ['checkout', '--theirs', '--', file])
+    } else await git(cwd, ['checkout', `--${main}`, '--', file])
     await git(cwd, ['add', '--', file])
   }
   if (generators.length) {
     input.onStep?.('regenerating')
-    for (const generator of generators) {
-      const result = await input.run(cwd, generator.run)
-      if (!result.ok)
-        return { kind: 'checks', command: generator.run, output: clipText(result.output.trim(), CHECK_OUTPUT) }
-    }
-    await git(cwd, ['add', '-A'])
+    const failed = await regenerate(cwd, input.run, generators)
+    if (failed) return failed
   }
   try {
     await git(cwd, ['commit', '--no-edit', '--quiet'])
@@ -239,11 +238,26 @@ async function settleConflicts(input: LandInput, files: string[]): Promise<true 
   return true
 }
 
+/** Runs generators and stages what they wrote; the first one that fails is returned as a failing check. */
+export async function regenerate(
+  cwd: string,
+  run: LandInput['run'],
+  generators: ConflictSettling['generated'],
+): Promise<Extract<LandResult, { kind: 'checks' }> | null> {
+  for (const generator of generators) {
+    const result = await run(cwd, generator.run)
+    if (!result.ok)
+      return { kind: 'checks', command: generator.run, output: clipText(result.output.trim(), CHECK_OUTPUT) }
+  }
+  await git(cwd, ['add', '-A'])
+  return null
+}
+
 /**
  * Moves the default branch forward to `oid`. Where it is checked out, that checkout fast-forwards, which Git refuses
  * when its own changes are in the way; elsewhere the ref moves only if it still points where it did.
  */
-async function fastForward(root: string, branch: string, oid: string): Promise<'done' | 'moved' | string> {
+export async function fastForward(root: string, branch: string, oid: string): Promise<'done' | 'moved' | string> {
   const ref = `refs/heads/${branch}`
   const before = (await git(root, ['rev-parse', '--verify', '--quiet', ref]).catch(() => '')).trim()
   if (

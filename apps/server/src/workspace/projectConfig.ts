@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { abilityChoices, appPreferences } from '../ipc/preferences'
 import { STACK_IDS } from '@ramu/shared/stacks'
 import { FINISH_LINES, MAX_SHIP_ROUNDS } from '@ramu/shared/ship'
+import { FULL_SUITE_PLACES } from '@ramu/shared/landing'
 import { commitBranchInfo, git } from './git'
 import { projectSecuritySchema } from '../agent/projectSecurity'
 
@@ -35,9 +36,10 @@ export type ShipConfig = z.infer<typeof shipConfigSchema>
 
 /**
  * How **Deliver** carries a thread's work: `pr` opens a pull request, `merge` lands it on the default branch here, `push`
- * lands it and pushes. `checks` run before it lands (the stack's test and build when absent). A conflict only in
- * `generated` files is settled by taking the default branch's copy and running `run`; one in `keyed` files (translation
- * catalogs, one `key: value,` per line) merges by key.
+ * lands it and pushes. `checks` are the full suite the repository's lander runs once per batch before main moves (the
+ * stack's test and build when absent); `fullSuite` says where. `generated` files are rebuilt by `run` after every batch
+ * and take the default branch's copy on a conflict; a conflict in `keyed` files (translation catalogs, one `key: value,`
+ * per line) merges by key.
  */
 export const deliverConfigSchema = z.object({
   mode: z.enum(['pr', 'merge', 'push']).optional(),
@@ -52,6 +54,7 @@ export const deliverConfigSchema = z.object({
     .max(20)
     .optional(),
   keyed: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
+  fullSuite: z.enum(FULL_SUITE_PLACES).optional(),
 })
 export type DeliverConfig = z.infer<typeof deliverConfigSchema>
 

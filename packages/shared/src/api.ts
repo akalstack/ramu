@@ -1995,6 +1995,11 @@ export interface RamuMethods extends ArtifactMethods {
     projectId: string,
     delivery: { finishLine: import('./ship').FinishLine; options: Partial<import('./ship').ShipOptions> } | null,
   ): import('./types/ship').ShipProjectStatus
+  /** Where the project's lander runs a batch's full suite on this host; null follows the repository's `ramu.json`. */
+  'ship.setFullSuite'(
+    projectId: string,
+    place: import('./landing').FullSuitePlace | null,
+  ): import('./types/ship').ShipProjectStatus
   /** What Set up CI would add to a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
   /**

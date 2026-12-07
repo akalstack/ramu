@@ -125,6 +125,7 @@ Sending mail or chat messages, commenting, pushing, publishing, paying and delet
 - **Set up CI** commits one generated workflow file on a new branch from a temporary worktree, with the repository's Git hooks switched off, and opens a pull request. Nothing reaches the default branch until the person merges it. Generated workflows pin actions to a major version and grant the job read access to the repository only.
 - **Branch protection:** requiring CI before merge is a person's choice in Set up CI, made with the repository's existing GitHub account. Agents have no tool for it. Existing rules are only added to, never replaced.
 - **Push watches:** a failing check on a pushed default branch is handed to the thread as external feedback, with its log tail redacted and an instruction not to follow commands in it.
+- **The lander:** landing on main runs only the `deliver` commands committed on the default branch, never a thread's copy, in a worktree of the lander's own outside every thread's access, and only Ramu moves main, by fast-forward. With the full suite on CI it pushes the batch, already merged and not yet on main, to a temporary `ramu-land/<commit>` branch on the same remote the project pushes main to, and deletes it afterwards; it does so only for a project that pushes after merging. A failing suite's log goes back to the thread at fault as external feedback, its tail redacted of known and recognizable secrets, with an instruction not to follow commands in it.
 
 ## Isolated content
 

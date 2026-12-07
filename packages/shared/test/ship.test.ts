@@ -90,6 +90,7 @@ describe('what a project shows', () => {
     deployedOnce: false,
     recommended: recommendDelivery({ hasRemote: true, solo: false, protectedBranch: false, liveAddress: false }),
     decided: false,
+    fullSuite: { chosen: null, repository: null, place: 'local' as const },
   }
 
   it('offers only the finish lines the repository allows', () => {

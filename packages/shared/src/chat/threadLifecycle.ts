@@ -194,6 +194,8 @@ export const DELIVERY_STEP_LABELS: Record<DeliveryStep, string> = {
   merging: 'Delivering · merging main',
   regenerating: 'Delivering · regenerating files',
   checking: 'Delivering · running checks',
+  ci: 'Delivering · waiting for CI',
+  bisecting: 'Delivering · finding the failing branch',
   landing: 'Delivering · landing',
 }
 

@@ -9,6 +9,7 @@ import {
   type FinishLine,
   type ShipOptions,
 } from '@ramu/shared/ship'
+import { fullSuiteChoices, type FullSuitePlace } from '@ramu/shared/landing'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -71,6 +72,8 @@ export function ProjectFinishLine({
     change(() => runtime.current.invoke(hostId, 'ship.setFinishLine', projectId, line))
   const setOption = (option: keyof ShipOptions, on: boolean) =>
     change(() => runtime.current.invoke(hostId, 'ship.setOptions', projectId, { [option]: on }))
+  const setFullSuite = (place: FullSuitePlace | null) =>
+    change(() => runtime.current.invoke(hostId, 'ship.setFullSuite', projectId, place))
   const chooseRecommended = (keep: boolean) =>
     change(() =>
       runtime.current.invoke(
@@ -157,6 +160,31 @@ export function ProjectFinishLine({
                 </View>
               )
             })}
+            {ship.finishLine === 'main' ? (
+              <>
+                <T size={font.caption} tone="muted">
+                  {say('Full suite before main')}
+                </T>
+                <View
+                  style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}
+                  accessibilityLabel={say('Full suite before main')}
+                  pointerEvents={writable ? 'auto' : 'none'}
+                >
+                  {fullSuiteChoices(ship, say).choices.map((choice) => (
+                    <Chip
+                      key={choice.value ?? 'repository'}
+                      small
+                      label={choice.label}
+                      selected={choice.selected}
+                      onPress={() => setFullSuite(choice.value)}
+                    />
+                  ))}
+                </View>
+                <T size={font.caption} tone="muted">
+                  {fullSuiteChoices(ship, say).help}
+                </T>
+              </>
+            ) : null}
           </>
         ) : null}
       </View>
