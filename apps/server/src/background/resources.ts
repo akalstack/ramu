@@ -68,10 +68,18 @@ export interface ResourceSources {
   idleFor?(taskId: string): number
   /** Stops these threads' agents; each starts again with its thread's next message. */
   stopAgents?(taskIds: string[]): Promise<void>
+  /** Stops the dev servers, bundlers and watchers these threads left running; the agent may start them again. */
+  stopServers?(taskIds: string[]): Promise<void>
 }
 
 /** A thread idle this long has its agent stopped while the host is low on memory; one idle a moment may be read now. */
 export const AUTO_STOP_IDLE_MS = 10 * 60_000
+/**
+ * While the processor stays saturated, a thread idle this long whose processes still use more than a core has the dev
+ * servers and bundlers it left running stopped: nobody has touched it for half an hour, and it slows every other thread.
+ */
+export const RECLAIM_IDLE_MS = 30 * 60_000
+const RECLAIM_CPU = 100
 /** How long the Brief says what the host stopped on its own. */
 const STOPPED_SHOWN_MS = 60 * 60_000
 
@@ -101,6 +109,11 @@ export class ResourceService {
 
   /** Called after each check, so waiting starts and the browser's tabs follow the host's pressure. */
   checked: () => void = () => {}
+
+  /** The last minute's load average per core, or null before the first check or where the platform reports none. */
+  loadPerCore(): number | null {
+    return this.load ? this.load.average / Math.max(1, this.load.cores) : null
+  }
 
   /**
    * Low memory or a saturated processor, each over two checks in a row; null while the host has room. A saturated
@@ -147,7 +160,7 @@ export class ResourceService {
       ...(this.load ? { load: this.load } : {}),
       ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
-      automaticAgents: automaticAgentLimit(totalmem()),
+      automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.loadPerCore()),
       automaticHeavyCommands: automaticHeavyLimit(availableParallelism()),
     }
   }
@@ -161,6 +174,23 @@ export class ResourceService {
     const cores = this.cores()
     // Windows reports no load average; a zero there would read as an idle processor.
     this.load = perCore > 0 ? { average: Math.round(perCore * cores * 10) / 10, cores } : undefined
+    if (this.cpu.busy && this.sources.stopServers) {
+      const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
+      const idle = this.sources.idleThreads()
+      const busy = threads
+        .filter(
+          (thread) =>
+            idle.has(thread.taskId) &&
+            thread.cpu > RECLAIM_CPU &&
+            thread.items.some((item) => item.kind === 'command') &&
+            (this.sources.idleFor?.(thread.taskId) ?? 0) >= RECLAIM_IDLE_MS,
+        )
+        .map((thread) => thread.taskId)
+      if (busy.length) {
+        await this.sources.stopServers(busy).catch(() => {})
+        this.cached = null
+      }
+    }
     let low: LowMemory | null = null
     if (memory && this.lowChecks >= 2) {
       let { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))

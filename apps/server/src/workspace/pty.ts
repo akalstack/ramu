@@ -268,6 +268,11 @@ export class TerminalService {
       }))
   }
 
+  /** Commands threads started in the background that still run, on every thread. */
+  liveBackgroundCommands(): string[] {
+    return [...this.terms.values()].filter((entry) => entry.bg && !entry.exited).map((entry) => entry.bg!.command)
+  }
+
   listBackground(taskId: string): BackgroundTerminalInfo[] {
     const records = new Map(
       [...this.history.values()].filter((record) => record.taskId === taskId).map((record) => [record.id, record]),

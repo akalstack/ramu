@@ -93,6 +93,11 @@ export class CommandQueue {
   }
 
   /** The command ended (or never ran): its room goes to the next in line. */
+  /** Heavy commands running now, which weigh on the room agents start in. */
+  runningCount(): number {
+    return this.running.size
+  }
+
   release(id: string): void {
     if (this.running.delete(id)) this.pump()
   }

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { ResourceService } from '../src/background/resources'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
-import { automaticAgentLimit, idleAgents, lowMemoryDetail } from '@ramu/shared/resources'
+import { automaticAgentLimit, idleAgents, lowMemoryDetail, roomInUse } from '@ramu/shared/resources'
 import { deviceMayInvoke, HOST_METHODS } from '../src/remote/access'
 
 const gb = 1024 ** 3
@@ -197,4 +197,40 @@ it('stops idle agents on its own only while low, only of threads idle a while, a
   await service.check()
   expect(service.host().low).toBeNull()
   expect(stopAgents).toHaveBeenCalledTimes(1)
+})
+
+it('limits automatic agents by cores as well as memory, and takes slots away while the load stays above the cores', () => {
+  expect(automaticAgentLimit(64 * gb, 8)).toBe(8)
+  expect(automaticAgentLimit(16 * gb, 8, 0.9)).toBe(4)
+  expect(automaticAgentLimit(16 * gb, 8, 1.4)).toBe(3)
+  expect(automaticAgentLimit(16 * gb, 8, 4.5)).toBe(2)
+  expect(roomInUse({ agents: 3, devices: 1, heavyCommands: 1, servers: 2 })).toBe(5.5)
+})
+
+it('stops the dev servers of threads idle half an hour that keep a saturated processor busy, and nothing else', async () => {
+  const stopServers = vi.fn(async (_taskIds: string[]) => {})
+  const idleFor: Record<string, number> = { old: 45 * 60_000, recent: 5 * 60_000, quiet: 45 * 60_000 }
+  const commands: Record<string, number> = { old: 380, recent: 400, quiet: 5 }
+  const service = new ResourceService(
+    {
+      roots: () =>
+        Object.keys(commands).map((taskId, index) => ({
+          pid: 10 + index,
+          taskId,
+          item: { kind: 'command' as const, id: `c-${taskId}`, name: taskId },
+        })),
+      idleThreads: () => new Set(Object.keys(commands)),
+      idleFor: (taskId) => idleFor[taskId] ?? 0,
+      stopServers,
+    },
+    async () => ({ totalBytes: 16 * gb, availableBytes: 8 * gb }),
+    async () =>
+      Object.values(commands).map((cpu, index) => ({ pid: 10 + index, ppid: process.pid, rssBytes: gb, cpu })),
+    () => '',
+    () => 3,
+  )
+  await service.check()
+  expect(stopServers).not.toHaveBeenCalled()
+  await service.check()
+  expect(stopServers).toHaveBeenCalledExactlyOnceWith(['old'])
 })

@@ -1,22 +1,30 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { HostPressure } from '@ramu/shared/resources'
-import { AdmissionQueue, agentsAtWork, PROCESSOR_WAIT_MS } from '../src/background/admission'
+import { AdmissionQueue, agentsAtWork, LOADED_SPACING_MS, PROCESSOR_WAIT_MS } from '../src/background/admission'
 
 const queues: AdmissionQueue[] = []
 afterEach(() => {
   for (const queue of queues.splice(0)) queue.stop()
 })
 
-function host(options: { pressure?: HostPressure | null; running?: number; limit?: number } = {}) {
+function host(
+  options: { pressure?: HostPressure | null; running?: number; limit?: number; loadPerCore?: number } = {},
+) {
   const state = {
     pressure: options.pressure ?? null,
     running: options.running ?? 0,
     limit: options.limit ?? 4,
+    loadPerCore: options.loadPerCore ?? 0.5,
     clock: 0,
   }
   const changed = vi.fn()
   const queue = new AdmissionQueue(
-    { pressure: () => state.pressure, running: () => state.running, limit: () => state.limit },
+    {
+      pressure: () => state.pressure,
+      running: () => state.running,
+      limit: () => state.limit,
+      loadPerCore: () => state.loadPerCore,
+    },
     changed,
     () => state.clock,
   )
@@ -255,4 +263,36 @@ it('moves a waiting start up or to the front of its class, keeping requested sta
   expect(queue.queued()).toEqual(['asked', 'a', 'b', 'd'])
   queue.enter('c', () => {}, undefined, 'unattended', front)
   expect(queue.queued()).toEqual(['asked', 'c', 'a', 'b', 'd'])
+})
+
+it('releases a loaded host’s line one start at a time, spaced, even once a busy processor’s wait is over', () => {
+  const { state, queue } = host({ pressure: { memory: false, cpu: true }, loadPerCore: 4.5, limit: 12 })
+  const started: string[] = []
+  for (const taskId of ['a', 'b', 'c']) {
+    const go = () => {
+      if (queue.enter(taskId, go)) started.push(taskId)
+    }
+    go()
+  }
+  expect(started).toEqual([])
+  state.clock = PROCESSOR_WAIT_MS
+  queue.pump()
+  expect(started).toEqual(['a'])
+  state.clock += LOADED_SPACING_MS / 2
+  queue.pump()
+  expect(started).toEqual(['a'])
+  expect(queue.waitOf('b')).toMatchObject({ position: 1, why: 'processor' })
+  state.clock += LOADED_SPACING_MS / 2
+  queue.pump()
+  expect(started).toEqual(['a', 'b'])
+})
+
+it('spaces starts the person asked for while the load is above the cores, and lets them all through once it is not', () => {
+  const { state, queue } = host({ loadPerCore: 2 })
+  expect(queue.enter('first', () => {}, undefined, 'requested')).toBe(true)
+  expect(queue.enter('second', () => {}, undefined, 'requested')).toBe(false)
+  state.loadPerCore = 0.8
+  queue.pump()
+  expect(queue.queued()).toEqual([])
+  expect(queue.enter('third', () => {}, undefined, 'requested')).toBe(true)
 })

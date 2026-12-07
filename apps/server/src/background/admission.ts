@@ -9,6 +9,8 @@ export interface AdmissionSources {
   running(): number
   /** "Agents running at once": the number the person chose, or this host's automatic one. */
   limit(): number
+  /** The last minute's load average per core, or null where the platform reports none. */
+  loadPerCore?(): number | null
 }
 
 /**
@@ -92,13 +94,19 @@ const PUMP_MS = 5000
  * and tests, which can keep the processor saturated for as long as they work. Low memory and a full count still hold it.
  */
 export const PROCESSOR_WAIT_MS = 20 * 60_000
-
+/**
+ * While the load is above the host's cores, starts leave the line one at a time, this far apart, whatever their class:
+ * a whole line let in at once (several parts the person asked for, or every start held by a busy processor reaching
+ * its wait together) is what saturates a host for good.
+ */
+export const LOADED_SPACING_MS = 60_000
 /**
  * Admission for turns nobody started in that moment (routine runs, threads a watcher or an agent starts on its own,
  * parts of a split that follow the ones they need, goal continuations), and for threads an agent starts because the
  * person just asked: while the host is under pressure or already runs as much as it may, they wait here instead of
  * starting, and each starts by itself once there is room. Requested starts go first and only low memory holds them;
- * within each class, first come, first served. Turns a person starts themselves never come through here. **Start now**
+ * within each class, first come, first served. While the load is above the cores, every start, requested or not, leaves
+ * the line one at a time, `LOADED_SPACING_MS` apart. Turns a person starts themselves never come through here. **Start now**
  * lets one through at once.
  */
 export class AdmissionQueue {
@@ -106,6 +114,8 @@ export class AdmissionQueue {
   /** Starts given room, by thread: when, and whether the caller took it. Each counts as running for a while. */
   private granted = new Map<string, { at: number; used: boolean }>()
   private timer?: ReturnType<typeof setInterval>
+  /** When the last start was let through while the host was loaded beyond its cores. */
+  private lastLoaded = -Infinity
 
   constructor(
     private readonly sources: AdmissionSources,
@@ -118,13 +128,24 @@ export class AdmissionQueue {
     return this.sources.running() + this.granted.size
   }
 
+  private loaded(): boolean {
+    return (this.sources.loadPerCore?.() ?? 0) > 1
+  }
+
   /** Whether a start of this class, waiting since `since`, may go now. */
   private fits(kind: AdmissionClass, since: number): boolean {
     const pressure = this.sources.pressure()
     if (pressure?.memory) return false
+    if (this.loaded() && this.now() - this.lastLoaded < LOADED_SPACING_MS) return false
     if (kind === 'requested') return true
     if (this.running() >= this.sources.limit()) return false
     return !pressure?.cpu || this.now() - since >= PROCESSOR_WAIT_MS
+  }
+
+  /** A start goes ahead; on a loaded host the next one waits its spacing. */
+  private admit(taskId: string, used: boolean, now: number) {
+    this.granted.set(taskId, { at: now, used })
+    if (this.loaded()) this.lastLoaded = now
   }
 
   /**
@@ -155,7 +176,7 @@ export class AdmissionQueue {
     // Nothing of its class or above waits ahead of it: a requested start passes unattended ones already in line.
     const ahead = this.line.some((entry) => kind === 'unattended' || entry.kind === 'requested')
     if (!ahead && this.fits(kind, now)) {
-      this.granted.set(taskId, { at: now, used: true })
+      this.admit(taskId, true, now)
       return true
     }
     const entry: Entry = { taskId, wakes: [wake], valid, kind, since: now, order: order ?? lineOrder(now) }
@@ -243,16 +264,20 @@ export class AdmissionQueue {
     const running = this.running()
     const limit = this.sources.limit()
     // A full host says so first, for unattended work: it is the reason the person can change, in Settings.
+    const spaced = this.loaded() && this.now() - this.lastLoaded < LOADED_SPACING_MS
     const why =
       entry.kind === 'requested'
-        ? 'memory'
-        : running >= limit || !pressure
+        ? pressure?.memory || !spaced
+          ? 'memory'
+          : 'processor'
+        : running >= limit || (!pressure && !spaced)
           ? 'agents'
-          : pressure.memory
+          : pressure?.memory
             ? 'memory'
             : 'processor'
     const ahead = this.line.slice(0, index).filter((other) => other.valid()).length
-    return { position: ahead + 1, why, running, limit }
+    // Heavy commands and dev servers weigh half an agent each; the card counts whole agents.
+    return { position: ahead + 1, why, running: Math.floor(running), limit }
   }
 
   /** Threads waiting for room, first in line first. */
@@ -277,7 +302,7 @@ export class AdmissionQueue {
     // In order: requested starts first, then unattended ones, each class first come, first served.
     while (this.line.length && this.fits(this.line[0]!.kind, this.line[0]!.since)) {
       const entry = this.line.shift()!
-      this.granted.set(entry.taskId, { at: now, used: false })
+      this.admit(entry.taskId, false, now)
       admitted.push(entry)
     }
     this.schedule()

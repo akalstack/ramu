@@ -66,9 +66,24 @@ export interface HostPressure {
   cpu: boolean
 }
 
-/** How many agents may run at once on Automatic: one for every 4 GB, at least two and at most twelve. */
-export const automaticAgentLimit = (totalBytes: number) =>
-  Math.min(12, Math.max(2, Math.floor(totalBytes / (4 * 1024 ** 3))))
+/**
+ * How many agents may run at once on Automatic: one for every 4 GB and no more than the cores, at least two and at most
+ * twelve. Agents themselves use little processor, but the builds, tests and dev servers they start use a lot, so while
+ * the observed load stays above the cores each half a core of extra load takes a slot away, down to two.
+ */
+export function automaticAgentLimit(totalBytes: number, cores = Infinity, loadPerCore?: number | null): number {
+  const base = Math.min(12, Math.max(2, Math.min(Math.floor(totalBytes / (4 * 1024 ** 3)), cores)))
+  if (!loadPerCore || loadPerCore <= 1) return base
+  return Math.max(2, base - Math.ceil((loadPerCore - 1) * 2))
+}
+
+/**
+ * What work on a host weighs against the agent limit: each agent at work and each booted test device counts one, and
+ * a heavy command running, or a dev server, bundler or watcher a thread left running, counts half, since the processor
+ * they keep busy is what slows every thread on the host.
+ */
+export const roomInUse = (counts: { agents: number; devices: number; heavyCommands: number; servers: number }) =>
+  counts.agents + counts.devices + (counts.heavyCommands + counts.servers) / 2
 
 /** Load average per core above this, twice in a row, counts as a saturated processor. */
 export const CPU_SATURATED = 0.9

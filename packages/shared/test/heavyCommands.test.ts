@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { automaticHeavyLimit, heavyCommand } from '../src/heavyCommands'
+import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '../src/heavyCommands'
 
 describe('heavyCommand', () => {
   it.each([
@@ -61,5 +61,15 @@ describe('automaticHeavyLimit', () => {
     expect(automaticHeavyLimit(10)).toBe(2)
     expect(automaticHeavyLimit(16)).toBe(4)
     expect(automaticHeavyLimit(2)).toBe(1)
+  })
+})
+
+describe('longRunningCommand', () => {
+  it('names dev servers, bundlers and watchers, not builds or tests', () => {
+    expect(longRunningCommand('pnpm dev')).toBe(true)
+    expect(longRunningCommand('npx expo start --web --clear')).toBe(true)
+    expect(longRunningCommand('vitest --watch')).toBe(true)
+    expect(longRunningCommand('pnpm build')).toBe(false)
+    expect(longRunningCommand('pnpm test')).toBe(false)
   })
 })

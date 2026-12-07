@@ -146,5 +146,13 @@ export function heavyCommand(command: string, project: readonly string[] = []): 
     : null
 }
 
+/**
+ * A command that keeps running until stopped and keeps a processor busy while it does: a dev server, a bundler or a
+ * watcher. It holds no turn in the heavy-command line, but it holds room on the host until it is stopped.
+ */
+export function longRunningCommand(command: string): boolean {
+  return command.split(/&&|\|\||[;|\n]/).some((segment) => WATCHING.test(segment))
+}
+
 /** How many heavy commands run at once on a host by default: a quarter of its cores, at least one. */
 export const automaticHeavyLimit = (cores: number): number => Math.max(1, Math.floor(cores / 4))

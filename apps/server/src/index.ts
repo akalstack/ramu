@@ -33,10 +33,10 @@ import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
 import { AdmissionQueue, agentsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
-import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
+import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
 import { ServerService } from './background/servers'
-import { automaticAgentLimit, type ProcessRoot } from '@ramu/shared/resources'
+import { automaticAgentLimit, roomInUse, type ProcessRoot } from '@ramu/shared/resources'
 import { isRamuChat } from '@ramu/shared/workThreads'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { eventMessages, writeEvent } from './remote/eventStream'
@@ -1182,6 +1182,14 @@ const resources: ResourceService = new ResourceService(
           await agents.stopAndWait(session.id)
       for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
     },
+    // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
+    // again. A person's own terminals are never touched.
+    stopServers: async (taskIds) => {
+      for (const taskId of taskIds)
+        for (const command of terminals.listBackground(taskId))
+          if ((command.state === 'running' || command.state === 'stopping') && longRunningCommand(command.command))
+            terminals.stopBackground(taskId, command.id)
+    },
   },
   undefined,
   undefined,
@@ -1204,10 +1212,19 @@ const admission: AdmissionQueue = new AdmissionQueue(
   {
     pressure: () => resources.pressure(),
     running: () =>
-      agentsAtWork(agents.all(), inRamuChat) + new Set(testDevices.processes().map((device) => device.id)).size,
+      roomInUse({
+        agents: agentsAtWork(agents.all(), inRamuChat),
+        devices: new Set(testDevices.processes().map((device) => device.id)).size,
+        heavyCommands: commandQueue.runningCount(),
+        // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
+        servers: terminals
+          .liveBackgroundCommands()
+          .filter((command) => longRunningCommand(command) && !heavyCommand(command)).length,
+      }),
     limit: () =>
       workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce ??
-      automaticAgentLimit(totalmem()),
+      automaticAgentLimit(totalmem(), availableParallelism(), resources.loadPerCore()),
+    loadPerCore: () => resources.loadPerCore(),
   },
   () => send('workspace:changed', {}),
 )
