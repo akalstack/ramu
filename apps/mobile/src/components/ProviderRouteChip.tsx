@@ -75,7 +75,7 @@ export function ProviderRouteChip({ chat, chip, onChange }: { chat: Chat; chip: 
       />
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Next message')}>
         <View style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {chip.kind === 'switch'
               ? say('Next message goes to {0} with the conversation handed over', { 0: providerName(chip.to) })
               : say('Keeping {0}', { 0: current })}

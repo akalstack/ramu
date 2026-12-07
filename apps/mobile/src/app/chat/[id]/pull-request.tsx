@@ -884,13 +884,13 @@ export default function PullRequestScreen() {
             paddingBottom: space.xl + ACTION_BAR_SPACE + insets.bottom,
           }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={c.muted} />
+            <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={c.text2} />
           }
         >
           {!loaded ? <PageLoader style={{ marginVertical: space.xl }} /> : null}
           {loaded && !pr ? (
             <View style={{ gap: space.m }}>
-              <T tone={error ? 'bad' : 'muted'}>{error ?? say('This pull request was not found with this account.')}</T>
+              <T tone={error ? 'bad' : 'text2'}>{error ?? say('This pull request was not found with this account.')}</T>
               <Button kind="secondary" title={say('Try again')} onPress={() => void pullToRefresh()} />
             </View>
           ) : null}
@@ -907,7 +907,7 @@ export default function PullRequestScreen() {
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
                 >
                   <BrandIcon brand={forgeBrand(service)} size={13} />
-                  <T size={font.caption} tone="muted">
+                  <T size={font.caption} tone="text2">
                     {FORGE_NAMES[service]}
                   </T>
                 </View>
@@ -943,7 +943,7 @@ export default function PullRequestScreen() {
                 </PullRequestNote>
               ) : null}
               {notice ? (
-                <T size={font.control} tone="soft" accessibilityLiveRegion="polite">
+                <T size={font.control} tone="text2" accessibilityLiveRegion="polite">
                   {notice}
                 </T>
               ) : null}
@@ -1107,7 +1107,7 @@ export default function PullRequestScreen() {
                     ) : null
                   })()}
                   {open && pr.mergeable === 'conflicts' && canWrite && !outside ? (
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {say(
                         'Merges the base branch in the thread working on it, so you can resolve the conflicts there',
                       )}
@@ -1136,7 +1136,7 @@ export default function PullRequestScreen() {
 
                   {description?.trim() ? (
                     <View style={{ gap: space.s }}>
-                      <T size={font.control} weight="600" tone="muted">
+                      <T size={font.control} weight="600" tone="text2">
                         {say('Description')}
                       </T>
                       <PullRequestMarkdown text={description} density="reply" />
@@ -1158,12 +1158,12 @@ export default function PullRequestScreen() {
 
                   <View style={{ gap: space.s }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                      <T size={font.control} weight="600" tone="muted" style={{ flex: 1 }}>
+                      <T size={font.control} weight="600" tone="text2" style={{ flex: 1 }}>
                         {say('Review threads')}
                         {openThreads.length ? (
                           <T
                             size={font.control}
-                            tone="placeholder"
+                            tone="text3"
                           >{` ${say('{0} unresolved', { 0: openThreads.length })}`}</T>
                         ) : null}
                       </T>
@@ -1188,9 +1188,9 @@ export default function PullRequestScreen() {
                         {threadsError}
                       </T>
                     ) : threads === null ? (
-                      <ActivityIndicator color={c.muted} style={{ paddingVertical: space.m }} />
+                      <ActivityIndicator color={c.text2} style={{ paddingVertical: space.m }} />
                     ) : !shownThreads.length ? (
-                      <T tone="muted">
+                      <T tone="text2">
                         {search.trim()
                           ? say('No review thread matches “{0}”.', { 0: search.trim() })
                           : threadFilter === 'open'
@@ -1201,7 +1201,7 @@ export default function PullRequestScreen() {
                       shownThreads.map((entry) => (
                         <Card key={entry.id} style={{ padding: space.m, gap: space.m }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                            <T size={font.caption} tone="muted" mono numberOfLines={1} style={{ flex: 1 }}>
+                            <T size={font.caption} tone="text2" mono numberOfLines={1} style={{ flex: 1 }}>
                               {entry.path
                                 ? `${entry.path}${entry.line ? `:${entry.line}` : ''}`
                                 : // GitHub's review summaries; other services thread their general comments here.
@@ -1243,12 +1243,12 @@ export default function PullRequestScreen() {
                                 </T>
                                 {comment.bot ? <Pill>{say('bot')}</Pill> : null}
                                 {!comment.trusted ? (
-                                  <T size={font.caption} tone="warn">
+                                  <T size={font.caption} tone="need">
                                     {say('From outside the project')}
                                   </T>
                                 ) : null}
                                 {comment.createdAt ? (
-                                  <T size={font.caption} tone="muted">
+                                  <T size={font.caption} tone="text2">
                                     {new Date(comment.createdAt).toLocaleDateString(undefined, {
                                       month: 'short',
                                       day: 'numeric',
@@ -1296,12 +1296,12 @@ export default function PullRequestScreen() {
               ) : files?.files.length ? (
                 <View style={{ gap: space.s }}>
                   {canReview ? (
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {say('Tap a line to comment on it. Comments wait until you finish your review.')}
                     </T>
                   ) : null}
                   {search.trim() ? (
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {shownFiles.length
                         ? say('{0} of {1} files', { 0: shownFiles.length, 1: files.files.length })
                         : say('No changed file or line matches “{0}”.', { 0: search.trim() })}
@@ -1324,7 +1324,7 @@ export default function PullRequestScreen() {
                   ) : null}
                 </View>
               ) : (
-                <T tone="muted">{files ? say('No changed files to show.') : say('Loading files…')}</T>
+                <T tone="text2">{files ? say('No changed files to show.') : say('Loading files…')}</T>
               )}
             </>
           ) : null}
@@ -1531,13 +1531,13 @@ function MergeSheet({
             padding: space.m,
             gap: space.xs,
             borderRadius: radius.m,
-            backgroundColor: c.warnWash,
+            backgroundColor: c.needWash,
           }}
         >
           {blockers.map((blocker) => (
             <View key={blocker} style={{ flexDirection: 'row', gap: space.s }}>
-              <CircleAlert size={15} color={c.warn} style={{ marginTop: 2 }} />
-              <T size={font.control} tone="warn" style={{ flex: 1 }}>
+              <CircleAlert size={15} color={c.need} style={{ marginTop: 2 }} />
+              <T size={font.control} tone="need" style={{ flex: 1 }}>
                 {say(blocker)}
               </T>
             </View>
@@ -1545,7 +1545,7 @@ function MergeSheet({
         </View>
       ) : null}
       {queue ? (
-        <T size={font.control} tone="muted" style={{ marginHorizontal: space.l }}>
+        <T size={font.control} tone="text2" style={{ marginHorizontal: space.l }}>
           {say('This branch merges through a queue. The hosting service merges the pull request in its turn.')}
         </T>
       ) : null}

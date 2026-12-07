@@ -55,7 +55,7 @@ export function ScopedChoiceRow<V extends string>({
         <RowLabel title={say(title)} help={help} />
       </Row>
       <View style={{ paddingHorizontal: space.l, gap: space.s, paddingBottom: space.s }}>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {t.scopeApplyTo}
         </T>
         <Segmented<PreferenceScope>

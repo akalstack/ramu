@@ -55,10 +55,10 @@ export function OverflowRow({
             justifyContent: 'center',
             backgroundColor: c.raised,
             borderWidth: 1,
-            borderColor: c.lineStrong,
+            borderColor: c.line2,
           }}
         >
-          <Icon size={14} color={c.soft} />
+          <Icon size={14} color={c.text2} />
         </View>
       </Pressable>
     )

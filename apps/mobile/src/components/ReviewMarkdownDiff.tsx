@@ -15,11 +15,11 @@ function Words({ block, words }: { block: ProseBlock; words: WordPart[] }) {
   const size = block.kind === 'heading' ? HEADING[block.level ?? 1]! : font.body
   return (
     <View style={{ flexDirection: 'row', gap: space.s }}>
-      {block.kind === 'item' ? <T tone="muted">{block.marker}</T> : null}
+      {block.kind === 'item' ? <T tone="text2">{block.marker}</T> : null}
       <Text
         style={{
           flex: 1,
-          color: block.kind === 'heading' ? c.text : c.body,
+          color: block.kind === 'heading' ? c.text : c.text,
           fontSize: size,
           lineHeight: size + 7,
           fontWeight: block.kind === 'heading' ? '600' : undefined,
@@ -70,7 +70,7 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
   })
   if (!sections.length)
     return (
-      <T size={font.control} tone="muted" style={{ padding: space.m }}>
+      <T size={font.control} tone="text2" style={{ padding: space.m }}>
         {say('This file is empty.')}
       </T>
     )
@@ -100,7 +100,7 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
                 backgroundColor: pressed ? c.pressed : c.fill,
               })}
             >
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('Show {count} unchanged sections', { count: section.entries.length })}
               </T>
             </Pressable>
@@ -108,7 +108,7 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
         if (section.kind === 'same') return <Markdown key={index} text={section.block.source} />
         if (section.kind === 'changed')
           return (
-            <View key={index} style={bar(c.warn, c.fill)}>
+            <View key={index} style={bar(c.need, c.fill)}>
               <Words block={section.after} words={section.words} />
             </View>
           )

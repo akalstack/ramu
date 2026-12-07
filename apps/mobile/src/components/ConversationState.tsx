@@ -80,7 +80,7 @@ export function ConversationState({
   if (state === 'empty')
     return (
       <View testID="conversation-empty" style={{ alignItems: 'center', padding: space.xl }}>
-        <T tone="muted" size={font.control}>
+        <T tone="text2" size={font.control}>
           {say('No messages yet')}
         </T>
       </View>
@@ -93,12 +93,12 @@ export function ConversationState({
       accessibilityRole={offline ? 'summary' : 'alert'}
       style={{ alignItems: 'center', paddingVertical: space.xl * 2, paddingHorizontal: space.xl, gap: space.s }}
     >
-      <Icon size={24} color={offline ? c.muted : c.bad} />
+      <Icon size={24} color={offline ? c.text2 : c.bad} />
       <T weight="600" style={{ textAlign: 'center' }}>
         {offline ? say('{0} is not reachable', { 0: hostName }) : say('This conversation could not load')}
       </T>
       {offline || error ? (
-        <T tone="muted" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
+        <T tone="text2" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
           {offline ? say('This conversation opens by itself once the host is back.') : error}
         </T>
       ) : null}

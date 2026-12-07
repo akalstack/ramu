@@ -37,7 +37,7 @@ export function ChoiceChip({ className, ...props }: ItemProps) {
     <ToggleGroupItem
       {...props}
       className={cn(
-        'bg-fill px-2.5 text-soft hover:bg-fill-hover hover:text-foreground aria-pressed:bg-brand-wash aria-pressed:text-foreground',
+        'bg-fill px-2.5 text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-pressed:bg-brand-wash aria-pressed:text-foreground',
         className,
       )}
     />

@@ -316,7 +316,7 @@ export function FileDiff({
                     'group/line',
                     row.kind === 'add' && 'bg-[color-mix(in_srgb,var(--ok)_12%,transparent)]',
                     row.kind === 'del' && 'bg-[color-mix(in_srgb,var(--bad)_12%,transparent)]',
-                    diffLineMatches(row.text, highlight) && 'bg-[color-mix(in_srgb,var(--warn)_22%,transparent)]!',
+                    diffLineMatches(row.text, highlight) && 'bg-[color-mix(in_srgb,var(--need)_22%,transparent)]!',
                     inRange(row.new) && 'bg-(--accent-wash)!',
                   )}
                   onPointerEnter={() => {
@@ -561,7 +561,7 @@ export function PullRequestFiles({
     <div className="flex flex-col gap-3">
       {/* Pinned under the tabs (36px) at a fixed 48px, so the totals and Finish review stay in reach through a long diff
           and the file headers pin flush beneath it. */}
-      <div className="sticky top-9 z-15 -mx-1 flex h-12 items-center gap-2 overflow-x-auto bg-canvas px-1">
+      <div className="sticky top-9 z-15 -mx-1 flex h-12 items-center gap-2 overflow-x-auto bg-surface px-1">
         <span className="text-control text-muted-foreground tabular-nums">
           {query.trim()
             ? t('{0} of {1} files', { '0': list.length, '1': `${data.files.length}${data.more ? '+' : ''}` })
@@ -701,7 +701,7 @@ export function PullRequestFiles({
             {large && list.length > 0 && (
               // Pinned under the toolbar while the diff scrolls, so the file count and Previous/Next stay in reach; file
               // headers pin beneath it (84px + its 52px).
-              <div ref={banner} className="sticky top-[84px] z-12 h-[52px] scroll-mt-[84px] bg-canvas pb-2">
+              <div ref={banner} className="sticky top-[84px] z-12 h-[52px] scroll-mt-[84px] bg-surface pb-2">
                 <LargeDiffBanner
                   oneAtATime={oneAtATime}
                   activeIndex={activeIndex}

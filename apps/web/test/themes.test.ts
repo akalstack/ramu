@@ -97,8 +97,8 @@ describe('theme library', () => {
   it('writes a custom theme onto the root and clears it for the default', () => {
     const target = root()
     themes.applyTheme(target, custom(), 'light')
-    expect(target.values.get('--canvas')).toBe(DEFAULT_THEME.light.colors.canvas)
-    expect(target.values.get('--ink')).toBe('0 0 0')
+    expect(target.values.get('--surface')).toBe(DEFAULT_THEME.light.colors.canvas)
+    expect(target.values.get('--ink')).toBe('17 17 24')
     themes.applyTheme(target, DEFAULT_THEME, 'light')
     expect(target.values.size).toBe(0)
   })

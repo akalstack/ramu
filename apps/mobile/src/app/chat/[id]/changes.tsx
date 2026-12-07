@@ -49,7 +49,7 @@ function FileDiff({
   const dir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/') + 1) : ''
   const name = file.path.slice(dir.length)
   const badge = {
-    modified: ['M', 'warn'],
+    modified: ['M', 'need'],
     added: ['A', 'ok'],
     deleted: ['D', 'bad'],
   } as const
@@ -78,18 +78,18 @@ function FileDiff({
           backgroundColor: pressed ? c.pressed : 'transparent',
         })}
       >
-        {open ? <ChevronDown size={15} color={c.muted} /> : <ChevronRight size={15} color={c.muted} />}
+        {open ? <ChevronDown size={15} color={c.text2} /> : <ChevronRight size={15} color={c.text2} />}
         <Pill tone={tone}>{letter}</Pill>
         <View style={{ flex: 1 }}>
           <T size={font.body - 1} weight="500" numberOfLines={1}>
             {name}
           </T>
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {file.repo} · {dir}
           </T>
         </View>
         {binary ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Binary')}
           </T>
         ) : (
@@ -135,7 +135,7 @@ function FileDiff({
           {rich && (binary || view === 'rendered') ? (
             <ReviewRichDiff kind={rich} computerId={review!.computerId} reviewId={review!.id} file={source!} />
           ) : binary ? (
-            <T size={font.control} tone="muted" style={{ padding: space.m }}>
+            <T size={font.control} tone="text2" style={{ padding: space.m }}>
               {say('This binary or large file has no text diff.')}
               {sizes ? `  ${sizes}` : ''}
             </T>
@@ -158,9 +158,9 @@ function FileDiff({
                 borderTopColor: c.line,
               }}
             >
-              <MessageSquarePlus size={14} color={x.state === 'draft' ? c.warn : c.muted} style={{ marginTop: 2 }} />
+              <MessageSquarePlus size={14} color={x.state === 'draft' ? c.need : c.text2} style={{ marginTop: 2 }} />
               <View style={{ flex: 1, gap: 2 }}>
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {x.scope === 'file' ? say('File') : say('Line {0}', { 0: x.line })} ·{' '}
                   {x.state === 'sent' ? say('sent') : x.state === 'resolved' ? say('resolved') : say('draft')}
                 </T>
@@ -168,7 +168,7 @@ function FileDiff({
               </View>
               {x.state === 'draft' && onRemove ? (
                 <Pressable accessibilityLabel={say('Remove comment')} hitSlop={8} onPress={() => onRemove(x.id)}>
-                  <X size={15} color={c.muted} />
+                  <X size={15} color={c.text2} />
                 </Pressable>
               ) : null}
             </View>
@@ -403,7 +403,7 @@ export default function Changes() {
           paddingTop: space.l,
           paddingBottom: Platform.OS === 'ios' ? space.xl : insets.bottom + 90,
         }}
-        style={{ backgroundColor: c.canvas }}
+        style={{ backgroundColor: c.surface }}
         ListHeaderComponent={
           <View style={{ paddingHorizontal: space.l, paddingBottom: space.s, gap: space.s }}>
             {error ? <T tone="bad">{error}</T> : null}
@@ -412,11 +412,11 @@ export default function Changes() {
                 accessibilityRole="progressbar"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
               >
-                <ActivityIndicator color={c.muted} />
-                <T tone="muted">{say('Loading changes…')}</T>
+                <ActivityIndicator color={c.text2} />
+                <T tone="text2">{say('Loading changes…')}</T>
               </View>
             ) : !reviews.length ? (
-              <T tone="muted">{say('No recorded changes for this thread yet.')}</T>
+              <T tone="text2">{say('No recorded changes for this thread yet.')}</T>
             ) : null}
             {/* Which run's changes are shown: one row that opens the list, newest first. */}
             {reviews.length ? (
@@ -442,7 +442,7 @@ export default function Changes() {
                     ),
                   )}
                 </T>
-                <ChevronDown size={16} color={c.muted} />
+                <ChevronDown size={16} color={c.text2} />
               </Pressable>
             ) : null}
             <TextInput
@@ -450,7 +450,7 @@ export default function Changes() {
               onChangeText={setNote}
               multiline
               placeholder={say('Review comment for the agent…')}
-              placeholderTextColor={c.muted}
+              placeholderTextColor={c.text2}
               style={{ padding: space.m, color: c.text, backgroundColor: c.fill, borderRadius: radius.m }}
             />
             <View
@@ -462,7 +462,7 @@ export default function Changes() {
                 opacity: loading ? 0 : 1,
               }}
             >
-              <T size={font.control} tone="muted" style={{ flex: 1 }}>
+              <T size={font.control} tone="text2" style={{ flex: 1 }}>
                 {say('{count} files changed', { count: changes.length })}
               </T>
               <T size={font.control} mono tone="ok">
@@ -533,7 +533,7 @@ export default function Changes() {
         </Stack.Toolbar>
       ) : (
         <>
-          <BottomFade height={insets.bottom + 96} color={c.canvas} />
+          <BottomFade height={insets.bottom + 96} color={c.surface} />
           <View
             style={[
               {
@@ -543,7 +543,7 @@ export default function Changes() {
                 bottom: 0,
                 paddingBottom: Math.max(insets.bottom, space.m),
               },
-              !floatingChrome && { backgroundColor: c.canvas, paddingTop: space.m },
+              !floatingChrome && { backgroundColor: c.surface, paddingTop: space.m },
             ]}
           >
             <ReadableColumn style={{ flexDirection: 'row', gap: 10, paddingHorizontal: space.l }}>
@@ -580,7 +580,7 @@ export default function Changes() {
       >
         <View style={{ padding: space.l, gap: space.m }}>
           {commenting ? (
-            <T size={font.caption} mono tone="muted" numberOfLines={2}>
+            <T size={font.caption} mono tone="text2" numberOfLines={2}>
               {commenting.line.text}
             </T>
           ) : null}
@@ -590,7 +590,7 @@ export default function Changes() {
             onChangeText={setDraft}
             multiline
             placeholder={say('Comment for the agent…')}
-            placeholderTextColor={c.muted}
+            placeholderTextColor={c.text2}
             style={commentStyle}
           />
           <Button title={say('Add comment')} disabled={!draft.trim() || busy} onPress={saveComment} />

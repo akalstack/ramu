@@ -60,12 +60,12 @@ export function HeldThreads({ host }: { host: string | null }) {
             <View key={`${id}:${held.taskId}`}>
               {index ? <Divider inset={ROW_INSET} /> : null}
               <Row onPress={open} style={{ paddingVertical: 11 }}>
-                <GitBranch size={16} color={c.warn} />
+                <GitBranch size={16} color={c.need} />
                 <View style={{ flex: 1 }}>
                   <T weight="500" numberOfLines={2}>
                     {held.title}
                   </T>
-                  <T size={font.caption} tone="muted" numberOfLines={2}>
+                  <T size={font.caption} tone="text2" numberOfLines={2}>
                     {[heldDetail(held, say), multi ? pc?.name : ''].filter(Boolean).join(' · ')}
                   </T>
                 </View>

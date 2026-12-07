@@ -149,7 +149,7 @@ function MediaPreview({
       </div>
       {kind === 'image' ? (
         // The image viewer's own canvas: fit, zoom with the bar or the wheel, rotate, and drag to move a zoomed picture.
-        <div className="relative flex min-h-0 flex-1 flex-col bg-canvas" onContextMenu={imageMenu.onContextMenu}>
+        <div className="relative flex min-h-0 flex-1 flex-col bg-surface" onContextMenu={imageMenu.onContextMenu}>
           {imageMenu.menu}
           <ImageCanvas
             key={media.url}
@@ -160,7 +160,7 @@ function MediaPreview({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-auto grid place-items-center p-3 bg-canvas">
+        <div className="flex-1 min-h-0 overflow-auto grid place-items-center p-3 bg-surface">
           {kind === 'video' ? (
             <video controls src={media.url} className="max-w-full max-h-full" aria-label={name} />
           ) : kind === 'audio' ? (

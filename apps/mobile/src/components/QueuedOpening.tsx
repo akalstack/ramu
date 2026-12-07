@@ -20,7 +20,7 @@ export function QueuedOpening({ message }: { message: QueuedMessage }) {
       {text ? (
         <View
           style={{
-            backgroundColor: c.bubble,
+            backgroundColor: c.sunken,
             borderRadius: radius.l - 2,
             borderBottomRightRadius: radius.xs,
             paddingHorizontal: space.m + 2,
@@ -31,8 +31,8 @@ export function QueuedOpening({ message }: { message: QueuedMessage }) {
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4, paddingRight: 2 }}>
-        <Clock size={12} color={c.muted} style={{ marginTop: 3 }} />
-        <T size={font.caption} tone="muted" style={{ flexShrink: 1, textAlign: 'right' }}>
+        <Clock size={12} color={c.text2} style={{ marginTop: 3 }} />
+        <T size={font.caption} tone="text2" style={{ flexShrink: 1, textAlign: 'right' }}>
           {say('Queued')}
         </T>
       </View>

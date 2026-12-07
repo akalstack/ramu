@@ -92,7 +92,7 @@ export function LearnedSkillDetail({
   return (
     <Dialog title={skill.name} confirmLabel={t('Done')} cancellable={false} onConfirm={onClose} onCancel={onClose}>
       <div className="flex min-w-0 flex-col gap-3">
-        {skill.description && <p className="m-0 text-control text-soft">{skill.description}</p>}
+        {skill.description && <p className="m-0 text-control text-muted-foreground">{skill.description}</p>}
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" title={t('Where agents can load it')}>
             {skill.projectId

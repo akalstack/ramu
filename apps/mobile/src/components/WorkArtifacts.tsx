@@ -169,14 +169,14 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
                   <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                     {page.title}
                   </T>
-                  {page.pinned ? <Pin size={11} color={c.muted} /> : null}
-                  <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                  {page.pinned ? <Pin size={11} color={c.text2} /> : null}
+                  <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                     {ago(page.changedAt)}
                   </T>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <ArtifactKindMark kind={page.kind} size={12} color={c.muted} />
-                  <T size={font.control} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  <ArtifactKindMark kind={page.kind} size={12} color={c.text2} />
+                  <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {[say(kindLabel(page.kind)), multi ? shortHostName(host.name) : null, `v${page.version}`]
                       .filter(Boolean)
                       .join(' · ')}
@@ -204,7 +204,7 @@ export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            tintColor={c.muted}
+            tintColor={c.text2}
             onRefresh={() => {
               setRefreshing(true)
               void Promise.all(online.map((id) => load(id))).finally(() => setRefreshing(false))

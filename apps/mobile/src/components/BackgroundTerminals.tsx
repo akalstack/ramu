@@ -22,7 +22,7 @@ import { LogAction, LogBody, type LogTab } from './ToolLog'
 import { ActivityPill } from './ActivityPill'
 import { ChevronRight, SquareTerminal } from '../icons'
 import { formatDuration } from '../runtime/turns'
-import { Breathe } from './Motion'
+import { StatusGlyph } from './StatusGlyph'
 
 type Status = 'loading' | 'ready' | 'offline' | 'error'
 type Inspection = BackgroundTerminalInfo & { output: string }
@@ -69,23 +69,21 @@ function commandRow(
       accessibilityLabel={`${title} · ${detail}${ran ? ` · ${ran}` : ''}`}
       onPress={onPress}
     >
-      <Breathe active>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: waiting ? c.warn : c.ok }} />
-      </Breathe>
+      <StatusGlyph status={waiting ? 'needs-you' : 'running'} label={null} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T mono={mono} weight={mono ? '400' : '500'} numberOfLines={2}>
           {title}
         </T>
-        <T size={font.caption} tone={waiting ? 'warn' : 'muted'} numberOfLines={2}>
+        <T size={font.caption} tone={waiting ? 'need' : 'text2'} numberOfLines={2}>
           {detail}
         </T>
       </View>
       {ran ? (
-        <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+        <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
           {ran}
         </T>
       ) : null}
-      <ChevronRight size={16} color={c.muted} />
+      <ChevronRight size={16} color={c.text2} />
     </Row>
   )
 }
@@ -403,7 +401,7 @@ export function BackgroundTerminals({
         <View style={{ padding: space.l, gap: space.s }}>
           {/* The sheet belongs to the thread on screen and follows the host by itself, so it names neither and has no
               Refresh; a read that failed offers to try again. */}
-          {!online && <T tone="muted">{t('Offline · last-known activity')}</T>}
+          {!online && <T tone="text2">{t('Offline · last-known activity')}</T>}
           {list.scope === scope && list.status === 'loading' && !all.length && (
             <ActivityIndicator accessibilityLabel={t('Loading background commands…')} />
           )}
@@ -420,7 +418,7 @@ export function BackgroundTerminals({
               />
             </View>
           )}
-          {ready && !all.length && <T tone="muted">{t('No background commands are running.')}</T>}
+          {ready && !all.length && <T tone="text2">{t('No background commands are running.')}</T>}
           {all.length ? (
             <Card>
               {all.map((entry, index) => (
@@ -460,7 +458,7 @@ export function BackgroundTerminals({
           header={
             shown ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                <T size={font.caption} tone={shown.state === 'failed' ? 'bad' : 'muted'} style={{ flexShrink: 1 }}>
+                <T size={font.caption} tone={shown.state === 'failed' ? 'bad' : 'text2'} style={{ flexShrink: 1 }}>
                   {[
                     ...(online ? [] : [t('Last known')]),
                     stateOf({ kind: 'terminal', id: shown.id, name: shown.command, terminal: shown }),
@@ -482,7 +480,7 @@ export function BackgroundTerminals({
                 accessibilityLiveRegion="polite"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}
               >
-                <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+                <T size={font.caption} tone="text2" style={{ flex: 1 }}>
                   {notice}
                 </T>
                 {online && status === 'error' ? (

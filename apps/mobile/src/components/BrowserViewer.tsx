@@ -683,7 +683,7 @@ export function BrowserViewer({
       <View style={{ flex: 1 }}>
         <ViewerHeader title={t('Browser')} subtitle={host} closeLabel={t('Close browser')} onClose={onClose} />
         <View style={{ padding: space.l }}>
-          <T tone="muted">{VIEW_ONLY_BROWSER_NOTICE[store.language]}</T>
+          <T tone="text2">{VIEW_ONLY_BROWSER_NOTICE[store.language]}</T>
         </View>
       </View>
     )
@@ -770,7 +770,7 @@ export function BrowserViewer({
           onSubmitEditing={submitAddress}
           editable={editable}
           placeholder={t('Search or enter a web address')}
-          placeholderTextColor={theme.placeholder}
+          placeholderTextColor={theme.text3}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType={Platform.OS === 'ios' ? 'web-search' : 'url'}
@@ -783,10 +783,10 @@ export function BrowserViewer({
             height: 40,
             borderRadius: radius.full,
             borderWidth: 1,
-            borderColor: theme.lineStrong,
+            borderColor: theme.line2,
             backgroundColor: theme.fill,
             paddingHorizontal: space.l,
-            color: editable ? theme.text : theme.soft,
+            color: editable ? theme.text : theme.text2,
             fontSize: font.control + 1,
           }}
         />
@@ -803,7 +803,7 @@ export function BrowserViewer({
       {tab && state ? (
         <ControlStrip
           text={t(CONTROL_TEXT[state])}
-          tone={state === 'disconnected' ? 'warn' : state === 'yours' ? 'accent' : 'muted'}
+          tone={state === 'disconnected' ? 'need' : state === 'yours' ? 'accent' : 'text2'}
           action={
             nextControl && (nextControl === 'release' || browserAllowed)
               ? {
@@ -829,7 +829,7 @@ export function BrowserViewer({
         </ViewerBanner>
       ) : null}
       {dialog && tab ? (
-        <ViewerBanner tone="warn">
+        <ViewerBanner tone="need">
           <T>{dialog.message}</T>
           {dialog.type === 'prompt' && controlled ? (
             <TextInput
@@ -864,7 +864,7 @@ export function BrowserViewer({
               ))}
             </View>
           ) : (
-            <T tone="muted" size={font.caption}>
+            <T tone="text2" size={font.caption}>
               {t('Take over to respond.')}
             </T>
           )}
@@ -876,7 +876,7 @@ export function BrowserViewer({
           alignItems: 'center',
           justifyContent: 'flex-start',
           overflow: 'hidden',
-          backgroundColor: theme.canvas,
+          backgroundColor: theme.surface,
         }}
         onLayout={(event) => setArea(event.nativeEvent.layout)}
       >
@@ -903,11 +903,11 @@ export function BrowserViewer({
           </View>
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.m }}>
-            <Globe size={32} color={theme.muted} strokeWidth={1.5} />
-            <T tone="muted" style={{ textAlign: 'center' }}>
+            <Globe size={32} color={theme.text2} strokeWidth={1.5} />
+            <T tone="text2" style={{ textAlign: 'center' }}>
               {busy ? t('Opening page…') : tab ? t('Loading the page…') : t('Enter an address above to open a page.')}
             </T>
-            <T tone="muted" size={font.caption} style={{ textAlign: 'center' }}>
+            <T tone="text2" size={font.caption} style={{ textAlign: 'center' }}>
               {t('Browser runs on the selected execution host. Sign-ins stay there.')}
             </T>
           </View>
@@ -942,7 +942,7 @@ export function BrowserViewer({
           ] as const
         ).map(([heading, entries]) => (
           <View key={heading} style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.s }}>
-            <T tone="muted" size={font.caption} weight="600">
+            <T tone="text2" size={font.caption} weight="600">
               {t(heading)}
             </T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
@@ -978,13 +978,13 @@ export function BrowserViewer({
               value={searchCustom}
               onChangeText={(value) => store.setDraft(SEARCH_CUSTOM_KEY, value.trim())}
               placeholder="https://example.com/search?q=%s"
-              placeholderTextColor={theme.placeholder}
+              placeholderTextColor={theme.text3}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
               style={inputStyle}
             />
-            <T tone="muted" size={font.caption}>
+            <T tone="text2" size={font.caption}>
               {validSearchTemplate(searchCustom)
                 ? t('Searches use this address.')
                 : t('Use a web address with %s where the search words go. DuckDuckGo is used until then.')}
@@ -1007,7 +1007,7 @@ export function BrowserViewer({
             ))}
           </SheetGroup>
         ) : (
-          <T tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+          <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
             {t('No browser tabs in this thread.')}
           </T>
         )}
@@ -1082,11 +1082,11 @@ export function BrowserViewer({
             autoCorrect={false}
             onChangeText={setUploadPath}
             placeholder={t('Workspace file path (up to 8 MiB)')}
-            placeholderTextColor={theme.placeholder}
+            placeholderTextColor={theme.text3}
             style={inputStyle}
           />
           {fileInputs.length ? null : (
-            <T tone="muted">{busy ? t('Reading the page…') : observation ? t('This page has no file field.') : ''}</T>
+            <T tone="text2">{busy ? t('Reading the page…') : observation ? t('This page has no file field.') : ''}</T>
           )}
           {observation && tab
             ? fileInputs.map((element) => (
@@ -1119,7 +1119,7 @@ export function BrowserViewer({
       </Sheet>
       <Sheet open={downloadsOpen} onClose={() => setPanel(null)} title={t('Downloads')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <T tone="muted" size={font.caption}>
+          <T tone="text2" size={font.caption}>
             {t(
               'Downloads stay on the execution host. Save to a new file path in the workspace. Existing files are never overwritten.',
             )}

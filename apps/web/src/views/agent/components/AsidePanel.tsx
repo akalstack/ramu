@@ -39,7 +39,7 @@ import { Message, MessageContent } from '@/components/ui/message'
 import { UserBubble } from './UserMessage'
 
 const QUOTE_CLASS =
-  'aside-quote m-0 p-[8px_12px] [border-left:2px_solid_var(--line-strong)] text-soft text-control leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] max-h-[160px] overflow-auto'
+  'aside-quote m-0 p-[8px_12px] [border-left:2px_solid_var(--line-2)] text-muted-foreground text-control leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] max-h-[160px] overflow-auto'
 
 /**
  * The thread's one side chat, like Claude's /btw: questions about the work that the agent never sees, answered
@@ -194,7 +194,7 @@ export function AsidePanel({
   const carried = asideDraft(messages)
   return (
     <aside
-      className="agent-panel absolute inset-[0_0_0_auto] z-6 w-[min(440px,_100%)] flex flex-col bg-canvas [box-shadow:-16px_0_32px_rgba(0,_0,_0,_0.28)] [animation:fade_0.12s_var(--ease)] [box-sizing:border-box] min-w-0 max-w-full overflow-hidden [border-left:var(--pane-border-width)_solid_var(--pane-border-color)] aside-panel"
+      className="agent-panel absolute inset-[0_0_0_auto] z-6 w-[min(440px,_100%)] flex flex-col bg-surface [box-shadow:-16px_0_32px_rgba(0,_0,_0,_0.28)] [animation:fade_0.12s_var(--ease)] [box-sizing:border-box] min-w-0 max-w-full overflow-hidden [border-left:var(--pane-border-width)_solid_var(--pane-border-color)] aside-panel"
       aria-label={translate('Aside')}
     >
       <header className={PANEL_HEADER_CLASS}>

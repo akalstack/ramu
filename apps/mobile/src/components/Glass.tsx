@@ -52,7 +52,7 @@ export function Glass({
             backgroundColor: tint ?? c.raised2,
             elevation: floating ? 6 : 0,
           },
-          floating ? { borderWidth: StyleSheet.hairlineWidth, borderColor: c.lineStrong } : null,
+          floating ? { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line2 } : null,
           style,
         ]}
       >
@@ -63,10 +63,7 @@ export function Glass({
   return (
     // zIndex keeps the material layers behind non-View children (e.g. SVG icons) on web.
     <View
-      style={[
-        { borderRadius: radius, overflow: 'hidden', borderWidth: 0.5, borderColor: c.lineStrong, zIndex: 0 },
-        style,
-      ]}
+      style={[{ borderRadius: radius, overflow: 'hidden', borderWidth: 0.5, borderColor: c.line2, zIndex: 0 }, style]}
     >
       <BlurView
         intensity={60}

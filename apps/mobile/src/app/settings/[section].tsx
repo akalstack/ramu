@@ -372,7 +372,7 @@ function Computers() {
                 <T numberOfLines={1}>{computer.name}</T>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <ConnectionDot status={computer.status} />
-                  <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {[
                       computer.status !== 'online' && computer.lastSeen
                         ? `${t[computer.status]} · ${ago(computer.lastSeen)}`
@@ -429,7 +429,7 @@ function Computers() {
                 title={say('Network')}
                 help={`${say(networkName(hostOfUrl(pc.address)))} · ${hostOfUrl(pc.address)}`}
               />
-              <ChevronRight size={16} color={c.muted} />
+              <ChevronRight size={16} color={c.text2} />
             </Row>
             {(pc.status !== 'online' && pc.status !== 'paused') || pc.error ? (
               <>
@@ -444,7 +444,7 @@ function Computers() {
                         : say('Refresh the connection to this host.'))
                     }
                   />
-                  <RefreshCw size={16} color={c.muted} />
+                  <RefreshCw size={16} color={c.text2} />
                 </Row>
               </>
             ) : null}
@@ -456,7 +456,7 @@ function Computers() {
                     title={say('Devices')}
                     help={say('See, rename and remove the phones and computers paired with it, or connect a new one.')}
                   />
-                  <ChevronRight size={16} color={c.muted} />
+                  <ChevronRight size={16} color={c.text2} />
                 </Row>
               </>
             ) : null}
@@ -471,7 +471,7 @@ function Computers() {
               <>
                 <Row onPress={() => router.push('/pair')}>
                   <RowLabel title={say('Pair again')} />
-                  <ChevronRight size={16} color={c.muted} />
+                  <ChevronRight size={16} color={c.text2} />
                 </Row>
                 <Divider inset={space.l} />
               </>
@@ -529,7 +529,7 @@ function About() {
       <Card style={{ marginHorizontal: space.l }}>
         <Row>
           <T style={{ flex: 1 }}>{say('Version')}</T>
-          <T tone="muted">{version}</T>
+          <T tone="text2">{version}</T>
         </Row>
       </Card>
       <SectionLabel>{say('Help & feedback')}</SectionLabel>
@@ -539,7 +539,7 @@ function About() {
             {index ? <Divider inset={space.l} /> : null}
             <Row onPress={() => void openLink(link.url)}>
               <RowLabel title={say(link.title)} help={say(link.help)} />
-              <ExternalLink size={16} color={c.muted} />
+              <ExternalLink size={16} color={c.text2} />
             </Row>
           </View>
         ))}
@@ -581,7 +581,7 @@ function Usage({ computer }: { computer: string }) {
             </View>
           ))
         ) : (
-          <T size={font.control} tone="muted" style={{ padding: space.m }}>
+          <T size={font.control} tone="text2" style={{ padding: space.m }}>
             {say('Unavailable — this computer has not reported usage.')}
           </T>
         )}

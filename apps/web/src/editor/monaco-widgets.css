@@ -43,7 +43,7 @@
   border-radius: var(--radius-s);
   background: var(--raised);
   box-shadow: var(--shadow-float);
-  color: var(--text-body);
+  color: var(--text);
   font-family: var(--sans);
   font-size: var(--font-caption);
 }
@@ -72,19 +72,19 @@
   border-color: color-mix(in srgb, var(--accent) 55%, transparent) !important;
 }
 .monaco-editor .find-widget .monaco-inputbox .input::placeholder {
-  color: var(--placeholder);
+  color: var(--text-3);
 }
 .monaco-editor .find-widget .matchesCount {
-  color: var(--muted);
+  color: var(--text-2);
   font-size: var(--font-caption);
 }
 .monaco-editor .find-widget.no-results .matchesCount {
-  color: var(--muted);
+  color: var(--text-2);
 }
 .monaco-editor .find-widget .button,
 .monaco-editor .find-widget .codicon-find-selection {
   border-radius: var(--radius-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 .monaco-editor .find-widget .button:not(.disabled):hover,
 .monaco-editor .find-widget .codicon-find-selection:hover {
@@ -104,13 +104,13 @@
   border-radius: var(--radius-s);
 }
 .monaco-editor .find-widget .disabled {
-  color: var(--muted);
+  color: var(--text-2);
   opacity: 0.4;
 }
 .monaco-editor .find-widget .monaco-custom-toggle {
   border: 1px solid transparent !important;
   border-radius: var(--radius-xs);
-  color: var(--muted) !important;
+  color: var(--text-2) !important;
 }
 .monaco-editor .find-widget .monaco-custom-toggle:hover {
   background-color: var(--hover) !important;

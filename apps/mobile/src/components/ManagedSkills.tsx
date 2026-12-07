@@ -164,7 +164,7 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
                           {say('Revision {0}', { 0: revision.revision })}
                           {revision.revision === current.revision ? ` · ${say('Current')}` : ''}
                         </T>
-                        <T size={font.caption} tone="muted">
+                        <T size={font.caption} tone="text2">
                           {[new Date(revision.updatedAt).toLocaleString(), revision.changeNote]
                             .filter(Boolean)
                             .join(' · ')}

@@ -5,6 +5,7 @@ import type { TerminalInfo } from '@ramu/shared/api'
 import { font, radius, useTheme } from '../theme'
 import { T } from './ui'
 import { useSay } from '../i18n'
+import { StatusGlyph } from './StatusGlyph'
 
 /** One tab per shell in this workspace, scrolling sideways like the desktop's terminal tabs and Termius. */
 export function TerminalTabs({
@@ -78,11 +79,11 @@ export function TerminalTabs({
                 height: 34,
               }}
             >
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tab.exited ? c.muted : c.ok }} />
+              <StatusGlyph status={tab.exited ? 'idle' : 'running'} size={10} label={null} />
               <T
                 size={font.control}
                 weight={selected ? '600' : '500'}
-                tone={selected ? 'accent' : 'soft'}
+                tone={selected ? 'accent' : 'text2'}
                 numberOfLines={1}
               >
                 {tab.exited ? say('Shell {0} · ended', { 0: index + 1 }) : say('Shell {0}', { 0: index + 1 })}
@@ -96,7 +97,7 @@ export function TerminalTabs({
                 onPress={() => onClose(tab)}
                 style={{ width: 30, height: 34, alignItems: 'center', justifyContent: 'center' }}
               >
-                <X size={14} color={c.muted} />
+                <X size={14} color={c.text2} />
               </Pressable>
             ) : null}
           </View>
@@ -117,7 +118,7 @@ export function TerminalTabs({
           opacity: busy ? 0.4 : 1,
         }}
       >
-        <Plus size={16} color={c.soft} />
+        <Plus size={16} color={c.text2} />
       </Pressable>
     </ScrollView>
   )

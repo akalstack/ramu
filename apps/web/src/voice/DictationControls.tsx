@@ -185,11 +185,11 @@ export function DictationStatus({
       <div className={line}>
         <span
           aria-hidden="true"
-          className={`size-2.5 flex-none rounded-full ${limit ? 'bg-warn' : 'bg-bad'}`}
+          className={`size-2.5 flex-none rounded-full ${limit ? 'bg-need' : 'bg-bad'}`}
           style={{ opacity: limit ? 1 : 0.6 + level * 0.4 }}
         />
         {/* Only the phase is announced: the clock inside a live region would be read out on every tick. */}
-        <span className={`min-w-0 flex-none ${limit ? 'text-warn' : 'text-muted-foreground'}`}>
+        <span className={`min-w-0 flex-none ${limit ? 'text-need' : 'text-muted-foreground'}`}>
           <span role="status" aria-live="polite">
             {limit ? t('Recording limit reached') : t('Recording')}
           </span>

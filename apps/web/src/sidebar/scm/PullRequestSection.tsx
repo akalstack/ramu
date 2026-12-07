@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { StatusGlyph } from '@/components/status-glyph'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { useQuery } from '@tanstack/react-query'
-import { CircleCheck, CircleDot, CircleX, GitPullRequest, MessageSquare, PanelRight, Wrench } from '@/icons'
+import { GitPullRequest, MessageSquare, PanelRight, Wrench } from '@/icons'
 import type {
   AgentSettings,
   ForgeCheck,
@@ -43,9 +44,11 @@ function checksSummary(checks: ForgeCheck[]): string {
 }
 
 function ChecksIcon({ checks }: { checks: ForgeCheck[] }) {
-  if (checks.some((check) => check.state === 'failure')) return <CircleX size={12} className="text-bad flex-none" />
-  if (checks.some((check) => check.state === 'pending')) return <CircleDot size={12} className="text-warn flex-none" />
-  return <CircleCheck size={12} className="text-ok flex-none" />
+  if (checks.some((check) => check.state === 'failure'))
+    return <StatusGlyph status="failed" size={12} label={t('Checks failing')} />
+  if (checks.some((check) => check.state === 'pending'))
+    return <StatusGlyph status="running" size={12} label={t('Checks running')} />
+  return <StatusGlyph status="done" size={12} label={t('Checks passed')} />
 }
 
 /**
@@ -306,7 +309,7 @@ export function PullRequestSection({
             {pr.draft && <span className="flex-none">· {t('Draft')}</span>}
             {pr.reviewDecision === 'approved' && <span className="flex-none text-ok">· {t('Approved')}</span>}
             {pr.reviewDecision === 'changes-requested' && (
-              <span className="flex-none text-warn">· {t('Changes requested')}</span>
+              <span className="flex-none text-need">· {t('Changes requested')}</span>
             )}
           </div>
           {/* On whom it waits and for what, as the Git host's own rules say; nothing to press, so it reads as a line. */}

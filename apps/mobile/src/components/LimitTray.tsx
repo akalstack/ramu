@@ -81,7 +81,7 @@ export function LimitTray({ chatId }: { chatId: string }) {
         onOpen={() => setOpen(true)}
       />
       <Sheet open={open} onClose={() => setOpen(false)} title={t[model.title]}>
-        <T tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+        <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {`${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}`}
         </T>
         {store.appPreferences[chat.computerId] ? (

@@ -177,7 +177,7 @@ export function SelectionActions({
         <SquarePen size={13} />
         {translate('Quote in new thread')}
       </Button>
-      <span className="selection-divider w-px h-4 [background:var(--line-strong)] flex-none" aria-hidden="true" />
+      <span className="selection-divider w-px h-4 [background:var(--line-2)] flex-none" aria-hidden="true" />
       <Button
         variant="secondary"
         type="button"

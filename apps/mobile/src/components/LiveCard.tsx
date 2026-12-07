@@ -45,7 +45,7 @@ export function LiveCardView({ host, card, onChanged }: { host: string; card: Li
     setMenu(false)
     act(liveActionCall(card, action.key))
   }
-  const tone = health === 'down' ? c.bad : health === 'up' ? c.ok : c.muted
+  const tone = health === 'down' ? c.bad : health === 'up' ? c.ok : c.text2
   return (
     <View
       accessibilityLabel={say('{0} live app', { 0: card.projectName })}
@@ -87,18 +87,18 @@ export function LiveCardView({ host, card, onChanged }: { host: string; card: Li
             }}
             style={{ minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Ellipsis size={18} color={c.muted} />
+            <Ellipsis size={18} color={c.text2} />
           </Pressable>
         ) : null}
       </View>
       {liveCardLines(card, say, time).map((line) => (
-        <T key={line} size={font.caption} tone="muted">
+        <T key={line} size={font.caption} tone="text2">
           {line}
         </T>
       ))}
       {deployLines(card, say).map((check) => (
         <View key={check.key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <T size={font.caption} tone={check.failed ? 'bad' : 'muted'} style={{ flex: 1 }} numberOfLines={1}>
+          <T size={font.caption} tone={check.failed ? 'bad' : 'text2'} style={{ flex: 1 }} numberOfLines={1}>
             {check.text}
           </T>
           {check.url ? (
@@ -180,7 +180,7 @@ export function WorkLive({ host }: { host: string | null }) {
   if (!entries.length) return null
   return (
     <View style={{ gap: space.s, paddingTop: space.m }} accessibilityLabel={say('Live apps')}>
-      <T size={font.caption} weight="600" tone="muted" style={{ paddingHorizontal: space.l }}>
+      <T size={font.caption} weight="600" tone="text2" style={{ paddingHorizontal: space.l }}>
         {say('Live apps')}
       </T>
       {entries.map(({ host: id, card }) => (

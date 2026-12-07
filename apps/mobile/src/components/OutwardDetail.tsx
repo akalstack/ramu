@@ -25,7 +25,7 @@ const ICONS: Record<OutwardKind, typeof Send> = {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <View style={{ gap: 2 }}>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {label}
       </T>
       {children}
@@ -54,7 +54,7 @@ export function OutwardDetail({
   return (
     <View style={{ gap: space.m }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Icon size={14} color={c.soft} />
+        <Icon size={14} color={c.text2} />
         <T size={font.control} weight="600">
           {say(OUTWARD_KIND_LABELS[action.kind])}
         </T>
@@ -111,12 +111,12 @@ export function OutwardDetail({
       {action.content !== undefined ? (
         <Field label={say('Exact content')}>
           <View style={{ backgroundColor: c.code, borderRadius: radius.s, padding: space.m }}>
-            <T size={font.caption + 1} tone="soft" selectable>
+            <T size={font.caption + 1} tone="text2" selectable>
               {action.content || say('(empty)')}
             </T>
           </View>
           {action.contentClipped ? (
-            <T size={font.caption} tone="warn">
+            <T size={font.caption} tone="need">
               {say('Only the first {0} characters are shown; the rest is sent too.', {
                 0: OUTWARD_CONTENT_LIMIT.toLocaleString(),
               })}
@@ -130,8 +130,8 @@ export function OutwardDetail({
             const phrase = flagPhrase(flag)
             return (
               <View key={flag.code} style={{ flexDirection: 'row', gap: space.s, alignItems: 'flex-start' }}>
-                <TriangleAlert size={14} color={c.warn} style={{ marginTop: 2 }} />
-                <T size={font.caption} tone="warn" style={{ flex: 1 }}>
+                <TriangleAlert size={14} color={c.need} style={{ marginTop: 2 }} />
+                <T size={font.caption} tone="need" style={{ flex: 1 }}>
                   {say(phrase.text, { 0: phrase.value })}
                 </T>
               </View>
@@ -140,12 +140,12 @@ export function OutwardDetail({
         ) : (
           <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'flex-start' }}>
             <Check size={14} color={c.ok} style={{ marginTop: 2 }} />
-            <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+            <T size={font.caption} tone="text2" style={{ flex: 1 }}>
               {say('Nothing here differs from your messages in this thread')}
             </T>
           </View>
         )}
-        <T size={font.caption - 1} tone="muted">
+        <T size={font.caption - 1} tone="text2">
           {say('Checked by Ramu against your messages in this thread, without a model.')}
         </T>
       </View>

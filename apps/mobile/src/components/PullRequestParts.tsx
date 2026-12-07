@@ -22,7 +22,8 @@ import {
 } from '@ramu/shared/pullRequests'
 import { font, radius, useTheme } from '../theme'
 import { useSay } from '../i18n'
-import { T } from './ui'
+import { StatusGlyph } from './StatusGlyph'
+import { T, paletteTone } from './ui'
 
 const GLYPHS = {
   open: GitPullRequest,
@@ -59,7 +60,7 @@ export function PullRequestGlyph({
   const dot = pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || stage === 'agent-working')
   return (
     <View style={{ width: size, height: size }}>
-      <Icon size={size} color={c[GLYPH_TONE[glyph]]} strokeWidth={size <= 14 ? 1.85 : 2} />
+      <Icon size={size} color={c[paletteTone(GLYPH_TONE[glyph])]} strokeWidth={size <= 14 ? 1.85 : 2} />
       {dot ? (
         // The dot scales with the glyph and hangs just past its corner, ringed in the page colour to part it from the shape.
         <View
@@ -72,7 +73,7 @@ export function PullRequestGlyph({
             borderRadius: 99,
             borderWidth: 1.5,
             borderColor: c.window,
-            backgroundColor: c[tone],
+            backgroundColor: c[paletteTone(tone)],
           }}
         />
       ) : null}
@@ -110,12 +111,12 @@ export function StageText({
   const { c } = useTheme()
   const tone = PULL_REQUEST_STAGE_TONE[stage]
   const Icon = STAGE_ICON[stage]
-  const color = tone === 'muted' ? c.muted : c[tone]
+  const color = c[paletteTone(tone)]
   const wash =
     tone === 'ok'
       ? c.okWash
       : tone === 'warn'
-        ? c.warnWash
+        ? c.needWash
         : tone === 'bad'
           ? c.badWash
           : tone === 'accent'
@@ -135,7 +136,7 @@ export function StageText({
       }}
     >
       <Icon size={size - 1} color={color} strokeWidth={2.2} />
-      <T size={size - 1} weight="600" tone={tone} numberOfLines={1}>
+      <T size={size - 1} weight="600" tone={paletteTone(tone)} numberOfLines={1}>
         {say(reviewed ? 'You reviewed' : PULL_REQUEST_STAGE_LABEL[stage])}
       </T>
     </View>
@@ -145,21 +146,20 @@ export function StageText({
 /** The rolled-up checks as one mark and a word, or nothing when the pull request has no checks. */
 export function ChecksLine({ checks, compact }: { checks: PullRequestSummary['checks']; compact?: boolean }) {
   const say = useSay()
-  const { c } = useTheme()
   if (!checks) return null
-  const [Icon, color, tone, label] =
+  const [status, tone, label] =
     checks === 'failure'
-      ? ([CircleX, c.bad, 'bad', 'Checks failing'] as const)
+      ? (['failed', 'bad', 'Checks failing'] as const)
       : checks === 'pending'
-        ? ([CircleDot, c.warn, 'warn', 'Checks running'] as const)
-        : ([CircleCheck, c.ok, 'ok', 'Checks passed'] as const)
+        ? (['running', 'run', 'Checks running'] as const)
+        : (['done', 'ok', 'Checks passed'] as const)
   return (
     <View
       accessible
       accessibilityLabel={say(label)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}
     >
-      <Icon size={12} color={color} />
+      <StatusGlyph status={status} size={12} label={null} />
       {compact ? null : (
         <T size={font.caption} tone={tone}>
           {say(label)}

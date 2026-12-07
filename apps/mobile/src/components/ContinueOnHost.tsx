@@ -169,7 +169,7 @@ export function ContinueOnHostSheet({
     setTimeout(() => setChoosingModel(true), SHEET_SETTLE_MS)
   }
   const modelPlan = modelHost ? plans[modelHost] : undefined
-  const line = (text: string, tone?: 'bad' | 'warn' | 'muted') => (
+  const line = (text: string, tone?: 'bad' | 'need' | 'text2') => (
     <T key={text} size={font.control} tone={tone}>
       {text}
     </T>
@@ -182,7 +182,7 @@ export function ContinueOnHostSheet({
     <>
       <Sheet open={!!targetId && !picking} onClose={() => !busy && !picking && close()} title={title}>
         <View style={{ padding: space.l, gap: space.s }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say(
               'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
             )}
@@ -217,7 +217,7 @@ export function ContinueOnHostSheet({
                   0: repo.dirtyFiles,
                   1: repo.unpushed,
                 }),
-                'warn',
+                'need',
               )
             : null}
           {pack?.queued ? line(say('{0} queued messages stay here', { 0: pack.queued })) : null}
@@ -229,9 +229,9 @@ export function ContinueOnHostSheet({
                   <View key={id} style={{ gap: space.xs, paddingTop: space.s }}>
                     <T weight="600">{name(id)}</T>
                     {outcome === null ? (
-                      line(say('Started'), 'muted')
+                      line(say('Started'), 'text2')
                     ) : !plan ? (
-                      line(say('Loading…'), 'muted')
+                      line(say('Loading…'), 'text2')
                     ) : 'error' in plan ? (
                       line(plan.error, 'bad')
                     ) : (
@@ -270,7 +270,7 @@ export function ContinueOnHostSheet({
                             0: plan.settings.model || plan.settings.provider,
                             1: say(ACCESS_LABELS[plan.settings.access]),
                           }),
-                          'muted',
+                          'text2',
                         )}
                         {/* That host's own models, from its catalog; a host this phone has not read yet keeps its default. */}
                         {store.catalogs[id]?.length ? (
@@ -281,7 +281,7 @@ export function ContinueOnHostSheet({
                             onPress={() => chooseModel(id)}
                           />
                         ) : null}
-                        {warning(id) ? line(warning(id)!, 'warn') : null}
+                        {warning(id) ? line(warning(id)!, 'need') : null}
                         {warning(id) && !acknowledged[id] ? (
                           <Button
                             kind="secondary"
@@ -298,7 +298,7 @@ export function ContinueOnHostSheet({
             : null}
           {available.length > 1 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }}>
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('Hosts')}
               </T>
               {/* Every other host, the one the menu suggested first among them: pick another, or add more. */}
@@ -407,8 +407,8 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
   return (
     <View style={{ gap: space.xs, paddingVertical: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <ArrowUpRight size={14} color={c.muted} />
-        <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+        <ArrowUpRight size={14} color={c.text2} />
+        <T size={font.caption} tone="text2" style={{ flex: 1 }}>
           {say('Continued on {0}', { 0: event.host })}
         </T>
       </View>

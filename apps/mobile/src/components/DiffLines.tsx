@@ -72,19 +72,19 @@ export function DiffLines({
                 backgroundColor: picked
                   ? c.accentSoft
                   : marked?.has(l.type === 'del' ? `old:${l.old}` : `new:${l.new}`)
-                    ? c.warnWash
+                    ? c.needWash
                     : bg,
                 paddingRight: space.l,
                 opacity: pressed && (onLine || onLongLine) ? 0.6 : 1,
               })}
             >
-              <T size={11} mono tone="placeholder" style={{ width: 30, textAlign: 'right', paddingVertical: 1 }}>
+              <T size={11} mono tone="text3" style={{ width: 30, textAlign: 'right', paddingVertical: 1 }}>
                 {l.type === 'hunk' ? '' : (l.new ?? l.old ?? '')}
               </T>
               <T
                 size={12}
                 mono
-                tone={l.type === 'add' ? 'ok' : l.type === 'del' ? 'bad' : 'muted'}
+                tone={l.type === 'add' ? 'ok' : l.type === 'del' ? 'bad' : 'text2'}
                 style={{ width: 18, textAlign: 'center', paddingVertical: 1 }}
               >
                 {l.type === 'hunk' ? '' : sign}
@@ -92,7 +92,7 @@ export function DiffLines({
               <T
                 size={12}
                 mono
-                tone={l.type === 'hunk' ? 'accent' : 'soft'}
+                tone={l.type === 'hunk' ? 'accent' : 'text2'}
                 style={{ paddingVertical: 1, flexShrink: wrap ? 1 : 0 }}
               >
                 {!l.text

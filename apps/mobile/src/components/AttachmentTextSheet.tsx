@@ -47,9 +47,9 @@ export function AttachmentTextSheet({
     <Sheet open={!!file} onClose={onClose} title={file?.name ?? ''}>
       <Card style={{ marginHorizontal: space.l, padding: space.m, minHeight: 120 }}>
         {text === undefined ? (
-          <ActivityIndicator color={c.muted} style={{ marginTop: space.l }} />
+          <ActivityIndicator color={c.text2} style={{ marginTop: space.l }} />
         ) : text === null ? (
-          <T tone="muted">{say('This file cannot be shown here.')}</T>
+          <T tone="text2">{say('This file cannot be shown here.')}</T>
         ) : (
           <ScrollView style={{ maxHeight: 520, borderRadius: radius.s }} showsVerticalScrollIndicator>
             <T mono size={font.caption} selectable>

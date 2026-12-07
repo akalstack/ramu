@@ -33,7 +33,7 @@ export function ActivityPill({
   iconOnly?: boolean
 }) {
   const { c } = useTheme()
-  const color = tone === 'attention' ? c.warn : tone === 'off' ? c.muted : c.soft
+  const color = tone === 'attention' ? c.need : tone === 'off' ? c.text2 : c.text2
   return (
     <View
       style={{
@@ -69,14 +69,14 @@ export function ActivityPill({
           <T
             size={font.caption}
             weight={emphasis ? '600' : '500'}
-            tone={tone === 'off' ? 'muted' : 'text'}
+            tone={tone === 'off' ? 'text2' : 'text'}
             numberOfLines={1}
             style={{ maxWidth: 180 }}
           >
             {label}
           </T>
         )}
-        {!trailing && onPress && !iconOnly ? <ChevronRight size={12} color={c.muted} /> : null}
+        {!trailing && onPress && !iconOnly ? <ChevronRight size={12} color={c.text2} /> : null}
       </Pressable>
       {trailing}
     </View>

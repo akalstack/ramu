@@ -8,10 +8,10 @@ import { useStore } from '../runtime/store'
 import { ago, useSay } from '../i18n'
 import { T, tap } from './ui'
 
-const TONE: Record<NonNullable<ArtifactStat['tone']>, 'accent' | 'ok' | 'warn' | 'bad'> = {
+const TONE: Record<NonNullable<ArtifactStat['tone']>, 'accent' | 'ok' | 'need' | 'bad'> = {
   primary: 'accent',
   success: 'ok',
-  warning: 'warn',
+  warning: 'need',
   danger: 'bad',
 }
 
@@ -51,7 +51,7 @@ export function WorkPinned() {
   if (!cards.length) return null
   return (
     <View style={{ gap: space.s, paddingTop: space.m }} accessibilityLabel={say('Pinned')}>
-      <T size={font.caption} weight="600" tone="muted" style={{ paddingHorizontal: space.l }}>
+      <T size={font.caption} weight="600" tone="text2" style={{ paddingHorizontal: space.l }}>
         {say('Pinned')}
       </T>
       <ScrollView
@@ -98,20 +98,20 @@ export function WorkPinned() {
                       >
                         {stat.value}
                       </T>
-                      <T size={font.caption} tone="muted" numberOfLines={1}>
+                      <T size={font.caption} tone="text2" numberOfLines={1}>
                         {stat.label}
                       </T>
                     </View>
                   ))}
                 </View>
               ) : (
-                <T size={font.caption} tone="muted" numberOfLines={2}>
+                <T size={font.caption} tone="text2" numberOfLines={2}>
                   {page.pendingGrants.length
                     ? say('Open it to allow what it reads.')
                     : say('Its numbers show here once it has run.')}
                 </T>
               )}
-              <T size={font.caption} tone="muted" numberOfLines={1} style={{ marginTop: 'auto' }}>
+              <T size={font.caption} tone="text2" numberOfLines={1} style={{ marginTop: 'auto' }}>
                 {[
                   page.summary
                     ? Date.now() - page.summary.at < 60_000

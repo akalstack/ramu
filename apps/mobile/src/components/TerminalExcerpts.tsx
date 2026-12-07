@@ -44,7 +44,7 @@ export function TerminalExcerpts({ draftKey }: { draftKey: string }) {
                 {open.text}
               </T>
             </View>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('The agent reads this with your next message.')}
             </T>
             <Button

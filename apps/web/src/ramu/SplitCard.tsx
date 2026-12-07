@@ -355,7 +355,7 @@ function PartDetails({
       {part.error && <div className="text-caption break-words text-bad">{part.error}</div>}
       {matched && (
         <div className="flex min-w-0 items-start gap-1.5 text-caption text-muted-foreground">
-          <CircleAlert size={13} className="mt-0.5 flex-none text-warn" aria-hidden="true" />
+          <CircleAlert size={13} className="mt-0.5 flex-none text-need" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">
             {part.match!.files.length ? (
               <>

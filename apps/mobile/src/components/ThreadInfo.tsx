@@ -147,12 +147,12 @@ export function ThreadInfoSheet({
           <LifecycleChip chat={chat} />
         </View>
         {step ? (
-          <T size={font.caption} tone="muted" accessibilityLabel={say('Progress: {0}', { 0: say(STEP_LABELS[step]) })}>
+          <T size={font.caption} tone="text2" accessibilityLabel={say('Progress: {0}', { 0: say(STEP_LABELS[step]) })}>
             {PROGRESS_STEPS.map((entry, index) => (
               <T
                 key={entry}
                 size={font.caption}
-                tone={entry === step ? undefined : 'muted'}
+                tone={entry === step ? undefined : 'text2'}
                 weight={entry === step ? '600' : undefined}
               >
                 {index ? ' → ' : ''}
@@ -162,12 +162,12 @@ export function ThreadInfoSheet({
           </T>
         ) : null}
         {status ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {[say(status.full, status.values), status.next ? say(status.next) : null].filter(Boolean).join(' · ')}
           </T>
         ) : null}
         {chat.deliveryReturn && !chat.delivery ? (
-          <T size={font.caption} tone="warn">
+          <T size={font.caption} tone="need">
             {chat.deliveryReturn.reason === 'conflict'
               ? chat.deliveryReturn.owner
                 ? say('Delivering conflicts with "{0}"', { 0: chat.deliveryReturn.owner.title })

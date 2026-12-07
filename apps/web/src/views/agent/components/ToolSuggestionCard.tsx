@@ -150,7 +150,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
               : t('Suggested tool')}
         </span>
       </div>
-      {card.description && <p className="m-0 text-control text-soft">{card.description}</p>}
+      {card.description && <p className="m-0 text-control text-muted-foreground">{card.description}</p>}
       <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{t(reason.text, reason.values)}</p>
       {status.state === 'sign-in' && (
         <p className="m-0 text-caption text-muted-foreground">

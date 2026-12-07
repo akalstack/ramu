@@ -220,7 +220,7 @@ export function PullRequestList({
   const refreshControl = online.length ? (
     <RefreshControl
       refreshing={refreshing}
-      tintColor={c.muted}
+      tintColor={c.text2}
       onRefresh={() => {
         setRefreshing(true)
         void Promise.all(online.map((pc) => load(pc.id, true))).finally(() => setRefreshing(false))

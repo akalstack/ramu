@@ -160,7 +160,10 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
           <span className="text-muted-foreground">{t('{0} input requests', { 0: task.inputSummary.count })}</span>
           <span className="text-muted-foreground">{inputCountText(task.inputSummary)}</span>
           {task.inputSummary.requests.map((request) => (
-            <div key={`${request.sessionId}:${request.requestId}`} className="text-soft [overflow-wrap:anywhere]">
+            <div
+              key={`${request.sessionId}:${request.requestId}`}
+              className="text-muted-foreground [overflow-wrap:anywhere]"
+            >
               <Button
                 variant="ghost"
                 size="sm"
@@ -195,10 +198,10 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
           {task.providers.map((provider) => providerName(provider)).join(', ')}
         </div>
       )}
-      {offline && <div className="text-caption text-warn">{t('Offline · last-known activity')}</div>}
+      {offline && <div className="text-caption text-need">{t('Offline · last-known activity')}</div>}
       <div className="h-px [background:var(--line)]" />
       {task.pullRequest && (
-        <div className="flex items-center gap-2 text-caption text-soft">
+        <div className="flex items-center gap-2 text-caption text-muted-foreground">
           <PullRequestIcon pr={task.pullRequest} stage={task.pullRequest.stage} size={14} />
           <span className="min-w-0 [overflow-wrap:anywhere]">
             #{task.pullRequest.number} {task.pullRequest.title}
@@ -272,7 +275,7 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
 /** A repository's branch, and where the thread works at the end of the first one. */
 function PlaceLine({ place, children }: { place: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 text-caption text-soft">
+    <div className="flex items-center gap-2 text-caption text-muted-foreground">
       <GitBranch size={14} className="flex-none text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {place && (
@@ -315,7 +318,7 @@ function GoalLine({
           variant="ghost"
           size="sm"
           title={goal.objective}
-          className="-mx-1 h-auto min-h-0 items-start justify-start gap-2 whitespace-normal px-1 py-0.5 text-caption font-normal text-soft"
+          className="-mx-1 h-auto min-h-0 items-start justify-start gap-2 whitespace-normal px-1 py-0.5 text-caption font-normal text-muted-foreground"
           onClick={(event) => {
             event.stopPropagation()
             ws.openTask(taskId)
@@ -325,7 +328,7 @@ function GoalLine({
           {text}
         </Button>
       ) : (
-        <div className="flex items-start gap-2 text-soft" title={goal.objective}>
+        <div className="flex items-start gap-2 text-muted-foreground" title={goal.objective}>
           {text}
         </div>
       )}
@@ -333,7 +336,7 @@ function GoalLine({
       {working && isUserPaused(goal) && <span className="pl-[22px] text-muted-foreground">{t('Goal paused')}</span>}
       {goal.verifying && <span className="pl-[22px] text-muted-foreground">{t('Verifying goal')}</span>}
       {!goal.verifying && goal.verificationFailed && (
-        <span className="pl-[22px] text-warn">{t('Verification failed')}</span>
+        <span className="pl-[22px] text-need">{t('Verification failed')}</span>
       )}
       {reason && (
         <span className="line-clamp-2 pl-[22px] text-muted-foreground [overflow-wrap:anywhere]" title={reason}>

@@ -45,6 +45,6 @@ describe('theme preview scope', () => {
     expect(light['--fill']).toBe('rgb(0 0 0 / 0.055)')
     expect(dark['--fill']).toBe('rgb(255 255 255 / 0.05)')
     expect(light.colorScheme).toBe('light')
-    expect(light['--canvas']).toBe(DEFAULT_THEME.light.colors.canvas)
+    expect(light['--surface']).toBe(DEFAULT_THEME.light.colors.canvas)
   })
 })

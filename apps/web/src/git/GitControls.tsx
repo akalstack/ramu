@@ -114,7 +114,7 @@ export function SyncButton({
     return (
       <Button
         variant="secondary"
-        className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover sync-button warn text-warn ${className}`}
+        className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover sync-button warn text-need ${className}`}
         disabled
         title={t('A {0} is in progress. Continue or abort it in Source Control.', { '0': status.operation })}
       >

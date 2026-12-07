@@ -72,12 +72,12 @@ export default function AttachmentVideo({ file, computerId }: AttachmentVideoPro
         }}
       >
         {state === 'opening' ? (
-          <ActivityIndicator color={c.canvas} />
+          <ActivityIndicator color={c.surface} />
         ) : (
-          <Play size={18} color={c.canvas} fill={c.canvas} />
+          <Play size={18} color={c.surface} fill={c.surface} />
         )}
       </View>
-      <T size={font.caption} tone={state === 'failed' ? 'bad' : 'muted'} numberOfLines={1}>
+      <T size={font.caption} tone={state === 'failed' ? 'bad' : 'text2'} numberOfLines={1}>
         {state === 'failed' ? say('Could not play this video') : file.name}
       </T>
     </Pressable>

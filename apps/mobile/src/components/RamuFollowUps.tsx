@@ -45,7 +45,7 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
               <View key={followUp.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <T size={font.body}>{followUp.note}</T>
-                  <T size={font.caption} tone="muted">
+                  <T size={font.caption} tone="text2">
                     {say('Waiting for {0}', { 0: waiting.join(', ') })}
                     {followUp.reported.length > 0
                       ? ` · ${say('{0} of {1} reported', { 0: followUp.reported.length, 1: followUp.threadIds.length })}`
@@ -60,7 +60,7 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
                   onPress={() => cancel(followUp.id)}
                   style={{ minHeight: 32, minWidth: 32, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <X size={16} color={c.muted} />
+                  <X size={16} color={c.text2} />
                 </Pressable>
               </View>
             )

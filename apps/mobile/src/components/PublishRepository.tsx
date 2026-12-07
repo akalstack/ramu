@@ -72,7 +72,7 @@ export function PublishRepository({
     <>
       <Card style={{ padding: space.m, gap: space.s }}>
         <T weight="600">{say('Publish to GitHub')}</T>
-        <T size={font.control} tone="muted">
+        <T size={font.control} tone="text2">
           {say('This repository has no remote yet. Create it on GitHub and push this branch.')}
         </T>
         <Button
@@ -87,7 +87,7 @@ export function PublishRepository({
       </Card>
       <Sheet open={open} onClose={() => !busy && setOpen(false)} title={say('Publish to GitHub')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {account?.ambiguous
               ? say('Several GitHub accounts are saved. Choose one in Settings before publishing.')
               : account?.login
@@ -95,7 +95,7 @@ export function PublishRepository({
                 : say('Publishing with the GitHub CLI sign-in on this host.')}
           </T>
           <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Repository name')}
             </T>
             <TextInput
@@ -118,7 +118,7 @@ export function PublishRepository({
               accessibilityLabel={say('Private repository')}
             />
           </View>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Remote name: origin. Pushes the current branch and sets it to track the new repository.')}
           </T>
           {error ? <T tone="bad">{error}</T> : null}

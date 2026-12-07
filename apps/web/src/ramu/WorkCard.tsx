@@ -59,15 +59,15 @@ const CHECK_TONE: Record<WorkCheckVerdict, string> = {
   passed: 'text-ok',
   failed: 'text-bad',
   running: 'text-muted-foreground',
-  stale: 'text-warn',
+  stale: 'text-need',
   masked: 'text-muted-foreground',
-  'no-tests': 'text-warn',
+  'no-tests': 'text-need',
 }
 
 const STATE: Record<TaskStatus, { label: string; tone: string }> = {
   idle: { label: 'Idle', tone: 'text-muted-foreground' },
   running: { label: 'Working', tone: 'text-foreground' },
-  'needs-input': { label: 'Needs input', tone: 'text-warn' },
+  'needs-input': { label: 'Needs input', tone: 'text-need' },
   'ready-for-review': { label: 'Ready for review', tone: 'text-ok' },
   failed: { label: 'Failed', tone: 'text-bad' },
   archived: { label: 'Archived', tone: 'text-muted-foreground' },
@@ -292,7 +292,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
         <span>{where}</span>
         {card.identity && (
-          <span className="rounded-full bg-hover px-2 py-px text-soft" title={t('Identity')}>
+          <span className="rounded-full bg-hover px-2 py-px text-muted-foreground" title={t('Identity')}>
             {card.identity.name}
           </span>
         )}
@@ -307,7 +307,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
           </div>
           <ul className="m-0 list-none p-0 text-caption">
             {card.files.slice(0, FILES_SHOWN).map((file) => (
-              <li key={`${file.repoName}/${file.path}`} className="truncate font-mono text-soft">
+              <li key={`${file.repoName}/${file.path}`} className="truncate font-mono text-muted-foreground">
                 {file.path}
               </li>
             ))}
@@ -318,7 +318,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
 
       {card.goal && (
         <p
-          className={`m-0 mt-2 flex min-w-0 items-center gap-2 text-caption ${card.goal.status === 'blocked' || card.goal.checked === false ? 'text-warn' : card.goal.status === 'completed' ? 'text-ok' : 'text-soft'}`}
+          className={`m-0 mt-2 flex min-w-0 items-center gap-2 text-caption ${card.goal.status === 'blocked' || card.goal.checked === false ? 'text-need' : card.goal.status === 'completed' ? 'text-ok' : 'text-muted-foreground'}`}
         >
           <Target size={13} className="flex-none" aria-hidden="true" />
           <span className="flex-none">
@@ -338,7 +338,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
           <LoaderCircle size={13} className="flex-none animate-spin" aria-hidden="true" />
           <span className="flex-none">{t(card.step.label)}</span>
           {card.step.detail && (
-            <span className="min-w-0 truncate font-mono text-soft" title={card.step.detail}>
+            <span className="min-w-0 truncate font-mono text-muted-foreground" title={card.step.detail}>
               {card.step.detail}
             </span>
           )}
@@ -371,7 +371,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
                     <CheckIcon verdict={check.verdict} />
                     {t(WORK_CHECK_LABELS[check.verdict])}
                   </span>
-                  <span className="min-w-0 truncate font-mono text-soft" title={check.command}>
+                  <span className="min-w-0 truncate font-mono text-muted-foreground" title={check.command}>
                     {check.command}
                   </span>
                 </li>
@@ -387,7 +387,7 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
       )}
 
       {card.unobserved.length > 0 && (
-        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-caption text-warn">
+        <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 text-caption text-need">
           {card.unobserved.map((claim) => (
             <li key={`${claim.kind}:${claim.text}`} className="flex min-w-0 items-center gap-2">
               <CircleAlert size={13} className="flex-none" aria-hidden="true" />
@@ -550,7 +550,7 @@ function ReplyForm({
         </Button>
       </div>
       {!online && (
-        <span className="text-caption text-warn">{t('{0} is offline, so the message was not sent.', { 0: host })}</span>
+        <span className="text-caption text-need">{t('{0} is offline, so the message was not sent.', { 0: host })}</span>
       )}
     </form>
   )

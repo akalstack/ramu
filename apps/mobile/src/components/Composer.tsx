@@ -382,14 +382,14 @@ export function ModelChip({
               </Pill>
             ) : null}
             {m.tags.retires ? (
-              <Pill tone="warn" wash={c.warnWash}>
+              <Pill tone="need" wash={c.needWash}>
                 {say('Retires {0}', {
                   0: new Date(m.tags.retires).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
                 })}
               </Pill>
             ) : null}
           </View>
-          <T size={font.caption} tone="muted" mono={!m.route} numberOfLines={1}>
+          <T size={font.caption} tone="text2" mono={!m.route} numberOfLines={1}>
             {m === first ? `${say('In use now')} · ${m.route ?? m.model}` : (m.route ?? m.model)}
           </T>
         </View>
@@ -431,18 +431,18 @@ export function ModelChip({
             size={font.control}
             weight="500"
             // The tray above the composer says "Limit reached" and when it lifts; the chip only marks it.
-            tone={limited ? 'warn' : 'soft'}
+            tone={limited ? 'need' : 'text2'}
             numberOfLines={1}
             style={{ marginLeft: 2, maxWidth: 140, flexShrink: 1 }}
           >
             {label}
           </T>
           {effort ? (
-            <T size={font.control} tone="muted" numberOfLines={1} style={{ flexShrink: 0 }}>
+            <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
               {say(effortName(effort))}
             </T>
           ) : null}
-          <ChevronDown size={13} color={c.muted} />
+          <ChevronDown size={13} color={c.text2} />
         </NativePressable>
       )}
       <Sheet
@@ -481,7 +481,7 @@ export function ModelChip({
                   </Row>
                 ) : null}
                 {!shown.length ? (
-                  <T tone="muted" style={{ padding: space.l }}>
+                  <T tone="text2" style={{ padding: space.l }}>
                     {say('No model matches.')}
                   </T>
                 ) : null}
@@ -554,7 +554,7 @@ export function ModelChip({
                         <T
                           size={font.caption}
                           weight="600"
-                          tone="muted"
+                          tone="text2"
                           style={{ textTransform: 'uppercase', letterSpacing: 0.3 }}
                         >
                           {providerNames[p.provider]}
@@ -572,14 +572,14 @@ export function ModelChip({
                           <T tone="accent" weight="500" style={{ flex: 1 }}>
                             {say('All {0} {1} models', { 0: own.length, 1: providerNames[p.provider] })}
                           </T>
-                          <ChevronRight size={15} color={c.placeholder} />
+                          <ChevronRight size={15} color={c.text3} />
                         </Row>
                       ) : null}
                     </View>
                   )
                 })}
                 {!providers.length ? (
-                  <T tone="muted" style={{ padding: space.l }}>
+                  <T tone="text2" style={{ padding: space.l }}>
                     {offline
                       ? say('Reconnect this host to choose a model.')
                       : say('This host has not reported any models yet.')}
@@ -661,16 +661,16 @@ export function GoalQueueTray({
         paddingTop: 4,
         paddingBottom: 2,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: c.lineStrong,
+        borderBottomColor: c.line2,
       }}
     >
       {goal ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}>
-          <Flag size={14} color={paused ? c.muted : c.accent} strokeWidth={1.8} />
-          <T size={font.control} tone={paused ? 'muted' : 'soft'} numberOfLines={1} style={{ flex: 1 }}>
+          <Flag size={14} color={paused ? c.text2 : c.accent} strokeWidth={1.8} />
+          <T size={font.control} tone={paused ? 'text2' : 'text2'} numberOfLines={1} style={{ flex: 1 }}>
             {goal.objective}
           </T>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {paused ? say('paused') : say('turn {0}', { 0: goal.turns })}
           </T>
           {onVerifyGoal && verifyOffered ? (
@@ -678,7 +678,7 @@ export function GoalQueueTray({
               icon={ShieldCheck}
               label={goal.verify ? t.verifyEdit : t.verifySet}
               size={28}
-              tone={goal.verify ? 'accent' : 'muted'}
+              tone={goal.verify ? 'accent' : 'text2'}
               onPress={() => setVerifying(true)}
             />
           ) : null}
@@ -687,11 +687,11 @@ export function GoalQueueTray({
               icon={resumable ? Play : Pause}
               label={resumable ? say('Resume goal') : say('Pause goal')}
               size={28}
-              tone="muted"
+              tone="text2"
               onPress={onToggleGoal}
             />
           ) : null}
-          <IconButton icon={X} label={say('Clear goal')} size={28} tone="muted" onPress={onClearGoal} />
+          <IconButton icon={X} label={say('Clear goal')} size={28} tone="text2" onPress={onClearGoal} />
         </View>
       ) : null}
       {goal && onVerifyGoal ? (
@@ -699,8 +699,8 @@ export function GoalQueueTray({
       ) : null}
       {queuePaused && queue.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}>
-          <Pause size={14} color={c.warn} strokeWidth={1.8} />
-          <T size={font.control} tone="warn" style={{ flex: 1 }}>
+          <Pause size={14} color={c.need} strokeWidth={1.8} />
+          <T size={font.control} tone="need" style={{ flex: 1 }}>
             {say('Queue paused')}
           </T>
           {onResumeQueue ? (
@@ -721,8 +721,8 @@ export function GoalQueueTray({
                 backgroundColor: c.fill,
               }}
             >
-              <Play size={12} color={c.soft} />
-              <T size={font.caption} weight="600" tone="soft">
+              <Play size={12} color={c.text2} />
+              <T size={font.caption} weight="600" tone="text2">
                 {say('Resume')}
               </T>
             </Pressable>
@@ -777,19 +777,19 @@ export function GoalQueueTray({
               >
                 <View style={{ paddingTop: 3 }}>
                   {q.mode === 'steer' ? (
-                    <CornerDownRight size={14} color={c.warn} strokeWidth={1.8} />
+                    <CornerDownRight size={14} color={c.need} strokeWidth={1.8} />
                   ) : (
-                    <ListPlus size={14} color={c.muted} strokeWidth={1.8} />
+                    <ListPlus size={14} color={c.text2} strokeWidth={1.8} />
                   )}
                 </View>
                 {/* Two lines of the message with its state under it, rather than one line squeezed beside the state. */}
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <T size={font.control} tone="soft" numberOfLines={2}>
+                  <T size={font.control} tone="text2" numberOfLines={2}>
                     {queuedText(q, say)}
                   </T>
                   <T
                     size={font.caption}
-                    tone={editing ? 'accent' : q.mode === 'steer' ? 'warn' : 'muted'}
+                    tone={editing ? 'accent' : q.mode === 'steer' ? 'need' : 'text2'}
                     numberOfLines={1}
                   >
                     {editing
@@ -810,13 +810,13 @@ export function GoalQueueTray({
                 icon={CornerDownRight}
                 label={t.steer}
                 size={28}
-                tone="muted"
+                tone="text2"
                 onPress={() => onSteer?.(q.id)}
               />
             ) : onSendNow && !running ? (
-              <IconButton icon={Send} label={say('Send now')} size={28} tone="muted" onPress={() => onSendNow(q.id)} />
+              <IconButton icon={Send} label={say('Send now')} size={28} tone="text2" onPress={() => onSendNow(q.id)} />
             ) : null}
-            <IconButton icon={X} label={say('Remove')} size={28} tone="muted" onPress={() => onRemove?.(q.id)} />
+            <IconButton icon={X} label={say('Remove')} size={28} tone="text2" onPress={() => onRemove?.(q.id)} />
           </View>
         )
       })}
@@ -1555,7 +1555,7 @@ export function Composer({
             flexWrap: 'wrap',
             padding: 4,
             borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: c.lineStrong,
+            borderBottomColor: c.line2,
           }}
         >
           {routeChat && !limited ? (
@@ -1665,14 +1665,14 @@ export function Composer({
             paddingRight: 4,
             height: 34,
             borderBottomWidth: 0.5,
-            borderBottomColor: c.lineStrong,
+            borderBottomColor: c.line2,
           }}
         >
           <Pencil size={13} color={c.accent} />
-          <T size={font.control} tone="soft" numberOfLines={1} style={{ flex: 1 }}>
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {editing.label}
           </T>
-          <IconButton icon={X} label={say('Cancel editing')} size={30} tone="muted" onPress={() => onCancelEdit?.()} />
+          <IconButton icon={X} label={say('Cancel editing')} size={30} tone="text2" onPress={() => onCancelEdit?.()} />
         </View>
       ) : null}
       {suggest.visible ? (
@@ -1688,7 +1688,7 @@ export function Composer({
         />
       ) : null}
       {viewOnly ? (
-        <T tone="muted" size={font.caption} style={{ paddingTop: space.s }} accessibilityRole="alert">
+        <T tone="text2" size={font.caption} style={{ paddingTop: space.s }} accessibilityRole="alert">
           {say(
             'This phone can view threads and answer requests, but not send messages. Ask the host owner to pair it with full access.',
           )}
@@ -1731,7 +1731,7 @@ export function Composer({
                 ? t.dictateListening
                 : (predicted ?? placeholder ?? t.messagePlaceholder)
             }
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             style={{
               flex: 1,
               color: c.text,
@@ -1755,7 +1755,7 @@ export function Composer({
                     key={index}
                     style={
                       part.kind === 'quote'
-                        ? { color: c.soft, backgroundColor: c.fill }
+                        ? { color: c.text2, backgroundColor: c.fill }
                         : {
                             color: c.accent,
                             backgroundColor: c.accentSoft,
@@ -1786,7 +1786,7 @@ export function Composer({
                 icon={Plus}
                 label={say('Attach')}
                 size={34}
-                tone="muted"
+                tone="text2"
                 style={{ borderRadius: radius.full }}
                 onPress={() => setMenu('actions')}
               />
@@ -1798,7 +1798,7 @@ export function Composer({
                 label={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
                 hint={say('Choose what agents may do in this thread without asking.')}
                 size={34}
-                tone={access.key === 'full' ? 'accent' : 'muted'}
+                tone={access.key === 'full' ? 'accent' : 'text2'}
                 style={{ borderRadius: radius.full }}
                 onPress={() => setMenu('access')}
               />
@@ -1813,7 +1813,7 @@ export function Composer({
               label={say('Edit suggested message')}
               hint={say('Puts it in the message box to change before sending.')}
               size={34}
-              tone="muted"
+              tone="text2"
               style={{ borderRadius: radius.full }}
               onPress={() => {
                 edit(predicted)
@@ -1838,7 +1838,7 @@ export function Composer({
               native
               icon={compaction.compact ? Minimize2 : History}
               size={34}
-              tone={compaction.compact ? 'accent' : 'muted'}
+              tone={compaction.compact ? 'accent' : 'text2'}
               filled={compaction.compact}
               style={{ borderRadius: radius.full }}
               label={translate(
@@ -1874,7 +1874,7 @@ export function Composer({
                 justifyContent: 'center',
               }}
             >
-              <Square size={13} color={c.canvas} fill={c.canvas} />
+              <Square size={13} color={c.surface} fill={c.surface} />
             </NativePressable>
           ) : onResume && !has && !running && !offline ? (
             <NativePressable
@@ -1937,11 +1937,11 @@ export function Composer({
               }}
             >
               {offline ? (
-                <Clock size={16} color={ready ? c.primaryInk : c.placeholder} strokeWidth={2.4} />
+                <Clock size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
               ) : running ? (
-                <CornerDownRight size={18} color={ready ? c.primaryInk : c.placeholder} />
+                <CornerDownRight size={18} color={ready ? c.primaryInk : c.text3} />
               ) : (
-                <ArrowUp size={18} color={ready ? c.primaryInk : c.placeholder} strokeWidth={2.4} />
+                <ArrowUp size={18} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
               )}
             </NativePressable>
           )}
@@ -2258,7 +2258,7 @@ function AttachmentThumb({ uri, name, remove }: { uri: string; name: string; rem
               justifyContent: 'center',
             }}
           >
-            <ImageIcon size={20} color={c.muted} />
+            <ImageIcon size={20} color={c.text2} />
           </View>
         ) : (
           <Image
@@ -2335,7 +2335,7 @@ function ArrivingFile({ file }: { file: PickedFile }) {
     >
       {picture ? (
         failed ? (
-          <ImageIcon size={20} color={c.muted} style={{ position: 'absolute', opacity: 0.45 }} />
+          <ImageIcon size={20} color={c.text2} style={{ position: 'absolute', opacity: 0.45 }} />
         ) : (
           <Image
             source={{ uri: file.uri }}
@@ -2346,11 +2346,11 @@ function ArrivingFile({ file }: { file: PickedFile }) {
       ) : null}
       <ActivityIndicator
         size="small"
-        color={picture ? c.text : c.muted}
+        color={picture ? c.text : c.text2}
         style={{ transform: [{ scale: picture ? 1 : 0.7 }] }}
       />
       {picture ? null : (
-        <T size={font.caption + 1} weight="500" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T size={font.caption + 1} weight="500" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {file.name}
         </T>
       )}
@@ -2433,7 +2433,7 @@ function ContextChip({
             backgroundColor: pressed ? c.pressed : 'transparent',
           })}
         >
-          <X size={12} color={c.muted} />
+          <X size={12} color={c.text2} />
         </Pressable>
       ) : (
         <View style={{ width: 6 }} />
@@ -2499,7 +2499,7 @@ function StepRows({
                 {`${entry.model.label} ${say(effortName(entry.step.effort ?? ''))}`.trim()}
               </T>
               {index === saved ? (
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {say('In use now')}
                 </T>
               ) : null}
@@ -2535,7 +2535,7 @@ function FastRow({
       }}
     >
       <T style={{ flex: 1 }}>{say('Fast mode · higher usage')}</T>
-      <T tone={fast ? 'accent' : 'muted'}>{fast ? say('On') : say('Off')}</T>
+      <T tone={fast ? 'accent' : 'text2'}>{fast ? say('On') : say('Off')}</T>
     </Row>
   )
 }
@@ -2593,11 +2593,11 @@ function ChoiceBar({
           {label}
         </T>
         {fromStep ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Effort set by this step')}
           </T>
         ) : choosable ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Effort · optional')}
           </T>
         ) : null}
@@ -2692,11 +2692,11 @@ function IconOf({ icon: I, color }: { icon: typeof FileText; color: string }) {
 function MarkdownText({ source }: { source: string }) {
   const { c } = useTheme()
   const look = (marks: MarkdownMark[]): TextStyle => ({
-    ...(marks.includes('marker') ? { color: c.muted } : null),
+    ...(marks.includes('marker') ? { color: c.text2 } : null),
     ...(marks.includes('strong') || marks.includes('heading') ? { fontWeight: '600' as const } : null),
     ...(marks.includes('emphasis') ? { fontStyle: 'italic' as const } : null),
-    ...(marks.includes('strike') ? { color: c.muted, textDecorationLine: 'line-through' as const } : null),
-    ...(marks.includes('quote') ? { color: c.soft } : null),
+    ...(marks.includes('strike') ? { color: c.text2, textDecorationLine: 'line-through' as const } : null),
+    ...(marks.includes('quote') ? { color: c.text2 } : null),
     ...(marks.includes('link') ? { color: c.accent } : null),
     ...(marks.includes('code')
       ? {

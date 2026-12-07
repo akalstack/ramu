@@ -1,22 +1,20 @@
 import { cardSurface, type ThemeVariant } from './theme'
 
-/** The phone's color roles. Surfaces, text and status come from the theme; fills and lines derive from its overlay ink. */
+/** The phone's color roles, named as in `tokens.ts`. Surfaces, text and status come from the theme; fills and lines from its overlay ink. */
 export interface MobilePalette {
   window: string
-  canvas: string
+  surface: string
   raised: string
   raised2: string
-  bubble: string
+  sunken: string
   code: string
   fill: string
   pressed: string
   line: string
-  lineStrong: string
+  line2: string
   text: string
-  body: string
-  soft: string
-  muted: string
-  placeholder: string
+  text2: string
+  text3: string
   primary: string
   primaryInk: string
   accent: string
@@ -24,10 +22,12 @@ export interface MobilePalette {
   accentSoft: string
   /** Words a find or quote led to in a message. */
   mark: string
+  run: string
+  runWash: string
   ok: string
   okWash: string
-  warn: string
-  warnWash: string
+  need: string
+  needWash: string
   bad: string
   badWash: string
   terminal: string
@@ -49,37 +49,37 @@ export function rgba(hex: string, alpha: number): string {
  */
 export function mobilePalette(variant: ThemeVariant): MobilePalette {
   const c = variant.colors
-  const ink = variant.overlay === 'white' ? [255, 255, 255] : [60, 60, 67]
+  const ink = variant.overlay === 'white' ? [255, 255, 255] : [17, 17, 24]
   const overlay = (alpha: number) => `rgba(${ink.join(',')},${alpha})`
   const dark = variant.overlay === 'white'
   return {
     window: c.window,
-    canvas: c.canvas,
+    surface: c.canvas,
     raised: c.raised,
     raised2: cardSurface(variant),
-    bubble: c.bubble,
+    sunken: c.bubble,
     code: c.codeBackground,
-    fill: overlay(dark ? 0.05 : 0.08),
-    pressed: overlay(dark ? 0.09 : 0.12),
-    line: overlay(dark ? 0.065 : 0.1),
-    lineStrong: overlay(dark ? 0.11 : 0.18),
+    fill: overlay(0.06),
+    pressed: overlay(0.1),
+    line: overlay(dark ? 0.07 : 0.08),
+    line2: overlay(dark ? 0.12 : 0.13),
     text: c.text,
-    body: c.textBody,
-    soft: c.soft,
-    muted: c.muted,
-    placeholder: c.placeholder,
+    text2: c.muted,
+    text3: c.placeholder,
     primary: c.primary,
     primaryInk: c.primaryInk,
     accent: c.accent,
     accentWash: rgba(c.accent, 0.1),
     accentSoft: rgba(c.accent, dark ? 0.18 : 0.13),
     mark: rgba(c.accent, dark ? 0.38 : 0.24),
+    run: c.accent,
+    runWash: rgba(c.accent, dark ? 0.16 : 0.1),
     ok: c.ok,
-    okWash: rgba(c.ok, dark ? 0.08 : 0.1),
-    warn: c.warn,
-    warnWash: rgba(c.warn, dark ? 0.08 : 0.1),
+    okWash: rgba(c.ok, 0.1),
+    need: c.warn,
+    needWash: rgba(c.warn, dark ? 0.14 : 0.12),
     bad: c.bad,
-    badWash: rgba(c.bad, dark ? 0.08 : 0.1),
+    badWash: rgba(c.bad, dark ? 0.1 : 0.09),
     terminal: c.codeBackground,
   }
 }

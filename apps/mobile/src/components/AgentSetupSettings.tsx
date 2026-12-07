@@ -91,7 +91,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
   return (
     <View style={{ gap: space.s, paddingBottom: space.l }}>
       {!online ? (
-        <T tone="muted" style={{ paddingHorizontal: space.l }}>
+        <T tone="text2" style={{ paddingHorizontal: space.l }}>
           {t('Reconnect to use these controls.')}
         </T>
       ) : null}
@@ -145,7 +145,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           </View>
         ))}
       </Card>
-      <T size={font.control} tone="muted" style={{ paddingHorizontal: space.l }}>
+      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
         {t('Change sharing in Customize → Connectors on the host.')}
       </T>
       <SectionLabel>{t('Ramu connections')}</SectionLabel>
@@ -189,7 +189,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           </View>
         ))}
       </Card>
-      <T size={font.control} tone="muted" style={{ paddingHorizontal: space.l }}>
+      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
         {t('Add servers, sign in and approve their tools on the host. It keeps the credentials.')}
       </T>
       <SectionLabel>{t('Skills')}</SectionLabel>
@@ -326,7 +326,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
               <RowLabel title={memory.title} help={memory.tags.length ? memory.tags.join(', ') : undefined} />
               {open === memory.id ? (
                 <>
-                  <T size={14} tone="muted" selectable>
+                  <T size={14} tone="text2" selectable>
                     {memory.content}
                   </T>
                   {owner ? (

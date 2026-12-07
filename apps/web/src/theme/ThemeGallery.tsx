@@ -92,8 +92,8 @@ function Tile({
         onClick={onSelect}
         className={`relative h-auto w-full overflow-hidden rounded-(--radius-m) bg-transparent p-0 [&:hover:not(:disabled)]:bg-transparent motion-safe:transition-shadow ${
           selected
-            ? '[box-shadow:0_0_0_2px_var(--canvas),0_0_0_4px_var(--primary)]'
-            : '[box-shadow:0_0_0_1px_var(--line)] hover:[box-shadow:0_0_0_1px_var(--line-strong)]'
+            ? '[box-shadow:0_0_0_2px_var(--surface),0_0_0_4px_var(--primary)]'
+            : '[box-shadow:0_0_0_1px_var(--line)] hover:[box-shadow:0_0_0_1px_var(--line-2)]'
         }`}
       >
         <Thumb theme={theme} />

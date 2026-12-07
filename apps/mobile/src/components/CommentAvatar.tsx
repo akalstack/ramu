@@ -75,9 +75,9 @@ export function CommentAvatar({
       {picture ? (
         <Image source={{ uri: picture }} style={{ width: size, height: size }} />
       ) : bot ? (
-        <Bot size={Math.round(size * 0.55)} color={c.soft} />
+        <Bot size={Math.round(size * 0.55)} color={c.text2} />
       ) : (
-        <T size={Math.round(size * 0.4)} tone="soft" weight="600">
+        <T size={Math.round(size * 0.4)} tone="text2" weight="600">
           {initials || '?'}
         </T>
       )}

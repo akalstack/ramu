@@ -298,7 +298,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
       return (
         <Button
           variant="tree"
-          className="search-file-heading [.search-results-tree_&]:min-h-7 [.search-results-tree_&]:[position:static] flex items-center gap-1.5 w-full p-[6px_12px] min-h-8 [border:0] bg-canvas [border-radius:0] text-left sticky top-0 z-1 justify-start"
+          className="search-file-heading [.search-results-tree_&]:min-h-7 [.search-results-tree_&]:[position:static] flex items-center gap-1.5 w-full p-[6px_12px] min-h-8 [border:0] bg-surface [border-radius:0] text-left sticky top-0 z-1 justify-start"
           style={style}
           aria-expanded={row.open}
           title={`${repo?.repoName}/${first.path}`}
@@ -550,7 +550,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
           {!filtersOpen && (options.include || options.exclude) && (
             <Badge
               variant="outline"
-              className="chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-soft whitespace-nowrap"
+              className="chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-muted-foreground whitespace-nowrap"
             >
               {t('Active')}
             </Badge>

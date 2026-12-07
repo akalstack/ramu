@@ -52,7 +52,7 @@ export function TestDeviceWaitCard({ taskId, platform }: { taskId: string; platf
       ) : (
         <Smartphone size={14} className="flex-none" aria-hidden="true" />
       )}
-      <span className="flex-none font-medium text-soft">{what}</span>
+      <span className="flex-none font-medium text-muted-foreground">{what}</span>
       <span className="min-w-0 flex-1 truncate text-caption" role="status">
         {place ? detail : t('Getting a device ready')}
       </span>

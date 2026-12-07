@@ -12,7 +12,7 @@ import { useSay } from '../i18n'
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
-      <T size={font.caption} weight="600" tone="muted" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
+      <T size={font.caption} weight="600" tone="text2" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
         {label}
       </T>
       {children}
@@ -32,7 +32,7 @@ export function TextField(props: {
   return (
     <TextInput
       {...props}
-      placeholderTextColor={c.placeholder}
+      placeholderTextColor={c.text3}
       style={{
         color: c.text,
         fontSize: font.body,
@@ -173,7 +173,7 @@ export function WeekdayPicker({
               backgroundColor: on ? c.accentSoft : c.raised2,
             }}
           >
-            <T weight="600" size={font.control} style={{ color: on ? c.accent : c.soft }}>
+            <T weight="600" size={font.control} style={{ color: on ? c.accent : c.text2 }}>
               {w.short[lang]}
             </T>
           </Pressable>
@@ -241,7 +241,7 @@ export function StepsField({ steps, onChange }: { steps: RoutineStep[]; onChange
               <T
                 size={font.caption}
                 weight="600"
-                tone="muted"
+                tone="text2"
                 style={{ flex: 1, letterSpacing: 0.3, textTransform: 'uppercase' }}
               >
                 {label}
@@ -256,7 +256,7 @@ export function StepsField({ steps, onChange }: { steps: RoutineStep[]; onChange
                 }}
                 style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
               >
-                <X size={18} color={c.soft} />
+                <X size={18} color={c.text2} />
               </Pressable>
             </View>
             <TextField
@@ -266,7 +266,7 @@ export function StepsField({ steps, onChange }: { steps: RoutineStep[]; onChange
               placeholder={stepPlaceholder(step.kind, say)}
               onChangeText={(text) => replace(index, withStepText(step, text))}
             />
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {stepHint(step.kind, say)}
             </T>
           </View>

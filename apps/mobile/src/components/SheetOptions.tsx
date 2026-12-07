@@ -24,7 +24,7 @@ export function SheetGroup({ title, footer, children }: { title?: string; footer
       {footer ? (
         <T
           size={font.caption}
-          tone="muted"
+          tone="text2"
           style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, lineHeight: 18 }}
         >
           {footer}
@@ -99,7 +99,7 @@ export function SheetOption({
             justifyContent: 'center',
           }}
         >
-          <I size={16} color={danger ? c.bad : selected ? c.accent : c.soft} strokeWidth={1.8} />
+          <I size={16} color={danger ? c.bad : selected ? c.accent : c.text2} strokeWidth={1.8} />
         </View>
       ) : null}
       <View style={{ flex: 1, gap: 2 }}>
@@ -107,7 +107,7 @@ export function SheetOption({
           {title}
         </T>
         {help ? (
-          <T size={font.caption} tone="muted" style={{ lineHeight: 17 }} numberOfLines={3}>
+          <T size={font.caption} tone="text2" style={{ lineHeight: 17 }} numberOfLines={3}>
             {help}
           </T>
         ) : null}

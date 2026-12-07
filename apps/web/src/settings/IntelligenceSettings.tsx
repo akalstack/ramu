@@ -254,7 +254,9 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
         </span>
       </div>
       <div className="mt-5 flex items-center justify-between gap-3 rounded-(--radius-m) bg-fill px-3 py-2.5">
-        <span className="text-control text-soft">{t('Skills Ramu learned, with their history, are in Skills.')}</span>
+        <span className="text-control text-muted-foreground">
+          {t('Skills Ramu learned, with their history, are in Skills.')}
+        </span>
         <Button size="sm" variant="secondary" onClick={() => openToolSettings('skills')}>
           {t('Open Skills')}
         </Button>

@@ -214,7 +214,7 @@ function Heading({ title, body }: { title: string; body?: string }) {
         {title}
       </T>
       {body ? (
-        <T tone="soft" style={{ textAlign: 'center', lineHeight: 22, maxWidth: 360 }}>
+        <T tone="text2" style={{ textAlign: 'center', lineHeight: 22, maxWidth: 360 }}>
           {body}
         </T>
       ) : null}
@@ -265,7 +265,7 @@ function ConnectStep({ t }: { t: Strings }) {
         <Note icon={UserRound}>{t.welcomeAccountHint}</Note>
       )}
       <View style={{ gap: space.xs, alignItems: 'center' }}>
-        <T size={font.control} tone="muted">
+        <T size={font.control} tone="text2">
           {t.onboardNoComputer}
         </T>
         <Button
@@ -291,8 +291,8 @@ function Note({ icon: Icon, children }: { icon: typeof Monitor; children: ReactN
         backgroundColor: c.fill,
       }}
     >
-      <Icon size={16} color={c.muted} style={{ marginTop: 2 }} />
-      <T size={font.control} tone="muted" style={{ flex: 1, lineHeight: 19 }}>
+      <Icon size={16} color={c.text2} style={{ marginTop: 2 }} />
+      <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
         {children}
       </T>
     </View>
@@ -401,7 +401,7 @@ function ConnectedStep({
       ) : null}
       {signedIn === false ? (
         <Card style={{ padding: space.m, gap: space.s }}>
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {t.onboardAlsoSignInHint}
           </T>
           <Button
@@ -417,19 +417,19 @@ function ConnectedStep({
 
 function ReachCopy({ t, plan }: { t: Strings; plan: ReachPlan }) {
   if (plan.kind === 'link-active')
-    return <T tone="soft">{plan.hostname ? fill(t.onboardLinkOn, plan.hostname) : t.onboardLinkOnNoName}</T>
-  if (plan.kind === 'offer-link') return <T tone="soft">{t.onboardOfferLink}</T>
-  if (plan.kind === 'on-computer') return <T tone="soft">{t.onboardOnComputer}</T>
+    return <T tone="text2">{plan.hostname ? fill(t.onboardLinkOn, plan.hostname) : t.onboardLinkOnNoName}</T>
+  if (plan.kind === 'offer-link') return <T tone="text2">{t.onboardOfferLink}</T>
+  if (plan.kind === 'on-computer') return <T tone="text2">{t.onboardOnComputer}</T>
   if (plan.kind !== 'full' && plan.kind !== 'blocked') return null
   const alternative = plan.alternative ? t[ALTERNATIVE_TEXT[ALTERNATIVE_COPY[plan.alternative]]] : null
   return (
     <View style={{ gap: space.s }}>
-      <T tone="soft">
+      <T tone="text2">
         {plan.kind === 'full' ? `${t.onboardLinkFull}. ${t.onboardLinkWaitlist}` : t[BLOCKED_TEXT[plan.reason]]}
       </T>
       {alternative ? (
         <>
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {t.onboardMeanwhile}
           </T>
           <T>{alternative}</T>

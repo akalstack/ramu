@@ -7,18 +7,24 @@
 @source "./";
 @theme inline {
   --color-window: var(--window);
-  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
   --color-raised: var(--raised);
-  --color-soft: var(--soft);
+  --color-sunken: var(--sunken);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  /* Only components/ui (upstream-owned) still says soft. */
+  --color-soft: var(--text-2);
   --color-brand: var(--accent);
   --color-brand-wash: var(--accent-wash);
+  --color-run: var(--run);
+  --color-need: var(--need);
   --color-ok: var(--ok);
-  --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-fill: var(--fill);
   --color-fill-hover: var(--fill-hover);
   --color-hover: var(--hover);
   --color-line: var(--line);
+  --color-line-2: var(--line-2);
   --color-edge: var(--edge);
   --color-primary-hover: var(--primary-hover);
   --font-sans: var(--sans);
@@ -28,10 +34,11 @@
   --text-control: var(--font-control);
   --text-body: var(--font-body);
   --text-chat: var(--font-chat);
+  --text-large: var(--font-large);
   --text-heading: var(--font-heading);
   --text-hero: var(--font-hero);
-  --color-background: var(--canvas);
-  --color-search-match: color-mix(in srgb, var(--accent) 28%, var(--canvas));
+  --color-background: var(--surface);
+  --color-search-match: color-mix(in srgb, var(--accent) 28%, var(--surface));
   --color-foreground: var(--text);
   --color-card: var(--raised-2);
   --color-card-foreground: var(--text);
@@ -42,16 +49,16 @@
   --color-secondary: var(--subtle);
   --color-secondary-foreground: var(--text);
   --color-muted: var(--subtle);
-  --color-muted-foreground: var(--muted);
+  --color-muted-foreground: var(--text-2);
   --color-accent: var(--pressed);
   --color-accent-foreground: var(--text);
   --color-destructive: var(--bad);
-  --color-border: var(--line-strong);
+  --color-border: var(--line-2);
   --color-input: transparent;
   --color-ring: var(--accent);
   /* shadcn's scale maps onto Ramu's one radius scale (styles.css :root). */
   --radius-sm: var(--radius-xs);
-  --radius-md: var(--radius-s);
+  --radius-md: var(--radius-chip);
   --radius-lg: var(--radius-row);
   --radius-xl: var(--radius-m);
 }

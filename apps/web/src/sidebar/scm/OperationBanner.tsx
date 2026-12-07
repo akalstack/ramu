@@ -47,7 +47,7 @@ export function OperationBanner({
         : t('{0} files still have conflicts. Open each to choose a side, or let AI resolve them.', { 0: left })
   return (
     <div
-      className="scm-operation flex flex-col gap-2 p-2.5 mb-2 [border:1px_solid_color-mix(in_srgb,_var(--warn)_40%,_transparent)] rounded-(--radius-s) [background:var(--warn-wash)] text-soft text-control leading-[18px]"
+      className="scm-operation flex flex-col gap-2 p-2.5 mb-2 [border:1px_solid_color-mix(in_srgb,_var(--need)_40%,_transparent)] rounded-(--radius-s) [background:var(--need-wash)] text-muted-foreground text-control leading-[18px]"
       role="status"
     >
       <span className="font-medium text-foreground">{rebase ? t('Rebase in progress') : t('Merge in progress')}</span>

@@ -73,7 +73,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
   }
   if (!online)
     return (
-      <T tone="muted" style={{ padding: space.xl, textAlign: 'center' }}>
+      <T tone="text2" style={{ padding: space.xl, textAlign: 'center' }}>
         {say('This computer is not reachable, so Computer use cannot be shown.')}
       </T>
     )
@@ -100,7 +100,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
             <Divider inset={space.l} />
             <View style={{ padding: space.l }}>
               <T weight="500">{say('App control')}</T>
-              <T size={font.caption} tone="muted" style={{ marginTop: 4, lineHeight: 18 }}>
+              <T size={font.caption} tone="text2" style={{ marginTop: 4, lineHeight: 18 }}>
                 {say(appControlHelp(status))}
               </T>
             </View>
@@ -143,7 +143,7 @@ function Readiness({ title, value }: { title: string; value: PlatformReadiness }
     <View style={{ padding: space.l, gap: 4 }}>
       <T weight="500">{value.unsupported ? title : `${title} · ${say(value.ready ? 'Ready' : 'Needs setup')}`}</T>
       {value.unsupported ? (
-        <T size={font.caption} tone="muted" style={{ lineHeight: 18 }}>
+        <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
           {say(value.unsupported)}
         </T>
       ) : null}
@@ -151,7 +151,7 @@ function Readiness({ title, value }: { title: string; value: PlatformReadiness }
         const fix = testDeviceFix(entry.item)
         return (
           <View key={entry.item} style={{ gap: 4 }}>
-            <T size={font.caption} tone="muted" style={{ lineHeight: 18 }}>
+            <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
               {say(entry.name)}: {entry.fix}
             </T>
             {fix?.kind === 'link' ? (
@@ -187,7 +187,7 @@ function DeviceRow({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
         <View style={{ flex: 1, gap: 2 }}>
           <T numberOfLines={1}>{title}</T>
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {detail}
           </T>
         </View>
@@ -311,7 +311,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
           <>
             <Divider inset={space.l} />
             <View style={{ padding: space.l, gap: space.s }}>
-              <T size={font.caption} tone="muted" style={{ lineHeight: 18 }}>
+              <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
                 {say('Installs Simlock and agent-device in Ramu’s tools folder. No Homebrew, nothing system-wide.')}
               </T>
               <Button
@@ -381,11 +381,11 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l }}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <T numberOfLines={1}>{point.projectName ?? say('Removed project')}</T>
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {point.name}
                     </T>
                     {point.stale ? (
-                      <T size={font.caption} tone="muted" style={{ lineHeight: 18 }}>
+                      <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
                         {say('Cannot be used now: {0}. Threads get a new device instead.', { 0: point.stale })}
                       </T>
                     ) : null}
@@ -416,7 +416,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                 <SheetOption
                   title={say(platform === 'ios' ? 'iPhone or iPad' : 'Android device')}
                   trailing={
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {status.defaults[platform] ?? ''}
                     </T>
                   }
@@ -488,7 +488,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
             <SheetOption
               title={say('Devices at once')}
               trailing={
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {status.maxRunning === null ? say('Automatic') : String(status.maxRunning)}
                 </T>
               }

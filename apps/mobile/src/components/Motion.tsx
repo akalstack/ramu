@@ -41,7 +41,7 @@ export function useReducedMotion() {
  * One animation for every mark of a kind, started by its first user and stopped with its last, so marks that appeared
  * at different moments move together.
  */
-function sharedLoop(start: (value: SharedValue<number>) => void) {
+export function sharedLoop(start: (value: SharedValue<number>) => void) {
   const value = makeMutable(0)
   let users = 0
   return {
@@ -89,7 +89,7 @@ export function Shimmer({
   const textStyle = [{ fontVariant: ['tabular-nums' as const] }, style]
   return (
     <View style={{ minWidth: 0 }}>
-      <T size={size} tone="muted" numberOfLines={1} style={textStyle}>
+      <T size={size} tone="text2" numberOfLines={1} style={textStyle}>
         {children}
       </T>
       {reduced ? null : (
@@ -136,7 +136,7 @@ export function ActivityText({
   return active && settled && !reduced ? (
     <Shimmer size={size}>{children}</Shimmer>
   ) : (
-    <T size={size} tone="muted" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+    <T size={size} tone="text2" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
       {children}
     </T>
   )
@@ -308,27 +308,6 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
       </View>
     </Reanimated.View>
   )
-}
-
-/** The working dot's breath, 0 to 1: the desktop's 1.6 s from full to a third and back. */
-const breath = sharedLoop((value) => {
-  const half = { duration: 800, easing: ReEasing.inOut(ReEasing.sin) }
-  value.value = withRepeat(withSequence(withTiming(1, half), withTiming(0, half)), -1)
-})
-
-/** A soft breathing pulse while `active` (a tool still running), settling back to full opacity when it stops. */
-export function Breathe({ active, children }: { active: boolean; children: ReactNode }) {
-  const reduced = useReducedMotion()
-  const covered = useScreenCovered()
-  const on = active && !reduced && !covered
-  breath.useRunning(on)
-  // How much of the shared breath shows: eases in and out so a mark that stops does not snap to full.
-  const depth = useSharedValue(on ? 1 : 0)
-  useEffect(() => {
-    depth.value = withTiming(on ? 1 : 0, { duration: reduced ? 0 : 220, easing: ReEasing.out(ReEasing.quad) })
-  }, [on, reduced, depth])
-  const style = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - 0.65 * breath.value.value * depth.value }))
-  return <Reanimated.View style={style}>{children}</Reanimated.View>
 }
 
 // Read synchronously by one-shot animations (expand/collapse) that run outside a component's render.

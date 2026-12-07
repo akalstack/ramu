@@ -123,7 +123,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
             {!statuses && online && !error ? (
               <ActivityIndicator color={c.accent} />
             ) : (
-              <T size={font.control} tone="muted">
+              <T size={font.control} tone="text2">
                 {statuses
                   ? t('No providers are installed on this computer.')
                   : error || t('Reconnect to check provider compatibility.')}
@@ -179,11 +179,11 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                       <ProviderIcon provider={provider} size={20} />
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
-                      <T weight="600" tone={enabled ? undefined : 'muted'}>
+                      <T weight="600" tone={enabled ? undefined : 'text2'}>
                         {providerName(provider)}
                       </T>
                       {line ? (
-                        <T size={font.caption} tone={problem ? 'bad' : 'muted'}>
+                        <T size={font.caption} tone={problem ? 'bad' : 'text2'}>
                           {line}
                         </T>
                       ) : null}

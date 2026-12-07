@@ -105,7 +105,7 @@ export function EditFromHereDialog({
               : t('Rewinds the thread to before this message. Your prompt and attachments return to the message box.')}
           </DialogDescription>
         </DialogHeader>
-        <blockquote className="mx-5 mb-4 line-clamp-3 rounded-(--radius-m) bg-(--bubble) px-3.5 py-2.5 text-control leading-[1.5] whitespace-pre-wrap text-(--text-body)">
+        <blockquote className="mx-5 mb-4 line-clamp-3 rounded-(--radius-m) bg-(--sunken) px-3.5 py-2.5 text-control leading-[1.5] whitespace-pre-wrap text-(--text)">
           {edit.text || t('(attachments only)')}
           {edit.files.length > 0 && (
             <span className="mt-1 flex items-center gap-1 text-caption text-muted-foreground">

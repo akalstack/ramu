@@ -167,7 +167,9 @@ export function TerminalPanel({
         {dock === 'right' ? null : position === 'top' ? (
           tabList
         ) : (
-          <span className="terminal-panel-title pl-2 text-control font-medium text-soft">{t('Terminal')}</span>
+          <span className="terminal-panel-title pl-2 text-control font-medium text-muted-foreground">
+            {t('Terminal')}
+          </span>
         )}
         {viewOnly ? (
           <Button
@@ -448,7 +450,7 @@ function TerminalTab({
         beginDrag('terminal')
       }}
       onDragEnd={() => setActiveDrag(null)}
-      className={`terminal-tab [&.active]:bg-accent [&.active]:text-foreground [&_>_button[role='tab']]:[border:none] [&_>_button[role='tab']]:bg-transparent [&_>_button[role='tab']]:min-w-0 [&_>_button[role='tab']]:h-[26px] [&_>_button[role='tab']]:min-h-[26px] [&_>_button[role='tab']]:p-[0_4px_0_8px] [&_>_button[role='tab']]:gap-1.5 [&_>_button[role='tab']]:text-control [&_>_button[role='tab']]:text-inherit [&_>_button[role='tab']]:rounded-(--radius-s) [&_>_button[role='tab']_span]:overflow-hidden [&_>_button[role='tab']_span]:text-ellipsis [&_>_button[role='tab']_span]:whitespace-nowrap [&_>_button[role='tab']_svg]:flex-none [.tabs-right_&_>_button[role='tab']]:flex-1 [&_[role='tab']_>_span]:relative [&_[role='tab']_>_span]:top-[-1px] [&:hover]:bg-hover [&:hover]:text-soft [&:hover_.terminal-tab-close]:opacity-100 [&.active_.terminal-tab-close]:opacity-100 [&_[data-slot='tabs-trigger']::after]:hidden flex items-center text-muted-foreground flex-none h-[26px] rounded-(--radius-s) [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] ${active ? ' active' : ''}`}
+      className={`terminal-tab [&.active]:bg-accent [&.active]:text-foreground [&_>_button[role='tab']]:[border:none] [&_>_button[role='tab']]:bg-transparent [&_>_button[role='tab']]:min-w-0 [&_>_button[role='tab']]:h-[26px] [&_>_button[role='tab']]:min-h-[26px] [&_>_button[role='tab']]:p-[0_4px_0_8px] [&_>_button[role='tab']]:gap-1.5 [&_>_button[role='tab']]:text-control [&_>_button[role='tab']]:text-inherit [&_>_button[role='tab']]:rounded-(--radius-s) [&_>_button[role='tab']_span]:overflow-hidden [&_>_button[role='tab']_span]:text-ellipsis [&_>_button[role='tab']_span]:whitespace-nowrap [&_>_button[role='tab']_svg]:flex-none [.tabs-right_&_>_button[role='tab']]:flex-1 [&_[role='tab']_>_span]:relative [&_[role='tab']_>_span]:top-[-1px] [&:hover]:bg-hover [&:hover]:text-muted-foreground [&:hover_.terminal-tab-close]:opacity-100 [&.active_.terminal-tab-close]:opacity-100 [&_[data-slot='tabs-trigger']::after]:hidden flex items-center text-muted-foreground flex-none h-[26px] rounded-(--radius-s) [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] ${active ? ' active' : ''}`}
       onContextMenu={context.onContextMenu}
       onKeyDown={context.onKeyDown}
     >

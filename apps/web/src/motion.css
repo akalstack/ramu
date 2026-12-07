@@ -27,3 +27,20 @@
     animation: none;
   }
 }
+
+/* The running ring: the app's one looping animation. Reduce Motion (system or in-app) leaves it a still ring. */
+.status-glyph-spin {
+  transform-box: view-box;
+  transform-origin: 7px 7px;
+  animation: status-spin 900ms linear infinite;
+}
+@keyframes status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-glyph-spin {
+    animation: none;
+  }
+}

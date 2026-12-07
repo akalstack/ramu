@@ -34,14 +34,14 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
   // The Dynamic Island is always black, so it takes the dark colors; the Lock Screen follows the system.
   const toneColor = (which: string, island: boolean) =>
     stale
-      ? pick('#a1a1a8', '#6b6b73', island)
+      ? pick('#a5a5ae', '#6e6e78', island)
       : which === 'attention'
-        ? pick('#ffb340', '#a35f00', island)
+        ? pick('#f2b149', '#a15f00', island)
         : which === 'failed'
-          ? pick('#ff6961', '#c62828', island)
+          ? pick('#ff6f66', '#c8312b', island)
           : which === 'done'
-            ? pick('#5fd38d', '#2e7d32', island)
-            : pick('#b7a6f3', '#5b40ad', island)
+            ? pick('#4cc77a', '#1a7f45', island)
+            : pick('#9d90ff', '#5b47e6', island)
   const accent = toneColor(tone, false)
   const islandAccent = toneColor(tone, true)
   // Ramu's own mark, a template image in the activity's asset catalog, in the system's primary color: white on the

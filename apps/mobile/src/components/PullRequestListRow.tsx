@@ -80,25 +80,25 @@ export function PullRequestListRow({
           <T size={font.body - 1} weight="500" numberOfLines={2} style={{ flex: 1 }}>
             {pr.title}
           </T>
-          <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+          <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
             {ago(pr.updatedAt)}
           </T>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           <BrandIcon brand={forgeBrand(row.service)} size={11} />
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {[`${pullRequestRepoLabel(row)} ${pullRequestRef(row.service, pr.number)}`, pr.author]
               .filter(Boolean)
               .join(' · ')}
           </T>
           {hostName ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: 120, flexShrink: 0 }}>
-              <Monitor size={11} color={c.muted} />
-              <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+              <Monitor size={11} color={c.text2} />
+              <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {hostName}
               </T>
               {elsewhere ? (
-                <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                   {`+${elsewhere}`}
                 </T>
               ) : null}
@@ -107,7 +107,7 @@ export function PullRequestListRow({
         </View>
         {/* On whom it waits and for what, under the facts and above the short stage. */}
         {pullRequestWaitingDetail(row.stage, pr.waiting, say) ? (
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {pullRequestWaitingDetail(row.stage, pr.waiting, say)}
           </T>
         ) : null}
@@ -119,8 +119,8 @@ export function PullRequestListRow({
               accessibilityLabel={say('Open review threads')}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 }}
             >
-              <MessageSquare size={11} color={c.muted} />
-              <T size={font.caption} tone="muted">
+              <MessageSquare size={11} color={c.text2} />
+              <T size={font.caption} tone="text2">
                 {String(pr.openThreads)}
               </T>
             </View>
@@ -147,13 +147,13 @@ export function PullRequestListRow({
                 flexShrink: 1,
               }}
             >
-              <T size={11} weight="500" tone="soft" numberOfLines={1}>
+              <T size={11} weight="500" tone="text2" numberOfLines={1}>
                 {label}
               </T>
             </View>
           ))}
           {thread ? (
-            <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 2 }}>
+            <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 2 }}>
               {say('In {0}', { 0: thread.title })}
             </T>
           ) : null}

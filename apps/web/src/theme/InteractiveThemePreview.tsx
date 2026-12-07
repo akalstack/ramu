@@ -77,7 +77,7 @@ export function InteractiveThemePreview({
       ref={root}
       role="region"
       aria-label={t('Interactive theme preview')}
-      className="relative h-64 overflow-hidden rounded-(--radius-s) bg-canvas"
+      className="relative h-64 overflow-hidden rounded-(--radius-s) bg-surface"
     >
       {url && (
         <ContentFrame

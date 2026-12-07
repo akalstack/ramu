@@ -56,7 +56,7 @@ export function ElicitationCard({
     status.outcome === 'answered' ? t('Submitted') : status.outcome === 'declined' ? t('Declined') : t('Cancelled')
   return (
     <div
-      className={`${REQUEST_CARD_CLASS} elicitation-card [&_pre]:text-soft`}
+      className={`${REQUEST_CARD_CLASS} elicitation-card [&_pre]:text-muted-foreground`}
       data-elicitation-request={request.requestId}
       data-question-request={request.requestId}
     >

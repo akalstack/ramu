@@ -71,7 +71,7 @@ export function SecretEntry({
         <KeyRound size={14} aria-hidden />
         {t('Add a secret')}
       </strong>
-      <label htmlFor={`${id}-label`} className="text-caption text-soft">
+      <label htmlFor={`${id}-label`} className="text-caption text-muted-foreground">
         {t('Name')}
       </label>
       <Input
@@ -84,7 +84,7 @@ export function SecretEntry({
         disabled={busy}
         onChange={(event) => setLabel(event.target.value)}
       />
-      <label htmlFor={`${id}-value`} className="text-caption text-soft">
+      <label htmlFor={`${id}-value`} className="text-caption text-muted-foreground">
         {t('Value')}
       </label>
       <div className="flex items-center gap-1">
@@ -113,7 +113,7 @@ export function SecretEntry({
       {/* Kept variables are entered only on the host running Ramu, as on an agent's request card. */}
       {isLocal && (
         <>
-          <label htmlFor={`${id}-env`} className="text-caption text-soft">
+          <label htmlFor={`${id}-env`} className="text-caption text-muted-foreground">
             {t('Keep for later threads as (optional)')}
           </label>
           <Input
@@ -182,7 +182,7 @@ export function SecretGuard({
       }}
     >
       <strong className="flex items-center gap-1.5">
-        <ShieldAlert size={14} className="text-warn" aria-hidden />
+        <ShieldAlert size={14} className="text-need" aria-hidden />
         {kinds.length === 1
           ? t('{0} in your message', { 0: named })
           : t('{0} possible secrets in your message: {1}', { 0: kinds.length, 1: named })}

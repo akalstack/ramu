@@ -72,7 +72,7 @@ export function StartupScreen({ ready, children }: { ready: boolean; children: R
           accessibilityLabel={say('Starting Ramu')}
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: c.canvas, alignItems: 'center', justifyContent: 'center' },
+            { backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
             fade,
           ]}
         >

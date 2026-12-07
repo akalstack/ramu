@@ -21,7 +21,9 @@ export function RecordingCard({ recording }: { recording: ThreadRecording }) {
     >
       <header className="flex min-w-0 items-center gap-2">
         <Clapperboard size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 truncate font-medium text-soft">{t('Recording of {0}', { 0: recording.name })}</span>
+        <span className="min-w-0 truncate font-medium text-muted-foreground">
+          {t('Recording of {0}', { 0: recording.name })}
+        </span>
       </header>
       {recording.video && <Attachments files={[recording.video]} />}
       {recording.error && <p className="m-0 text-caption text-bad break-words">{t(recording.error)}</p>}

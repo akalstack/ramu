@@ -1,18 +1,9 @@
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
+import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
 import { useQueries } from '@tanstack/react-query'
-import {
-  CircleCheck,
-  CircleDot,
-  CircleX,
-  Eye,
-  GitMerge,
-  GitPullRequest,
-  MessageSquare,
-  RefreshCw,
-  type LucideIcon,
-} from '@/icons'
+import { CircleX, Eye, GitMerge, GitPullRequest, MessageSquare, RefreshCw, type LucideIcon } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
 import { RowButton } from '@/components/row-button'
@@ -148,11 +139,9 @@ export function useOpenPullRequestRows(): MergedPullRequestRow[] {
 }
 
 function ChecksMark({ checks }: { checks: PullRequestSummary['checks'] }) {
-  if (checks === 'failure') return <CircleX size={11} className="flex-none text-bad" aria-label={t('Checks failing')} />
-  if (checks === 'pending')
-    return <CircleDot size={11} className="flex-none text-warn" aria-label={t('Checks running')} />
-  if (checks === 'success')
-    return <CircleCheck size={11} className="flex-none text-ok" aria-label={t('Checks passed')} />
+  if (checks === 'failure') return <StatusGlyph status="failed" size={12} label={t('Checks failing')} />
+  if (checks === 'pending') return <StatusGlyph status="running" size={12} label={t('Checks running')} />
+  if (checks === 'success') return <StatusGlyph status="done" size={12} label={t('Checks passed')} />
   return null
 }
 

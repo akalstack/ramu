@@ -231,7 +231,7 @@ export function AppearanceSettings({
       </SettingsRow>
       <div className="settings-appearance-sample flex items-center gap-2.5 p-3.5 [border:1px_solid_transparent] rounded-(--radius-s) flex-wrap mt-4 bg-fill">
         <span
-          className={`accent-swatch w-4 h-4 rounded-full accent-${draft.accent} [&.accent-blue]:bg-[#0a84ff] [&.accent-violet]:bg-[#7652d4] [&.accent-teal]:bg-[#087f7b]`}
+          className={`accent-swatch w-4 h-4 rounded-full accent-${draft.accent} [&.accent-blue]:bg-[#0a84ff] [&.accent-violet]:bg-[#5b47e6] [&.accent-teal]:bg-[#087f7b]`}
         />
         <span>{t('Project workspace')}</span>
         <span className="muted text-muted-foreground">{t('Preview of your primary accent')}</span>

@@ -167,7 +167,7 @@ function UndoFiles({
                 {preview.files.map((f) => (
                   <div
                     key={f.fileId}
-                    className={`undo-file [&.active]:bg-brand-wash [&_>_button]:flex-1 [&_>_button]:min-w-0 [&_>_button]:grid [&_>_button]:[justify-content:start] [&_>_button]:gap-[3px] [&_>_button]:p-[5px_0] [&_>_button]:text-left [&_>_button]:whitespace-normal [&_.chip]:[justify-self:start] [&_.chip]:text-[length:10px] [&.conflict_.chip]:text-warn [&.unavailable_.chip]:text-warn [&.ready_.chip]:text-ok flex items-center gap-2 p-[4px_8px] rounded-(--radius-m) ${f.status}${fileId === f.fileId ? ' active' : ''}`}
+                    className={`undo-file [&.active]:bg-brand-wash [&_>_button]:flex-1 [&_>_button]:min-w-0 [&_>_button]:grid [&_>_button]:[justify-content:start] [&_>_button]:gap-[3px] [&_>_button]:p-[5px_0] [&_>_button]:text-left [&_>_button]:whitespace-normal [&_.chip]:[justify-self:start] [&_.chip]:text-[length:10px] [&.conflict_.chip]:text-need [&.unavailable_.chip]:text-need [&.ready_.chip]:text-ok flex items-center gap-2 p-[4px_8px] rounded-(--radius-m) ${f.status}${fileId === f.fileId ? ' active' : ''}`}
                   >
                     <Checkbox
                       aria-label={t('Restore {0}', { '0': f.path })}
@@ -191,7 +191,7 @@ function UndoFiles({
                       <span className="muted text-muted-foreground small text-caption">{f.repoName}</span>
                       <Badge
                         variant="outline"
-                        className="chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-soft whitespace-nowrap"
+                        className="chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-muted-foreground whitespace-nowrap"
                       >
                         {statusLabel[f.status]}
                       </Badge>

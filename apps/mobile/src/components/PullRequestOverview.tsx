@@ -25,14 +25,14 @@ import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
 import { copyText } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
-import { Card, Divider, T, tap } from './ui'
+import { Card, Divider, T, paletteTone, tap } from './ui'
 import { PullRequestGlyph, StageText } from './PullRequestParts'
 import { Glass } from './Glass'
 import { GlassButton } from './Screen'
 import { ReadableColumn } from './ReadableColumn'
 
 const STATE_LABEL = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' } as const
-const STATE_TONE = { open: 'ok', draft: 'muted', merged: 'accent', closed: 'bad' } as const
+const STATE_TONE = { open: 'ok', draft: 'text2', merged: 'accent', closed: 'bad' } as const
 
 /** A branch name that copies itself on tap, as the services let you grab it. */
 function BranchName({ name }: { name: string }) {
@@ -48,7 +48,7 @@ function BranchName({ name }: { name: string }) {
       }}
       style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
     >
-      <T size={font.caption} mono tone="muted" numberOfLines={1}>
+      <T size={font.caption} mono tone="text2" numberOfLines={1}>
         {name}
       </T>
     </Pressable>
@@ -72,7 +72,7 @@ export function PullRequestIdentity({
   const { c } = useTheme()
   const glyph = pullRequestGlyph(pr)
   const tone = STATE_TONE[glyph]
-  const wash = { ok: c.okWash, muted: c.fill, accent: c.accentSoft, bad: c.badWash }[tone]
+  const wash = { ok: c.okWash, text2: c.fill, accent: c.accentSoft, bad: c.badWash }[tone]
   return (
     <View style={{ gap: space.s }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
@@ -92,7 +92,7 @@ export function PullRequestIdentity({
             {say(STATE_LABEL[glyph])}
           </T>
         </View>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {pullRequestRef(service, pr.number)}
         </T>
         {pr.additions !== undefined || pr.deletions !== undefined ? (
@@ -106,19 +106,19 @@ export function PullRequestIdentity({
       <T size={font.heading} weight="700" selectable style={{ lineHeight: 26 }}>
         {pr.title}
       </T>
-      <T size={font.caption} tone="muted" numberOfLines={1}>
+      <T size={font.caption} tone="text2" numberOfLines={1}>
         {[pr.author, say('updated {0}', { 0: ago(pr.updatedAt) }), pr.fork ? say('From a fork') : null]
           .filter(Boolean)
           .join(' · ')}
       </T>
       {pullRequestWaitingDetail(stage, pr.waiting, say) ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {pullRequestWaitingDetail(stage, pr.waiting, say)}
         </T>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <BranchName name={pr.baseBranch} />
-        <ArrowLeft size={11} color={c.muted} />
+        <ArrowLeft size={11} color={c.text2} />
         <BranchName name={pr.headBranch} />
       </View>
       {pr.labels?.length ? (
@@ -133,7 +133,7 @@ export function PullRequestIdentity({
                 backgroundColor: c.fill,
               }}
             >
-              <T size={font.caption} tone="soft">
+              <T size={font.caption} tone="text2">
                 {label}
               </T>
             </View>
@@ -179,7 +179,7 @@ export function PullRequestReadinessCard({
   const say = useSay()
   const { c } = useTheme()
   if (pr.state !== 'open') return null
-  const color = (tone: ReadinessTone) => (tone === 'muted' ? c.muted : c[tone])
+  const color = (tone: ReadinessTone) => c[paletteTone(tone)]
   const waiting = READINESS_WAITING[step]
   return (
     <Card>
@@ -205,11 +205,11 @@ export function PullRequestReadinessCard({
               })}
             >
               <Icon size={16} color={color(row.tone)} />
-              <T size={font.control} tone="soft" style={{ flex: 1 }}>
+              <T size={font.control} tone="text2" style={{ flex: 1 }}>
                 {say(row.text, row.values)}
               </T>
               {extra}
-              {press ? <ChevronRight size={15} color={c.muted} /> : null}
+              {press ? <ChevronRight size={15} color={c.text2} /> : null}
             </Pressable>
           </View>
         )
@@ -217,7 +217,7 @@ export function PullRequestReadinessCard({
       {waiting ? (
         <>
           <Divider />
-          <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
+          <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
             {say(waiting)}
           </T>
         </>
@@ -261,16 +261,16 @@ export function PullRequestWorkRow({
         backgroundColor: pressed ? c.pressed : 'transparent',
       })}
     >
-      <Icon size={17} color={c.soft} />
+      <Icon size={17} color={c.text2} />
       <View style={{ flex: 1, gap: 2 }}>
         <T weight="500">{title}</T>
         {help ? (
-          <T size={font.caption} tone="muted" numberOfLines={2}>
+          <T size={font.caption} tone="text2" numberOfLines={2}>
             {help}
           </T>
         ) : null}
       </View>
-      <ChevronRight size={15} color={c.muted} />
+      <ChevronRight size={15} color={c.text2} />
     </Pressable>
   )
 }
@@ -288,8 +288,8 @@ export function PullRequestNote({ icon: Icon = WifiOff, children }: { icon?: Luc
         backgroundColor: c.raised2,
       }}
     >
-      <Icon size={15} color={c.muted} style={{ marginTop: 2 }} />
-      <T size={font.caption} tone="soft" style={{ flex: 1, lineHeight: 18 }}>
+      <Icon size={15} color={c.text2} style={{ marginTop: 2 }} />
+      <T size={font.caption} tone="text2" style={{ flex: 1, lineHeight: 18 }}>
         {children}
       </T>
     </View>
@@ -392,8 +392,8 @@ export function PullRequestActionBar({
                 paddingHorizontal: space.l,
               }}
             >
-              <NoteIcon size={15} color={c.muted} />
-              <T size={font.control} tone="muted" numberOfLines={2} style={{ flexShrink: 1, textAlign: 'center' }}>
+              <NoteIcon size={15} color={c.text2} />
+              <T size={font.control} tone="text2" numberOfLines={2} style={{ flexShrink: 1, textAlign: 'center' }}>
                 {note.text}
               </T>
             </Glass>

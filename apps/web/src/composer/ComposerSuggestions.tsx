@@ -473,7 +473,7 @@ export function ComposerSuggestions({
           </span>
           <Badge
             variant="outline"
-            className="shrink-0 chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-soft whitespace-nowrap"
+            className="shrink-0 chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-muted-foreground whitespace-nowrap"
           >
             {t(choice.kind)}
           </Badge>

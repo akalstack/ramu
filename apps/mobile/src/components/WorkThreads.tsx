@@ -384,13 +384,13 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
                 accessibilityLiveRegion="polite"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
               >
-                <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.7 }] }} />
-                <T size={font.caption} tone="muted">
+                <ActivityIndicator size="small" color={c.text2} style={{ transform: [{ scale: 0.7 }] }} />
+                <T size={font.caption} tone="text2">
                   {say('Syncing…')}
                 </T>
               </View>
             ) : row.right ? (
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {translate(store.language, row.right)}
               </T>
             ) : undefined
@@ -423,14 +423,14 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
             backgroundColor: pressed ? c.pressed : 'transparent',
           })}
         >
-          <CircleCheck size={16} color={c.soft} strokeWidth={1.8} />
+          <CircleCheck size={16} color={c.text2} strokeWidth={1.8} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
               <T weight="600">{translate(store.language, 'Done')}</T>
-              <Disclosure open={!row.closed} size={13} color={c.muted} />
+              <Disclosure open={!row.closed} size={13} color={c.text2} />
             </View>
             {row.closed ? (
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {translate(store.language, '{count} threads', { count: row.count })}
               </T>
             ) : null}
@@ -447,7 +447,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
           }}
           style={{ paddingVertical: 11 }}
         >
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {loadingOlder
               ? translate(store.language, 'Loading…')
               : translate(store.language, 'Show {count} more', { count: row.count })}
@@ -458,7 +458,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
           onPress={() => (row.group ? toggle(setExpanded, row.group) : setHistoryLimit((limit) => limit + 20))}
           style={{ paddingVertical: 11 }}
         >
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {row.group
               ? row.hidden
                 ? translate(store.language, 'Show {count} more', { count: row.hidden })
@@ -584,7 +584,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
         keyboardDismissMode="on-drag"
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.muted} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />}
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Work')}</LargeTitle>
@@ -602,8 +602,8 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
                   gap: space.m,
                 }}
               >
-                <WifiOff size={16} color={c.muted} />
-                <T size={font.control} tone="muted" style={{ flex: 1, lineHeight: 19 }}>
+                <WifiOff size={16} color={c.text2} />
+                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
                   {t.offlineHint}
                 </T>
               </View>
@@ -626,12 +626,12 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
                   gap: space.m,
                 }}
               >
-                <Unlink size={16} color={c.muted} />
+                <Unlink size={16} color={c.text2} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <T size={font.control} weight="600">
                     {t.revokedTitle}
                   </T>
-                  <T size={font.control} tone="muted" style={{ lineHeight: 19 }}>
+                  <T size={font.control} tone="text2" style={{ lineHeight: 19 }}>
                     {t.revokedHint}
                   </T>
                   <T size={font.control} tone="accent" weight="600">
@@ -687,8 +687,8 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
           <>
             {filtering && !mine.length ? (
               <View style={{ alignItems: 'center', padding: space.xl * 2, gap: space.m }}>
-                <Search size={26} color={c.placeholder} />
-                <T tone="muted">{t.homeNoMatch}</T>
+                <Search size={26} color={c.text3} />
+                <T tone="text2">{t.homeNoMatch}</T>
                 <Pressable
                   onPress={() => {
                     tap()
@@ -708,11 +708,11 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
             ) : (
               <View style={{ alignItems: 'center', padding: space.xl * 2, gap: space.m }}>
                 {sync === 'offline' ? (
-                  <WifiOff size={28} color={c.placeholder} />
+                  <WifiOff size={28} color={c.text3} />
                 ) : (
-                  <MessagesSquare size={28} color={c.placeholder} />
+                  <MessagesSquare size={28} color={c.text3} />
                 )}
-                <T tone="muted">{sync === 'offline' ? say('Host is offline') : t.empty}</T>
+                <T tone="text2">{sync === 'offline' ? say('Host is offline') : t.empty}</T>
               </View>
             )}
           </>

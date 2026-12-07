@@ -28,7 +28,7 @@ export function InputRequests({ chat }: { chat: Chat }) {
   if (waiting)
     return (
       <View style={{ padding: space.m, gap: space.s, alignItems: 'flex-start' }}>
-        <T tone="muted">{say('The question is still loading.')}</T>
+        <T tone="text2">{say('The question is still loading.')}</T>
         <Button
           kind="secondary"
           title={say('Open thread to answer')}
@@ -41,13 +41,13 @@ export function InputRequests({ chat }: { chat: Chat }) {
       <View style={{ padding: space.m, gap: space.m }}>
         {requests.map((request) => (
           <View key={request.id}>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {request.requestSource?.name ?? say('Main thread')}
             </T>
             {online ? (
               <TranscriptItemView item={request} chat={chat} />
             ) : (
-              <T tone="muted">{say('Reconnect to answer this request.')}</T>
+              <T tone="text2">{say('Reconnect to answer this request.')}</T>
             )}
           </View>
         ))}

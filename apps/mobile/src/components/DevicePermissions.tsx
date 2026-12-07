@@ -148,7 +148,7 @@ export function PermissionNeeded({ computerId, permission }: { computerId: strin
   const store = useStore()
   return (
     <View style={{ gap: space.s }}>
-      <T size={font.control} tone="muted">
+      <T size={font.control} tone="text2">
         {translate(store.language, 'This device needs {0} on this host.', {
           0: translate(store.language, PERMISSION_LABEL[permission]),
         })}

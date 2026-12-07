@@ -65,7 +65,7 @@ export function Section({
               </T>
             </Pressable>
           ) : count ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {count}
             </T>
           ) : undefined
@@ -108,11 +108,11 @@ export function Nothing({
   const { c } = useTheme()
   return (
     <View style={{ alignItems: 'center', paddingVertical: space.xl * 2, paddingHorizontal: space.xl, gap: space.s }}>
-      <I size={28} color={c.placeholder} />
+      <I size={28} color={c.text3} />
       <T weight="600" style={{ textAlign: 'center' }}>
         {title}
       </T>
-      <T tone="muted" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
+      <T tone="text2" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
         {detail}
       </T>
     </View>

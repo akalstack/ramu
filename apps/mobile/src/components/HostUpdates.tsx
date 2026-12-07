@@ -123,7 +123,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
         <T size={font.control} numberOfLines={1}>
           {label}
         </T>
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {detail}
         </T>
       </View>
@@ -165,7 +165,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
   const count = summary.providers.length + (summary.nextVersion ? 1 : 0)
   return (
     <View style={{ gap: space.xs }}>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {line.join(' · ') || (count || summary.waiting.length ? '' : say('Up to date'))}
       </T>
       {nextVersion || outdated
@@ -195,7 +195,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
             <T size={font.control} numberOfLines={1}>
               {`${entry.provider === 'ramu' ? 'Ramu' : providerName(entry.provider)} ${entry.version}`}
             </T>
-            <T size={font.caption} tone="muted" numberOfLines={1}>
+            <T size={font.caption} tone="text2" numberOfLines={1}>
               {entry.until
                 ? say('Out less than a day; offered in {0}h', { 0: hoursUntil(entry.until) })
                 : say('Out less than a day')}
@@ -215,7 +215,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
               opacity: busy ? 0.6 : 1,
             })}
           >
-            <T size={font.control} weight="500" tone="muted">
+            <T size={font.control} weight="500" tone="text2">
               {busy === entry.provider ? say('Updating…') : say('Update now')}
             </T>
           </Pressable>

@@ -47,7 +47,9 @@ function Short<T>({ items, render }: { items: T[]; render: (item: T) => ReactNod
       {rest.length > 0 && (
         <li>
           <details>
-            <summary className="cursor-pointer text-soft">{t('and {0} more', { '0': rest.length })}</summary>
+            <summary className="cursor-pointer text-muted-foreground">
+              {t('and {0} more', { '0': rest.length })}
+            </summary>
             <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
               {rest.map((item, index) => (
                 <li key={index} className="min-w-0">
@@ -76,7 +78,7 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
             items={contents.skills}
             render={(skill) => (
               <span className="block truncate" title={skill.description}>
-                <span className="text-soft">{skill.name}</span>
+                <span className="text-muted-foreground">{skill.name}</span>
                 {skill.description ? ` — ${skill.description}` : ''}
               </span>
             )}
@@ -120,7 +122,7 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
                 {contents.cli.reads.map((read) => (
                   <code
                     key={read}
-                    className="rounded-(--radius-xs) bg-fill px-1.5 py-0.5 font-mono text-micro text-soft"
+                    className="rounded-(--radius-xs) bg-fill px-1.5 py-0.5 font-mono text-micro text-muted-foreground"
                   >
                     {read}
                   </code>
@@ -207,7 +209,7 @@ export function PluginHeading({
     <div className="flex items-start gap-3">
       <ExtensionIcon name={contents.name} picture={pluginPicture(pluginSourceAddress(source))} size={44} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {contents.description && <p className="m-0 text-control text-soft">{contents.description}</p>}
+        {contents.description && <p className="m-0 text-control text-muted-foreground">{contents.description}</p>}
         <div className="flex flex-wrap items-center gap-1">
           {source.kind !== 'built-in' && (
             <TrustBadges

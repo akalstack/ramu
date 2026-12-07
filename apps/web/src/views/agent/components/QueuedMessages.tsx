@@ -193,7 +193,7 @@ function HostQueuedRow({
         <Button
           variant="ghost"
           size="icon-xs"
-          className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-soft disabled:pointer-events-none`}
+          className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-muted-foreground disabled:pointer-events-none`}
           aria-label={busyAgent ? translate('Steer') : translate('Send now')}
           disabled={configuring || editing || (busyAgent && !supportsSteering)}
           onClick={sendNow}
@@ -262,7 +262,7 @@ function OutboxRow({
           <Button
             variant="ghost"
             size="icon-xs"
-            className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-soft disabled:pointer-events-none`}
+            className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-muted-foreground disabled:pointer-events-none`}
             aria-label={translate('Retry')}
             disabled={hostOffline || readOnly || editing}
             onClick={() => outbox(host).retry(item.id)}

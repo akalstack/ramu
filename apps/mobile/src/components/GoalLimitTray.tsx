@@ -37,7 +37,7 @@ export function GoalLimitTray({ chatId, readOnly }: { chatId: string; readOnly: 
         onOpen={() => setOpen(true)}
       />
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Goal turn limit reached')}>
-        <T tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+        <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {say('Stopped after {0} automatic turns, before the goal was finished', { 0: notice.turns })}
         </T>
         <SheetGroup>

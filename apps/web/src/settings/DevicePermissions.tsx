@@ -251,7 +251,7 @@ export function HostCeiling({
         onChange={stageAccess}
       />
       {access !== 'edits' && (
-        <p className="m-0 text-caption text-warn" role="note">
+        <p className="m-0 text-caption text-need" role="note">
           {t(
             'The other host’s agent writes what these threads do. If it is compromised, it can run commands here without asking you.',
           )}

@@ -21,7 +21,7 @@ export function DeviceIcon({ os, name = '', size = 17 }: { os?: DeviceOs; name?:
   const xml = mark ? markXml(`os:${mark}`, scheme) : undefined
   return (
     <View>
-      <Shape size={size} color={c.soft} strokeWidth={1.8} />
+      <Shape size={size} color={c.text2} strokeWidth={1.8} />
       {xml ? (
         <View
           style={{

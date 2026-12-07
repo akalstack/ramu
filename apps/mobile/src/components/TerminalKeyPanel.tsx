@@ -35,7 +35,7 @@ export function TerminalKeyPanel({
       >
         {terminalKeyGroups.map((group) => (
           <View key={group.title} style={{ gap: space.xs }}>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say(group.title)}
             </T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -87,11 +87,11 @@ export function TerminalKeyPanel({
               backgroundColor: pressed ? c.pressed : c.fill,
             })}
           >
-            <RotateCcw size={15} color={c.soft} />
+            <RotateCcw size={15} color={c.text2} />
             <T size={font.control}>{say('Reset key rail')}</T>
           </Pressable>
         ) : null}
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say(
             'Press a key to send it. Long press to add or remove it on the key rail; highlighted keys are on the rail.',
           )}

@@ -20,5 +20,5 @@ export interface InteractiveFrameProps {
 /** Browser companion stays a static fallback until a dedicated document origin is available. */
 export default function InteractiveFrame(_props: InteractiveFrameProps) {
   const { language } = useStore()
-  return <T tone="muted">{translate(language, 'Open this content in the desktop or mobile app to interact.')}</T>
+  return <T tone="text2">{translate(language, 'Open this content in the desktop or mobile app to interact.')}</T>
 }

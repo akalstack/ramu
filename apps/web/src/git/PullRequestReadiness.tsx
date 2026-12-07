@@ -11,7 +11,7 @@ type Tone = 'ok' | 'warn' | 'bad' | 'muted'
 
 const TONE: Record<Tone, string> = {
   ok: 'text-ok',
-  warn: 'text-warn',
+  warn: 'text-need',
   bad: 'text-bad',
   muted: 'text-muted-foreground',
 }
@@ -38,7 +38,7 @@ function Row({ tone, icon, children }: { tone: Tone; icon: ReactNode; children: 
   return (
     <li className="flex min-w-0 items-center gap-2.5 py-1.5 text-control">
       <span className={cn('flex flex-none', TONE[tone])}>{icon}</span>
-      <span className="min-w-0 flex-1 text-soft">{children}</span>
+      <span className="min-w-0 flex-1 text-muted-foreground">{children}</span>
     </li>
   )
 }

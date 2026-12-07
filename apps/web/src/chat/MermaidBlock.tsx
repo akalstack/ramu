@@ -212,7 +212,7 @@ export function MermaidBlock({ source }: { source: string }) {
         <p className="px-3.5 pb-3 text-caption text-muted-foreground">{t('Rendering diagram…')}</p>
       )}
       {sourceShown && (
-        <CodeBlockContent className="px-3.5 py-3 text-[length:0.88em] leading-[1.6] text-(--text-body)">
+        <CodeBlockContent className="px-3.5 py-3 text-[length:0.88em] leading-[1.6] text-(--text)">
           {source}
         </CodeBlockContent>
       )}

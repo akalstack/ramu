@@ -28,7 +28,8 @@ import {
   X,
   Zap,
 } from '@/icons'
-import { StateDot, WorkingDot } from '../sidebar/projects/TaskStateIcon'
+import { WorkingDot } from '../sidebar/projects/TaskStateIcon'
+import { StatusGlyph } from '@/components/status-glyph'
 import { runTone } from '@ramu/shared/routineRuns'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { RoutineStepsEditor } from './RoutineSteps'
@@ -364,7 +365,7 @@ function RoutineRow({
         lastRun?.status === 'running' ? (
           <WorkingDot label={t('running')} />
         ) : lastRun?.status === 'needs-input' ? (
-          <StateDot kind="dot warn" label={t('needs-input')} />
+          <StatusGlyph status="needs-you" label={t('needs-input')} />
         ) : webhook ? (
           <Webhook />
         ) : forge ? (
@@ -529,7 +530,7 @@ function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () 
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="max-w-[420px] gap-4">
-        <ul className="m-0 flex w-full list-none flex-col gap-1.5 p-0 text-left text-control text-soft">
+        <ul className="m-0 flex w-full list-none flex-col gap-1.5 p-0 text-left text-control text-muted-foreground">
           {ROUTINE_IDEAS.map((idea) => (
             <li key={idea} className="flex items-start gap-2">
               <CalendarClock size={14} className="mt-[3px] flex-none text-muted-foreground" aria-hidden="true" />
@@ -552,7 +553,7 @@ function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () 
   )
 }
 
-const RUN_TEXT = { accent: 'text-primary', warn: 'text-warn', bad: 'text-bad', ok: 'text-(--ok)', muted: '' } as const
+const RUN_TEXT = { accent: 'text-primary', warn: 'text-need', bad: 'text-bad', ok: 'text-(--ok)', muted: '' } as const
 /** A run's tone in the app's own state colors. */
 const RUN_PILL = { accent: 'accent', warn: 'warn', bad: 'bad', ok: 'ok', muted: 'neutral' } as const satisfies Record<
   keyof typeof RUN_TEXT,
@@ -627,13 +628,13 @@ function RoutineCard({
   const idle = s.state !== 'active'
   return (
     <article
-      className={`routine-card flex flex-col gap-0.5 rounded-(--radius-m) bg-card px-3 py-2 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:flex [&:hover_.row-time]:hidden [&:focus-within_.row-time]:hidden ${selected ? 'ring-1 ring-(--line-strong)' : ''}`}
+      className={`routine-card flex flex-col gap-0.5 rounded-(--radius-m) bg-card px-3 py-2 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:flex [&:hover_.row-time]:hidden [&:focus-within_.row-time]:hidden ${selected ? 'ring-1 ring-(--line-2)' : ''}`}
     >
       <div className="flex min-h-7 items-center gap-2">
         {lastRun?.status === 'running' ? (
           <WorkingDot label={t('running')} />
         ) : lastRun?.status === 'needs-input' ? (
-          <StateDot kind="dot warn" label={t('needs-input')} />
+          <StatusGlyph status="needs-you" label={t('needs-input')} />
         ) : webhook ? (
           <Webhook size={14} className="flex-none text-muted-foreground" />
         ) : forge ? (
@@ -730,7 +731,7 @@ function RoutineCard({
           </Button>
         </span>
       </div>
-      <p className="routine-prompt m-0 truncate text-control text-soft" title={s.prompt}>
+      <p className="routine-prompt m-0 truncate text-control text-muted-foreground" title={s.prompt}>
         {s.prompt}
       </p>
       {s.state === 'paused' && s.pausedReason && (
@@ -739,7 +740,7 @@ function RoutineCard({
         </p>
       )}
       {s.movedFrom && (
-        <div className="flex flex-wrap items-center gap-2 text-caption text-warn" role="status">
+        <div className="flex flex-wrap items-center gap-2 text-caption text-need" role="status">
           <span className="min-w-0 flex-1">
             {t('{0} moved to {1} while {2} was offline.', {
               0: s.name,
@@ -822,7 +823,7 @@ function RoutineCard({
               <Pill size="caption" tone={RUN_PILL[runTone(r.status)]}>
                 {t(r.status)}
               </Pill>
-              <span className="min-w-0 flex-1 truncate text-soft">
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">
                 {formatRoutineTime(r.dueAt, s.timezone)}
                 {r.step && r.status !== 'completed' && <span> · {runStepText(r.step, t)}</span>}
                 {r.error && <span className="text-muted-foreground"> · {r.error}</span>}

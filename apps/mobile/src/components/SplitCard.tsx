@@ -17,7 +17,7 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   done: 'Done',
   stopped: 'Stopped',
 }
-const CHIP_TONE = { neutral: 'muted', accent: 'accent', ok: 'ok', warn: 'warn', bad: 'bad' } as const
+const CHIP_TONE = { neutral: 'text2', accent: 'accent', ok: 'ok', warn: 'need', bad: 'bad' } as const
 
 /** A part's state in the desktop's words: Held, Starting, Running, Done, Failed and the rest. */
 function PartChip({ part }: { part: WorkSplitPart }) {
@@ -85,7 +85,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   if (!split)
     return (
       <Card style={{ padding: space.m }}>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {error ?? say('Loading…')}
         </T>
       </Card>
@@ -103,13 +103,13 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
         <T weight="600" numberOfLines={3} style={{ flex: 1 }}>
           {split.request}
         </T>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say(split.withdrawn ? 'Withdrawn' : SPLIT_STATE[split.state])}
         </T>
       </View>
       {split.withdrawn ? (
         <View style={{ gap: space.xs }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Withdrawn: {0}', { 0: split.withdrawn })}
           </T>
           <Button
@@ -130,7 +130,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
             </T>
             <PartChip part={part} />
           </View>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {[
               part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name,
               part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
@@ -147,13 +147,13 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           {part.match && part.state === 'proposed' ? (
             <View style={{ gap: space.xs }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                <CircleAlert size={14} color={c.warn} />
-                <T size={font.caption} tone="warn" style={{ flex: 1 }}>
+                <CircleAlert size={14} color={c.need} />
+                <T size={font.caption} tone="need" style={{ flex: 1 }}>
                   {part.match.files.length
                     ? say('Changes the same files as "{0}":', { 0: part.match.job })
                     : say('A running thread may already do this: {0}', { 0: part.match.job })}
                   {part.match.files.length ? (
-                    <T size={font.caption} tone="warn" mono>
+                    <T size={font.caption} tone="need" mono>
                       {` ${part.match.files.join(', ')}`}
                     </T>
                   ) : null}
@@ -226,7 +226,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
             </T>
           </View>
           {conflict.choice ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {conflict.choice === 'rebase'
                 ? say('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
                 : say('Kept as separate pull requests')}
@@ -252,14 +252,14 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       {(folded ? [] : split.clean).map((project) => (
         <View key={project} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <CircleCheck size={14} color={c.ok} />
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Parallel parts in {0} merge without conflicts', { 0: project })}
           </T>
         </View>
       ))}
       {pulls.length ? (
         <View style={{ gap: space.xs }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Merge in this order')}
           </T>
           {pulls.map((part, index) => (
@@ -276,7 +276,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       {writable && split.state === 'proposed' ? (
         <View style={{ gap: space.xs }}>
           {unresolved ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Choose Start anyway or Wait for it first.')}
             </T>
           ) : null}
@@ -345,7 +345,7 @@ function EditSheet({
               value={job}
               accessibilityLabel={say('Job')}
               placeholder={say('Job')}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               onChangeText={setJob}
               style={input}
             />

@@ -90,7 +90,7 @@ export function CommandSheet({
         header={
           task ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-              <T size={font.caption} tone={task.status === 'failed' ? 'bad' : 'muted'}>
+              <T size={font.caption} tone={task.status === 'failed' ? 'bad' : 'text2'}>
                 {online ? state : `${say('Last known')} · ${state}`}
               </T>
               <HelperTime task={task} online={online} />
@@ -100,7 +100,7 @@ export function CommandSheet({
         notice={
           notice ? (
             <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-              <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+              <T size={font.caption} tone="text2" style={{ flex: 1 }}>
                 {say(notice)}
               </T>
               {online && read.problem === 'failed' ? <LogAction label={say('Try again')} onPress={retry} /> : null}

@@ -78,7 +78,7 @@ export function SkillFiles({
         {changed?.has(file.path) && (
           <span className="size-1.5 flex-none rounded-full bg-(--brand)" aria-label={t('Changed')} />
         )}
-        {file.script && <TriangleAlert size={12} className="flex-none text-warn" aria-label={t('Script')} />}
+        {file.script && <TriangleAlert size={12} className="flex-none text-need" aria-label={t('Script')} />}
       </RowButton>
     </li>
   )
@@ -105,7 +105,7 @@ export function SkillFiles({
           )}
         </div>
         {file?.script && (
-          <p className="m-0 flex items-start gap-1.5 text-caption text-warn">
+          <p className="m-0 flex items-start gap-1.5 text-caption text-need">
             <TriangleAlert size={12} className="mt-0.5 flex-none" aria-hidden />
             {t('A script: agents may be told to run it. Read it before you copy it.')}
           </p>

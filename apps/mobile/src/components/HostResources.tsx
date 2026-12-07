@@ -31,6 +31,8 @@ import { DeviceIcon } from './DeviceIcon'
 import { IconButton, Segmented, T, tap } from './ui'
 import { Chips, Group } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
+import { StatusGlyph } from './StatusGlyph'
+import type { StatusKind } from '@ramu/shared/tokens'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
@@ -125,11 +127,11 @@ function Meter({
         style={{ gap: space.xs }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-          <T size={font.caption} weight="500" tone="muted">
+          <T size={font.caption} weight="500" tone="text2">
             {title}
           </T>
           {warning ? (
-            <T size={font.caption} weight="600" tone="warn">
+            <T size={font.caption} weight="600" tone="need">
               {warning}
             </T>
           ) : null}
@@ -137,7 +139,7 @@ function Meter({
           <T size={font.control} weight="600">
             {headline}
           </T>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {detail}
           </T>
         </View>
@@ -178,13 +180,13 @@ function Meter({
                 borderRadius: 4,
                 backgroundColor: part.key === 'free' ? 'transparent' : part.color,
                 borderWidth: part.key === 'free' ? 1 : 0,
-                borderColor: c.placeholder,
+                borderColor: c.text3,
               }}
             />
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {part.label}
             </T>
-            <T size={font.caption} tone="soft">
+            <T size={font.caption} tone="text2">
               {part.text}
             </T>
           </View>
@@ -227,7 +229,7 @@ function HostMeters({ data }: { data: ResourceSnapshot }) {
               label: say('Other apps'),
               value: split.other,
               text: memorySize(split.other),
-              color: low ? c.warn : c.placeholder,
+              color: low ? c.need : c.text3,
             },
             { key: 'free', label: say('Available'), value: split.free, text: memorySize(split.free), color: c.fill },
           ]}
@@ -252,7 +254,7 @@ function HostMeters({ data }: { data: ResourceSnapshot }) {
             label: say('Other apps'),
             value: cpu.other,
             text: cpuPercent(cpu.other, cores),
-            color: c.placeholder,
+            color: c.text3,
           },
           { key: 'free', label: say('Idle'), value: cpu.idle, text: cpuPercent(cpu.idle, cores), color: c.fill },
         ]}
@@ -266,10 +268,10 @@ function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu: number; core
   const say = useSay()
   return (
     <View style={{ alignItems: 'flex-end' }}>
-      <T size={font.caption} tone="soft">
+      <T size={font.caption} tone="text2">
         {memorySize(bytes)}
       </T>
-      <T size={font.caption} tone={busy ? 'warn' : 'muted'}>
+      <T size={font.caption} tone={busy ? 'need' : 'text2'}>
         {say('{0} CPU', { 0: cpuPercent(cpu, cores) })}
       </T>
     </View>
@@ -297,18 +299,21 @@ function DetailLine({
           {title}
         </T>
         {detail ? (
-          <T size={font.caption} tone={warn ? 'warn' : 'muted'} numberOfLines={1}>
+          <T size={font.caption} tone={warn ? 'need' : 'text2'} numberOfLines={1}>
             {detail}
           </T>
         ) : null}
       </View>
-      <IconButton icon={Square} size={30} tone="muted" label={stopLabel} onPress={onStop} />
+      <IconButton icon={Square} size={30} tone="text2" label={stopLabel} onPress={onStop} />
     </View>
   )
 }
 
-const activityTone = (activity: ThreadActivity) =>
-  activity === 'working' ? 'accent' : activity === 'left-running' ? 'warn' : 'muted'
+const ACTIVITY_STATUS: Record<ThreadActivity, StatusKind> = {
+  working: 'running',
+  'left-running': 'needs-you',
+  idle: 'idle',
+}
 
 const ACTIVITY_TEXT = { working: 'Working', idle: 'Idle', 'left-running': 'Left running' } as const
 
@@ -397,15 +402,11 @@ function ThreadRow({
               {title}
             </T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c[activityTone(activity)] }} />
-              <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+              <StatusGlyph status={ACTIVITY_STATUS[activity]} size={10} label={null} />
+              <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {facts.join(' · ')}
               </T>
-              <ChevronRight
-                size={12}
-                color={c.placeholder}
-                style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}
-              />
+              <ChevronRight size={12} color={c.text3} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
             </View>
           </View>
           <Figures bytes={thread.rssBytes} cpu={thread.cpu} cores={cores} busy={busy} />
@@ -413,7 +414,7 @@ function ThreadRow({
         <IconButton
           icon={Square}
           size={36}
-          tone={activity === 'left-running' ? 'warn' : 'soft'}
+          tone={activity === 'left-running' ? 'need' : 'text2'}
           disabled={stopping}
           label={say('Stop everything {0} left running', { 0: title })}
           onPress={stop}
@@ -542,7 +543,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
   const [selected, setSelected] = useState('')
   if (!snapshots.length) {
     return (
-      <T tone="muted" style={{ paddingHorizontal: space.l, paddingVertical: space.l }}>
+      <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.l }}>
         {hosts ? say('Reading resources…') : say('Host is offline')}
       </T>
     )
@@ -582,7 +583,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
           }}
         >
           <DeviceIcon os={computer?.system} name={computer?.name} size={15} />
-          <T size={font.control} weight="500" tone="soft" numberOfLines={1} style={{ flex: 1 }}>
+          <T size={font.control} weight="500" tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {computer?.name || say('This host')}
           </T>
         </View>
@@ -605,7 +606,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
             <T size={font.control} weight="600">
               {say('Ramu total')}
             </T>
-            <T size={font.caption} tone="muted" numberOfLines={1}>
+            <T size={font.caption} tone="text2" numberOfLines={1}>
               {say('Threads {0} · App & service {1}', {
                 0: memorySize(totals.threadBytes),
                 1: memorySize(totals.ramuBytes),
@@ -616,7 +617,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
             <T size={font.control} weight="600">
               {memorySize(totals.totalBytes)}
             </T>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('{0} CPU', { 0: cpuPercent(totals.totalCpu, cores) })}
             </T>
           </View>
@@ -633,7 +634,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
           paddingBottom: space.s,
         }}
       >
-        <T size={font.caption} weight="600" tone="muted" accessibilityRole="header" style={{ flex: 1 }}>
+        <T size={font.caption} weight="600" tone="text2" accessibilityRole="header" style={{ flex: 1 }}>
           {data.threads.length ? `${say('Running in threads')} · ${data.threads.length}` : say('Running in threads')}
         </T>
         <StopIdleAgents hostId={id} threads={data.threads} onStopped={refresh} />
@@ -652,7 +653,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
           />
         ))}
         {!data.threads.length ? (
-          <T size={font.caption} tone="muted" style={{ padding: space.m }}>
+          <T size={font.caption} tone="text2" style={{ padding: space.m }}>
             {say('No thread is running anything')}
           </T>
         ) : null}
@@ -671,10 +672,10 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
           }}
         >
           <View style={{ flex: 1 }}>
-            <T size={font.control} tone="soft">
+            <T size={font.control} tone="text2">
               {say('Ramu')}
             </T>
-            <T size={font.caption} tone="muted" numberOfLines={1}>
+            <T size={font.caption} tone="text2" numberOfLines={1}>
               {say('The service, the app and its browser')}
             </T>
           </View>

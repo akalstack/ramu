@@ -360,8 +360,8 @@ function InteractiveDocumentCard({
         // Expanding restyles this same element, so the live frame and its state stay as they are.
         className={
           expanded
-            ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-(--canvas) shadow-2xl'
-            : 'my-3 overflow-hidden rounded-xl bg-(--canvas)'
+            ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-(--surface) shadow-2xl'
+            : 'my-3 overflow-hidden rounded-xl bg-(--surface)'
         }
         id={onClose ? undefined : interactiveAnchor(reference.id)}
         aria-label={reference.title}
@@ -542,7 +542,7 @@ function InteractiveDocumentCard({
             className={`${expanded ? 'min-h-0 flex-1 overflow-auto' : ''} ${width ? 'flex justify-center bg-fill px-3 py-4' : ''}`}
           >
             <div
-              className={`relative ${width ? 'max-w-full overflow-hidden rounded-lg bg-(--canvas)' : ''}`}
+              className={`relative ${width ? 'max-w-full overflow-hidden rounded-lg bg-(--surface)' : ''}`}
               style={{ height: live && url ? height : undefined, width }}
             >
               {live && url && (
@@ -605,7 +605,7 @@ function InteractivePoster({
   useLanguage()
   return (
     <div
-      className={`${overlay ? 'absolute inset-0' : 'relative'} flex items-center justify-center overflow-hidden bg-(--canvas)`}
+      className={`${overlay ? 'absolute inset-0' : 'relative'} flex items-center justify-center overflow-hidden bg-(--surface)`}
       style={{ height }}
       aria-busy={!paused}
     >

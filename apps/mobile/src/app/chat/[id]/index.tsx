@@ -1339,28 +1339,28 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                 }
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
               >
-                {chat.startedFrom ? <GitFork size={11} color={c.muted} /> : null}
-                <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {chat.startedFrom ? <GitFork size={11} color={c.text2} /> : null}
+                <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {project}
                 </T>
                 {severalHosts ? (
                   <>
-                    <Monitor size={11} color={c.muted} />
-                    <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    <Monitor size={11} color={c.text2} />
+                    <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                       {hostName}
                     </T>
                   </>
                 ) : sharedCheckout ? (
                   <>
-                    <FolderGit2 size={11} color={c.muted} />
-                    <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    <FolderGit2 size={11} color={c.text2} />
+                    <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                       {tr('Shared checkout')}
                     </T>
                   </>
                 ) : branch ? (
                   <>
-                    <GitBranch size={11} color={c.muted} />
-                    <T size={font.caption} mono tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    <GitBranch size={11} color={c.text2} />
+                    <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                       {branch}
                     </T>
                   </>
@@ -1375,8 +1375,8 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                 accessibilityLabel={`${hostName} · ${hostStatus}`}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
               >
-                <Monitor size={11} color={c.muted} />
-                <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                <Monitor size={11} color={c.text2} />
+                <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {hostName}
                 </T>
                 <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
@@ -1746,7 +1746,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                   ListHeaderComponent={
                     <View style={{ gap: space.s, paddingBottom: space.m }}>
                       {chat.branchNamingFallback ? (
-                        <T size={font.caption} tone="muted">
+                        <T size={font.caption} tone="text2">
                           {t.branchNamingFallback}
                         </T>
                       ) : null}
@@ -1766,7 +1766,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                             backgroundColor: c.fill,
                           }}
                         >
-                          <T size={font.control} weight="500" tone="soft">
+                          <T size={font.control} weight="500" tone="text2">
                             {tr('Show earlier turns')}
                           </T>
                         </Pressable>
@@ -1811,7 +1811,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                   ItemSeparatorComponent={RowSeparator}
                   refreshControl={
                     chat?.taskId ? (
-                      <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.muted} />
+                      <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />
                     ) : undefined
                   }
                   style={{ flex: 1 }}
@@ -1875,8 +1875,8 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                         gap: space.m,
                       }}
                     >
-                      <Archive size={18} color={c.muted} />
-                      <T tone="soft" style={{ flex: 1 }}>
+                      <Archive size={18} color={c.text2} />
+                      <T tone="text2" style={{ flex: 1 }}>
                         {tr('This thread is archived.')}
                       </T>
                       <Button
@@ -1901,7 +1901,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                           {startSwitch ? (
                             <T
                               size={font.caption}
-                              tone="warn"
+                              tone="need"
                               accessibilityRole="alert"
                               style={{ paddingHorizontal: space.l, paddingVertical: space.xs }}
                             >

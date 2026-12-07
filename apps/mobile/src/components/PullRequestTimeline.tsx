@@ -32,9 +32,9 @@ function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
     return event.verdict === 'approved' ? (
       <CircleCheck size={14} color={c.ok} />
     ) : event.verdict === 'changes-requested' ? (
-      <CircleX size={14} color={c.warn} />
+      <CircleX size={14} color={c.need} />
     ) : (
-      <CircleDot size={14} color={c.muted} />
+      <CircleDot size={14} color={c.text2} />
     )
   const Icon = {
     commit: GitCommitHorizontal,
@@ -46,7 +46,7 @@ function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
     closed: GitPullRequestClosed,
     reopened: RotateCcw,
   }[event.kind]
-  return <Icon size={14} color={event.kind === 'merged' ? c.accent : event.kind === 'closed' ? c.bad : c.muted} />
+  return <Icon size={14} color={event.kind === 'merged' ? c.accent : event.kind === 'closed' ? c.bad : c.text2} />
 }
 
 /** When it happened; with a link, it opens the event on the service, as the desktop's does. */
@@ -55,7 +55,7 @@ function When({ event }: { event: PullRequestTimelineEvent }) {
   const label = ago(event.at)
   if (!event.url)
     return (
-      <T size={font.caption} tone="placeholder">
+      <T size={font.caption} tone="text3">
         {label}
       </T>
     )
@@ -66,7 +66,7 @@ function When({ event }: { event: PullRequestTimelineEvent }) {
       hitSlop={8}
       onPress={() => void Linking.openURL(event.url!).catch(() => {})}
     >
-      <T size={font.caption} tone="placeholder" style={{ textDecorationLine: 'underline' }}>
+      <T size={font.caption} tone="text3" style={{ textDecorationLine: 'underline' }}>
         {label}
       </T>
     </Pressable>
@@ -101,14 +101,14 @@ function EventRow({ event }: { event: PullRequestTimelineEvent }) {
     <Rail icon={<EventIcon event={event} />} when={<When event={event} />}>
       <T size={font.caption}>
         {`${event.actor ?? say('Someone')} `}
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {event.kind === 'review' && event.verdict
             ? say(TIMELINE_VERDICT[event.verdict])
             : say(TIMELINE_SAID[event.kind], { 0: event.text ?? '' })}
         </T>
       </T>
       {event.text && event.kind !== 'review-requested' ? (
-        <T size={font.caption} tone="soft" numberOfLines={2}>
+        <T size={font.caption} tone="text2" numberOfLines={2}>
           {event.text}
         </T>
       ) : null}
@@ -123,7 +123,7 @@ function CommitsRow({ entry }: { entry: Extract<TimelineEntry, { kind: 'commits'
   const [open, setOpen] = useState(false)
   if (entry.events.length === 1) return <EventRow event={entry.events[0]!} />
   return (
-    <Rail icon={<GitCommitHorizontal size={14} color={c.muted} />} when={<When event={entry.events.at(-1)!} />}>
+    <Rail icon={<GitCommitHorizontal size={14} color={c.text2} />} when={<When event={entry.events.at(-1)!} />}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -132,15 +132,15 @@ function CommitsRow({ entry }: { entry: Extract<TimelineEntry, { kind: 'commits'
       >
         <T size={font.caption}>
           {`${entry.actor ?? say('Someone')} `}
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('added {0} commits', { 0: entry.events.length })}
           </T>
         </T>
-        <ChevronRight size={12} color={c.muted} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
+        <ChevronRight size={12} color={c.text2} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
       </Pressable>
       {open
         ? entry.events.map((event, index) => (
-            <T key={`${event.at}:${index}`} size={font.caption} tone="soft" numberOfLines={1}>
+            <T key={`${event.at}:${index}`} size={font.caption} tone="text2" numberOfLines={1}>
               {event.text ?? say('committed')}
             </T>
           ))
@@ -162,9 +162,9 @@ export function PullRequestTimeline({ timeline }: { timeline: PullRequestTimelin
   const hidden = all ? 0 : Math.max(0, rows.length - TIMELINE_RECENT)
   return (
     <View style={{ gap: space.xs }}>
-      <T size={font.control} weight="600" tone="muted">
+      <T size={font.control} weight="600" tone="text2">
         {say('Timeline')}{' '}
-        <T size={font.control} tone="placeholder">
+        <T size={font.control} tone="text3">
           {String(timeline.length)}
         </T>
       </T>
@@ -183,7 +183,7 @@ export function PullRequestTimeline({ timeline }: { timeline: PullRequestTimelin
               paddingLeft: space.m,
             }}
           >
-            <ChevronsUp size={14} color={c.muted} />
+            <ChevronsUp size={14} color={c.text2} />
             <T size={font.caption} tone="accent">
               {say('Show {0} earlier', { 0: hidden })}
             </T>

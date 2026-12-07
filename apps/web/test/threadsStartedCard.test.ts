@@ -38,8 +38,10 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   )
   expect(html).toContain('Started a thread')
   expect(html).toContain('<button')
-  expect(html).toContain('Working · ')
-  expect(html).toContain('ramu')
+  // One fixed row: the running glyph, the title, what it is doing, and where it runs.
+  expect(html).toContain('data-status="running"')
+  expect(html).toMatch(/row-reason[^>]*>Working</)
+  expect(html).toMatch(/row-meta[^>]*>ramu</)
   // Started by an agent on its own: Stop and Undo sit on the card.
   expect(html).toContain('>Stop<')
   expect(html).toContain('>Undo<')
@@ -56,8 +58,10 @@ it('lists a thread on another host without an open button, with its host and wai
   )
   expect(html).toContain('Started 2 threads')
   expect(html).not.toContain('<button')
-  expect(html).toContain('ramu · on studio · Waiting for studio')
+  expect(html).toMatch(/row-reason[^>]*>Waiting for studio</)
+  expect(html).toMatch(/row-meta[^>]*>ramu · on studio</)
   expect(html).toContain('No provider signed in')
+  expect(html).toContain('data-status="failed"')
 })
 
 it('says about how many tokens the started threads will use, from what threads here used before', () => {

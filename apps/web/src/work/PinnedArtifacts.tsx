@@ -37,7 +37,7 @@ import { updatedText, useMinuteTick } from '../pages/RefreshStatus'
 const TONE: Record<NonNullable<ArtifactStat['tone']>, string> = {
   primary: 'text-primary',
   success: 'text-ok',
-  warning: 'text-warn',
+  warning: 'text-need',
   danger: 'text-bad',
 }
 

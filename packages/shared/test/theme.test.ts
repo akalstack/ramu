@@ -95,7 +95,7 @@ describe('theme', () => {
 describe('card surface', () => {
   it('matches the hand-tuned default in light and stays one step from it in dark', () => {
     expect(cardSurface(DEFAULT_LIGHT)).toBe('#f8f8f9')
-    expect(cardSurface(DEFAULT_DARK)).toBe('#161619')
+    expect(cardSurface(DEFAULT_DARK)).toBe('#151517')
   })
 
   it('takes its color from each theme instead of keeping the default gray', () => {

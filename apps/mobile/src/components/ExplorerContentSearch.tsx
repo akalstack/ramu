@@ -116,7 +116,7 @@ export function ExplorerContentSearch({
             </T>
           ) : null}
           {result?.limited ? (
-            <T tone="muted" style={{ padding: space.m }}>
+            <T tone="text2" style={{ padding: space.m }}>
               {say('Showing the first {0} matches. Refine your search.', { 0: SEARCH_RESULT_LIMIT })}
             </T>
           ) : null}
@@ -125,7 +125,7 @@ export function ExplorerContentSearch({
       }
       ListEmptyComponent={
         result && !busy && !error ? (
-          <T tone="muted" style={{ padding: space.l }}>
+          <T tone="text2" style={{ padding: space.l }}>
             {say('No matches in these files.')}
           </T>
         ) : undefined
@@ -154,12 +154,12 @@ export function ExplorerContentSearch({
                   {name}
                 </T>
                 {folder ? (
-                  <T size={font.caption} tone="muted" numberOfLines={1} ellipsizeMode="head">
+                  <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head">
                     {folder}
                   </T>
                 ) : null}
               </View>
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {String(row.count)}
               </T>
             </View>
@@ -185,7 +185,7 @@ export function ExplorerContentSearch({
               backgroundColor: pressed ? c.pressed : undefined,
             })}
           >
-            <T mono size={font.caption} tone="muted" style={{ minWidth: 32, textAlign: 'right', lineHeight: 18 }}>
+            <T mono size={font.caption} tone="text2" style={{ minWidth: 32, textAlign: 'right', lineHeight: 18 }}>
               {String(match.line)}
             </T>
             <T mono size={font.caption} numberOfLines={2} style={{ flex: 1, lineHeight: 18 }}>

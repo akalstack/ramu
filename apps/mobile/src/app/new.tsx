@@ -105,11 +105,11 @@ function TrayButton({
         backgroundColor: pressed ? c.pressed : prompt ? c.accentWash : 'transparent',
       })}
     >
-      <I size={14} color={prompt ? c.accent : c.soft} strokeWidth={1.8} />
-      <T size={font.control} weight="500" tone={prompt ? 'accent' : 'soft'} numberOfLines={1}>
+      <I size={14} color={prompt ? c.accent : c.text2} strokeWidth={1.8} />
+      <T size={font.control} weight="500" tone={prompt ? 'accent' : 'text2'} numberOfLines={1}>
         {label}
       </T>
-      <ChevronDown size={13} color={c.muted} />
+      <ChevronDown size={13} color={c.text2} />
     </Pressable>
   )
 }
@@ -646,9 +646,9 @@ export default function NewChat() {
     <>
       {computers.length > 1 ? (
         <Row onPress={() => setPicker('host')}>
-          <Monitor size={17} color={c.soft} />
+          <Monitor size={17} color={c.text2} />
           <T numberOfLines={1}>{pc?.name ?? t.computers}</T>
-          <ChevronDown size={14} color={c.muted} />
+          <ChevronDown size={14} color={c.text2} />
         </Row>
       ) : null}
       <Row
@@ -661,10 +661,10 @@ export default function NewChat() {
         }}
       >
         {/* Auto is a choice, not a folder: the same sparkle as the project menu's "Names for Auto…". */}
-        <Sparkles size={17} color={c.soft} />
+        <Sparkles size={17} color={c.text2} />
         <View style={{ flex: 1 }}>
           <T weight="500">{translate(store.language, 'Auto')}</T>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {translate(store.language, 'Ramu picks the project from your first message')}
           </T>
         </View>
@@ -681,10 +681,10 @@ export default function NewChat() {
             setPicker(null)
           }}
         >
-          {p.kind === 'workspace' ? <Folder size={17} color={c.soft} /> : <FolderGit2 size={17} color={c.soft} />}
+          {p.kind === 'workspace' ? <Folder size={17} color={c.text2} /> : <FolderGit2 size={17} color={c.text2} />}
           <View style={{ flex: 1 }}>
             <T weight="500">{p.name}</T>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {p.root}
             </T>
           </View>
@@ -693,7 +693,7 @@ export default function NewChat() {
             icon={Ellipsis}
             label={`${t.projectActions} · ${p.name}`}
             size={32}
-            tone="muted"
+            tone="text2"
             onPress={() => {
               tap()
               setProjectMenu(p)
@@ -713,10 +713,10 @@ export default function NewChat() {
           setPicker(null)
         }}
       >
-        <MessageCircle size={17} color={c.soft} />
+        <MessageCircle size={17} color={c.text2} />
         <View style={{ flex: 1 }}>
           <T weight="500">{say('Standalone')}</T>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('No project folder')}
           </T>
         </View>
@@ -734,10 +734,10 @@ export default function NewChat() {
           setPicker(null)
         }}
       >
-        <Sparkles size={17} color={c.soft} />
+        <Sparkles size={17} color={c.text2} />
         <View style={{ flex: 1 }}>
           <T weight="500">{say(hasProjects ? 'New project' : 'Start something new')}</T>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Create a project for it and continue there')}
           </T>
         </View>
@@ -750,8 +750,8 @@ export default function NewChat() {
           router.push('/folders')
         }}
       >
-        <Monitor size={17} color={c.muted} />
-        <T tone="muted">{say('Add a folder on {0}…', { 0: pc?.name ?? '' })}</T>
+        <Monitor size={17} color={c.text2} />
+        <T tone="text2">{say('Add a folder on {0}…', { 0: pc?.name ?? '' })}</T>
       </Row>
     </>
   )
@@ -848,7 +848,7 @@ export default function NewChat() {
               </T>
               {busyNote ? (
                 <Pressable accessibilityRole="button" onPress={pickWorktree} style={{ paddingTop: space.xs }}>
-                  <T tone="muted" style={{ textAlign: 'center' }}>
+                  <T tone="text2" style={{ textAlign: 'center' }}>
                     {busyNote} <T tone="accent">{say('Use a new worktree')}</T>
                   </T>
                 </Pressable>
@@ -1007,7 +1007,7 @@ export default function NewChat() {
           <SheetOption icon={X} title={say('No issue')} selected={!issue} onPress={() => void pickIssue(null)} />
           {issues === null ? <ActivityIndicator style={{ padding: space.m }} /> : null}
           {issues?.length === 0 ? (
-            <T tone="muted" style={{ padding: space.m }}>
+            <T tone="text2" style={{ padding: space.m }}>
               {say('No open issues')}
             </T>
           ) : null}
@@ -1169,7 +1169,7 @@ export default function NewChat() {
         {workspaceOptions?.configError ? <T tone="bad">{workspaceOptions.configError}</T> : null}
         {resolution.reason ? (
           <T
-            tone={resolution.blocked ? 'bad' : 'muted'}
+            tone={resolution.blocked ? 'bad' : 'text2'}
             style={{ paddingHorizontal: space.l + 4, paddingBottom: space.s }}
           >
             {resolution.reason}
@@ -1226,7 +1226,7 @@ export default function NewChat() {
             }}
           />
         </SheetGroup>
-        {optionsError ? <T tone="muted">{t.workspaceSettingsFailed}</T> : null}
+        {optionsError ? <T tone="text2">{t.workspaceSettingsFailed}</T> : null}
         {mode === 'worktree' && !workspaceId && reviewed?.key === reviewKey ? (
           <Row onPress={() => setReviewed(null)}>
             <T>{t.branchBasesKept}</T>
@@ -1252,8 +1252,8 @@ export default function NewChat() {
             }
           />
         ) : null}
-        {catalog.loading ? <T tone="muted">{t.loadingWorkspaces}</T> : null}
-        {catalog.error ? <T tone="muted">{t.workspacesLoadFailed}</T> : null}
+        {catalog.loading ? <T tone="text2">{t.loadingWorkspaces}</T> : null}
+        {catalog.error ? <T tone="text2">{t.workspacesLoadFailed}</T> : null}
         {workspaces.map((workspace) => (
           <Row
             key={workspace.id}
@@ -1262,10 +1262,10 @@ export default function NewChat() {
               setPicker(null)
             }}
           >
-            <GitBranch size={17} color={c.soft} />
+            <GitBranch size={17} color={c.text2} />
             <View style={{ flex: 1 }}>
               <T weight="500">{workspace.name}</T>
-              <T tone="muted" size={font.caption}>
+              <T tone="text2" size={font.caption}>
                 {workspace.branch ?? t.existingWorkspace}
               </T>
             </View>
@@ -1282,7 +1282,7 @@ export default function NewChat() {
               setRenamingWorkspace({ host: selected, project: projectId, workspace: existingWorkspace })
             }}
           >
-            <Pencil size={17} color={c.soft} />
+            <Pencil size={17} color={c.text2} />
             <T>{t.renameWorkspace}</T>
           </Row>
         ) : null}

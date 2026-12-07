@@ -73,7 +73,7 @@ export function SectionIcon(props: { section: SettingsSection } | { icon: Lucide
         justifyContent: 'center',
       }}
     >
-      <Icon size={16} color={c.soft} strokeWidth={1.8} />
+      <Icon size={16} color={c.text2} strokeWidth={1.8} />
     </View>
   )
 }

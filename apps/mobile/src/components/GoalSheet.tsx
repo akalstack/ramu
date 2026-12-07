@@ -43,7 +43,7 @@ export function GoalSheet({
   return (
     <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.l }}>
       <View style={{ gap: space.s }}>
-        <T size={font.caption} tone={paused ? 'muted' : 'accent'} weight="600">
+        <T size={font.caption} tone={paused ? 'text2' : 'accent'} weight="600">
           {[
             paused ? say('Paused') : null,
             limit === null
@@ -59,11 +59,11 @@ export function GoalSheet({
       </View>
       {goal.verify ? (
         <View style={{ gap: space.xs }}>
-          <T size={font.caption} tone="muted" weight="600">
+          <T size={font.caption} tone="text2" weight="600">
             {t.verifyCommand}
           </T>
           <View style={{ padding: space.m, borderRadius: radius.m, backgroundColor: c.fill }}>
-            <T mono size={font.control} tone="soft" copyable>
+            <T mono size={font.control} tone="text2" copyable>
               {goal.verify}
             </T>
           </View>

@@ -161,7 +161,7 @@ export function CurrentPullRequest({
   const note = status ? unavailableText(status.availability) : null
   if (note)
     return (
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {say(note)}
       </T>
     )
@@ -257,21 +257,21 @@ export function CurrentPullRequest({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <PullRequestGlyph pr={pr} stage={stage} size={15} />
           <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
-            {pr.title} <T tone="muted" weight="400">{`#${pr.number}`}</T>
+            {pr.title} <T tone="text2" weight="400">{`#${pr.number}`}</T>
           </T>
-          <ChevronRight size={16} color={c.muted} />
+          <ChevronRight size={16} color={c.text2} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: 2 }}>
           <StageText stage={stage} />
           {pr.checks.length ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <ChecksLine checks={rolledChecks(pr.checks)} compact />
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {checks}
               </T>
             </View>
           ) : (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('No checks')}
             </T>
           )}
@@ -280,7 +280,7 @@ export function CurrentPullRequest({
               {say('Approved')}
             </T>
           ) : pr.reviewDecision === 'changes-requested' ? (
-            <T size={font.caption} tone="warn">
+            <T size={font.caption} tone="need">
               {say('Changes requested')}
             </T>
           ) : null}
@@ -339,16 +339,16 @@ export function CurrentPullRequest({
               opacity: canPick ? 1 : 0.6,
             })}
           >
-            <Eye size={15} color={watchedThread ? c.accent : c.soft} />
+            <Eye size={15} color={watchedThread ? c.accent : c.text2} />
             <T size={font.control} weight="500" style={{ flexShrink: 0 }}>
               {say('Watch in thread')}
             </T>
-            <T size={font.control} tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+            <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
               {watchedThread?.title ?? say('Watch off')}
             </T>
-            <ChevronDown size={15} color={c.muted} />
+            <ChevronDown size={15} color={c.text2} />
           </Pressable>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {watch.sessionId
               ? say(
                   'New failing checks and review comments return to this thread, even with the window closed. Its replies wait for you to send.',

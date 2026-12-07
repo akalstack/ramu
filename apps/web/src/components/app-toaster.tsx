@@ -1,8 +1,9 @@
-import { CircleCheck, Info, OctagonX, TriangleAlert } from '@/icons'
-import { Spinner } from '@/components/ui/spinner'
+import { Info, TriangleAlert } from '@/icons'
+import { StatusGlyph } from './status-glyph'
 import { useLayoutEffect, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from './desktop-button'
+import { t } from '../i18n'
 import {
   Toast,
   ToastAction,
@@ -23,17 +24,20 @@ export type AppToastData = {
   onDismiss?: () => void
   /** A quieter second choice beside the action, such as picking which updates to install. */
   secondary?: { label: string; onClick: () => void }
+  /** Opens what the toast is about (a thread, a pull request); it shows as an Open chip beside the title. */
+  open?: () => void
 }
 
 /** The app-wide toast manager (shadcn's). Add, update, close and promise toasts from anywhere. */
 export const notify = toast
 
+// Results and work in progress use the status glyphs; a warning or a note keeps its own sign.
 const TYPE_ICON: Record<string, ReactNode> = {
-  success: <CircleCheck className="text-[var(--ok)]" />,
+  success: <StatusGlyph status="done" size={16} label={null} />,
   info: <Info />,
-  warning: <TriangleAlert className="text-[var(--warn)]" />,
-  error: <OctagonX className="text-destructive" />,
-  loading: <Spinner />,
+  warning: <TriangleAlert className="text-[var(--need)]" />,
+  error: <StatusGlyph status="failed" size={16} label={null} />,
+  loading: <StatusGlyph status="running" size={16} label={null} />,
 }
 
 /** The toasts an open panel already lists, to close; one still in progress (an update installing) stays. */
@@ -68,7 +72,21 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
           )}
           {/* Actions sit under the text, so a long title or description keeps the toast's width instead of a narrow column. */}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <ToastTitle />
+            {data?.open ? (
+              <div className="flex min-w-0 items-start gap-2">
+                <ToastTitle className="min-w-0 flex-1" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 min-h-6 flex-none rounded-(--radius-chip) px-2 text-caption text-muted-foreground shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-foreground"
+                  onClick={data.open}
+                >
+                  {t('Open')}
+                </Button>
+              </div>
+            ) : (
+              <ToastTitle />
+            )}
             <ToastDescription />
             {(data?.secondary || item.actionProps) && (
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -89,7 +107,13 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
   })
 }
 
-/** shadcn's Toaster, composed for Ramu: bottom-right above the status bar, with per-toast icons and dismiss hooks. */
+/** At most this many toasts show at once (DIRECTION.md change #14); newer ones wait their turn rather than pile up. */
+const TOAST_LIMIT = 2
+
+/**
+ * shadcn's Toaster, composed for Ramu: bottom-right above the status bar, at most `TOAST_LIMIT` at once, with per-toast
+ * icons, an Open chip for toasts about something (`data.open`) and dismiss hooks.
+ */
 export function AppToaster({
   label,
   closeLabel,
@@ -105,13 +129,11 @@ export function AppToaster({
 }) {
   const bottom = clearBottom === null ? 36 : clearBottom + 8
   return (
-    <ToastProvider toastManager={toast} limit={4}>
+    <ToastProvider toastManager={toast} limit={TOAST_LIMIT}>
       <ToastPortal>
         <ToastViewport
           aria-label={label}
-          className={cn(
-            'app-toast-viewport left-auto right-3 w-[min(380px,_calc(100vw_-_24px))] z-1250 transition-[bottom] duration-150 motion-reduce:transition-none',
-          )}
+          className={cn('app-toast-viewport left-auto right-3 w-[min(380px,_calc(100vw_-_24px))] z-1250')}
           style={{ bottom }}
         >
           <AppToastList closeLabel={closeLabel} listed={listed} />

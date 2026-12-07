@@ -40,7 +40,7 @@ export function ThreadReply({
         {/* Reads as the field it opens, so answering is one click on the obvious place. */}
         <Button
           variant="ghost"
-          className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-s) border border-line bg-field px-3 font-normal text-muted-foreground hover:bg-field hover:text-soft"
+          className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-s) border border-line bg-field px-3 font-normal text-muted-foreground hover:bg-field hover:text-muted-foreground"
           onClick={() => setOpen(true)}
         >
           <CornerDownRight size={13} className="flex-none" />

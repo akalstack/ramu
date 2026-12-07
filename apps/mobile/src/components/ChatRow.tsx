@@ -29,15 +29,15 @@ import { providerStack } from '@ramu/shared/chat/threadProviders'
 import { markXml, stackedMarkXml } from './Logos'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
-import { marksGoal, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { Breathe } from './Motion'
+import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { StatusGlyph } from './StatusGlyph'
 import { needsYouBlocker } from '@ramu/shared/needsYou'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
-import { Divider, Row, T, tap } from './ui'
+import { Divider, Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
-import { Monitor, Smartphone, Target } from '../icons'
+import { Monitor, Smartphone } from '../icons'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
@@ -50,13 +50,13 @@ import { useOpenThread, useThreadPicker } from './paneContext'
 const WAITING = new Set(['approval', 'input', 'blocked', 'turn-limit'])
 
 /** A status's colour, the same on its mark and on the time beside it. */
-const toneOf = (kind: NonNullable<ReturnType<typeof threadStatus>>['kind']): 'accent' | 'warn' | 'bad' | 'muted' =>
+const toneOf = (kind: NonNullable<ReturnType<typeof threadStatus>>['kind']): 'accent' | 'need' | 'bad' | 'text2' =>
   WAITING.has(kind) || kind === 'limit'
-    ? 'warn'
+    ? 'need'
     : kind === 'failed'
       ? 'bad'
       : kind === 'paused' || kind === 'stopped' || kind === 'waiting'
-        ? 'muted'
+        ? 'text2'
         : 'accent'
 
 /** Each status's word on the detail line, and the full phrase VoiceOver reads. */
@@ -150,28 +150,28 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   // What the thread is doing, first on its detail line: the agent's step while it works, what it needs from you, or how
   // its last run ended. A thread that finished and was seen has nothing to report; unread shows in its trailing mark.
   // Working, a goal running or being checked is the mark beside the time alone: the line keeps the latest reply.
-  const state: { text: string; tone: 'accent' | 'warn' | 'bad' | 'muted' } | null = chat.pending
-    ? { text: say('Waiting to send'), tone: 'muted' }
+  const state: { text: string; tone: 'accent' | 'need' | 'bad' | 'text2' } | null = chat.pending
+    ? { text: say('Waiting to send'), tone: 'text2' }
     : !status || status.kind === 'finished' || working
       ? null
       : status.kind === 'waiting' || status.kind === 'checks'
-        ? { text: fullText!, tone: status.kind === 'checks' ? 'accent' : 'muted' }
+        ? { text: fullText!, tone: status.kind === 'checks' ? 'accent' : 'text2' }
         : WAITING.has(status.kind)
           ? {
               text:
                 chat.inputSummary?.requests[0]?.title ||
                 (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : shortText!),
-              tone: 'warn',
+              tone: 'need',
             }
           : status.kind === 'failed'
             ? { text: shortText!, tone: 'bad' }
             : status.kind === 'limit' && chat.waitingUntil
               ? {
                   text: `${shortText!} · ${say('retries in {0}', { 0: until(chat.waitingUntil) })}`,
-                  tone: 'warn',
+                  tone: 'need',
                 }
-              : { text: shortText!, tone: status.kind === 'limit' ? 'warn' : 'muted' }
-  const tone = status ? toneOf(status.kind) : 'muted'
+              : { text: shortText!, tone: status.kind === 'limit' ? 'need' : 'text2' }
+  const tone = status ? toneOf(status.kind) : 'text2'
   const branch = chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
@@ -219,7 +219,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
           {
             icon: commands.archived ? ArchiveRestore : Archive,
             label: commands.archived ? say('Unarchive') : say('Archive'),
-            color: c.warn,
+            color: c.need,
             onPress: () => void commands.toggleArchive(),
             removes: true,
           },
@@ -267,7 +267,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                   height: 18,
                   borderRadius: 9,
                   borderWidth: picked ? 0 : 1.5,
-                  borderColor: c.lineStrong,
+                  borderColor: c.line2,
                   backgroundColor: picked ? c.primary : 'transparent',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -289,34 +289,29 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                   <ScreenIcon
                     key={runtime.id}
                     size={13}
-                    color={c.warn}
+                    color={c.need}
                     accessibilityLabel={say(screenWords(runtime.id).access)}
                   />
                 )
               })}
               {/* The same marks as the desktop sidebar: folded routine runs, who started it, a review, a title on its way. */}
               {earlierRuns ? (
-                <T size={font.caption} tone="muted" accessibilityLabel={say('{0} earlier runs', { 0: earlierRuns })}>
+                <T size={font.caption} tone="text2" accessibilityLabel={say('{0} earlier runs', { 0: earlierRuns })}>
                   {`+${earlierRuns}`}
                 </T>
               ) : null}
               {chat.startedFrom ? (
-                <GitFork size={12} color={c.muted} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
+                <GitFork size={12} color={c.text2} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
               ) : null}
               {chat.titleGenerationState === 'pending' ? (
-                <Sparkles size={12} color={c.muted} accessibilityLabel={say('Naming thread')} />
+                <Sparkles size={12} color={c.text2} accessibilityLabel={say('Naming thread')} />
               ) : null}
-              {chat.pinnedAt !== null ? <Pin size={11} color={c.muted} /> : null}
+              {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
               {/* The thread's state beside its time, in one colour, where the desktop has it. */}
               {chat.pending ? (
-                <Clock size={13} color={c.muted} />
+                <Clock size={13} color={c.text2} />
               ) : status ? (
-                <StateMark
-                  status={status}
-                  goal={marksGoal(status, chat.goal)}
-                  retrying={!!chat.waitingUntil}
-                  label={fullText!}
-                />
+                <StatusGlyph status={statusKind(status)} label={fullText!} />
               ) : null}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
               {chat.pending ? null : working && online ? (
@@ -335,7 +330,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                   {state.text}
                 </Fact>
               ) : (
-                <T size={font.control} tone="soft" numberOfLines={stacked ? 2 : 1} style={{ flex: 1 }}>
+                <T size={font.control} tone="text2" numberOfLines={stacked ? 2 : 1} style={{ flex: 1 }}>
                   {reply || say('No replies yet')}
                 </T>
               )}
@@ -343,7 +338,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
                 {where ? (
-                  <Fact icon={<WhereIcon size={11} color={c.muted} />} grow>
+                  <Fact icon={<WhereIcon size={11} color={c.text2} />} grow>
                     {where}
                   </Fact>
                 ) : null}
@@ -358,7 +353,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                   <PullRequestGlyph pr={pr} stage={pr.stage} size={11} />
                   <T
                     size={font.caption}
-                    tone={PULL_REQUEST_STAGE_TONE[pr.stage]}
+                    tone={paletteTone(PULL_REQUEST_STAGE_TONE[pr.stage])}
                     style={{ fontVariant: ['tabular-nums'] }}
                   >
                     {`#${pr.number}`}
@@ -372,7 +367,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
               ) : null}
               {helpers ? (
                 <Fact
-                  icon={<Bot size={11} color={chat.helperSummary?.waiting ? c.warn : c.muted} />}
+                  icon={<Bot size={11} color={chat.helperSummary?.waiting ? c.need : c.text2} />}
                   label={say(helpers === 1 ? '1 agent at work' : '{0} agents at work', { 0: helpers })}
                 >
                   {String(helpers)}
@@ -380,7 +375,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
               ) : null}
               {waitedCommands ? (
                 <Fact
-                  icon={<SquareTerminal size={11} color={c.muted} />}
+                  icon={<SquareTerminal size={11} color={c.text2} />}
                   label={say(waitedCommands === 1 ? '1 command running' : '{0} commands running', {
                     0: waitedCommands,
                   })}
@@ -390,8 +385,8 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
               ) : null}
               {queued ? (
                 <Fact
-                  tone={queued.attention ? 'warn' : 'muted'}
-                  icon={<Clock size={11} color={queued.attention ? c.warn : c.muted} />}
+                  tone={queued.attention ? 'need' : 'text2'}
+                  icon={<Clock size={11} color={queued.attention ? c.need : c.text2} />}
                   label={say(queued.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', {
                     0: queued.count,
                   })}
@@ -424,14 +419,14 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
 function Fact({
   icon,
   label,
-  tone = 'muted',
+  tone = 'text2',
   size = font.caption,
   grow,
   children,
 }: {
   icon?: ReactNode
   label?: string
-  tone?: 'accent' | 'warn' | 'bad' | 'muted'
+  tone?: 'accent' | 'need' | 'bad' | 'text2'
   size?: number
   grow?: boolean
   children: string
@@ -451,38 +446,6 @@ function Fact({
 }
 
 /**
- * The thread's mark beside its time, as on the desktop: a dot, or a target for a goal, breathing while it works, amber when it
- * needs you, red when it failed, grey when it stopped or paused, a clock at a usage limit, violet while a finished run
- * is unread.
- */
-function StateMark({
-  status,
-  goal,
-  retrying,
-  label,
-}: {
-  status: NonNullable<ReturnType<typeof threadStatus>>
-  goal: boolean
-  retrying: boolean
-  label: string
-}) {
-  const { c } = useTheme()
-  const kind = status.kind
-  const mark = (color: string) => (goal ? <Target size={13} color={color} strokeWidth={2.2} /> : <Dot color={color} />)
-  return (
-    <View accessible accessibilityLabel={label} style={{ width: 14, alignItems: 'center' }}>
-      {kind === 'working' || kind === 'goal' || kind === 'verifying' || kind === 'checks' ? (
-        <Breathe active>{mark(c.accent)}</Breathe>
-      ) : kind === 'limit' && retrying ? (
-        <Clock size={13} color={c.warn} />
-      ) : (
-        mark({ accent: c.accent, warn: c.warn, bad: c.bad, muted: c.placeholder }[toneOf(kind)])
-      )}
-    </View>
-  )
-}
-
-/**
  * The thread's agents as the desktop stacks them: oldest first and overlapping, the leading one last, whole and in its
  * colours, the earlier ones greyed with a gap cut where the next one covers them, and a count before them for agents
  * past the three shown. The marks sit bare, with no chip or ring, so a pressed or open row never shows a mismatched
@@ -494,7 +457,7 @@ function AgentStack({ agents, hidden }: { agents: AgentProvider[]; hidden: numbe
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {hidden > 0 ? (
-        <T size={10} tone="muted" style={{ marginRight: 2, fontVariant: ['tabular-nums'], color: c.muted }}>
+        <T size={10} tone="text2" style={{ marginRight: 2, fontVariant: ['tabular-nums'], color: c.text2 }}>
           +{hidden}
         </T>
       ) : null}
@@ -513,11 +476,6 @@ function AgentStack({ agents, hidden }: { agents: AgentProvider[]; hidden: numbe
   )
 }
 
-/** The app's small status dot, as the desktop sidebar draws it. */
-function Dot({ color }: { color: string }) {
-  return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-}
-
 /** How long until `at`, as the list's ages read: `4m`, `2h`. */
 function until(at: number): string {
   const minutes = Math.max(1, Math.round((at - Date.now()) / 60_000))
@@ -528,7 +486,7 @@ function until(at: number): string {
  * How long the turn has run, in whole minutes ("4m", "1h 5m"): one update a minute keeps a list of working threads from
  * redrawing every second. While a goal is active it is the goal's time, which runs on across its turns.
  */
-function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'warn' | 'bad' | 'muted'; goal: boolean }) {
+function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need' | 'bad' | 'text2'; goal: boolean }) {
   const say = useSay()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {

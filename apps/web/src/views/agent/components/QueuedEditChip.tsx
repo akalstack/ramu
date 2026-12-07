@@ -21,7 +21,7 @@ export function QueuedEditChip({ kind, onCancel }: { kind: QueuedEdit['kind']; o
   return (
     <span
       role="status"
-      className="m-[4px_0_8px] inline-flex min-w-0 items-center gap-1.5 self-start rounded-(--radius-s) bg-hover py-1 pr-1 pl-2.5 text-control text-soft"
+      className="m-[4px_0_8px] inline-flex min-w-0 items-center gap-1.5 self-start rounded-(--radius-s) bg-hover py-1 pr-1 pl-2.5 text-control text-muted-foreground"
     >
       <Pencil size={13} className="flex-none text-primary" aria-hidden="true" />
       <span className="truncate">

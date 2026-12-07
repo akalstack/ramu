@@ -194,7 +194,7 @@ export function RamuChat({
           <Header align="left" title={topic?.title ?? (topicId ? '' : say('Main chat'))} right={right} />
           {online && topicId && topics && !topic ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
-              <T tone="muted" accessibilityRole="text" style={{ textAlign: 'center' }}>
+              <T tone="text2" accessibilityRole="text" style={{ textAlign: 'center' }}>
                 {say('This topic was closed.')}
               </T>
             </View>
@@ -260,10 +260,10 @@ function ChoreSteps({ computerId, taskId }: { computerId: string; taskId: string
     <View accessibilityLabel={say('Recent chores')} style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}>
       {recent.map((step) => (
         <View key={step.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}>
-          <T size={font.caption} tone="soft" numberOfLines={1} style={{ flex: 1 }}>
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {step.why}
           </T>
-          <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+          <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
             {`${
               step.kind === 'trash'
                 ? step.count === 1

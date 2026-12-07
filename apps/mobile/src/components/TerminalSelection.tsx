@@ -123,7 +123,7 @@ export function TerminalSelection({
           height: MENU_HEIGHT,
           flexDirection: 'row',
           borderWidth: 0.5,
-          borderColor: c.lineStrong,
+          borderColor: c.line2,
           overflow: 'hidden',
         }}
       >
@@ -142,7 +142,7 @@ export function TerminalSelection({
               paddingHorizontal: space.s,
               backgroundColor: pressed ? c.pressed : 'transparent',
               borderLeftWidth: index ? 0.5 : 0,
-              borderLeftColor: c.lineStrong,
+              borderLeftColor: c.line2,
             })}
           >
             <T size={font.control} weight="500" numberOfLines={1}>

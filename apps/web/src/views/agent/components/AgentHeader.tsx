@@ -132,7 +132,7 @@ export function AgentHeader({
               {suggested ? ` · ${translate('Suggested')}` : ''}
             </span>
           )}
-          {low && <span className="text-warn"> · {translate('Low memory')}</span>}
+          {low && <span className="text-need"> · {translate('Low memory')}</span>}
         </>
       ),
       onSelect: () => onContinueOnHost(computer.id),
@@ -148,7 +148,7 @@ export function AgentHeader({
       <ThreadFollowersChip taskId={taskId} />
       {state && STATE_LABEL[state] && (
         <span
-          className={`state [&.running]:text-brand [&.starting]:text-brand [&.needs-input]:text-warn [&.failed]:text-bad [&::before]:[content:''] [&::before]:w-1.5 [&::before]:h-1.5 [&::before]:rounded-full [&::before]:[background:var(--muted)] [&.idle::before]:[background:var(--ok)] [&.running::before]:[background:var(--accent)] [&.running::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.starting::before]:[background:var(--accent)] [&.starting::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.needs-input::before]:[background:var(--warn)] [&.failed::before]:[background:var(--bad)] [&:empty]:hidden tabular-nums text-muted-foreground whitespace-nowrap inline-flex items-center gap-1.5 p-[2px_9px_2px_8px] rounded-full bg-hover text-caption ${state}`}
+          className={`state [&.running]:text-brand [&.starting]:text-brand [&.needs-input]:text-need [&.failed]:text-bad [&::before]:[content:''] [&::before]:w-1.5 [&::before]:h-1.5 [&::before]:rounded-full [&::before]:[background:var(--text-2)] [&.idle::before]:[background:var(--ok)] [&.running::before]:[background:var(--accent)] [&.running::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.starting::before]:[background:var(--accent)] [&.starting::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.needs-input::before]:[background:var(--need)] [&.failed::before]:[background:var(--bad)] [&:empty]:hidden tabular-nums text-muted-foreground whitespace-nowrap inline-flex items-center gap-1.5 p-[2px_9px_2px_8px] rounded-full bg-hover text-caption ${state}`}
         >
           {STATE_LABEL[state]}
         </span>

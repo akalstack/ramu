@@ -327,7 +327,7 @@ export const TaskPane = memo(function TaskPane({
         </SlidePane>
         {createPortal(
           <div
-            className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-canvas"
+            className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
           >
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
@@ -560,7 +560,7 @@ export const TaskPane = memo(function TaskPane({
                             ? t('Waiting for your input')
                             : t('New activity in thread')
                         }
-                        className={`absolute top-1 right-1 size-1.5 rounded-full ${ws.task(taskId)?.status === 'needs-input' ? 'bg-warn' : 'bg-brand'}`}
+                        className={`absolute top-1 right-1 size-1.5 rounded-full ${ws.task(taskId)?.status === 'needs-input' ? 'bg-need' : 'bg-brand'}`}
                       />
                     )}
                   </Button>
@@ -896,7 +896,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-soft [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-soft [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-strong)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-strong)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={
           isPreviewable(view) && view.preview
             ? t('Preview tab. Opening another file replaces it. Double-click or edit to keep it open.')
@@ -926,7 +926,7 @@ function FileTab({
         )}
         {ws.dirty[view.id] && (
           <span
-            className="dirty w-[7px] h-[7px] rounded-full [background:var(--soft)] flex-none"
+            className="dirty w-[7px] h-[7px] rounded-full [background:var(--text-2)] flex-none"
             aria-label={t('Unsaved changes')}
           />
         )}
@@ -952,7 +952,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'git') return <GitBranch size={13} className="kind" />
   if (kind === 'pull-request') return <GitPullRequest size={13} className="kind" />
   if (kind === 'artifact') return <AppWindow size={13} className="kind" />
-  if (kind === 'conflict') return <GitMerge size={13} className="kind text-warn" />
+  if (kind === 'conflict') return <GitMerge size={13} className="kind text-need" />
   if (kind === 'review') return <FileDiff size={13} className="kind" />
   if (kind === 'diff') return <FileDiff size={13} className={path ? `kind file-kind ${fileToneClass(path)}` : 'kind'} />
   if (kind === 'terminal') return <SquareTerminal size={13} className="kind" />

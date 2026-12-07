@@ -41,11 +41,11 @@ function Lines({ lines, tone }: { lines: string[]; tone: 'current' | 'incoming' 
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: background }}>
       <View style={{ paddingHorizontal: space.m, paddingVertical: space.s, minWidth: '100%' }}>
         {lines.length ? (
-          <T size={font.caption} mono tone={tone === 'context' ? 'muted' : 'text'} copyable={lines.join('\n')}>
+          <T size={font.caption} mono tone={tone === 'context' ? 'text2' : 'text'} copyable={lines.join('\n')}>
             {lines.join('\n')}
           </T>
         ) : (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('(nothing)')}
           </T>
         )}
@@ -60,7 +60,7 @@ function Side({ title, lines, tone }: { title: string; lines: string[]; tone: 'c
       <T
         size={font.caption}
         weight="600"
-        tone={tone === 'current' ? 'ok' : tone === 'incoming' ? 'accent' : 'muted'}
+        tone={tone === 'current' ? 'ok' : tone === 'incoming' ? 'accent' : 'text2'}
         numberOfLines={1}
         style={{ paddingHorizontal: space.m, paddingTop: space.s, paddingBottom: 2 }}
       >
@@ -213,10 +213,10 @@ export default function ConflictScreen() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: space.l, paddingTop: space.s, gap: space.l, paddingBottom: space.xl }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={c.muted} />
+          <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={c.text2} />
         }
       >
-        {!file && !fileError ? <T tone="muted">{say('Loading…')}</T> : null}
+        {!file && !fileError ? <T tone="text2">{say('Loading…')}</T> : null}
         {fileError && !resolved ? (
           <View style={{ gap: space.m }}>
             <T tone="bad">{fileError}</T>
@@ -235,7 +235,7 @@ export default function ConflictScreen() {
             {others.length ? (
               <Button icon={ArrowRight} title={say('Next conflicted file')} onPress={openNext} />
             ) : (
-              <T size={font.control} tone="muted">
+              <T size={font.control} tone="text2">
                 {status?.operation
                   ? say('Every conflict is resolved. Continue the {0} in Source Control.', { 0: status.operation })
                   : say('Every conflict is resolved. Commit the result in Source Control.')}
@@ -246,7 +246,7 @@ export default function ConflictScreen() {
 
         {file ? (
           <View style={{ gap: space.s }}>
-            <T size={font.control} tone="soft">
+            <T size={font.control} tone="text2">
               {file.hunks.length
                 ? say('{0} conflicts left. Changes Git merged cleanly are kept.', { 0: file.hunks.length })
                 : file.reason
@@ -299,7 +299,7 @@ export default function ConflictScreen() {
           return (
             <Card key={`${hunk.index}:${hunk.line}`} style={{ overflow: 'hidden', borderRadius: radius.m }}>
               <View style={{ paddingHorizontal: space.m, paddingTop: space.m, gap: space.s }}>
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {say('Conflict {0} · line {1}', { 0: hunk.index + 1, 1: hunk.line + 1 })}
                 </T>
                 {canWrite ? (

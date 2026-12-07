@@ -1,11 +1,12 @@
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
+import { StatusGlyph } from '@/components/status-glyph'
+import type { StatusKind } from '@ramu/shared/tokens'
 import { GoalFacts, GoalQuickCheck } from './GoalFacts'
 import { useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
   CircleAlert,
-  CircleCheck,
   CirclePause,
   Clock3,
   Pause,
@@ -29,17 +30,17 @@ import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalLabel, GOAL_NOTE_LABELS, VERIFY_LIMIT, verifyDraft } from './goalLabels'
 
-const goalIcon = (goal: ChatGoal) => {
+/** A goal's state as the one status glyph: done, waiting on you (blocked, a limit), paused or waiting its turn, or running. */
+const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
   const state = goalState(goal)
+  if (waitingOnThreads && state !== 'completed') return 'idle'
   return state === 'completed'
-    ? CircleCheck
-    : state === 'blocked' || state === 'turn-limit'
-      ? CircleAlert
+    ? 'done'
+    : state === 'blocked' || state === 'turn-limit' || state === 'limit'
+      ? 'needs-you'
       : state === 'paused'
-        ? CirclePause
-        : state === 'limit'
-          ? Clock3
-          : Target
+        ? 'idle'
+        : 'running'
 }
 
 export { GoalFacts } from './GoalFacts'
@@ -63,7 +64,7 @@ function GoalDetails({
         {goal.objective}
       </p>
       {goalReason(goal.reason) && (
-        <p className="goal-reason m-0 text-soft whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
+        <p className="goal-reason m-0 text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
           {goalReason(goal.reason)}
         </p>
       )}
@@ -191,8 +192,8 @@ export function GoalLimitNote({
       title={goal.objective}
       className="provider-wait flex flex-wrap items-center gap-2 min-h-7 px-1 text-caption"
     >
-      <CircleAlert size={14} className="flex-none text-warn" aria-hidden="true" />
-      <strong className="flex-none font-medium text-warn">{t('Goal turn limit reached')}</strong>
+      <CircleAlert size={14} className="flex-none text-need" aria-hidden="true" />
+      <strong className="flex-none font-medium text-need">{t('Goal turn limit reached')}</strong>
       <span className="min-w-48 flex-1 break-words text-muted-foreground">
         {t('Stopped after {0} automatic turns, before the goal was finished', { '0': notice.turns })}
       </span>
@@ -252,18 +253,17 @@ export function GoalBar({
   const [expanded, setExpanded] = useTraySection()
   const { preferences } = useAppSettings()
   const active = goalContinues(goal)
-  const Icon = waitingOnThreads ? Clock3 : goalIcon(goal),
-    limit = goalTurnLimit(goal, preferences.goals),
+  const limit = goalTurnLimit(goal, preferences.goals),
     quick = quickCheckState(goal),
     quickFailed = !!quick && quick.outcome.kind !== 'passed' && quick.outcome.kind !== 'skipped'
   return (
     <ComposerTraySection
-      className="goal-bar [&:is([data-status='paused'],_[data-status='waiting'])_.goal-icon]:text-muted-foreground [&:is([data-status='blocked'],_[data-status='turn-limit'],_[data-status='limit'])_.goal-icon]:text-warn"
+      className="goal-bar"
       data-status={waitingOnThreads ? 'waiting' : goalState(goal)}
       aria-label={t('Thread goal')}
       open={expanded}
       onOpenChange={setExpanded}
-      icon={<Icon className="goal-icon text-brand" />}
+      icon={<StatusGlyph status={goalGlyph(goal, waitingOnThreads)} label={null} className="goal-icon" />}
       chip={t('Goal')}
       live={active}
       title={
@@ -272,14 +272,14 @@ export function GoalBar({
             {t(waitingOnThreads ? 'Waiting on threads' : goalLabel(goal))}
           </strong>
           <span
-            className="goal-objective flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-soft font-normal"
+            className="goal-objective flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground font-normal"
             title={goal.objective}
           >
             {goal.objective}
           </span>
           {/* A failing quick check is worth a glance without opening the goal; a pass stays in the details. */}
           {quickFailed && (
-            <span className="goal-quick-failed flex-none text-warn text-caption" title={quick.command}>
+            <span className="goal-quick-failed flex-none text-need text-caption" title={quick.command}>
               {t('Quick check failed')}
             </span>
           )}
@@ -383,7 +383,7 @@ export function GoalDone({ goal }: { goal: ChatGoal }) {
       aria-label={t('Thread goal')}
     >
       <CollapsibleTrigger render={<ChatActivityButton />}>
-        <CircleCheck size={14} className="goal-icon text-ok" />
+        <StatusGlyph status="done" label={null} className="goal-icon" />
         <span className="tool-group-label text-[length:inherit]">{t('Goal completed')}</span>
         <span
           className="goal-objective chat-activity-meta flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
@@ -408,11 +408,11 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
   edited: { Icon: Target, tone: 'text-brand' },
   paused: { Icon: CirclePause, tone: 'text-muted-foreground' },
   resumed: { Icon: Play, tone: 'text-brand' },
-  blocked: { Icon: CircleAlert, tone: 'text-warn' },
+  blocked: { Icon: CircleAlert, tone: 'text-need' },
   waiting: { Icon: Clock3, tone: 'text-muted-foreground' },
-  stalled: { Icon: CircleAlert, tone: 'text-warn' },
-  'verify-failed': { Icon: CircleAlert, tone: 'text-warn' },
-  'turn-limit': { Icon: CircleAlert, tone: 'text-warn' },
+  stalled: { Icon: CircleAlert, tone: 'text-need' },
+  'verify-failed': { Icon: CircleAlert, tone: 'text-need' },
+  'turn-limit': { Icon: CircleAlert, tone: 'text-need' },
   cleared: { Icon: X, tone: 'text-muted-foreground' },
 }
 

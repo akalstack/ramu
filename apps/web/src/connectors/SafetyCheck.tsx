@@ -17,11 +17,11 @@ const keyOf = (hostId: string, target: AuditTarget) =>
 
 const VERDICT = {
   safe: { Icon: ShieldCheck, tone: 'text-ok', label: 'Looks safe' },
-  caution: { Icon: ShieldQuestion, tone: 'text-warn', label: 'Look before you use it' },
+  caution: { Icon: ShieldQuestion, tone: 'text-need', label: 'Look before you use it' },
   unsafe: { Icon: ShieldAlert, tone: 'text-bad', label: 'Not safe as it is' },
 } as const
 
-const SEVERITY = { high: 'text-bad', medium: 'text-warn', low: 'text-muted-foreground' } as const
+const SEVERITY = { high: 'text-bad', medium: 'text-need', low: 'text-muted-foreground' } as const
 
 const CATEGORY: Record<ToolAuditCategory, string> = {
   telemetry: 'Telemetry',
@@ -117,7 +117,7 @@ export function SafetyCheck({
       )}
       {shown && (
         <div role="status" className="flex min-w-0 flex-col gap-1.5">
-          {shown.summary && <p className="m-0 text-caption text-soft">{shown.summary}</p>}
+          {shown.summary && <p className="m-0 text-caption text-muted-foreground">{shown.summary}</p>}
           {shown.findings.length > 0 && (
             <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('What it found')}>
               {shown.findings.map((finding, index) => (
@@ -127,11 +127,13 @@ export function SafetyCheck({
                   </span>
                   <span className="min-w-0 text-muted-foreground">
                     {finding.category && (
-                      <span className="mr-1 rounded-(--radius-s) bg-hover px-1 text-micro text-soft">
+                      <span className="mr-1 rounded-(--radius-s) bg-hover px-1 text-micro text-muted-foreground">
                         {t(CATEGORY[finding.category])}
                       </span>
                     )}
-                    {finding.where && <code className="mr-1 font-mono text-micro text-soft">{finding.where}</code>}
+                    {finding.where && (
+                      <code className="mr-1 font-mono text-micro text-muted-foreground">{finding.where}</code>
+                    )}
                     {finding.issue}
                   </span>
                 </li>

@@ -642,7 +642,7 @@ async function main() {
     title: 'Ramu',
     // Opened by an installed artifact's launcher, only that artifact's window shows; the Dock or Ramu brings this one.
     show: !e2eHeadless && !launchedForPairing && queuedArtifacts.length === 0,
-    backgroundColor: '#050506',
+    backgroundColor: '#09090b',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 16, y: 16 } } : {}),
     webPreferences: {
@@ -695,7 +695,7 @@ async function main() {
   const artifactWindows = new ArtifactWindows({
     userData,
     preload: join(import.meta.dirname, '../preload/index.cjs'),
-    backgroundColor: () => (nativeTheme.shouldUseDarkColors ? '#050506' : '#f4f4f5'),
+    backgroundColor: () => (nativeTheme.shouldUseDarkColors ? '#09090b' : '#f3f3f5'),
     load: async (window, query) => {
       // This window has the system's own title bar, so the page keeps no room for the macOS window buttons.
       window.webContents.on('dom-ready', () => window.webContents.send('ramu:window-chrome', { controlsInset: 0 }))
@@ -855,7 +855,7 @@ async function main() {
   const applyAppearance = () => {
     const choice = deviceState.snapshot().appearance
     nativeTheme.themeSource = choice === 'system' || choice === 'light' ? choice : 'dark'
-    if (!seeThrough) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#050506' : '#f4f4f5')
+    if (!seeThrough) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#09090b' : '#f3f3f5')
   }
   // A theme can let the desktop show through the window. macOS and Windows 11 blur it with a system material; elsewhere
   // the page keeps its solid colors and never asks.

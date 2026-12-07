@@ -200,7 +200,7 @@ function Body({
   ]
   const tone =
     state === 'needs-you'
-      ? 'bg-warn'
+      ? 'bg-need'
       : state === 'failed'
         ? 'bg-bad'
         : state === 'working'
@@ -216,7 +216,7 @@ function Body({
         <div className="min-w-0 flex-1">
           <p className="m-0 truncate text-control font-medium leading-5">{task?.title ?? t('Thread')}</p>
           <p
-            className={`m-0 truncate text-caption ${state === 'needs-you' ? 'text-warn' : state === 'failed' ? 'text-bad' : 'text-muted-foreground'}`}
+            className={`m-0 truncate text-caption ${state === 'needs-you' ? 'text-need' : state === 'failed' ? 'text-bad' : 'text-muted-foreground'}`}
             role="status"
           >
             {[online ? stateText : t('Reconnecting…'), hostName].filter(Boolean).join(' · ')}

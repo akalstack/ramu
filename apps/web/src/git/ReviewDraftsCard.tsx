@@ -128,7 +128,7 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
               {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : t('Conversation')}
             </div>
             {last && (
-              <blockquote className="m-0 border-l-2 border-line pl-2 text-caption text-soft [overflow-wrap:anywhere] whitespace-pre-wrap">
+              <blockquote className="m-0 border-l-2 border-line pl-2 text-caption text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
                 <span className="text-muted-foreground">
                   {last.author ?? (reviewer ? t('Author') : t('Reviewer'))}:{' '}
                 </span>

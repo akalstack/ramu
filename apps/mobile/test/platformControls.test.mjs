@@ -5565,7 +5565,7 @@ function chatView() {
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
-    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Breathe: 'Breathe', Arrive: 'Arrive' },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
     './ChoiceOption': { Option: function Option() {} },
   })
   const invoke = (node) => {
@@ -5668,7 +5668,7 @@ function questionView({ inline = false } = {}) {
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}), useSay: () => (text) => text, fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card', Button: 'Button', Sheet: 'Sheet' },
-    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Breathe: 'Breathe', Arrive: 'Arrive' },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
     './ChoiceOption': { Option: 'Option' },
   })
   const invoke = (node) => {
@@ -6383,7 +6383,8 @@ for (const os of ['ios', 'android']) {
       },
       './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
       './SwipeRow': { SwipeRow: 'SwipeRow' },
-      './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', ROW_INSET: 44 },
+      './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', ROW_INSET: 44, paletteTone: (tone) => tone },
+      './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
     })
     const chat = {
       id: 'a:t',
@@ -6401,9 +6402,12 @@ for (const os of ['ios', 'android']) {
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No project')
     // The mark beside its time, as in the desktop sidebar, named in full; the detail line says what the approval is for.
     assert.ok(
-      nodes(tree).some((node) => node.props?.label === 'Approval needed' && node.props.status?.kind === 'approval'),
+      nodes(tree).some(
+        (node) =>
+          node.type === 'StatusGlyph' && node.props.label === 'Approval needed' && node.props.status === 'needs-you',
+      ),
     )
-    assert.ok(nodes(tree).some((node) => node.props?.tone === 'warn' && node.props.children === 'Approval'))
+    assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
     find(tree, 'Row').props.onPress()
     assert.deepEqual(JSON.parse(JSON.stringify(destination)), { pathname: '/chat/[id]', params: { id: 'a:t' } })
     // A finished thread with nothing to report shows how its latest reply began, not a lone title.
@@ -6428,7 +6432,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => JSON.stringify(node.props?.agents) === '["claude-code","codex"]'))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting for your input/)
-    assert.ok(!nodes(tree).some((node) => node.props?.tone === 'warn' && node.props.children === 'Approval'))
+    assert.ok(!nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
     // Agents and a command the agent waits on hold the thread alike, but each is counted as what it is.
     host = 'online'
     tree = ChatRow({
@@ -6442,7 +6446,7 @@ for (const os of ['ios', 'android']) {
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
     assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
-    const marks = nodes(tree).filter((node) => node.props?.status?.kind === 'working')
+    const marks = nodes(tree).filter((node) => node.type === 'StatusGlyph' && node.props.status === 'running')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
     assert.ok(order.indexOf(marks[0]) > order.findIndex((node) => node.props?.children === 'Build'))
@@ -6473,16 +6477,16 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'bad' && node.props.children === 'now'))
     tree = ChatRow({ chat: placed })
     assert.equal(inset(), undefined)
-    // A goal has the same mark in its own shape.
+    // A goal at work has the same running ring as any other work: one status language.
     const marked = (extra) => {
       tree = ChatRow({ chat: { ...placed, status: 'running', ...extra } })
-      return nodes(tree).find((node) => node.props?.status)?.props.goal
+      return nodes(tree).find((node) => node.type === 'StatusGlyph')?.props.status
     }
-    assert.equal(marked({}), false)
-    assert.equal(marked({ goal: { status: 'active' } }), true)
+    assert.equal(marked({}), 'running')
+    assert.equal(marked({ goal: { status: 'active' } }), 'running')
     // Messages waiting to reach the host are counted on the row, marked when one may not have arrived.
     tree = ChatRow({ chat: placed, queued: { count: 2, attention: true } })
-    assert.ok(nodes(tree).some((node) => node.props?.tone === 'warn' && node.props.children === '2'))
+    assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === '2'))
   })
 }
 
@@ -11438,7 +11442,7 @@ test('a native tool label shimmers only while it runs past the delay, and a fini
   const done = render()
   assert.equal(shimmering(done), false)
   assert.equal(find(done, 'T').props.children, 'Read files')
-  assert.equal(find(done, 'T').props.tone, 'muted')
+  assert.equal(find(done, 'T').props.tone, 'text2')
   await settle()
   for (const listener of listeners) listener(true)
   active = true
@@ -12131,7 +12135,7 @@ test('a required MCP form answer counts only once it holds a value, and a list n
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
-    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Breathe: 'Breathe', Arrive: 'Arrive' },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
   })
   const field = (type) => ({ id: 'f', label: 'F', type, required: true, options: [] })
   assert.equal(elicitationAnswered(field('string'), '  '), false)

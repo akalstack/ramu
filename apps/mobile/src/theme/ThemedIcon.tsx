@@ -27,7 +27,7 @@ export function themed(name: ThemeableIcon, Base: LucideIcon): LucideIcon {
     if (!current) return <Base {...props} />
     const { theme, c } = current
     const style = theme.style
-    const color = style?.iconTint === 'accent' && props.color === c.muted ? c.accent : props.color
+    const color = style?.iconTint === 'accent' && props.color === c.text2 ? c.accent : props.color
     const icon = theme.icons?.[name]
     const picture = icon && themePicture(icon.image)
     if (picture && !(picture.svg !== undefined && LOADS_SOMETHING.test(picture.svg))) {

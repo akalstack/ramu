@@ -169,7 +169,7 @@ export function TaskRow({
     <>
       {waiting && (
         <span
-          className={`flex flex-none items-center gap-0.5 text-caption tabular-nums ${waiting.attention ? 'text-warn' : 'text-muted-foreground'}`}
+          className={`flex flex-none items-center gap-0.5 text-caption tabular-nums ${waiting.attention ? 'text-need' : 'text-muted-foreground'}`}
           title={waitingLabel ?? undefined}
           role="img"
           aria-label={waitingLabel ?? undefined}
@@ -525,7 +525,7 @@ export function TaskRow({
                   contextMenu.onContextMenu(e)
                 }
           }
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-soft cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
           style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
           tabIndex={0}
@@ -645,7 +645,7 @@ export function TaskRow({
               <span className="task-context flex h-4 min-w-0 items-center gap-1 text-caption text-muted-foreground">
                 <span className="flex min-w-0 flex-1 items-center gap-1">
                   {request && (
-                    <span className="task-request min-w-0 flex-1 truncate text-warn" title={rowRequestText(request)}>
+                    <span className="task-request min-w-0 flex-1 truncate text-need" title={rowRequestText(request)}>
                       {rowRequestText(request)}
                     </span>
                   )}

@@ -46,7 +46,7 @@ export function ExtensionIcon({
     )
   return (
     <span
-      className="flex flex-none items-center justify-center rounded-(--radius-s) bg-fill text-soft [box-shadow:inset_0_0_0_1px_var(--line)]"
+      className="flex flex-none items-center justify-center rounded-(--radius-s) bg-fill text-muted-foreground [box-shadow:inset_0_0_0_1px_var(--line)]"
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
@@ -114,7 +114,9 @@ export function ExtensionItem({
       <ExtensionIcon name={name} icon={icon} picture={picture} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={cn('truncate text-control font-medium', muted ? 'text-soft' : 'text-foreground')}>
+          <span
+            className={cn('truncate text-control font-medium', muted ? 'text-muted-foreground' : 'text-foreground')}
+          >
             {title ?? displayName(name)}
           </span>
           {badge}

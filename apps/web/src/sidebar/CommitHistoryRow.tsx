@@ -194,7 +194,7 @@ export function CommitHistoryRow({
               <div key={path}>
                 <Button
                   variant="tree"
-                  className="tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.selected]:bg-accent [&.selected]:text-foreground [&.selected]:[box-shadow:none] [&.selected_.tree-icon]:text-soft [&.selected:hover]:bg-accent [&.selected:hover]:text-foreground [&.selected:hover]:[box-shadow:none] [&:focus-visible]:[outline-color:var(--line-strong)] [&[draggable='true']]:[-webkit-user-drag:element] [&.picked]:bg-accent [&.picked]:text-foreground [&.drop-target]:bg-brand-wash [&.drop-target]:[box-shadow:none] flex items-center w-full bg-transparent [border:none] rounded-(--radius-s) p-[3px_4px] gap-1.5 text-left whitespace-nowrap text-soft justify-start commit-folder"
+                  className="tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.selected]:bg-accent [&.selected]:text-foreground [&.selected]:[box-shadow:none] [&.selected_.tree-icon]:text-muted-foreground [&.selected:hover]:bg-accent [&.selected:hover]:text-foreground [&.selected:hover]:[box-shadow:none] [&:focus-visible]:[outline-color:var(--line-2)] [&[draggable='true']]:[-webkit-user-drag:element] [&.picked]:bg-accent [&.picked]:text-foreground [&.drop-target]:bg-brand-wash [&.drop-target]:[box-shadow:none] flex items-center w-full bg-transparent [border:none] rounded-(--radius-s) p-[3px_4px] gap-1.5 text-left whitespace-nowrap text-muted-foreground justify-start commit-folder"
                   style={{ paddingLeft: 8 + depth * 12 }}
                   aria-expanded={open}
                   onClick={() =>
@@ -236,7 +236,7 @@ export function CommitHistoryRow({
             <Button
               variant="tree"
               key={file.path}
-              className={`tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.selected]:bg-accent [&.selected]:text-foreground [&.selected]:[box-shadow:none] [&.selected_.tree-icon]:text-soft [&.selected:hover]:bg-accent [&.selected:hover]:text-foreground [&.selected:hover]:[box-shadow:none] [&:focus-visible]:[outline-color:var(--line-strong)] [&[draggable='true']]:[-webkit-user-drag:element] [&.picked]:bg-accent [&.picked]:text-foreground [&.drop-target]:bg-brand-wash [&.drop-target]:[box-shadow:none] flex items-center w-full bg-transparent [border:none] rounded-(--radius-s) p-[3px_4px] gap-1.5 text-left whitespace-nowrap text-soft justify-start commit-file commit-file-${file.status} [&.commit-file-A]:text-ok [&.commit-file-D]:text-bad`}
+              className={`tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.selected]:bg-accent [&.selected]:text-foreground [&.selected]:[box-shadow:none] [&.selected_.tree-icon]:text-muted-foreground [&.selected:hover]:bg-accent [&.selected:hover]:text-foreground [&.selected:hover]:[box-shadow:none] [&:focus-visible]:[outline-color:var(--line-2)] [&[draggable='true']]:[-webkit-user-drag:element] [&.picked]:bg-accent [&.picked]:text-foreground [&.drop-target]:bg-brand-wash [&.drop-target]:[box-shadow:none] flex items-center w-full bg-transparent [border:none] rounded-(--radius-s) p-[3px_4px] gap-1.5 text-left whitespace-nowrap text-muted-foreground justify-start commit-file commit-file-${file.status} [&.commit-file-A]:text-ok [&.commit-file-D]:text-bad`}
               style={{ paddingLeft: 8 + depth * 12 }}
               title={file.origPath ? `${file.origPath} → ${file.path}` : file.path}
               onClick={() => diff(file)}
@@ -250,7 +250,7 @@ export function CommitHistoryRow({
               <span className="tree-name relative top-[-1px] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap grow flex-1 min-w-0 text-left">
                 {file.path.slice(prefix.length)}
               </span>
-              <span className="letter [&.modified]:text-warn [&.added]:text-ok [&.untracked]:text-ok [&.deleted]:text-bad [.commit-file-M_&]:text-warn [.commit-file-R_&]:text-warn tabular-nums font-mono text-caption w-3.5 text-center text-muted-foreground">
+              <span className="letter [&.modified]:text-need [&.added]:text-ok [&.untracked]:text-ok [&.deleted]:text-bad [.commit-file-M_&]:text-need [.commit-file-R_&]:text-need tabular-nums font-mono text-caption w-3.5 text-center text-muted-foreground">
                 {file.status}
               </span>
             </Button>
@@ -261,10 +261,10 @@ export function CommitHistoryRow({
   const refs = commitRefs(commit.refs, branch)
   return (
     <div
-      className={`commit-history-entry [&::before]:[content:''] [&::before]:absolute [&::before]:left-[var(--commit-dot-x)] [&::before]:w-px [&::before]:[background:var(--line-strong)] [&::before]:pointer-events-none [&::before]:top-0 [&::before]:h-[9px] [&::after]:[content:''] [&::after]:absolute [&::after]:left-[var(--commit-dot-x)] [&::after]:w-px [&::after]:[background:var(--line-strong)] [&::after]:pointer-events-none [&::after]:top-[19px] [&::after]:bottom-0 [&:first-child::before]:[content:none] [&:last-child:not(.expanded)::after]:[content:none] [&.expanded_>_.commit-history-head]:bg-hover [&.outgoing_.commit-dot]:bg-(--accent) [&.outgoing_.commit-subject]:text-foreground [&.expanded_.commit-history-actions]:flex [&.expanded_.commit-age]:hidden relative [--commit-dot-x:27px] ${expanded ? ' expanded' : ''}${commit.outgoing ? ' outgoing' : ''}`}
+      className={`commit-history-entry [&::before]:[content:''] [&::before]:absolute [&::before]:left-[var(--commit-dot-x)] [&::before]:w-px [&::before]:[background:var(--line-2)] [&::before]:pointer-events-none [&::before]:top-0 [&::before]:h-[9px] [&::after]:[content:''] [&::after]:absolute [&::after]:left-[var(--commit-dot-x)] [&::after]:w-px [&::after]:[background:var(--line-2)] [&::after]:pointer-events-none [&::after]:top-[19px] [&::after]:bottom-0 [&:first-child::before]:[content:none] [&:last-child:not(.expanded)::after]:[content:none] [&.expanded_>_.commit-history-head]:bg-hover [&.outgoing_.commit-dot]:bg-(--accent) [&.outgoing_.commit-subject]:text-foreground [&.expanded_.commit-history-actions]:flex [&.expanded_.commit-age]:hidden relative [--commit-dot-x:27px] ${expanded ? ' expanded' : ''}${commit.outgoing ? ' outgoing' : ''}`}
     >
       <div
-        className="commit-history-head [&:hover]:bg-hover [&:has(.commit-history-actions_.on)]:bg-hover [&_button.git-commit-row]:flex [&_button.git-commit-row]:items-center [&_button.git-commit-row]:justify-start [&_button.git-commit-row]:flex-1 [&_button.git-commit-row]:min-w-0 [&_button.git-commit-row]:h-7 [&_button.git-commit-row]:min-h-7 [&_button.git-commit-row]:p-[0_6px_0_4px] [&_button.git-commit-row]:gap-1.5 [&_button.git-commit-row]:[border:0] [&_button.git-commit-row]:rounded-(--radius-s) [&_button.git-commit-row]:bg-transparent [&_button.git-commit-row]:text-soft [&_button.git-commit-row]:text-body [&_button.git-commit-row]:text-left [&_button.git-commit-row:hover:not(:disabled)]:bg-transparent [&_button.git-commit-row:hover:not(:disabled)]:[border:0] [&:hover_.commit-history-actions]:flex [&:focus-within_.commit-history-actions]:flex [&:has(.commit-history-actions_.on)_.commit-history-actions]:flex [&:hover_.commit-age]:hidden [&:focus-within_.commit-age]:hidden [&:has(.commit-history-actions_.on)_.commit-age]:hidden flex items-center gap-0.5 min-h-7 rounded-(--radius-s)"
+        className="commit-history-head [&:hover]:bg-hover [&:has(.commit-history-actions_.on)]:bg-hover [&_button.git-commit-row]:flex [&_button.git-commit-row]:items-center [&_button.git-commit-row]:justify-start [&_button.git-commit-row]:flex-1 [&_button.git-commit-row]:min-w-0 [&_button.git-commit-row]:h-7 [&_button.git-commit-row]:min-h-7 [&_button.git-commit-row]:p-[0_6px_0_4px] [&_button.git-commit-row]:gap-1.5 [&_button.git-commit-row]:[border:0] [&_button.git-commit-row]:rounded-(--radius-s) [&_button.git-commit-row]:bg-transparent [&_button.git-commit-row]:text-muted-foreground [&_button.git-commit-row]:text-body [&_button.git-commit-row]:text-left [&_button.git-commit-row:hover:not(:disabled)]:bg-transparent [&_button.git-commit-row:hover:not(:disabled)]:[border:0] [&:hover_.commit-history-actions]:flex [&:focus-within_.commit-history-actions]:flex [&:has(.commit-history-actions_.on)_.commit-history-actions]:flex [&:hover_.commit-age]:hidden [&:focus-within_.commit-age]:hidden [&:has(.commit-history-actions_.on)_.commit-age]:hidden flex items-center gap-0.5 min-h-7 rounded-(--radius-s)"
         onContextMenu={context.onContextMenu}
       >
         <Button
@@ -286,7 +286,7 @@ export function CommitHistoryRow({
           />
           {/* The dot says it all at a glance: accent not pushed yet, green not pulled yet. */}
           <span
-            className={`commit-dot flex-none w-2 h-2 m-[0_1px] rounded-full ${commit.incoming ? 'bg-ok' : '[background:var(--muted)]'}`}
+            className={`commit-dot flex-none w-2 h-2 m-[0_1px] rounded-full ${commit.incoming ? 'bg-ok' : '[background:var(--text-2)]'}`}
             aria-hidden="true"
           />
           <span className="commit-subject flex-initial min-w-16 overflow-hidden text-ellipsis whitespace-nowrap">

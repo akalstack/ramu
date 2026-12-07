@@ -58,7 +58,7 @@ const ICONS: Record<FileIconName, LucideIcon> = {
 const TONE: Record<FileIconTone, string> = {
   ok: 'text-ok',
   brand: 'text-brand',
-  warn: 'text-warn',
+  warn: 'text-need',
   bad: 'text-bad',
   muted: 'text-muted-foreground',
 }

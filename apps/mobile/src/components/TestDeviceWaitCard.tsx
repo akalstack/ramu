@@ -61,7 +61,7 @@ export function TestDeviceWaitCard({
         <Icon size={16} color={c.text} />
         <View style={{ flex: 1 }}>
           <T weight="600">{say(platform === 'ios' ? 'iOS Simulator' : 'Android emulator')}</T>
-          <T size={font.caption} tone="muted" accessibilityLiveRegion="polite">
+          <T size={font.caption} tone="text2" accessibilityLiveRegion="polite">
             {detail}
           </T>
         </View>

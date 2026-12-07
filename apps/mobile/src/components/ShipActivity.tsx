@@ -86,7 +86,7 @@ export function ShipActivityList({ hostId }: { hostId: string | null }) {
     ])
   return (
     <Section title={say('Done for you')} count={entries.length}>
-      <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+      <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
         {say('What Ship did without asking in the last week, which you can undo while nothing came after it.')}
       </T>
       {entries.map((entry) => {
@@ -98,7 +98,7 @@ export function ShipActivityList({ hostId }: { hostId: string | null }) {
               <T weight="600" numberOfLines={1}>
                 {text.title}
               </T>
-              <T size={font.caption} tone="muted" numberOfLines={1}>
+              <T size={font.caption} tone="text2" numberOfLines={1}>
                 {[text.detail, entry.title, ago(entry.undoneAt ?? entry.at)].filter(Boolean).join(' · ')}
               </T>
             </View>

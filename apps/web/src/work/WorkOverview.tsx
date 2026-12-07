@@ -135,7 +135,7 @@ export function WorkOverview() {
                     icon={<CircleAlert />}
                     count={row.waiting}
                     label={t('{0} waiting', { 0: row.waiting })}
-                    className="text-warn"
+                    className="text-need"
                   />
                   <Count
                     icon={<CircleX />}

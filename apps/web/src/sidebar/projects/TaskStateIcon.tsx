@@ -1,80 +1,42 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, Target } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
-import { ProviderWaitIcon } from '../../models/ProviderWait'
+import { resumeTime } from '../../models/limitCopy'
+import { StatusGlyph } from '@/components/status-glyph'
 import { timeAgo } from '../../Menu'
-import { marksGoal, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
-import { useHeld, useSteadyPulse } from '../../lib/steadyActivity'
+import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
+import { useHeld } from '../../lib/steadyActivity'
 
-// Each colour has a class of its own: a grey every dot also had would win over the red, which comes before it in the CSS.
-const STATE_CLASS =
-  "task-state [&.dot::before]:[content:''] [&.dot::before]:w-2 [&.dot::before]:h-2 [&.dot::before]:rounded-full [&.quiet::before]:[background:var(--muted)] [&.unread::before]:[background:var(--accent)] [&.warn::before]:[background:var(--warn)] [&.bad::before]:[background:var(--bad)] w-3.5 h-3.5 flex-none inline-flex items-center justify-center mr-1"
-
-type Tone = 'accent' | 'warn' | 'bad' | 'quiet'
-const DOT: Record<Tone, string> = {
-  accent: 'dot unread',
-  warn: 'dot warn text-warn',
-  bad: 'dot bad',
-  quiet: 'dot quiet',
-}
+type Tone = 'run' | 'need' | 'bad' | 'quiet'
 const TEXT: Record<Tone, string> = {
-  accent: '[color:var(--accent)]',
-  warn: 'text-warn',
+  run: 'text-(--run)',
+  need: 'text-need',
   bad: 'text-bad',
   quiet: 'text-muted-foreground',
 }
 
-export function StateDot({ kind, label }: { kind: string; label: string }) {
-  return <span className={`${STATE_CLASS} ${kind}`} role="img" aria-label={label} title={label} />
+/** A thread at work: the running ring. */
+export function WorkingDot({ label }: { label?: string }) {
+  return <StatusGlyph status="running" label={label ?? null} className="task-state" />
 }
 
-/** A state's mark: the dot, or for a goal the target, in the same place and colour. */
-function StateShape({ tone, goal, label }: { tone: Tone; goal: boolean; label: string }) {
-  if (!goal) return <StateDot kind={DOT[tone]} label={label} />
-  return (
-    <span className={`${STATE_CLASS} ${TEXT[tone]}`} role="img" aria-label={label} title={label}>
-      <Target size={13} strokeWidth={2.2} aria-hidden="true" />
-    </span>
-  )
+const isWorking = (status: ThreadStatus | null) => !!status && statusKind(status) === 'running'
+
+/** A status's colour, the same on its glyph and on the time beside it. */
+const toneOf = (status: ThreadStatus): Tone => {
+  const kind = statusKind(status)
+  return kind === 'running' ? 'run' : kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : 'quiet'
 }
 
-/** A thread at work: the accent dot, or a goal's target, breathing on a clock every working mark shares. */
-export function WorkingDot({ label, goal = false }: { label?: string; goal?: boolean }) {
-  const ref = useSteadyPulse<HTMLSpanElement>(!goal)
-  return (
-    <span
-      ref={ref}
-      className={`${STATE_CLASS} ${goal ? TEXT.accent : DOT.accent}`}
-      {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
-    >
-      {goal ? <Target size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
-    </span>
-  )
-}
-
-const isWorking = (status: ThreadStatus | null) =>
-  status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying' || status?.kind === 'checks'
-
-/** A status's colour, the same on its mark and on the time beside it. */
-const toneOf = (status: ThreadStatus): Tone =>
-  isWorking(status) || status.kind === 'finished'
-    ? 'accent'
-    : status.kind === 'paused' || status.kind === 'stopped' || status.kind === 'waiting'
-      ? 'quiet'
-      : status.kind === 'failed'
-        ? 'bad'
-        : 'warn'
-
-/** The indicator for a thread's status, shared by every list that shows threads; null when there is none to show. */
+/** The glyph for a thread's status, shared by every list that shows threads; null when there is none to show. */
 export function StatusMark({ task, status }: { task: Task; status: ThreadStatus | null }) {
   useLanguage()
   if (!status) return null
-  const goal = marksGoal(status, task.goalState)
-  const label = t(status.full, status.values)
-  if (isWorking(status)) return <WorkingDot label={label} goal={goal} />
-  if (status.kind === 'limit' && task.waitingUntil) return <ProviderWaitIcon retryAt={task.waitingUntil} />
-  return <StateShape tone={toneOf(status)} goal={goal} label={label} />
+  const label =
+    status.kind === 'limit' && task.waitingUntil
+      ? t('Limit reached · resumes around {0}', { '0': resumeTime(task.waitingUntil) })
+      : t(status.full, status.values)
+  return <StatusGlyph status={statusKind(status)} label={label} className="task-state" />
 }
 
 /**
@@ -104,19 +66,19 @@ export function TaskEnd({
   ) : status ? (
     <StatusMark task={task} status={status} />
   ) : done ? (
-    <Check size={14} className="text-muted-foreground" aria-label={t('Done')} />
+    <StatusGlyph status="done" label={t('Done')} className="task-state" />
   ) : null
-  const tone = held ? 'accent' : status ? toneOf(status) : 'quiet'
+  const tone = held ? 'run' : status ? toneOf(status) : 'quiet'
   return (
     <>
-      {mark && <span className="task-mark inline-flex flex-none items-center [&>.task-state]:mr-0">{mark}</span>}
+      {mark && <span className="task-mark inline-flex flex-none items-center ">{mark}</span>}
       {children}
       <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
         {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
         {!timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
           // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
           <span
-            className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.accent : 'text-muted-foreground'}`}
+            className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.run : 'text-muted-foreground'}`}
           >
             {t(status.short, status.values)}
           </span>

@@ -42,7 +42,7 @@ function useLearningActions(computerId: string) {
       hitSlop={8}
       onPress={() => act(action, jobId)}
     >
-      <T size={font.caption} weight="600" tone={disabled ? 'muted' : action === 'apply' ? 'accent' : 'soft'}>
+      <T size={font.caption} weight="600" tone={disabled ? 'text2' : action === 'apply' ? 'accent' : 'text2'}>
         {action === 'apply' ? say('Apply') : action === 'dismiss' ? say('Dismiss') : say('Undo')}
       </T>
     </Pressable>
@@ -57,7 +57,7 @@ function LearnedItem({ label, name, text, reason }: { label: string; name: strin
       <T weight="600">{`${label}: ${name}`}</T>
       {text ? <Markdown text={text} density="compact" /> : null}
       {reason ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {reason}
         </T>
       ) : null}
@@ -90,7 +90,7 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
           setOpen(true)
         }}
       >
-        <T size={font.caption} weight="600" tone="soft">
+        <T size={font.caption} weight="600" tone="text2">
           {say('Details')}
         </T>
       </Pressable>
@@ -155,7 +155,7 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
           </>
         ) : null}
         {!saved && !written ? (
-          <T tone="muted" style={{ padding: space.l }}>
+          <T tone="text2" style={{ padding: space.l }}>
             {say('Nothing to show.')}
           </T>
         ) : null}
@@ -209,7 +209,7 @@ export function WaitingReviewRow({
           <T weight="500" numberOfLines={1}>
             {job.sessionTitle ?? chat?.title ?? say('Thread')}
           </T>
-          <T size={font.caption} tone="muted" numberOfLines={2}>
+          <T size={font.caption} tone="text2" numberOfLines={2}>
             {[learningCounts(line.waiting, say), host, ago(job.createdAt)].filter(Boolean).join(' · ')}
           </T>
         </View>
@@ -238,11 +238,11 @@ export function LearningTurnLine({
   const actions: Action[] = line.state === 'saved' ? ['undo'] : line.state === 'proposed' ? ['apply', 'dismiss'] : []
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong }} />
+      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
       <View style={{ maxWidth: '78%', alignItems: 'center', gap: 2 }}>
         <View accessible accessibilityRole="text" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={12} color={c.muted} />
-          <T size={font.caption} tone={line.state === 'undone' ? 'placeholder' : 'muted'} style={{ flexShrink: 1 }}>
+          <Sparkles size={12} color={c.text2} />
+          <T size={font.caption} tone={line.state === 'undone' ? 'text3' : 'text2'} style={{ flexShrink: 1 }}>
             {learningLineText(line, say)}
           </T>
         </View>
@@ -251,7 +251,7 @@ export function LearningTurnLine({
           <LearningDetails computerId={computerId} jobId={jobId} />
         </View>
       </View>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong }} />
+      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
     </View>
   )
 }

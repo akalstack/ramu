@@ -94,12 +94,12 @@ export function GoneQuietSection({
             <View key={`${computerId}:${item.id}`}>
               {index ? <Divider inset={ROW_INSET} /> : null}
               <Row onPress={() => open(computerId, item)} style={{ paddingTop: 11, paddingBottom: viewer ? 11 : 4 }}>
-                <Icon size={16} color={c.muted} />
+                <Icon size={16} color={c.text2} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T weight="500" numberOfLines={1}>
                     {item.title || say('(no subject)')}
                   </T>
-                  <T size={font.control} tone="muted" numberOfLines={2}>
+                  <T size={font.control} tone="text2" numberOfLines={2}>
                     {[quietWhy(item, say, store.language), where(computerId, item)].filter(Boolean).join(' · ')}
                   </T>
                 </View>
@@ -147,12 +147,12 @@ export function NotUrgentRules({
             <View key={`${computerId}:${rule.id}`}>
               {index ? <Divider inset={ROW_INSET} /> : null}
               <Row disabled style={{ paddingVertical: 11 }}>
-                <BellOff size={16} color={c.muted} />
+                <BellOff size={16} color={c.text2} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T weight="500" numberOfLines={3}>
                     {say(line.text, line.values)}
                   </T>
-                  <T size={font.caption} tone="muted" numberOfLines={1}>
+                  <T size={font.caption} tone="text2" numberOfLines={1}>
                     {[say('You marked this not urgent'), hostName(computerId)].filter(Boolean).join(' · ')}
                   </T>
                 </View>

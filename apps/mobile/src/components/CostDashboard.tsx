@@ -194,7 +194,7 @@ export function CostDashboard() {
           {accounts.length > 1 ? (
             <Row onPress={() => setChoosing('account')}>
               <RowLabel title={say('Account')} help={filterLabel} />
-              <ChevronRight size={16} color={c.muted} />
+              <ChevronRight size={16} color={c.text2} />
             </Row>
           ) : null}
           {accounts.length > 1 && hostChoices.length > 1 ? <Divider inset={space.m} /> : null}
@@ -204,7 +204,7 @@ export function CostDashboard() {
                 title={say('Host')}
                 help={hostChoices.find((entry) => entry.hostId === host)?.name ?? say('All hosts')}
               />
-              <ChevronRight size={16} color={c.muted} />
+              <ChevronRight size={16} color={c.text2} />
             </Row>
           ) : null}
         </Card>
@@ -307,7 +307,7 @@ export function CostDashboard() {
                           <ProviderIcon provider={plan.provider} size={16} />
                           <View style={{ flex: 1 }}>
                             <T weight="500">{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
-                            <T size={font.caption} tone="muted" numberOfLines={2}>
+                            <T size={font.caption} tone="text2" numberOfLines={2}>
                               {[
                                 plan.name ? nameOf(plan.name) : null,
                                 dayRange(plan.from, plan.to, locale),
@@ -320,7 +320,7 @@ export function CostDashboard() {
                                 .join(' · ')}
                             </T>
                           </View>
-                          <T weight="600" style={{ color: paid ? c.ok : c.warn }}>
+                          <T weight="600" style={{ color: paid ? c.ok : c.need }}>
                             {`${(plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0).toFixed(1)}×`}
                           </T>
                         </View>
@@ -333,7 +333,7 @@ export function CostDashboard() {
                               bottom: 0,
                               borderRadius: 2,
                               width: `${end > 0 ? (plan.valueUsd / end) * 100 : 0}%`,
-                              backgroundColor: paid ? c.ok : c.warn,
+                              backgroundColor: paid ? c.ok : c.need,
                             }}
                           />
                           <View
@@ -347,7 +347,7 @@ export function CostDashboard() {
                             }}
                           />
                         </View>
-                        <T size={font.caption} style={{ color: paid ? c.ok : c.warn }}>
+                        <T size={font.caption} style={{ color: paid ? c.ok : c.need }}>
                           {paid
                             ? say('Saved {0}', { 0: money(plan.savedUsd) })
                             : say('{0} short of paying for itself', { 0: money(-plan.savedUsd) })}
@@ -370,7 +370,7 @@ export function CostDashboard() {
                   <ProviderIcon provider={entry.provider} size={15} />
                   <View style={{ flex: 1 }}>
                     <T numberOfLines={1}>{modelName(entry.provider, entry.model, say)}</T>
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {say('{0} turns · {1} tokens', { 0: entry.turns, 1: compact(entry.tokens) })}
                     </T>
                   </View>
@@ -379,7 +379,7 @@ export function CostDashboard() {
                       {entry.unpriced === entry.turns ? '—' : money(entry.estimatedUsd)}
                     </T>
                     {entry.billedUsd > 0 ? (
-                      <T size={font.caption} tone="muted">
+                      <T size={font.caption} tone="text2">
                         {say('{0} billed', { 0: money(entry.billedUsd) })}
                       </T>
                     ) : null}
@@ -414,10 +414,10 @@ export function CostDashboard() {
                       }}
                     >
                       <View style={{ flex: 1 }}>
-                        <T numberOfLines={1} tone={row.nested ? 'muted' : 'text'}>
+                        <T numberOfLines={1} tone={row.nested ? 'text2' : 'text'}>
                           {row.label}
                         </T>
-                        <T size={font.caption} tone="muted">
+                        <T size={font.caption} tone="text2">
                           {say('{0} turns · {1} tokens', { 0: row.work.turns, 1: compact(row.work.tokens) })}
                         </T>
                       </View>
@@ -437,7 +437,7 @@ export function CostDashboard() {
                     title={say('Also show cost in')}
                     help={currency.currency === 'USD' ? say('Nothing else') : currency.currency}
                   />
-                  <ChevronRight size={16} color={c.muted} />
+                  <ChevronRight size={16} color={c.text2} />
                 </Row>
               </Card>
               <Sheet open={picking} onClose={() => setPicking(false)} title={say('Also show cost in')}>
@@ -499,18 +499,18 @@ function Headline({
     <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
       {summary.plans.length ? (
         <>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Saved with plans')}
           </T>
           <T
             size={34}
             weight="600"
-            style={{ color: summary.savedUsd >= 0 ? c.ok : c.warn, fontVariant: ['tabular-nums'], marginVertical: 2 }}
+            style={{ color: summary.savedUsd >= 0 ? c.ok : c.need, fontVariant: ['tabular-nums'], marginVertical: 2 }}
           >
             {money(summary.savedUsd)}
           </T>
           {local(summary.savedUsd) ? (
-            <T tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+            <T tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
               {local(summary.savedUsd)}
             </T>
           ) : null}
@@ -528,7 +528,7 @@ function Headline({
               borderTopColor: c.line,
             }}
           >
-            <T tone="muted">{label}</T>
+            <T tone="text2">{label}</T>
             <T style={{ fontVariant: ['tabular-nums'] }}>{[money(value), local(value)].filter(Boolean).join(' · ')}</T>
           </View>
         ))}
@@ -575,7 +575,7 @@ function Legend({ color, label }: { color: string; label: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
       <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: color }} />
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {label}
       </T>
     </View>
@@ -591,7 +591,7 @@ function Tokens({ summary, compact }: { summary: CostSummary; compact: (value: n
     { label: say('Cache read'), value: cacheRead, color: c.accentSoft },
     { label: say('Input'), value: input, color: c.accent },
     { label: say('Output'), value: output, color: c.ok },
-    { label: say('Cache write'), value: cacheWrite, color: c.warn },
+    { label: say('Cache write'), value: cacheWrite, color: c.need },
   ]
   return (
     <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.m }}>
@@ -606,13 +606,13 @@ function Tokens({ summary, compact }: { summary: CostSummary; compact: (value: n
         {parts.map((part) => (
           <View key={part.label} style={{ width: '50%', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: part.color }} />
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {`${part.label} ${compact(part.value)}`}
             </T>
           </View>
         ))}
       </View>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {say('{0} in {1} turns', { 0: compact(total), 1: summary.turns })}
       </T>
     </Card>

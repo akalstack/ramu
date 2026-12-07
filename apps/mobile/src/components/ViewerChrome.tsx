@@ -32,7 +32,7 @@ export function ViewerHeader({
           {title}
         </T>
         {subtitle ? (
-          <T tone="muted" size={font.caption} numberOfLines={1}>
+          <T tone="text2" size={font.caption} numberOfLines={1}>
             {subtitle}
           </T>
         ) : null}
@@ -117,7 +117,7 @@ export function ControlStrip({
   action,
 }: {
   text: string
-  tone?: 'muted' | 'warn' | 'accent'
+  tone?: 'text2' | 'need' | 'accent'
   action?: { title: string; onPress(): void; disabled?: boolean; primary?: boolean }
 }) {
   const { c } = useTheme()
@@ -137,7 +137,7 @@ export function ControlStrip({
         accessibilityLiveRegion="polite"
         size={font.control}
         numberOfLines={2}
-        style={{ flex: 1, color: tone === 'warn' ? c.warn : tone === 'accent' ? c.accent : c.muted }}
+        style={{ flex: 1, color: tone === 'need' ? c.need : tone === 'accent' ? c.accent : c.text2 }}
       >
         {text}
       </T>
@@ -177,12 +177,12 @@ export function ControlStrip({
  */
 export function ViewerBanner({
   children,
-  tone = 'muted',
+  tone = 'text2',
   onDismiss,
   dismissLabel,
 }: {
   children: ReactNode
-  tone?: 'muted' | 'warn' | 'bad'
+  tone?: 'text2' | 'need' | 'bad'
   onDismiss?: () => void
   dismissLabel?: string
 }) {
@@ -198,7 +198,7 @@ export function ViewerBanner({
         alignItems: 'flex-start',
         gap: space.s,
         borderRadius: radius.m,
-        backgroundColor: tone === 'bad' ? c.badWash : tone === 'warn' ? c.warnWash : c.fill,
+        backgroundColor: tone === 'bad' ? c.badWash : tone === 'need' ? c.needWash : c.fill,
       }}
     >
       <View style={{ flex: 1, gap: space.s }}>{children}</View>
@@ -212,7 +212,7 @@ export function ViewerBanner({
             onDismiss()
           }}
         >
-          <X size={16} color={c.muted} />
+          <X size={16} color={c.text2} />
         </Pressable>
       ) : null}
     </View>

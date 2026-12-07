@@ -44,7 +44,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
       <SectionLabel>{say('Saved approvals')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {!rules.length ? (
-          <T size={font.control} tone="muted" style={{ padding: space.m }}>
+          <T size={font.control} tone="text2" style={{ padding: space.m }}>
             {say('No saved approvals yet. They appear here when you choose Always allow on an agent’s request.')}
           </T>
         ) : (
@@ -54,7 +54,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <T numberOfLines={2}>{rule.label}</T>
-                  <T size={font.caption} tone="muted" numberOfLines={1}>
+                  <T size={font.caption} tone="text2" numberOfLines={1}>
                     {rule.destination
                       ? say('Destination — every provider')
                       : [
@@ -72,7 +72,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
                   hitSlop={8}
                   onPress={() => change(() => store.invoke(hostId, 'settings.permissions.remove', rule.id))}
                 >
-                  <T size={font.caption} weight="600" tone={busy || locked ? 'muted' : 'bad'}>
+                  <T size={font.caption} weight="600" tone={busy || locked ? 'text2' : 'bad'}>
                     {say('Remove')}
                   </T>
                 </Pressable>

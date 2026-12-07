@@ -18,7 +18,7 @@ export function InlineEdit({
   return (
     <Input
       ref={ref}
-      className="inline-edit flex-1 min-w-0 p-[2px_6px] [font:inherit] bg-canvas [border-color:var(--line-strong)]"
+      className="inline-edit flex-1 min-w-0 p-[2px_6px] [font:inherit] bg-surface [border-color:var(--line-2)]"
       aria-label={t('Name')}
       maxLength={200}
       value={v}

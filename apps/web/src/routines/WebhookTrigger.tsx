@@ -372,7 +372,9 @@ export function WebhookPanel({
       {rule.source === 'github' && (
         <div className="flex min-h-7 flex-wrap items-center gap-2">
           {routine.webhook?.github ? (
-            <span className="text-soft">{t('Set up on GitHub for {0}', { 0: routine.webhook.github })}</span>
+            <span className="text-muted-foreground">
+              {t('Set up on GitHub for {0}', { 0: routine.webhook.github })}
+            </span>
           ) : repos.length === 0 ? (
             <span className="text-muted-foreground">
               {t(
@@ -442,7 +444,7 @@ export function WebhookPanel({
             <Pill tone={OUTCOME_TONE[delivery.outcome]} size="caption">
               {t(OUTCOME_LABEL[delivery.outcome])}
             </Pill>
-            <span className="min-w-0 flex-1 truncate text-soft" title={delivery.detail ?? delivery.summary}>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground" title={delivery.detail ?? delivery.summary}>
               {new Date(delivery.receivedAt).toLocaleString()} · {delivery.summary}
               {delivery.detail && <span className="text-muted-foreground"> · {delivery.detail}</span>}
             </span>

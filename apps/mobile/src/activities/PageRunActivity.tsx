@@ -24,7 +24,7 @@ export interface PageRunActivityProps {
 function PageRunLayout(props: PageRunActivityProps, environment: LiveActivityEnvironment) {
   'widget'
   const id = props.locale === 'id'
-  const accent = environment.colorScheme === 'light' ? '#5b40ad' : '#b7a6f3'
+  const accent = environment.colorScheme === 'light' ? '#5b47e6' : '#9d90ff'
   const symbol =
     props.phase === 'done' ? 'checkmark.circle.fill' : props.phase === 'running' ? 'sparkles' : 'xmark.circle'
   const status =

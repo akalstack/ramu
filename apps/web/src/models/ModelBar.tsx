@@ -241,10 +241,10 @@ export function ModelBar({
               }
             >
               {/* A long model id (an OpenCode route) is cut short so the effort and the rest of the bar stay visible. */}
-              <span className={`max-w-[180px] truncate ${limit ? 'text-warn' : ''}`}>{modelName}</span>
+              <span className={`max-w-[180px] truncate ${limit ? 'text-need' : ''}`}>{modelName}</span>
               <span className="muted flex-none text-muted-foreground">{effortName}</span>
             </span>
-            {limit && <Clock3 size={12} className="flex-none text-warn" role="img" aria-label={limit} />}
+            {limit && <Clock3 size={12} className="flex-none text-need" role="img" aria-label={limit} />}
             <ChevronDown size={12} />
           </>
         }
@@ -384,7 +384,7 @@ export function ModelBar({
                 </div>
               </div>
               <div
-                className="model-bar-track [&_input]:relative [&_input]:z-1 [&_input]:block [&_input]:[appearance:none] [&_input]:w-full [&_input]:h-[18px] [&_input]:p-0 [&_input]:m-0 [&_input]:[border:0] [&_input]:bg-transparent [&_input]:cursor-pointer [&_input::-webkit-slider-runnable-track]:h-[18px] [&_input::-webkit-slider-runnable-track]:bg-transparent [&_input::-webkit-slider-thumb]:[appearance:none] [&_input::-webkit-slider-thumb]:w-6 [&_input::-webkit-slider-thumb]:h-6 [&_input::-webkit-slider-thumb]:mt-[-3px] [&_input::-webkit-slider-thumb]:rounded-full [&_input::-webkit-slider-thumb]:[background:var(--text)] [&_input::-webkit-slider-thumb]:[border:1px_solid_rgba(0,0,0,.12)] [&_input::-webkit-slider-thumb]:[box-shadow:0_1px_3px_rgba(0,0,0,.2)] [&_[data-slot='slider']]:relative [&_[data-slot='slider']]:h-8 [&_[data-slot='slider']]:z-2 [&_[data-slot='slider-track']]:h-8 [&_[data-slot='slider-track']]:bg-transparent [&_[data-slot='slider-range']]:bg-transparent [&_[data-slot='slider-thumb']]:w-7 [&_[data-slot='slider-thumb']]:h-7 [&_[data-slot='slider-thumb']]:[background:#fff] [&_[data-slot='slider-thumb']]:[border:0] [&_[data-slot='slider-thumb']]:[box-shadow:0_1px_4px_rgba(0,_0,_0,_0.45),_0_0_0_1px_rgba(0,_0,_0,_0.08)] [&_[data-slot='slider-thumb']]:[transition:inset-inline-start_160ms_var(--ease),_box-shadow_120ms_var(--ease)] [&::before]:[content:''] [&::before]:absolute [&::before]:left-0 [&::before]:top-[3px] [&::before]:h-[26px] [&::before]:rounded-full [&::before]:right-0 [&::before]:[background:rgb(var(--ink)_/_0.12)] [&::after]:[content:''] [&::after]:absolute [&::after]:left-0 [&::after]:top-[3px] [&::after]:h-[26px] [&::after]:rounded-full [&::after]:w-[var(--bar-fill)] [&::after]:[background:var(--primary)] [&::after]:[transition:width_160ms_var(--ease)] [&_[data-slot='slider-thumb']:focus-visible]:[outline:2px_solid_var(--line-strong)] [&_[data-slot='slider-thumb']:focus-visible]:[outline-offset:2px] [&_[data-slot='slider']:not([data-slider-ready])_[data-slot='slider-thumb']]:[transition:none] relative h-8 m-[2px_2px_0] [border-radius:0] bg-transparent [box-shadow:none]"
+                className="model-bar-track [&_input]:relative [&_input]:z-1 [&_input]:block [&_input]:[appearance:none] [&_input]:w-full [&_input]:h-[18px] [&_input]:p-0 [&_input]:m-0 [&_input]:[border:0] [&_input]:bg-transparent [&_input]:cursor-pointer [&_input::-webkit-slider-runnable-track]:h-[18px] [&_input::-webkit-slider-runnable-track]:bg-transparent [&_input::-webkit-slider-thumb]:[appearance:none] [&_input::-webkit-slider-thumb]:w-6 [&_input::-webkit-slider-thumb]:h-6 [&_input::-webkit-slider-thumb]:mt-[-3px] [&_input::-webkit-slider-thumb]:rounded-full [&_input::-webkit-slider-thumb]:[background:var(--text)] [&_input::-webkit-slider-thumb]:[border:1px_solid_rgba(0,0,0,.12)] [&_input::-webkit-slider-thumb]:[box-shadow:0_1px_3px_rgba(0,0,0,.2)] [&_[data-slot='slider']]:relative [&_[data-slot='slider']]:h-8 [&_[data-slot='slider']]:z-2 [&_[data-slot='slider-track']]:h-8 [&_[data-slot='slider-track']]:bg-transparent [&_[data-slot='slider-range']]:bg-transparent [&_[data-slot='slider-thumb']]:w-7 [&_[data-slot='slider-thumb']]:h-7 [&_[data-slot='slider-thumb']]:[background:#fff] [&_[data-slot='slider-thumb']]:[border:0] [&_[data-slot='slider-thumb']]:[box-shadow:0_1px_4px_rgba(0,_0,_0,_0.45),_0_0_0_1px_rgba(0,_0,_0,_0.08)] [&_[data-slot='slider-thumb']]:[transition:inset-inline-start_160ms_var(--ease),_box-shadow_120ms_var(--ease)] [&::before]:[content:''] [&::before]:absolute [&::before]:left-0 [&::before]:top-[3px] [&::before]:h-[26px] [&::before]:rounded-full [&::before]:right-0 [&::before]:[background:rgb(var(--ink)_/_0.12)] [&::after]:[content:''] [&::after]:absolute [&::after]:left-0 [&::after]:top-[3px] [&::after]:h-[26px] [&::after]:rounded-full [&::after]:w-[var(--bar-fill)] [&::after]:[background:var(--primary)] [&::after]:[transition:width_160ms_var(--ease)] [&_[data-slot='slider-thumb']:focus-visible]:[outline:2px_solid_var(--line-2)] [&_[data-slot='slider-thumb']:focus-visible]:[outline-offset:2px] [&_[data-slot='slider']:not([data-slider-ready])_[data-slot='slider-thumb']]:[transition:none] relative h-8 m-[2px_2px_0] [border-radius:0] bg-transparent [box-shadow:none]"
                 style={{ '--bar-fill': `calc(${fraction * 100}% + ${14 - 28 * fraction}px)` } as CSSProperties}
               >
                 <div
@@ -432,7 +432,7 @@ export function ModelBar({
           <Button
             variant="secondary"
             size="sm"
-            className="small gap-1.5 rounded-(--radius-s) px-2 text-caption text-soft"
+            className="small gap-1.5 rounded-(--radius-s) px-2 text-caption text-muted-foreground"
             aria-label={t('Apply model change now')}
             onClick={applyPending}
           >

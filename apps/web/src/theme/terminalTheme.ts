@@ -6,9 +6,9 @@ import type { ResolvedAppearance } from '../appearance'
 const LIGHT_TERMINAL = {
   background: '#f4f4f6',
   foreground: '#26262b',
-  cursor: '#7652d4',
+  cursor: '#5b47e6',
   cursorAccent: '#f4f4f6',
-  selectionBackground: '#7652d433',
+  selectionBackground: '#5b47e633',
   black: '#26262b',
   red: '#c62828',
   green: '#1a7f37',

@@ -6,6 +6,7 @@ import { UpdateNotices } from './UpdateNotices'
 import { NewModelsDialog, showNewModels } from '../models/NewModelsDialog'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { AppToaster, notify, type AppToastData } from '@/components/app-toaster'
+import { StatusGlyph } from '@/components/status-glyph'
 import { BellRing, MessageCircleQuestion, Sunrise } from '@/icons'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useAppSettings } from '../settings/AppSettings'
@@ -344,8 +345,8 @@ export function Notifications() {
             timeout: TOAST_MS.error,
             type: entry.kind === 'check' ? 'error' : 'info',
             priority: 'high',
-            data: { onDismiss: () => dismissHost(entry.id) },
-            actionProps: { children: actionLabel, onClick: onAction },
+            data: { onDismiss: () => dismissHost(entry.id), ...(action === 'fix' ? {} : { open: onAction }) },
+            ...(action === 'fix' ? { actionProps: { children: actionLabel, onClick: onAction } } : {}),
           })
         return {
           id: entry.id,
@@ -447,7 +448,14 @@ export function Notifications() {
         return
       }
       const type = notice.kind === 'failed' ? 'error' : notice.kind === 'done' ? 'success' : 'info'
-      const icon = notice.kind === 'input' ? <MessageCircleQuestion size={16} /> : undefined
+      // The same glyph the thread's row shows: it failed, it is done, or it needs you.
+      const icon = (
+        <StatusGlyph
+          status={notice.kind === 'failed' ? 'failed' : notice.kind === 'done' ? 'done' : 'needs-you'}
+          size={16}
+          label={null}
+        />
+      )
       const openIt = () => {
         notify.close(id)
         openFromAlert({
@@ -470,8 +478,7 @@ export function Notifications() {
               : TOAST_MS[type === 'success' ? 'success' : 'info'],
         type,
         priority: notice.kind === 'done' ? 'low' : 'high',
-        data: { icon, onDismiss: () => dismiss() },
-        actionProps: { children: t('Open thread'), onClick: openIt },
+        data: { icon, onDismiss: () => dismiss(), open: openIt },
       })
     })
     const offOpen = ramu.on('notify:open', ({ taskId, sessionId }) =>

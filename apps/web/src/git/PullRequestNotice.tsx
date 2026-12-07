@@ -12,14 +12,14 @@ type NoticeTone = 'muted' | 'warn' | 'bad'
 
 const TONE_ICON: Record<NoticeTone, string> = {
   muted: 'text-muted-foreground',
-  warn: 'text-warn',
+  warn: 'text-need',
   bad: 'text-bad',
 }
 
 // A tinted edge says how urgent it is; the text stays in the normal colours so a long message is still easy to read.
 const TONE_CARD: Record<NoticeTone, string> = {
   muted: 'border-(--line) bg-card',
-  warn: 'border-warn/30 bg-card',
+  warn: 'border-need/30 bg-card',
   bad: 'border-bad/35 bg-card',
 }
 

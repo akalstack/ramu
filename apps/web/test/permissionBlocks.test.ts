@@ -101,8 +101,44 @@ describe('permission request visibility', () => {
         outcome: undefined,
       }),
     )
-    expect(pendingMarkup).toContain('>Allow<')
+    expect(pendingMarkup).toContain('Allow once')
     expect(pendingMarkup).toContain('Deny')
+    // A request that can be remembered offers the thread-long allow; sensitive data never does.
+    const keyed = { ...event, approvalKey: 'k' }
+    const card = (extra: Partial<typeof event>) =>
+      renderToStaticMarkup(
+        createElement(PermissionRequestCard, {
+          event: { ...keyed, ...extra },
+          sessionId: 's-1',
+          pending: true,
+          outcome: undefined,
+        }),
+      )
+    expect(card({})).toContain('Always in this thread')
+    expect(
+      card({
+        outward: {
+          destination: 'Slack',
+          destinationKey: 'slack:x',
+          recipients: [],
+          content: 'token',
+          kind: 'message',
+          sensitive: [{ kind: 'api-key', label: 'API key' }],
+          flags: [],
+        } as never,
+      }),
+    ).not.toContain('Always in this thread')
+    expect(
+      renderToStaticMarkup(
+        createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: true, outcome: undefined }),
+      ),
+    ).not.toContain('Always in this thread')
+    // Allowed for the rest of the thread says so once answered.
+    expect(
+      renderToStaticMarkup(
+        createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed-thread' }),
+      ),
+    ).toContain('Allowed in this thread · git status')
 
     // A new project's card names where its folder goes and offers to change it before creating.
     const projectMarkup = renderToStaticMarkup(

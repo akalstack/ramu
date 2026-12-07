@@ -42,14 +42,14 @@ export function SteeringBubble({
   return (
     <View style={{ alignSelf: 'flex-end', maxWidth: '86%', alignItems: 'flex-end', gap: 4 }}>
       {answers ? (
-        <T size={font.control} tone="muted">
+        <T size={font.control} tone="text2">
           {text}
         </T>
       ) : (
         <View
           accessibilityLabel={`${say('Steer')}: ${text}`}
           style={{
-            backgroundColor: c.bubble,
+            backgroundColor: c.sunken,
             borderRadius: radius.l - 2,
             borderBottomRightRadius: radius.xs,
             paddingHorizontal: space.m + 2,
@@ -60,7 +60,7 @@ export function SteeringBubble({
         </View>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingRight: 2 }}>
-        <T size={font.caption} tone={editing ? 'accent' : 'muted'}>
+        <T size={font.caption} tone={editing ? 'accent' : 'text2'}>
           {editing
             ? say('Editing in the message box')
             : message.held
@@ -77,16 +77,16 @@ export function SteeringBubble({
                 icon={Send}
                 label={say('Send now')}
                 size={28}
-                tone="muted"
+                tone="text2"
                 onPress={() => sendQueuedNow(chatId, message.id)}
               />
             )}
-            <IconButton icon={Pencil} label={say('Edit steering message')} size={28} tone="muted" onPress={onEdit} />
+            <IconButton icon={Pencil} label={say('Edit steering message')} size={28} tone="text2" onPress={onEdit} />
             <IconButton
               icon={Trash2}
               label={say('Remove steering message')}
               size={28}
-              tone="muted"
+              tone="text2"
               onPress={() => removeQueued(chatId, message.id)}
             />
           </>

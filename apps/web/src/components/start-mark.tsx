@@ -8,7 +8,7 @@ export function StartMark({ mark, size = 56 }: { mark: Mark; size?: number }) {
   return (
     <span
       aria-hidden
-      className="start-mark mb-2 flex flex-none items-center justify-center rounded-(--radius-l) bg-hover font-semibold text-soft"
+      className="start-mark mb-2 flex flex-none items-center justify-center rounded-(--radius-l) bg-hover font-semibold text-muted-foreground"
       style={{ width: size - 2, height: size - 2, fontSize: Math.round(size * 0.44) }}
     >
       {mark.kind === 'initial' ? (

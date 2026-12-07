@@ -76,7 +76,7 @@ function IconAction({ label, onPress, strong }: { label: string; onPress: () => 
         backgroundColor: strong ? c.primary : c.fill,
       }}
     >
-      <Icon size={17} color={strong ? c.primaryInk : c.soft} strokeWidth={2.2} />
+      <Icon size={17} color={strong ? c.primaryInk : c.text2} strokeWidth={2.2} />
     </Pressable>
   )
 }
@@ -108,7 +108,7 @@ function VoiceWave({ level }: { level: number }) {
                 width: 2,
                 height: `${Math.max(12, bar * 100)}%`,
                 borderRadius: radius.full,
-                backgroundColor: c.soft,
+                backgroundColor: c.text2,
               }}
             />
           ))}
@@ -170,8 +170,8 @@ export function DictationStatus({
         accessibilityRole="progressbar"
         accessibilityLabel={state.phase === 'preparing' ? t.dictatePreparing : t.dictateTranscribing}
       >
-        <ActivityIndicator size="small" color={c.soft} />
-        <T size={font.control} tone="soft" style={{ flex: 1 }}>
+        <ActivityIndicator size="small" color={c.text2} />
+        <T size={font.control} tone="text2" style={{ flex: 1 }}>
           {state.phase === 'preparing' ? t.dictatePreparing : t.dictateTranscribing}
         </T>
         {state.phase === 'transcribing' ? <IconAction label={t.dictateDiscard} onPress={onCancel} /> : null}
@@ -187,13 +187,13 @@ export function DictationStatus({
             width: 10,
             height: 10,
             borderRadius: radius.full,
-            backgroundColor: limit ? c.warn : c.bad,
+            backgroundColor: limit ? c.need : c.bad,
             opacity: limit ? 1 : 0.6 + level * 0.4,
           }}
         />
         <T
           size={font.control}
-          tone={limit ? 'warn' : 'soft'}
+          tone={limit ? 'need' : 'text2'}
           style={limit ? { flex: 1 } : { fontVariant: ['tabular-nums'] }}
         >
           {limit ? (
@@ -217,7 +217,7 @@ export function DictationStatus({
         <T size={font.control} weight="500">
           {t.dictateReady}
         </T>
-        <T size={font.caption} tone="soft">
+        <T size={font.caption} tone="text2">
           {t.dictateReadyHint}
         </T>
         <T size={font.control} numberOfLines={3}>
@@ -233,7 +233,7 @@ export function DictationStatus({
   }
   return (
     <View style={row} accessibilityRole="alert">
-      <T size={font.control} tone="soft" style={{ flex: 1 }}>
+      <T size={font.control} tone="text2" style={{ flex: 1 }}>
         {failureText(t, state.reason)}
       </T>
       {showSettings && state.reason === 'permission' ? (
@@ -270,7 +270,7 @@ export function MicButton({ active, disabled, onPress }: { active: boolean; disa
         opacity: disabled ? 0.45 : 1,
       }}
     >
-      <Mic size={17} color={active ? c.bad : c.soft} strokeWidth={1.8} />
+      <Mic size={17} color={active ? c.bad : c.text2} strokeWidth={1.8} />
     </GesturePressable>
   )
 }

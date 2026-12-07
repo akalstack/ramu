@@ -1,7 +1,8 @@
 import { FileIcon } from '../editor/FileIcon'
 
 /** Row box shared by the Explorer tree and Source Control changes so files look the same in both. */
-export const FILE_ROW = 'flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap text-soft'
+export const FILE_ROW =
+  'flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap text-muted-foreground'
 
 /** Caret gutter, file icon and name for a file row; `dir` is the muted parent folder shown after the name. */
 export function FileRowLabel({

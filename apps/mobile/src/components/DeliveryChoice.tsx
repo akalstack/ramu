@@ -67,7 +67,7 @@ export function DeliveryChoice({
   return (
     <Sheet open={!!projectId} onClose={onDone} title={say('Delivery · {0}', { 0: projectName })}>
       <View style={{ padding: space.m, gap: space.s }}>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('How should finished work in this project be delivered? You can change this later in Delivery….')}
         </T>
         {!ship ? <ActivityIndicator color={c.accent} /> : null}
@@ -82,7 +82,7 @@ export function DeliveryChoice({
               <T size={font.control} weight={picked === index ? '600' : undefined}>
                 {choice.label}
               </T>
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {choice.description}
               </T>
             </View>

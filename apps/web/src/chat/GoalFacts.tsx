@@ -26,7 +26,7 @@ export function GoalQuickCheck({ goal, onToggle }: { goal: ChatGoal; onToggle?: 
         '0': command,
       })}
     >
-      <span className={failed ? 'text-warn' : undefined}>
+      <span className={failed ? 'text-need' : undefined}>
         {off
           ? t('Quick check off')
           : latest
@@ -54,7 +54,7 @@ export function GoalFacts({ goal }: { goal: ChatGoal }) {
   const files = evidence?.changedFiles ?? []
   const unlisted = evidence?.unlisted ?? []
   return (
-    <div className="goal-facts flex flex-col gap-1.5 text-caption text-soft">
+    <div className="goal-facts flex flex-col gap-1.5 text-caption text-muted-foreground">
       {verify && (
         <p className="goal-verify m-0 [overflow-wrap:anywhere]">
           <span className="text-muted-foreground">{t('Verification')}</span> <code className={code}>{verify}</code>
@@ -68,7 +68,7 @@ export function GoalFacts({ goal }: { goal: ChatGoal }) {
         ) : (
           <div className="goal-check goal-check-failed flex flex-col gap-1">
             <p className="m-0 [overflow-wrap:anywhere]">
-              <span className="text-warn">{t('Verification failed')}</span> · {t(...checkOutcomeCopy(check.outcome))}
+              <span className="text-need">{t('Verification failed')}</span> · {t(...checkOutcomeCopy(check.outcome))}
               {' · '}
               <code className={code}>{check.command}</code>
             </p>
@@ -83,7 +83,7 @@ export function GoalFacts({ goal }: { goal: ChatGoal }) {
         <div className="goal-evidence-checks flex flex-col gap-0.5">
           <span className="text-muted-foreground">{t('Checks')}</span>
           {evidence.checks.map((item, index) => (
-            <span key={index} className={`[overflow-wrap:anywhere] ${item.passed ? '' : 'text-warn'}`}>
+            <span key={index} className={`[overflow-wrap:anywhere] ${item.passed ? '' : 'text-need'}`}>
               {item.passed ? '✓' : '✗'} {item.name}
             </span>
           ))}

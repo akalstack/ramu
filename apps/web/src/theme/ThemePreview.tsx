@@ -31,7 +31,7 @@ const OVERLAY_STEPS = {
     '--hover': 0.055,
     '--pressed': 0.09,
     '--line': 0.065,
-    '--line-strong': 0.11,
+    '--line-2': 0.11,
   },
   black: {
     '--fill': 0.055,
@@ -39,7 +39,7 @@ const OVERLAY_STEPS = {
     '--hover': 0.06,
     '--pressed': 0.1,
     '--line': 0.1,
-    '--line-strong': 0.16,
+    '--line-2': 0.16,
   },
 } as const
 
@@ -65,7 +65,7 @@ export function previewVariables(
 
 const STATUS = [
   { label: 'Done', color: 'var(--ok)', wash: 'var(--ok-wash)' },
-  { label: 'Needs a look', color: 'var(--warn)', wash: 'var(--warn-wash)' },
+  { label: 'Needs a look', color: 'var(--need)', wash: 'var(--need-wash)' },
   { label: 'Failed', color: 'var(--bad)', wash: 'var(--bad-wash)' },
 ]
 
@@ -128,10 +128,10 @@ export function ThemePreview({
         role="img"
         aria-label={t('Preview of the theme')}
         style={previewVariables(variant, appearance)}
-        className="flex h-20 overflow-hidden rounded-(--radius-s) text-caption [border:1px_solid_var(--line-strong)]"
+        className="flex h-20 overflow-hidden rounded-(--radius-s) text-caption [border:1px_solid_var(--line-2)]"
       >
         <div className="w-6 shrink-0 bg-window" />
-        <div className="flex-1 min-w-0 p-1.5 bg-canvas text-foreground flex flex-col justify-between">
+        <div className="flex-1 min-w-0 p-1.5 bg-surface text-foreground flex flex-col justify-between">
           <span className="truncate font-semibold">Aa</span>
           <span className="flex gap-1">
             {(['primary', 'accent', 'ok', 'warn', 'bad'] as const).map((role) => (
@@ -144,7 +144,7 @@ export function ThemePreview({
           </span>
           <span
             className="rounded-(--radius-xs) px-1 truncate"
-            style={{ background: 'var(--bubble)', color: 'var(--text-body)' }}
+            style={{ background: 'var(--sunken)', color: 'var(--text)' }}
           >
             {t('Fix the failing test')}
           </span>
@@ -166,9 +166,11 @@ export function ThemePreview({
           role="group"
           aria-label={t('Preview of the theme')}
           style={{ ...previewVariables(variant, appearance), maxWidth: narrow ? 360 : undefined }}
-          className="flex shrink-0 max-h-80 overflow-y-auto bg-canvas rounded-(--radius-s) text-caption [border:1px_solid_var(--line-strong)]"
+          className="flex shrink-0 max-h-80 overflow-y-auto bg-surface rounded-(--radius-s) text-caption [border:1px_solid_var(--line-2)]"
         >
-          <div className={`${narrow ? 'hidden' : 'flex'} w-28 shrink-0 p-2 bg-window text-soft flex-col gap-1`}>
+          <div
+            className={`${narrow ? 'hidden' : 'flex'} w-28 shrink-0 p-2 bg-window text-muted-foreground flex-col gap-1`}
+          >
             <span className="font-semibold text-foreground">ramu</span>
             <Button variant="tree" aria-current="page" className="bg-hover">
               {t('Selected thread')}
@@ -176,7 +178,7 @@ export function ThemePreview({
             <Button variant="tree">{t('Another thread')}</Button>
             <span className="px-1.5 py-0.5 text-muted-foreground">{t('Muted note')}</span>
           </div>
-          <div className="flex-1 self-start min-w-0 p-2 bg-canvas text-foreground flex flex-col gap-2">
+          <div className="flex-1 self-start min-w-0 p-2 bg-surface text-foreground flex flex-col gap-2">
             <Message align="end">
               <MessageContent className="items-end">
                 <UserBubble>{t('Fix the failing test')}</UserBubble>

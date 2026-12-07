@@ -227,8 +227,8 @@ export default function AsideScreen() {
     ])
   }
   const quoteBlock = (text: string, lines = 6) => (
-    <View style={{ borderLeftWidth: 2, borderLeftColor: c.lineStrong, paddingLeft: space.m }}>
-      <T size={font.control} tone="muted" numberOfLines={lines}>
+    <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.m }}>
+      <T size={font.control} tone="text2" numberOfLines={lines}>
         {text}
       </T>
     </View>
@@ -295,7 +295,7 @@ export default function AsideScreen() {
           style={{ flex: 1 }}
           contentContainerStyle={{ padding: space.l }}
           ListEmptyComponent={
-            <T size={font.control} tone="muted">
+            <T size={font.control} tone="text2">
               {say('Ask about this thread without interrupting it. The agent never sees these.')}
             </T>
           }
@@ -303,7 +303,7 @@ export default function AsideScreen() {
             waiting || viewOnly ? (
               <View style={{ gap: space.m, paddingTop: messages.length ? space.m : 0 }}>
                 {waiting ? <Shimmer size={font.control}>{say('Thinking aside')}</Shimmer> : null}
-                {viewOnly ? <T tone="muted">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
+                {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
               </View>
             ) : null
           }
@@ -329,7 +329,7 @@ export default function AsideScreen() {
                     hitSlop={8}
                     onPress={() => setPendingQuote('')}
                   >
-                    <X size={16} color={c.muted} />
+                    <X size={16} color={c.text2} />
                   </Pressable>
                 </View>
               ) : null}

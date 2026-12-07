@@ -182,7 +182,7 @@ export function ProviderLogins({
                   {ids.length > 1 && id === inUse ? <Pill tone="accent">{say('Used first')}</Pill> : null}
                 </View>
                 {state ? (
-                  <T size={font.caption} tone={!off && login?.signedIn ? 'accent' : 'muted'} numberOfLines={1}>
+                  <T size={font.caption} tone={!off && login?.signedIn ? 'accent' : 'text2'} numberOfLines={1}>
                     {state}
                   </T>
                 ) : null}
@@ -349,7 +349,7 @@ export function ProviderLogins({
             autoFocus
             maxLength={80}
             placeholder={renaming ? nameOf(renaming) : undefined}
-            placeholderTextColor={c.muted}
+            placeholderTextColor={c.text2}
             accessibilityLabel={say('Account name')}
             returnKeyType="done"
             onSubmitEditing={() => {
@@ -358,7 +358,7 @@ export function ProviderLogins({
             }}
             style={field}
           />
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Leave it empty to name it by its sign-in email.')}
           </T>
           <Button

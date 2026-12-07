@@ -33,8 +33,8 @@ test('a revision survives the route params and rejects anything that is not an o
 test('status letters get a tone, with modified as the default', () => {
   assert.deepEqual(revisionLetter('A'), { letter: 'A', tone: 'ok' })
   assert.deepEqual(revisionLetter('D'), { letter: 'D', tone: 'bad' })
-  assert.deepEqual(revisionLetter('R100'), { letter: 'R', tone: 'warn' })
-  assert.deepEqual(revisionLetter(''), { letter: 'M', tone: 'warn' })
+  assert.deepEqual(revisionLetter('R100'), { letter: 'R', tone: 'need' })
+  assert.deepEqual(revisionLetter(''), { letter: 'M', tone: 'need' })
 })
 
 test('files list by folder then name with the folder split off', () => {

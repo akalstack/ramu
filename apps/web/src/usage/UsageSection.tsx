@@ -108,7 +108,7 @@ export function UsageSection() {
   )
 }
 
-const RING_TONE = { ok: 'text-brand', warn: 'text-warn', bad: 'text-bad' } as const
+const RING_TONE = { ok: 'text-brand', warn: 'text-need', bad: 'text-bad' } as const
 
 /** A small ring filled to `percent`, coloured by how close it is to the limit. */
 function UsageRing({ percent, tone, size }: { percent: number; tone: keyof typeof RING_TONE; size: number }) {
@@ -132,7 +132,7 @@ function UsageRing({ percent, tone, size }: { percent: number; tone: keyof typeo
   )
 }
 
-const RAIL_DOT = { warn: '[background:var(--warn)]', bad: '[background:var(--bad)]' } as const
+const RAIL_DOT = { warn: '[background:var(--need)]', bad: '[background:var(--bad)]' } as const
 
 /** The rail's spoken name: the fullest plan and how full it is, so a screen reader hears what the dot shows. */
 function railLabel(provider: AgentProvider | undefined, reading: UsageReading | null): string {

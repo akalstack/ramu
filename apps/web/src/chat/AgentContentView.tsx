@@ -160,7 +160,7 @@ export function AgentRead({
   const lines = text.split('\n').length
   return (
     <div className="agent-content-diff space-y-2">
-      <div className="flex min-w-0 items-baseline justify-between gap-2 text-control text-soft">
+      <div className="flex min-w-0 items-baseline justify-between gap-2 text-control text-muted-foreground">
         <ContentLink uri={path} label={path} taskId={taskId} />
         {range && <span className="flex-none text-caption text-muted-foreground tabular-nums">{range}</span>}
       </div>
@@ -203,7 +203,7 @@ export function AgentContentView({
       // Tool output keeps its line breaks, which Markdown would otherwise join into one paragraph.
       <MarkdownText
         density="compact"
-        className="agent-content-text text-soft [&_p]:whitespace-pre-wrap"
+        className="agent-content-text text-muted-foreground [&_p]:whitespace-pre-wrap"
         remarkPlugins={[remarkGfm, remarkChatReferences]}
         urlTransform={(url) =>
           url.startsWith(SKILL_REFERENCE_PREFIX) || parseThreadReference(url) || localFileLink(url)
@@ -216,7 +216,7 @@ export function AgentContentView({
       </MarkdownText>
     )
   return (
-    <div className="agent-content flex flex-col gap-3 min-w-0 text-control text-soft">
+    <div className="agent-content flex flex-col gap-3 min-w-0 text-control text-muted-foreground">
       {content.map((item, index) => (
         <div key={index} data-content-type={item.type}>
           {item.type === 'text' ? (

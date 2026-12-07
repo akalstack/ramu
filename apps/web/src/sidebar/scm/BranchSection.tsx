@@ -19,7 +19,7 @@ function TrackingLine({ status }: { status: GitStatus }) {
             <>
               {!!status.ahead && (
                 <span
-                  className="git-count inline-flex items-center gap-0.5 text-soft tabular-nums"
+                  className="git-count inline-flex items-center gap-0.5 text-muted-foreground tabular-nums"
                   title={t('{0} commits to push', { '0': status.ahead })}
                 >
                   <ArrowUp size={11} />
@@ -28,7 +28,7 @@ function TrackingLine({ status }: { status: GitStatus }) {
               )}
               {!!status.behind && (
                 <span
-                  className="git-count inline-flex items-center gap-0.5 text-soft tabular-nums"
+                  className="git-count inline-flex items-center gap-0.5 text-muted-foreground tabular-nums"
                   title={t('{0} commits to pull', { '0': status.behind })}
                 >
                   <ArrowDown size={11} />

@@ -38,7 +38,7 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   if (!diff || !diff.columns.length)
     return (
-      <T size={font.control} tone="muted" style={{ padding: space.m }}>
+      <T size={font.control} tone="text2" style={{ padding: space.m }}>
         {diff ? say('This table is empty.') : say('This table could not be read; see its source.')}
       </T>
     )
@@ -90,7 +90,7 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
                   { paddingHorizontal: space.s, paddingVertical: 8, backgroundColor: pressed ? c.pressed : c.code },
                 ]}
               >
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {segment.rows.length === 1
                     ? say('Show 1 unchanged row')
                     : say('Show {0} unchanged rows', { '0': segment.rows.length })}
@@ -123,7 +123,7 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
                         ) : (
                           <T
                             size={font.caption}
-                            tone={row.kind === 'removed' ? 'muted' : 'text'}
+                            tone={row.kind === 'removed' ? 'text2' : 'text'}
                             style={row.kind === 'removed' ? { textDecorationLine: 'line-through' } : undefined}
                           >
                             {cell.after ?? cell.before}
@@ -139,7 +139,7 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
         </View>
       </ScrollView>
       {diff.truncated ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Only the first {0} rows are compared; see the source for the rest.', { '0': MAX_TABLE_ROWS })}
         </T>
       ) : null}

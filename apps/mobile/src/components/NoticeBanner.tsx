@@ -114,7 +114,7 @@ export function NoticeBanner() {
               <T size={font.control} weight="600" numberOfLines={1}>
                 {shown.title}
               </T>
-              <T size={font.caption} tone="muted" numberOfLines={1}>
+              <T size={font.caption} tone="text2" numberOfLines={1}>
                 {computer ? `${computer} · ${say(shown.body)}` : say(shown.body)}
               </T>
             </View>
@@ -126,7 +126,7 @@ export function NoticeBanner() {
             onPress={park}
             style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
           >
-            <X size={15} color={c.muted} />
+            <X size={15} color={c.text2} />
           </Pressable>
         </View>
       </Glass>

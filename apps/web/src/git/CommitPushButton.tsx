@@ -40,7 +40,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
       <Button
         variant="ghost"
         size="sm"
-        className={`${GHOST_TEXT_BUTTON_CLASS} commit-push-chip gap-1.5 rounded-r-none pr-2 text-soft`}
+        className={`${GHOST_TEXT_BUTTON_CLASS} commit-push-chip gap-1.5 rounded-r-none pr-2 text-muted-foreground`}
         disabled={busy}
         title={`${t('Commit & Push')} (${formatKeys('mod+alt+p')})`}
         onClick={() => void commitAndPush(ws, taskId, false, invoke).catch(failed)}
@@ -54,13 +54,13 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
       </Button>
       <span
         aria-hidden
-        className="my-1.5 w-px flex-none bg-transparent transition-colors group-hover/split:bg-(--line-strong) group-focus-within/split:bg-(--line-strong)"
+        className="my-1.5 w-px flex-none bg-transparent transition-colors group-hover/split:bg-(--line-2) group-focus-within/split:bg-(--line-2)"
       />
       <Menu
         disabled={busy}
         label={t('More commit actions')}
         icon={<ChevronDown size={12} />}
-        className={`${GHOST_TEXT_BUTTON_CLASS} h-auto rounded-l-none px-1.5 text-soft`}
+        className={`${GHOST_TEXT_BUTTON_CLASS} h-auto rounded-l-none px-1.5 text-muted-foreground`}
         align="end"
         items={[
           {

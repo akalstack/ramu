@@ -60,7 +60,11 @@ export function succeeded() {
   if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
 }
 
-type Tone = 'text' | 'body' | 'soft' | 'muted' | 'placeholder' | 'accent' | 'ok' | 'warn' | 'bad'
+/** A text or mark colour, named by its role in `@ramu/shared/tokens`. */
+export type Tone = 'text' | 'text2' | 'text3' | 'accent' | 'run' | 'ok' | 'need' | 'bad'
+/** Shared logic names its states warn and muted; this turns them into the phone's roles. */
+export const paletteTone = (tone: 'ok' | 'warn' | 'bad' | 'muted' | 'accent' | 'text'): Tone =>
+  tone === 'warn' ? 'need' : tone === 'muted' ? 'text2' : tone
 
 /**
  * The app's text. `copyable` makes a long press copy it (pass the string when the children are not one). It stands in for the
@@ -125,7 +129,7 @@ export function IconButton({
   label,
   hint,
   size = 36,
-  tone = 'soft',
+  tone = 'text2',
   filled,
   disabled,
   style,
@@ -199,7 +203,7 @@ export function Button({
 }) {
   const { c, textSize } = useTheme()
   const bg = { primary: c.primary, secondary: c.fill, danger: c.badWash, ghost: 'transparent' }[kind]
-  const fg = { primary: c.primaryInk, secondary: c.text, danger: c.bad, ghost: c.soft }[kind]
+  const fg = { primary: c.primaryInk, secondary: c.text, danger: c.bad, ghost: c.text2 }[kind]
   return (
     <Pressable
       accessibilityRole="button"
@@ -253,8 +257,8 @@ export function Toggle({
       disabled={disabled}
       value={value}
       onValueChange={onValueChange}
-      trackColor={{ false: c.lineStrong, true: c.primary }}
-      thumbColor={Platform.OS === 'android' ? (value ? c.primaryInk : c.muted) : undefined}
+      trackColor={{ false: c.line2, true: c.primary }}
+      thumbColor={Platform.OS === 'android' ? (value ? c.primaryInk : c.text2) : undefined}
     />
   )
 }
@@ -284,7 +288,7 @@ export function Chip({
   /** How many of the chip's items wait on the person, as a red badge before `count`. */
   badge?: number
   /** Colors the icon and words of a chip that warns. */
-  tone?: 'warn' | 'bad'
+  tone?: 'need' | 'bad'
   /** A host's connection, drawn as the app's status dot before the label instead of a word. */
   status?: ComputerStatus
   count?: number
@@ -332,7 +336,7 @@ export function Chip({
         opacity: pressed ? 0.8 : 1,
       })}
     >
-      {I ? <I size={14} color={selected ? c.accent : mark ? c[mark] : c.soft} strokeWidth={1.9} /> : null}
+      {I ? <I size={14} color={selected ? c.accent : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
       {status ? <ConnectionDot status={status} size={7} /> : null}
       <T
         size={small ? font.caption : font.control}
@@ -349,7 +353,7 @@ export function Chip({
           {badgeText(count)}
         </T>
       ) : null}
-      {chevron ? <ChevronDown size={13} color={c.muted} /> : null}
+      {chevron ? <ChevronDown size={13} color={c.text2} /> : null}
     </Pressable>
   )
 }
@@ -407,7 +411,7 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
         { paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.s, justifyContent: 'space-between' },
       ]}
     >
-      <T size={font.caption} weight="600" tone="muted" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
+      <T size={font.caption} weight="600" tone="text2" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
         {children}
       </T>
       {right}
@@ -428,7 +432,7 @@ export const ROW_INSET = space.l + 16 + space.m
 
 export function Divider({ inset = 0 }: { inset?: number }) {
   const { c } = useTheme()
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong, marginLeft: inset }} />
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line2, marginLeft: inset }} />
 }
 
 type Palette = ReturnType<typeof useTheme>['c']
@@ -436,18 +440,17 @@ type Palette = ReturnType<typeof useTheme>['c']
 export const toneWash = (c: Palette, tone: Tone): string =>
   tone === 'ok'
     ? c.okWash
-    : tone === 'warn'
-      ? c.warnWash
+    : tone === 'need'
+      ? c.needWash
       : tone === 'bad'
         ? c.badWash
         : tone === 'accent'
           ? c.accentWash
           : c.fill
-export const toneColor = (c: Palette, tone: Tone): string =>
-  tone === 'ok' ? c.ok : tone === 'warn' ? c.warn : tone === 'bad' ? c.bad : tone === 'accent' ? c.accent : c.muted
+export const toneColor = (c: Palette, tone: Tone): string => c[tone]
 
 /** A short state as a rounded pill, washed in its tone's color. */
-export function Pill({ children, tone = 'muted', wash }: { children: ReactNode; tone?: Tone; wash?: string }) {
+export function Pill({ children, tone = 'text2', wash }: { children: ReactNode; tone?: Tone; wash?: string }) {
   const { c } = useTheme()
   return (
     <View
@@ -467,7 +470,7 @@ export function Pill({ children, tone = 'muted', wash }: { children: ReactNode; 
 }
 
 /** The round mark that starts a row: what the row is, tinted by its tone. Draw the icon in `toneColor`. */
-export function ToneMark({ tone = 'muted', children }: { tone?: Tone; children: ReactNode }) {
+export function ToneMark({ tone = 'text2', children }: { tone?: Tone; children: ReactNode }) {
   const { c } = useTheme()
   return (
     <View
@@ -487,7 +490,7 @@ export function ToneMark({ tone = 'muted', children }: { tone?: Tone; children: 
 
 /** What the person should know before going on, on a tinted wash; only the icon takes the tone's color. */
 export function Notice({
-  tone = 'muted',
+  tone = 'text2',
   icon: Glyph,
   title,
   children,
@@ -521,7 +524,7 @@ export function Notice({
           </T>
         ) : null}
         {children ? (
-          <T size={font.caption} tone="soft">
+          <T size={font.caption} tone="text2">
             {children}
           </T>
         ) : null}
@@ -537,8 +540,8 @@ export function DetailRow({ label, icon: Glyph, children }: { label: string; ico
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
       <View style={{ width: '34%', maxWidth: 140, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        {Glyph ? <Glyph size={13} color={c.muted} /> : null}
-        <T size={font.body - 1} tone="muted" style={{ flexShrink: 1 }}>
+        {Glyph ? <Glyph size={13} color={c.text2} /> : null}
+        <T size={font.body - 1} tone="text2" style={{ flexShrink: 1 }}>
           {label}
         </T>
       </View>
@@ -551,12 +554,12 @@ export function ConnectionDot({ status, size = 8 }: { status: ComputerStatus; si
   const { c } = useTheme()
   const color = {
     online: c.ok,
-    connecting: c.warn,
-    offline: c.placeholder,
+    connecting: c.need,
+    offline: c.text3,
     revoked: c.bad,
-    paused: c.placeholder,
-    hostOutdated: c.warn,
-    appOutdated: c.warn,
+    paused: c.text3,
+    hostOutdated: c.need,
+    appOutdated: c.need,
   }[status]
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
 }
@@ -626,12 +629,12 @@ function SheetBody({
         style={{
           backgroundColor: scrolled ? c.raised2 : c.window,
           borderBottomWidth: scrolled ? StyleSheet.hairlineWidth : 0,
-          borderBottomColor: c.lineStrong,
+          borderBottomColor: c.line2,
         }}
       >
         {handle ? (
           <View style={{ alignItems: 'center', paddingTop: space.s, paddingBottom: space.xs }}>
-            <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: c.lineStrong }} />
+            <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: c.line2 }} />
           </View>
         ) : null}
         {title || onBack ? (
@@ -745,7 +748,7 @@ function ScreenSheetBody({ title, children, scroll = true, onClose, search, onBa
             style={{
               backgroundColor: scrolled ? c.raised2 : c.window,
               borderBottomWidth: scrolled ? StyleSheet.hairlineWidth : 0,
-              borderBottomColor: c.lineStrong,
+              borderBottomColor: c.line2,
               minHeight: 56,
               flexDirection: 'row',
               alignItems: 'center',
@@ -802,7 +805,7 @@ function SheetPanel({ children }: { children: ReactNode }) {
         borderRadius: 34,
         overflow: 'hidden',
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: c.lineStrong,
+        borderColor: c.line2,
         marginHorizontal: 8,
         marginBottom: Math.max(insets.bottom - 18, 8),
         maxHeight: '80%',

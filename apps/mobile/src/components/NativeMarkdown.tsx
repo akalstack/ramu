@@ -104,7 +104,7 @@ export function NativeMarkdown({
   const style = useMemo<MarkdownStyle>(() => {
     const mono = Platform.OS === 'ios' ? 'Menlo' : 'monospace'
     const body = {
-      color: c.body,
+      color: c.text,
       fontSize: prose.size,
       lineHeight: prose.lineHeight,
       marginTop: 0,
@@ -141,7 +141,7 @@ export function NativeMarkdown({
       codeBlock: {
         ...body,
         ...block,
-        color: c.body,
+        color: c.text,
         backgroundColor: c.code,
         borderColor: c.line,
         fontFamily: mono,
@@ -178,8 +178,8 @@ export function NativeMarkdown({
       // no fill. The library's own fill is near white, which left a quote's light text unreadable in dark mode.
       blockquote: {
         ...body,
-        color: c.soft,
-        borderColor: c.lineStrong,
+        color: c.text2,
+        borderColor: c.line2,
         borderWidth: 2,
         gapWidth: 12,
         backgroundColor: 'transparent',
@@ -188,8 +188,8 @@ export function NativeMarkdown({
       // before the text; items get a little air between them.
       list: {
         ...body,
-        bulletColor: c.muted,
-        markerColor: c.soft,
+        bulletColor: c.text2,
+        markerColor: c.text2,
         markerFontWeight: '500',
         markerMinWidth: Math.round(prose.size * 1.2),
         gapWidth: 12,
@@ -207,7 +207,7 @@ export function NativeMarkdown({
         cellPaddingHorizontal: 10,
         cellPaddingVertical: 7,
       },
-      taskList: { checkedColor: c.accent, checkedTextColor: c.body, borderColor: c.muted, checkedStrikethrough: false },
+      taskList: { checkedColor: c.accent, checkedTextColor: c.text, borderColor: c.text2, checkedStrikethrough: false },
       highlight: { color: c.text, backgroundColor: c.mark },
       // References and quotes are one unit each, an icon and a short name, as the desktop draws them.
       linkVariants: {
@@ -222,9 +222,9 @@ export function NativeMarkdown({
           pill: { ...reference, iconUri: chipIcon('skill'), iconTintColor: c.accent },
         },
         [`^${QUOTE_SCHEME}`]: {
-          color: c.soft,
+          color: c.text2,
           backgroundColor: c.fill,
-          pill: { ...pill, iconUri: chipIcon('quote'), iconTintColor: c.muted },
+          pill: { ...pill, iconUri: chipIcon('quote'), iconTintColor: c.text2 },
         },
       },
     } as MarkdownStyle

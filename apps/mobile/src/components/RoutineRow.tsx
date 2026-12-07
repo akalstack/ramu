@@ -7,7 +7,7 @@ import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useStore } from '../runtime/store'
 import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } from '../runtime/routineModel'
 import { ago, useSay, useT } from '../i18n'
-import { Divider, ROW_INSET, Row, T, tap } from './ui'
+import { Divider, ROW_INSET, Row, T, paletteTone, tap } from './ui'
 import { SwipeRow } from './SwipeRow'
 
 export function useRoutineCommands(computerId: string, routine: Routine) {
@@ -65,7 +65,7 @@ export function RoutineRow({
   const router = useRouter()
   const { language } = useStore()
   const commands = useRoutineCommands(computerId, routine)
-  const dot = routine.state === 'active' ? c.ok : c.placeholder
+  const dot = routine.state === 'active' ? c.ok : c.text3
   const upcoming = routine.state === 'active' && routine.nextRunAt !== null
   const next =
     upcoming && routine.rule.kind === 'once'
@@ -89,7 +89,7 @@ export function RoutineRow({
                   color: c.primary,
                   onPress: () => void commands.toggle(),
                 },
-                { icon: Zap, label: t.runNow, color: c.warn, onPress: () => void commands.runNow() },
+                { icon: Zap, label: t.runNow, color: c.need, onPress: () => void commands.runNow() },
                 { icon: Trash2, label: t.delete, color: c.bad, onPress: () => commands.remove() },
               ]
         }
@@ -113,23 +113,27 @@ export function RoutineRow({
               <T
                 weight="500"
                 numberOfLines={1}
-                tone={routine.state === 'active' ? 'text' : 'muted'}
+                tone={routine.state === 'active' ? 'text' : 'text2'}
                 style={{ flex: 1 }}
               >
                 {routine.name}
               </T>
               {lastRun ? (
-                <T size={font.caption} tone={runTone(lastRun.status)} style={{ fontVariant: ['tabular-nums'] }}>
+                <T
+                  size={font.caption}
+                  tone={paletteTone(runTone(lastRun.status))}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
                   {`${RUN_LABELS[lastRun.status][language]} ${ago(lastRun.dueAt)}`}
                 </T>
               ) : null}
             </View>
-            <T size={font.control} tone="muted" numberOfLines={1}>
+            <T size={font.control} tone="text2" numberOfLines={1}>
               {[host, describeRule(routine.rule, language, routine.timezone, say)].filter(Boolean).join(' · ')}
             </T>
             {/* A one-time routine already names its moment in the line above. */}
             {next ? (
-              <T size={font.control} tone="muted" numberOfLines={1}>
+              <T size={font.control} tone="text2" numberOfLines={1}>
                 {next}
               </T>
             ) : null}

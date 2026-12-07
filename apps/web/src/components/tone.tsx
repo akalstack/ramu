@@ -15,14 +15,14 @@ export const TONE_WASH: Record<Tone, string> = {
   neutral: 'bg-fill text-muted-foreground',
   accent: 'bg-(--accent-wash) text-[color:light-dark(var(--primary),var(--accent))]',
   ok: 'bg-(--ok-wash) text-ok',
-  warn: 'bg-(--warn-wash) text-warn',
+  warn: 'bg-(--need-wash) text-need',
   bad: 'bg-(--bad-wash) text-bad',
 }
 export const TONE_TEXT: Record<Tone, string> = {
   neutral: 'text-muted-foreground',
   accent: 'text-[color:light-dark(var(--primary),var(--accent))]',
   ok: 'text-ok',
-  warn: 'text-warn',
+  warn: 'text-need',
   bad: 'text-bad',
 }
 

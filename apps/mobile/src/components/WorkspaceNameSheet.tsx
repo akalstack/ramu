@@ -54,7 +54,7 @@ export function WorkspaceNameSheet({
   return (
     <Sheet open onClose={close} title={t.renameWorkspace}>
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-        <T tone="muted">{t.workspaceNameHint}</T>
+        <T tone="text2">{t.workspaceNameHint}</T>
         <TextInput
           value={name}
           onChangeText={setName}
@@ -64,7 +64,7 @@ export function WorkspaceNameSheet({
           selectTextOnFocus
           accessibilityLabel={t.workspaceName}
           placeholder={t.workspaceName}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           returnKeyType="done"
           onSubmitEditing={() => void save()}
           style={{
@@ -77,7 +77,7 @@ export function WorkspaceNameSheet({
             minHeight: 46,
           }}
         />
-        {!online ? <T tone="muted">{t.workspaceRenameOffline}</T> : null}
+        {!online ? <T tone="text2">{t.workspaceRenameOffline}</T> : null}
         {error ? (
           <T tone="bad" accessibilityRole="alert">
             {error}

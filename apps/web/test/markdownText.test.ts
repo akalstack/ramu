@@ -21,8 +21,10 @@ describe('MarkdownText', () => {
     expect(reply).toMatch(/^<div class="ramu-prose" data-density="reply"><h2>Plan<\/h2>/)
     expect(reply).toContain('<li>one</li>')
 
-    const card = html(createElement(MarkdownText, { density: 'compact', className: 'text-soft', children: 'note' }))
-    expect(card).toBe('<div class="ramu-prose text-soft" data-density="compact"><p>note</p></div>')
+    const card = html(
+      createElement(MarkdownText, { density: 'compact', className: 'text-muted-foreground', children: 'note' }),
+    )
+    expect(card).toBe('<div class="ramu-prose text-muted-foreground" data-density="compact"><p>note</p></div>')
   })
 
   it('draws tables with the shared parts by default', () => {

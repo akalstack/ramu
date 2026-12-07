@@ -530,7 +530,7 @@ export function Header({
                   title
                 )}
                 {typeof subtitle === 'string' ? (
-                  <T size={11} tone="muted" numberOfLines={1} style={{ width: '100%', textAlign: 'left' }}>
+                  <T size={11} tone="text2" numberOfLines={1} style={{ width: '100%', textAlign: 'left' }}>
                     {subtitle}
                   </T>
                 ) : (
@@ -568,7 +568,7 @@ export function Header({
                     {title}
                   </T>
                   {typeof subtitle === 'string' ? (
-                    <T size={font.caption} tone="muted" numberOfLines={1}>
+                    <T size={font.caption} tone="text2" numberOfLines={1}>
                       {subtitle}
                     </T>
                   ) : (
@@ -642,7 +642,7 @@ export function Header({
                 {title}
               </T>
               {typeof subtitle === 'string' ? (
-                <T size={font.caption} tone="muted" numberOfLines={1}>
+                <T size={font.caption} tone="text2" numberOfLines={1}>
                   {subtitle}
                 </T>
               ) : (
@@ -706,7 +706,7 @@ export function Header({
             title
           )}
           {typeof subtitle === 'string' ? (
-            <T size={font.caption} tone="muted" numberOfLines={1}>
+            <T size={font.caption} tone="text2" numberOfLines={1}>
               {subtitle}
             </T>
           ) : (
@@ -753,7 +753,7 @@ export function Screen({
     <View
       style={{
         flex: 1,
-        backgroundColor: bg === 'canvas' ? c.canvas : c.page,
+        backgroundColor: bg === 'canvas' ? c.surface : c.page,
       }}
     >
       <ScreenCovered value={covered || under}>{children}</ScreenCovered>

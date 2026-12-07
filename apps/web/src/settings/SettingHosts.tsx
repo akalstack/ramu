@@ -96,7 +96,7 @@ export function SettingHosts({
               title={t('This setting on each host')}
               className={`${inline ? '' : '-ml-1'} size-5 min-h-0 p-0 text-muted-foreground transition-opacity ${
                 status ? 'opacity-100' : 'opacity-0 [.settings-row:hover_&]:opacity-100 focus-visible:opacity-100'
-              } ${unknown.length ? 'text-warn' : differing.length ? 'text-brand' : ''}`}
+              } ${unknown.length ? 'text-need' : differing.length ? 'text-brand' : ''}`}
             />
           }
         >
@@ -117,7 +117,7 @@ export function SettingHosts({
                       {host.current && <span className="text-muted-foreground"> · {t('this computer')}</span>}
                     </span>
                     {host.state === 'unknown' && (
-                      <span className="block text-caption text-warn">
+                      <span className="block text-caption text-need">
                         {host.current
                           ? t('Its background service runs an older Ramu. Restart it to change this here.')
                           : t('This host runs an older Ramu. Update it to change this there.')}
@@ -167,7 +167,7 @@ export function SettingHosts({
           )}
         </PopoverContent>
       </Popover>
-      {status && <span className={unknown.length ? 'text-warn' : 'text-muted-foreground'}>{status}</span>}
+      {status && <span className={unknown.length ? 'text-need' : 'text-muted-foreground'}>{status}</span>}
       {!unknown.length && canMatch && primary && (
         <Button
           variant="ghost"

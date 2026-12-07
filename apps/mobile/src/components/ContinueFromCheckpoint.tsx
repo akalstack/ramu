@@ -82,8 +82,8 @@ export function CheckpointNotice({ chat }: { chat: Chat }) {
   return (
     <View style={{ gap: space.xs, paddingHorizontal: space.l, paddingVertical: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <CloudOff size={14} color={c.muted} />
-        <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+        <CloudOff size={14} color={c.text2} />
+        <T size={font.caption} tone="text2" style={{ flex: 1 }}>
           {lost(offer.copy)}
         </T>
       </View>
@@ -113,12 +113,12 @@ export function StrandedThreads() {
                 onPress={home ? () => openThread(store.resolveChat(home.id, copy.taskId)) : undefined}
                 style={{ paddingVertical: 11 }}
               >
-                <CloudOff size={16} color={c.warn} />
+                <CloudOff size={16} color={c.need} />
                 <View style={{ flex: 1 }}>
                   <T weight="500" numberOfLines={2}>
                     {copy.title}
                   </T>
-                  <T size={font.caption} tone="muted" numberOfLines={3}>
+                  <T size={font.caption} tone="text2" numberOfLines={3}>
                     {[say('{0} is offline', { 0: copy.hostName }), copy.projectName, lost(copy)].join(' · ')}
                   </T>
                 </View>

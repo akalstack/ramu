@@ -115,7 +115,7 @@ export function SecretRequestCard({
             <div key={index} className="flex flex-col gap-1.5">
               {/* With one value the card's title names it; with several each field says which it is. */}
               {several && (
-                <label htmlFor={`${inputId}-${index}`} className="text-caption text-soft">
+                <label htmlFor={`${inputId}-${index}`} className="text-caption text-muted-foreground">
                   {field.label}
                 </label>
               )}

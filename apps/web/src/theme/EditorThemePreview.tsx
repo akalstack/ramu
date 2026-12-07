@@ -78,7 +78,7 @@ export function EditorThemePreview({ variant, appearance }: { variant: ThemeVari
         </Button>
         {view === 'diff' && <DiffLayoutToggle split={split} onChange={setSplit} />}
       </div>
-      <div className="relative h-56 overflow-hidden rounded-(--radius-s) bg-canvas">
+      <div className="relative h-56 overflow-hidden rounded-(--radius-s) bg-surface">
         {active && (
           <iframe
             ref={frame}

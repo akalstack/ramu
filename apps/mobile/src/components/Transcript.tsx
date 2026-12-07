@@ -150,7 +150,8 @@ import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { fileLinkChecksFor, useOpenFile } from '../runtime/openFile'
 import { Button, Card, Chip, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
-import { ActivityText, Arrive, Breathe, Collapse, Disclosure, Shimmer } from './Motion'
+import { ActivityText, Arrive, Collapse, Disclosure, Shimmer } from './Motion'
+import { StatusGlyph } from './StatusGlyph'
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
@@ -471,7 +472,7 @@ function ImageBlock({ uri: source, alt, size }: { uri: string; alt?: string; siz
     return (
       <View style={[frame, { alignItems: 'center', justifyContent: 'center', padding: space.s }]}>
         {uri === null && alt ? (
-          <T size={font.caption} tone="muted" numberOfLines={2}>
+          <T size={font.caption} tone="text2" numberOfLines={2}>
             {alt}
           </T>
         ) : null}
@@ -542,7 +543,7 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
         })}
       >
         <FileIcon path={file.name} size={14} />
-        <T size={font.caption + 1} tone="soft" numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T size={font.caption + 1} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {file.name}
         </T>
       </Pressable>
@@ -585,19 +586,19 @@ function AbilityCard({ call, chat }: { call: AbilityCall; chat: Chat }) {
         {headline}
       </T>
       {call.model ? (
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {call.cheapest ? `${call.model} · ${say('chosen as the cheapest good enough')}` : call.model}
         </T>
       ) : null}
       {call.credits !== undefined ? (
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {say('{0} credits left', { '0': call.credits.toLocaleString() })}
         </T>
       ) : null}
       {call.sent.prompt ? (
         <T
           size={font.caption}
-          tone="muted"
+          tone="text2"
         >{`${say('Sent')}: “${call.sent.prompt}”${call.sent.inputs.length ? ` · ${call.sent.inputs.join(', ')}` : ''}`}</T>
       ) : null}
       {call.attachments?.length ? (
@@ -608,7 +609,7 @@ function AbilityCard({ call, chat }: { call: AbilityCall; chat: Chat }) {
         </View>
       ) : null}
       {(!done || !image) && call.summary ? (
-        <T size={font.caption} tone="soft" numberOfLines={done ? 12 : 4}>
+        <T size={font.caption} tone="text2" numberOfLines={done ? 12 : 4}>
           {call.summary}
         </T>
       ) : null}
@@ -725,7 +726,7 @@ export function ChatDateLabel({ date }: { date: string }) {
   return (
     <T
       size={font.caption}
-      tone="muted"
+      tone="text2"
       style={{ textAlign: 'center', marginBottom: space.l, fontVariant: ['tabular-nums'] }}
       accessibilityRole="header"
     >
@@ -792,13 +793,13 @@ export const MessageFooter = memo(function MessageFooter({
       }}
     >
       {status ? (
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {status}
         </T>
       ) : (
         <>
           {time ? (
-            <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
               {time}
             </T>
           ) : null}
@@ -812,7 +813,7 @@ export const MessageFooter = memo(function MessageFooter({
             }}
             style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
           >
-            {copied ? <Check size={14} color={c.ok} /> : <Copy size={14} color={c.muted} />}
+            {copied ? <Check size={14} color={c.ok} /> : <Copy size={14} color={c.text2} />}
           </Pressable>
           {onEdit ? (
             <Pressable
@@ -825,7 +826,7 @@ export const MessageFooter = memo(function MessageFooter({
               }}
               style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Pencil size={14} color={c.muted} />
+              <Pencil size={14} color={c.text2} />
             </Pressable>
           ) : null}
         </>
@@ -867,7 +868,7 @@ function RepeatCount({ count }: { count: number | undefined }) {
   return (
     <T
       size={font.caption}
-      tone="muted"
+      tone="text2"
       accessibilityLabel={say('Happened {0} times in a row', { 0: count })}
       style={{ fontVariant: ['tabular-nums'] }}
     >
@@ -1101,11 +1102,11 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
           <T weight="600" numberOfLines={1}>
             {title}
           </T>
-          <T size={font.caption} tone="muted" numberOfLines={2}>
+          <T size={font.caption} tone="text2" numberOfLines={2}>
             {say('Open the pull request to check and send it')}
           </T>
         </View>
-        <ChevronRight size={16} color={c.muted} />
+        <ChevronRight size={16} color={c.text2} />
       </Pressable>
     </Card>
   )
@@ -1145,7 +1146,7 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
           >
             <View style={{ flex: 1, minWidth: 0 }}>
               <T numberOfLines={1}>{thread.title}</T>
-              <T size={font.caption} tone={thread.error ? 'bad' : 'muted'} numberOfLines={2}>
+              <T size={font.caption} tone={thread.error ? 'bad' : 'text2'} numberOfLines={2}>
                 {thread.error ??
                   [
                     thread.projectName,
@@ -1156,7 +1157,7 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
                     .join(' · ')}
               </T>
             </View>
-            {open && <ChevronRight size={16} color={c.muted} />}
+            {open && <ChevronRight size={16} color={c.text2} />}
           </Pressable>
         )
       })}
@@ -1167,17 +1168,17 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
 /** A message longer than this starts folded. */
 const LONG_MESSAGE = 600
 
-const REPORT_TONE: Record<ReportTone, 'ok' | 'warn' | 'bad' | 'muted'> = {
+const REPORT_TONE: Record<ReportTone, 'ok' | 'need' | 'bad' | 'text2'> = {
   good: 'ok',
-  warn: 'warn',
+  warn: 'need',
   bad: 'bad',
-  muted: 'muted',
+  muted: 'text2',
 }
 
 /** The tint behind a result that needs the person, from the theme's tone washes. */
 const REPORT_WASH: Record<ReportTone, (c: ReturnType<typeof useTheme>['c']) => string> = {
   good: (c) => c.okWash,
-  warn: (c) => c.warnWash,
+  warn: (c) => c.needWash,
   bad: (c) => c.badWash,
   muted: (c) => c.fill,
 }
@@ -1207,7 +1208,7 @@ function ThreadMessageCards({
   const { also, ...first } = from
   return (
     <View style={{ marginVertical: space.s, gap: space.xs }}>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {say('Updates from {0} threads', { '0': also.length + 1 })}
       </T>
       {[first, ...also].map((report) => (
@@ -1225,7 +1226,7 @@ function ReportFacts({ facts }: { facts: ReportFact[] }) {
         <T
           key={`${fact.text}:${index}`}
           size={font.caption}
-          tone={fact.tone ? REPORT_TONE[fact.tone] : 'muted'}
+          tone={fact.tone ? REPORT_TONE[fact.tone] : 'text2'}
           mono={fact.code}
           numberOfLines={1}
           accessibilityLabel={fact.label}
@@ -1303,13 +1304,13 @@ function ThreadMessageCard({
         accessibilityHint={go ? say('Open thread') : undefined}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
       >
-        {thread ? <GitFork size={16} color={c.muted} /> : <MessageCircle size={16} color={c.muted} />}
+        {thread ? <GitFork size={16} color={c.text2} /> : <MessageCircle size={16} color={c.text2} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T weight="600" numberOfLines={2}>
             {title}
           </T>
           {thread?.host ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('on {0}', { '0': thread.host })}
             </T>
           ) : null}
@@ -1335,7 +1336,7 @@ function ThreadMessageCard({
             {short.result.text}
           </T>
         ) : null}
-        {go ? <ChevronRight size={16} color={c.muted} /> : null}
+        {go ? <ChevronRight size={16} color={c.text2} /> : null}
       </Pressable>
       {link?.kind === 'url' && !line ? (
         <Pressable
@@ -1348,7 +1349,7 @@ function ThreadMessageCard({
           </T>
         </Pressable>
       ) : link?.kind === 'commit' && !line ? (
-        <T size={font.caption} tone="muted" mono accessibilityLabel={link.label}>
+        <T size={font.caption} tone="text2" mono accessibilityLabel={link.label}>
           {link.text}
         </T>
       ) : null}
@@ -1389,14 +1390,14 @@ function ThreadMessageCard({
             accessibilityState={{ expanded: notesOpen }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
           >
-            <T size={font.caption} tone="warn">
+            <T size={font.caption} tone="need">
               {short.notes.length === 1 ? say('1 note') : say('{0} notes', { '0': short.notes.length })}
             </T>
-            <Disclosure open={notesOpen} size={12} color={c.warn} />
+            <Disclosure open={notesOpen} size={12} color={c.need} />
           </Pressable>
           <Collapse open={notesOpen}>
             {short.notes.map((note) => (
-              <T key={note} size={font.caption} tone="muted">
+              <T key={note} size={font.caption} tone="text2">
                 {note}
               </T>
             ))}
@@ -1405,7 +1406,7 @@ function ThreadMessageCard({
       ) : null}
       {report
         ? from.followUps?.map((note, index) => (
-            <T key={index} size={font.caption} tone="soft">
+            <T key={index} size={font.caption} tone="text2">
               {say('Follow-up due: {0}', { '0': note })}
             </T>
           ))
@@ -1421,16 +1422,16 @@ function ThreadMessageCard({
             accessibilityState={{ expanded: open }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
           >
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {report ? say(open ? 'Show less' : 'Show more') : say('Message')}
             </T>
-            <Disclosure open={open} size={12} color={c.muted} />
+            <Disclosure open={open} size={12} color={c.text2} />
           </Pressable>
           <Collapse open={open}>
             {facts.length ? <ReportFacts facts={facts} /> : null}
             {line
               ? short?.notes.map((note) => (
-                  <T key={note} size={font.caption} tone="warn">
+                  <T key={note} size={font.caption} tone="need">
                     {note}
                   </T>
                 ))
@@ -1526,7 +1527,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
     const model = (s: import('@ramu/shared/types').AgentSettings) => (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <ProviderIcon provider={s.provider} size={13} />
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {label(s)}
         </T>
       </View>
@@ -1555,13 +1556,13 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
         {modelChanged ? (
           <>
             {model(before!)}
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               →
             </T>
           </>
         ) : null}
         {effortOnly ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {effortOnly}
           </T>
         ) : modelChanged || !before || !others ? (
@@ -1570,7 +1571,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
           <ProviderIcon provider={next.provider} size={13} />
         )}
         {others ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {modelChanged || !before ? `· ${others}` : others}
           </T>
         ) : null}
@@ -1584,14 +1585,14 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       accessibilityRole="text"
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
     >
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong }} />
+      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
       <View style={{ maxWidth: '88%', alignItems: 'center', gap: 2 }}>
         {change ?? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s }}>
-            {Icon ? <Icon size={13} color={item.failed ? c.bad : c.muted} style={{ flexShrink: 0 }} /> : null}
+            {Icon ? <Icon size={13} color={item.failed ? c.bad : c.text2} style={{ flexShrink: 0 }} /> : null}
             <T
               size={font.caption}
-              tone={item.failed ? 'bad' : 'muted'}
+              tone={item.failed ? 'bad' : 'text2'}
               numberOfLines={2}
               style={{ textAlign: 'center', flexShrink: 1 }}
             >
@@ -1601,7 +1602,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
           </View>
         )}
         {item.detail ? (
-          <T size={font.caption} tone="placeholder" style={{ textAlign: 'center' }}>
+          <T size={font.caption} tone="text3" style={{ textAlign: 'center' }}>
             {item.detailIsCopy ? say(item.detail) : item.detail}
           </T>
         ) : null}
@@ -1682,7 +1683,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
           </Pressable>
         ) : null}
       </View>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong }} />
+      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
     </View>
   )
 }
@@ -1739,14 +1740,14 @@ function TurnSummary({
         }}
       >
         {/* A section heading over the steps, so its chevron stays beside the label as on the desktop; the row is the target. */}
-        <T size={font.control} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+        <T size={font.control} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
           {!running
             ? say(label)
             : since !== undefined
               ? say(running.text, { 0: formatDuration(Math.max(0, now - since)) })
               : `${say('Last known')} · ${say('Working')}`}
         </T>
-        {empty ? null : <Disclosure open={open} color={c.muted} />}
+        {empty ? null : <Disclosure open={open} color={c.text2} />}
       </Pressable>
       <Collapse open={open && !empty}>
         {/* Folded steps read as one list, as tool rows inside a group do. */}
@@ -1868,7 +1869,7 @@ export function UserBubble({
       {hasText ? (
         <View
           style={{
-            backgroundColor: c.bubble,
+            backgroundColor: c.sunken,
             opacity: waiting ? 0.6 : 1,
             borderRadius: radius.l - 2,
             borderBottomRightRadius: radius.xs,
@@ -1878,7 +1879,7 @@ export function UserBubble({
             // Drawn on every bubble, so marking one held on the phone does not change its size.
             borderWidth: 1,
             borderStyle: waiting ? 'dashed' : 'solid',
-            borderColor: waiting ? c.lineStrong : 'transparent',
+            borderColor: waiting ? c.line2 : 'transparent',
           }}
         >
           {plain !== null ? (
@@ -1938,7 +1939,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
           key={`comment-${index}`}
           style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.s, gap: 2, alignSelf: 'stretch' }}
         >
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {comment.path} · {where(comment)}
           </T>
           <T size={font.control}>{comment.text}</T>
@@ -2103,7 +2104,7 @@ function ToolGroup({
   const ramuGroup = item.tools.every((tool) => tool.ramu)
   const Icon = shown ? toolIcons[shown.tool] : Wrench
   // While working, only the words shimmer; the icon stays still, as on the desktop.
-  const tint = failed ? c.bad : c.muted
+  const tint = failed ? c.bad : c.text2
   return (
     <View style={{ gap: space.xs }}>
       <Pressable
@@ -2141,13 +2142,13 @@ function ToolGroup({
             ) : null}
           </View>
         ) : null}
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       {/* One line under the headline: why the latest step failed, or while the group is live its latest thought. The
           live group keeps that line even when it is empty, as T3 Code's work rows keep one height, so the end of the
           chat does not move as thoughts and steps come and go; it leaves with the newer row that ends the group's turn. */}
       {open ? null : !running && lastFailed && lastFailedLine ? (
-        <T size={font.caption} tone="muted" numberOfLines={1} style={{ marginLeft: 22 }}>
+        <T size={font.caption} tone="text2" numberOfLines={1} style={{ marginLeft: 22 }}>
           {lastFailed === shown
             ? lastFailedLine
             : `${`${lastFailedWords.verb} ${lastFailedWords.subject}`.trim()}: ${lastFailedLine}`}
@@ -2191,30 +2192,21 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
         <T weight="600" size={font.control} style={{ flex: 1 }}>
           {translate(language, 'Plan')} · {completed}/{item.entries.length}
         </T>
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       <Collapse open={open}>
         <View style={{ gap: space.s }}>
           {item.entries.map((entry, index) => (
             <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-              <Breathe active={entry.status === 'in_progress'}>
-                {entry.status === 'completed' ? (
-                  <Check size={14} color={c.ok} />
-                ) : (
-                  <View
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderWidth: 1,
-                      borderColor: entry.status === 'in_progress' ? c.accent : c.lineStrong,
-                      borderRadius: 7,
-                    }}
-                  />
-                )}
-              </Breathe>
+              <View style={{ paddingTop: 1 }}>
+                <StatusGlyph
+                  status={entry.status === 'completed' ? 'done' : entry.status === 'in_progress' ? 'running' : 'idle'}
+                  label={null}
+                />
+              </View>
               <T
                 size={font.control}
-                tone={entry.status === 'completed' ? 'muted' : 'soft'}
+                tone={entry.status === 'completed' ? 'text2' : 'text2'}
                 style={{ flex: 1 }}
                 accessibilityLabel={`${entry.content}, ${translate(language, entry.status === 'completed' ? 'Completed' : entry.status === 'in_progress' ? 'Running' : 'Pending')}`}
               >
@@ -2239,7 +2231,7 @@ function ToolFailureLines({ output, shell }: { output: string | undefined; shell
   if (!lines.length && exit === undefined) return null
   if (!shell)
     return (
-      <T size={font.caption} tone="muted" numberOfLines={1} style={{ marginLeft: 22, marginBottom: 4 }}>
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ marginLeft: 22, marginBottom: 4 }}>
         {lines.at(-1)}
       </T>
     )
@@ -2253,7 +2245,7 @@ function ToolFailureLines({ output, shell }: { output: string | undefined; shell
         </T>
       ) : null}
       {lines.map((line, index) => (
-        <T key={index} size={font.caption} mono tone="soft" numberOfLines={1}>
+        <T key={index} size={font.caption} mono tone="text2" numberOfLines={1}>
           {line}
         </T>
       ))}
@@ -2275,8 +2267,8 @@ function LiveLine({ thought = '' }: { thought?: string }) {
   const { c } = useTheme()
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginLeft: 1 }}>
-      {thought ? <Brain size={12} color={c.muted} /> : null}
-      <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+      {thought ? <Brain size={12} color={c.text2} /> : null}
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
         {thought || ' '}
       </T>
     </View>
@@ -2349,9 +2341,9 @@ function ToolRow({
         }}
       >
         {item.ramu ? (
-          <RamuGlyph size={14} color={failed ? c.bad : c.muted} />
+          <RamuGlyph size={14} color={failed ? c.bad : c.text2} />
         ) : (
-          <I size={14} color={failed ? c.bad : c.muted} strokeWidth={1.8} />
+          <I size={14} color={failed ? c.bad : c.text2} strokeWidth={1.8} />
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <ActivityText active={running}>{title}</ActivityText>
@@ -2379,7 +2371,7 @@ function ToolRow({
             </T>
           </Pressable>
         ) : null}
-        {openable ? <Disclosure open={open} color={c.muted} /> : null}
+        {openable ? <Disclosure open={open} color={c.text2} /> : null}
       </Pressable>
       {open ? null : failed ? (
         <ToolFailureLines output={item.detail} shell={item.tool === 'execute'} />
@@ -2402,7 +2394,7 @@ function ToolRow({
               hitSlop={6}
               style={{ marginTop: 2, flexDirection: 'row', gap: space.s, alignItems: 'center' }}
             >
-              <T size={font.caption} mono tone="muted" numberOfLines={1} ellipsizeMode="head" style={{ flexShrink: 1 }}>
+              <T size={font.caption} mono tone="text2" numberOfLines={1} ellipsizeMode="head" style={{ flexShrink: 1 }}>
                 {filePath}
               </T>
               <T size={font.caption} weight="600" tone="accent">
@@ -2414,10 +2406,10 @@ function ToolRow({
             <View style={{ marginTop: 4, gap: 4 }}>
               {facts.map((fact) => (
                 <View key={fact.label} style={{ flexDirection: 'row', gap: space.m }}>
-                  <T size={font.caption} tone="muted" style={{ width: 64 }}>
+                  <T size={font.caption} tone="text2" style={{ width: 64 }}>
                     {translate(storeLanguage, fact.label)}
                   </T>
-                  <T size={font.caption} tone="soft" style={{ flex: 1 }} numberOfLines={4}>
+                  <T size={font.caption} tone="text2" style={{ flex: 1 }} numberOfLines={4}>
                     {fact.value}
                   </T>
                 </View>
@@ -2489,22 +2481,22 @@ function AnsweredNote({ requestId, body }: { requestId: string; body: string }) 
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 }}
       >
-        <MessageCircleQuestion size={14} color={c.muted} />
-        <T size={font.control} tone="muted">
+        <MessageCircleQuestion size={14} color={c.text2} />
+        <T size={font.control} tone="text2">
           {pairs.length === 1 ? say('Answered 1 question') : say('Answered {0} questions', { 0: pairs.length })}
         </T>
-        <ArrowUp size={13} color={c.muted} />
+        <ArrowUp size={13} color={c.text2} />
       </Pressable>
       <View style={{ gap: space.s, paddingLeft: 20 }}>
         {pairs.map((pair, index) => (
           <View key={index} style={{ gap: 2, minWidth: 0 }}>
             {pair.question ? (
-              <T size={font.caption} tone="muted" numberOfLines={2}>
+              <T size={font.caption} tone="text2" numberOfLines={2}>
                 {pair.question.replace(/\*\*|__|`/g, '')}
               </T>
             ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, minWidth: 0 }}>
-              <CornerDownRight size={12} color={c.muted} style={{ marginTop: 3 }} />
+              <CornerDownRight size={12} color={c.text2} style={{ marginTop: 3 }} />
               <T size={font.caption} numberOfLines={3} copyable={pair.answer} style={{ flex: 1 }}>
                 {pair.answer}
               </T>
@@ -2530,7 +2522,7 @@ function QuestionHistory({ item }: { item: QuestionItem }) {
           : 'Answered'
   return (
     <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
-      <T size={font.control} tone="muted">
+      <T size={font.control} tone="text2">
         {t('Asked a question')} · {t(outcome)}
         {item.reason ? `: ${item.reason}` : ''}
       </T>
@@ -2562,10 +2554,10 @@ function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; a
         }}
         style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}
       >
-        <T size={font.control} tone="soft" style={{ flex: 1 }}>
+        <T size={font.control} tone="text2" style={{ flex: 1 }}>
           {question.question}
         </T>
-        {question.options.length ? <Disclosure open={open} color={c.muted} /> : null}
+        {question.options.length ? <Disclosure open={open} color={c.text2} /> : null}
       </Pressable>
       <Collapse open={open}>
         <View style={{ gap: space.s }}>
@@ -2582,7 +2574,7 @@ function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; a
       </Collapse>
       {answer ? (
         <View style={{ gap: space.xs, backgroundColor: c.raised, padding: space.m, borderRadius: radius.s }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {translate(language, 'Answer')}
           </T>
           <T size={font.control} weight="600" copyable={answer}>
@@ -2590,7 +2582,7 @@ function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; a
           </T>
         </View>
       ) : (
-        <T size={font.control} tone="muted">
+        <T size={font.control} tone="text2">
           {translate(language, 'No answer')}
         </T>
       )}
@@ -2751,8 +2743,8 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
     <>
       <Card style={{ padding: space.m, gap: space.s, backgroundColor: c.raised2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <MessageCircleQuestion size={14} color={c.warn} />
-          <T size={font.caption} weight="600" tone="warn" style={{ flex: 1 }}>
+          <MessageCircleQuestion size={14} color={c.need} />
+          <T size={font.caption} weight="600" tone="need" style={{ flex: 1 }}>
             {many ? say('{0} questions for you', { 0: item.questions.length }) : say('Question for you')}
           </T>
         </View>
@@ -2760,7 +2752,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
           {first?.question}
         </T>
         {rest.length ? (
-          <T size={font.control} tone="muted" numberOfLines={2}>
+          <T size={font.control} tone="text2" numberOfLines={2}>
             {rest.map((q) => q.question).join(' · ')}
           </T>
         ) : null}
@@ -2813,7 +2805,7 @@ function QuestionForm({ item, state, headers }: { item: QuestionItem; state: Que
   return (
     <>
       {item.submitted ? (
-        <T tone="muted" size={font.caption}>
+        <T tone="text2" size={font.caption}>
           {say('Already submitted: {0}', { 0: Object.values(item.submitted).join(' · ') })}
         </T>
       ) : null}
@@ -2825,7 +2817,7 @@ function QuestionForm({ item, state, headers }: { item: QuestionItem; state: Que
               <T
                 size={font.caption}
                 weight="600"
-                tone="warn"
+                tone="need"
                 style={{ textTransform: 'uppercase', letterSpacing: 0.4 }}
               >
                 {q.header}
@@ -2856,7 +2848,7 @@ function QuestionForm({ item, state, headers }: { item: QuestionItem; state: Que
             ))}
             <TextInput
               placeholder={say(q.options.length ? 'Other answer…' : 'Your answer…')}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               value={state.other[key] ?? ''}
               accessibilityLabel={q.question}
               multiline
@@ -3042,7 +3034,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         details ? (
           <RequestDetails>
             {details.kind === 'code' ? (
-              <T size={font.caption + 1} mono tone="soft" selectable>
+              <T size={font.caption + 1} mono tone="text2" selectable>
                 {details.text}
               </T>
             ) : (
@@ -3072,18 +3064,18 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           />
           {always.length ? <Button kind="ghost" title={say('Always allow…')} onPress={chooseAlways} /> : null}
           {sensitive ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Sensitive data is never allowed in advance; each send asks.')}
             </T>
           ) : item.outward ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say(
                 'Always allow this destination covers only this place and these recipients. Remove it under Saved approvals in Settings.',
               )}
             </T>
           ) : null}
           {item.hostLink ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say(
                 'Link it in Ramu on the computer this thread runs on (Settings → Hosts and phones → Linked hosts), then tap Continue.',
               )}
@@ -3104,7 +3096,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             {summary.removed ? <T size={font.caption} mono tone="bad">{`−${summary.removed}`}</T> : null}
           </View>
         ) : (
-          <T size={font.control} tone="soft" numberOfLines={3}>
+          <T size={font.control} tone="text2" numberOfLines={3}>
             {plainSummary(summary.text)}
           </T>
         )
@@ -3113,20 +3105,20 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         <OutwardDetail action={item.outward} pending confirmed={confirmed} onConfirm={setConfirmed} />
       ) : null}
       {view.reason ? (
-        <T size={font.caption} tone="muted" numberOfLines={2}>
+        <T size={font.caption} tone="text2" numberOfLines={2}>
           {view.reason}
         </T>
       ) : null}
       {item.reviewRule ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Always ask')}: {item.reviewRule}
         </T>
       ) : null}
       {item.fullAccess ? <FullAccessWhy reason={item.fullAccess.reason} /> : null}
       {item.projectLocation && parent ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <FolderOpen size={14} color={c.muted} />
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+          <FolderOpen size={14} color={c.text2} />
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {say('In {0}', { 0: parent })}
           </T>
           {chat && !viewer ? (
@@ -3194,7 +3186,7 @@ const FACT_ICONS: Record<ApprovalFact['kind'], LucideIcon> = {
 function FullAccessWhy({ reason }: { reason?: string }) {
   const say = useSay()
   return (
-    <T size={font.caption} tone="muted">
+    <T size={font.caption} tone="text2">
       {reason
         ? say('Full access still asks: {0}.', { 0: reason.replace(/\.$/, '') })
         : say('Full access still asks before this.')}
@@ -3252,7 +3244,7 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
           {single ? (
             <FileIcon path={item.files[0]!.path} size={15} />
           ) : (
-            <FileDiff size={15} color={c.muted} strokeWidth={1.7} />
+            <FileDiff size={15} color={c.text2} strokeWidth={1.7} />
           )}
         </View>
         <T size={font.control} weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -3261,11 +3253,11 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
             : say('Edited {0} files', { '0': item.files.length })}
         </T>
         {item.undone ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Changes undone')}
           </T>
         ) : item.files.every((file) => file.binary) ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('Binary')}
           </T>
         ) : (
@@ -3301,7 +3293,7 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
                 {file.path}
               </T>
               {file.binary ? (
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {say('Binary')}
                 </T>
               ) : (
@@ -3324,7 +3316,7 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
             borderTopColor: c.line,
           }}
         >
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {expanded ? say('Show fewer files') : say('Show {0} more files', { '0': item.files.length - 3 })}
           </T>
         </Pressable>
@@ -3376,25 +3368,25 @@ function CommandNote({
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
       >
-        <Icon size={14} color={command.state === 'failed' ? c.bad : c.muted} strokeWidth={1.8} />
-        <T size={font.control} tone={command.state === 'failed' ? 'bad' : 'soft'}>
+        <Icon size={14} color={command.state === 'failed' ? c.bad : c.text2} strokeWidth={1.8} />
+        <T size={font.control} tone={command.state === 'failed' ? 'bad' : 'text2'}>
           {title}
         </T>
-        <T size={font.control} tone="muted" mono numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.control} tone="text2" mono numberOfLines={1} style={{ flex: 1 }}>
           {commandLine(command.text)}
         </T>
         {repeats && repeats > 1 ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {`×${repeats}`}
           </T>
         ) : null}
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       <Collapse open={open}>
         <View
           style={{ marginLeft: 14 + space.s, padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}
         >
-          <T size={font.caption} mono tone="soft" copyable={command.text}>
+          <T size={font.caption} mono tone="text2" copyable={command.text}>
             {command.text}
           </T>
           {command.id ? (
@@ -3441,7 +3433,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
         : type === 'cleared'
           ? X
           : Target
-  const color = warn ? c.warn : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.muted : c.accent
+  const color = warn ? c.need : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.text2 : c.accent
   const title = say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
@@ -3456,19 +3448,19 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
       >
         <Icon size={14} color={color} strokeWidth={1.8} />
-        <T size={font.control} tone="soft">
+        <T size={font.control} tone="text2">
           {title}
         </T>
-        <T size={font.control} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
           {item.objective ?? ''}
         </T>
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           {item.objective ? <T>{item.objective}</T> : null}
           {item.detail ? (
-            <T size={font.caption} tone={warn ? 'warn' : 'muted'} copyable={item.detail}>
+            <T size={font.caption} tone={warn ? 'need' : 'text2'} copyable={item.detail}>
               {item.detail}
             </T>
           ) : null}
@@ -3495,19 +3487,19 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
       >
         <CircleCheck size={14} color={c.ok} strokeWidth={1.8} />
-        <T size={font.control} tone="soft">
+        <T size={font.control} tone="text2">
           {say('Goal completed')}
         </T>
-        <T size={font.control} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
           {item.objective}
         </T>
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           <T>{item.objective}</T>
           {item.detail ? (
-            <T size={font.caption} tone="muted" copyable={item.detail}>
+            <T size={font.caption} tone="text2" copyable={item.detail}>
               {item.detail}
             </T>
           ) : null}
@@ -3525,7 +3517,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
   )
   if (item.outcome)
     return (
-      <T tone="muted">
+      <T tone="text2">
         {item.request.message} · {item.outcome}
       </T>
     )
@@ -3549,7 +3541,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
             {f.required ? ' *' : ''}
           </T>
           {f.description ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {f.description}
             </T>
           ) : null}
@@ -3586,7 +3578,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
   const filled = fields.every((_, index) => !!secrets[index]?.trim())
   if (item.outcome)
     return (
-      <T tone="muted">
+      <T tone="text2">
         {item.request.label} ·{' '}
         {item.outcome === 'saved'
           ? say('Saved for this thread')
@@ -3617,14 +3609,14 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
         <View key={index} style={{ gap: space.xs }}>
           {/* With one value the card's title names it; with several each field says which it is. */}
           {several ? (
-            <T size={font.caption} tone="soft">
+            <T size={font.caption} tone="text2">
               {field.label}
             </T>
           ) : null}
           <TextInput
             accessibilityLabel={field.label}
             placeholder={field.placeholder}
-            placeholderTextColor={c.muted}
+            placeholderTextColor={c.text2}
             value={secrets[index] ?? ''}
             maxLength={64 * 1024}
             secureTextEntry
@@ -3636,7 +3628,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
           />
         </View>
       ))}
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {say('The agent gets a private file with the value, never the value itself. The file is deleted after a day.')}
       </T>
       <View style={{ flexDirection: 'row', gap: space.s }}>
@@ -3814,11 +3806,11 @@ function RamuEventRow({ from }: { from: Extract<import('@ramu/shared/types').Mes
         hitSlop={{ top: 4, bottom: 4 }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: 4 }}
       >
-        <BellRing size={14} color={c.muted} />
-        <T size={font.control} tone="muted" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+        <BellRing size={14} color={c.text2} />
+        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
           {title}
         </T>
-        {from.detail ? <Disclosure open={open} color={c.muted} /> : null}
+        {from.detail ? <Disclosure open={open} color={c.text2} /> : null}
       </Pressable>
       {from.detail ? (
         <Collapse open={open}>
@@ -3876,11 +3868,11 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
       >
-        <ListTree size={14} color={c.muted} />
-        <T size={font.control} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+        <ListTree size={14} color={c.text2} />
+        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
           {title}
         </T>
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       <Collapse open={open}>
         <View style={{ gap: space.xs }}>
@@ -3894,7 +3886,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
             )
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}>
-              <T size={font.caption} tone="muted" style={{ flexShrink: 1 }}>
+              <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
                 {work === 'failed' ? say('These steps could not be loaded.') : say('Loading steps…')}
               </T>
               {work === 'failed' ? (
@@ -3950,9 +3942,9 @@ function ThinkingRow({ text, live, alone = false }: { text: string; live: boolea
           ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
         }}
       >
-        <Brain size={14} color={c.muted} />
+        <Brain size={14} color={c.text2} />
         {titled ? (
-          <T size={font.control} tone="muted" numberOfLines={1} style={{ flexShrink: 0 }}>
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
             {title}
           </T>
         ) : null}
@@ -3960,12 +3952,12 @@ function ThinkingRow({ text, live, alone = false }: { text: string; live: boolea
           {open || !line ? null : live ? (
             <Shimmer size={font.control}>{line.slice(0, 180)}</Shimmer>
           ) : (
-            <T size={font.control} tone="muted" numberOfLines={1}>
+            <T size={font.control} tone="text2" numberOfLines={1}>
               {line}
             </T>
           )}
         </View>
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       {alone && live && !open ? (
         <View style={{ marginTop: space.xs }}>

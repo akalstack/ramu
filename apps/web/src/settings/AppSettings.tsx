@@ -17,16 +17,19 @@ const Context = stableContext<{
   reload: () => Promise<void>
   save: (preferences: AppPreferences) => Promise<void>
 } | null>('AppSettings', null)
-/** Primary, hover and accent text color per accent. The accent is also text and links, so on light it is a deeper shade. */
+/**
+ * Primary, hover, accent text and the ink on the primary, per accent. The accent is also text and links, so on light
+ * it is a deeper shade. Ramu violet is the default theme's own; running work stays violet whichever accent is chosen.
+ */
 const DARK_ACCENTS = {
-  blue: ['#0a84ff', '#3395ff', '#64a8ff'],
-  violet: ['#7652d4', '#8060d8', '#b7a6f3'],
-  teal: ['#087f7b', '#11928e', '#5bd4ca'],
+  blue: ['#0a84ff', '#3395ff', '#64a8ff', '#ffffff'],
+  violet: ['#8b7cff', '#9a8dff', '#9d90ff', '#0b0b10'],
+  teal: ['#087f7b', '#11928e', '#5bd4ca', '#ffffff'],
 }
 const LIGHT_ACCENTS = {
-  blue: ['#0a6cd6', '#0a84ff', '#0a5fc0'],
-  violet: ['#6a43c9', '#7652d4', '#5b36b8'],
-  teal: ['#087f7b', '#0a8f8a', '#06625f'],
+  blue: ['#0a6cd6', '#0a84ff', '#0a5fc0', '#ffffff'],
+  violet: ['#5b47e6', '#4f3bd9', '#5b47e6', '#ffffff'],
+  teal: ['#087f7b', '#0a8f8a', '#06625f', '#ffffff'],
 }
 
 export function AppSettingsProvider({ children }: { children: ReactNode }) {
@@ -82,6 +85,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       root.style.setProperty('--primary', colors[0]!)
       root.style.setProperty('--primary-hover', colors[1]!)
       root.style.setProperty('--accent', colors[2]!)
+      root.style.setProperty('--primary-ink', colors[3]!)
     }
     root.style.setProperty(
       '--sans',

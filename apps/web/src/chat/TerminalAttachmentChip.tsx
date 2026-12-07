@@ -43,7 +43,7 @@ export function TerminalAttachmentChip({
         </PopoverTrigger>
         <PopoverContent align="start" sideOffset={6} className="w-[min(520px,calc(100vw-16px))] gap-2 p-3">
           <pre
-            className="m-0 max-h-72 overflow-auto rounded-(--radius-s) bg-hover p-2.5 font-mono text-caption whitespace-pre text-soft"
+            className="m-0 max-h-72 overflow-auto rounded-(--radius-s) bg-hover p-2.5 font-mono text-caption whitespace-pre text-muted-foreground"
             aria-label={t('Captured terminal output')}
             tabIndex={0}
           >

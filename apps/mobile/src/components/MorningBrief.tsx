@@ -165,7 +165,7 @@ export function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostB
             {say('Morning brief')}
           </T>
           {line ? (
-            <T size={font.caption} tone="muted" numberOfLines={1}>
+            <T size={font.caption} tone="text2" numberOfLines={1}>
               {line}
             </T>
           ) : null}
@@ -197,8 +197,8 @@ export function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostB
             return (
               <BriefRow
                 key={`${host}:${alert.id}`}
-                mark={<CircleAlert size={16} color={alert.kind === 'review' ? c.muted : c.bad} />}
-                tone={alert.kind === 'review' ? 'muted' : 'bad'}
+                mark={<CircleAlert size={16} color={alert.kind === 'review' ? c.text2 : c.bad} />}
+                tone={alert.kind === 'review' ? 'text2' : 'bad'}
                 title={alertTitle(alert)}
                 meta={[alert.kind === 'check' || alert.kind === 'review' ? '' : alert.body, hostName(host)]
                   .filter(Boolean)
@@ -284,8 +284,8 @@ export function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostB
           {card.routines.map(({ host, routine }) => (
             <BriefRow
               key={`${host}:${routine.routineId}`}
-              mark={<CalendarClock size={16} color={c.muted} />}
-              tone="muted"
+              mark={<CalendarClock size={16} color={c.text2} />}
+              tone="text2"
               title={routine.name}
               meta={hostName(host)}
               onPress={() => {
@@ -293,7 +293,7 @@ export function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostB
                 router.push({ pathname: '/routines/[id]', params: { id: routine.routineId, computer: host } })
               }}
               trailing={
-                <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                   {new Date(routine.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                 </T>
               }
@@ -313,7 +313,7 @@ export function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostB
               paddingVertical: space.m,
             }}
           >
-            <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+            <T size={font.caption} tone="text2" style={{ flex: 1 }}>
               {cleanupLine(cleanup, say)}
             </T>
             {undoHosts.length ? (
@@ -393,8 +393,8 @@ function BriefAccountsSection({
           return (
             <BriefRow
               key={item.id}
-              mark={<Mail size={16} color={c.warn} />}
-              tone="warn"
+              mark={<Mail size={16} color={c.need} />}
+              tone="need"
               title={item.subject || say('(no subject)')}
               meta={meta}
               at={item.at}
@@ -407,7 +407,7 @@ function BriefAccountsSection({
               }
             />
           )
-        const tone = item.reason === 'conflict' ? 'bad' : 'warn'
+        const tone = item.reason === 'conflict' ? 'bad' : 'need'
         const link = item.link
         const join = link ? () => void Linking.openURL(link).catch(showError) : undefined
         return (
@@ -431,14 +431,14 @@ function BriefAccountsSection({
         )
       })}
       {accounts.count > accounts.items.length ? (
-        <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
           {say('+{0} more', { 0: accounts.count - accounts.items.length })}
         </T>
       ) : null}
       {accounts.failed.length ? (
         <T
           size={font.caption}
-          tone="muted"
+          tone="text2"
           accessibilityRole="alert"
           style={{ paddingHorizontal: space.l, paddingBottom: space.s }}
         >
@@ -518,10 +518,10 @@ function BriefLink({ label, onPress }: { label: string; onPress: () => void }) {
 }
 
 /** What each kind of thread on the brief is, as its row's round mark. */
-const ITEM_MARK: Record<BriefItem['kind'], { icon: Icon; tone: 'ok' | 'bad' | 'warn' | 'accent' }> = {
+const ITEM_MARK: Record<BriefItem['kind'], { icon: Icon; tone: 'ok' | 'bad' | 'need' | 'accent' }> = {
   finished: { icon: CircleCheck, tone: 'ok' },
   failed: { icon: CircleAlert, tone: 'bad' },
-  waiting: { icon: MessageCircleQuestion, tone: 'warn' },
+  waiting: { icon: MessageCircleQuestion, tone: 'need' },
   'pull-request': { icon: GitPullRequest, tone: 'accent' },
   running: { icon: Activity, tone: 'accent' },
 }
@@ -534,7 +534,7 @@ function BriefSection({ label, count, children }: { label: string; count?: numbe
       <T
         size={font.caption}
         weight="600"
-        tone="muted"
+        tone="text2"
         style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.xs }}
       >
         {count ? `${label} · ${count}` : label}
@@ -555,7 +555,7 @@ function BriefRow({
   onPress,
 }: {
   mark: ReactNode
-  tone: 'ok' | 'bad' | 'warn' | 'accent' | 'muted'
+  tone: 'ok' | 'bad' | 'need' | 'accent' | 'text2'
   title: string
   meta?: string | undefined
   at?: number
@@ -570,14 +570,14 @@ function BriefRow({
           {title}
         </T>
         {meta ? (
-          <T size={font.caption} tone="muted" numberOfLines={2}>
+          <T size={font.caption} tone="text2" numberOfLines={2}>
             {meta}
           </T>
         ) : null}
       </View>
       {trailing ??
         (at ? (
-          <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+          <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
             {ago(at)}
           </T>
         ) : null)}

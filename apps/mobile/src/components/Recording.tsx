@@ -82,7 +82,7 @@ export function RecordingCard({ recording, chat }: { recording: ThreadRecording;
   return (
     <Card style={{ padding: space.m, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Clapperboard size={14} color={c.muted} />
+        <Clapperboard size={14} color={c.text2} />
         <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
           {say('Recording of {0}', { 0: recording.name })}
         </T>
@@ -90,7 +90,7 @@ export function RecordingCard({ recording, chat }: { recording: ThreadRecording;
       {recording.video ? <AttachmentVideo file={recording.video} computerId={chat.computerId} /> : null}
       {recording.error ? <T tone="bad">{say(recording.error)}</T> : null}
       {facts.length || ended ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {[...facts, ended && say(ended)].filter(Boolean).join(' · ')}
         </T>
       ) : null}

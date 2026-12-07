@@ -38,7 +38,7 @@ export function CommentAvatar({
     <span
       aria-hidden="true"
       className={cn(
-        'flex flex-none items-center justify-center overflow-hidden rounded-full bg-fill font-medium text-soft [box-shadow:inset_0_0_0_1px_var(--line)]',
+        'flex flex-none items-center justify-center overflow-hidden rounded-full bg-fill font-medium text-muted-foreground [box-shadow:inset_0_0_0_1px_var(--line)]',
       )}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
     >

@@ -357,7 +357,7 @@ export function SuggestionList({
   const say = useSay()
   const { c } = useTheme()
   return (
-    <View style={{ maxHeight: 232, borderBottomWidth: 0.5, borderBottomColor: c.lineStrong }}>
+    <View style={{ maxHeight: 232, borderBottomWidth: 0.5, borderBottomColor: c.line2 }}>
       <ScrollView keyboardShouldPersistTaps="always" keyboardDismissMode="none" nestedScrollEnabled>
         {choices.map((choice) => (
           <Pressable
@@ -378,13 +378,13 @@ export function SuggestionList({
             })}
           >
             {choice.kind === 'File' ? (
-              <FileText size={15} color={c.soft} />
+              <FileText size={15} color={c.text2} />
             ) : choice.kind === 'Thread' ? (
-              <MessageSquare size={15} color={c.soft} />
+              <MessageSquare size={15} color={c.text2} />
             ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />
             ) : (
-              <Command size={15} color={c.soft} />
+              <Command size={15} color={c.text2} />
             )}
             <View style={{ flex: 1 }}>
               <T
@@ -395,23 +395,23 @@ export function SuggestionList({
               >
                 {choice.label}
               </T>
-              <T size={font.caption} tone="muted" numberOfLines={1}>
+              <T size={font.caption} tone="text2" numberOfLines={1}>
                 {choice.description}
               </T>
             </View>
-            <T size={font.caption} tone="placeholder">
+            <T size={font.caption} tone="text3">
               {say(choice.kind)}
             </T>
           </Pressable>
         ))}
         {loading ? <ActivityIndicator style={{ padding: space.m }} color={c.accent} /> : null}
         {error ? (
-          <T size={font.caption} tone="muted" style={{ padding: space.m }}>
+          <T size={font.caption} tone="text2" style={{ padding: space.m }}>
             {error}
           </T>
         ) : null}
         {!loading && !error && !choices.length ? (
-          <T size={font.caption} tone="muted" style={{ padding: space.m }}>
+          <T size={font.caption} tone="text2" style={{ padding: space.m }}>
             {say('Nothing matches.')}
           </T>
         ) : null}

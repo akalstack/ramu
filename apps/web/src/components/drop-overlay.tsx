@@ -7,7 +7,7 @@ export function DropOverlay({ label }: { label: string }) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-1.5 z-20 grid place-items-center rounded-(--radius-m) [border:1px_dashed_var(--line-strong)] [background:color-mix(in_srgb,_var(--canvas)_78%,_transparent)] p-3 text-center text-control text-foreground"
+      className="pointer-events-none absolute inset-1.5 z-20 grid place-items-center rounded-(--radius-m) [border:1px_dashed_var(--line-2)] [background:color-mix(in_srgb,_var(--surface)_78%,_transparent)] p-3 text-center text-control text-foreground"
     >
       {label}
     </div>

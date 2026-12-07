@@ -29,7 +29,7 @@ export function RamuToolBody({
           {row.facts.map((fact) => (
             <div key={fact.label} className="flex gap-3">
               <dt className="flex-none w-16 text-muted-foreground">{translate(fact.label)}</dt>
-              <dd className="m-0 min-w-0 max-h-24 overflow-auto whitespace-pre-wrap break-words text-soft">
+              <dd className="m-0 min-w-0 max-h-24 overflow-auto whitespace-pre-wrap break-words text-muted-foreground">
                 {fact.value}
               </dd>
             </div>

@@ -48,7 +48,7 @@ export function ExtensionIcon({
       ) : image ? (
         <Image source={{ uri: image }} style={{ width: size, height: size }} />
       ) : (
-        <T size={Math.round(size * 0.4)} tone="soft" weight="500">
+        <T size={Math.round(size * 0.4)} tone="text2" weight="500">
           {name
             .replace(/[^a-z0-9]/gi, '')
             .slice(0, 1)

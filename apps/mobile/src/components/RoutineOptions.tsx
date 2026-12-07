@@ -193,7 +193,7 @@ export function ConnectorRuleFields({
         </Field>
       ) : null}
       {need && state !== 'ready' ? (
-        <T size={font.control} tone="warn" accessibilityRole="alert">
+        <T size={font.control} tone="need" accessibilityRole="alert">
           {state === 'not-watched'
             ? say('Connected, but this host cannot watch it yet. Nothing runs until it can.')
             : say(NEED_LABELS[need])}
@@ -222,7 +222,7 @@ export function ReminderTimingField({
   const heads = timing.headsUp ?? []
   return (
     <Field label={say('Heads-up')}>
-      {rule.kind === 'timing' ? <T tone="soft">{describeTiming(rule, say, store.language)}</T> : null}
+      {rule.kind === 'timing' ? <T tone="text2">{describeTiming(rule, say, store.language)}</T> : null}
       {HEADS_UP_CHOICES.map((minutes) => {
         const words = headsUpWords(minutes)
         return (
@@ -339,7 +339,7 @@ export function ScopeAndLimitField({
           onChangeText={(text) => onChange(withLimit(input, text, billed))}
         />
         {estimate ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {estimateWords(estimate, say)}
           </T>
         ) : null}

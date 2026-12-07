@@ -100,7 +100,7 @@ export function Reminders() {
                       label={t('Snooze')}
                       align="end"
                       disabled={disabled}
-                      className="flex h-6 items-center gap-1 rounded-(--radius-s) px-2 text-caption text-soft hover:bg-hover hover:text-foreground"
+                      className="flex h-6 items-center gap-1 rounded-(--radius-s) px-2 text-caption text-muted-foreground hover:bg-hover hover:text-foreground"
                       icon={
                         <>
                           {t('Snooze')}

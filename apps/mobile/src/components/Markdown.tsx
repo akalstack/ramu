@@ -137,7 +137,7 @@ function inline(
         )
       if (p.startsWith('~~') && p.endsWith('~~') && p.length > 4)
         return (
-          <Text key={k} style={{ textDecorationLine: 'line-through', color: c.muted }}>
+          <Text key={k} style={{ textDecorationLine: 'line-through', color: c.text2 }}>
             {inline(p.slice(2, -2), k, c, actions)}
           </Text>
         )
@@ -193,7 +193,7 @@ function Inline({ text, style }: { text: string; style?: TextStyle }) {
   const prose = useProse()
   return (
     // iOS dims pressable text while a finger rests on it, which flickers the reply as it scrolls; it keeps its colour.
-    <Text style={[{ color: c.body, fontSize: prose.size, lineHeight: prose.lineHeight }, style]} suppressHighlighting>
+    <Text style={[{ color: c.text, fontSize: prose.size, lineHeight: prose.lineHeight }, style]} suppressHighlighting>
       {inline(text, 'i', c, actions)}
     </Text>
   )
@@ -244,7 +244,7 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
         style={{ width: THUMBNAIL, height: THUMBNAIL, borderRadius: radius.s, backgroundColor: c.fill }}
       />
     ) : (
-      <Text style={{ color: c.muted, fontSize: font.control }}>{alt || src}</Text>
+      <Text style={{ color: c.text2, fontSize: font.control }}>{alt || src}</Text>
     )
   if (thumbnail)
     return (
@@ -296,10 +296,10 @@ function BlockView({ block }: { block: Block }) {
     case 'image':
       return <MarkdownImage src={block.src} alt={block.alt} />
     case 'rule':
-      return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong }} />
+      return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
     case 'quote':
       return (
-        <View style={{ borderLeftWidth: 2, borderLeftColor: c.lineStrong, paddingLeft: prose.size }}>
+        <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: prose.size }}>
           <Markdown text={block.text} muted />
         </View>
       )
@@ -338,7 +338,7 @@ function BlockView({ block }: { block: Block }) {
                 <Text
                   style={{
                     width: item.ordered ? 26 : 18,
-                    color: item.task && item.done ? c.ok : c.muted,
+                    color: item.task && item.done ? c.ok : c.text2,
                     fontSize: prose.size,
                     lineHeight: prose.lineHeight,
                     fontVariant: ['tabular-nums'],
@@ -350,7 +350,7 @@ function BlockView({ block }: { block: Block }) {
                   <Inline
                     text={item.text}
 
-                    style={item.task && item.done ? { color: c.muted, textDecorationLine: 'line-through' } : undefined}
+                    style={item.task && item.done ? { color: c.text2, textDecorationLine: 'line-through' } : undefined}
                   />
                 </View>
               </View>
@@ -378,7 +378,7 @@ function BlockView({ block }: { block: Block }) {
             alignSelf: 'stretch',
             borderRadius: radius.s,
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: c.lineStrong,
+            borderColor: c.line2,
             overflow: 'hidden',
           }}
         >

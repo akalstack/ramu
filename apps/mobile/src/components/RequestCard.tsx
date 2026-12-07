@@ -31,9 +31,9 @@ export function RequestCard({
   return (
     <Card style={{ padding: space.m, gap: space.s + 2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-        <I size={16} color={c.muted} strokeWidth={1.8} style={{ marginTop: 2 }} />
+        <I size={16} color={c.text2} strokeWidth={1.8} style={{ marginTop: 2 }} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T size={font.control} tone="muted" accessibilityRole="header">
+          <T size={font.control} tone="text2" accessibilityRole="header">
             {question}
           </T>
           {subject ? (
@@ -67,8 +67,8 @@ export function FactChip({ icon: I, label }: { icon: Icon; label: string }) {
         backgroundColor: c.fill,
       }}
     >
-      <I size={11} color={c.muted} />
-      <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+      <I size={11} color={c.text2} />
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}
       </T>
     </View>
@@ -82,7 +82,7 @@ export function RequestCode({ children }: { children: string }) {
     <View
       style={{ backgroundColor: c.code, borderRadius: radius.s, paddingHorizontal: space.s + 2, paddingVertical: 6 }}
     >
-      <T size={font.caption + 1} mono tone="soft" copyable={children}>
+      <T size={font.caption + 1} mono tone="text2" copyable={children}>
         {children}
       </T>
     </View>
@@ -106,8 +106,8 @@ export function RequestDetails({ children }: { children: ReactNode }) {
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}
       >
-        <ChevronRight size={13} color={c.muted} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
-        <T size={font.caption} tone="muted">
+        <ChevronRight size={13} color={c.text2} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
+        <T size={font.caption} tone="text2">
           {say(open ? 'Hide details' : 'Show details')}
         </T>
       </Pressable>
@@ -129,7 +129,7 @@ export function RequestDone({ icon, text, action }: { icon: ReactNode; text: str
   return (
     <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }} accessibilityRole="text">
       {icon}
-      <T size={font.control} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+      <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
         {text}
       </T>
       {action}

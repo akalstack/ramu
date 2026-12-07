@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { StatusGlyph } from '@/components/status-glyph'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -9,7 +10,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Bot,
   CircleCheck,
-  CircleDot,
   CircleX,
   ExternalLink,
   FolderDown,
@@ -416,7 +416,7 @@ export function PullRequestView({
                   </span>
                 )}
                 {pr.reviewDecision === 'changes-requested' && (
-                  <span className="inline-flex items-center gap-1 text-warn">
+                  <span className="inline-flex items-center gap-1 text-need">
                     <MessageSquare size={11} aria-hidden="true" />
                     {t('Changes requested')}
                   </span>
@@ -661,7 +661,7 @@ export function PullRequestView({
           <TabsList
             variant="line"
             // Pinned while scrolling, so either tab is one click away from anywhere in a long pull request.
-            className="sticky top-0 z-20 h-9! w-full justify-start gap-4 border-b border-(--line) bg-canvas p-0"
+            className="sticky top-0 z-20 h-9! w-full justify-start gap-4 border-b border-(--line) bg-surface p-0"
           >
             <TabsTrigger value="overview" className="flex-none gap-1.5 px-0.5 text-control">
               <LayoutList size={14} />
@@ -871,21 +871,21 @@ function ChecksLine({ checks }: { checks: PullRequestSummary['checks'] }) {
   if (checks === 'failure')
     return (
       <span className="inline-flex items-center gap-1 text-bad">
-        <CircleX size={11} />
+        <StatusGlyph status="failed" size={12} label={null} />
         {t('Checks failing')}
       </span>
     )
   if (checks === 'pending')
     return (
-      <span className="inline-flex items-center gap-1 text-warn">
-        <CircleDot size={11} />
+      <span className="inline-flex items-center gap-1 text-need">
+        <StatusGlyph status="running" size={12} label={null} />
         {t('Checks running')}
       </span>
     )
   if (checks === 'success')
     return (
       <span className="inline-flex items-center gap-1 text-ok">
-        <CircleCheck size={11} />
+        <StatusGlyph status="done" size={12} label={null} />
         {t('Checks passed')}
       </span>
     )
@@ -978,7 +978,7 @@ function MergeDialog({
       <div className="flex flex-col gap-3">
         {options.isPending && <ContentSkeleton />}
         {!!blockers.length && (
-          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption text-warn">
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption text-need">
             {blockers.map((blocker) => (
               <li key={blocker}>{t(blocker)}</li>
             ))}

@@ -106,7 +106,7 @@ export function UndoToast() {
             onPress={() => dismissToast(toast.id)}
             style={{ height: 40, width: 32, alignItems: 'center', justifyContent: 'center' }}
           >
-            <X size={15} color={c.muted} />
+            <X size={15} color={c.text2} />
           </Pressable>
         </View>
       </Glass>

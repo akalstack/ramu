@@ -6,7 +6,7 @@ const escape = (text: string) =>
 /** The page the window shows: static, with no script, so it needs no preload or bridge. */
 function startupPage(title: string, detail: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Ramu</title><style>
-html,body{margin:0;height:100%;background:#050506;color:#ececee;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-app-region:drag}
+html,body{margin:0;height:100%;background:#09090b;color:#ececee;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-app-region:drag}
 main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 28px;box-sizing:border-box;text-align:center}
 .spinner{width:22px;height:22px;border-radius:50%;border:2px solid #3a3a40;border-top-color:#a99bff;animation:spin .9s linear infinite}
 h1{margin:4px 0 0;font-size:15px;font-weight:600}
@@ -36,7 +36,7 @@ export async function whileStarting<T>(
       maximizable: false,
       fullscreenable: false,
       title: 'Ramu',
-      backgroundColor: '#050506',
+      backgroundColor: '#09090b',
       titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
       autoHideMenuBar: true,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },

@@ -119,7 +119,7 @@ export default function AgentScreen() {
       <Screen>
         <Header title={say('Agent')} subtitle={chat?.title ?? ' '} />
         {chat ? (
-          <T tone="muted" style={{ padding: space.l }}>
+          <T tone="text2" style={{ padding: space.l }}>
             {say('This agent is no longer in the thread.')}
           </T>
         ) : null}
@@ -233,14 +233,14 @@ export default function AgentScreen() {
           contentContainerStyle={{ padding: space.l }}
           ListHeaderComponent={
             task.recoveryError ? (
-              <T tone="muted" style={{ paddingBottom: space.m + 2 }}>
+              <T tone="text2" style={{ paddingBottom: space.m + 2 }}>
                 {task.recoveryError}
               </T>
             ) : null
           }
           ListEmptyComponent={
             working ? null : (
-              <T tone="muted">
+              <T tone="text2">
                 {command ? say('This command left no output.') : say('This agent left no transcript.')}
               </T>
             )
@@ -332,8 +332,8 @@ function DockNote({
         accessibilityLiveRegion="polite"
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s + 2 }}
       >
-        {NoteIcon ? <NoteIcon size={16} color={c.muted} /> : null}
-        <T tone="soft" size={font.control} style={{ flex: 1 }}>
+        {NoteIcon ? <NoteIcon size={16} color={c.text2} /> : null}
+        <T tone="text2" size={font.control} style={{ flex: 1 }}>
           {children}
         </T>
       </View>

@@ -117,6 +117,25 @@ export class UserRequests {
   /** Threads that allowed production deploys for themselves; kept in memory, so a restart asks again. */
   private productionAllowed = new Set<string>()
   /**
+   * "Always in this thread": the exact requests (or offered command patterns) a thread allowed for itself. Kept in
+   * memory like production deploys, so it ends with the thread or a restart and is never saved as a rule.
+   */
+  private threadAllowed = new Map<string, { keys: Set<string>; patterns: Set<string> }>()
+  private allowInThread(id: string, request: Extract<AgentEvent, { kind: 'permission-request' }>, pattern?: string) {
+    const grants = this.threadAllowed.get(id) ?? { keys: new Set<string>(), patterns: new Set<string>() }
+    if (pattern) grants.patterns.add(pattern)
+    else if (request.approvalKey) grants.keys.add(request.approvalKey)
+    this.threadAllowed.set(id, grants)
+  }
+  private allowedInThread(id: string, request: Extract<AgentEvent, { kind: 'permission-request' }>): boolean {
+    const grants = this.threadAllowed.get(id)
+    if (!grants || !request.approvalKey || request.outward?.sensitive.length) return false
+    return (
+      grants.keys.has(request.approvalKey) ||
+      [...grants.patterns].some((pattern) => matchesCommand(pattern, request.approvalCommand))
+    )
+  }
+  /**
    * Ship's say on production deploys, set by the server: a shipping thread whose project already had its first
    * production deploy allowed may deploy without the card, and each allowed deploy is reported so that first one counts.
    */
@@ -683,6 +702,16 @@ export class UserRequests {
       request.approvalCommand,
       session.settings.access,
     )
+    // An "Always ask" rule still wins over what the thread allowed for itself.
+    if (rule?.behavior !== 'ask' && this.allowedInThread(id, request)) {
+      try {
+        this.replyPermission(id, request.requestId, true)
+        this.host.record(id, { kind: 'request-resolved', requestId: request.requestId, outcome: 'allowed-thread' })
+      } catch {
+        /* A provider may withdraw the request before this microtask. */
+      }
+      return
+    }
     if (rule && rule.behavior !== 'ask') {
       try {
         if (rule.builtin) {
@@ -721,7 +750,7 @@ export class UserRequests {
         (scope === 'destination'
           ? !request.outward || request.outward.sensitive.length > 0
           : scope === 'thread'
-            ? !request.productionDeploy
+            ? !request.productionDeploy && (!request.approvalKey || !!request.outward?.sensitive.length)
             : request.productionDeploy || (!request.approvalKey && !(scope === 'user' && request.approvalAlways))))
     )
       throw new Error('This request can only be approved once.')
@@ -733,7 +762,9 @@ export class UserRequests {
     if (appPermission) {
       if (appPermission.sessionId !== id) throw new Error('This approval belongs to another thread.')
       if (allow && appPermission.options.productionDeploy) this.shipDeploys?.allowed(id)
-      if (allow && scope === 'thread') this.productionAllowed.add(id)
+      if (allow && scope === 'thread')
+        if (request.productionDeploy || appPermission.options.productionDeploy) this.productionAllowed.add(id)
+        else this.allowInThread(id, request, pattern)
       else if (allow && scope === 'user') appPermission.options.always?.()
       appPermission.finish(allow)
       if (allow && scope === 'destination') this.rememberDestination(id, requestId, request)
@@ -751,6 +782,11 @@ export class UserRequests {
     const project = approvals.project(session.taskId)
     if (scope === 'project' && !project) throw new Error('This thread has no project.')
     this.answerProvider(id, requestId, allow, message)
+    if (allow && scope === 'thread') {
+      this.allowInThread(id, request, pattern)
+      this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'allowed-thread' })
+      return
+    }
     if (allow && scope === 'destination') return this.rememberDestination(id, requestId, request)
     if (allow && (scope === 'project' || scope === 'user')) {
       const savedApprovalId = approvals.remember(

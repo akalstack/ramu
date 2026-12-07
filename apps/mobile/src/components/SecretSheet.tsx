@@ -65,13 +65,13 @@ export function SecretSheet({
       <SheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="soft">
+            <T size={font.caption} tone="text2">
               {say('Name')}
             </T>
             <TextInput
               accessibilityLabel={say('Name')}
               placeholder={say('Vercel token')}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               value={label}
               maxLength={100}
               autoFocus
@@ -83,7 +83,7 @@ export function SecretSheet({
             />
           </View>
           <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="soft">
+            <T size={font.caption} tone="text2">
               {say('Value')}
             </T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
@@ -105,12 +105,12 @@ export function SecretSheet({
               <IconButton
                 icon={shown ? EyeOff : Eye}
                 label={shown ? say('Hide value') : say('Show value')}
-                tone="muted"
+                tone="text2"
                 onPress={() => setShown(!shown)}
               />
             </View>
           </View>
-          <T size={font.caption} tone={error ? 'bad' : 'muted'} accessibilityRole={error ? 'alert' : undefined}>
+          <T size={font.caption} tone={error ? 'bad' : 'text2'} accessibilityRole={error ? 'alert' : undefined}>
             {error ?? say(NOTE)}
           </T>
           <View style={{ flexDirection: 'row', gap: space.m, justifyContent: 'flex-end' }}>
@@ -151,18 +151,18 @@ export function SecretGuardNotice({
         gap: space.s,
         padding: space.m,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: c.lineStrong,
+        borderBottomColor: c.line2,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <ShieldAlert size={15} color={c.warn} strokeWidth={1.9} />
-        <T size={font.control} weight="600" tone="warn" style={{ flexShrink: 1 }}>
+        <ShieldAlert size={15} color={c.need} strokeWidth={1.9} />
+        <T size={font.control} weight="600" tone="need" style={{ flexShrink: 1 }}>
           {kinds.length === 1
             ? say('{0} in your message', { 0: named })
             : say('{0} possible secrets in your message: {1}', { 0: kinds.length, 1: named })}
         </T>
       </View>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {say('Agents and the AI provider would see it. Save it securely and the message names a private file instead.')}
       </T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>

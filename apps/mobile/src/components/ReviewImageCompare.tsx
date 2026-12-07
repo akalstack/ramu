@@ -106,20 +106,20 @@ export function ReviewImageCompare({
       <T size={font.caption} weight="600" tone={side === 'old' ? 'bad' : 'ok'}>
         {label}
       </T>
-      <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
         {detail(side)}
       </T>
     </View>
   )
   if (before === undefined || after === undefined)
     return (
-      <T size={font.control} tone="muted" style={{ padding: space.m }}>
+      <T size={font.control} tone="text2" style={{ padding: space.m }}>
         {say('Loading image…')}
       </T>
     )
   if (!before && !after)
     return (
-      <T size={font.control} tone="muted" style={{ padding: space.m }}>
+      <T size={font.control} tone="text2" style={{ padding: space.m }}>
         {say('This run kept no preview of this image.')}
       </T>
     )

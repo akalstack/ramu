@@ -78,7 +78,7 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
     >
       <View style={{ padding: space.l, gap: space.m }}>
         <T weight="600">{project.name}</T>
-        <T tone="muted">
+        <T tone="text2">
           {t('Auto matches these names in your first message. The description is shared with the model that chooses.')}
         </T>
         <TextInput
@@ -88,7 +88,7 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
           editable={!busy && owner}
           accessibilityLabel={t('Other names, separated by commas')}
           placeholder={t('Other names, separated by commas')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           style={inputStyle}
         />
         <TextInput
@@ -99,13 +99,13 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
           maxLength={280}
           accessibilityLabel={t('What this project is')}
           placeholder={t('What this project is')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           style={inputStyle}
         />
         {error ? <T tone="bad">{error}</T> : null}
-        {!online ? <T tone="muted">{t('Reconnect to use these controls.')}</T> : null}
+        {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}
         {!owner ? (
-          <T tone="muted">
+          <T tone="text2">
             {t('This device is view-only, so it cannot change this. Ask the host owner to pair it with full access.')}
           </T>
         ) : null}

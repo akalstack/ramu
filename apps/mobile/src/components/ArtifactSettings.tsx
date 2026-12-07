@@ -104,7 +104,7 @@ export function ArtifactSettings({
   return (
     <Sheet open={open} onClose={onClose} title={say('Artifact settings')}>
       <View style={{ padding: space.l, gap: space.s }}>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Name')}
         </T>
         <View style={{ flexDirection: 'row', gap: space.s }}>
@@ -132,7 +132,7 @@ export function ArtifactSettings({
             maxLength={120}
             onChangeText={setTitle}
             returnKeyType="done"
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             style={[field, { flex: 1 }]}
           />
         </View>
@@ -164,7 +164,7 @@ export function ArtifactSettings({
 
       <SectionLabel>{say('Open to anyone')}</SectionLabel>
       <View style={{ paddingHorizontal: space.l, gap: space.s }}>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {servable
             ? say(
                 'Anyone with the link sees this artifact, without Ramu, while this host is on. It gets its own address through your Cloudflare or ngrok tool and serves only this artifact.',
@@ -174,7 +174,7 @@ export function ArtifactSettings({
               )}
         </T>
         {publicOpen ? (
-          <T size={font.caption} tone={status.state === 'failed' ? 'bad' : 'soft'} selectable>
+          <T size={font.caption} tone={status.state === 'failed' ? 'bad' : 'text2'} selectable>
             {status.url ??
               (status.state === 'missing'
                 ? say('Install cloudflared or ngrok on this host to open artifacts to anyone.')
@@ -208,7 +208,7 @@ export function ArtifactSettings({
 
       <SectionLabel>{say('Share links')}</SectionLabel>
       <View style={{ paddingHorizontal: space.l, gap: space.s }}>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('For devices paired with this host. Links expire after 30 days unless renewed.')}
         </T>
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
@@ -235,7 +235,7 @@ export function ArtifactSettings({
               maxLength={60}
               onChangeText={setEditor}
               placeholder={say('Who may edit its text')}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               style={field}
             />
             <Button
@@ -295,7 +295,7 @@ export function ArtifactSettings({
                 <T size={font.control} numberOfLines={2}>
                   {run.name ? (page.capabilities.runs?.[run.name]?.label ?? run.name) : run.task.slice(0, 60)}
                 </T>
-                <T size={font.caption} tone={run.status === 'failed' ? 'bad' : 'muted'}>
+                <T size={font.caption} tone={run.status === 'failed' ? 'bad' : 'text2'}>
                   {[
                     say(RUN_STATUS[run.status]),
                     new Date(run.startedAt).toLocaleString(),
@@ -360,7 +360,7 @@ function TextAction({
 }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} hitSlop={8} onPress={onPress}>
-      <T size={font.caption} weight="600" tone={disabled ? 'muted' : danger ? 'bad' : 'accent'}>
+      <T size={font.caption} weight="600" tone={disabled ? 'text2' : danger ? 'bad' : 'accent'}>
         {label}
       </T>
     </Pressable>

@@ -79,7 +79,7 @@ export function ReviewMarkdownDiff({ file }: { reviewId: string; file: ChangeFil
         if (section.kind === 'same') return <Block key={index} source={section.block.source} />
         if (section.kind === 'changed')
           return (
-            <div key={index} className={`${BAR} border-warn bg-fill`}>
+            <div key={index} className={`${BAR} border-need bg-fill`}>
               <Words block={section.after} words={section.words} />
             </div>
           )

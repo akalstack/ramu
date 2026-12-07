@@ -184,7 +184,7 @@ function Meter({
               )}
             />
             {part.label}
-            <span className="text-soft">{part.text}</span>
+            <span className="text-muted-foreground">{part.text}</span>
           </span>
         ))}
       </div>
@@ -305,7 +305,7 @@ function HostMeters({
               label: t('Other apps'),
               value: split.other,
               text: memorySize(split.other),
-              className: low ? 'bg-warn/70' : 'bg-foreground/25',
+              className: low ? 'bg-need/70' : 'bg-foreground/25',
             },
             { key: 'free', label: t('Available'), value: split.free, text: memorySize(split.free), className: '' },
           ]}
@@ -349,8 +349,8 @@ function HostMeters({
 function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu: number; cores: number; busy?: boolean }) {
   return (
     <span className="flex flex-none flex-col items-end text-caption tabular-nums leading-tight">
-      <span className="text-soft">{memorySize(bytes)}</span>
-      <span className={busy ? 'text-warn' : 'text-muted-foreground'}>
+      <span className="text-muted-foreground">{memorySize(bytes)}</span>
+      <span className={busy ? 'text-need' : 'text-muted-foreground'}>
         {t('{0} CPU', { 0: cpuPercent(cpu, cores) })}
       </span>
     </span>
@@ -373,7 +373,7 @@ function ItemRow({
   return (
     <div className="flex min-h-8 items-center gap-2 pl-3 text-caption text-muted-foreground">
       <span className="min-w-0 flex-1 truncate">{name}</span>
-      <span className="flex-none tabular-nums text-soft">{memorySize(item.rssBytes)}</span>
+      <span className="flex-none tabular-nums text-muted-foreground">{memorySize(item.rssBytes)}</span>
       <Button
         variant="ghost"
         size="icon-xs"
@@ -454,7 +454,7 @@ function ThreadRow({
               <Pill tone={ACTIVITY[activity].tone} size="caption" className="px-1.5 py-0 font-medium">
                 {t(ACTIVITY[activity].text)}
               </Pill>
-              {busy && <span className="flex-none text-warn">{t('Busy')}</span>}
+              {busy && <span className="flex-none text-need">{t('Busy')}</span>}
               {servers.length > 0 && (
                 <span className="truncate">
                   {servers.length === 1 ? t('1 server') : t('{0} servers', { 0: servers.length })}
@@ -658,7 +658,7 @@ function ResourcesPanel() {
           )}
           <div className="mt-1 flex min-h-10 items-center gap-2.5 px-2.5">
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-control text-soft">{t('Ramu')}</span>
+              <span className="truncate text-control text-muted-foreground">{t('Ramu')}</span>
               <span className="truncate text-caption text-muted-foreground">
                 {t('The service, the app and its browser')}
               </span>

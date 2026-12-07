@@ -36,7 +36,7 @@ export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentTyp
   const { label, detail } = helperRole(task)
   return (
     <View style={{ backgroundColor: c.fill, borderRadius: radius.s, paddingHorizontal: 6, paddingVertical: 1 }}>
-      <T size={font.caption} tone="muted" numberOfLines={1}>
+      <T size={font.caption} tone="text2" numberOfLines={1}>
         {translate(language, label)}
         {detail ? ` · ${translate(language, detail)}` : ''}
       </T>
@@ -74,7 +74,7 @@ function useHelperTime(task: AgentTask, online: boolean): string | null {
 export function HelperTime({ task, online }: { task: AgentTask; online: boolean }) {
   const time = useHelperTime(task, online)
   return time === null ? null : (
-    <T size={font.caption} tone="muted">
+    <T size={font.caption} tone="text2">
       {time}
     </T>
   )
@@ -126,7 +126,7 @@ function HelperRow({
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        {helper.provider ? <ProviderIcon provider={helper.provider} size={16} /> : <Bot size={16} color={c.soft} />}
+        {helper.provider ? <ProviderIcon provider={helper.provider} size={16} /> : <Bot size={16} color={c.text2} />}
         <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
           {helper.name}
         </T>
@@ -135,12 +135,12 @@ function HelperRow({
             {say(helperStatusLabel(helper))}
           </ActivityText>
         ) : (
-          <T size={font.caption} tone={helper.status === 'failed' ? 'bad' : 'muted'}>
+          <T size={font.caption} tone={helper.status === 'failed' ? 'bad' : 'text2'}>
             {say(helperStatusLabel(helper))}
           </T>
         )}
       </View>
-      <T size={font.caption} tone="muted" numberOfLines={1} style={{ paddingLeft: 24 }}>
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ paddingLeft: 24 }}>
         {facts}
       </T>
     </Pressable>
@@ -208,19 +208,19 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, minHeight: 44 }}
       >
-        <Bot size={16} color={c.soft} />
+        <Bot size={16} color={c.text2} />
         <View style={{ flex: 1 }}>
           <T weight="600">
             {/* One sub-agent is named, as its card is on the desktop; a count is only for a group. */}
             {agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}
             {item.earlier ? ` · ${say('Earlier activity')}` : ''}
           </T>
-          <T size={font.caption} tone={counts.failed ? 'bad' : 'muted'}>
+          <T size={font.caption} tone={counts.failed ? 'bad' : 'text2'}>
             {!online ? `${say('Last known')} · ` : ''}
             {names}
           </T>
         </View>
-        <Disclosure open={open} color={c.muted} />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       <Collapse open={open}>
         {sortHelpers(agents).map((helper) => (
@@ -279,7 +279,7 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
             }}
             style={{ paddingHorizontal: space.m, minHeight: 44, justifyContent: 'center' }}
           >
-            <T size={font.caption} weight="600" tone="soft">
+            <T size={font.caption} weight="600" tone="text2">
               {say('Stop')}
             </T>
           </Pressable>
@@ -305,10 +305,10 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
           >
             <ChevronRight
               size={14}
-              color={c.muted}
+              color={c.text2}
               style={showEarlier ? { transform: [{ rotate: '90deg' }] } : undefined}
             />
-            <T size={font.control} tone="muted">
+            <T size={font.control} tone="text2">
               {say('Earlier agents ({0})', { 0: roster.earlier.length })}
             </T>
           </Pressable>
@@ -333,7 +333,7 @@ export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kin
   for (const entry of chat.items)
     if (entry.kind === 'agents') for (const task of entry.agents) if (task.name === item.name) agent = task
   const Icon = REPORT_ICON[item.verb as keyof typeof REPORT_ICON]
-  const tint = item.verb === 'failed' ? c.bad : item.verb === 'finished' ? c.ok : c.muted
+  const tint = item.verb === 'failed' ? c.bad : item.verb === 'finished' ? c.ok : c.text2
   return (
     <Card>
       <Pressable
@@ -347,12 +347,12 @@ export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kin
         style={({ pressed }) => ({ padding: space.m, gap: space.s, backgroundColor: pressed ? c.pressed : undefined })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          {agent?.provider ? <ProviderIcon provider={agent.provider} size={16} /> : <Bot size={16} color={c.soft} />}
+          {agent?.provider ? <ProviderIcon provider={agent.provider} size={16} /> : <Bot size={16} color={c.text2} />}
           <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
             {item.name}
           </T>
           {Icon ? <Icon size={13} color={tint} /> : null}
-          <T size={font.caption} tone={item.verb === 'failed' ? 'bad' : 'muted'}>
+          <T size={font.caption} tone={item.verb === 'failed' ? 'bad' : 'text2'}>
             {translate(language, REPORT_STATUS[item.verb] ?? item.verb)}
           </T>
         </View>

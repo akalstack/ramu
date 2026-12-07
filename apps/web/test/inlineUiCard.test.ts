@@ -183,7 +183,7 @@ it('draws an errand card with Ramu’s own parts: title, pill, facts, notice, ro
   if (!result.ok) throw new Error(result.error)
   const html = render(result.surfaces[0]!)
   expect(html).toMatch(/<h3[^>]*font-semibold[^>]*><span><span>Book Hotel Mulia/)
-  expect(html).toMatch(/bg-\(--warn-wash\)[^>]*>.*Held/)
+  expect(html).toMatch(/bg-\(--need-wash\)[^>]*>.*Held/)
   expect(html).toContain('Check-in')
   expect(html).toMatch(/role="alert"[^>]*>.*Not refundable/)
   expect(html).toMatch(/role="list"[^>]*><div role="listitem"/)

@@ -1,0 +1,107 @@
+import * as tokens from '../../../packages/shared/src/tokens.ts'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
+
+const require = createRequire(import.meta.url)
+const palette = { window: 'window', pressed: 'pressed', raised2: 'raised2', line: 'line' }
+const TEXT_SCALE = { default: 1, large: 1.12, larger: 1.25 }
+const font = { control: 13, rowTitle: tokens.PHONE_TYPE.title, rowSecondary: tokens.PHONE_TYPE.secondary }
+
+// Loads ListRow with the theme and its children stubbed, so the row's sizes and parts can be read.
+function load(textSize = 'default') {
+  const module = { exports: {} }
+  const code = ts.transpileModule(readFileSync(new URL('../src/components/ListRow.tsx', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  runInNewContext(code, {
+    exports: module.exports,
+    require: (id) =>
+      ({
+        '@ramu/shared/tokens': tokens,
+        'react-native': { Pressable: 'Pressable', View: 'View' },
+        '../theme': {
+          TEXT_SCALE,
+          font,
+          radius: { row: 8, full: 999 },
+          space: { s: 8, m: 12, l: 16 },
+          useTheme: () => ({ c: palette, textSize }),
+        },
+        './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
+        './ui': { T: 'T' },
+        'react/jsx-runtime': require('react/jsx-runtime'),
+      })[id] ?? {},
+  })
+  return module.exports.ListRow
+}
+
+const flat = (node) =>
+  !node || typeof node !== 'object'
+    ? []
+    : Array.isArray(node)
+      ? node.flatMap(flat)
+      : [node, ...flat(node.props?.children)]
+const rowStyle = (tree, pressed = false) => tree.props.style({ pressed })
+const row = {
+  lead: '🧭',
+  title: 'Orchestration and autonomy',
+  reason: 'Wants to run a migration · MacBook',
+  meta: 'now',
+  onPress() {},
+}
+
+test('the row keeps one fixed height, scaled only by the text size setting', () => {
+  assert.equal(rowStyle(load()(row)).height, tokens.ROW_HEIGHT.phone)
+  assert.equal(rowStyle(load()({ ...row, reason: undefined, meta: undefined })).height, tokens.ROW_HEIGHT.phone)
+  assert.equal(rowStyle(load('larger')(row)).height, tokens.ROW_HEIGHT.phone * TEXT_SCALE.larger)
+  assert.equal(rowStyle(load()(row), true).backgroundColor, 'pressed')
+})
+
+test('title and reason are one line each, ending in an ellipsis rather than growing the row', () => {
+  const texts = flat(load()(row)).filter((node) => node.type === 'T')
+  const title = texts.find((node) => node.props.children === row.title)
+  assert.equal(title.props.numberOfLines, 1)
+  assert.equal(title.props.size, tokens.PHONE_TYPE.title)
+  const reason = texts.find((node) => node.props.size === tokens.PHONE_TYPE.secondary && node.props.tone === 'text2')
+  assert.equal(reason.props.numberOfLines, 1)
+})
+
+test('a badge is a status glyph on the avatar corner, ringed in the window colour', () => {
+  const ListRow = load()
+  assert.ok(!flat(ListRow(row)).some((node) => node.type === 'StatusGlyph'))
+  const nodes = flat(ListRow({ ...row, badge: 'needs-you' }))
+  const glyph = nodes.find((node) => node.type === 'StatusGlyph')
+  assert.equal(glyph.props.status, 'needs-you')
+  const ring = nodes.find((node) => flat(node.props?.children).includes(glyph) && node.props.style?.position)
+  assert.equal(ring.props.style.position, 'absolute')
+  assert.equal(ring.props.style.borderColor, 'window')
+  assert.ok(ring.props.style.right < 0 && ring.props.style.bottom < 0)
+})
+
+test('the meta sits right of the title in tabular numbers', () => {
+  const nodes = flat(load()(row))
+  const meta = nodes.find((node) => node.type === 'T' && node.props.children === 'now')
+  assert.deepEqual([...meta.props.style.fontVariant], ['tabular-nums'])
+  assert.equal(meta.props.tone, 'text3')
+  const line = nodes.find(
+    (node) => node.type === 'View' && Array.isArray(node.props.children) && node.props.children.includes(meta),
+  )
+  assert.equal(line.props.style.flexDirection, 'row')
+  assert.equal(line.props.children.at(-1), meta)
+})
+
+test('a reason tone colours only its leading words', () => {
+  const ListRow = load()
+  const lead = (props) =>
+    flat(ListRow({ ...row, ...props })).find((node) => node.type === 'T' && node.props.tone === 'need')
+  assert.equal(lead({ reasonTone: 'need' }).props.children, 'Wants ')
+  assert.equal(lead({ reasonTone: 'need', reasonLead: 3 }).props.children, 'Wants to run ')
+  assert.equal(lead({}), undefined)
+  const reason = flat(ListRow({ ...row, reasonTone: 'need', reasonLead: 3 })).find(
+    (node) => node.type === 'T' && node.props.tone === 'text2',
+  )
+  assert.equal(reason.props.children.at(-1), 'a migration · MacBook')
+})

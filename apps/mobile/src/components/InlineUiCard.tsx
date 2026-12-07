@@ -209,11 +209,11 @@ const ICONS: Record<InlineUiIcon, Icon> = {
   train: TrainFront,
 }
 /** A2UI card tones in the app's own state colors. */
-const APP_TONE: Record<InlineUiTone, 'muted' | 'accent' | 'ok' | 'warn' | 'bad'> = {
-  neutral: 'muted',
+const APP_TONE: Record<InlineUiTone, 'text2' | 'accent' | 'ok' | 'need' | 'bad'> = {
+  neutral: 'text2',
   info: 'accent',
   success: 'ok',
-  warning: 'warn',
+  warning: 'need',
   danger: 'bad',
 }
 const NOTICE_ICON: Record<InlineUiTone, Icon> = {
@@ -316,7 +316,7 @@ function RichText({ text, look = 'body' }: { text: string; look?: 'title' | 'sub
     <T
       size={look === 'caption' ? font.caption : look === 'title' ? font.body + 1 : font.body - 1}
       weight={look === 'title' ? '600' : look === 'subtitle' ? '500' : undefined}
-      tone={look === 'caption' || look === 'subtitle' ? 'muted' : 'text'}
+      tone={look === 'caption' || look === 'subtitle' ? 'text2' : 'text'}
       accessibilityRole={look === 'title' ? 'header' : undefined}
     >
       {text.split('\n').map((line, index) => (
@@ -350,7 +350,7 @@ function Labelled({ label, error, children }: { label?: string; error?: string; 
   return (
     <View style={{ gap: 4 }}>
       {label ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {label}
         </T>
       ) : null}
@@ -417,7 +417,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
         </View>
       )
     case 'Icon':
-      return <CardIcon name={component.name} scope={scope} color={c.muted} label={label} />
+      return <CardIcon name={component.name} scope={scope} color={c.text2} label={label} />
     case 'Image':
       return (
         <View style={flex}>
@@ -509,14 +509,14 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
                 {context.busy === component.id ? say('Sending…') : title}
               </T>
               {meta ? (
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {meta}
                 </T>
               ) : null}
             </View>
             {subtitle || badge ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                <T size={font.caption} tone="muted" numberOfLines={2} style={{ flex: 1 }}>
+                <T size={font.caption} tone="text2" numberOfLines={2} style={{ flex: 1 }}>
                   {subtitle}
                 </T>
                 {badge ? <Pill tone={tone}>{badge}</Pill> : null}
@@ -615,7 +615,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
               editable={editable}
               accessibilityLabel={name}
               placeholder={component.placeholder === undefined ? undefined : text(component.placeholder)}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               multiline={component.variant === 'longText'}
               secureTextEntry={component.variant === 'obscured'}
               keyboardType={component.variant === 'number' ? 'decimal-pad' : 'default'}
@@ -733,7 +733,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
               editable={editable}
               accessibilityLabel={name}
               placeholder={hint}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="numbers-and-punctuation"

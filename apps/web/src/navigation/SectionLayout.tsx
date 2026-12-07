@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
+import { StatusGlyph } from '@/components/status-glyph'
 import { createPortal } from 'react-dom'
 import type { Section } from '@ramu/shared/sections'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
@@ -175,7 +176,7 @@ export function ListRow({
           </span>
           {trailing}
           {attention ? (
-            <span className="size-1.5 flex-none rounded-full bg-bad" aria-hidden="true" />
+            <StatusGlyph status="needs-you" size={12} label={null} />
           ) : (
             unread && (
               <span className="size-1.5 flex-none rounded-full bg-muted-foreground">

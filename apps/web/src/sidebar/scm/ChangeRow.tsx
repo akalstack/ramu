@@ -99,7 +99,7 @@ export function ChangeRow({
         )}
       </span>
       <span
-        className={`letter [&.modified]:text-warn [&.added]:text-ok [&.untracked]:text-ok [&.deleted]:text-bad [.commit-file-M_&]:text-warn [.commit-file-R_&]:text-warn tabular-nums font-mono text-caption w-3.5 text-center text-muted-foreground ${change}`}
+        className={`letter [&.modified]:text-need [&.added]:text-ok [&.untracked]:text-ok [&.deleted]:text-bad [.commit-file-M_&]:text-need [.commit-file-R_&]:text-need tabular-nums font-mono text-caption w-3.5 text-center text-muted-foreground ${change}`}
         title={e.origPath ? t('Renamed') : undefined}
       >
         {LETTER[change ?? '']}

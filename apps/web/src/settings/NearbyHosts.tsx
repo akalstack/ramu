@@ -168,7 +168,7 @@ export function NearbyHosts({
           aria-label={current.label}
         >
           {review === 'changed' && (
-            <p role="alert" className="m-0 text-caption text-warn">
+            <p role="alert" className="m-0 text-caption text-need">
               {t('Its address changed. Review the new one before continuing.')}
             </p>
           )}
@@ -235,7 +235,7 @@ export function NearbyHosts({
         </div>
       )}
       {selected && !current && (
-        <p role="alert" className="m-0 text-caption text-warn">
+        <p role="alert" className="m-0 text-caption text-need">
           {t('That host is no longer visible. Pick another or enter its address.')}
         </p>
       )}

@@ -2,27 +2,11 @@ import { ChevronDown, Clock3, RefreshCw, WifiOff } from '@/icons'
 import { limitTrayView, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
-import { limitTrayCopy, resumeTime } from './limitCopy'
+import { limitTrayCopy } from './limitCopy'
 import { Menu } from '../Menu'
 import type { LimitRetry } from './useLimitRetry'
 import { autoResumeLabel, autoResumeSection, type AutoResumeControl } from './autoResumeMenu'
 import { useRestartingHosts } from '../workspace/restartingHosts'
-
-/** Status-slot icon for chat lists: the chat is at a usage limit and continues on its own once it resets. */
-export function ProviderWaitIcon({ retryAt }: { retryAt: number }) {
-  useLanguage()
-  const label = t('Limit reached · resumes around {0}', { '0': resumeTime(retryAt) })
-  return (
-    <span
-      className="task-state provider-wait-state flex-none inline-flex items-center justify-center w-3 h-3"
-      title={label}
-      aria-label={label}
-      role="img"
-    >
-      <Clock3 size={12} className="text-warn" aria-hidden="true" />
-    </span>
-  )
-}
 
 const ACTION_LABEL = { 'try-again': 'Try again', 'try-anyway': 'Try anyway', resume: 'Resume' } as const
 
@@ -57,7 +41,7 @@ export function LimitTrayRow({
   return (
     <div role="status" title={tooltip} className="provider-wait flex items-center gap-2 min-h-7 px-1 text-caption">
       <Clock3 size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-      <strong className={`flex-none font-medium ${view.case === 'reset-off' ? 'text-foreground' : 'text-warn'}`}>
+      <strong className={`flex-none font-medium ${view.case === 'reset-off' ? 'text-foreground' : 'text-need'}`}>
         {title}
       </strong>
       {/* One line: the detail gives way to the actions and its full text stays in the tooltip. */}

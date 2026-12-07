@@ -101,7 +101,7 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
             key={prompt}
             variant="ghost"
             size="sm"
-            className="justify-start gap-2 text-soft"
+            className="justify-start gap-2 text-muted-foreground"
             onClick={() => onPrompt(prompt)}
           >
             <Sparkles size={13} className="text-muted-foreground" aria-hidden />

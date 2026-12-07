@@ -46,7 +46,7 @@ it('keeps the preview interactive even inside an unavailable settings field', ()
 it('uses the candidate palette and overlay even when the surrounding app uses another appearance', () => {
   for (const variant of [DEFAULT_THEME.light, DEFAULT_THEME.dark]) {
     const variables = previewVariables(variant) as Record<string, unknown>
-    expect(variables['--canvas']).toBe(variant.colors.canvas)
+    expect(variables['--surface']).toBe(variant.colors.canvas)
     expect(variables['--primary']).toBe(variant.colors.primary)
     expect(variables.colorScheme).toBe(variant.overlay === 'white' ? 'dark' : 'light')
     expect(variables['--hover']).toContain(variant.overlay === 'white' ? '255 255 255' : '0 0 0')

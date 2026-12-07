@@ -7,7 +7,7 @@ export const TREE_CHILDREN_CLASS =
 
 export const TREE_CARET_CLASS =
   'tree-caret [&.open]:[transform:rotate(90deg)] w-3 flex-none text-muted-foreground [transition:transform_0.12s_var(--ease)]'
-export const REPO_TREE_CLASS = 'repo-tree [&:hover_.tree-children::before]:[background:var(--line-strong)] mb-1.5'
+export const REPO_TREE_CLASS = 'repo-tree [&:hover_.tree-children::before]:[background:var(--line-2)] mb-1.5'
 
 export const TREE_ROOT_CLASS =
-  'tree-root [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&:focus-visible]:[outline-color:var(--line-strong)] [&_>_span]:relative [&_>_span]:top-[-1px] [&.drop-target]:bg-brand-wash [&.drop-target]:[box-shadow:none] flex items-center w-full bg-transparent [border:none] rounded-(--radius-s) p-[3px_4px] gap-1.5 text-left whitespace-nowrap text-soft mb-0.5 justify-start'
+  'tree-root [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&:focus-visible]:[outline-color:var(--line-2)] [&_>_span]:relative [&_>_span]:top-[-1px] [&.drop-target]:bg-brand-wash [&.drop-target]:[box-shadow:none] flex items-center w-full bg-transparent [border:none] rounded-(--radius-s) p-[3px_4px] gap-1.5 text-left whitespace-nowrap text-muted-foreground mb-0.5 justify-start'

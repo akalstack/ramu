@@ -89,7 +89,7 @@ export function HostNotice({
   return (
     <div role="status" className="flex min-h-6 items-center gap-2 text-caption text-muted-foreground">
       <StatusDot status={status} />
-      <span className="text-soft">{name}</span>
+      <span className="text-muted-foreground">{name}</span>
       <span className="min-w-0 flex-1 truncate">
         {failed
           ? t('Some host activity could not be loaded.')

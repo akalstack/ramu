@@ -13,7 +13,7 @@ import { setThreadFilters, useThreadFilters } from './threadFilters'
 import { useHostsIdentities } from '../workspace/identities'
 
 const CHIP =
-  'flex min-h-6 max-w-40 min-w-0 items-center gap-1 rounded-full border-0 bg-fill px-2 text-caption text-soft hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover [-webkit-app-region:no-drag]'
+  'flex min-h-6 max-w-40 min-w-0 items-center gap-1 rounded-full border-0 bg-fill px-2 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover [-webkit-app-region:no-drag]'
 const CHOSEN = 'bg-brand-wash text-brand hover:bg-brand-wash hover:text-brand aria-expanded:bg-brand-wash'
 
 export const STATUS_LABELS: Record<ThreadStatusFilter, string> = {

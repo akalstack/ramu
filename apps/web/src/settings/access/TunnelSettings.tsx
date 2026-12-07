@@ -83,7 +83,7 @@ function TunnelState({ status, mode, staged }: { status: NetworkStatus; mode: Tu
     )
   if (tunnel.state === 'failed')
     return (
-      <p className={`${STATUS_LINE} text-warn`} role="status">
+      <p className={`${STATUS_LINE} text-need`} role="status">
         {t('The tunnel stopped: {0}. Ramu will try again shortly.', { 0: tunnel.error ?? tool })}
       </p>
     )

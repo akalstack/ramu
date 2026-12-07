@@ -7,14 +7,14 @@ import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
 import { Divider, SectionLabel, T, tap } from './ui'
 
-const OUTCOME: Record<WebhookDelivery['outcome'], { label: string; tone: 'soft' | 'muted' | 'bad' | 'ok' }> = {
+const OUTCOME: Record<WebhookDelivery['outcome'], { label: string; tone: 'text2' | 'text2' | 'bad' | 'ok' }> = {
   started: { label: 'Started', tone: 'ok' },
-  coalesced: { label: 'Joined a run', tone: 'soft' },
-  test: { label: 'Test', tone: 'soft' },
-  replayed: { label: 'Replayed', tone: 'soft' },
-  filtered: { label: 'Filtered out', tone: 'muted' },
-  duplicate: { label: 'Repeat', tone: 'muted' },
-  paused: { label: 'Not run', tone: 'muted' },
+  coalesced: { label: 'Joined a run', tone: 'text2' },
+  test: { label: 'Test', tone: 'text2' },
+  replayed: { label: 'Replayed', tone: 'text2' },
+  filtered: { label: 'Filtered out', tone: 'text2' },
+  duplicate: { label: 'Repeat', tone: 'text2' },
+  paused: { label: 'Not run', tone: 'text2' },
   'bad-signature': { label: 'Bad signature', tone: 'bad' },
   invalid: { label: 'Invalid', tone: 'bad' },
 }
@@ -61,7 +61,7 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
               hitSlop={8}
               onPress={() => send(() => store.invoke(computer, 'routines.sendTest', routine.id))}
             >
-              <T size={font.caption} weight="600" tone={busy ? 'muted' : 'accent'}>
+              <T size={font.caption} weight="600" tone={busy ? 'text2' : 'accent'}>
                 {say('Send test')}
               </T>
             </Pressable>
@@ -71,7 +71,7 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
         {say('Requests')}
       </SectionLabel>
       {!deliveries.length ? (
-        <T tone="muted" style={{ paddingHorizontal: space.l }}>
+        <T tone="text2" style={{ paddingHorizontal: space.l }}>
           {say('Nothing has arrived yet. Send test shows what a run looks like.')}
         </T>
       ) : (
@@ -91,7 +91,7 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
                 <T weight="500" tone={OUTCOME[delivery.outcome].tone}>
                   {say(OUTCOME[delivery.outcome].label)}
                 </T>
-                <T size={font.control} tone="muted" numberOfLines={2}>
+                <T size={font.control} tone="text2" numberOfLines={2}>
                   {[new Date(delivery.receivedAt).toLocaleString(), delivery.summary, delivery.detail]
                     .filter(Boolean)
                     .join(' · ')}
@@ -105,7 +105,7 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
                   hitSlop={8}
                   onPress={() => send(() => store.invoke(computer, 'routines.replay', routine.id, delivery.id))}
                 >
-                  <T size={font.caption} weight="600" tone={busy ? 'muted' : 'accent'}>
+                  <T size={font.caption} weight="600" tone={busy ? 'text2' : 'accent'}>
                     {say('Replay')}
                   </T>
                 </Pressable>

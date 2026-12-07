@@ -1,123 +1,154 @@
 /* Theme tokens and Tailwind compositions for browser/editor and portal integrations. Component layouts and states live in JSX. */
 @reference "./ui.css";
-/* Ramu — graphite surfaces with restrained purple actions, selection and focus. */
+/*
+ * Ramu's tokens (packages/shared/src/tokens.ts and DIRECTION.md "Tokens"). Colour roles: window behind navigation,
+ * surface for the content pane, raised for controls, text / text-2 / text-3, line / line-2, primary for the primary
+ * action, run for running work, need for what needs the person, ok and bad. Violet is kept for running and the
+ * primary action; amber only for what needs the person. A theme sets these through themeCssVariables.
+ */
 :root {
-  /* The window is one dark material; content sits on raised "islands" (macOS surfaces, JetBrains Islands layout). */
-  --window: #050506;
-  --canvas: #0d0d0f;
+  /* Navigation recedes on the window colour; content sits on a raised pane. */
+  --window: #09090b;
+  --surface: #111113;
   --sidebar: var(--window);
-  --bubble: #252529;
-  --raised: #1f1f22;
-  --raised-2: #161619;
-  /* Filled-but-quiet surfaces (secondary buttons, user bubbles, muted blocks): raised on dark, tinted on light. */
+  --sunken: #1c1c20;
+  --raised: #18181b;
+  --raised-2: #151517;
+  /* Filled-but-quiet surfaces (secondary buttons, muted blocks): raised on dark, tinted on light. */
   --subtle: var(--raised);
-  --code-bg: #09090b;
-  /* Controls are filled, not outlined: a translucent fill reads on the window, the canvas and raised surfaces alike. */
-  /* Overlay ink: white over dark surfaces, black over light ones. Every translucent fill and line derives from it. */
+  --code-bg: #0c0c0f;
+  /* Overlay ink: white over dark surfaces, near-black over light ones. Every translucent fill and line derives from it. */
   --ink: 255 255 255;
   --fill: rgb(var(--ink) / 0.05);
   --fill-hover: rgb(var(--ink) / 0.08);
   --field: var(--fill);
-  --hover: rgb(var(--ink) / 0.055);
+  --hover: rgb(var(--ink) / 0.045);
+  --selected: rgb(var(--ink) / 0.075);
   --pressed: rgb(var(--ink) / 0.09);
   /* A list row under the pointer, and the open one: hover stays well below the open row, so only one reads as chosen. */
   --row-hover: rgb(var(--ink) / 0.035);
   --row-selected: rgb(var(--ink) / 0.1);
-  --line: rgb(var(--ink) / 0.075);
+  --line: rgb(var(--ink) / 0.07);
+  --line-2: rgb(var(--ink) / 0.12);
+  /* Only components/ui (upstream-owned) still reads these two names. */
+  --line-strong: var(--line-2);
+  --muted: var(--subtle);
   --pane-border-width: 1px;
   --pane-border-color: var(--line);
   --pane-border-active: var(--accent);
-  --line-strong: rgb(var(--ink) / 0.12);
   /* The faint edge floating surfaces (menus, popovers, dialogs) keep against dark content. */
   --edge: rgb(var(--ink) / 0.09);
-  --text: #f4f4f5;
-  --soft: #c6c6cc;
-  --muted: #a3a3ab;
-  /* Reading text sits a step below --text, which stays for headings, bold and titles. */
-  --text-body: #e4e4e7;
-  --placeholder: #8e8e96;
-  --primary: #7652d4;
-  --primary-hover: #8060d8;
-  --accent: #b7a6f3;
+  --text: #ededf0;
+  --text-2: #a5a5ae;
+  --text-3: #82828c;
+  --primary: #8b7cff;
+  --primary-hover: #9a8dff;
+  --primary-ink: #0b0b10;
+  /* Violet text, focus and selection; with the default theme it is the running colour. */
+  --accent: #9d90ff;
+  --run: #9d90ff;
   --ui-font-size: 14px;
-  /* Counts, badges and file names in dense rows; it follows the text size setting like every other step. */
+  /* Type: 11 / 12 / 13 chrome / 14 reading / 16 / 20 / 28 at the default size; every step follows the text size setting. */
   --font-micro: calc(var(--ui-font-size) - 3px);
   --font-caption: calc(var(--ui-font-size) - 2px);
   --font-control: calc(var(--ui-font-size) - 1px);
   --font-body: var(--ui-font-size);
   --font-chat: var(--ui-font-size);
-  --font-heading: calc(var(--ui-font-size) + 4px);
-  --font-hero: calc(var(--ui-font-size) + 12px);
-  --chat-column-width: 760px;
-  /* The longest line of reading text before it wraps; code and tables run wider. */
-  --primary-ink: #ffffff;
+  --font-large: calc(var(--ui-font-size) + 2px);
+  --font-heading: calc(var(--ui-font-size) + 6px);
+  --font-hero: calc(var(--ui-font-size) + 14px);
+  /* The reading column: 680-720px of text. */
+  --chat-column-width: 720px;
   /* Text on the darkened error fill of destructive buttons; a theme does not change it, so it always reads. */
   --bad-ink: #ffffff;
-  --brand-mark: #dedee3;
-  --accent-wash: color-mix(in srgb, var(--accent) 10%, transparent);
-  --ok: #30d158;
-  --ok-wash: #30d15814;
-  --warn: #ffb340;
-  --warn-wash: #ffb34014;
-  --bad: #ff6961;
-  --bad-wash: #ff696114;
+  --brand-mark: #ededf0;
+  --accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --run-wash: #9d90ff29;
+  --need: #f2b149;
+  --need-wash: #f2b14924;
+  --ok: #4cc77a;
+  --ok-wash: #4cc77a1a;
+  --bad: #ff6f66;
+  --bad-wash: #ff6f661a;
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
   --mono: 'SF Mono', Menlo, 'Geist Mono Variable', ui-monospace, monospace;
-  /* One radius scale. Nested corners follow the outer curve: inner = outer - padding. */
+  /* Spacing: a 4pt grid. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  /* Radii: kbd 4, chip 6, row and button 8, pane, strip and approval 12, composer 16, sheet 22. */
   --radius-xs: 4px;
+  --radius-chip: 6px;
   --radius-s: 8px;
-  --radius-row: 10px;
+  --radius-row: 8px;
   --radius-m: 12px;
-  --radius-l: 20px;
-  --radius-xl: 24px;
+  --radius-l: 16px;
+  --radius-xl: 22px;
   --radius-full: 999px;
+  /* Row heights: navigation, content lists. A row never grows; long text ends in an ellipsis. */
+  --row-nav: 30px;
+  --row-content: 36px;
   --island-gap: 6px;
   --icon-size: 16px;
   --icon-compact: 14px;
   --action-size: 28px;
   --action-compact: 24px;
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --shadow-1: 0 0 0 1px rgb(var(--ink) / 0.07);
+  --shadow-float: 0 20px 48px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(var(--ink) / 0.09);
+  /* Motion: hover and press 120ms, enter and leave 180ms on one curve. Only opacity and transform animate. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --press-duration: 120ms;
+  --enter-duration: 180ms;
   @apply [color-scheme:dark];
 }
 /* Light appearance: the same roles on paper-white surfaces. Status colors darken to stay readable on white. */
 :root[data-appearance='light'] {
-  --window: #f4f4f5;
-  --canvas: #ffffff;
-  --bubble: #f1f1f3;
+  --window: #f3f3f5;
+  --surface: #ffffff;
+  --sunken: #f6f6f8;
   --raised: #ffffff;
   --raised-2: #f8f8f9;
-  --subtle: #f4f4f5;
-  --code-bg: #f7f7f8;
-  --ink: 0 0 0;
-  /* Black overlays read weaker than white ones, so the light steps are a little stronger. */
-  --fill: rgb(var(--ink) / 0.055);
-  --fill-hover: rgb(var(--ink) / 0.09);
-  --hover: rgb(var(--ink) / 0.06);
-  --pressed: rgb(var(--ink) / 0.1);
+  --subtle: #f3f3f5;
+  --code-bg: #f4f4f7;
+  --ink: 17 17 24;
+  /* Dark overlays read weaker than white ones, so the light steps are a little stronger. */
+  --fill: rgb(var(--ink) / 0.05);
+  --fill-hover: rgb(var(--ink) / 0.085);
+  --hover: rgb(var(--ink) / 0.04);
+  --selected: rgb(var(--ink) / 0.06);
+  --pressed: rgb(var(--ink) / 0.09);
   --row-hover: rgb(var(--ink) / 0.04);
   --row-selected: rgb(var(--ink) / 0.1);
-  --line: rgb(var(--ink) / 0.085);
-  --line-strong: rgb(var(--ink) / 0.14);
+  --line: rgb(var(--ink) / 0.08);
+  --line-2: rgb(var(--ink) / 0.13);
   --edge: rgb(var(--ink) / 0.1);
-  --brand-mark: #2a2a30;
-  --text: #0b0b0d;
-  --soft: #3f3f46;
-  --muted: #55555d;
-  --text-body: #1c1c20;
-  --placeholder: #6b6b73;
-  --ok: #1a7f37;
-  --ok-wash: #1a7f3714;
-  --warn: #9a5b00;
-  --warn-wash: #9a5b0014;
-  --bad: #c62828;
-  --bad-wash: #c6282814;
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.1);
+  --brand-mark: #111118;
+  --text: #111118;
+  --text-2: #50505a;
+  --text-3: #6e6e78;
+  --primary: #5b47e6;
+  --primary-hover: #4f3bd9;
+  --primary-ink: #ffffff;
+  --accent: #5b47e6;
+  --run: #5b47e6;
+  --run-wash: #5b47e61a;
+  --ok: #1a7f45;
+  --ok-wash: #1a7f4514;
+  --need: #a15f00;
+  --need-wash: #a15f001f;
+  --bad: #c8312b;
+  --bad-wash: #c8312b12;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.04), 0 0 0 1px rgb(var(--ink) / 0.06);
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(var(--ink) / 0.06);
   @apply [color-scheme:light];
 }
 /* On a white canvas a raised surface needs an edge, since there is no lighter tone to lift it. */
 :root[data-appearance='light'] .composer {
-  @apply [border:1px_solid_var(--line-strong)];
+  @apply [border:1px_solid_var(--line-2)];
   @apply [box-shadow:0_1px_3px_rgba(0,_0,_0,_0.06)];
 }
 /* Grayscale antialiasing is the default; the Appearance setting switches back to the heavier macOS rendering. */
@@ -149,7 +180,7 @@ label input {
     @apply m-0;
   }
   body {
-    @apply [background:var(--canvas)];
+    @apply [background:var(--surface)];
     @apply text-foreground;
     @apply [font:var(--ui-font-size)/1.5_var(--sans)];
     @apply tracking-[-0.003em];
@@ -201,7 +232,7 @@ label input {
   textarea:focus-visible,
   [role='tab']:focus-visible,
   summary:focus-visible {
-    @apply [outline:2px_solid_var(--line-strong)];
+    @apply [outline:2px_solid_var(--line-2)];
     @apply [outline-offset:1px];
   }
   input,
@@ -216,11 +247,11 @@ label input {
   }
   input:focus,
   textarea:focus {
-    @apply [border-color:var(--line-strong)];
+    @apply [border-color:var(--line-2)];
   }
   input::placeholder,
   textarea::placeholder {
-    @apply [color:var(--placeholder)];
+    @apply [color:var(--text-3)];
   }
   textarea {
     @apply resize-none;
@@ -338,8 +369,8 @@ kbd {
 .ramu-diagram {
   --pele-bg: var(--code-bg);
   --pele-fg: var(--text);
-  --pele-muted: var(--muted);
-  --pele-line: var(--soft);
+  --pele-muted: var(--text-2);
+  --pele-line: var(--text-2);
   --pele-surface: var(--raised);
   --pele-surface-alt: color-mix(in srgb, var(--accent) 14%, var(--raised));
   --pele-border: color-mix(in srgb, var(--text) 28%, var(--code-bg));
@@ -474,7 +505,7 @@ kbd {
 .recap-source-highlight {
   @apply [background:var(--accent-wash)];
   @apply rounded-(--radius-s);
-  @apply [outline:1px_solid_var(--line-strong)];
+  @apply [outline:1px_solid_var(--line-2)];
 }
 .review-comment-line {
   @apply [background:var(--accent-wash)];
@@ -509,7 +540,7 @@ kbd {
 /* shadcn primitives use the workspace tokens and compact desktop rhythm. */
 /* Tree focus stays inside the row, without stacking the primitive's purple ring. */
 [data-slot='button']:is(.tree-row, .tree-root, .review-tree-row):focus-visible {
-  @apply [outline:1px_solid_var(--line-strong)];
+  @apply [outline:1px_solid_var(--line-2)];
   @apply [outline-offset:-1px];
   @apply [box-shadow:none];
 }
@@ -519,7 +550,7 @@ kbd {
   --tree-row-height: 28px;
 }
 .workspace-tools .explorer-panel {
-  --tree-surface: var(--canvas);
+  --tree-surface: var(--surface);
 }
 .explorer-panel :is(.tree-row, .tree-root) {
   @apply flex;
@@ -551,10 +582,10 @@ kbd {
   @apply [background:var(--line)];
 }
 .repo-tree:hover .tree-row-guide {
-  @apply [background:var(--line-strong)];
+  @apply [background:var(--line-2)];
 }
 .tree-row:is(:hover, .selected, .picked, .drop-target) .tree-row-guide {
-  @apply [background:var(--line-strong)];
+  @apply [background:var(--line-2)];
 }
 .explorer-panel :is(.tree-row, .tree-root):hover:not(:disabled) {
   @apply bg-hover;
@@ -608,7 +639,7 @@ kbd {
   @apply p-0;
   @apply rounded-(--radius-xs);
   @apply [background:transparent];
-  @apply [border-color:var(--line-strong)];
+  @apply [border-color:var(--line-2)];
   @apply flex-none;
 }
 [data-slot='checkbox']:is([data-checked], [data-indeterminate], [data-state='checked']) {
@@ -633,7 +664,7 @@ kbd {
   @apply [stroke-width:3];
 }
 [data-slot='checkbox']:hover:not(:disabled) {
-  @apply [border-color:var(--line-strong)];
+  @apply [border-color:var(--line-2)];
 }
 [data-slot='dropdown-menu-content'],
 [data-slot='dropdown-menu-sub-content'],
@@ -731,7 +762,7 @@ kbd {
   }
 }
 [data-slot='badge'].chip {
-  @apply [border-color:var(--line-strong)];
+  @apply [border-color:var(--line-2)];
   @apply font-normal;
 }
 
@@ -749,7 +780,7 @@ body {
   @apply [background:color-mix(in_srgb,_var(--raised)_92%,_transparent)];
   @apply [-webkit-backdrop-filter:blur(30px)_saturate(1.6)];
   @apply [backdrop-filter:blur(30px)_saturate(1.6)];
-  @apply [border-color:var(--line-strong)];
+  @apply [border-color:var(--line-2)];
   @apply [box-shadow:0_22px_60px_rgba(0,_0,_0,_0.5),_0_2px_8px_rgba(0,_0,_0,_0.25),_inset_0_1px_0_rgb(var(--ink)_/_0.05)];
 }
 
@@ -762,7 +793,7 @@ kbd {
 /* Sync: one status bar control with incoming/outgoing counts, sized like the other 22px status items. */
 .sync-button.warn,
 .sync-button.warn:disabled {
-  @apply text-warn;
+  @apply text-need;
   @apply opacity-100;
 }
 /* Dropdown menus (shadcn) match the compact hand-built menus: content-sized, 28px rows, one radius ladder (item 8px inside a 4px pad = 12px panel). */
@@ -814,7 +845,7 @@ kbd {
 }
 [data-slot='dropdown-menu-item'] svg:not(.menu-chevron),
 [data-slot='dropdown-menu-sub-trigger'] > svg:not(:last-child) {
-  @apply text-soft;
+  @apply text-muted-foreground;
 }
 [data-slot='dropdown-menu-content'] .block,
 [data-slot='dropdown-menu-sub-content'] .block {
@@ -834,7 +865,7 @@ kbd {
 [data-slot='textarea']:focus-visible,
 [data-slot='select-trigger']:focus-visible {
   @apply [box-shadow:none];
-  @apply [border-color:var(--line-strong)];
+  @apply [border-color:var(--line-2)];
   @apply [outline:none];
 }
 
@@ -891,12 +922,12 @@ kbd {
 }
 :is(.settings-page-content, .routine-editor, .changes-page, .start-page, .dialog, .model-settings)
   :is(input, textarea)::placeholder {
-  @apply [color:var(--placeholder)];
+  @apply [color:var(--text-3)];
 }
 :is(.settings-page-content, .routine-editor, .changes-page, .start-page, .dialog, .model-settings) :is(input:not([data-slot="input-group-control"], [data-slot="command-input"]), textarea):is(:focus, :focus-visible),
 /* Pickers get the edge only from the keyboard: after a mouse pick, focus returns to the trigger and would keep it outlined. */
 :is(.settings-page-content, .routine-editor, .changes-page, .start-page, .dialog, .model-settings) :is(select, .dropdown-trigger, [data-slot="select-trigger"]):focus-visible {
-  @apply [border-color:var(--line-strong)];
+  @apply [border-color:var(--line-2)];
   @apply [outline:none];
   @apply [box-shadow:none];
 }
@@ -906,7 +937,7 @@ kbd {
   @apply flex-col;
   @apply gap-1.5;
   @apply text-caption;
-  @apply text-soft;
+  @apply text-muted-foreground;
 }
 
 /* Buttons: 28px, centered label, filled; primary is the only colored one. */
@@ -959,7 +990,7 @@ kbd {
 :is(.review-toolbar, .routines-heading, .routine-card-title, .routine-form-actions)
   button.ghost:not(.icon, .small-icon) {
   @apply [background:var(--fill)];
-  @apply text-soft;
+  @apply text-muted-foreground;
 }
 :is(.review-toolbar, .routines-heading, .routine-card-title, .routine-form-actions)
   button.ghost:not(.icon, .small-icon):hover:not(:disabled) {
@@ -1054,7 +1085,7 @@ kbd {
 /* Switch thumb: placed by coordinates, so nothing about flex or line height can shift it. */
 /* A step between the canvas and the composer, so the box reads as resting on the tray. */
 :root {
-  --composer-tray: color-mix(in srgb, var(--raised) 55%, var(--canvas));
+  --composer-tray: color-mix(in srgb, var(--raised) 55%, var(--surface));
 }
 /* Context choices start at the left and wrap within the tray while settings stays reachable at the right edge. */
 .start-context > button {
@@ -1107,7 +1138,7 @@ kbd {
 /* Preview controls share the app's compact toolbar and keep large images scrollable. */
 .attachment-open:focus-visible,
 [role='separator']:focus-visible {
-  @apply [outline:2px_solid_var(--line-strong)];
+  @apply [outline:2px_solid_var(--line-2)];
   @apply [outline-offset:-2px];
 }
 
@@ -1124,7 +1155,7 @@ kbd {
 
 /* One page scrolls through all files; Monaco keeps horizontal code scrolling. */
 .review-inline-zone {
-  @apply [background:var(--canvas)];
+  @apply [background:var(--surface)];
   @apply z-2;
 }
 .review-inline-body {
@@ -1328,7 +1359,7 @@ kbd {
 }
 ::highlight(chat-find-current) {
   @apply [background-color:var(--accent)];
-  @apply [color:var(--canvas)];
+  @apply [color:var(--surface)];
 }
 /* A small, slow bounce keeps loading visible without distracting from the conversation. */
 @keyframes loading-dot {
@@ -1508,7 +1539,7 @@ button.ghost.danger-text {
   @apply flex-1;
   @apply min-w-0;
   @apply gap-2;
-  @apply text-soft;
+  @apply text-muted-foreground;
   @apply text-caption;
   @apply cursor-default;
 }
@@ -1776,7 +1807,7 @@ button.ghost.danger-text {
   --scm-surface: var(--sidebar);
 }
 .workspace-tools .scm-repo {
-  --scm-surface: var(--canvas);
+  --scm-surface: var(--surface);
 }
 .scm-repo .sub-title {
   position: sticky;
@@ -1891,7 +1922,7 @@ html[data-backdrop] .main {
   --color-canvas: transparent;
   --code-bg: var(--backdrop-code);
 }
-html[data-backdrop] .main .sticky.bg-canvas {
+html[data-backdrop] .main .sticky.bg-surface {
   background: var(--backdrop-canvas);
   backdrop-filter: blur(24px);
 }

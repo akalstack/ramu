@@ -21,17 +21,17 @@ import { ago, useT, useSay } from '../../i18n'
 import { Header, HeaderButton, PageScrollView, Screen } from '../../components/Screen'
 import { Nothing } from '../../components/NeedsYouParts'
 import { useRoutineCommands } from '../../components/RoutineRow'
-import { Button, Divider, Row, SectionLabel, T, tap } from '../../components/ui'
+import { Button, Divider, Row, SectionLabel, T, paletteTone, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
 import { runStepText } from '@ramu/shared/routineSteps'
 
 function Fact({ label, children }: { label: string; children: string }) {
   return (
     <View style={{ gap: 2 }}>
-      <T size={font.caption} weight="600" tone="muted" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
+      <T size={font.caption} weight="600" tone="text2" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
         {label}
       </T>
-      <T tone="soft" style={{ lineHeight: 21 }}>
+      <T tone="text2" style={{ lineHeight: 21 }}>
         {children}
       </T>
     </View>
@@ -122,7 +122,7 @@ function Detail({
           <Fact label={t.timezone}>{routine.timezone}</Fact>
         </View>
         {commands.viewOnly && (
-          <T tone="muted" accessibilityRole="alert" style={{ paddingHorizontal: space.l }}>
+          <T tone="text2" accessibilityRole="alert" style={{ paddingHorizontal: space.l }}>
             {VIEW_ONLY_ROUTINE_NOTICE[lang]}
           </T>
         )}
@@ -159,14 +159,14 @@ function Detail({
                     style={{ paddingVertical: 11 }}
                   >
                     <View style={{ flex: 1, gap: 2 }}>
-                      <T weight="500" tone={runTone(run.status)}>
+                      <T weight="500" tone={paletteTone(runTone(run.status))}>
                         {RUN_LABELS[run.status][lang]}
                       </T>
-                      <T size={font.control} tone="muted">
+                      <T size={font.control} tone="text2">
                         {`${formatWhen(run.dueAt, routine.timezone, lang)} · ${ago(run.dueAt)}`}
                       </T>
                       {run.step && run.status !== 'completed' ? (
-                        <T size={font.control} tone="soft">
+                        <T size={font.control} tone="text2">
                           {runStepText(run.step, say)}
                         </T>
                       ) : null}
@@ -176,7 +176,7 @@ function Detail({
                         </T>
                       ) : null}
                     </View>
-                    {run.taskId ? <ChevronRight size={16} color={c.muted} /> : null}
+                    {run.taskId ? <ChevronRight size={16} color={c.text2} /> : null}
                   </Row>
                 </View>
               ))}
@@ -190,7 +190,7 @@ function Detail({
               ) : null}
             </View>
           ) : (
-            <T tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+            <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
               {t.noRuns}
             </T>
           )}

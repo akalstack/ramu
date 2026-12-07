@@ -65,7 +65,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
   if (card === undefined) return null
   if (card === null)
     return (
-      <T size={font.caption} tone="muted" style={{ marginVertical: space.s }}>
+      <T size={font.caption} tone="text2" style={{ marginVertical: space.s }}>
         {say('This pull request card is gone.')}
       </T>
     )
@@ -110,7 +110,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
           #{card.number} {card.title}
         </T>
       </Pressable>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {card.account
           ? say('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
           : say('Posts on {0}', { '0': FORGE_NAMES[card.service] })}
@@ -192,13 +192,13 @@ function WriteRow({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, flexWrap: 'wrap' }}>
         <T weight="600">{say(title.text, title.values)}</T>
         {detail ? (
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
             {detail}
           </T>
         ) : null}
         <T
           size={font.caption}
-          tone={item.state === 'failed' ? 'bad' : item.state === 'posted' ? 'ok' : 'muted'}
+          tone={item.state === 'failed' ? 'bad' : item.state === 'posted' ? 'ok' : 'text2'}
           style={{ marginLeft: 'auto' }}
         >
           {item.state === 'waiting' && item.decision ? say('Needs your decision') : say(STATE_LABEL[item.state])}
@@ -226,7 +226,7 @@ function WriteRow({
       ) : null}
       {lineComments.map((comment) => (
         <View key={comment.id} style={{ borderLeftWidth: 2, borderLeftColor: c.line, paddingLeft: space.s }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {comment.path}:{comment.line}
           </T>
           <Markdown text={pullRequestWriteBody({ kind: 'line-comment', comment }) ?? ''} density="compact" />

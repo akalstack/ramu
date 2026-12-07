@@ -49,7 +49,7 @@ export function HelperIcon({ task }: { task?: Pick<AgentTask, 'taskType' | 'prov
   const provider = task?.provider ?? threadProvider
   return (
     <span
-      className="grid size-7 flex-none place-items-center rounded-(--radius-s) bg-accent text-soft"
+      className="grid size-7 flex-none place-items-center rounded-(--radius-s) bg-accent text-muted-foreground"
       aria-hidden="true"
     >
       {task?.taskType === 'local_bash' ? (

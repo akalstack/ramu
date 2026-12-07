@@ -60,20 +60,20 @@ export function ScopeControl({
   const preview = overridden ? inheritedPreview(layers, field, 'device') : null
   return (
     <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.xs }}>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {`${t.scopeApplyTo}: ${scopeText(t, 'device', kind)}. ${sourceText(t, source, kind)}.`}
       </T>
       {unavailable.length ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {`${unavailable.map((o) => scopeText(t, o.scope, kind)).join(' · ')}: ${t.scopeNeedsSync}`}
         </T>
       ) : null}
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {t.scopeKeepsOwn}
       </T>
       {preview ? (
         <View style={{ gap: space.xs, alignItems: 'flex-start', paddingTop: space.xs }}>
-          <T size={font.caption} style={{ color: c.soft }}>
+          <T size={font.caption} style={{ color: c.text2 }}>
             {fill(t.scopeInheritedPreview, inheritedLabel)}
           </T>
           <Button kind="secondary" title={t.scopeUseInherited} onPress={onUseInherited} />

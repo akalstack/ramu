@@ -13,7 +13,7 @@ export function ContextMeter({ computerId, sessionId }: { computerId: string; se
   const say = useSay()
   const context = useContextUsage(computerId, sessionId)
   if (!context) return null
-  const color = context.percent >= 95 ? c.bad : context.percent >= 80 ? c.warn : c.muted
+  const color = context.percent >= 95 ? c.bad : context.percent >= 80 ? c.need : c.text2
   // At least a visible dot, so a nearly empty context still reads as a ring with progress.
   const arc = Math.max(1.5, (Math.min(100, context.percent) / 100) * CIRCUMFERENCE)
   const k = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : `${Math.round(n / 1000)}k`)
@@ -29,7 +29,7 @@ export function ContextMeter({ computerId, sessionId }: { computerId: string; se
     >
       {/* A ring that fills clockwise from the top, like the desktop's meter. */}
       <Svg width={14} height={14} viewBox="0 0 14 14">
-        <Circle cx={7} cy={7} r={5.5} stroke={c.lineStrong} strokeWidth={2} fill="none" />
+        <Circle cx={7} cy={7} r={5.5} stroke={c.line2} strokeWidth={2} fill="none" />
         <Circle
           cx={7}
           cy={7}
@@ -42,7 +42,7 @@ export function ContextMeter({ computerId, sessionId }: { computerId: string; se
           transform="rotate(-90 7 7)"
         />
       </Svg>
-      <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+      <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
         {Math.round(context.percent)}%
       </T>
     </View>

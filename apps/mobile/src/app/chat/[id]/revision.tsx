@@ -118,7 +118,7 @@ export default function Revision() {
           <T size={font.heading} weight="600" copyable={subject}>
             {revision.stash ? stashTitle(subject) : subject}
           </T>
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {revision.stash
               ? say('Saved changes you can apply later')
               : [params.author, Number.isFinite(at) && at ? ago(at) : ''].filter(Boolean).join(' · ')}
@@ -173,7 +173,7 @@ export default function Revision() {
                   icon={ListTree}
                   label={say('Jump to file')}
                   size={32}
-                  tone="muted"
+                  tone="text2"
                   onPress={() => setJumping(true)}
                 />
               ) : undefined
@@ -220,17 +220,17 @@ export default function Revision() {
                         backgroundColor: pressed ? c.pressed : 'transparent',
                       })}
                     >
-                      <FileDiff size={17} color={tone === 'ok' ? c.ok : tone === 'bad' ? c.bad : c.soft} />
+                      <FileDiff size={17} color={tone === 'ok' ? c.ok : tone === 'bad' ? c.bad : c.text2} />
                       <View style={{ flex: 1, gap: 1 }}>
                         <T size={font.body - 1} weight="500" numberOfLines={1}>
                           {file.name}
                         </T>
-                        <T size={font.caption} tone="muted" numberOfLines={1}>
+                        <T size={font.caption} tone="text2" numberOfLines={1}>
                           {file.origPath ? `${file.origPath} → ${file.dir}${file.name}` : file.dir || '/'}
                         </T>
                       </View>
                       <Pill tone={tone}>{letter}</Pill>
-                      <ChevronRight size={16} color={c.muted} />
+                      <ChevronRight size={16} color={c.text2} />
                     </Pressable>
                   </View>
                 )
@@ -245,7 +245,7 @@ export default function Revision() {
               ) : null}
             </View>
           ) : (
-            <T tone="muted" style={{ paddingHorizontal: space.l }}>
+            <T tone="text2" style={{ paddingHorizontal: space.l }}>
               {say('This commit changed no files.')}
             </T>
           )}

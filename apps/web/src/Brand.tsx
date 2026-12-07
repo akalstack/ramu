@@ -14,7 +14,7 @@ export function AnimatedMark({ size, className = '' }: { size: number; className
   return (
     <Button
       variant="secondary"
-      className="bg-fill hover:bg-fill-hover animated-mark-button [&:is(button):hover:not(:disabled)]:bg-transparent [&:is(button):hover:not(:disabled)]:[border:0] [&:is(button):hover:not(:disabled)]:[box-shadow:none] [&:is(button):active]:bg-transparent [&:is(button):active]:[border:0] [&:is(button):active]:[box-shadow:none] [&:focus-visible]:[outline:2px_solid_var(--line-strong)] [&:focus-visible]:[outline-offset:6px] inline-flex self-center shrink-0 p-0 [border:0] rounded-(--radius-m) bg-transparent cursor-pointer leading-[0]"
+      className="bg-fill hover:bg-fill-hover animated-mark-button [&:is(button):hover:not(:disabled)]:bg-transparent [&:is(button):hover:not(:disabled)]:[border:0] [&:is(button):hover:not(:disabled)]:[box-shadow:none] [&:is(button):active]:bg-transparent [&:is(button):active]:[border:0] [&:is(button):active]:[box-shadow:none] [&:focus-visible]:[outline:2px_solid_var(--line-2)] [&:focus-visible]:[outline-offset:6px] inline-flex self-center shrink-0 p-0 [border:0] rounded-(--radius-m) bg-transparent cursor-pointer leading-[0]"
       type="button"
       aria-label={t('Animate Ramu logo')}
       onClick={() => {
@@ -58,7 +58,7 @@ export function BootScreen() {
   useLanguage()
   return (
     // The startup screen's mark at its size and place, so a slow settings read looks like the same screen held.
-    <div className="boot h-full grid place-items-center bg-canvas" role="status" aria-label={t('Starting Ramu')}>
+    <div className="boot h-full grid place-items-center bg-surface" role="status" aria-label={t('Starting Ramu')}>
       <svg width={STARTUP_MARK_SIZE} height={STARTUP_MARK_SIZE} viewBox={MARK_VIEW_BOX} fill="none" aria-hidden="true">
         <path d={MARK.stem} style={{ stroke: 'var(--brand-mark)' }} strokeWidth="120" strokeLinecap="round" />
         <circle {...MARK.dot} fill={MARK.dotColor} />
@@ -132,7 +132,7 @@ export function StartupScreen({ ready, children }: { ready: boolean; children: R
       </div>
       {!closed && (
         <div
-          className={`startup-overlay [&.startup-released]:opacity-0 [&.startup-released]:pointer-events-none fixed inset-0 z-1000 grid place-items-center bg-canvas opacity-100 ${released ? ' startup-released' : ''}`}
+          className={`startup-overlay [&.startup-released]:opacity-0 [&.startup-released]:pointer-events-none fixed inset-0 z-1000 grid place-items-center bg-surface opacity-100 ${released ? ' startup-released' : ''}`}
           style={{ transition: reducedMotion() ? 'none' : `opacity ${STARTUP_FADE}ms ease` }}
           role="status"
           aria-label={t('Starting Ramu')}

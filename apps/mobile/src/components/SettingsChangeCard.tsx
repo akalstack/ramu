@@ -59,7 +59,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
   if (card === undefined) return null
   if (card === null)
     return (
-      <T size={font.caption} tone="muted" style={{ marginVertical: space.s }}>
+      <T size={font.caption} tone="text2" style={{ marginVertical: space.s }}>
         {say('This settings card is gone.')}
       </T>
     )
@@ -92,11 +92,11 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
         <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
           {card.rows.length === 1 ? say('Change a setting') : say('Change {0} settings', { '0': card.rows.length })}
         </T>
-        <T size={font.caption} tone={card.state === 'applied' ? 'ok' : 'muted'}>
+        <T size={font.caption} tone={card.state === 'applied' ? 'ok' : 'text2'}>
           {say(STATE_LABEL[card.state])}
         </T>
       </View>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {card.reason}
       </T>
       {card.rows.map((row) => (
@@ -104,12 +104,12 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
           <Divider />
           <T weight="500">
             {say(row.title)}
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {' · '}
               {say(SETTINGS_MENU.find((entry) => entry.id === row.section)?.label ?? row.section)}
             </T>
           </T>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {readableSettingValue(row.before, (text) => say(text))} →{' '}
             {readableSettingValue(row.value, (text) => say(text))}
           </T>

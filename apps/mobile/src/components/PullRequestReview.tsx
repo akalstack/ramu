@@ -58,7 +58,7 @@ function CommentInput({
       multiline
       maxLength={MAX_COMMENT}
       placeholder={placeholder}
-      placeholderTextColor={c.placeholder}
+      placeholderTextColor={c.text3}
       accessibilityLabel={placeholder}
       style={{
         color: c.text,
@@ -105,7 +105,7 @@ export function LineCommentSheet({
       title={initial === undefined ? commentLines(say, { line, startLine }) : say('Edit comment')}
     >
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-        <T size={font.caption} tone="muted" mono numberOfLines={2}>
+        <T size={font.caption} tone="text2" mono numberOfLines={2}>
           {path}
         </T>
         <CommentInput value={body} onChange={setBody} placeholder={say('Leave a comment')} />
@@ -189,7 +189,7 @@ export function FinishReviewSheet({
                   icon={Trash2}
                   label={say('Remove comment')}
                   size={34}
-                  tone="muted"
+                  tone="text2"
                   onPress={() => onRemove(comment.id)}
                 />
               }
@@ -203,7 +203,7 @@ export function FinishReviewSheet({
             {error}
           </T>
         ) : empty ? (
-          <T size={font.caption} tone="muted" style={{ textAlign: 'center' }}>
+          <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
             {say(verdict === 'request-changes' ? 'GitHub needs a comment to request changes.' : 'Add a comment first.')}
           </T>
         ) : null}

@@ -34,7 +34,7 @@ export function EmojiGrid({
     <View style={{ paddingHorizontal: space.l, gap: space.m, paddingBottom: space.l }}>
       {EMOJI_GROUPS.map((group) => (
         <View key={group.label} style={{ gap: space.xs }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say(group.label)}
           </T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -66,7 +66,7 @@ export function EmojiGrid({
           onChangeText={setTyped}
           maxLength={max}
           placeholder={say('Type or paste an emoji')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           accessibilityLabel={say('Type or paste an emoji')}
           returnKeyType="done"
           onSubmitEditing={() => typed.trim() && pick(typed.trim())}

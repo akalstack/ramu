@@ -11,6 +11,7 @@ import { T, tap } from './ui'
 import { Shimmer } from './Motion'
 import { Glass } from './Glass'
 import { mobileThreadActivity } from '../runtime/threadActivity'
+import { StatusGlyph } from './StatusGlyph'
 
 /**
  * The turn's live status. As a pill in the composer's activity row it says what the agent is doing (the running
@@ -123,7 +124,7 @@ export function WorkingLine({
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.accent }} />
+      <StatusGlyph status="running" size={12} label={null} />
       <T size={font.caption} weight="500">
         {t(step.label)}
       </T>
@@ -133,11 +134,11 @@ export function WorkingLine({
         </T>
       ) : null}
       {running && since ? (
-        <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+        <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
           {elapsedText(now - since)}
         </T>
       ) : null}
-      {onPress ? <ChevronRight size={12} color={c.muted} /> : null}
+      {onPress ? <ChevronRight size={12} color={c.text2} /> : null}
     </Pressable>
   )
 }
@@ -165,8 +166,8 @@ export function SyncLine({ what = 'messages' }: { what?: 'messages' | 'threads' 
           accessibilityLiveRegion="polite"
           style={{ height: 32, flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m }}
         >
-          <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.75 }] }} />
-          <T size={font.control} tone="muted" numberOfLines={1}>
+          <ActivityIndicator size="small" color={c.text2} style={{ transform: [{ scale: 0.75 }] }} />
+          <T size={font.control} tone="text2" numberOfLines={1}>
             {label}
           </T>
         </View>

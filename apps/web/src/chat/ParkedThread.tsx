@@ -109,7 +109,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       <div className="flex-none pb-4">
         {parked.waiting.kind === 'thread' ? (
           <div
-            className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-soft"
+            className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground"
             role="status"
           >
             <GitBranch size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
@@ -215,7 +215,7 @@ function StartLimitNote({ settings }: { settings: AgentSettings }) {
   const [head, then] = limitedStartNote(peak, settings.autoFallback, windowLabel(peak).toLowerCase(), resets)
   return (
     <div
-      className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-start gap-2 px-4 text-control text-warn"
+      className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-start gap-2 px-4 text-control text-need"
       role="status"
     >
       <Gauge size={14} className="mt-0.5 flex-none" aria-hidden="true" />

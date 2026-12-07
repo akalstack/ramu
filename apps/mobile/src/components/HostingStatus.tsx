@@ -111,7 +111,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
               </T>
             </View>
             {stale && summary ? (
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {t('Showing the last result; the host is not reachable.')}
               </T>
             ) : null}
@@ -122,7 +122,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
             <Divider inset={space.l} />
             <View style={{ padding: space.m, gap: space.xs }}>
               <T weight="600">{`${account.login} · ${account.host}`}</T>
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {words.accountDetail(account)}
               </T>
             </View>
@@ -133,7 +133,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
             <Divider inset={space.l} />
             <View style={{ padding: space.m, gap: space.xs }}>
               <T weight="600">{`${connection.login ?? t('Saved token')} · ${connection.origin}`}</T>
-              <T size={font.caption} tone={connection.state === 'connected' ? 'muted' : 'warn'}>
+              <T size={font.caption} tone={connection.state === 'connected' ? 'text2' : 'need'}>
                 {words.savedDetail(connection)}
               </T>
             </View>
@@ -158,7 +158,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
           <>
             <Divider inset={space.l} />
             <View style={{ padding: space.m }}>
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {guidance}
               </T>
             </View>

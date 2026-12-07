@@ -46,7 +46,7 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { useOpenThread } from './paneContext'
 import { NotUrgentButton, quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
-import { Button, Divider, ROW_INSET, T, tap } from './ui'
+import { Button, Divider, ROW_INSET, T, paletteTone, tap } from './ui'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
   failed: CircleAlert,
@@ -144,7 +144,7 @@ export function BriefRowView({
             needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
-  const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.warn : c.muted
+  const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.need : c.text2
   const actions = viewOnly ? null : row.kind === 'failure' ? (
     <>
       <Button title={say('Retry')} disabled={off} onPress={() => run(() => retryThread(invoke, { hostId, taskId }))} />
@@ -262,16 +262,16 @@ export function BriefRowView({
           <T size={font.control} weight="500">
             {title}
           </T>
-          <T size={font.control} tone={look.tone === 'neutral' ? 'muted' : look.tone}>
+          <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
             {detail ? ` · ${detail}` : ''}
           </T>
         </T>
         {others ? (
-          <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+          <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
             {say('+{0} more', { 0: others })}
           </T>
         ) : null}
-        {chat ? <ChevronRight size={14} color={c.placeholder} /> : null}
+        {chat ? <ChevronRight size={14} color={c.text3} /> : null}
       </Pressable>
     )
   // Tapping the row opens the thread; the buttons under it finish the step from here.
@@ -302,8 +302,8 @@ export function BriefRowView({
           <T weight="500" numberOfLines={1}>
             {title}
           </T>
-          <T size={font.control} tone="muted" numberOfLines={2}>
-            <T size={font.control} tone={look.tone === 'neutral' ? 'muted' : look.tone}>
+          <T size={font.control} tone="text2" numberOfLines={2}>
+            <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
               {detail}
             </T>
             {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
@@ -311,7 +311,7 @@ export function BriefRowView({
             {place ? ` · ${place}` : ''}
           </T>
         </View>
-        {chat ? <ChevronRight size={16} color={c.placeholder} /> : null}
+        {chat ? <ChevronRight size={16} color={c.text3} /> : null}
       </Pressable>
       {error || actions || notUrgent || (open && chat) ? (
         <View style={{ paddingLeft: ROW_INSET, paddingRight: space.l, paddingBottom: space.m, gap: space.s }}>
@@ -366,7 +366,7 @@ export function NeedsYouBrief({
   return (
     <View style={{ gap: space.s }}>
       {facts.length ? (
-        <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+        <T tone="text2" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {facts.join(' · ')}
         </T>
       ) : null}
@@ -402,7 +402,7 @@ export function NeedsYouLastSeen({ model, where }: { model: NeedsYouModel; where
   if (!lastSeen.length) return null
   return (
     <View>
-      <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+      <T tone="text2" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
         {`${say('Last seen on offline hosts')} · ${lastSeen.length}`}
       </T>
       {lastSeen.map((row, index) => (

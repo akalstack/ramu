@@ -144,12 +144,12 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
               }}
               style={{ paddingVertical: 11 }}
             >
-              <Bell size={16} color={c.warn} />
+              <Bell size={16} color={c.need} />
               <View style={{ flex: 1 }}>
                 <T weight="500" numberOfLines={1}>
                   {notice.title}
                 </T>
-                <T size={font.caption} tone="muted" numberOfLines={1}>
+                <T size={font.caption} tone="text2" numberOfLines={1}>
                   {[multi ? pc.name : '', notice.body].filter(Boolean).join(' · ')}
                 </T>
               </View>
@@ -159,7 +159,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
                 hitSlop={8}
                 onPress={() => store.dismissNotice(pc.id, notice.id)}
               >
-                <X size={16} color={c.muted} />
+                <X size={16} color={c.text2} />
               </Pressable>
             </Row>
           </View>
@@ -249,12 +249,12 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
                 <View key={`${computerId}:${item.id}`}>
                   {index ? <Divider inset={ROW_INSET} /> : null}
                   <Row disabled style={{ paddingVertical: 11 }}>
-                    <Activity size={16} color={c.soft} />
+                    <Activity size={16} color={c.text2} />
                     <View style={{ flex: 1 }}>
                       <T weight="500" numberOfLines={1}>
                         {say(item.label)}
                       </T>
-                      <T size={font.caption} tone="muted" numberOfLines={1}>
+                      <T size={font.caption} tone="text2" numberOfLines={1}>
                         {[multi ? computer : '', item.detail].filter(Boolean).join(' · ')}
                       </T>
                     </View>
@@ -321,7 +321,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       {body}
     </>
   )
-  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.muted} />
+  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />
 
   if (pane)
     return (

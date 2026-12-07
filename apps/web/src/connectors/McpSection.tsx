@@ -462,7 +462,7 @@ function AddRecommended({
       onCancel={onCancel}
     >
       <div className="flex min-w-0 flex-col gap-3">
-        <p className="m-0 text-control text-soft">{server.description}</p>
+        <p className="m-0 text-control text-muted-foreground">{server.description}</p>
         <p className="m-0 truncate font-mono text-caption text-muted-foreground" title={server.url}>
           {server.url}
         </p>

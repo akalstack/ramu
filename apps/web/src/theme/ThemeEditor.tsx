@@ -271,7 +271,7 @@ export function ThemeEditor({
             ))}
           </ul>
         )}
-        {notice && <p className="m-0 text-caption text-warn">{notice}</p>}
+        {notice && <p className="m-0 text-caption text-need">{notice}</p>}
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" disabled={issues.length > 0} onClick={() => void shareTheme(draft, 'download')}>
             {t('Export file')}

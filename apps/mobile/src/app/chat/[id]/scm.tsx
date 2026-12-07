@@ -137,7 +137,7 @@ function unresolved<E extends { staged: string | null; unstaged: string | null }
 
 function StatusLetter({ status }: { status: ChangedFile['status'] }) {
   const map = {
-    modified: ['M', 'warn'],
+    modified: ['M', 'need'],
     added: ['A', 'ok'],
     deleted: ['D', 'bad'],
   } as const
@@ -190,7 +190,7 @@ function FileRow({
         <T size={font.body - 1} weight="500" numberOfLines={1}>
           {file.path.slice(dir.length)}
         </T>
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {dir}
         </T>
       </Pressable>
@@ -199,7 +199,7 @@ function FileRow({
           icon={Undo2}
           label={file.staged === 'all' ? say('Discard unstaged changes') : say('Discard changes')}
           size={34}
-          tone="muted"
+          tone="text2"
           onPress={onDiscard}
         />
       ) : null}
@@ -208,7 +208,7 @@ function FileRow({
           icon={file.staged ? Minus : Plus}
           label={file.staged ? say('Unstage changes') : say('Stage changes')}
           size={34}
-          tone="soft"
+          tone="text2"
           onPress={onStage}
         />
       ) : null}
@@ -249,7 +249,7 @@ function ConflictRow({
         {resolved ? (
           <Check size={16} color={c.ok} accessibilityLabel={say('No conflicts left')} />
         ) : (
-          <Pill tone="warn">!</Pill>
+          <Pill tone="need">!</Pill>
         )}
       </View>
       <Pressable
@@ -268,7 +268,7 @@ function ConflictRow({
         <T size={font.body - 1} weight="500" numberOfLines={1}>
           {path.slice(dir.length)}
         </T>
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {dir}
         </T>
       </Pressable>
@@ -277,11 +277,11 @@ function ConflictRow({
           icon={Plus}
           label={say('Mark {0} resolved', { 0: path })}
           size={34}
-          tone="muted"
+          tone="text2"
           onPress={onStage}
         />
       ) : onMenu ? (
-        <IconButton icon={Ellipsis} label={say('Resolve {0}', { 0: path })} size={34} tone="muted" onPress={onMenu} />
+        <IconButton icon={Ellipsis} label={say('Resolve {0}', { 0: path })} size={34} tone="text2" onPress={onMenu} />
       ) : null}
     </View>
   )
@@ -320,16 +320,16 @@ function GroupHead({ title, count, open, onToggle, action }: GroupHeadProps) {
         }}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch' }}
       >
-        <Disclosure open={open} size={14} color={c.muted} />
-        <T size={font.control} weight="600" tone="muted">
+        <Disclosure open={open} size={14} color={c.text2} />
+        <T size={font.control} weight="600" tone="text2">
           {title}{' '}
-          <T size={font.control} tone="placeholder">
+          <T size={font.control} tone="text3">
             {count}
           </T>
         </T>
       </Pressable>
       {action ? (
-        <IconButton icon={action.icon} label={action.label} size={34} tone="soft" onPress={action.onPress} />
+        <IconButton icon={action.icon} label={action.label} size={34} tone="text2" onPress={action.onPress} />
       ) : null}
     </View>
   )
@@ -1103,11 +1103,11 @@ export default function SourceControl() {
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets={false}
           keyboardDismissMode="on-drag"
-          style={{ backgroundColor: c.canvas }}
+          style={{ backgroundColor: c.surface }}
           ListHeaderComponent={
             <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.l }}>
               {!binding ? (
-                <T tone="muted">{tr('No repository is attached to this thread.')}</T>
+                <T tone="text2">{tr('No repository is attached to this thread.')}</T>
               ) : binding.notGit ? (
                 <Row
                   onPress={() =>
@@ -1138,11 +1138,11 @@ export default function SourceControl() {
                     backgroundColor: pressed ? c.raised : c.raised2,
                   })}
                 >
-                  <FolderGit2 size={15} color={c.soft} />
+                  <FolderGit2 size={15} color={c.text2} />
                   <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {repo}
                   </T>
-                  <T size={font.caption} tone="muted" style={{ flex: 1 }} numberOfLines={1}>
+                  <T size={font.caption} tone="text2" style={{ flex: 1 }} numberOfLines={1}>
                     {!changeCount
                       ? tr('no changes')
                       : changeCount === 1
@@ -1150,7 +1150,7 @@ export default function SourceControl() {
                         : tr('{count} changes', { count: changeCount })}{' '}
                     · {tr('{count} repositories', { count: repos.length })}
                   </T>
-                  <ChevronDown size={15} color={c.muted} />
+                  <ChevronDown size={15} color={c.text2} />
                 </Pressable>
               ) : null}
 
@@ -1173,11 +1173,11 @@ export default function SourceControl() {
                     backgroundColor: pressed ? c.raised : c.raised2,
                   })}
                 >
-                  <GitBranch size={15} color={c.soft} />
+                  <GitBranch size={15} color={c.text2} />
                   <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                     {branch}
                   </T>
-                  <ChevronDown size={15} color={c.muted} />
+                  <ChevronDown size={15} color={c.text2} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -1199,8 +1199,8 @@ export default function SourceControl() {
                     opacity: busy || !gates.canRemote ? 0.5 : 1,
                   })}
                 >
-                  {published ? <RefreshCcw size={15} color={c.soft} /> : <CloudUpload size={15} color={c.soft} />}
-                  <T size={font.control} weight="500" tone="soft" style={{ fontVariant: ['tabular-nums'] }}>
+                  {published ? <RefreshCcw size={15} color={c.text2} /> : <CloudUpload size={15} color={c.text2} />}
+                  <T size={font.control} weight="500" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                     {published ? `${behind}↓ ${ahead}↑` : tr('Publish')}
                   </T>
                 </Pressable>
@@ -1208,7 +1208,7 @@ export default function SourceControl() {
 
               {gates.operation ? (
                 <Notice
-                  tone="warn"
+                  tone="need"
                   icon={CircleAlert}
                   title={tr(gates.operation === 'rebase' ? 'Rebase in progress' : 'Merge in progress')}
                   actions={
@@ -1316,11 +1316,11 @@ export default function SourceControl() {
                     backgroundColor: pressed ? c.raised : c.raised2,
                   })}
                 >
-                  <GitPullRequest size={15} color={c.soft} />
+                  <GitPullRequest size={15} color={c.text2} />
                   <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                     {tr('All pull requests in {0}', { 0: binding.repoName })}
                   </T>
-                  <ChevronRight size={15} color={c.muted} />
+                  <ChevronRight size={15} color={c.text2} />
                 </Pressable>
               ) : null}
               <Segmented
@@ -1338,9 +1338,9 @@ export default function SourceControl() {
             tab === 'changes' ? (
               <View style={{ paddingHorizontal: space.l, paddingTop: space.l, gap: space.l }}>
                 {needle && !shownStaged.length && !shownUnstaged.length && !shownConflicted.length ? (
-                  <T tone="muted">{tr('No changed file matches.')}</T>
+                  <T tone="text2">{tr('No changed file matches.')}</T>
                 ) : null}
-                {!changeCount ? <T tone="muted">{tr('No changes in this checkout.')}</T> : null}
+                {!changeCount ? <T tone="text2">{tr('No changes in this checkout.')}</T> : null}
               </View>
             ) : (
               // Commits and stashes are short lists the host bounds, drawn whole below the tabs.
@@ -1375,7 +1375,7 @@ export default function SourceControl() {
                               height: 8,
                               borderRadius: 4,
                               borderWidth: 1.5,
-                              borderColor: x.incoming ? c.ok : x.pushed ? c.muted : c.accent,
+                              borderColor: x.incoming ? c.ok : x.pushed ? c.text2 : c.accent,
                               backgroundColor: x.incoming ? c.ok : x.pushed ? 'transparent' : c.accent,
                             }}
                           />
@@ -1383,20 +1383,20 @@ export default function SourceControl() {
                             <T size={font.body - 1} weight="500" numberOfLines={1}>
                               {x.subject}
                             </T>
-                            <T size={font.caption} tone="muted" numberOfLines={1}>
+                            <T size={font.caption} tone="text2" numberOfLines={1}>
                               {x.author} · {ago(x.at)}
                               {x.incoming ? ` · ${tr('not pulled')}` : x.pushed ? '' : ` · ${tr('not pushed')}`}
                             </T>
                           </View>
-                          <T size={font.caption} mono tone="muted" numberOfLines={1} style={{ flexShrink: 0 }}>
+                          <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
                             {x.oid.slice(0, 7)}
                           </T>
-                          <ChevronRight size={16} color={c.muted} />
+                          <ChevronRight size={16} color={c.text2} />
                         </Pressable>
                       </View>
                     ))
                   ) : (
-                    <T size={font.control} tone="muted" style={{ padding: space.l }}>
+                    <T size={font.control} tone="text2" style={{ padding: space.l }}>
                       {tr('No commits yet.')}
                     </T>
                   )
@@ -1418,21 +1418,21 @@ export default function SourceControl() {
                           backgroundColor: pressed ? c.pressed : 'transparent',
                         })}
                       >
-                        <Archive size={16} color={c.muted} />
+                        <Archive size={16} color={c.text2} />
                         <View style={{ flex: 1, gap: 2 }}>
                           <T size={font.body - 1} weight="500" numberOfLines={1}>
                             {stashTitle(s.subject)}
                           </T>
-                          <T size={font.caption} mono tone="muted" numberOfLines={1}>
+                          <T size={font.caption} mono tone="text2" numberOfLines={1}>
                             {s.ref}
                           </T>
                         </View>
-                        <ChevronRight size={16} color={c.muted} />
+                        <ChevronRight size={16} color={c.text2} />
                       </Pressable>
                     </View>
                   ))
                 ) : (
-                  <T size={font.control} tone="muted" style={{ padding: space.l }}>
+                  <T size={font.control} tone="text2" style={{ padding: space.l }}>
                     {tr('No saved stashes. Stash changes from the ⋯ menu to set them aside.')}
                   </T>
                 )}
@@ -1443,9 +1443,9 @@ export default function SourceControl() {
         {tab === 'changes' && binding && !binding.notGit && !gates.operation ? (
           <View
             style={{
-              backgroundColor: c.canvas,
+              backgroundColor: c.surface,
               borderTopWidth: 0.5,
-              borderTopColor: c.lineStrong,
+              borderTopColor: c.line2,
               paddingTop: space.s,
               paddingBottom: keyboard ? keyboard + space.s : Math.max(insets.bottom, space.s),
             }}
@@ -1466,7 +1466,7 @@ export default function SourceControl() {
                   onChangeText={setMessage}
                   multiline
                   placeholder={tr('Message (leave empty for AI to write one)')}
-                  placeholderTextColor={c.placeholder}
+                  placeholderTextColor={c.text3}
                   style={{
                     flex: 1,
                     color: c.text,
@@ -1552,7 +1552,7 @@ export default function SourceControl() {
               </View>
               <T
                 size={font.caption}
-                tone={blocked && blocked !== 'No changes in this checkout.' ? 'warn' : 'muted'}
+                tone={blocked && blocked !== 'No changes in this checkout.' ? 'need' : 'text2'}
                 style={{ textAlign: 'center' }}
               >
                 {blocked
@@ -1622,7 +1622,7 @@ export default function SourceControl() {
                   title={r}
                   help={project?.root ? `${project.root}/${r}` : undefined}
                   selected={r === repo}
-                  trailing={n ? <Pill tone="warn">{String(n)}</Pill> : null}
+                  trailing={n ? <Pill tone="need">{String(n)}</Pill> : null}
                   onPress={() => {
                     setRepo(r)
                     setSheet(null)
@@ -1700,7 +1700,7 @@ export default function SourceControl() {
         title={tr('Create branch')}
       >
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <T tone="muted">{tr('The new branch starts from {branch} and is checked out right away.', { branch })}</T>
+          <T tone="text2">{tr('The new branch starts from {branch} and is checked out right away.', { branch })}</T>
           <TextInput
             value={branchName}
             onChangeText={setBranchName}
@@ -1709,7 +1709,7 @@ export default function SourceControl() {
             autoCorrect={false}
             maxLength={200}
             placeholder="feature/name"
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             accessibilityLabel={tr('Branch name')}
             returnKeyType="done"
             onSubmitEditing={createBranch}

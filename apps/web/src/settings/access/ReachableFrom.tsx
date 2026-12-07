@@ -246,7 +246,7 @@ export function ReachableFrom({
             </p>
           )}
           {!status.tls && status.enabled && !isLoopback(status.host) && (
-            <p className={`${STATUS_LINE} text-warn`}>
+            <p className={`${STATUS_LINE} text-need`}>
               <TriangleAlert size={13} className="flex-none" aria-hidden />
               {encryptedLink
                 ? t(

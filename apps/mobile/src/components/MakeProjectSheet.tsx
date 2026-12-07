@@ -91,7 +91,7 @@ export function MakeProjectSheet({
   return (
     <Sheet open={open && !picking} onClose={() => !busy && !picking && onClose()} title={say('Make it a project?')}>
       <SheetScrollView contentContainerStyle={{ padding: space.l, gap: space.m }}>
-        <T size={font.control} tone="muted">
+        <T size={font.control} tone="text2">
           {page.capabilities.records || page.capabilities.ai
             ? say(
                 'This artifact keeps records or uses a model on this host, so it cannot go on the web as is. A project can have its own database and server.',
@@ -120,19 +120,19 @@ export function MakeProjectSheet({
             ))}
           </Card>
         ) : null}
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {mode === 'project' ? say('Folder in the project') : say('Project name')}
         </T>
         <TextField value={name} onChangeText={setName} maxLength={mode === 'project' ? 400 : 100} />
         {mode === 'new' ? (
           <Row onPress={changeParent} disabled={busy} accessibilityLabel={say('Change where the project goes')}>
-            <FolderOpen size={16} color={c.soft} />
+            <FolderOpen size={16} color={c.text2} />
             <View style={{ flex: 1 }}>
               <T numberOfLines={1}>
                 {parent ? say('In {0}', { 0: folderName(parent.path) }) : say('In the usual folder')}
               </T>
               {parent ? (
-                <T size={font.caption} tone="muted" numberOfLines={1} ellipsizeMode="head">
+                <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head">
                   {parent.path}
                 </T>
               ) : null}
@@ -149,7 +149,7 @@ export function MakeProjectSheet({
             />
           </View>
         )}
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {mode === 'project'
             ? say(
                 'Ramu writes the artifact’s sources and records to this folder in the project. A folder that already holds files is kept, and a numbered one is used instead.',

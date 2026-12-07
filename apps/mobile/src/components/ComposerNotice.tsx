@@ -32,7 +32,7 @@ export function ComposerNotice({
         minHeight: 44,
         paddingHorizontal: space.m,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: c.lineStrong,
+        borderBottomColor: c.line2,
       }}
     >
       <Pressable
@@ -44,14 +44,14 @@ export function ComposerNotice({
         }}
         style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.s }}
       >
-        <I size={15} color={warn ? c.warn : c.muted} strokeWidth={1.9} />
-        <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-          <T size={font.caption} weight="600" tone={warn ? 'warn' : 'text'}>
+        <I size={15} color={warn ? c.need : c.text2} strokeWidth={1.9} />
+        <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <T size={font.caption} weight="600" tone={warn ? 'need' : 'text'}>
             {title}
           </T>
           {` · ${detail}`}
         </T>
-        <ChevronDown size={12} color={c.muted} />
+        <ChevronDown size={12} color={c.text2} />
       </Pressable>
       <Pressable
         accessibilityRole="button"

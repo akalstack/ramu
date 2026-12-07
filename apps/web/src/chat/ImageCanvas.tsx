@@ -116,7 +116,7 @@ export function ImageCanvas({
 
   const percent = view ? `${Math.round(view.scale * 100)}%` : '…'
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-canvas">
+    <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-surface">
       <div
         ref={frameRef}
         role="region"
@@ -124,7 +124,7 @@ export function ImageCanvas({
         aria-label={t(
           'Image. Scroll or drag to move, pinch or hold Command or Control and scroll to zoom, 0 to fit, 1 for actual size.',
         )}
-        className={`absolute inset-0 touch-none overflow-hidden outline-none focus-visible:[box-shadow:inset_0_0_0_2px_var(--line-strong)] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className={`absolute inset-0 touch-none overflow-hidden outline-none focus-visible:[box-shadow:inset_0_0_0_2px_var(--line-2)] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         onDoubleClick={(event) => (moved ? fit() : zoom(() => 1, placeOf(event)))}
         onPointerDown={(event) => {
           if (event.button !== 0 && event.button !== 1) return

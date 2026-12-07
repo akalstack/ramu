@@ -242,15 +242,15 @@ export default function PageScreen() {
         scheme,
         background: c.window,
         foreground: c.text,
-        muted: c.muted,
+        muted: c.text2,
         primary: c.accent,
         surface: c.raised2,
-        surfaceRaised: c.bubble,
+        surfaceRaised: c.sunken,
         codeBackground: c.code,
         button: c.primary,
         buttonForeground: c.primaryInk,
         success: c.ok,
-        warning: c.warn,
+        warning: c.need,
         danger: c.bad,
       }),
     [c, scheme],
@@ -450,7 +450,7 @@ export default function PageScreen() {
       />
       <View style={{ flex: 1 }}>
         {error && !document ? (
-          <T tone="muted" style={{ padding: space.l }}>
+          <T tone="text2" style={{ padding: space.l }}>
             {error}
           </T>
         ) : null}
@@ -486,7 +486,7 @@ export default function PageScreen() {
           <View style={{ paddingHorizontal: space.l, paddingVertical: space.s, backgroundColor: c.badWash }}>
             <T size={font.caption}>{say('Some changes made offline were not saved:')}</T>
             {conflicts.map((conflict, index) => (
-              <T key={index} size={font.caption} tone="muted">
+              <T key={index} size={font.caption} tone="text2">
                 {conflict}
               </T>
             ))}
@@ -503,7 +503,7 @@ export default function PageScreen() {
               paddingVertical: space.s,
             }}
           >
-            <T size={font.caption} tone="muted" style={{ flex: 1 }} numberOfLines={2}>
+            <T size={font.caption} tone="text2" style={{ flex: 1 }} numberOfLines={2}>
               {running.steps.at(-1)?.text ?? running.task}
             </T>
             <Button
@@ -538,14 +538,14 @@ export default function PageScreen() {
         ) : null}
         {picked ? (
           <View style={{ gap: space.s, paddingHorizontal: space.l, paddingVertical: space.s }}>
-            <T size={font.caption} tone="muted" numberOfLines={1}>
+            <T size={font.caption} tone="text2" numberOfLines={1}>
               {picked.text || picked.selector}
             </T>
             <TextInput
               autoFocus
               accessibilityLabel={say('What should change here?')}
               placeholder={say('What should change here?')}
-              placeholderTextColor={c.muted}
+              placeholderTextColor={c.text2}
               value={change}
               onChangeText={setChange}
               style={{ minHeight: 44, padding: space.m, borderRadius: 10, backgroundColor: c.fill, color: c.text }}
@@ -574,12 +574,12 @@ export default function PageScreen() {
               multiline
               accessibilityLabel={say('Ask about this artifact')}
               placeholder={say('Ask about this artifact')}
-              placeholderTextColor={c.muted}
+              placeholderTextColor={c.text2}
               value={about}
               onChangeText={setAbout}
               style={{ minHeight: 64, padding: space.m, borderRadius: 10, backgroundColor: c.fill, color: c.text }}
             />
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('A new thread starts with this artifact attached. It works with its usual access and approvals.')}
             </T>
             <View style={{ flexDirection: 'row', gap: space.s }}>
@@ -600,7 +600,7 @@ export default function PageScreen() {
             <TextInput
               accessibilityLabel={say('Ask this artifact')}
               placeholder={say('Ask this artifact, such as “how much on food in March?”')}
-              placeholderTextColor={c.muted}
+              placeholderTextColor={c.text2}
               value={question}
               onChangeText={setQuestion}
               onSubmitEditing={ask}
@@ -621,7 +621,7 @@ export default function PageScreen() {
             <T>{answer.status === 'done' ? (answerValue.text ?? '') : (answer.error ?? say('No answer.'))}</T>
             {(Array.isArray(answerValue.rows) ? answerValue.rows : []).slice(0, 8).map((row, index) =>
               typeof row?.value === 'number' ? (
-                <T key={index} size={font.caption} tone="muted">
+                <T key={index} size={font.caption} tone="text2">
                   {String(row.label ?? '')}: {row.value.toLocaleString()}
                 </T>
               ) : null,
@@ -644,7 +644,7 @@ export default function PageScreen() {
         ) : null}
         {frameError ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.l }}>
-            <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+            <T size={font.caption} tone="text2" style={{ flex: 1 }}>
               {frameError}
             </T>
             <Button
@@ -817,7 +817,7 @@ export default function PageScreen() {
               : null}
           </Card>
           {page && !shared && declaredCapabilities(page.capabilities).length ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Change what this artifact may use in Artifact settings on the desktop.')}
             </T>
           ) : null}
@@ -827,7 +827,7 @@ export default function PageScreen() {
                 <Image source={{ uri: version.preview }} resizeMode="contain" style={{ height: 160, width: '100%' }} />
               ) : null}
               <T weight="600">v{version.reference.version}</T>
-              <T tone="muted">{version.reference.changes ?? version.reference.summary}</T>
+              <T tone="text2">{version.reference.changes ?? version.reference.summary}</T>
               {version.reference.version !== page?.version && !viewer ? (
                 <Button
                   kind="secondary"
@@ -919,7 +919,7 @@ export default function PageScreen() {
                           key={at}
                           style={
                             run.style === 'marker'
-                              ? { color: c.muted }
+                              ? { color: c.text2 }
                               : run.style === 'bold'
                                 ? { fontWeight: '700' }
                                 : run.style === 'italic'
@@ -958,7 +958,7 @@ export default function PageScreen() {
                 }}
               />
             )}
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Saving makes v{version}, marked Edited by you.', { version: editing.base + 1 })}
             </T>
             <Button
@@ -997,7 +997,7 @@ export default function PageScreen() {
               <View key={name} style={{ gap: 2 }}>
                 <T>• {grantText(say, name, page)}</T>
                 {name === 'mail' || name === 'calendar' ? (
-                  <T size={font.caption} tone="muted" style={{ paddingLeft: space.m }}>
+                  <T size={font.caption} tone="text2" style={{ paddingLeft: space.m }}>
                     {accounts.filter((account) => account[name]).length
                       ? accounts
                           .filter((account) => account[name])
@@ -1010,7 +1010,7 @@ export default function PageScreen() {
                 ) : null}
               </View>
             ))}
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('The artifact never sees your keys or other artifacts. Change this later in Artifact settings.')}
             </T>
             <Button

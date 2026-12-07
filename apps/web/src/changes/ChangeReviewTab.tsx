@@ -249,7 +249,7 @@ export function ChangeReviewTab({
       )}
       {review && (
         <>
-          <div className="pair-review-bar sticky top-0 z-20 m-[0_-8px] bg-canvas [border-bottom:var(--pane-border-width)_solid_var(--pane-border-color)]">
+          <div className="pair-review-bar sticky top-0 z-20 m-[0_-8px] bg-surface [border-bottom:var(--pane-border-width)_solid_var(--pane-border-color)]">
             <ReviewBranchContext branches={branches} error={branchError} />
             <ReviewToolbar
               review={review}
@@ -310,7 +310,7 @@ export function ChangeReviewTab({
             >
               {large && (
                 // Pinned under the toolbar so the file count and Previous/Next stay in reach; file headers pin beneath it.
-                <div className="sticky top-(--review-toolbar-height,44px) z-12 h-[52px] bg-canvas pb-2">
+                <div className="sticky top-(--review-toolbar-height,44px) z-12 h-[52px] bg-surface pb-2">
                   <LargeDiffBanner
                     oneAtATime={oneAtATime}
                     activeIndex={activeIndex}

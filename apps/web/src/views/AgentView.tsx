@@ -344,6 +344,12 @@ export const AgentView = memo(function AgentView({
     (block) => block.kind === 'event' && block.event.kind === 'user' && block.event.from?.kind === 'thread-report',
   )
   const live = session ? LIVE.includes(session.state) : false
+  const pendingApprovals = live
+    ? events.filter(
+        (e): e is Extract<AgentEvent, { kind: 'permission-request' }> =>
+          e.kind === 'permission-request' && !outcomes.has(e.requestId),
+      )
+    : []
   const pendingQuestions = events.filter(
     (e): e is Extract<AgentEvent, { kind: 'question' | 'elicitation' | 'secret-request' }> =>
       (e.kind === 'question' || e.kind === 'elicitation' || e.kind === 'secret-request') &&
@@ -902,6 +908,20 @@ export const AgentView = memo(function AgentView({
       stick.current = true
       scrollToEnd.current?.()
       setSubmissions(submissionsRef.current)
+      // A reply typed while an approval waits answers it: the request is declined and the message tells the agent
+      // what to do instead.
+      await Promise.allSettled(
+        pendingApprovals.map((request) =>
+          host.invoke(
+            'agent.replyPermission',
+            view.sessionId,
+            request.requestId,
+            false,
+            'The user declined this and sent a message instead; follow that message.',
+            'once',
+          ),
+        ),
+      )
       deliver(item.id)
     }, true)
   const submissionsRef = useRef(submissions)
@@ -1427,7 +1447,7 @@ export const AgentView = memo(function AgentView({
                   {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                   {doneNote && (
                     // A done thread holds automatic turns; sending a message or Reopen continues it.
-                    <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-soft">
+                    <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
                       <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">
                         {translate('This thread is done.')}{' '}
@@ -1573,7 +1593,7 @@ export const AgentView = memo(function AgentView({
                     // An archived thread takes no messages; it is unarchived first, which is offered here.
                     <div className="mx-auto mb-3 flex w-full max-w-(--chat-column-width) items-center gap-3 rounded-(--radius-l) bg-card px-4 py-3 text-control">
                       <Archive size={16} className="text-muted-foreground" />
-                      <span className="flex-1 text-soft">{translate('This thread is archived.')}</span>
+                      <span className="flex-1 text-muted-foreground">{translate('This thread is archived.')}</span>
                       <Button
                         size="sm"
                         variant="secondary"

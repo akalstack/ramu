@@ -78,7 +78,7 @@ export const chatMarkdownComponents: Components = {
         checked={!!checked}
         disabled
         className={cn(
-          'size-3.5 shrink-0 data-checked:border-muted-foreground! data-checked:bg-muted-foreground! data-checked:text-canvas! dark:data-checked:bg-muted-foreground!',
+          'size-3.5 shrink-0 data-checked:border-muted-foreground! data-checked:bg-muted-foreground! data-checked:text-surface! dark:data-checked:bg-muted-foreground!',
           className,
         )}
       />

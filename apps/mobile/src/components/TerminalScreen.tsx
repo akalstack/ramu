@@ -629,7 +629,7 @@ export function TerminalScreen({
             </SheetGroup>
           )
         })}
-        <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
           {say('Shells keep running in their own workspace while you look at another.')}
         </T>
       </Sheet>

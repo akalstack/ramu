@@ -27,7 +27,8 @@ import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const anyHost = invokeOn as unknown as Invoke
 
-const LINE_CLASS = 'mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-soft'
+const LINE_CLASS =
+  'mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground'
 
 /**
  * **Start now** for a start waiting for room, or **Continue now** for a thread's next turn waiting for it: it goes ahead
@@ -188,7 +189,7 @@ export function HostPressureChip({
           />
         }
       >
-        <span className="size-1.5 flex-none rounded-full bg-warn" aria-hidden="true" />
+        <span className="size-1.5 flex-none rounded-full bg-need" aria-hidden="true" />
         {memory ? t('Low memory') : t(mac ? 'Mac busy' : 'Computer busy')}
       </PopoverTrigger>
       <PopoverContent
@@ -264,7 +265,7 @@ function HostPressureDetails({
           ? t(mac ? 'This Mac is low on memory' : 'This computer is low on memory')
           : t(mac ? 'This Mac is busy' : 'This computer is busy')}
       </p>
-      <p className="m-0 text-caption text-soft">
+      <p className="m-0 text-caption text-muted-foreground">
         {memory
           ? host.memory
             ? t('{0} free of {1}.', {
@@ -281,7 +282,7 @@ function HostPressureDetails({
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption" aria-label={t('Using the most')}>
           {threads.map((thread) => (
             <li key={thread.taskId} className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-soft">{title(thread)}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{title(thread)}</span>
               <span className="flex-none tabular-nums text-muted-foreground">
                 {memory ? memorySize(thread.rssBytes) : cpuPercent(thread.cpu, cores)}
               </span>
@@ -289,7 +290,7 @@ function HostPressureDetails({
           ))}
           {other !== null && other >= 1 && (
             <li className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-soft">{t('Other apps')}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{t('Other apps')}</span>
               <span className="flex-none tabular-nums text-muted-foreground">{cpuPercent(other, cores)}</span>
             </li>
           )}

@@ -43,7 +43,7 @@ function Swatches({ theme, scheme }: { theme: RamuTheme; scheme: 'light' | 'dark
             borderRadius: radius.xs,
             backgroundColor: theme[scheme].colors[role],
             borderWidth: 1,
-            borderColor: c.lineStrong,
+            borderColor: c.line2,
           }}
         />
       ))}
@@ -182,7 +182,7 @@ export function ThemeLibrary() {
                 icon={Ellipsis}
                 label={t('Theme actions for {0}', { '0': label })}
                 size={36}
-                tone="muted"
+                tone="text2"
                 onPress={() => setActing(item)}
               />
             </View>
@@ -277,7 +277,7 @@ export function ThemeLibrary() {
                   >
                     <View style={{ flex: 1, gap: 6 }}>
                       <T weight="500">{entry.theme.name}</T>
-                      <T size={font.caption} tone="muted">
+                      <T size={font.caption} tone="text2">
                         {t('From the {0} plugin', { '0': entry.plugin })}
                       </T>
                       <Swatches theme={entry.theme} scheme={scheme} />
@@ -313,7 +313,7 @@ export function ThemeLibrary() {
       </Hint>
       <Sheet open={importing} onClose={() => setImporting(false)} title={t('Import theme')}>
         <View style={{ padding: space.l, gap: space.s }}>
-          <T tone="muted" size={font.caption}>
+          <T tone="text2" size={font.caption}>
             {t('Open a .ramu-theme or .ramu-theme.json file, or paste a theme’s text.')}
           </T>
           <Button title={t('Choose a file')} disabled={busy} onPress={() => void fromFile()} />
@@ -328,7 +328,7 @@ export function ThemeLibrary() {
       </Sheet>
       <Sheet open={asking} onClose={() => setAsking(false)} title={t('Create a theme with AI')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <T tone="muted" size={font.caption}>
+          <T tone="text2" size={font.caption}>
             {t(
               'A thread opens where an agent designs it with you: colors, wallpapers, fonts and icons. Each draft previews on the whole app; reply to change it and keep the one you like.',
             )}
@@ -341,7 +341,7 @@ export function ThemeLibrary() {
             maxLength={2000}
             accessibilityLabel={t('Describe the theme')}
             placeholder={t('e.g. cozy pastel with rounded icons, or a sharp neon terminal look')}
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             style={[field, { minHeight: 88, textAlignVertical: 'top' }]}
           />
           {notice ? <T tone="bad">{notice}</T> : null}

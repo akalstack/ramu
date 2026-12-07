@@ -32,7 +32,7 @@ export function CommentField(props: {
       multiline
       maxLength={COMMENT_MAX}
       placeholder={props.placeholder}
-      placeholderTextColor={c.placeholder}
+      placeholderTextColor={c.text3}
       accessibilityLabel={props.label}
       style={{
         color: c.text,
@@ -118,7 +118,7 @@ export function ReactionRow({
       <IconButton
         icon={SmilePlus}
         label={say('Add a reaction')}
-        tone={open ? 'accent' : 'muted'}
+        tone={open ? 'accent' : 'text2'}
         size={32}
         disabled={disabled}
         onPress={() => setOpen((value) => !value)}
@@ -180,7 +180,7 @@ export function PullRequestComments({
 
   return (
     <View style={{ gap: space.s }}>
-      <T size={font.control} weight="600" tone="muted">
+      <T size={font.control} weight="600" tone="text2">
         {say('Comments')}
       </T>
       {readError ? (
@@ -188,7 +188,7 @@ export function PullRequestComments({
           {readError}
         </T>
       ) : comments === null ? (
-        <T tone="muted">{say('Loading…')}</T>
+        <T tone="text2">{say('Loading…')}</T>
       ) : null}
       {comments?.map((comment) => (
         <Card key={comment.id} style={{ padding: space.m, gap: space.s }}>
@@ -197,7 +197,7 @@ export function PullRequestComments({
               {comment.author ?? say('Someone')}
             </T>
             {comment.bot ? (
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('bot')}
               </T>
             ) : null}
@@ -206,7 +206,7 @@ export function PullRequestComments({
               <IconButton
                 icon={Pencil}
                 label={say('Edit comment')}
-                tone="muted"
+                tone="text2"
                 size={36}
                 disabled={busy}
                 onPress={() => setEditing({ id: comment.id, body: comment.body })}
@@ -216,7 +216,7 @@ export function PullRequestComments({
               <IconButton
                 icon={Trash2}
                 label={say('Delete comment')}
-                tone="muted"
+                tone="text2"
                 size={36}
                 disabled={busy}
                 onPress={() => void act({ kind: 'delete-comment', commentId: comment.id })}

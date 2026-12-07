@@ -76,7 +76,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
           onBlur={() => setDraft(null)}
           onSubmitEditing={go}
           placeholder={t('Search or enter a web address')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType={Platform.OS === 'ios' ? 'web-search' : 'url'}
@@ -87,7 +87,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
             height: 40,
             borderRadius: radius.full,
             borderWidth: 1,
-            borderColor: c.lineStrong,
+            borderColor: c.line2,
             backgroundColor: c.fill,
             paddingHorizontal: space.l,
             color: c.text,
@@ -96,7 +96,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
         />
       </View>
       {forward ? (
-        <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
           {translate(
             language,
             'From port {0} on the host, for this phone only. Closes in 30 minutes or when you leave.',
@@ -109,7 +109,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
       {failed ? (
         <View style={{ padding: space.l, gap: space.m }}>
           <T weight="600">{t('This page did not load on this phone.')}</T>
-          <T tone="muted">
+          <T tone="text2">
             {forward
               ? t('Check that the dev server is still running on the host, or go back to the host browser.')
               : t('Check that this phone can reach the address, or go back to the host browser.')}
@@ -156,7 +156,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
               pointerEvents="none"
               style={{ position: 'absolute', top: space.l, left: 0, right: 0, alignItems: 'center' }}
             >
-              <ActivityIndicator color={c.soft} />
+              <ActivityIndicator color={c.text2} />
             </View>
           ) : null}
         </View>

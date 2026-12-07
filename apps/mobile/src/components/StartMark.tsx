@@ -23,13 +23,13 @@ export function StartMark({ mark, size = 48 }: { mark: Mark; size?: number }) {
       }}
     >
       {mark.kind === 'initial' || (mark.kind === 'topic' && mark.icon) ? (
-        <Text style={{ fontSize: glyph, fontWeight: '600', color: c.soft }}>
+        <Text style={{ fontSize: glyph, fontWeight: '600', color: c.text2 }}>
           {mark.kind === 'initial' ? mark.letter : mark.icon}
         </Text>
       ) : mark.kind === 'folder' ? (
-        <Folder size={glyph} color={c.soft} />
+        <Folder size={glyph} color={c.text2} />
       ) : (
-        <Hash size={glyph} color={c.soft} />
+        <Hash size={glyph} color={c.text2} />
       )}
     </View>
   )

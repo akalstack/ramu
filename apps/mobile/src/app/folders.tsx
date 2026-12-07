@@ -239,7 +239,7 @@ export default function HostFolders() {
           autoCorrect={false}
           keyboardType="url"
           placeholder={say('Folder path on the host, like ~/code or /Volumes/Drive')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           accessibilityLabel={say('Folder path')}
           style={{ flex: 1, color: c.text, fontSize: font.body, paddingVertical: space.s }}
         />
@@ -251,7 +251,7 @@ export default function HostFolders() {
           disabled={!!opening || !typedFolderPath(typing)}
           onPress={goTo}
         />
-        <IconButton icon={X} label={say('Cancel')} size={34} tone="muted" onPress={() => setTyping(null)} />
+        <IconButton icon={X} label={say('Cancel')} size={34} tone="text2" onPress={() => setTyping(null)} />
       </View>
     )
 
@@ -297,7 +297,7 @@ export default function HostFolders() {
         subtitle={host?.name}
       />
       {wanted ? (
-        <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {say('Choose the folder to clone it into.')}
         </T>
       ) : null}
@@ -314,12 +314,12 @@ export default function HostFolders() {
           {(places?.length ?? 0) > 1 ? (
             <>
               <Chip small icon={HardDrive} label={say('Locations')} onPress={showLocations} />
-              <ChevronRight size={12} color={c.placeholder} />
+              <ChevronRight size={12} color={c.text3} />
             </>
           ) : null}
           {crumbs.map((crumb, index) => (
             <View key={crumb.path} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              {index ? <ChevronRight size={12} color={c.placeholder} /> : null}
+              {index ? <ChevronRight size={12} color={c.text3} /> : null}
               <Chip
                 small
                 label={crumb.name}
@@ -331,7 +331,7 @@ export default function HostFolders() {
               />
             </View>
           ))}
-          {opening ? <ActivityIndicator size="small" color={c.muted} style={{ marginLeft: space.xs }} /> : null}
+          {opening ? <ActivityIndicator size="small" color={c.text2} style={{ marginLeft: space.xs }} /> : null}
         </HScroll>
       ) : null}
       {/* A folder can hold thousands of others; only the rows near the screen are mounted. */}
@@ -348,14 +348,14 @@ export default function HostFolders() {
               accessibilityLabel={folder.repo ? `${folder.name}, ${say('Git repository')}` : folder.name}
               style={opening === folder.path ? { backgroundColor: c.pressed } : undefined}
             >
-              {folder.repo ? <FolderGit2 size={16} color={c.accent} /> : <Folder size={16} color={c.soft} />}
+              {folder.repo ? <FolderGit2 size={16} color={c.accent} /> : <Folder size={16} color={c.text2} />}
               <T style={{ flex: 1 }} numberOfLines={1}>
                 {folder.name}
               </T>
               {opening === folder.path ? (
                 <ActivityIndicator size="small" color={c.accent} />
               ) : (
-                <ChevronRight size={15} color={c.muted} />
+                <ChevronRight size={15} color={c.text2} />
               )}
             </Row>
           </View>
@@ -366,7 +366,7 @@ export default function HostFolders() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: space.xl }}
-        style={{ backgroundColor: c.canvas }}
+        style={{ backgroundColor: c.surface }}
         ListHeaderComponent={
           <>
             {error ? (
@@ -397,7 +397,7 @@ export default function HostFolders() {
                 error ? null : (
                   <View style={{ alignItems: 'center', gap: space.s, margin: space.xl }}>
                     <PageLoader color={c.accent} />
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {say('Loading folders…')}
                     </T>
                   </View>
@@ -417,17 +417,17 @@ export default function HostFolders() {
                           <Divider inset={ROW_INSET} />
                         ) : null}
                         <Row onPress={() => open(place.path)} accessibilityState={{ busy: opening === place.path }}>
-                          <Icon size={16} color={c.soft} />
+                          <Icon size={16} color={c.text2} />
                           <View style={{ flex: 1 }}>
                             <T numberOfLines={1}>{placeLabel(place, say)}</T>
-                            <T size={font.caption} tone="muted" numberOfLines={1} ellipsizeMode="head">
+                            <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head">
                               {place.path}
                             </T>
                           </View>
                           {opening === place.path ? (
                             <ActivityIndicator size="small" color={c.accent} />
                           ) : (
-                            <ChevronRight size={15} color={c.muted} />
+                            <ChevronRight size={15} color={c.text2} />
                           )}
                         </Row>
                       </View>
@@ -466,7 +466,7 @@ export default function HostFolders() {
                       autoCapitalize="none"
                       autoCorrect={false}
                       placeholder={say('Folder name')}
-                      placeholderTextColor={c.placeholder}
+                      placeholderTextColor={c.text3}
                       accessibilityLabel={say('Folder name')}
                       style={{ flex: 1, color: c.text, fontSize: font.body, paddingVertical: space.s }}
                     />
@@ -478,7 +478,7 @@ export default function HostFolders() {
                       disabled={busy || !naming.trim()}
                       onPress={createFolder}
                     />
-                    <IconButton icon={X} label={say('Cancel')} size={34} tone="muted" onPress={() => setNaming(null)} />
+                    <IconButton icon={X} label={say('Cancel')} size={34} tone="text2" onPress={() => setNaming(null)} />
                   </View>
                 )}
                 {/* A repository asked for by name clones with the button below, with no search for it. */}
@@ -502,7 +502,7 @@ export default function HostFolders() {
         }
         ListEmptyComponent={
           listing ? (
-            <T tone="muted" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
+            <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
               {say('No folders here')}
             </T>
           ) : null
@@ -513,7 +513,7 @@ export default function HostFolders() {
         <View
           style={{
             borderTopWidth: 0.5,
-            borderTopColor: c.lineStrong,
+            borderTopColor: c.line2,
             paddingTop: space.s,
             paddingBottom: keyboard ? keyboard + space.s : Math.max(insets.bottom, space.s),
           }}
@@ -559,7 +559,7 @@ export default function HostFolders() {
             )}
             <T
               size={font.caption}
-              tone="muted"
+              tone="text2"
               numberOfLines={refused ? 2 : 1}
               ellipsizeMode={refused ? 'tail' : 'head'}
               style={{ textAlign: 'center' }}
@@ -656,14 +656,14 @@ function CloneRepository({
       contentContainerStyle={{ paddingBottom: space.xl * 2 }}
     >
       <Row onPress={onBack} disabled={!!cloning} style={{ minHeight: 40, paddingVertical: space.xs }}>
-        <ChevronLeft size={16} color={c.soft} />
-        <T tone="soft" style={{ flex: 1 }}>
+        <ChevronLeft size={16} color={c.text2} />
+        <T tone="text2" style={{ flex: 1 }}>
           {say('Back to folders')}
         </T>
       </Row>
       <T
         size={font.caption}
-        tone="muted"
+        tone="text2"
         numberOfLines={1}
         ellipsizeMode="head"
         style={{ paddingHorizontal: space.l, paddingBottom: space.s }}
@@ -681,7 +681,7 @@ function CloneRepository({
           backgroundColor: c.fill,
         }}
       >
-        <Search size={15} color={c.muted} />
+        <Search size={15} color={c.text2} />
         <TextInput
           autoFocus
           value={query}
@@ -690,11 +690,11 @@ function CloneRepository({
           autoCapitalize="none"
           autoCorrect={false}
           placeholder={say('Search GitHub repositories')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           accessibilityLabel={say('Search GitHub repositories')}
           style={field}
         />
-        {searching ? <ActivityIndicator size="small" color={c.muted} /> : null}
+        {searching ? <ActivityIndicator size="small" color={c.text2} /> : null}
       </View>
       {error ? (
         <T tone="bad" size={font.control} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
@@ -724,25 +724,25 @@ function CloneRepository({
                     <T weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
                       {repository.fullName}
                     </T>
-                    {repository.private ? <Lock size={12} color={c.muted} /> : null}
+                    {repository.private ? <Lock size={12} color={c.text2} /> : null}
                   </View>
                   {mine ? (
                     <T size={font.caption} tone="accent">
                       {status}
                     </T>
                   ) : repository.description ? (
-                    <T size={font.caption} tone="muted" numberOfLines={2}>
+                    <T size={font.caption} tone="text2" numberOfLines={2}>
                       {repository.description}
                     </T>
                   ) : null}
                 </View>
-                {mine ? <ActivityIndicator size="small" color={c.accent} /> : <Download size={15} color={c.muted} />}
+                {mine ? <ActivityIndicator size="small" color={c.accent} /> : <Download size={15} color={c.text2} />}
               </Row>
             </View>
           )
         })}
         {results && !results.length && !searching && !error ? (
-          <T tone="muted" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
+          <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
             {say('No repositories found')}
           </T>
         ) : null}
@@ -759,7 +759,7 @@ function CloneRepository({
             autoCorrect={false}
             keyboardType="url"
             placeholder="https://github.com/owner/repo.git"
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             accessibilityLabel={say('Or paste a Git URL')}
             style={field}
           />

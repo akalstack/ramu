@@ -86,7 +86,7 @@ export function ChoreSteps({ taskId }: { taskId: string }) {
     >
       {recent.map((step) => (
         <div key={step.id} className="flex min-h-7 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-soft" title={step.why}>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground" title={step.why}>
             {step.why}
           </span>
           <span className="flex-none text-muted-foreground tabular-nums">

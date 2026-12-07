@@ -61,10 +61,14 @@ export function GitInspectorHead({
           <GitBranch size={12} />
           <span>{status.branch}</span>
           {!!status.behind && (
-            <span className="git-count inline-flex items-center gap-0.5 text-soft tabular-nums">↓{status.behind}</span>
+            <span className="git-count inline-flex items-center gap-0.5 text-muted-foreground tabular-nums">
+              ↓{status.behind}
+            </span>
           )}
           {!!status.ahead && (
-            <span className="git-count inline-flex items-center gap-0.5 text-soft tabular-nums">↑{status.ahead}</span>
+            <span className="git-count inline-flex items-center gap-0.5 text-muted-foreground tabular-nums">
+              ↑{status.ahead}
+            </span>
           )}
         </span>
       )}

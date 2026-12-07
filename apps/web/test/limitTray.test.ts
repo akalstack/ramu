@@ -23,7 +23,7 @@ vi.mock('@/components/desktop-button', () => ({
     createElement('button', { 'data-variant': variant, ...props }),
 }))
 
-const { LimitTrayRow, ProviderWaitIcon } = await import('../src/models/ProviderWait')
+const { LimitTrayRow } = await import('../src/models/ProviderWait')
 const { limitPlaceholder, limitResume, limitTrayCopy, resumeTime } = await import('../src/models/limitCopy')
 const { autoResumeControl, autoResumeEntries, autoResumeSection } = await import('../src/models/autoResumeMenu')
 
@@ -153,12 +153,6 @@ it('turns the empty-box play button into Try again only when the tray makes it p
   expect(limitResume(limitTrayView(known, true, NOW))).toEqual({ active: false })
   expect(limitResume(limitTrayView(guessed, true, NOW))).toMatchObject({ active: true, label: 'Try again' })
   expect(limitResume(limitTrayView(passed, false, NOW))).toMatchObject({ active: true, label: 'Resume' })
-})
-
-it('labels the sidebar icon "Limit reached" with the reset', () => {
-  const html = renderToStaticMarkup(createElement(ProviderWaitIcon, { retryAt: AT }))
-  expect(html).toContain(`Limit reached · resumes around ${resumeTime(AT)}`)
-  expect(html).not.toContain('Waiting')
 })
 
 it('keeps "Limit reached" and "Goal paused" as separate labels', () => {

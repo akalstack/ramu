@@ -46,7 +46,7 @@ export default function ActivityRoute() {
       <Header title={say('Ongoing work')} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
         <PageLoader />
-        <T tone="muted">{say('Opening your workspace…')}</T>
+        <T tone="text2">{say('Opening your workspace…')}</T>
       </View>
     </Screen>
   )

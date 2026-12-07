@@ -73,7 +73,7 @@ export function SkillCopyUpdateReview({
             <section key={field} className="flex flex-col gap-2 mb-3">
               <strong>{field === 'content' ? t('Instructions') : t('When to use it')}</strong>
               {value.conflict && (
-                <p className="m-0 text-warn">{t('Both your copy and the source changed. Review this field.')}</p>
+                <p className="m-0 text-need">{t('Both your copy and the source changed. Review this field.')}</p>
               )}
               <details>
                 <summary>{t('Compare versions')}</summary>
@@ -152,7 +152,7 @@ export function SkillCopyUpdateReview({
                   )}
                   {file.conflict && (
                     <div className="flex items-center gap-2">
-                      <span className="text-warn">{t('Both versions changed')}</span>
+                      <span className="text-need">{t('Both versions changed')}</span>
                       <Dropdown
                         label={file.path}
                         value={copyDraft.files[file.path] ?? ''}

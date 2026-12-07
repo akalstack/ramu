@@ -59,35 +59,35 @@ export function GoalVerifySheet({
       <SheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <View style={{ gap: 4 }}>
-            <T size={font.caption} weight="600" tone="muted">
+            <T size={font.caption} weight="600" tone="text2">
               {t.verifyCurrent}
             </T>
             {facts.command ? (
-              <T tone="soft" copyable={facts.command} style={mono}>
+              <T tone="text2" copyable={facts.command} style={mono}>
                 {facts.command}
               </T>
             ) : (
-              <T size={font.control} tone="muted">
+              <T size={font.control} tone="text2">
                 {t.verifyNone}
               </T>
             )}
           </View>
           {check && how ? (
             <View style={{ gap: 4 }}>
-              <T size={font.caption} weight="600" tone="muted">
+              <T size={font.caption} weight="600" tone="text2">
                 {t.verifyLastCheck}
               </T>
-              <T size={font.control} tone={check.ok ? 'ok' : 'warn'}>
+              <T size={font.control} tone={check.ok ? 'ok' : 'need'}>
                 {how.key === 'verifyExit' ? fill(t.verifyExit, how.code ?? 0) : t[how.key]}
                 {' · '}
-                <T tone="soft" style={mono}>
+                <T tone="text2" style={mono}>
                   {check.command}
                 </T>
               </T>
               {check.tail ? (
                 <View style={{ backgroundColor: c.fill, borderRadius: radius.s, padding: space.s, maxHeight: 140 }}>
                   <ScrollView nestedScrollEnabled>
-                    <T tone="soft" copyable={check.tail} style={mono}>
+                    <T tone="text2" copyable={check.tail} style={mono}>
                       {check.tail}
                     </T>
                   </ScrollView>
@@ -100,7 +100,7 @@ export function GoalVerifySheet({
             onChangeText={setDraft}
             accessibilityLabel={t.verifyCommand}
             placeholder={t.verifyField}
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             autoCapitalize="none"
             autoCorrect={false}
             spellCheck={false}
@@ -116,7 +116,7 @@ export function GoalVerifySheet({
               minHeight: 46,
             }}
           />
-          <T size={font.caption} tone={view.tooLong || error ? 'bad' : 'muted'}>
+          <T size={font.caption} tone={view.tooLong || error ? 'bad' : 'text2'}>
             {error ?? (view.tooLong ? fill(t.verifyTooLong, VERIFY_LIMIT) : t.verifyHint)}
           </T>
           <View style={{ flexDirection: 'row', gap: space.m, justifyContent: 'flex-end' }}>

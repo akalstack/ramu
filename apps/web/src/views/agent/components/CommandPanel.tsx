@@ -59,7 +59,7 @@ export function CommandPanel({
     <aside className={SIDE_PANEL_CLASS} aria-label={t('Command')}>
       <header className={cn(PANEL_HEADER_CLASS, 'min-h-14 gap-2.5 py-2 [border-bottom:1px_solid_var(--line)]')}>
         <span
-          className="grid size-7 flex-none place-items-center rounded-(--radius-s) bg-accent text-soft"
+          className="grid size-7 flex-none place-items-center rounded-(--radius-s) bg-accent text-muted-foreground"
           aria-hidden="true"
         >
           <SquareTerminal size={15} />
@@ -100,7 +100,7 @@ export function CommandPanel({
           <pre
             tabIndex={0}
             aria-label={t('Input')}
-            className="m-0 max-h-40 overflow-auto scroll-fade-y whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft"
+            className="m-0 max-h-40 overflow-auto scroll-fade-y whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-muted-foreground"
           >
             {input}
           </pre>

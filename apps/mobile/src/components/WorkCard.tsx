@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LifecycleChip } from './LifecycleChip'
-import { ActivityIndicator, Linking, Pressable, TextInput, View } from 'react-native'
+import { Linking, Pressable, TextInput, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
@@ -19,19 +19,7 @@ import {
   type WorkCardAnswer,
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
-import {
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  CircleX,
-  GitFork,
-  GitPullRequest,
-  Rocket,
-  Target,
-  TriangleAlert,
-} from '../icons'
+import { ChevronDown, ChevronRight, CircleAlert, GitFork, GitPullRequest, Rocket, Target } from '../icons'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -39,6 +27,8 @@ import { font, radius, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
 import { Button, Card, Sheet, T } from './ui'
+import { StatusGlyph } from './StatusGlyph'
+import type { StatusKind } from '@ramu/shared/tokens'
 
 /** How the goal's latest quick check ended, in the card's few words. */
 const QUICK_OUTCOME: Record<QuickOutcome['kind'], string> = {
@@ -144,23 +134,24 @@ function StartedCard({ thread, computerId }: { thread: StartedThread; computerId
       <T weight="600" numberOfLines={2}>
         {thread.title}
       </T>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {[thread.projectName, thread.host ? say('on {0}', { 0: thread.host }) : ''].filter(Boolean).join(' · ')}
       </T>
-      <T size={font.caption} tone={thread.error ? 'bad' : 'muted'}>
+      <T size={font.caption} tone={thread.error ? 'bad' : 'text2'}>
         {note}
       </T>
     </Card>
   )
 }
 
-function CheckMark({ verdict, color }: { verdict: WorkCheckVerdict; color: string }) {
-  if (verdict === 'passed') return <CircleCheck size={14} color={color} />
-  if (verdict === 'failed') return <CircleX size={14} color={color} />
-  if (verdict === 'running')
-    return <ActivityIndicator size="small" color={color} style={{ transform: [{ scale: 0.6 }] }} />
-  if (verdict === 'masked') return <CircleHelp size={14} color={color} />
-  return <TriangleAlert size={14} color={color} />
+/** A check's verdict as the status glyph; a masked result is unknown, so it stays idle rather than asking. */
+const CHECK_STATUS: Record<WorkCheckVerdict, StatusKind> = {
+  passed: 'done',
+  failed: 'failed',
+  running: 'running',
+  masked: 'idle',
+  stale: 'needs-you',
+  'no-tests': 'needs-you',
 }
 
 /** One thread's card, acting on the host it runs on. */
@@ -210,8 +201,8 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
       : verdict === 'failed'
         ? c.bad
         : verdict === 'running' || verdict === 'masked'
-          ? c.muted
-          : c.warn
+          ? c.text2
+          : c.need
   const owner =
     card.owner.kind === 'routine'
       ? card.owner.name || say('A routine')
@@ -232,11 +223,11 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           <LifecycleChip chat={live} />
         ) : hold ? (
           // Its turn on the screen, or room to start, says more than the stored state.
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say(holdStatus(hold).full, holdStatus(hold).values)}
           </T>
         ) : (
-          <T size={font.caption} tone={status === 'failed' ? 'bad' : action === 'answer' ? 'warn' : 'muted'}>
+          <T size={font.caption} tone={status === 'failed' ? 'bad' : action === 'answer' ? 'need' : 'text2'}>
             {say(
               action === 'answer' || action === 'running' || action === 'review'
                 ? THREAD_CARD_LABELS[action]
@@ -245,7 +236,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           </T>
         )}
       </View>
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {[
           owner,
           card.project.name || say('No project'),
@@ -259,7 +250,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
       {/* What changed is the turn's outcome: listed once the thread stops, not while files are still changing. */}
       {card.files.length > 0 && !working ? (
         <View>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {card.files.length === 1
               ? say('1 file changed')
               : say('{count} files changed', { count: card.files.length })}
@@ -270,7 +261,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
             </T>
           ))}
           {card.files.length > FILES_SHOWN ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('+{0} more', { 0: card.files.length - FILES_SHOWN })}
             </T>
           ) : null}
@@ -282,10 +273,10 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
             size={14}
             color={
               card.goal.status === 'blocked' || card.goal.checked === false
-                ? c.warn
+                ? c.need
                 : card.goal.status === 'completed'
                   ? c.ok
-                  : c.muted
+                  : c.text2
             }
           />
           <T size={font.caption} numberOfLines={1} style={{ flex: 1 }}>
@@ -301,12 +292,12 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
       ) : null}
       {working && card.step ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.6 }] }} />
-          <T size={font.caption} tone="muted">
+          <StatusGlyph status="running" label={null} />
+          <T size={font.caption} tone="text2">
             {say(card.step.label)}
           </T>
           {card.step.detail ? (
-            <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+            <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
               {card.step.detail}
             </T>
           ) : null}
@@ -320,7 +311,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
             onPress={() => setChecksOpen((open) => !open)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexWrap: 'wrap' }}
           >
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Checks')}
             </T>
             {checkSummary(card.checks).map((part, index) => (
@@ -329,23 +320,23 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
                 {say(part.label, { 0: part.count })}
               </T>
             ))}
-            {checksOpen ? <ChevronDown size={14} color={c.muted} /> : <ChevronRight size={14} color={c.muted} />}
+            {checksOpen ? <ChevronDown size={14} color={c.text2} /> : <ChevronRight size={14} color={c.text2} />}
           </Pressable>
           {checksOpen ? (
             <>
               {card.checks.slice(-CHECKS_SHOWN).map((check) => (
                 <View key={check.command} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                  <CheckMark verdict={check.verdict} color={tone(check.verdict)} />
+                  <StatusGlyph status={CHECK_STATUS[check.verdict]} label={null} />
                   <T size={font.caption} style={{ color: tone(check.verdict) }}>
                     {say(WORK_CHECK_LABELS[check.verdict])}
                   </T>
-                  <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
                     {check.command}
                   </T>
                 </View>
               ))}
               {card.checks.length > CHECKS_SHOWN ? (
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {say('+{0} more in the thread', { 0: card.checks.length - CHECKS_SHOWN })}
                 </T>
               ) : null}
@@ -355,8 +346,8 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
       ) : null}
       {card.unobserved.map((claim) => (
         <View key={`${claim.kind}:${claim.text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <CircleAlert size={14} color={c.warn} />
-          <T size={font.caption} tone="warn" style={{ flex: 1 }}>
+          <CircleAlert size={14} color={c.need} />
+          <T size={font.caption} tone="need" style={{ flex: 1 }}>
             {say(claimLine(claim), { 0: claim.text })}
           </T>
         </View>
@@ -371,14 +362,14 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
       ) : null}
       {card.deploy ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Rocket size={14} color={c.muted} />
-          <T size={font.caption} tone="muted">
+          <Rocket size={14} color={c.text2} />
+          <T size={font.caption} tone="text2">
             {say(WORK_DEPLOY_LABELS[card.deploy])}
           </T>
         </View>
       ) : null}
       {card.waiting?.requests.map((request) => (
-        <T key={request.requestId} size={font.caption} tone="warn" numberOfLines={2}>
+        <T key={request.requestId} size={font.caption} tone="need" numberOfLines={2}>
           {request.title}
         </T>
       ))}
@@ -419,7 +410,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
             autoFocus
             accessibilityLabel={say('Reply to the thread')}
             placeholder={say('Reply to the thread')}
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             onChangeText={setReply}
             style={{
               color: c.text,
@@ -430,7 +421,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
               minHeight: 46,
             }}
           />
-          {!online ? <T tone="warn">{say('{0} is offline, so the message was not sent.', { 0: card.host })}</T> : null}
+          {!online ? <T tone="need">{say('{0} is offline, so the message was not sent.', { 0: card.host })}</T> : null}
           <Button
             title={say('Send')}
             disabled={busy || !reply.trim() || !online}

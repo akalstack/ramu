@@ -102,7 +102,7 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
   if (compact)
     return connected ? null : (
       <span className="inline-flex items-center gap-2 text-control text-muted-foreground" role="status">
-        <span className={`size-1.5 rounded-full ${restarting ? 'animate-pulse bg-muted-foreground' : 'bg-(--warn)'}`} />
+        <span className={`size-1.5 rounded-full ${restarting ? 'animate-pulse bg-muted-foreground' : 'bg-(--need)'}`} />
         {restarting ? t('Restarting…') : t('Background service stopped')}
         {!restarting && (
           <Button

@@ -132,7 +132,7 @@ export function ThreadServers({
       ) : null}
       <Sheet open={open} onClose={onClose} title={say('Servers')}>
         <View style={{ padding: space.l, gap: space.s }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say(
               'What this thread’s agent, terminals and commands are listening on. Open one in the thread’s browser.',
             )}
@@ -163,12 +163,12 @@ export function ThreadServers({
                       }
                       style={{ paddingVertical: space.m, paddingRight: space.s }}
                     >
-                      <Icon size={16} color={c.muted} />
+                      <Icon size={16} color={c.text2} />
                       <View style={{ flex: 1, gap: 2 }}>
                         <T weight="500" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
                           {address}
                         </T>
-                        <T size={font.caption} tone={server.orphaned ? 'warn' : 'muted'} numberOfLines={1}>
+                        <T size={font.caption} tone={server.orphaned ? 'need' : 'text2'} numberOfLines={1}>
                           {server.orphaned ? `${origin} · ${say('Outlived what started it')}` : origin}
                         </T>
                       </View>
@@ -185,7 +185,7 @@ export function ThreadServers({
               })}
             </Card>
           ) : (
-            <T tone="muted">{say('Nothing in this thread is listening now.')}</T>
+            <T tone="text2">{say('Nothing in this thread is listening now.')}</T>
           )}
         </View>
       </Sheet>

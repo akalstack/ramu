@@ -1,3 +1,4 @@
+import type { StatusKind } from '../tokens'
 import { ordinal, type Ordinal } from '../i18n'
 import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
 import type { UsageReading } from '../types/usage'
@@ -274,13 +275,6 @@ export function chatRowStatus(task: LifecycleTask, goal?: GoalLike | null): Thre
 }
 
 /**
- * Whether a status mark takes a goal's shape (a target) rather than the dot. Every status sits in the same place and
- * keeps its colour; only the shape says a goal is behind it. A finished run is a dot, since its goal is over.
- */
-export const marksGoal = (status: ThreadStatus, goal?: GoalLike | null): boolean =>
-  !!goal && goal.status !== 'completed' && status.kind !== 'finished'
-
-/**
  * How much a status asks of the person, for marks that carry a tinted background (Needs you's round marks): amber while
  * it waits on them or on a usage limit, red when it failed, quiet otherwise. The same scale as the sidebar's dots.
  */
@@ -295,6 +289,18 @@ export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
   )
     return 'warn'
   return 'neutral'
+}
+
+/**
+ * The status glyph a thread status draws (`tokens.ts`): running while it works or checks, needs you while it waits on
+ * the person or a limit, failed, done once it finished, and idle when it stopped, paused or waits its turn.
+ */
+export function statusKind(status: ThreadStatus): StatusKind {
+  if (status.kind === 'failed') return 'failed'
+  if (statusTone(status) === 'warn') return 'needs-you'
+  if (status.kind === 'working' || status.kind === 'goal' || status.kind === 'verifying' || status.kind === 'checks')
+    return 'running'
+  return status.kind === 'finished' ? 'done' : 'idle'
 }
 
 /**

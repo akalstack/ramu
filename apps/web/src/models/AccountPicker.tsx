@@ -60,7 +60,7 @@ export function AccountRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-control text-foreground">{choices.name(current)}</span>
         {choices.line(current) && (
-          <span className={`truncate text-caption ${limited ? 'text-warn' : 'text-muted-foreground'}`}>
+          <span className={`truncate text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
             {choices.line(current)}
           </span>
         )}
@@ -96,7 +96,7 @@ export function AccountList({
             <span className="grow flex-1 min-w-0 text-left">
               <span className="block truncate">{choices.name(id)}</span>
               {line && (
-                <span className={`block truncate text-caption ${limited ? 'text-warn' : 'text-muted-foreground'}`}>
+                <span className={`block truncate text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
                   {line}
                 </span>
               )}

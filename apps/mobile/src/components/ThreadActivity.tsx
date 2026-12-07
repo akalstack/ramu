@@ -232,7 +232,7 @@ export function ThreadActivity({
         {opened === 'input' ? <InputRequests chat={chat} /> : null}
         {(opened === 'goal' || opened === 'queue') && !online ? (
           <View style={{ padding: space.m }}>
-            <T tone="muted">{say('Reconnect to use these controls.')}</T>
+            <T tone="text2">{say('Reconnect to use these controls.')}</T>
             <T>{opened === 'goal' ? chat.goal?.objective : chat.queue.map((q) => q.text).join('\n\n')}</T>
           </View>
         ) : null}
@@ -306,7 +306,7 @@ export function ThreadActivity({
           online ? (
             <LimitTray chatId={chat.id} />
           ) : (
-            <T tone="muted" style={{ paddingHorizontal: space.l }}>
+            <T tone="text2" style={{ paddingHorizontal: space.l }}>
               {say('Reconnect to check the provider limit.')}
             </T>
           )

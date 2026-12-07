@@ -213,7 +213,7 @@ export function EventRow({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className={`${GHOST_TEXT_BUTTON_CLASS} separator-action size-[22px] min-h-[22px] p-0 text-soft`}
+                  className={`${GHOST_TEXT_BUTTON_CLASS} separator-action size-[22px] min-h-[22px] p-0 text-muted-foreground`}
                   title={translate('Go back to the previous model and settings')}
                   onClick={() =>
                     void invoke('agent.configure', sessionId, e.previous!).catch((error) =>

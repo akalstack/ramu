@@ -123,7 +123,7 @@ export function ChoiceRow({
               <T size={font.control} weight="500" numberOfLines={2} style={{ flexShrink: 1 }}>
                 {current?.label ?? String(value ?? '')}
               </T>
-              <ChevronsUpDown size={14} color={c.muted} />
+              <ChevronsUpDown size={14} color={c.text2} />
             </View>
           </View>
         </Row>
@@ -177,7 +177,7 @@ export function TextRow({
           maxLength={maxLength}
           value={draft ?? value}
           placeholder={placeholder}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           accessibilityLabel={title}
           onChangeText={setDraft}
           onBlur={() => {
@@ -551,7 +551,7 @@ export function HostNotice({ host, name, children }: { host: Host; name?: string
   return (
     <View style={{ padding: space.xl, gap: space.m, alignItems: 'center' }}>
       {state.status === 'loading' ? <ActivityIndicator /> : null}
-      <T tone="muted" style={{ textAlign: 'center', lineHeight: 21 }}>
+      <T tone="text2" style={{ textAlign: 'center', lineHeight: 21 }}>
         {state.status === 'loading'
           ? name
             ? say('Loading settings from {0}…', { 0: name })
@@ -593,7 +593,7 @@ function ChangeLine({ mark, computerId }: { mark?: AgentSettingMark; computerId:
           router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, mark.taskId) } })
         }
       >
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {say('Changed by an agent in {0}', { '0': mark.thread })}
         </T>
       </Pressable>
@@ -635,7 +635,7 @@ function DifferentLine({ row, host, linked, name }: { row: SettingRow; host: Hos
         marginTop: -space.xs,
       }}
     >
-      <T size={font.caption} tone="muted" style={{ flexShrink: 1 }}>
+      <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
         {say('Different on {0}', { 0: hosts.map((entry) => entry.name).join(', ') })}
       </T>
       {hosts.some((entry) => !entry.locked) ? (
@@ -710,10 +710,10 @@ function AdvancedGroups({
           paddingBottom: space.s,
         }}
       >
-        <T size={font.caption} tone="muted" weight="500">
+        <T size={font.caption} tone="text2" weight="500">
           {say('Advanced')}
         </T>
-        <ChevronDown size={14} color={c.muted} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+        <ChevronDown size={14} color={c.text2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
       </Pressable>
       {open ? rowGroups(groups, host, linked, name, locked, language) : null}
     </>
@@ -744,7 +744,7 @@ export function HostGroups({
   if (!groups.length && withPanels) return null
   if (!groups.length)
     return (
-      <T tone="muted" style={{ padding: space.xl, textAlign: 'center' }}>
+      <T tone="text2" style={{ padding: space.xl, textAlign: 'center' }}>
         {name ? say('{0} offers no settings here.', { 0: name }) : say('This host offers no settings here.')}
       </T>
     )

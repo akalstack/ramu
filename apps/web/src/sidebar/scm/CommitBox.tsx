@@ -121,7 +121,7 @@ export function CommitBox({
             size={14}
             className={
               generating
-                ? 'shimmer text-control [background:linear-gradient(90deg,_var(--muted)_30%,_var(--text)_50%,_var(--muted)_70%)] [background-size:200%_100%] [-webkit-background-clip:text] [background-clip:text] [color:transparent] [animation:shimmer_1.8s_linear_infinite]'
+                ? 'shimmer text-control [background:linear-gradient(90deg,_var(--text-2)_30%,_var(--text)_50%,_var(--text-2)_70%)] [background-size:200%_100%] [-webkit-background-clip:text] [background-clip:text] [color:transparent] [animation:shimmer_1.8s_linear_infinite]'
                 : ''
             }
           />

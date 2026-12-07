@@ -56,7 +56,7 @@ export function HomeToday() {
           {say('Today')}
         </T>
         {summary ? (
-          <T tone="muted" size={font.control}>
+          <T tone="text2" size={font.control}>
             {summary}
           </T>
         ) : null}

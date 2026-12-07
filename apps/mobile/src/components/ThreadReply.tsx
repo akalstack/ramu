@@ -63,7 +63,7 @@ export function ThreadReply({
         placeholder={say('Reply. Markdown works.')}
       />
       {note ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {note}
         </T>
       ) : null}

@@ -89,12 +89,12 @@ export function RamuThreads({
                   <T
                     size={font.caption}
                     weight="600"
-                    tone="muted"
+                    tone="text2"
                     style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}
                   >
                     {say('Finished · {0}', { 0: group.threads.length })}
                   </T>
-                  <Disclosure open={finishedOpen} size={13} color={c.muted} />
+                  <Disclosure open={finishedOpen} size={13} color={c.text2} />
                 </Pressable>
               ) : (
                 <SectionLabel>{say(group.label)}</SectionLabel>

@@ -34,7 +34,7 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
       aria-label={t(TOOLS.find((entry) => entry.id === tool)!.label)}
     >
-      <header className="flex flex-none items-center gap-2 min-h-[40px] px-3 py-1.5 text-control font-semibold text-soft">
+      <header className="flex flex-none items-center gap-2 min-h-[40px] px-3 py-1.5 text-control font-semibold text-muted-foreground">
         <span className="grow flex-1 min-w-0 truncate text-left">
           {t(TOOLS.find((entry) => entry.id === tool)!.label)}
         </span>

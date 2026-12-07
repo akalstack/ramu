@@ -25,12 +25,12 @@ function Fallback({ error, retry }: ErrorBoundaryProps) {
       <T weight="600" size={20}>
         {say('Ramu hit a problem')}
       </T>
-      <T tone="muted">
+      <T tone="text2">
         {say(
           'Your drafts and threads are safe. Try again, and if it keeps happening, copy the details for a bug report.',
         )}
       </T>
-      <T tone="muted" numberOfLines={4} style={{ fontFamily: 'Menlo' }}>
+      <T tone="text2" numberOfLines={4} style={{ fontFamily: 'Menlo' }}>
         {error.message}
       </T>
       <Button title={say('Try again')} onPress={() => void retry()} />

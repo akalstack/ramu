@@ -243,8 +243,8 @@ it('counts the messages waiting for its host, and marks them when one needs atte
   expect(mark()).not.toContain('waiting to send')
   state.waiting = { count: 2, attention: false }
   expect(mark()).toContain('{0} messages waiting to send')
-  expect(mark()).not.toContain('text-warn')
+  expect(mark()).not.toContain('text-need')
   state.waiting = { count: 1, attention: true }
   expect(mark()).toContain('1 message waiting to send')
-  expect(mark()).toContain('text-warn')
+  expect(mark()).toContain('text-need')
 })

@@ -51,7 +51,7 @@ export default function HostFiles() {
       <Header
         title={folder ? folder.slice(folder.lastIndexOf('/') + 1) : '/'}
         subtitle={
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {store.computers.find((host) => host.id === params.computer)?.name} · {say('Outside the project')}
           </T>
         }
@@ -70,23 +70,23 @@ export default function HostFiles() {
         estimatedItemSize={48}
         ListHeaderComponent={
           <View style={{ gap: space.s, paddingBottom: space.s }}>
-            <T size={font.caption} mono tone="muted" numberOfLines={2} style={{ paddingHorizontal: space.l }}>
+            <T size={font.caption} mono tone="text2" numberOfLines={2} style={{ paddingHorizontal: space.l }}>
               {absolute}
             </T>
             {folder ? (
               <Row onPress={() => setFolder(parentOf(folder))} accessibilityLabel={say('Parent folder')}>
-                <ArrowUp size={18} color={c.soft} />
+                <ArrowUp size={18} color={c.text2} />
                 <T style={{ flex: 1 }}>{say('Parent folder')}</T>
               </Row>
             ) : null}
-            {!online ? <T tone="muted">{t.explorerOffline}</T> : null}
+            {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
             {error ? <T tone="bad">{error}</T> : null}
             {online && !shown && !error ? <ActivityIndicator color={c.accent} /> : null}
           </View>
         }
         ListFooterComponent={
           shown?.truncated ? (
-            <T tone="muted" style={{ padding: space.l }}>
+            <T tone="text2" style={{ padding: space.l }}>
               {say('Showing the first {0} items.', { 0: shown.entries.length.toLocaleString() })}
             </T>
           ) : undefined
@@ -104,11 +104,11 @@ export default function HostFiles() {
             }
             style={item.path === params.file ? { backgroundColor: c.accentSoft } : undefined}
           >
-            {item.kind === 'dir' ? <Folder size={18} color={c.soft} /> : <FileIcon path={item.path} size={18} />}
+            {item.kind === 'dir' ? <Folder size={18} color={c.text2} /> : <FileIcon path={item.path} size={18} />}
             <T style={{ flex: 1 }} numberOfLines={1}>
               {item.name}
             </T>
-            {item.kind === 'dir' ? <ChevronRight size={16} color={c.muted} /> : null}
+            {item.kind === 'dir' ? <ChevronRight size={16} color={c.text2} /> : null}
           </Row>
         )}
       />

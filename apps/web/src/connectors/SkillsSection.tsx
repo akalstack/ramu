@@ -512,7 +512,7 @@ function SkillDetail({
       }
     >
       <div className="flex min-w-0 flex-col gap-3">
-        {skill.description && <p className="m-0 text-control text-soft">{skill.description}</p>}
+        {skill.description && <p className="m-0 text-control text-muted-foreground">{skill.description}</p>}
         {skill.installation && (
           <p className="m-0 truncate text-caption text-muted-foreground" title={skill.installation.source}>
             {plugin
@@ -687,7 +687,7 @@ function SkillReview({
       onConfirm={() => onConfirm(use)}
     >
       <div className="dialog-wide flex min-w-0 flex-col gap-3">
-        {preview.description && <p className="m-0 text-control text-soft">{preview.description}</p>}
+        {preview.description && <p className="m-0 text-control text-muted-foreground">{preview.description}</p>}
         <p className="m-0 truncate text-caption text-muted-foreground" title={preview.source}>
           {preview.source}
         </p>
@@ -709,7 +709,7 @@ function SkillReview({
             className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) bg-fill px-3 py-2.5 text-caption"
           >
             <span className="text-control text-foreground">{t('Cleaned by AI')}</span>
-            {cleaned.summary && <span className="text-soft">{cleaned.summary}</span>}
+            {cleaned.summary && <span className="text-muted-foreground">{cleaned.summary}</span>}
             <span className="text-muted-foreground">
               {[
                 cleaned.changed.length ? t('Changed: {0}', { 0: cleaned.changed.join(', ') }) : '',

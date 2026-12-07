@@ -56,12 +56,12 @@ export function Reminders({ host }: { host: string | null }) {
             <View key={`${host}:${notice.id}`}>
               {index ? <Divider inset={ROW_INSET} /> : null}
               <Row onPress={() => open(entry)} style={{ paddingVertical: 11 }}>
-                <BellRing size={16} color={c.warn} />
+                <BellRing size={16} color={c.need} />
                 <View style={{ flex: 1 }}>
                   <T weight="500" numberOfLines={2}>
                     {notice.title}
                   </T>
-                  <T size={font.caption} tone="muted" numberOfLines={1}>
+                  <T size={font.caption} tone="text2" numberOfLines={1}>
                     {[notice.body !== notice.title ? notice.body : '', multi ? pc?.name : '']
                       .filter(Boolean)
                       .join(' · ')}

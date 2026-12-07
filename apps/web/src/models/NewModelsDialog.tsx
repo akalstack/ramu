@@ -89,7 +89,7 @@ export function NewModelsDialog() {
                 aria-label={
                   starred ? t('Remove {0} from favorites', { '0': name }) : t('Add {0} to favorites', { '0': name })
                 }
-                className={starred ? 'text-(--warn)' : 'text-muted-foreground'}
+                className={starred ? 'text-(--need)' : 'text-muted-foreground'}
                 onClick={() => toggle(key)}
               >
                 <Star size={15} fill={starred ? 'currentColor' : 'none'} />

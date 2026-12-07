@@ -54,7 +54,7 @@ function NeedComputerSheet() {
   const hint = { none: t.noComputerHint, revoked: t.revokedHint, offline: t.offlineNeeded }[shown]
   return (
     <Sheet open={reason !== null} onClose={close} title={title}>
-      <T tone="muted" style={{ paddingHorizontal: space.l + 4, paddingBottom: space.m, lineHeight: 21 }}>
+      <T tone="text2" style={{ paddingHorizontal: space.l + 4, paddingBottom: space.m, lineHeight: 21 }}>
         {hint}
       </T>
       {shown === 'offline' ? (
@@ -65,7 +65,7 @@ function NeedComputerSheet() {
             store.retry(store.selected)
           }}
         >
-          <RefreshCw size={17} color={c.soft} />
+          <RefreshCw size={17} color={c.text2} />
           <T style={{ flex: 1 }}>{t.reconnect}</T>
         </Row>
       ) : (

@@ -21,10 +21,10 @@ const dot = (status: string) =>
   status === 'connected'
     ? 'bg-(--ok)'
     : status === 'needs-auth' || status === 'pending' || status === 'connecting'
-      ? 'bg-(--warn)'
+      ? 'bg-(--need)'
       : status === 'failed'
         ? 'bg-(--bad)'
-        : 'bg-(--line-strong)'
+        : 'bg-(--line-2)'
 
 export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   useLanguage()

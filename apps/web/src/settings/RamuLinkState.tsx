@@ -218,7 +218,7 @@ export function RamuLinkState({
   if (link.state === 'suspended')
     return (
       <>
-        <p className={`${STATUS_LINE} text-warn`} role="status">
+        <p className={`${STATUS_LINE} text-need`} role="status">
           {t('Ramu Link used this month’s {0} and is paused until {1}. Your network and VPN still work.', {
             0: formatSize(LINK_LIMITS.monthlyBytes),
             1: new Date(link.until ?? 0).toLocaleDateString(),
@@ -242,7 +242,7 @@ export function RamuLinkState({
     const reason = known ? t(known) : link.reason
     return (
       <>
-        <p className={`${STATUS_LINE} text-warn`} role="status">
+        <p className={`${STATUS_LINE} text-need`} role="status">
           {t('Ramu Link can’t be reached right now{0}. Ramu will ask again.', { 0: reason ? `: ${reason}` : '' })}
         </p>
         <OtherRoutes status={status} onChoose={onChoose} />
@@ -261,7 +261,7 @@ export function RamuLinkState({
       ) : (
         <p className={STATUS_LINE}>{t('Connecting to Ramu Link…')}</p>
       )}
-      <p className={`${STATUS_LINE} ${level === 'ok' ? '' : 'text-warn'}`}>
+      <p className={`${STATUS_LINE} ${level === 'ok' ? '' : 'text-need'}`}>
         {t('{0} of {1} this month · {2} connected through it now', {
           0: formatSize(usage),
           1: formatSize(LINK_LIMITS.monthlyBytes),

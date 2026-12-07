@@ -104,7 +104,7 @@ export function GitInspector({
               <Archive size={14} className="flex-none" aria-hidden="true" />
               {t('Stashes')}
               {!!stashes.length && (
-                <span className="git-tab-count inline-grid place-items-center min-w-4 h-4 p-[0_4px] rounded-(--radius-s) bg-accent text-soft text-[length:10px] leading-[1] tabular-nums">
+                <span className="git-tab-count inline-grid place-items-center min-w-4 h-4 p-[0_4px] rounded-(--radius-s) bg-accent text-muted-foreground text-[length:10px] leading-[1] tabular-nums">
                   {stashes.length}
                 </span>
               )}

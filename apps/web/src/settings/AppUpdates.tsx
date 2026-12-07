@@ -355,7 +355,7 @@ export function AppUpdateButton() {
       setBusy(false)
     }
   }
-  const className = 'app-update-button h-[22px] min-h-[22px] gap-[5px] p-[0_6px] text-caption text-soft'
+  const className = 'app-update-button h-[22px] min-h-[22px] gap-[5px] p-[0_6px] text-caption text-muted-foreground'
   if (!APP_AUTO_UPDATE || state.supported === false)
     return (
       <Button

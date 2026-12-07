@@ -404,7 +404,7 @@ function Totals({ summary, currency }: { summary: CostSummary; currency: Currenc
     summary.plans.length > 0 && {
       label: t('Saved with plans'),
       value: money(summary.savedUsd),
-      tone: summary.savedUsd >= 0 ? 'text-ok' : 'text-warn',
+      tone: summary.savedUsd >= 0 ? 'text-ok' : 'text-need',
       extra: multiple !== null ? `${multiple.toFixed(1)}×` : null,
       foot: t('Plan work at API prices, minus the plans'),
       local: currency.local(summary.savedUsd),
@@ -440,7 +440,7 @@ function Totals({ summary, currency }: { summary: CostSummary; currency: Currenc
             {cell.value}
             {cell.extra && <span className="ml-1.5 text-control font-medium">{cell.extra}</span>}
           </div>
-          {cell.local && <div className="text-control tabular-nums text-soft">{cell.local}</div>}
+          {cell.local && <div className="text-control tabular-nums text-muted-foreground">{cell.local}</div>}
           <div className="text-caption text-muted-foreground">{cell.foot}</div>
         </div>
       ))}
@@ -578,7 +578,7 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
                   <div className="text-control" title={currency.local(plan.valueUsd) ?? undefined}>
                     {money(plan.valueUsd)}
                   </div>
-                  <div className={cn('text-caption', paid ? 'text-ok' : 'text-warn')}>
+                  <div className={cn('text-caption', paid ? 'text-ok' : 'text-need')}>
                     {paid
                       ? t('Saved {0} · {1}×', { 0: money(plan.savedUsd), 1: multiple.toFixed(1) })
                       : t('{0} short · {1}×', { 0: money(-plan.savedUsd), 1: multiple.toFixed(1) })}
@@ -588,7 +588,7 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
                   <span
                     className={cn(
                       'absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ease-out',
-                      paid ? 'bg-ok' : 'bg-warn',
+                      paid ? 'bg-ok' : 'bg-need',
                     )}
                     style={{ width: `${end > 0 ? (plan.valueUsd / end) * 100 : 0}%` }}
                   />
@@ -621,7 +621,7 @@ function Tokens({ summary }: { summary: CostSummary }) {
     { label: t('Cache read'), value: cacheRead, color: 'bg-brand/45' },
     { label: t('Input'), value: input, color: 'bg-brand' },
     { label: t('Output'), value: output, color: 'bg-ok' },
-    { label: t('Cache write'), value: cacheWrite, color: 'bg-warn' },
+    { label: t('Cache write'), value: cacheWrite, color: 'bg-need' },
   ]
   return (
     <section aria-label={t('Tokens')}>

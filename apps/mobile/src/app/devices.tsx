@@ -127,7 +127,7 @@ export default function Devices() {
           </Hint>
         ) : access === 'request' ? (
           <View style={{ padding: space.l, gap: space.m }}>
-            <T tone="muted" size={font.control}>
+            <T tone="text2" size={font.control}>
               {say('Connect and remove the devices paired with {0} from this phone. The person there allows it once.', {
                 0: host.name,
               })}
@@ -197,7 +197,7 @@ export default function Devices() {
                 </View>
               ))}
               {!rows.length ? (
-                <T tone="muted" size={font.control} style={{ padding: space.m }}>
+                <T tone="text2" size={font.control} style={{ padding: space.m }}>
                   {say('No devices paired yet.')}
                 </T>
               ) : null}
@@ -271,11 +271,11 @@ function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; on
         <T weight="600" numberOfLines={1}>
           {name}
         </T>
-        <T size={font.caption} tone="muted" numberOfLines={2}>
+        <T size={font.caption} tone="text2" numberOfLines={2}>
           {detail}
         </T>
       </View>
-      <ChevronDown size={16} color={c.muted} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+      <ChevronDown size={16} color={c.text2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
     </Row>
   )
 }
@@ -408,7 +408,7 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
         <T size={font.title} weight="600" selectable style={{ textAlign: 'center', letterSpacing: 2 }}>
           {offer?.code ?? '·····-·····'}
         </T>
-        <T size={font.caption} tone="muted" style={{ textAlign: 'center' }}>
+        <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
           {offer
             ? say('Scan it with the other device’s camera, or type the code. A new one replaces it in {0}.', {
                 0: countdown(offer.expiresAt, now),

@@ -226,7 +226,7 @@ export function InlineChip({
         ) : (
           <>
             <p
-              className={`m-0 max-h-48 overflow-y-auto text-control whitespace-pre-wrap break-words ${chip.kind === 'quote' ? 'border-l-2 border-(--line-strong) pl-2.5 text-soft' : 'font-mono text-caption text-muted-foreground'}`}
+              className={`m-0 max-h-48 overflow-y-auto text-control whitespace-pre-wrap break-words ${chip.kind === 'quote' ? 'border-l-2 border-(--line-2) pl-2.5 text-muted-foreground' : 'font-mono text-caption text-muted-foreground'}`}
             >
               {detail}
             </p>

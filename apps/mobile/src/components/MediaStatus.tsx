@@ -53,7 +53,7 @@ export function MediaStatus({ hostId }: { hostId: string }) {
           {online && !failed ? (
             <ActivityIndicator color={c.accent} />
           ) : (
-            <T tone="muted" accessibilityRole={failed ? 'alert' : undefined}>
+            <T tone="text2" accessibilityRole={failed ? 'alert' : undefined}>
               {failed ? t('Could not read the accounts on this host.') : t('Reconnect to check the accounts.')}
             </T>
           )}
@@ -71,7 +71,7 @@ export function MediaStatus({ hostId }: { hostId: string }) {
               <BrandIcon brand={account.service} size={18} />
               <View style={{ flex: 1, gap: 2 }}>
                 <T weight="600">{account.name}</T>
-                <T size={font.caption} tone={account.error ? 'warn' : 'muted'}>
+                <T size={font.caption} tone={account.error ? 'need' : 'text2'}>
                   {account.error ??
                     (account.connected
                       ? t('Connected as {0}', { 0: account.account ?? account.name })
@@ -82,7 +82,7 @@ export function MediaStatus({ hostId }: { hostId: string }) {
           </View>
         ))}
       </Card>
-      <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.xl, paddingTop: space.m }}>
+      <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.xl, paddingTop: space.m }}>
         {t('Save API keys in Ramu on the host computer, under Settings → Providers. The phone never stores a key.')}
       </T>
     </>

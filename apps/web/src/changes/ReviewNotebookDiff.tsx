@@ -9,7 +9,7 @@ import { t, useLanguage } from '../i18n'
 const TONE = {
   added: 'border-ok/50 bg-ok/5',
   removed: 'border-bad/50 bg-bad/5',
-  modified: 'border-warn/50',
+  modified: 'border-need/50',
   same: 'border-line',
 } as const
 
@@ -32,7 +32,7 @@ function Outputs({ cell }: { cell: NotebookCell }) {
         ) : (
           <pre
             key={index}
-            className={`m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-caption ${output.error ? 'text-bad' : 'text-soft'}`}
+            className={`m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-caption ${output.error ? 'text-bad' : 'text-muted-foreground'}`}
           >
             {output.text}
           </pre>
@@ -50,7 +50,7 @@ function Source({ cell }: { cell: NotebookCell }) {
       </MarkdownText>
     )
   return (
-    <pre className="m-0 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-caption text-soft">
+    <pre className="m-0 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-caption text-muted-foreground">
       {cell.source}
     </pre>
   )
@@ -62,7 +62,7 @@ function SourceDiff({ rows }: { rows: DiffRow[] }) {
       {rows.map((row, index) => (
         <div
           key={index}
-          className={`whitespace-pre-wrap break-words px-3 ${row.type === 'add' ? 'bg-ok/10 text-ok' : row.type === 'del' ? 'bg-bad/10 text-bad' : 'text-soft'}`}
+          className={`whitespace-pre-wrap break-words px-3 ${row.type === 'add' ? 'bg-ok/10 text-ok' : row.type === 'del' ? 'bg-bad/10 text-bad' : 'text-muted-foreground'}`}
         >
           {row.type === 'add' ? '+ ' : row.type === 'del' ? '− ' : '  '}
           {row.text}
@@ -83,7 +83,7 @@ function Cell({ change }: { change: NotebookCellChange }) {
           {cell.type === 'markdown' ? t('Markdown cell') : cell.type === 'raw' ? t('Raw cell') : t('Code cell')}
         </span>
         {change.kind !== 'same' && (
-          <span className={change.kind === 'added' ? 'text-ok' : change.kind === 'removed' ? 'text-bad' : 'text-warn'}>
+          <span className={change.kind === 'added' ? 'text-ok' : change.kind === 'removed' ? 'text-bad' : 'text-need'}>
             {t(LABEL[change.kind])}
           </span>
         )}
@@ -97,11 +97,11 @@ function Cell({ change }: { change: NotebookCellChange }) {
           )}
           {change.outputsChanged ? (
             <div className="grid grid-cols-2 gap-px bg-line">
-              <div className="bg-canvas">
+              <div className="bg-surface">
                 <p className="m-0 px-3 pt-2 text-caption font-medium text-bad">{t('Before')}</p>
                 <Outputs cell={change.before} />
               </div>
-              <div className="bg-canvas">
+              <div className="bg-surface">
                 <p className="m-0 px-3 pt-2 text-caption font-medium text-ok">{t('After')}</p>
                 <Outputs cell={change.after} />
               </div>

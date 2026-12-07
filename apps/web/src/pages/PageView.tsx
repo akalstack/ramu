@@ -679,7 +679,7 @@ export function PageView({
         className={`relative min-h-0 flex-1 overflow-auto ${width ? 'flex justify-center bg-fill px-3 py-4' : ''}`}
       >
         <div
-          className={`relative ${width ? 'h-full overflow-hidden rounded-lg bg-(--canvas)' : 'size-full'}`}
+          className={`relative ${width ? 'h-full overflow-hidden rounded-lg bg-(--surface)' : 'size-full'}`}
           style={{ width }}
         >
           {url && <ContentFrame ref={frame} key={url} title={page.title} url={url} ready={ready} onLoad={() => {}} />}

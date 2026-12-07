@@ -95,7 +95,7 @@ function MissingTools({
   }, [used, targetId])
   if (!missing?.length) return null
   return (
-    <p className="m-0 flex flex-wrap items-center gap-2 text-warn">
+    <p className="m-0 flex flex-wrap items-center gap-2 text-need">
       {sent
         ? t('Waiting for review on {0}: {1}', { 0: targetName, 1: missing.map((tool) => tool.name).join(', ') })
         : t('Not on {0}: {1}', { 0: targetName, 1: missing.map((tool) => tool.name).join(', ') })}
@@ -285,7 +285,7 @@ export function ContinueOnHostDialog({
               </li>
             )}
             {repo && (repo.dirtyFiles > 0 || repo.unpushed > 0) && (
-              <li className="text-warn">
+              <li className="text-need">
                 {t('Left behind: {0} changed files and {1} unpushed commits. Commit and push first to bring them.', {
                   0: repo.dirtyFiles,
                   1: repo.unpushed,
@@ -371,7 +371,7 @@ export function ContinueOnHostDialog({
                     </HostModelBar>
                     <MissingTools used={used} targetId={id} targetName={name(id)} from={here?.name ?? ''} />
                     {warning(id) && (
-                      <p className="m-0 text-warn">
+                      <p className="m-0 text-need">
                         {warning(id)}{' '}
                         {!acknowledged[id] && (
                           <Button

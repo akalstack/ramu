@@ -478,7 +478,7 @@ function ComputerViewer({
         text={
           viewOnly ? t('View only') : asked ? t('Waiting for the device in control to allow it.') : t(label(current))
         }
-        tone={human ? 'accent' : current.interruption === 'local-input' || current.paused ? 'warn' : 'muted'}
+        tone={human ? 'accent' : current.interruption === 'local-input' || current.paused ? 'need' : 'text2'}
         action={
           viewOnly
             ? undefined
@@ -496,7 +496,7 @@ function ComputerViewer({
       />
       {viewOnly ? (
         <ViewerBanner>
-          <T tone="muted" size={font.control}>
+          <T tone="text2" size={font.control}>
             {VIEW_ONLY_COMPUTER_NOTICE[store.language]}
           </T>
         </ViewerBanner>
@@ -518,7 +518,7 @@ function ComputerViewer({
         </ViewerBanner>
       ) : null}
       {!viewOnly && current.handoffRequest ? (
-        <ViewerBanner tone="warn">
+        <ViewerBanner tone="need">
           <T>{t('Another device is asking for control')}</T>
           <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
             <Button
@@ -535,7 +535,7 @@ function ComputerViewer({
       ) : null}
       {!viewOnly && showsLocalInputLimit(current) ? (
         <ViewerBanner>
-          <T tone="muted" size={font.control}>
+          <T tone="text2" size={font.control}>
             {t(LOCAL_INPUT_LIMIT)}
           </T>
         </ViewerBanner>
@@ -554,7 +554,7 @@ function ComputerViewer({
         onAccessibilityAction={() =>
           surface && send({ kind: 'click', x: Math.floor(surface.width / 2), y: Math.floor(surface.height / 2) })
         }
-        style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.canvas }}
+        style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.surface }}
         onLayout={(event) => setArea(event.nativeEvent.layout)}
       >
         {surface && rect && rect.width > 0 ? (
@@ -579,8 +579,8 @@ function ComputerViewer({
             pointerEvents="none"
             style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, padding: space.xl }}
           >
-            <ScreenIcon size={32} color={theme.muted} strokeWidth={1.5} />
-            <T tone="muted" style={{ textAlign: 'center' }}>
+            <ScreenIcon size={32} color={theme.text2} strokeWidth={1.5} />
+            <T tone="text2" style={{ textAlign: 'center' }}>
               {status}
             </T>
           </View>
@@ -620,7 +620,7 @@ function ComputerViewer({
           ] as const
         ).map(([heading, entries]) => (
           <View key={heading} style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.s }}>
-            <T tone="muted" size={font.caption} weight="600">
+            <T tone="text2" size={font.caption} weight="600">
               {t(heading)}
             </T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
@@ -787,13 +787,13 @@ export function ComputerActivity({
               </T>
             )}
             {viewOnly ? (
-              <T tone="muted">{VIEW_ONLY_COMPUTER_NOTICE[store.language]}</T>
+              <T tone="text2">{VIEW_ONLY_COMPUTER_NOTICE[store.language]}</T>
             ) : !online ? (
-              <T tone="muted">
+              <T tone="text2">
                 {device ? t('Reconnect to see this test device.') : t('Reconnect to use this computer.')}
               </T>
             ) : device ? (
-              <T tone="muted">{t('This thread has no test device now. Its agent opens one when it needs it.')}</T>
+              <T tone="text2">{t('This thread has no test device now. Its agent opens one when it needs it.')}</T>
             ) : (
               <>
                 <Button
@@ -806,7 +806,7 @@ export function ComputerActivity({
                   <Button key={app} kind="secondary" title={app} disabled={busy} onPress={() => void grant(app)} />
                 ))}
                 {runtime && !runtime.runtime.available ? (
-                  <T tone="muted">
+                  <T tone="text2">
                     {runtime.runtime.detail ??
                       t('Allow Screen Recording and Accessibility on this computer, then check again.')}
                   </T>

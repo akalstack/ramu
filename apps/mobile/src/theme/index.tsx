@@ -21,100 +21,112 @@ import {
 } from '@ramu/shared/theme'
 import { themePreset } from '@ramu/shared/themePresets'
 import { mobilePalette, rgba } from '@ramu/shared/themeMobile'
+import { PHONE_TYPE, RADIUS, SPACE, TYPE_SCALE } from '@ramu/shared/tokens'
 import { pageLayer, readableBackdrop, type ThemeBackdrop } from '@ramu/shared/themeBackdrop'
 import { subscribeThemePictures, themePicture, themePicturesVersion } from './pictures'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Appearance, Platform, useColorScheme } from 'react-native'
 
-// Ported from apps/web/src/styles.css: neutral gray surfaces separated by shade,
-// violet only for primary actions and highlights.
-// A true-black page (dark pixels stay off on OLED phones) with cards a clear step above it, as the light theme's white cards stand off its gray page.
+// The redesign's colour roles (packages/shared/src/tokens.ts), tuned for the phone: rows sit on the window colour,
+// cards a step above it. Violet is kept for running work and the primary action; amber only for what needs you.
 const dark = {
-  window: '#000000',
-  canvas: '#0d0d0f',
-  raised: '#1f1f22',
-  raised2: '#16161a',
-  bubble: '#252529',
-  code: '#0d0d0f',
+  window: '#09090b',
+  surface: '#111113',
+  raised: '#1c1c20',
+  raised2: '#18181b',
+  sunken: '#1c1c20',
+  code: '#0c0c0f',
   fill: 'rgba(255,255,255,0.06)',
   pressed: 'rgba(255,255,255,0.1)',
-  line: 'rgba(255,255,255,0.08)',
-  lineStrong: 'rgba(255,255,255,0.13)',
-  text: '#f4f4f5',
-  body: '#e4e4e7',
-  soft: '#c6c6cc',
-  muted: '#a3a3ab',
-  placeholder: '#8e8e96',
-  // Filled buttons are large on a phone; a deeper violet than the desktop's
-  // #7652d4 keeps them from overpowering the neutral surfaces.
-  primary: '#5b40ad',
-  primaryInk: '#ffffff',
-  accent: '#b7a6f3',
-  accentWash: 'rgba(183,166,243,0.10)',
+  line: 'rgba(255,255,255,0.07)',
+  line2: 'rgba(255,255,255,0.12)',
+  text: '#ededf0',
+  text2: '#a5a5ae',
+  text3: '#82828c',
+  primary: '#8b7cff',
+  primaryInk: '#0b0b10',
+  accent: '#9d90ff',
+  accentWash: 'rgba(157,144,255,0.10)',
   // Selected chips and toggles: a quiet tonal violet, not the loud filled primary.
-  accentSoft: 'rgba(183,166,243,0.18)',
+  accentSoft: 'rgba(157,144,255,0.18)',
   // Words a find or quote led to: strong enough to spot in a long reply, still readable under.
-  mark: 'rgba(183,166,243,0.38)',
-  ok: '#30d158',
-  okWash: 'rgba(48,209,88,0.08)',
-  warn: '#ffb340',
-  warnWash: 'rgba(255,179,64,0.08)',
-  bad: '#ff6961',
-  badWash: 'rgba(255,105,97,0.08)',
+  mark: 'rgba(157,144,255,0.38)',
+  run: '#9d90ff',
+  runWash: 'rgba(157,144,255,0.16)',
+  ok: '#4cc77a',
+  okWash: 'rgba(76,199,122,0.10)',
+  need: '#f2b149',
+  needWash: 'rgba(242,177,73,0.14)',
+  bad: '#ff6f66',
+  badWash: 'rgba(255,111,102,0.10)',
   terminal: '#0e0e10',
   /** What a page paints: the window color, or the see-through layer over the theme's background. */
-  page: '#000000',
+  page: '#09090b',
   /** What navigation containers paint behind pages: the window color, or nothing so the background shows once. */
-  stage: '#000000',
+  stage: '#09090b',
 }
 
 export type Palette = typeof dark
 
-// iOS grouped look: cards are white on a cool gray page, so groups separate by shade like the dark theme does.
+// Grouped look: white cards on a cool gray page, so groups separate by shade like the dark theme does.
 const light: Palette = {
-  window: '#f2f2f7',
-  canvas: '#f2f2f7',
-  raised: '#e5e5ea',
+  window: '#f3f3f5',
+  surface: '#f3f3f5',
+  raised: '#e8e8ec',
   raised2: '#ffffff',
-  bubble: '#e9e9ee',
-  code: '#f4f4f6',
-  fill: 'rgba(60,60,67,0.08)',
-  pressed: 'rgba(60,60,67,0.12)',
-  line: 'rgba(60,60,67,0.10)',
-  lineStrong: 'rgba(60,60,67,0.18)',
-  text: '#111113',
-  body: '#27272a',
-  soft: '#3f3f46',
-  // Small grey text stays at 4.5:1 or more on the page, on cards and on the grouped gray rows.
-  muted: '#5b5b63',
-  placeholder: '#6e6e76',
-  primary: '#5b40ad',
+  sunken: '#ebebef',
+  code: '#f4f4f7',
+  fill: 'rgba(17,17,24,0.06)',
+  pressed: 'rgba(17,17,24,0.1)',
+  line: 'rgba(17,17,24,0.08)',
+  line2: 'rgba(17,17,24,0.13)',
+  text: '#111118',
+  // Small grey text stays at 4.5:1 or more on the page and on cards.
+  text2: '#50505a',
+  text3: '#6e6e78',
+  primary: '#5b47e6',
   primaryInk: '#ffffff',
-  accent: '#6a46c8',
-  accentWash: 'rgba(118,82,212,0.10)',
-  accentSoft: 'rgba(106,70,200,0.13)',
-  mark: 'rgba(106,70,200,0.24)',
-  // The desktop's light status colors: they label errors and results as text, so they keep 4.5:1 on the page.
-  ok: '#1a7f37',
-  okWash: 'rgba(26,127,55,0.10)',
-  warn: '#9a5b00',
-  warnWash: 'rgba(154,91,0,0.10)',
-  bad: '#c62828',
-  badWash: 'rgba(198,40,40,0.10)',
+  accent: '#5b47e6',
+  accentWash: 'rgba(91,71,230,0.10)',
+  accentSoft: 'rgba(91,71,230,0.13)',
+  mark: 'rgba(91,71,230,0.24)',
+  run: '#5b47e6',
+  runWash: 'rgba(91,71,230,0.10)',
+  // Status colors label errors and results as text, so they keep 4.5:1 on the page.
+  ok: '#1a7f45',
+  okWash: 'rgba(26,127,69,0.10)',
+  need: '#a15f00',
+  needWash: 'rgba(161,95,0,0.12)',
+  bad: '#c8312b',
+  badWash: 'rgba(200,49,43,0.09)',
   terminal: '#0e0e10',
-  page: '#f2f2f7',
-  stage: '#f2f2f7',
+  page: '#f3f3f5',
+  stage: '#f3f3f5',
 }
 
-export const radius = { xs: 4, s: 8, row: 10, m: 12, l: 20, xl: 24, full: 999 } as const
-export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const
+// Sizes come from the shared tokens (packages/shared/src/tokens.ts), so the phone and the desktop keep one scale.
+export const radius = {
+  xs: RADIUS.kbd,
+  chip: RADIUS.chip,
+  s: RADIUS.row,
+  row: RADIUS.row,
+  m: RADIUS.pane,
+  l: RADIUS.composer,
+  xl: RADIUS.sheet,
+  full: RADIUS.full,
+} as const
+export const space = { xs: SPACE[1], s: SPACE[2], m: SPACE[3], l: SPACE[4], xl: SPACE[6] } as const
 export const font = {
-  caption: 12,
-  control: 13,
+  micro: TYPE_SCALE.micro,
+  caption: TYPE_SCALE.caption,
+  control: TYPE_SCALE.control,
+  /** Reading text on the phone sits a step above the desktop's 14. */
   body: 15,
+  rowTitle: PHONE_TYPE.title,
+  rowSecondary: PHONE_TYPE.secondary,
   heading: 17,
   title: 22,
-  hero: 28,
+  hero: TYPE_SCALE.hero,
   mono: Platform.select({
     ios: 'Menlo',
     android: 'monospace',

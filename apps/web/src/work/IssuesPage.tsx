@@ -371,7 +371,7 @@ function IssueView({
         </p>
       )}
       {issue.excerpt ? (
-        <p className="m-0 whitespace-pre-wrap text-body text-soft">{issue.excerpt}</p>
+        <p className="m-0 whitespace-pre-wrap text-body text-muted-foreground">{issue.excerpt}</p>
       ) : (
         <p className="m-0 text-caption text-muted-foreground">{t('No description.')}</p>
       )}

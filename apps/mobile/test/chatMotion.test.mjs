@@ -266,20 +266,6 @@ test('the host’s copy of a sent message keeps the bubble’s height until its 
   assert.equal(other.props.style[1], null)
 })
 
-test('a working mark under another screen rests and breathes again when its screen shows', () => {
-  const h = harness()
-  h.screen.covered = true
-  const opacity = () => h.render(h.Breathe, { active: true, children: 'Mark' }).props.style.opacity
-  assert.equal(opacity(), 1)
-  assert.equal(h.loops.length, 0)
-  h.screen.covered = false
-  opacity()
-  assert.equal(h.loops.length, 1)
-  assert.notEqual(opacity(), 1)
-  h.screen.covered = true
-  assert.equal(opacity(), 1)
-})
-
 test('a working label under another screen rests on its plain text', () => {
   const h = harness()
   h.screen.covered = true

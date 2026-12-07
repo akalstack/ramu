@@ -27,8 +27,8 @@ function Fold({ segment, density }: { segment: Extract<ForgeSegment, { kind: 'de
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36 }}
       >
-        <Disclosure open={open} size={13} color={c.muted} />
-        <T size={font.control} weight="500" tone="soft" style={{ flex: 1 }}>
+        <Disclosure open={open} size={13} color={c.text2} />
+        <T size={font.control} weight="500" tone="text2" style={{ flex: 1 }}>
           {segment.summary || say('Details')}
         </T>
       </Pressable>

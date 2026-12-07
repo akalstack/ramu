@@ -21,7 +21,7 @@ import { HIDDEN_ACCESS_KEY, hiddenAccess, pullRequestRepoLabel } from '../runtim
 import { Button, Card, Chip, Divider, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
-type Tone = 'muted' | 'warn' | 'text'
+type Tone = 'text2' | 'need' | 'text'
 
 /**
  * One notice: what is wrong in plain words, what it means, the service's own message underneath, and the one thing to
@@ -45,7 +45,7 @@ function NoticeLine({
   onPress?: () => void
 }) {
   const { c } = useTheme()
-  const wash = { muted: c.fill, warn: c.warnWash, text: c.fill }[tone]
+  const wash = { text2: c.fill, need: c.needWash, text: c.fill }[tone]
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.m }}>
       <Pressable
@@ -77,21 +77,21 @@ function NoticeLine({
           {icon}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T size={font.control} weight="600" tone={tone === 'warn' ? 'warn' : 'text'} numberOfLines={2}>
+          <T size={font.control} weight="600" tone={tone === 'need' ? 'need' : 'text'} numberOfLines={2}>
             {title}
           </T>
           {detail ? (
-            <T size={font.caption} tone="soft" numberOfLines={3}>
+            <T size={font.caption} tone="text2" numberOfLines={3}>
               {detail}
             </T>
           ) : null}
           {raw ? (
-            <T size={font.caption} tone="muted" mono numberOfLines={1}>
+            <T size={font.caption} tone="text2" mono numberOfLines={1}>
               {raw}
             </T>
           ) : null}
         </View>
-        {onPress && !action ? <ChevronRight size={16} color={c.muted} style={{ marginTop: 6 }} /> : null}
+        {onPress && !action ? <ChevronRight size={16} color={c.text2} style={{ marginTop: 6 }} /> : null}
       </Pressable>
       {action ? <Chip small fill icon={action.icon} label={action.label} onPress={action.onPress} /> : null}
     </View>
@@ -174,8 +174,8 @@ export function PullRequestListNotices({
     ...offline.map((host) => (
       <NoticeLine
         key={`offline:${host}`}
-        icon={<WifiOff size={14} color={c.muted} />}
-        tone="muted"
+        icon={<WifiOff size={14} color={c.text2} />}
+        tone="text2"
         title={manyHosts ? say('{0} is offline', { 0: name(host) }) : say('Host is offline')}
         detail={say('Showing the pull requests this phone last read. They update when it is back.')}
       />
@@ -183,8 +183,8 @@ export function PullRequestListNotices({
     ...failures.map(([host, text]) => (
       <NoticeLine
         key={`failed:${host}`}
-        icon={<CircleAlert size={14} color={c.warn} />}
-        tone="warn"
+        icon={<CircleAlert size={14} color={c.need} />}
+        tone="need"
         title={
           manyHosts
             ? say('Could not load pull requests from {0}', { 0: name(host) })
@@ -199,8 +199,8 @@ export function PullRequestListNotices({
       return group.problem === 'error' ? (
         <NoticeLine
           key={group.key}
-          icon={<CircleAlert size={14} color={c.warn} />}
-          tone="warn"
+          icon={<CircleAlert size={14} color={c.need} />}
+          tone="need"
           title={[title(group), where].filter(Boolean).join(' · ')}
           detail={meaning(group)}
           raw={rawOf(group)}
@@ -246,7 +246,7 @@ export function PullRequestListNotices({
       ) : null}
       {folded.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.xs }}>
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {say('{0} repositories that need access are hidden', { 0: foldedRepos })}
           </T>
           <Button
@@ -260,7 +260,7 @@ export function PullRequestListNotices({
         {current ? (
           <>
             <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-              <T size={font.control} tone="soft">
+              <T size={font.control} tone="text2">
                 {meaning(current)}
               </T>
               <Card>
@@ -272,7 +272,7 @@ export function PullRequestListNotices({
                         {pullRequestRepoLabel(repo)}
                       </T>
                       {repo.error ? (
-                        <T size={font.caption} tone="muted" mono selectable>
+                        <T size={font.caption} tone="text2" mono selectable>
                           {say(repo.error)}
                         </T>
                       ) : null}

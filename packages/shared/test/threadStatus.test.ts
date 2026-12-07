@@ -4,7 +4,7 @@ import {
   holdStatus,
   limitedStartNote,
   queuedCall,
-  marksGoal,
+  statusKind,
   newerTaskSnapshot,
   roomAction,
   statusTone,
@@ -238,14 +238,14 @@ describe('statusTone', () => {
   })
 })
 
-it('gives every status of an unfinished goal its shape, and a finished run the dot', () => {
-  const goal = { status: 'active' as const }
+it('draws each status with one of the five glyphs', () => {
   const status = (kind: ThreadStatus['kind']) => ({ kind, short: '', full: '' })
-  for (const kind of ['working', 'goal', 'input', 'failed', 'stopped', 'limit'] as const)
-    expect([kind, marksGoal(status(kind), goal)]).toEqual([kind, true])
-  expect(marksGoal(status('finished'), goal)).toBe(false)
-  expect(marksGoal(status('working'), { status: 'completed' })).toBe(false)
-  expect(marksGoal(status('working'), null)).toBe(false)
+  const kinds = (list: ThreadStatus['kind'][]) => list.map((kind) => statusKind(status(kind)))
+  expect(kinds(['working', 'goal', 'verifying', 'checks'])).toEqual(Array(4).fill('running'))
+  expect(kinds(['approval', 'input', 'blocked', 'turn-limit', 'limit'])).toEqual(Array(5).fill('needs-you'))
+  expect(kinds(['failed'])).toEqual(['failed'])
+  expect(kinds(['finished'])).toEqual(['done'])
+  expect(kinds(['stopped', 'paused', 'waiting'])).toEqual(Array(3).fill('idle'))
 })
 
 describe('roomAction', () => {

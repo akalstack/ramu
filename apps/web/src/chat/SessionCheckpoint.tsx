@@ -92,7 +92,7 @@ export function SessionCheckpointButton({ sessionId }: { sessionId: string }) {
       <Button
         variant="ghost"
         size="sm"
-        className={`${GHOST_TEXT_BUTTON_CLASS} checkpoint-chip gap-1.5 text-soft`}
+        className={`${GHOST_TEXT_BUTTON_CLASS} checkpoint-chip gap-1.5 text-muted-foreground`}
         aria-haspopup="dialog"
         title={t('Saved progress for this thread · {0}', { '0': saved })}
         onClick={() => setOpen(true)}

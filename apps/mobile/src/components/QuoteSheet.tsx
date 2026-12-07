@@ -25,8 +25,8 @@ export function QuoteSheet({
     <Sheet open={quote !== undefined} onClose={onClose} title={say('Quote')}>
       {quote !== undefined ? (
         <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
-          <View style={{ borderLeftWidth: 2, borderLeftColor: c.lineStrong, paddingLeft: space.m }}>
-            <T tone="soft" selectable style={{ lineHeight: 21 }}>
+          <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.m }}>
+            <T tone="text2" selectable style={{ lineHeight: 21 }}>
               {quote}
             </T>
           </View>

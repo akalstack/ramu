@@ -85,7 +85,7 @@ export function ReviewFileTree({
       <Button
         variant="tree"
         type="button"
-        className="review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-accent [&.active]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&_.review-tree-viewed]:text-ok flex items-center gap-[5px] w-full min-h-[26px] p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-soft text-caption text-left cursor-pointer dir"
+        className="review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-accent [&.active]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&_.review-tree-viewed]:text-ok flex items-center gap-[5px] w-full min-h-[26px] p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-muted-foreground text-caption text-left cursor-pointer dir"
         style={{ paddingLeft: 8 + row.depth * 12 }}
         aria-expanded={row.open}
         onClick={() =>
@@ -105,7 +105,7 @@ export function ReviewFileTree({
       <Button
         variant="tree"
         type="button"
-        className={`review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-accent [&.active]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&_.review-tree-viewed]:text-ok flex items-center gap-[5px] w-full min-h-[26px] p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-soft text-caption text-left cursor-pointer file${activeId === row.file.id ? ' active' : ''}`}
+        className={`review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-accent [&.active]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&_.review-tree-viewed]:text-ok flex items-center gap-[5px] w-full min-h-[26px] p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-muted-foreground text-caption text-left cursor-pointer file${activeId === row.file.id ? ' active' : ''}`}
         style={{ paddingLeft: flat ? 8 : 8 + row.depth * 12 + 17 }}
         title={row.file.path}
         onClick={() => onPick(row.file.id)}

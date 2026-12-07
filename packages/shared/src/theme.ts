@@ -5,6 +5,7 @@
 
 import { contrastRatio, mixColors } from './color'
 import { sha256Hex } from './sha256'
+import { colorRoles } from './tokens'
 import {
   BACKDROP_FORMS,
   BACKDROP_IMAGE_ID,
@@ -74,48 +75,48 @@ export interface RamuTheme {
 export const DEFAULT_DARK: ThemeVariant = {
   overlay: 'white',
   colors: {
-    window: '#050506',
-    canvas: '#0d0d0f',
-    raised: '#1f1f22',
-    subtle: '#1f1f22',
-    bubble: '#252529',
-    codeBackground: '#09090b',
-    text: '#f4f4f5',
-    textBody: '#e4e4e7',
-    soft: '#c6c6cc',
-    muted: '#a3a3ab',
-    placeholder: '#8e8e96',
-    primary: '#7652d4',
-    primaryHover: '#8060d8',
-    primaryInk: '#ffffff',
-    accent: '#b7a6f3',
-    ok: '#30d158',
-    warn: '#ffb340',
-    bad: '#ff6961',
+    window: '#09090b',
+    canvas: '#111113',
+    raised: '#18181b',
+    subtle: '#18181b',
+    bubble: '#1c1c20',
+    codeBackground: '#0c0c0f',
+    text: '#ededf0',
+    textBody: '#ededf0',
+    soft: '#a5a5ae',
+    muted: '#a5a5ae',
+    placeholder: '#82828c',
+    primary: '#8b7cff',
+    primaryHover: '#9a8dff',
+    primaryInk: '#0b0b10',
+    accent: '#9d90ff',
+    ok: '#4cc77a',
+    warn: '#f2b149',
+    bad: '#ff6f66',
   },
 }
 
 export const DEFAULT_LIGHT: ThemeVariant = {
   overlay: 'black',
   colors: {
-    window: '#f4f4f5',
+    window: '#f3f3f5',
     canvas: '#ffffff',
     raised: '#ffffff',
-    subtle: '#f4f4f5',
-    bubble: '#f1f1f3',
-    codeBackground: '#f7f7f8',
-    text: '#0b0b0d',
-    textBody: '#1c1c20',
-    soft: '#3f3f46',
-    muted: '#55555d',
-    placeholder: '#6b6b73',
-    primary: '#7652d4',
-    primaryHover: '#8060d8',
+    subtle: '#f3f3f5',
+    bubble: '#f6f6f8',
+    codeBackground: '#f4f4f7',
+    text: '#111118',
+    textBody: '#111118',
+    soft: '#50505a',
+    muted: '#50505a',
+    placeholder: '#6e6e78',
+    primary: '#5b47e6',
+    primaryHover: '#4f3bd9',
     primaryInk: '#ffffff',
-    accent: '#5b36b8',
-    ok: '#1a7f37',
-    warn: '#9a5b00',
-    bad: '#c62828',
+    accent: '#5b47e6',
+    ok: '#1a7f45',
+    warn: '#a15f00',
+    bad: '#c8312b',
   },
 }
 
@@ -279,34 +280,38 @@ export function cardSurface({ overlay, colors: c }: ThemeVariant): string {
   return overlay === 'white' ? mixColors(c.canvas, c.raised, 0.5) : mixColors(c.raised, c.subtle, 0.6)
 }
 
-/** The CSS custom properties (styles.css `:root`) a variant sets; the rest derive from them. */
+/**
+ * The CSS custom properties (styles.css `:root`) a variant sets; the rest derive from them. Names follow the colour
+ * roles in `tokens.ts`: surface, text-2 and text-3, run and need.
+ */
 export function themeCssVariables(variant: ThemeVariant, style?: ThemeStyle): Record<string, string> {
   const c = variant.colors
+  const roles = colorRoles(variant)
   return {
-    '--window': c.window,
-    '--canvas': c.canvas,
-    '--raised': c.raised,
+    '--window': roles.window,
+    '--surface': roles.surface,
+    '--raised': roles.raised,
     '--raised-2': cardSurface(variant),
     '--subtle': c.subtle,
-    '--bubble': c.bubble,
-    '--code-bg': c.codeBackground,
-    '--text': c.text,
-    '--text-body': c.textBody,
-    '--soft': c.soft,
-    '--muted': c.muted,
-    '--placeholder': c.placeholder,
-    '--primary': c.primary,
+    '--sunken': roles.sunken,
+    '--code-bg': roles.code,
+    '--text': roles.text,
+    '--text-2': roles.text2,
+    '--text-3': roles.text3,
+    '--primary': roles.accent,
     '--primary-hover': c.primaryHover,
-    '--primary-ink': c.primaryInk,
+    '--primary-ink': roles.onAccent,
     '--accent': c.accent,
-    '--ok': c.ok,
-    '--warn': c.warn,
-    '--bad': c.bad,
+    '--run': roles.run,
+    '--need': roles.need,
+    '--ok': roles.ok,
+    '--bad': roles.bad,
     '--brand-mark': style?.logoTint === 'accent' ? c.accent : c.textBody,
-    '--ok-wash': `${c.ok}14`,
-    '--warn-wash': `${c.warn}14`,
-    '--bad-wash': `${c.bad}14`,
-    '--ink': variant.overlay === 'white' ? '255 255 255' : '0 0 0',
+    '--run-wash': roles.runWash,
+    '--need-wash': roles.needWash,
+    '--ok-wash': roles.okWash,
+    '--bad-wash': roles.badWash,
+    '--ink': variant.overlay === 'white' ? '255 255 255' : '17 17 24',
   }
 }
 

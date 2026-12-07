@@ -55,7 +55,7 @@ export function LiveIncidents({ host }: { host: string | null }) {
                   <T weight="500" numberOfLines={2}>
                     {notice.title}
                   </T>
-                  <T size={font.caption} tone="muted" numberOfLines={1}>
+                  <T size={font.caption} tone="text2" numberOfLines={1}>
                     {[notice.body, multi ? pc?.name : ''].filter(Boolean).join(' · ')}
                   </T>
                 </View>

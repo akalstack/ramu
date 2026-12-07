@@ -62,7 +62,7 @@ const ICONS: Record<FileIconName, Icon> = {
 export function FileIcon({ path, size = 16 }: { path: string; size?: number }) {
   const { c } = useTheme()
   const { icon, tone, logo } = fileIconStyle(path)
-  const color = { ok: c.ok, brand: c.accent, warn: c.warn, bad: c.bad, muted: c.muted }[tone]
+  const color = { ok: c.ok, brand: c.accent, warn: c.need, bad: c.bad, muted: c.text2 }[tone]
   // The padded box matches Lucide's inset so logos and outline icons line up in the same row.
   if (logo)
     return (

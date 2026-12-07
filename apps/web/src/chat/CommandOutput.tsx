@@ -146,7 +146,7 @@ function LiveOutput({
           className={
             inTool
               ? 'tool-output m-0 max-h-[260px] overflow-auto scroll-fade-y whitespace-pre-wrap break-words p-[6px_12px_10px] font-mono text-caption text-muted-foreground'
-              : `m-0 ${fill ? 'min-h-24 flex-1' : 'max-h-80'} overflow-auto scroll-fade-y whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft`
+              : `m-0 ${fill ? 'min-h-24 flex-1' : 'max-h-80'} overflow-auto scroll-fade-y whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-muted-foreground`
           }
         >
           {read.output || t(running ? 'No output to show yet.' : 'No output')}

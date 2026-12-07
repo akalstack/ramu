@@ -23,7 +23,7 @@ export function StartNotice({
       role="status"
       className={cn(
         'm-0 flex items-start gap-1.5 px-3 text-caption leading-[1.45]',
-        tone === 'warn' ? 'text-warn' : 'text-muted-foreground',
+        tone === 'warn' ? 'text-need' : 'text-muted-foreground',
       )}
     >
       <Icon size={13} aria-hidden className="mt-[2px] flex-none" />

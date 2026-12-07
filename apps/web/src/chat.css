@@ -82,7 +82,7 @@
   box-shadow: none;
   font-size: var(--font-caption);
   font-weight: 500;
-  color: var(--soft);
+  color: var(--text-2);
   transition:
     background-color 140ms var(--ease),
     color 140ms var(--ease);
@@ -97,7 +97,7 @@
   flex: none;
   width: var(--icon-compact);
   height: var(--icon-compact);
-  color: var(--muted);
+  color: var(--text-2);
 }
 .composer-tray-chip-trigger .composer-tray-title {
   color: inherit;
@@ -155,7 +155,7 @@
   flex: none;
   width: var(--icon-compact);
   height: var(--icon-compact);
-  color: var(--muted);
+  color: var(--text-2);
 }
 /* With a card open, it and the tray read as one panel: only the card's top is rounded. */
 .chat-tray:has(.composer-tray-card[data-open]) {
@@ -209,7 +209,7 @@
   flex: none;
   width: var(--icon-compact);
   height: var(--icon-compact);
-  color: var(--muted);
+  color: var(--text-2);
 }
 .composer-tray-title {
   flex: 1;
@@ -219,7 +219,7 @@
   white-space: nowrap;
   font-size: var(--font-caption);
   font-weight: 500;
-  color: var(--muted);
+  color: var(--text-2);
 }
 .composer-tray-count-dot {
   margin-inline: 0.35em;
@@ -278,7 +278,7 @@
   flex: none;
 }
 .question-dock.blocking .composer-tray-trigger > svg:first-child {
-  color: var(--warn);
+  color: var(--need);
 }
 .composer-tray .goal-details,
 .composer-tray .goal-verify-editor {
@@ -437,7 +437,7 @@
 }
 .composer [data-composer-input][data-empty]::before {
   content: attr(data-placeholder);
-  color: var(--placeholder);
+  color: var(--text-3);
   pointer-events: none;
 }
 /* The first suggestion stands where the placeholder would be. */
@@ -478,7 +478,7 @@
   border-radius: var(--radius-full);
   background: transparent;
   box-shadow: none;
-  color: var(--soft);
+  color: var(--text-2);
   font-size: var(--font-control);
   font-weight: 400;
   white-space: nowrap;
@@ -515,7 +515,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-2);
 }
 .composer-bar > button.icon:hover {
   background: var(--hover);
@@ -539,7 +539,7 @@
 }
 .composer-bar .send:disabled {
   background: rgb(var(--ink) / 0.08);
-  color: var(--placeholder);
+  color: var(--text-3);
   opacity: 1;
 }
 .composer-bar .send[aria-busy='true']:disabled {
@@ -549,12 +549,12 @@
 .composer-bar .send.stop,
 .composer-bar .send.resume {
   background: var(--text);
-  color: var(--canvas);
+  color: var(--surface);
 }
 .composer-bar .send.stop:hover,
 .composer-bar .send.resume:hover {
   background: var(--text);
-  color: var(--canvas);
+  color: var(--surface);
 }
 .tool-group > [data-slot='collapsible-trigger'] {
   display: flex;
@@ -566,13 +566,13 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: var(--font-chat);
   font-weight: 400;
 }
 .tool-group > [data-slot='collapsible-trigger']:hover {
   background: transparent;
-  color: var(--soft);
+  color: var(--text-2);
 }
 .tool-group-label {
   min-width: 0;
@@ -649,7 +649,7 @@
   border: 0;
   border-radius: var(--radius-row);
   background: transparent;
-  color: var(--soft);
+  color: var(--text-2);
   font-size: var(--font-control);
   font-weight: 400;
   line-height: 1.5;
@@ -667,7 +667,7 @@ button.chat-activity-row:hover {
   flex: none;
 }
 .chat-activity-meta {
-  color: var(--muted);
+  color: var(--text-2);
   font-size: var(--font-caption);
   min-width: 0;
   overflow: hidden;
@@ -687,7 +687,7 @@ button.chat-activity-row:hover {
   margin-top: -8px;
 }
 .chat-activity-row .caret {
-  color: var(--muted);
+  color: var(--text-2);
 }
 .chat-activity-disclosure[data-open] .caret {
   transform: rotate(90deg);
@@ -710,7 +710,7 @@ button.chat-activity-row:hover {
 
 /* Markdown as it is typed: the characters stay, so sizes never change and the caret never jumps. */
 [data-composer-input] [data-md~='marker'] {
-  color: var(--muted);
+  color: var(--text-2);
 }
 [data-composer-input] [data-md~='strong'],
 [data-composer-input] [data-md~='heading'] {
@@ -720,11 +720,11 @@ button.chat-activity-row:hover {
   font-style: italic;
 }
 [data-composer-input] [data-md~='strike'] {
-  color: var(--muted);
+  color: var(--text-2);
   text-decoration: line-through;
 }
 [data-composer-input] [data-md~='quote'] {
-  color: var(--soft, var(--muted));
+  color: var(--text-2, var(--text-2));
 }
 [data-composer-input] [data-md~='link'] {
   color: var(--accent);

@@ -38,7 +38,7 @@ function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
     return event.verdict === 'approved' ? (
       <CircleCheck {...props} className={cn(props.className, 'text-ok')} />
     ) : event.verdict === 'changes-requested' ? (
-      <CircleX {...props} className={cn(props.className, 'text-warn')} />
+      <CircleX {...props} className={cn(props.className, 'text-need')} />
     ) : (
       <CircleDot {...props} className={cn(props.className, 'text-muted-foreground')} />
     )
@@ -91,7 +91,7 @@ function EventRow({ event }: { event: PullRequestTimelineEvent }) {
             : t(SAID[event.kind], { '0': event.text ?? '' })}
         </span>
         {event.text && event.kind !== 'review-requested' && (
-          <div className="truncate text-soft" title={event.text}>
+          <div className="truncate text-muted-foreground" title={event.text}>
             {event.text}
           </div>
         )}
@@ -130,7 +130,7 @@ function CommitsRow({ entry }: { entry: Extract<Entry, { kind: 'commits' }> }) {
         <ol className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 pl-[23px]">
           {entry.events.map((event, index) => (
             <li key={`${event.at}:${index}`} className="flex min-w-0 items-baseline gap-2">
-              <span className="min-w-0 flex-1 truncate text-soft" title={event.text}>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground" title={event.text}>
                 {event.text ?? t('Commit')}
               </span>
               <When event={event} />

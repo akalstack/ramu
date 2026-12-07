@@ -263,7 +263,7 @@ export function Onboarding() {
             {t('Welcome to Ramu')} · {t('Step {0} of {1}', { 0: step + 1, 1: STEP_KINDS.length })} · {t(text.name)}
           </p>
           <DialogTitle className="m-0 text-heading font-semibold tracking-[-0.01em]">{t(text.title)}</DialogTitle>
-          <p id="onboarding-lead" className="m-0 mt-1.5 text-soft">
+          <p id="onboarding-lead" className="m-0 mt-1.5 text-muted-foreground">
             {t(text.lead)}
           </p>
         </div>

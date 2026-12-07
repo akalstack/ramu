@@ -98,28 +98,28 @@ export function BrowserActivity({
           <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
             {viewOnly ? (
               <View style={{ padding: space.m }}>
-                <T tone="muted">{VIEW_ONLY_BROWSER_NOTICE[store.language]}</T>
+                <T tone="text2">{VIEW_ONLY_BROWSER_NOTICE[store.language]}</T>
               </View>
             ) : (
               <View style={{ padding: space.m, gap: space.m }}>
-                <T tone="muted">
+                <T tone="text2">
                   {t(
                     'Website sign-ins and local addresses stay on this host. Paired owner devices can view its browser through the existing connection.',
                   )}
                 </T>
-                {hostReason ? <T tone="muted">{t(hostReason)}</T> : null}
+                {hostReason ? <T tone="text2">{t(hostReason)}</T> : null}
                 {!online ? (
-                  <T tone="muted">{t('Offline · last-known activity')}</T>
+                  <T tone="text2">{t('Offline · last-known activity')}</T>
                 ) : status ? (
-                  <T tone="muted">{t(status)}</T>
+                  <T tone="text2">{t(status)}</T>
                 ) : null}
                 {tabs.map((tab) => (
                   <View key={tab.id} style={{ gap: space.s }}>
                     <T weight="600">{tab.title || tab.url}</T>
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {tab.url}
                     </T>
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {t(
                         tab.paused
                           ? 'Control disconnected'
@@ -140,11 +140,11 @@ export function BrowserActivity({
                         }}
                       />
                     ) : (
-                      <T tone="muted">{t('Open this local or private address on the computer it belongs to.')}</T>
+                      <T tone="text2">{t('Open this local or private address on the computer it belongs to.')}</T>
                     )}
                   </View>
                 ))}
-                {!status && online && !tabs.length ? <T tone="muted">{t('No browser tabs in this thread.')}</T> : null}
+                {!status && online && !tabs.length ? <T tone="text2">{t('No browser tabs in this thread.')}</T> : null}
                 <Button
                   kind="ghost"
                   title={t('Refresh')}

@@ -49,15 +49,10 @@ const CodeLine = memo(function CodeLine({
 }) {
   return (
     <View style={{ flexDirection: 'row', backgroundColor: highlighted ? wash : 'transparent' }}>
-      <T
-        size={11}
-        mono
-        tone="placeholder"
-        style={{ width: 38, paddingRight: space.s, textAlign: 'right', lineHeight: 18 }}
-      >
+      <T size={11} mono tone="text3" style={{ width: 38, paddingRight: space.s, textAlign: 'right', lineHeight: 18 }}>
         {number}
       </T>
-      <T size={font.caption} mono tone="soft" copyable={line} style={{ flex: 1, lineHeight: 18 }}>
+      <T size={font.caption} mono tone="text2" copyable={line} style={{ flex: 1, lineHeight: 18 }}>
         {line === '' ? ' ' : tokens ? <CodeTokens tokens={tokens} /> : line}
       </T>
     </View>
@@ -465,7 +460,7 @@ export function FileViewer({
   }
   const head = (
     <View style={{ gap: space.m, paddingBottom: space.m }}>
-      <T size={font.caption} mono tone="muted" numberOfLines={2}>
+      <T size={font.caption} mono tone="text2" numberOfLines={2}>
         {[repoName, dir].filter(Boolean).join('/') || path}
       </T>
       {revision ? null : (
@@ -477,18 +472,18 @@ export function FileViewer({
           onPress={addFile}
         />
       )}
-      {!online ? <T tone="muted">{t.explorerOffline}</T> : null}
+      {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
       {scope.owner === identity && scope.error ? <T tone="bad">{scope.error}</T> : null}
-      {taskId.startsWith('worktree:') && catalog.loading ? <T tone="muted">{t.loadingWorkspaces}</T> : null}
-      {taskId.startsWith('worktree:') && catalog.error ? <T tone="muted">{t.workspacesLoadFailed}</T> : null}
+      {taskId.startsWith('worktree:') && catalog.loading ? <T tone="text2">{t.loadingWorkspaces}</T> : null}
+      {taskId.startsWith('worktree:') && catalog.error ? <T tone="text2">{t.workspacesLoadFailed}</T> : null}
       {binding?.setupState === 'ready' && !knownProject && !catalog.loading && !catalog.error ? (
-        <T tone="muted">{t.fileScopeUnavailable}</T>
+        <T tone="text2">{t.fileScopeUnavailable}</T>
       ) : null}
       {binding && binding.setupState !== 'ready' ? (
-        <T tone="muted">{binding.setupError ?? t.workspaceUnavailable}</T>
+        <T tone="text2">{binding.setupError ?? t.workspaceUnavailable}</T>
       ) : null}
       {scope.owner === identity && !scope.loading && !binding && !scope.error && online ? (
-        <T tone="muted">{t.fileScopeUnavailable}</T>
+        <T tone="text2">{t.fileScopeUnavailable}</T>
       ) : null}
       {referenceError ? (
         <T tone="bad" accessibilityLiveRegion="polite">
@@ -546,7 +541,7 @@ export function FileViewer({
       <Header
         title={name}
         subtitle={
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {store.computers.find((host) => host.id === computerId)?.name} · {repoName}
             {revision ? ` · ${revision.stash ? 'stash' : revision.oid.slice(0, 7)}` : ''}
           </T>
@@ -600,7 +595,7 @@ export function FileViewer({
             flex: 1,
             padding: space.l,
             color: c.text,
-            backgroundColor: c.canvas,
+            backgroundColor: c.surface,
             fontFamily: font.mono,
             fontSize: font.control,
             lineHeight: 20,
@@ -652,8 +647,8 @@ export function FileViewer({
           {state.kind === 'error' ? <T tone="bad">{state.message}</T> : null}
           {state.kind === 'unsupported' ? (
             <View style={{ alignItems: 'center', gap: space.m, paddingTop: space.xl }}>
-              <FileQuestion size={28} color={c.placeholder} />
-              <T tone="muted" style={{ textAlign: 'center' }}>
+              <FileQuestion size={28} color={c.text3} />
+              <T tone="text2" style={{ textAlign: 'center' }}>
                 {state.note}
               </T>
             </View>
@@ -702,7 +697,7 @@ export function FileViewer({
             state.file ? (
               <DiffLines file={state.file} />
             ) : (
-              <T tone="muted">{mode === 'staged' ? t.fileNothingStaged : t.fileNoChanges}</T>
+              <T tone="text2">{mode === 'staged' ? t.fileNothingStaged : t.fileNoChanges}</T>
             )
           ) : null}
         </ScrollView>

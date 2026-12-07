@@ -62,7 +62,7 @@ export function BriefReplySheet({
   return (
     <Sheet open onClose={close} title={reply.subject || say('(no subject)')} presentation="screen">
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-        <T size={font.caption} tone="muted" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
           {[senderName(reply.from), reply.account].filter(Boolean).join(' · ')}
         </T>
         <TextInput
@@ -74,7 +74,7 @@ export function BriefReplySheet({
           multiline
           autoFocus={writable}
           accessibilityLabel={say('Reply to {0}', { 0: senderName(reply.from) })}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           textAlignVertical="top"
           style={{
             color: c.text,
@@ -89,7 +89,7 @@ export function BriefReplySheet({
         />
         {writable ? (
           <>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Main chat sends it once you approve. Nothing was sent yet.')}
             </T>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>

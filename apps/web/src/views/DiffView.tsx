@@ -155,7 +155,7 @@ export function DiffView({
 
   return (
     <div className="file-view flex flex-col flex-1 min-h-0 min-w-0">
-      <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex gap-2.5 items-center h-8 p-[0_12px] flex-none min-w-0 text-control text-soft">
+      <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex gap-2.5 items-center h-8 p-[0_12px] flex-none min-w-0 text-control text-muted-foreground">
         <span className="strong font-semibold">{binding.repoName}</span>
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
           {view.path}
@@ -182,7 +182,7 @@ export function DiffView({
       <div className="relative flex-1 min-h-0">
         <div ref={host} className="editor-host h-full" />
         {loading && (
-          <div className="absolute inset-0 flex bg-canvas">
+          <div className="absolute inset-0 flex bg-surface">
             <ContentSkeleton variant="editor" rows={12} className="flex-1" />
             {split && <ContentSkeleton variant="editor" rows={12} className="flex-1 border-l border-border" />}
           </div>

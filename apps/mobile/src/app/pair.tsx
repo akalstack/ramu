@@ -280,7 +280,7 @@ export default function Pair() {
                   <T
                     size={font.control}
                     weight={method === item ? '600' : '500'}
-                    tone={method === item ? 'accent' : 'soft'}
+                    tone={method === item ? 'accent' : 'text2'}
                     style={{ textAlign: 'center' }}
                   >
                     {label[item]}
@@ -292,12 +292,12 @@ export default function Pair() {
 
           {method === 'nearby' ? (
             <View style={{ width: '100%', gap: space.m }}>
-              <T size={font.control} tone="muted" style={{ lineHeight: 19 }}>
+              <T size={font.control} tone="text2" style={{ lineHeight: 19 }}>
                 {t.nearbyIntro}
               </T>
               {accountHosts.hosts.length ? (
                 <View style={{ gap: space.s }}>
-                  <T size={font.caption} tone="muted" weight="600">
+                  <T size={font.caption} tone="text2" weight="600">
                     {say('On your Ramu account')}
                   </T>
                   <AccountHostList
@@ -329,16 +329,16 @@ export default function Pair() {
                   <UserRound size={18} color={c.accent} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <T weight="600">{t.welcomeAccount}</T>
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {t.welcomeAccountHint}
                     </T>
                   </View>
                 </Pressable>
               ) : null}
-              <T size={font.caption} tone="muted" weight="600">
+              <T size={font.caption} tone="text2" weight="600">
                 {say('On this network')}
               </T>
-              <T accessibilityLiveRegion="polite" size={font.control} tone="muted" style={{ lineHeight: 19 }}>
+              <T accessibilityLiveRegion="polite" size={font.control} tone="text2" style={{ lineHeight: 19 }}>
                 {nearby.state.status === 'denied'
                   ? t.nearbyDenied
                   : nearby.state.status === 'unavailable'
@@ -374,16 +374,16 @@ export default function Pair() {
                       backgroundColor: active ? c.raised2 : c.fill,
                     }}
                   >
-                    <Monitor size={18} color={c.soft} />
+                    <Monitor size={18} color={c.text2} />
                     <View style={{ flex: 1 }}>
                       <T weight="600" numberOfLines={1}>
                         {host.label}
                       </T>
-                      <T size={font.caption} tone="muted" numberOfLines={2}>
+                      <T size={font.caption} tone="text2" numberOfLines={2}>
                         {host.routes.map((item) => item.url.replace(/^https?:\/\//, '')).join(' · ')}
                       </T>
                       {host.scheme === 'http' || host.pairedHostId ? (
-                        <T size={font.caption} tone="muted" numberOfLines={1}>
+                        <T size={font.caption} tone="text2" numberOfLines={1}>
                           {[host.scheme === 'http' ? t.nearbyPlain : '', host.pairedHostId ? t.nearbyPaired : '']
                             .filter(Boolean)
                             .join(' · ')}
@@ -396,7 +396,7 @@ export default function Pair() {
               {selected && current ? (
                 <View style={{ gap: space.s }}>
                   {review === 'changed' ? (
-                    <T size={font.control} tone="warn" accessibilityRole="alert">
+                    <T size={font.control} tone="need" accessibilityRole="alert">
                       {t.nearbyChanged}
                     </T>
                   ) : null}
@@ -409,7 +409,7 @@ export default function Pair() {
                           onPress={() => setSelected({ key: current.key, url: route.url })}
                           style={{ paddingVertical: space.s }}
                         >
-                          <T tone={selected.url === route.url ? 'accent' : 'soft'}>
+                          <T tone={selected.url === route.url ? 'accent' : 'text2'}>
                             {route.url.replace(/^https?:\/\//, '')}
                             {route.interfaceName ? ` · ${route.interfaceName}` : ''}
                           </T>
@@ -417,7 +417,7 @@ export default function Pair() {
                       ))
                     : null}
                   {savedHost ? (
-                    <T size={font.control} tone="muted" accessibilityRole="alert">
+                    <T size={font.control} tone="text2" accessibilityRole="alert">
                       {moved === 'moved'
                         ? fill(t.nearbyMoved, savedHost.name)
                         : moved === 'mismatch'
@@ -517,7 +517,7 @@ export default function Pair() {
                 <Card style={{ padding: space.m, gap: space.s, alignItems: 'center' }}>
                   {asking.code ? (
                     <>
-                      <T tone="soft" style={{ textAlign: 'center' }}>
+                      <T tone="text2" style={{ textAlign: 'center' }}>
                         {fill(t.pairAskConfirm, asking.host)}
                       </T>
                       <T weight="600" style={{ fontSize: 34, letterSpacing: 4, fontVariant: ['tabular-nums'] }}>
@@ -525,7 +525,7 @@ export default function Pair() {
                       </T>
                     </>
                   ) : (
-                    <T tone="soft">{fill(t.pairAsking, asking.host)}</T>
+                    <T tone="text2">{fill(t.pairAsking, asking.host)}</T>
                   )}
                   <GlassButton
                     title={t.cancel}
@@ -537,7 +537,7 @@ export default function Pair() {
                 </Card>
               ) : null}
               {selected && !current ? (
-                <T size={font.control} tone="warn" accessibilityRole="alert">
+                <T size={font.control} tone="need" accessibilityRole="alert">
                   {t.nearbyGone}
                 </T>
               ) : null}
@@ -647,8 +647,8 @@ export default function Pair() {
                   </View>
                 ) : live && permission && !permission.granted ? (
                   <View style={{ alignItems: 'center', gap: space.m, padding: space.xl }}>
-                    <CameraOff size={30} color={c.muted} strokeWidth={1.6} />
-                    <T size={font.control} tone="muted" style={{ textAlign: 'center', lineHeight: 19 }}>
+                    <CameraOff size={30} color={c.text2} strokeWidth={1.6} />
+                    <T size={font.control} tone="text2" style={{ textAlign: 'center', lineHeight: 19 }}>
                       {t.pairCameraOff}
                     </T>
                     <GlassButton
@@ -663,10 +663,10 @@ export default function Pair() {
                     <GlassButton title={t.pairScanAgain} onPress={rescan} />
                   </View>
                 ) : (
-                  <QrCode size={30} color={c.placeholder} strokeWidth={1.6} />
+                  <QrCode size={30} color={c.text3} strokeWidth={1.6} />
                 )}
               </View>
-              <T size={font.control} tone="muted" style={{ textAlign: 'center', lineHeight: 19, maxWidth: side }}>
+              <T size={font.control} tone="text2" style={{ textAlign: 'center', lineHeight: 19, maxWidth: side }}>
                 {t.pairQrHint}
               </T>
             </>
@@ -679,14 +679,14 @@ export default function Pair() {
                   <T accessibilityLiveRegion="polite" weight="600">
                     {t.pairScanned}
                   </T>
-                  <T size={font.control} tone="muted">
+                  <T size={font.control} tone="text2">
                     {t.pairReviewHint}
                   </T>
                   <GlassButton title={t.pairScanAgain} disabled={busy} onPress={() => choose('qr')} />
                 </View>
               ) : null}
               <View style={{ gap: space.s }}>
-                <T size={font.control} weight="500" tone="soft">
+                <T size={font.control} weight="500" tone="text2">
                   {t.pairAddress}
                 </T>
                 <TextInput
@@ -699,19 +699,19 @@ export default function Pair() {
                     setOfferScanned(false)
                   }}
                   placeholder="https://my-mac.local:7421"
-                  placeholderTextColor={c.placeholder}
+                  placeholderTextColor={c.text3}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
                   style={field}
                 />
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {t.pairAddressHint}
                 </T>
               </View>
 
               <View style={{ gap: space.s }}>
-                <T size={font.control} weight="500" tone="soft">
+                <T size={font.control} weight="500" tone="text2">
                   {t.pairCode}
                 </T>
                 <TextInput
@@ -728,7 +728,7 @@ export default function Pair() {
                     )
                   }
                   placeholder="ABCDE-FGHIJ"
-                  placeholderTextColor={c.placeholder}
+                  placeholderTextColor={c.text3}
                   autoCapitalize="characters"
                   autoCorrect={false}
                   style={{ ...field, fontFamily: font.mono, letterSpacing: 2 }}
@@ -736,7 +736,7 @@ export default function Pair() {
               </View>
 
               <View style={{ gap: space.s }}>
-                <T size={font.control} weight="500" tone="soft">
+                <T size={font.control} weight="500" tone="text2">
                   {t.pairName}
                 </T>
                 <TextInput
@@ -745,7 +745,7 @@ export default function Pair() {
                   value={name}
                   onChangeText={setName}
                   placeholder={t.pairNameHint}
-                  placeholderTextColor={c.placeholder}
+                  placeholderTextColor={c.text3}
                   style={field}
                 />
               </View>
@@ -757,7 +757,7 @@ export default function Pair() {
               {insecure ? (
                 <View style={{ width: '100%' }}>
                   <Notice
-                    tone="warn"
+                    tone="need"
                     icon={ShieldAlert}
                     actions={
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -788,8 +788,8 @@ export default function Pair() {
               paddingTop: space.m,
               paddingBottom: Math.max(insets.bottom, space.m),
               borderTopWidth: StyleSheet.hairlineWidth,
-              borderTopColor: c.lineStrong,
-              backgroundColor: c.canvas,
+              borderTopColor: c.line2,
+              backgroundColor: c.surface,
             }}
           >
             <ReadableColumn style={{ paddingHorizontal: space.l }}>

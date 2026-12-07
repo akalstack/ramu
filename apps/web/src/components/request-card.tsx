@@ -5,60 +5,10 @@ import { Button } from '@/components/desktop-button'
 import { Pill } from '@/components/tone'
 import { t } from '../i18n'
 
-/**
- * The layout every card that asks the person something uses (an approval, a thread to start): an icon and a plain
- * question, the item's own name in bold, small fact chips, a short summary, the full request behind Show details, and
- * the actions, the primary one first. Once answered, `RequestCardDone` replaces it with one line.
+/*
+ * Parts of a card that asks the person something. The approval itself is `ApprovalCard` (approval-card.tsx); these
+ * carry its facts, code and details, and `RequestCardDone` is the one quiet line a request leaves once answered.
  */
-export function RequestCard({
-  icon,
-  question,
-  subject,
-  facts,
-  children,
-  details,
-  actions,
-  footer,
-  className,
-  ...rest
-}: {
-  icon: ReactNode
-  question: ReactNode
-  subject?: ReactNode
-  facts?: ReactNode
-  /** The summary: at most a few lines, or a code block for a command. */
-  children?: ReactNode
-  details?: ReactNode
-  actions?: ReactNode
-  /** Under the actions: a status or an error. */
-  footer?: ReactNode
-  className?: string
-} & Omit<React.HTMLAttributes<HTMLElement>, 'children'>) {
-  return (
-    <section
-      className={cn('rounded-(--radius-m) bg-fill p-[12px_14px] flex flex-col gap-2 min-w-0', className)}
-      {...rest}
-    >
-      <header className="flex min-w-0 items-start gap-2">
-        <span
-          className="mt-px flex size-[18px] flex-none items-center justify-center text-muted-foreground"
-          aria-hidden
-        >
-          {icon}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="m-0 text-control font-normal text-muted-foreground [overflow-wrap:anywhere]">{question}</h3>
-          {subject && <p className="m-0 font-semibold text-foreground [overflow-wrap:anywhere]">{subject}</p>}
-        </div>
-      </header>
-      {facts && <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0 pl-[26px]">{facts}</ul>}
-      {children && <div className="min-w-0 pl-[26px]">{children}</div>}
-      {details && <div className="pl-[26px]">{details}</div>}
-      {actions && <div className="flex flex-wrap items-center gap-1.5 pl-[26px] pt-0.5">{actions}</div>}
-      {footer && <div className="pl-[26px]">{footer}</div>}
-    </section>
-  )
-}
 
 /** One fact about the request as a small chip: the project, the checkout, the model. */
 export function FactChip({ icon, children, title }: { icon?: ReactNode; children: ReactNode; title?: string }) {
@@ -76,7 +26,7 @@ export function RequestCode({ children, scroll = false }: { children: string; sc
   return (
     <pre
       className={cn(
-        'm-0 rounded-(--radius-s) bg-(--code-bg) p-[6px_9px] font-mono text-caption whitespace-pre-wrap [overflow-wrap:anywhere] text-soft',
+        'm-0 rounded-(--radius-s) bg-(--code-bg) p-[6px_9px] font-mono text-caption whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground',
         scroll && 'max-h-[320px] overflow-auto',
       )}
     >

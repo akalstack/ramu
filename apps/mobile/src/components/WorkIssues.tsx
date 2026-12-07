@@ -95,7 +95,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            tintColor={c.muted}
+            tintColor={c.text2}
             onRefresh={() => {
               setRefreshing(true)
               void reload().finally(() => setRefreshing(false))
@@ -132,7 +132,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
         {errors.map((error) => (
           <T
             key={error.key}
-            tone="muted"
+            tone="text2"
             size={font.control}
             style={{ paddingHorizontal: space.l, paddingTop: space.m }}
           >
@@ -149,11 +149,11 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
                     <T weight="500" numberOfLines={2} style={{ flex: 1 }}>
                       {row.issue.title}
                     </T>
-                    <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                    <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                       {row.issue.updatedAt ? ago(row.issue.updatedAt) : ''}
                     </T>
                   </View>
-                  <T size={font.control} tone="muted" numberOfLines={1}>
+                  <T size={font.control} tone="text2" numberOfLines={1}>
                     {[
                       row.issue.key,
                       row.issue.status,
@@ -166,7 +166,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
                       .join(' · ')}
                   </T>
                   {row.issue.threads.length ? (
-                    <T size={font.control} tone="muted" numberOfLines={1}>
+                    <T size={font.control} tone="text2" numberOfLines={1}>
                       {row.issue.threads.map((thread) => thread.title).join(' · ')}
                     </T>
                   ) : null}
@@ -186,7 +186,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
         ) : null}
         {loaded && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') ? (
           // Jira and Linear keys are kept only on the host, so signing in to them happens on its computer.
-          <T size={font.control} tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+          <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
             {say(
               'To list Jira or Linear issues here, sign in to them in Customize → Connectors on the computer running Ramu.',
             )}

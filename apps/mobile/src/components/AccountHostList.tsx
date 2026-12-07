@@ -111,14 +111,14 @@ export function AccountHostList({
               backgroundColor: c.fill,
             }}
           >
-            <Monitor size={18} color={c.soft} />
+            <Monitor size={18} color={c.text2} />
             <View style={{ flex: 1, gap: 2 }}>
               <T weight="600" numberOfLines={1}>
                 {host.name}
               </T>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 {computer ? <ConnectionDot status={computer.status} /> : null}
-                <T size={font.caption} tone="muted" numberOfLines={2} style={{ flexShrink: 1 }}>
+                <T size={font.caption} tone="text2" numberOfLines={2} style={{ flexShrink: 1 }}>
                   {computer
                     ? t('On your Ramu account · added on this phone')
                     : host.trust === 'ask'
@@ -129,7 +129,7 @@ export function AccountHostList({
             </View>
             {computer ? (
               onOpen ? (
-                <ChevronRight size={16} color={c.muted} />
+                <ChevronRight size={16} color={c.text2} />
               ) : null
             ) : (
               <Button
@@ -143,7 +143,7 @@ export function AccountHostList({
         )
       })}
       {status ? (
-        <T size={font.caption} tone="muted" accessibilityLiveRegion="polite">
+        <T size={font.caption} tone="text2" accessibilityLiveRegion="polite">
           {status}
         </T>
       ) : null}

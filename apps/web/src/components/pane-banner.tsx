@@ -20,7 +20,7 @@ export function PaneBanner({
       role={tone === 'bad' ? 'alert' : 'status'}
       className={cn(
         'flex items-center gap-2 px-3 py-[7px] text-control [&_button]:px-2 [&_button]:py-0.5 [&_button]:text-control',
-        tone === 'warn' && 'bg-(--warn-wash)',
+        tone === 'warn' && 'bg-(--need-wash)',
         TONE_TEXT[tone],
         className,
       )}

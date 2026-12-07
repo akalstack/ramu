@@ -54,7 +54,7 @@ export function FileJumpSheet({
         initialNumToRender={20}
         windowSize={7}
         ListEmptyComponent={
-          <T tone="muted" style={{ padding: space.l }}>
+          <T tone="text2" style={{ padding: space.l }}>
             {say('No files match')}
           </T>
         }
@@ -122,7 +122,7 @@ export function LargeDiffBar({
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Info size={15} color={c.accent} />
-        <T size={font.control} tone="soft" style={{ flex: 1 }}>
+        <T size={font.control} tone="text2" style={{ flex: 1 }}>
           {oneAtATime ? say('This diff is large, showing one file at a time') : say('This diff is large')}
         </T>
       </View>
@@ -136,7 +136,7 @@ export function LargeDiffBar({
               disabled={index <= 0}
               onPress={() => onStep(-1)}
             />
-            <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
               {`${index + 1} / ${count}`}
             </T>
             <IconButton

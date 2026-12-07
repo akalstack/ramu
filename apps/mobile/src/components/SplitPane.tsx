@@ -112,7 +112,7 @@ function ThreadListPane({ openId }: { openId: string }) {
           )
         }
         ListEmptyComponent={
-          <T tone="muted" style={{ padding: space.l }}>
+          <T tone="text2" style={{ padding: space.l }}>
             {say('No threads yet')}
           </T>
         }

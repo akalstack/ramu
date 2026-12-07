@@ -11,49 +11,43 @@ const task = (extra: Partial<Task> = {}) =>
 const end = (thread: Task, { unread = false, done = false } = {}) =>
   renderToStaticMarkup(createElement(TaskEnd, { task: thread, unread, done }, 'actions'))
 
-it('puts a working thread’s mark before its actions and age, and colours the age with it', () => {
+it('puts a working thread’s glyph before its actions and age, and colours the age with it', () => {
   const html = end(task({ status: 'running' }))
-  // On hover the actions take the age's place, so the mark before them stays.
-  expect(html).toMatch(/task-mark.*task-state.*actions.*task-trailing.*task-time[^"]*--accent/)
+  // On hover the actions take the age's place, so the glyph before them stays.
+  expect(html).toMatch(/task-mark.*data-status="running".*actions.*task-trailing.*task-time[^"]*--run/)
   expect(end(task({ status: 'failed' }))).toMatch(/task-time[^"]*text-bad/)
 })
 
 it('leaves a quiet thread its age alone and checks a done one', () => {
   expect(end(task())).not.toContain('task-mark')
   expect(end(task())).toMatch(/task-time[^"]*text-muted-foreground/)
-  expect(end(task(), { done: true })).toContain('aria-label="Done"')
+  expect(end(task(), { done: true })).toMatch(/data-status="done"[^>]*aria-label="Done"/)
 })
 
-it('gives each dot one colour, so no other can win over it', () => {
-  const dot = (extra: Partial<Task>) => /task-state[^"]*?mr-1 ([^"]*)"/.exec(end(task(extra)))?.[1]
-  expect(dot({ status: 'failed' })).toBe('dot bad')
-  expect(dot({ status: 'needs-input' })).toBe('dot warn text-warn')
-  expect(end(task({ status: 'failed' }))).not.toContain('.dot::before]:[background')
+it('draws each state with its own glyph', () => {
+  const glyph = (extra: Partial<Task>) => /data-status="([^"]+)"/.exec(end(task(extra)))?.[1]
+  expect(glyph({ status: 'failed' })).toBe('failed')
+  expect(glyph({ status: 'needs-input' })).toBe('needs-you')
+  expect(glyph({ status: 'running' })).toBe('running')
 })
 
-it('shows what is new on a done thread instead of its check', () => {
+it('says a done thread has something new instead of only checking it', () => {
   const html = end(task(), { unread: true, done: true })
-  expect(html).toContain('task-state')
-  expect(html).not.toContain('aria-label="Done"')
+  expect(html).toContain('data-status="done"')
+  expect(html).toContain('aria-label="Finished, not viewed yet"')
 })
 
-it('gives a goal the target and ordinary work the dot, in the same place and colour', () => {
-  const goal = (status: string) => ({ goalState: { status, objective: 'Ship' } }) as Partial<Task>
-  const shape = (html: string) => (html.includes('lucide-target') ? 'target' : html.includes(' dot') ? 'dot' : 'none')
-  for (const [extra, tone] of [
-    [{ status: 'running' }, '--accent'],
-    [{ status: 'needs-input' }, 'text-warn'],
-    [{ status: 'failed' }, 'text-bad'],
+it('gives a thread working toward a goal the same glyph and colour as other work', () => {
+  const goal = { goalState: { status: 'active', objective: 'Ship' } } as Partial<Task>
+  for (const [extra, status, tone] of [
+    [{ status: 'running' }, 'running', '--run'],
+    [{ status: 'needs-input' }, 'needs-you', 'text-need'],
+    [{ status: 'failed' }, 'failed', 'text-bad'],
   ] as const) {
-    expect(shape(end(task(extra)))).toBe('dot')
-    const html = end(task({ ...extra, ...goal('active') }))
-    expect([extra.status, shape(html)]).toEqual([extra.status, 'target'])
-    expect(html).toContain('task-mark')
+    const html = end(task({ ...extra, ...goal }))
+    expect(html).toContain(`data-status="${status}"`)
     expect(html).toContain(tone)
   }
-  expect(shape(end(task(goal('paused'))))).toBe('target')
-  // Its goal is over, so a finished thread that was not opened yet has the still dot.
-  expect(shape(end(task(goal('completed')), { unread: true }))).toBe('dot')
 })
 
 it('says how long a working turn has run instead of a "now" that never moves, and a quiet thread its age', () => {

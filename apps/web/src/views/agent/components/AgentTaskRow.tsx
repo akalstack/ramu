@@ -28,10 +28,10 @@ import { ICON_BUTTON_CLASS } from '../styles'
 /** The dot on a helper's avatar: pulsing while it works, amber while it waits on the person, then how it ended. */
 const STATUS_DOT: Record<AgentTask['status'] | 'waiting', string> = {
   running: '[background:var(--accent)] motion-safe:[animation:pulse_1.6s_ease-in-out_infinite]',
-  waiting: '[background:var(--warn)]',
+  waiting: '[background:var(--need)]',
   completed: '[background:var(--ok)]',
   failed: '[background:var(--bad)]',
-  stopped: '[background:var(--muted)]',
+  stopped: '[background:var(--text-2)]',
 }
 
 /** A helper's avatar: its model's logo, a terminal for a background command, or a generic agent, with its status dot. */
@@ -52,7 +52,7 @@ export function HelperAvatar({
     // (its radius plus a 1.5px gap) and the gap shows whatever is behind the row, a hover included.
     <span
       className={cn(
-        'relative grid size-5 flex-none place-items-center rounded-full bg-accent text-soft',
+        'relative grid size-5 flex-none place-items-center rounded-full bg-accent text-muted-foreground',
         status && '[mask-image:radial-gradient(circle_at_18px_18px,transparent_5.5px,#000_6px)]',
         className,
       )}
@@ -125,7 +125,7 @@ export function AgentTaskRow({
   ]
     .filter(Boolean)
     .join('\n')
-  const tone = status === 'failed' ? 'text-bad' : waiting ? 'text-warn' : 'text-muted-foreground'
+  const tone = status === 'failed' ? 'text-bad' : waiting ? 'text-need' : 'text-muted-foreground'
   return (
     <div className="agent-task-row group/agent relative flex min-w-0 items-start rounded-(--radius-s) hover:bg-hover">
       <Button

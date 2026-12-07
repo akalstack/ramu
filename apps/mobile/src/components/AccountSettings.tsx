@@ -46,7 +46,7 @@ function AccountAvatar({ user, size = 36 }: { user: AccountUser; size?: number }
       {picture ? (
         <Image source={{ uri: picture }} style={{ width: size, height: size }} onError={() => setFailed(true)} />
       ) : (
-        <T size={Math.round(size * 0.4)} tone="soft" weight="600">
+        <T size={Math.round(size * 0.4)} tone="text2" weight="600">
           {initials || '?'}
         </T>
       )}
@@ -65,7 +65,7 @@ function SignInMarks() {
     >
       <BrandIcon brand="github" size={16} />
       <BrandIcon brand="google" size={16} />
-      <KeyRound size={16} color={c.soft} />
+      <KeyRound size={16} color={c.text2} />
     </View>
   )
 }
@@ -135,7 +135,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
   if (user === undefined) return <ActivityIndicator color={c.accent} style={{ padding: space.l }} />
   return (
     <View>
-      <T size={font.control} tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
         {t(
           'Optional. It keeps backups only your devices can open and connects this phone to the hosts you listed, as each host allows. Run by Akalstack.',
         )}

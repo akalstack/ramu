@@ -29,7 +29,7 @@ function Outputs({ cell }: { cell: NotebookCell }) {
         ) : output.kind === 'markdown' ? (
           <Markdown key={index} text={output.text} density="compact" />
         ) : (
-          <T key={index} size={font.caption} mono tone={output.error ? 'bad' : 'soft'} numberOfLines={40}>
+          <T key={index} size={font.caption} mono tone={output.error ? 'bad' : 'text2'} numberOfLines={40}>
             {output.text}
           </T>
         ),
@@ -44,7 +44,7 @@ function Source({ cell }: { cell: NotebookCell }) {
       <Markdown text={cell.source} density="compact" />
     </View>
   ) : (
-    <T size={font.caption} mono tone="soft" style={{ padding: space.s }}>
+    <T size={font.caption} mono tone="text2" style={{ padding: space.s }}>
       {cell.source}
     </T>
   )
@@ -59,7 +59,7 @@ function SourceDiff({ rows }: { rows: DiffRow[] }) {
           key={index}
           size={font.caption}
           mono
-          tone={row.type === 'add' ? 'ok' : row.type === 'del' ? 'bad' : 'soft'}
+          tone={row.type === 'add' ? 'ok' : row.type === 'del' ? 'bad' : 'text2'}
           style={{
             paddingHorizontal: space.s,
             backgroundColor: row.type === 'add' ? c.okWash : row.type === 'del' ? c.badWash : undefined,
@@ -77,7 +77,7 @@ function Cell({ change }: { change: NotebookCellChange }) {
   const say = useSay()
   const { c } = useTheme()
   const cell = change.kind === 'modified' ? change.after : change.cell
-  const border = { added: c.ok, removed: c.bad, modified: c.warn, same: c.line }[change.kind]
+  const border = { added: c.ok, removed: c.bad, modified: c.need, same: c.line }[change.kind]
   return (
     <View style={{ borderRadius: radius.s, borderWidth: 1, borderColor: border, overflow: 'hidden' }}>
       <View
@@ -89,11 +89,11 @@ function Cell({ change }: { change: NotebookCellChange }) {
           backgroundColor: c.fill,
         }}
       >
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {cell.type === 'markdown' ? say('Markdown cell') : cell.type === 'raw' ? say('Raw cell') : say('Code cell')}
         </T>
         {change.kind !== 'same' ? (
-          <T size={font.caption} tone={change.kind === 'added' ? 'ok' : change.kind === 'removed' ? 'bad' : 'warn'}>
+          <T size={font.caption} tone={change.kind === 'added' ? 'ok' : change.kind === 'removed' ? 'bad' : 'need'}>
             {say(LABEL[change.kind])}
           </T>
         ) : null}
@@ -162,7 +162,7 @@ export function ReviewNotebookDiff({ file }: { computerId: string; reviewId: str
   const changes = useMemo(() => diffNotebook(file.oldContent, file.newContent), [file.oldContent, file.newContent])
   if (!changes)
     return (
-      <T size={font.control} tone="muted" style={{ padding: space.m }}>
+      <T size={font.control} tone="text2" style={{ padding: space.m }}>
         {say('This notebook could not be read. Switch to Source to see its text.')}
       </T>
     )

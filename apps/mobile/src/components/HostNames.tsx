@@ -55,7 +55,7 @@ export function HostNames({ computer }: { computer: Computer }) {
           <Divider inset={space.l} />
           <Row onPress={() => void store.rename(computer.id, info.name)}>
             <RowLabel title={say('Use “{0}”', { 0: info.name })} help={say('The name the computer gives itself.')} />
-            <RotateCcw size={16} color={c.muted} />
+            <RotateCcw size={16} color={c.text2} />
           </Row>
         </>
       ) : null}
@@ -74,7 +74,7 @@ export function HostNames({ computer }: { computer: Computer }) {
               <Divider inset={space.l} />
               <Row onPress={() => void renameSelf(null)}>
                 <RowLabel title={say('Use the name it paired with')} />
-                <RotateCcw size={16} color={c.muted} />
+                <RotateCcw size={16} color={c.text2} />
               </Row>
             </>
           ) : null}

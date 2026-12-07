@@ -67,13 +67,13 @@ export default function ThreadPullRequests() {
       <Header title={say('Pull requests')} subtitle={chat?.title} />
       <PageScrollView keyboardShouldPersistTaps="handled">
         <ReadableColumn style={{ paddingHorizontal: space.l, gap: space.m, paddingBottom: space.xl }}>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('What “{0}” works on. Its row, Needs you and the pull request pages show them as this thread’s.', {
               0: chat?.title ?? '',
             })}
           </T>
           {linked === null ? (
-            <ActivityIndicator color={c.muted} />
+            <ActivityIndicator color={c.text2} />
           ) : linked.length ? (
             <Card>
               {[...linked].reverse().map((pr, index) => (
@@ -111,7 +111,7 @@ export default function ThreadPullRequests() {
               ))}
             </Card>
           ) : (
-            <T tone="muted">{say('No pull requests are linked to this thread yet.')}</T>
+            <T tone="text2">{say('No pull requests are linked to this thread yet.')}</T>
           )}
           {writable ? (
             <View style={{ gap: space.s }}>

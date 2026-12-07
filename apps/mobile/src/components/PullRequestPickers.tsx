@@ -88,7 +88,7 @@ function Choice({
           }}
           style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}
         >
-          <X size={12} color={c.muted} />
+          <X size={12} color={c.text2} />
         </Pressable>
       ) : null}
     </View>
@@ -213,7 +213,7 @@ export function PickerOptions({
           })}
         </SheetGroup>
       ) : (
-        <T tone="muted" style={{ paddingHorizontal: space.l, paddingVertical: space.m, color: c.muted }}>
+        <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m, color: c.text2 }}>
           {say('No matches')}
         </T>
       )}
@@ -260,9 +260,9 @@ export function PickerRow({
         backgroundColor: pressed ? c.pressed : 'transparent',
       })}
     >
-      <text.icon size={17} color={c.soft} />
+      <text.icon size={17} color={c.text2} />
       <View style={{ flex: 1, gap: space.xs }}>
-        <T size={font.caption} tone="muted" weight="600">
+        <T size={font.caption} tone="text2" weight="600">
           {say(text.title)}
         </T>
         {chosen.length ? (
@@ -272,12 +272,12 @@ export function PickerRow({
             ))}
           </View>
         ) : (
-          <T size={font.control} tone="placeholder">
+          <T size={font.control} tone="text3">
             {say(text.none)}
           </T>
         )}
       </View>
-      {disabled ? null : <ChevronRight size={16} color={c.muted} />}
+      {disabled ? null : <ChevronRight size={16} color={c.text2} />}
     </Pressable>
   )
 }
@@ -352,7 +352,7 @@ export function PullRequestPeopleCard({
   }, [opening, onOpened])
   if (!candidates)
     return readError ? (
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {say('Reviewers and labels could not be read: {0}', { 0: readError })}
       </T>
     ) : null

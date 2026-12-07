@@ -3,10 +3,10 @@ import { useSay } from '../i18n'
 import type { Chat } from '../runtime/types'
 import { Pill } from './ui'
 
-const TONE: Record<LifecycleTone, 'accent' | 'warn' | 'muted' | 'ok' | 'bad'> = {
+const TONE: Record<LifecycleTone, 'accent' | 'need' | 'text2' | 'ok' | 'bad'> = {
   running: 'accent',
-  person: 'warn',
-  quiet: 'muted',
+  person: 'need',
+  quiet: 'text2',
   good: 'ok',
   bad: 'bad',
 }

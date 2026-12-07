@@ -235,7 +235,7 @@ function CommitForm({
     'inline-flex flex-none gap-0.5 p-0.5 rounded-(--radius-s) bg-fill [&_button]:h-6 [&_button]:px-2.5 [&_button]:text-caption [&_button]:rounded-(--radius-xs) [&_button]:bg-transparent [&_button]:text-muted-foreground [&_button:hover:not(:disabled)]:text-foreground [&_[aria-pressed=true]]:bg-hover [&_[aria-pressed=true]]:text-foreground [&_button:disabled]:opacity-40'
   const LABEL = 'text-caption font-medium text-muted-foreground'
   const branchToggle = (
-    <label className="flex cursor-pointer items-center gap-2 text-control text-soft">
+    <label className="flex cursor-pointer items-center gap-2 text-control text-muted-foreground">
       <Checkbox
         checked={newBranch || (openPr && onDefault)}
         disabled={openPr && onDefault}
@@ -397,7 +397,7 @@ function CommitForm({
             </div>
           )}
           {(canPr || openPr) && (
-            <label className="flex cursor-pointer items-center gap-2 text-control text-soft">
+            <label className="flex cursor-pointer items-center gap-2 text-control text-muted-foreground">
               <Checkbox checked={openPr} onCheckedChange={(value) => setOpenPr(!!value)} />
               {t('Create a pull request after pushing')}
             </label>

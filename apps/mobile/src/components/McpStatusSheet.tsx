@@ -76,27 +76,27 @@ export function McpStatusSheet({
       setSigningIn(null)
   }, [signingName, status])
   const tone = (value: string) =>
-    value === 'connected' ? c.ok : value === 'failed' || value === 'needs-auth' ? c.bad : c.muted
+    value === 'connected' ? c.ok : value === 'failed' || value === 'needs-auth' ? c.bad : c.text2
   return (
     <Sheet open={open} onClose={onClose} title={say('MCP servers')}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-        {!status && busy ? <ActivityIndicator color={c.muted} /> : null}
+        {!status && busy ? <ActivityIndicator color={c.text2} /> : null}
         {error ? (
           <T size={font.caption} tone="bad">
             {error}
           </T>
         ) : null}
         {status && !status.supported ? (
-          <T tone="muted">{say('This provider does not expose MCP connection status yet.')}</T>
+          <T tone="text2">{say('This provider does not expose MCP connection status yet.')}</T>
         ) : null}
         {status?.supported ? (
           <>
             {status.source === 'configuration' ? (
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('Showing workspace MCP configuration. This runtime does not expose live connection status.')}
               </T>
             ) : !status.live ? (
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('Last reported status. Send a message to start or reconnect this thread.')}
               </T>
             ) : null}
@@ -111,12 +111,12 @@ export function McpStatusSheet({
                         <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
                           {server.name}
                         </T>
-                        <T size={font.caption} tone="muted">
+                        <T size={font.caption} tone="text2">
                           {say(mcpStatusLabel(server.status))}
                         </T>
                       </View>
                       {server.toolCount !== undefined ? (
-                        <T size={font.caption} tone="muted">
+                        <T size={font.caption} tone="text2">
                           {say('{0} tools', { 0: server.toolCount })}
                         </T>
                       ) : null}
@@ -126,7 +126,7 @@ export function McpStatusSheet({
                         </T>
                       ) : null}
                       {server.status === 'needs-auth' && signingName !== server.name ? (
-                        <T size={font.caption} tone="muted">
+                        <T size={font.caption} tone="text2">
                           {status.live && status.canAuthenticate
                             ? say('Sign in opens the server’s page in your browser.')
                             : say('Authenticate this server in your provider, then refresh.')}
@@ -134,7 +134,7 @@ export function McpStatusSheet({
                       ) : null}
                       {signingIn && signingName === server.name ? (
                         <View style={{ gap: space.s }}>
-                          <T size={font.caption} tone="muted">
+                          <T size={font.caption} tone="text2">
                             {signingIn.paste
                               ? say('After you allow access, copy the address your browser ended on and paste it here.')
                               : say('Finish signing in in your browser. This updates when it is done.')}
@@ -149,7 +149,7 @@ export function McpStatusSheet({
                                 keyboardType="url"
                                 accessibilityLabel={say('Address your browser ended on')}
                                 placeholder="http://localhost:…"
-                                placeholderTextColor={c.placeholder}
+                                placeholderTextColor={c.text3}
                                 style={{
                                   flex: 1,
                                   color: c.text,
@@ -209,7 +209,7 @@ export function McpStatusSheet({
                 ))}
               </Card>
             ) : (
-              <T tone="muted">{say('No MCP servers reported yet. Start the thread, then refresh.')}</T>
+              <T tone="text2">{say('No MCP servers reported yet. Start the thread, then refresh.')}</T>
             )}
           </>
         ) : null}

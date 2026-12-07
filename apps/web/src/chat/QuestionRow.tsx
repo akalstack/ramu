@@ -33,7 +33,7 @@ export function QuestionRow({
           <strong>{count}</strong>
           <span className="muted text-muted-foreground"> · {summary}</span>
         </span>
-        <span className="question-row-state flex-none text-warn text-caption">{t('Waiting for your answer')}</span>
+        <span className="question-row-state flex-none text-need text-caption">{t('Waiting for your answer')}</span>
         <ChevronRight
           size={13}
           className="caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
@@ -50,7 +50,7 @@ export function QuestionRow({
           : t('Cancelled')
   return (
     <div
-      className="question-row [&:is(button).pending]:flex-row [&:is(button).pending]:items-center [&:is(button).pending]:gap-2 [&:is(button).pending]:w-full [&:is(button).pending]:h-auto [&:is(button).pending]:bg-raised [&:is(button).pending]:text-foreground [&:is(button).pending]:font-normal [&:is(button).pending]:text-left [&:is(button).pending]:whitespace-normal [&:is(button).pending:hover]:[border-color:var(--line-strong)] [&_.caret]:flex-none [&_.caret]:text-muted-foreground flex flex-col gap-1.5 m-[8px_0] p-[8px_12px] [border:1px_solid_transparent] rounded-(--radius-m) text-control bg-fill"
+      className="question-row [&:is(button).pending]:flex-row [&:is(button).pending]:items-center [&:is(button).pending]:gap-2 [&:is(button).pending]:w-full [&:is(button).pending]:h-auto [&:is(button).pending]:bg-raised [&:is(button).pending]:text-foreground [&:is(button).pending]:font-normal [&:is(button).pending]:text-left [&:is(button).pending]:whitespace-normal [&:is(button).pending:hover]:[border-color:var(--line-2)] [&_.caret]:flex-none [&_.caret]:text-muted-foreground flex flex-col gap-1.5 m-[8px_0] p-[8px_12px] [border:1px_solid_transparent] rounded-(--radius-m) text-control bg-fill"
       data-question-request={request.requestId}
     >
       <div className="question-row-head [&_>_svg]:text-muted-foreground flex items-center gap-1.5">
@@ -70,7 +70,7 @@ export function QuestionRow({
           const selected = new Set(answer ? (q.multiSelect ? answer.split(', ') : [answer]) : [])
           return (
             <Collapsible key={questionKey(q)} className="flex flex-col gap-1.5 min-w-0">
-              <dt className="text-soft">
+              <dt className="text-muted-foreground">
                 {q.options.length > 0 ? (
                   <CollapsibleTrigger
                     render={<Button variant="ghost" />}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { StatusGlyph } from '@/components/status-glyph'
 import {
   DndContext,
   PointerSensor,
@@ -139,11 +140,7 @@ function HostGroup({
             aria-hidden="true"
             className={cn('flex-none transition-transform', !open && '-rotate-90')}
           />
-          {!open && needsYou && (
-            <span className="ml-auto size-1.5 flex-none rounded-full bg-bad">
-              <span className="sr-only">{t('Needs you')}</span>
-            </span>
-          )}
+          {!open && needsYou && <StatusGlyph status="needs-you" size={12} className="ml-auto" />}
         </SidebarDisclosureButton>
       </div>
       <Collapse open={open} id={id} className="flex flex-col gap-0.5">

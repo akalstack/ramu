@@ -368,7 +368,7 @@ function TaskReport({
       <div className="flex flex-col items-start px-3 pb-2 pl-[50px]">
         <MarkdownText
           ref={body}
-          className={`msg assistant w-full text-soft ${
+          className={`msg assistant w-full text-muted-foreground ${
             expanded
               ? ''
               : `max-h-[7.5rem] overflow-hidden ${long ? '[mask-image:linear-gradient(to_bottom,black_55%,transparent)]' : ''}`

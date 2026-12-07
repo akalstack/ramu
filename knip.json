@@ -34,7 +34,7 @@
     "apps/mobile": {
       "ignoreBinaries": ["eas"],
       "ignoreDependencies": ["expo-updates", "escape-string-regexp"],
-      "entry": ["plugins/*.cjs", "src/runtime/isomorphicWebcrypto.ts"]
+      "entry": ["plugins/*.cjs", "src/runtime/isomorphicWebcrypto.ts", "src/components/ListRow.tsx"]
     },
     "apps/site": {
       "entry": ["worker/index.ts"]

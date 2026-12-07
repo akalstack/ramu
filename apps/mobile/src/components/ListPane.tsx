@@ -23,7 +23,7 @@ export function ListPane({ title, right, children }: { title: string; right?: Re
       style={{
         width: LIST_PANE_WIDTH,
         borderRightWidth: StyleSheet.hairlineWidth,
-        borderRightColor: c.lineStrong,
+        borderRightColor: c.line2,
         backgroundColor: c.page,
       }}
     >

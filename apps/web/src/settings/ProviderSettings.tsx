@@ -401,7 +401,7 @@ export function ProviderSettings({
         {updatable.length > 1 && (
           <div className="flex items-center gap-3 rounded-(--radius-m) bg-fill px-3 py-2">
             <Download size={15} className="flex-none text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0 flex-1 text-caption text-soft">
+            <span className="min-w-0 flex-1 text-caption text-muted-foreground">
               {t('Updates for {0}', { 0: updatable.map((entry) => providerName(entry.provider)).join(', ') })}
             </span>
             <Button

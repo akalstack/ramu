@@ -168,7 +168,7 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
           )
         })}
       </Card>
-      <T size={font.control} tone="muted" style={{ paddingHorizontal: space.l }}>
+      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
         {builtIn
           ? t('Services are signed in to on the host, which keeps the sign-in.')
           : t('Plugins are installed and their credentials pasted on the host, which keeps them.')}

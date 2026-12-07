@@ -95,17 +95,17 @@ export function ThemeProposal({
               borderRadius: radius.xs,
               backgroundColor: variant.colors[role],
               borderWidth: 1,
-              borderColor: c.lineStrong,
+              borderColor: c.line2,
             }}
           />
         ))}
       </View>
       {extras.length ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {extras.join(' · ')}
         </T>
       ) : null}
-      <T size={font.caption} tone={notice ? 'bad' : 'muted'} accessibilityLiveRegion="polite">
+      <T size={font.caption} tone={notice ? 'bad' : 'text2'} accessibilityLiveRegion="polite">
         {notice ||
           (previewing
             ? t('Previewing on the whole app. Reply to change it.')

@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { Row } from '@/components/list-row'
+import { StatusGlyph } from '@/components/status-glyph'
+import type { StatusKind } from '@ramu/shared/tokens'
 import { ChevronRight, ExternalLink, Eye, GitFork, Hourglass, MessageCircle, MessageSquareShare, X } from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import {
@@ -123,7 +126,7 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
     <div className="my-1 text-control" role="group" aria-label={title}>
       <div className="flex min-h-7 items-center gap-2 px-1.5 text-muted-foreground">
         <GitFork size={14} className="flex-none" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-medium text-soft">
+        <span className="min-w-0 flex-1 truncate font-medium text-muted-foreground">
           {title}
           {estimate > 0 && (
             <span
@@ -145,62 +148,41 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
         {threads.map((thread, index) => {
           const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
           const status = task ? STATUS[task.status] : undefined
-          const meta = [
-            thread.projectName,
-            thread.host ? t('on {0}', { '0': thread.host }) : '',
-            thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
-          ]
+          const routing = thread.routing
+            ? [
+                thread.routing.model,
+                t(ROUTING_SIZE[thread.routing.size]),
+                thread.routing.why === 'room' ? t('its provider has the most room') : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : ''
+          const where = [thread.projectName, thread.host ? t('on {0}', { '0': thread.host }) : '']
             .filter(Boolean)
             .join(' · ')
-          const body = (
-            <>
-              <span className="min-w-0 flex-1 text-left">
-                <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="min-w-0 max-w-[60%] flex-none truncate font-medium text-foreground">
-                    {task?.title || thread.title}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-caption font-normal text-muted-foreground">
-                    {status && (
-                      <span className={status.tone}>
-                        {t(status.label)}
-                        {meta ? ' · ' : ''}
-                      </span>
-                    )}
-                    {meta}
-                  </span>
-                </span>
-                {thread.routing && (
-                  <span className="block truncate text-caption font-normal text-muted-foreground">
-                    {[
-                      thread.routing.model,
-                      t(ROUTING_SIZE[thread.routing.size]),
-                      thread.routing.why === 'room' ? t('its provider has the most room') : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                )}
-                {thread.error && (
-                  <span className="block text-caption font-normal whitespace-normal text-bad">{thread.error}</span>
-                )}
-              </span>
-              {task && <ChevronRight size={13} className="flex-none text-muted-foreground" aria-hidden="true" />}
-            </>
+          // One line: what it is doing (or what went wrong), then where it runs; the model is on hover.
+          const reason = thread.error ? (
+            <span className="text-bad">{thread.error}</span>
+          ) : (
+            [status ? t(status.label) : '', thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '']
+              .filter(Boolean)
+              .join(' · ')
           )
           return (
             <li key={thread.taskId || index}>
-              {task ? (
-                <Button
-                  variant="ghost"
-                  className="h-auto min-h-7 w-full min-w-0 justify-start gap-2 px-1.5 py-1 text-control font-normal"
-                  title={t('Open thread')}
-                  onClick={() => ws.openTask(task.id)}
-                >
-                  {body}
-                </Button>
-              ) : (
-                <div className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 py-1">{body}</div>
-              )}
+              <Row
+                lead={
+                  <StatusGlyph
+                    status={thread.error ? 'failed' : (status?.glyph ?? (thread.pending ? 'idle' : 'running'))}
+                    label={null}
+                  />
+                }
+                title={task?.title || thread.title}
+                reason={reason || undefined}
+                meta={where || undefined}
+                tooltip={[task ? t('Open thread') : '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
+                {...(task ? { onClick: () => ws.openTask(task.id) } : {})}
+              />
             </li>
           )
         })}
@@ -253,12 +235,12 @@ export function StartedThreadsActions({ threads }: { threads: StartedThread[] })
 }
 
 /** How a started thread is doing now, so the starting thread shows progress without opening each one. */
-const STATUS: Partial<Record<TaskStatus, { label: string; tone: string }>> = {
-  running: { label: 'Working', tone: 'text-foreground' },
-  'needs-input': { label: 'Needs input', tone: 'text-warn' },
-  'ready-for-review': { label: 'Ready for review', tone: 'text-ok' },
-  failed: { label: 'Failed', tone: 'text-bad' },
-  archived: { label: 'Archived', tone: '' },
+const STATUS: Partial<Record<TaskStatus, { label: string; glyph: StatusKind }>> = {
+  running: { label: 'Working', glyph: 'running' },
+  'needs-input': { label: 'Needs input', glyph: 'needs-you' },
+  'ready-for-review': { label: 'Ready for review', glyph: 'done' },
+  failed: { label: 'Failed', glyph: 'failed' },
+  archived: { label: 'Archived', glyph: 'idle' },
 }
 
 const REPORT_TITLES: Record<ThreadReportOutcome, string> = {
@@ -290,14 +272,14 @@ export function ThreadMessageCard({
 
 const TONE: Record<ReportTone, string> = {
   good: 'text-ok',
-  warn: 'text-warn',
+  warn: 'text-need',
   bad: 'text-bad',
   muted: 'text-muted-foreground',
 }
 
 const WASH: Record<ReportTone, string> = {
   good: 'bg-(--ok-wash)',
-  warn: 'bg-(--warn-wash)',
+  warn: 'bg-(--need-wash)',
   bad: 'bg-(--bad-wash)',
   muted: 'bg-hover',
 }
@@ -428,7 +410,7 @@ function ThreadReportRow({
         {reason && (
           <div className="mt-1 flex min-w-0 flex-col">
             <div className={longReason && !reasonOpen ? REASON_CLASS : undefined}>
-              <MarkdownText density="compact" className="msg assistant text-soft">
+              <MarkdownText density="compact" className="msg assistant text-muted-foreground">
                 {reason}
               </MarkdownText>
             </div>
@@ -459,7 +441,7 @@ function ThreadReportRow({
           </div>
         )}
         {report.followUps?.map((note, index) => (
-          <div key={index} className="flex min-w-0 items-start gap-1.5 text-caption text-soft">
+          <div key={index} className="flex min-w-0 items-start gap-1.5 text-caption text-muted-foreground">
             <Hourglass size={12} className="mt-0.5 flex-none text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0">{t('Follow-up due: {0}', { '0': note })}</span>
           </div>
@@ -485,7 +467,7 @@ function ThreadReportRow({
               <Collapsible className="contents">
                 <CollapsibleTrigger
                   render={<Button variant="ghost" size="xs" />}
-                  className="group gap-1 text-caption font-normal text-warn"
+                  className="group gap-1 text-caption font-normal text-need"
                 >
                   {short.notes.length === 1 ? t('1 note') : t('{0} notes', { '0': short.notes.length })}
                   <ChevronRight size={12} className={`${CARET_CLASS} group-data-[panel-open]:rotate-90`} />
@@ -514,7 +496,7 @@ function ThreadReportRow({
                   {facts.length > 0 && <FactList facts={facts} />}
                   {show === 'line' &&
                     short.notes.map((note) => (
-                      <span key={note} className="text-caption text-warn [overflow-wrap:anywhere]">
+                      <span key={note} className="text-caption text-need [overflow-wrap:anywhere]">
                         {note}
                       </span>
                     ))}
@@ -636,7 +618,7 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
                 : undefined
             }
           >
-            <MarkdownText density="compact" className="msg assistant text-soft">
+            <MarkdownText density="compact" className="msg assistant text-muted-foreground">
               {detail}
             </MarkdownText>
           </div>

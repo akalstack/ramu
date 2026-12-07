@@ -65,7 +65,7 @@ export function AgentGroup({
         render={
           <Button
             variant="ghost"
-            className="h-auto min-h-7 w-full justify-start gap-2 rounded-(--radius-s) px-1.5 py-1 text-control font-normal text-muted-foreground hover:bg-hover hover:text-soft"
+            className="h-auto min-h-7 w-full justify-start gap-2 rounded-(--radius-s) px-1.5 py-1 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground"
           />
         }
       >
@@ -85,9 +85,11 @@ export function AgentGroup({
             </span>
           )}
         </span>
-        <span className="flex-none font-medium text-soft">{translate('{0} agents', { 0: tasks.length })}</span>
+        <span className="flex-none font-medium text-muted-foreground">
+          {translate('{0} agents', { 0: tasks.length })}
+        </span>
         <span
-          className={`min-w-0 truncate text-caption ${failed ? 'text-bad' : waiting ? 'text-warn' : running ? 'text-brand' : ''}`}
+          className={`min-w-0 truncate text-caption ${failed ? 'text-bad' : waiting ? 'text-need' : running ? 'text-brand' : ''}`}
         >
           {offline ? `${translate('Last known')} · ` : ''}
           {waiting ? `${translate('Waiting for input')} · ` : ''}

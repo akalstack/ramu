@@ -102,7 +102,7 @@ export function OutwardDetail({
             {action.content || translate('(empty)')}
           </pre>
           {action.contentClipped && (
-            <p className="m-0 mt-1 text-caption text-warn">
+            <p className="m-0 mt-1 text-caption text-need">
               {translate('Only the first {0} characters are shown; the rest is sent too.', {
                 0: OUTWARD_CONTENT_LIMIT.toLocaleString(),
               })}
@@ -113,7 +113,7 @@ export function OutwardDetail({
       <div className="space-y-1" role="group" aria-label={translate('Ramu’s check')}>
         {action.flags.length ? (
           action.flags.map((flag) => (
-            <p key={flag.code} className="m-0 flex items-start gap-1.5 text-caption text-warn">
+            <p key={flag.code} className="m-0 flex items-start gap-1.5 text-caption text-need">
               <TriangleAlert size={13} aria-hidden className="mt-[2px] flex-none" />
               <span className="min-w-0 break-words">
                 {translate(flagPhrase(flag).text, { 0: flagPhrase(flag).value })}

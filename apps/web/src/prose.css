@@ -21,7 +21,7 @@
     --prose-h5: var(--prose-reply-h5);
     --prose-h6: var(--prose-reply-h6);
     min-width: 0;
-    color: var(--text-body);
+    color: var(--text);
     font-size: var(--prose-size);
     line-height: var(--prose-leading);
     letter-spacing: -0.008em;
@@ -98,7 +98,7 @@
   }
   .ramu-prose h6 {
     font-size: var(--prose-h6);
-    color: var(--soft);
+    color: var(--text-2);
   }
   /* A document's top headings carry a rule under them, as a file on a forge does. */
   .ramu-prose[data-density='document'] :is(h1, h2) {
@@ -120,7 +120,7 @@
     padding-left: 1.85em;
   }
   .ramu-prose ol > li::marker {
-    color: var(--soft);
+    color: var(--text-2);
     font-variant-numeric: tabular-nums;
     font-weight: 500;
   }
@@ -137,7 +137,7 @@
     margin-top: var(--prose-item-gap);
   }
   .ramu-prose li::marker {
-    color: var(--muted);
+    color: var(--text-2);
   }
   .ramu-prose li > p {
     margin-bottom: calc(var(--prose-item-gap) / 2);
@@ -162,8 +162,8 @@
   .ramu-prose blockquote {
     margin: 0 0 var(--prose-block-gap);
     padding-left: 1em;
-    border-left: 2px solid var(--line-strong);
-    color: var(--soft);
+    border-left: 2px solid var(--line-2);
+    color: var(--text-2);
   }
   .ramu-prose blockquote > :last-child {
     margin-bottom: 0;
@@ -175,7 +175,7 @@
     background: rgb(var(--ink) / 0.06);
     border-radius: var(--radius-xs);
     padding: 0.15em 0.4em;
-    color: var(--text-body);
+    color: var(--text);
     font-family: var(--mono);
     font-size: var(--prose-code);
     letter-spacing: normal;
@@ -221,7 +221,7 @@
     margin: 0 0 var(--prose-block-gap);
   }
   .ramu-prose :is(td, th):not([data-slot]) {
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--line-2);
     padding: 4px 8px;
     vertical-align: top;
   }
@@ -244,7 +244,7 @@
     padding: 8px 12px;
     border-radius: var(--radius-s);
     background: var(--fill);
-    color: var(--soft);
+    color: var(--text-2);
   }
   .ramu-prose .md-frontmatter summary {
     cursor: pointer;

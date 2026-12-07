@@ -183,7 +183,7 @@ export default function SearchScreen() {
             <T weight="500" numberOfLines={1}>
               {chat.title}
             </T>
-            <T size={font.control} tone="muted" numberOfLines={2}>
+            <T size={font.control} tone="text2" numberOfLines={2}>
               {hit.snippet}
             </T>
           </View>
@@ -202,7 +202,7 @@ export default function SearchScreen() {
           headerIconColor={c.text}
           placeholder={t.search}
           textColor={c.text}
-          hintTextColor={c.muted}
+          hintTextColor={c.text2}
           tintColor={c.accent}
           autoCapitalize="none"
           onChangeText={(event) => setQuery(event.nativeEvent.text)}
@@ -241,12 +241,12 @@ export default function SearchScreen() {
                 backgroundColor: c.raised,
               }}
             >
-              <Search size={16} color={c.muted} />
+              <Search size={16} color={c.text2} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={t.search}
-                placeholderTextColor={c.placeholder}
+                placeholderTextColor={c.text3}
                 style={{ flex: 1, color: c.text, fontSize: font.body }}
               />
             </View>

@@ -38,8 +38,8 @@ export function ModelTile({ file, computerId }: { file: Attachment; computerId: 
           maxWidth: 240,
         }}
       >
-        <Box size={14} color={c.soft} />
-        <T size={font.caption + 1} tone="soft" numberOfLines={1}>
+        <Box size={14} color={c.text2} />
+        <T size={font.caption + 1} tone="text2" numberOfLines={1}>
           {file.name}
         </T>
       </Pressable>
@@ -87,15 +87,15 @@ export function HostModelFrame({
         scheme,
         background: c.window,
         foreground: c.text,
-        muted: c.muted,
+        muted: c.text2,
         primary: c.accent,
         surface: c.raised2,
-        surfaceRaised: c.bubble,
+        surfaceRaised: c.sunken,
         codeBackground: c.code,
         button: c.primary,
         buttonForeground: c.primaryInk,
         success: c.ok,
-        warning: c.warn,
+        warning: c.need,
         danger: c.bad,
       }),
     [c, scheme],
@@ -131,14 +131,14 @@ export function HostModelFrame({
   )
   if (error)
     return (
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {error}
       </T>
     )
   if (!html)
     return (
       <View style={{ height: 120, justifyContent: 'center', alignItems: 'center' }}>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Loading model…')}
         </T>
       </View>

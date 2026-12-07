@@ -73,29 +73,34 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
     >
       <header className="flex min-w-0 items-center gap-2">
         <Icon size={14} className={`flex-none ${done ? 'text-muted-foreground' : 'text-bad'}`} aria-hidden />
-        <span className="min-w-0 truncate font-medium text-soft">{headline}</span>
+        <span className="min-w-0 truncate font-medium text-muted-foreground">{headline}</span>
         {facts.length > 0 && (
           <span className="min-w-0 truncate text-caption text-muted-foreground">{facts.join(' · ')}</span>
         )}
       </header>
       {call.sent.prompt && (
         <p className="m-0 text-caption text-muted-foreground break-words">
-          <span className="text-soft">{t('Sent')}:</span> “{call.sent.prompt}”
+          <span className="text-muted-foreground">{t('Sent')}:</span> “{call.sent.prompt}”
           {call.sent.inputs.length ? ` · ${call.sent.inputs.join(', ')}` : ''}
         </p>
       )}
       {call.attachments?.length ? <Attachments files={call.attachments} names /> : null}
       {done && !image && call.summary && (
-        <p className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words text-caption text-soft">
+        <p className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words text-caption text-muted-foreground">
           {call.summary}
         </p>
       )}
-      {!done && <p className="m-0 text-caption text-soft break-words">{call.summary}</p>}
+      {!done && <p className="m-0 text-caption text-muted-foreground break-words">{call.summary}</p>}
       {call.sources?.length ? (
         <ul className="m-0 grid list-none gap-0.5 p-0 text-caption">
           {call.sources.map((source) => (
             <li key={source.url} className="min-w-0 truncate">
-              <a href={source.url} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-soft">
+              <a
+                href={source.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-muted-foreground hover:text-muted-foreground"
+              >
                 {source.title}
               </a>
             </li>

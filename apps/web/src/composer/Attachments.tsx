@@ -399,7 +399,7 @@ function AttachmentItem({
               aria-label={t('Remove attachment {0}', { '0': file.name })}
               title={t('Remove')}
               className={cn(
-                'rounded-full border border-(--line-strong) p-0 opacity-0 transition-opacity group-focus-within/attachment:opacity-100 group-hover/attachment:opacity-100',
+                'rounded-full border border-(--line-2) p-0 opacity-0 transition-opacity group-focus-within/attachment:opacity-100 group-hover/attachment:opacity-100',
                 tile && 'size-5 [&_svg]:size-3',
               )}
               onClick={(event) => {
@@ -564,7 +564,12 @@ export function ArrivingAttachment({
           tile && (
             <span className="absolute inset-0 flex items-center justify-center">
               <span className="flex size-7 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--raised)_80%,transparent)]">
-                <Spinner aria-hidden role={undefined} aria-label={undefined} className="size-4! text-soft" />
+                <Spinner
+                  aria-hidden
+                  role={undefined}
+                  aria-label={undefined}
+                  className="size-4! text-muted-foreground"
+                />
               </span>
             </span>
           )
@@ -584,7 +589,7 @@ export function ArrivingAttachment({
               size="icon-xs"
               aria-label={t('Retry adding {0}', { 0: file.name })}
               title={t('Retry')}
-              className={cn('rounded-full border border-(--line-strong) p-0', tile && 'size-5 [&_svg]:size-3')}
+              className={cn('rounded-full border border-(--line-2) p-0', tile && 'size-5 [&_svg]:size-3')}
               onClick={onRetry}
             >
               <RotateCcw />
@@ -596,7 +601,7 @@ export function ArrivingAttachment({
               size="icon-xs"
               aria-label={t('Remove attachment {0}', { '0': file.name })}
               title={t('Remove')}
-              className={cn('rounded-full border border-(--line-strong) p-0', tile && 'size-5 [&_svg]:size-3')}
+              className={cn('rounded-full border border-(--line-2) p-0', tile && 'size-5 [&_svg]:size-3')}
               onClick={onRemove}
             >
               <X />

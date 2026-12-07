@@ -98,7 +98,7 @@ export function GitDetailsView({
 
   return (
     <div className="file-view flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="view-header flex h-8 min-w-0 flex-none items-center gap-2.5 p-[0_12px] text-control text-soft">
+      <div className="view-header flex h-8 min-w-0 flex-none items-center gap-2.5 p-[0_12px] text-control text-muted-foreground">
         <span className="font-semibold">{binding.repoName}</span>
         <span className="min-w-0 flex-1 truncate" title={view.title}>
           {view.title}
@@ -123,7 +123,9 @@ export function GitDetailsView({
                     {commit.subject}
                   </h2>
                   {commit.body && (
-                    <p className="m-0 text-control whitespace-pre-wrap text-soft select-text">{commit.body}</p>
+                    <p className="m-0 text-control whitespace-pre-wrap text-muted-foreground select-text">
+                      {commit.body}
+                    </p>
                   )}
                   <p className="m-0 text-caption text-muted-foreground">
                     {[

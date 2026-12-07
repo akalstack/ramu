@@ -97,10 +97,10 @@ export function AccountRow({
   return (
     <Row accessibilityLabel={`${say('Account')}: ${name}`} onPress={several ? onPress : undefined}>
       <T>{say('Account')}</T>
-      <T tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+      <T tone="text2" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
         {name}
       </T>
-      {several ? <ChevronRight size={15} color={c.placeholder} /> : null}
+      {several ? <ChevronRight size={15} color={c.text3} /> : null}
     </Row>
   )
 }

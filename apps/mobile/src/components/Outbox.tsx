@@ -135,8 +135,8 @@ export function PendingBubble({
         <SentBubble text={item.text} waiting={!delivering} files={item.files} computerId={item.computerId} />
         {delivering ? null : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 4, maxWidth: '86%' }}>
-            <ModeIcon size={12} color={c.muted} />
-            <T size={font.caption} tone="muted">
+            <ModeIcon size={12} color={c.text2} />
+            <T size={font.caption} tone="text2">
               {item.state === 'review'
                 ? t.branchReviewBases
                 : item.state === 'uncertain'

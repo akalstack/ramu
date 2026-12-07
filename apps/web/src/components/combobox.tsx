@@ -84,7 +84,7 @@ export function Combobox({
         className={
           bare
             ? `flex items-center min-w-0 disabled:opacity-50 [&_>_svg]:flex-none [&_>_svg:last-child]:size-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground ${className}`
-            : `dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-soft [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&[aria-expanded=true]]:bg-hover flex items-center gap-2 min-h-[30px] min-w-0 p-[5px_10px] [border:1px_solid_transparent] rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill disabled:opacity-50 ${className}`
+            : `dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&[aria-expanded=true]]:bg-hover flex items-center gap-2 min-h-[30px] min-w-0 p-[5px_10px] [border:1px_solid_transparent] rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill disabled:opacity-50 ${className}`
         }
       >
         {icon ?? (selected?.icon && <span className="flex flex-none items-center">{selected.icon}</span>)}

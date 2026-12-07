@@ -136,7 +136,7 @@ function Replies({
     <Card style={{ padding: space.l, gap: space.m }}>
       <View style={{ gap: 2 }}>
         <T weight="600">{say('Review replies')}</T>
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {waiting
             ? say('{0} drafted · the agent is still on {1}', { 0: drafts.length, 1: waiting })
             : say('{0} drafted', { 0: drafts.length })}
@@ -149,13 +149,13 @@ function Replies({
         return (
           <View key={draft.threadId} style={{ gap: space.s }}>
             <Divider />
-            <T size={font.caption} tone="muted" mono numberOfLines={1}>
+            <T size={font.caption} tone="text2" mono numberOfLines={1}>
               {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : say('Conversation')}
             </T>
             {last ? (
-              <View style={{ borderLeftWidth: 2, borderLeftColor: c.lineStrong, paddingLeft: space.s }}>
-                <T size={font.caption} tone="soft" numberOfLines={6}>
-                  <T size={font.caption} tone="muted">{`${last.author ?? say('Reviewer')}: `}</T>
+              <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.s }}>
+                <T size={font.caption} tone="text2" numberOfLines={6}>
+                  <T size={font.caption} tone="text2">{`${last.author ?? say('Reviewer')}: `}</T>
                   {last.body.slice(0, 600)}
                 </T>
               </View>
@@ -173,11 +173,11 @@ function Replies({
               maxLength={8_000}
               editable={!readOnly && current.outcome !== 'skipped'}
               accessibilityLabel={say('Reply')}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               style={[field, { opacity: current.outcome === 'skipped' ? 0.5 : 1 }]}
             />
             {draft.outcome === 'fixed' && draft.commit ? (
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('Fixed in {0}', { 0: draft.commit.slice(0, 7) })}
               </T>
             ) : null}
@@ -226,7 +226,7 @@ function Replies({
             onPress={() => void send()}
             style={{ flex: 1 }}
           />
-          <IconButton icon={Trash2} label={say('Discard')} tone="muted" size={44} disabled={busy} onPress={discard} />
+          <IconButton icon={Trash2} label={say('Discard')} tone="text2" size={44} disabled={busy} onPress={discard} />
         </View>
       )}
     </Card>
@@ -282,7 +282,7 @@ function Review({
       <View style={{ gap: 2 }}>
         <T weight="600">{say('Drafted review')}</T>
         {empty ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say('The agent is reviewing…')}
           </T>
         ) : null}
@@ -302,21 +302,21 @@ function Review({
             maxLength={20_000}
             editable={!readOnly}
             accessibilityLabel={say('Summary')}
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             style={[field, { minHeight: 88 }]}
           />
           {comments.map((comment) => (
             <View key={comment.id} style={{ gap: space.s }}>
               <Divider />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                <T size={font.caption} tone="muted" mono numberOfLines={1} style={{ flex: 1 }}>
+                <T size={font.caption} tone="text2" mono numberOfLines={1} style={{ flex: 1 }}>
                   {`${comment.path}:${comment.line}`}
                 </T>
                 {readOnly ? null : (
                   <IconButton
                     icon={Trash2}
                     label={say('Remove comment')}
-                    tone="muted"
+                    tone="text2"
                     size={32}
                     onPress={() => setComments(comments.filter((entry) => entry.id !== comment.id))}
                   />
@@ -331,7 +331,7 @@ function Review({
                 maxLength={8_000}
                 editable={!readOnly}
                 accessibilityLabel={say('Comment')}
-                placeholderTextColor={c.placeholder}
+                placeholderTextColor={c.text3}
                 style={field}
               />
             </View>
@@ -352,7 +352,7 @@ function Review({
             onPress={() => void post()}
             style={{ flex: 1 }}
           />
-          <IconButton icon={Trash2} label={say('Discard')} tone="muted" size={44} disabled={busy} onPress={discard} />
+          <IconButton icon={Trash2} label={say('Discard')} tone="text2" size={44} disabled={busy} onPress={discard} />
         </View>
       )}
     </Card>

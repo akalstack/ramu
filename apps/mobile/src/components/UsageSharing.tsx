@@ -18,7 +18,7 @@ export function UsageSharingRows() {
   const on = useUsageSharing()
   if (!PHONE_USAGE_KEY)
     return (
-      <T size={font.control} tone="muted" style={{ padding: space.m }}>
+      <T size={font.control} tone="text2" style={{ padding: space.m }}>
         {say('This build of Ramu doesn’t send usage data.')}
       </T>
     )
@@ -41,11 +41,11 @@ export function UsageSharingPreviewRow() {
     <>
       <Row onPress={() => setPreview(phoneUsagePreview(language, computers.length))}>
         <RowLabel title={say('Show what’s sent')} />
-        <ChevronRight size={16} color={c.muted} />
+        <ChevronRight size={16} color={c.text2} />
       </Row>
       <Sheet open={preview !== null} onClose={() => setPreview(null)} title={say('What’s sent')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <T size={font.control} tone="muted">
+          <T size={font.control} tone="text2">
             {say(
               'The next daily send, exactly as it leaves this phone. The ID is random, made for this install, and replaced if you turn sharing off and on again.',
             )}

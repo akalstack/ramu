@@ -487,7 +487,7 @@ export default function Explorer() {
         scrollEdge
         title={t.explorerTitle}
         subtitle={
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
             {scope
               ? `${store.computers.find((h) => h.id === scope.host)?.name ?? t.hostUnavailable} · ${scope.label ?? (scope.context.startsWith('project:') ? t.currentCheckout : t.threadFiles)}`
               : project
@@ -540,13 +540,13 @@ export default function Explorer() {
           renderItem={({ item }) => (
             <Row onPress={() => setProject(item)}>
               {item.kind === 'workspace' ? (
-                <Folder size={18} color={c.soft} />
+                <Folder size={18} color={c.text2} />
               ) : (
-                <FolderGit2 size={18} color={c.soft} />
+                <FolderGit2 size={18} color={c.text2} />
               )}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T numberOfLines={1}>{item.name}</T>
-                <T tone="muted" size={font.caption} numberOfLines={1}>
+                <T tone="text2" size={font.caption} numberOfLines={1}>
                   {[
                     store.computers.length > 1
                       ? store.computers.find((h) => h.id === item.computerId)?.name
@@ -559,7 +559,7 @@ export default function Explorer() {
                     .join(' · ') || store.computers.find((h) => h.id === item.computerId)?.name}
                 </T>
               </View>
-              <ChevronRight size={16} color={c.muted} />
+              <ChevronRight size={16} color={c.text2} />
             </Row>
           )}
           ListEmptyComponent={
@@ -576,19 +576,19 @@ export default function Explorer() {
                       })
                     }
                   >
-                    <Folder size={18} color={c.soft} />
+                    <Folder size={18} color={c.text2} />
                     <T>{t.currentCheckout}</T>
                   </Row>
                 ) : null}
                 {!store.isOnline(project.computerId) ? (
-                  <T style={{ padding: space.m }} tone="muted">
+                  <T style={{ padding: space.m }} tone="text2">
                     {t.explorerOffline}
                   </T>
                 ) : null}
                 {catalog.loading ? <ActivityIndicator color={c.accent} /> : null}
                 {catalog.error ? (
                   <Row onPress={catalog.refresh}>
-                    <T tone="muted">{t.workspacesLoadFailed}</T>
+                    <T tone="text2">{t.workspacesLoadFailed}</T>
                   </Row>
                 ) : null}
                 {workspaces.map((workspace) => (
@@ -602,10 +602,10 @@ export default function Explorer() {
                       })
                     }
                   >
-                    <GitBranch size={18} color={c.soft} />
+                    <GitBranch size={18} color={c.text2} />
                     <View style={{ flex: 1 }}>
                       <T>{workspace.name}</T>
-                      <T tone="muted" size={font.caption}>
+                      <T tone="text2" size={font.caption}>
                         {workspace.branch ?? t.existingWorkspace}
                       </T>
                     </View>
@@ -630,7 +630,7 @@ export default function Explorer() {
             <>
               {searchChoice}
               {!online ? (
-                <T tone="muted" style={{ padding: space.m }}>
+                <T tone="text2" style={{ padding: space.m }}>
                   {t.explorerOffline}
                 </T>
               ) : null}
@@ -660,7 +660,7 @@ export default function Explorer() {
               <View style={{ paddingHorizontal: space.m, gap: space.s }}>
                 {searchChoice}
                 {!online ? (
-                  <T tone="muted" style={{ padding: space.m }}>
+                  <T tone="text2" style={{ padding: space.m }}>
                     {t.explorerOffline}
                   </T>
                 ) : null}
@@ -670,7 +670,7 @@ export default function Explorer() {
                   </T>
                 ) : null}
                 {matches.length > EXPLORER_SEARCH_LIMIT ? (
-                  <T tone="muted" style={{ padding: space.m }}>
+                  <T tone="text2" style={{ padding: space.m }}>
                     {t.explorerMoreMatches}
                   </T>
                 ) : null}
@@ -684,20 +684,20 @@ export default function Explorer() {
                     style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.s, gap: 2 }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                      <FolderGit2 size={14} color={c.soft} />
+                      <FolderGit2 size={14} color={c.text2} />
                       <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
                         {binding.repoName}
                       </T>
                       {binding.taskBranch ? (
                         <>
-                          <GitBranch size={12} color={c.muted} />
-                          <T mono size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                          <GitBranch size={12} color={c.text2} />
+                          <T mono size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                             {binding.taskBranch}
                           </T>
                         </>
                       ) : null}
                     </View>
-                    <T tone="muted" size={font.caption} numberOfLines={1} ellipsizeMode="head">
+                    <T tone="text2" size={font.caption} numberOfLines={1} ellipsizeMode="head">
                       {binding.cwd}
                     </T>
                     {binding.setupState !== 'ready' ? (
@@ -762,8 +762,8 @@ export default function Explorer() {
                       backgroundColor: pressed ? c.pressed : undefined,
                     })}
                   >
-                    {rootOpen ? <ChevronDown size={15} color={c.soft} /> : <ChevronRight size={15} color={c.soft} />}
-                    <FolderGit2 size={16} color={c.soft} />
+                    {rootOpen ? <ChevronDown size={15} color={c.text2} /> : <ChevronRight size={15} color={c.text2} />}
+                    <FolderGit2 size={16} color={c.text2} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <T weight="600" numberOfLines={1}>
                         {row.entry.name}
@@ -773,7 +773,7 @@ export default function Explorer() {
                           {binding?.setupError ?? t.workspaceUnavailable}
                         </T>
                       ) : binding.taskBranch ? (
-                        <T mono size={font.caption} tone="muted" numberOfLines={1}>
+                        <T mono size={font.caption} tone="text2" numberOfLines={1}>
                           {binding.taskBranch}
                         </T>
                       ) : null}
@@ -833,27 +833,27 @@ export default function Explorer() {
                   {/* Folder and file names line up: folders lead with a chevron, files with the same width of space. */}
                   {row.entry.kind === 'dir' ? (
                     isOpen ? (
-                      <ChevronDown size={15} color={c.soft} />
+                      <ChevronDown size={15} color={c.text2} />
                     ) : (
-                      <ChevronRight size={15} color={c.soft} />
+                      <ChevronRight size={15} color={c.text2} />
                     )
                   ) : query.trim() ? null : (
                     <View style={{ width: 15 }} />
                   )}
                   {row.entry.kind === 'dir' ? (
-                    <Folder size={15} color={c.soft} />
+                    <Folder size={15} color={c.text2} />
                   ) : (
                     <FileIcon path={row.entry.name} size={15} />
                   )}
                   <View style={{ flex: 1 }}>
                     <T numberOfLines={2}>{row.entry.name}</T>
                     {where ? (
-                      <T size={font.caption} tone="muted" numberOfLines={1} ellipsizeMode="head">
+                      <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head">
                         {where}
                       </T>
                     ) : null}
                     {row.entry.kind === 'dir' && isOpen && directories[row.repoId]?.[row.entry.path]?.length === 0 ? (
-                      <T size={font.caption} tone="muted">
+                      <T size={font.caption} tone="text2">
                         {t.explorerEmptyFolder}
                       </T>
                     ) : null}
@@ -864,7 +864,7 @@ export default function Explorer() {
             }}
             ListEmptyComponent={
               !loading && online ? (
-                <T tone="muted" style={{ padding: space.l }}>
+                <T tone="text2" style={{ padding: space.l }}>
                   {query ? t.explorerNoMatches : t.explorerNoFiles}
                 </T>
               ) : undefined
@@ -881,7 +881,7 @@ export default function Explorer() {
               </T>
             ) : null}
             {writerActive && renameDraft === null && !moving ? (
-              <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+              <T tone="text2" size={font.caption} style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
                 {t.explorerWriterWarning}
               </T>
             ) : null}
@@ -903,7 +903,7 @@ export default function Explorer() {
                 const canCopy = moving.mode === 'copy' && (plan.ok || plan.reason === 'unchanged')
                 return (
                   <>
-                    <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+                    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
                       {moving.folder || t.explorerRootFolder}
                     </T>
                     <SheetGroup title={t.explorerMoveTitle}>

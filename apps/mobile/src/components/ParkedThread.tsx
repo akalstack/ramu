@@ -116,7 +116,7 @@ export function ParkedBrief({
     <View style={{ gap: space.m, paddingTop: space.m }}>
       <Card style={{ padding: space.m, gap: space.s }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <T size={font.caption} tone="muted" weight="600" style={{ flex: 1 }}>
+          <T size={font.caption} tone="text2" weight="600" style={{ flex: 1 }}>
             {say('Brief')}
           </T>
           {editing === null && !readOnly ? (
@@ -133,7 +133,7 @@ export function ParkedBrief({
               autoFocus
               multiline
               maxLength={100_000}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               accessibilityLabel={say('Brief')}
               style={[inputStyle, { minHeight: 140, maxHeight: 360, textAlignVertical: 'top' }]}
             />
@@ -150,8 +150,8 @@ export function ParkedBrief({
       </Card>
       {parked.waiting.kind === 'thread' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <GitBranch size={14} color={c.muted} />
-          <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+          <GitBranch size={14} color={c.text2} />
+          <T size={font.caption} tone="text2" style={{ flex: 1 }}>
             {say('Starts once “{0}” has stopped, on its latest commit', { 0: parked.waiting.title })}
           </T>
         </View>
@@ -160,8 +160,8 @@ export function ParkedBrief({
         <View key={`${message.at}-${index}`} style={{ alignItems: 'flex-end', gap: space.xs }}>
           <UserBubble text={message.text} computerId={computerId} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <Clock size={12} color={c.muted} />
-            <T size={font.caption} tone="muted">
+            <Clock size={12} color={c.text2} />
+            <T size={font.caption} tone="text2">
               {message.from
                 ? say('Queued · from “{0}”', { 0: message.from })
                 : say('Queued · sent when its agent starts')}
@@ -216,7 +216,7 @@ export function WaitingChip({
       <Chip
         small
         icon={Hourglass}
-        tone={limited ? 'warn' : undefined}
+        tone={limited ? 'need' : undefined}
         label={say(status.short, status.values)}
         maxLabelWidth={240}
         accessibilityHint={say('Waiting options')}
@@ -224,12 +224,12 @@ export function WaitingChip({
       />
       <Sheet open={open} onClose={() => setOpen(false)} title={say(status.short, status.values)}>
         <View style={{ paddingHorizontal: space.l + 4, gap: space.s }}>
-          <T tone="soft">
+          <T tone="text2">
             {say(status.full, status.values)}
             {status.next ? `. ${say(status.next)}` : ''}
           </T>
           {limited ? (
-            <T tone="warn" accessibilityRole="alert">
+            <T tone="need" accessibilityRole="alert">
               {limitLine(limited, parked!.settings.autoFallback, say, store.language)}
             </T>
           ) : null}

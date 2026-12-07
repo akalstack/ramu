@@ -46,14 +46,14 @@ export function ChatFindBar({
   return (
     <View style={{ position: 'absolute', left: space.m, right: space.m, top: belowHeader(insets.top), zIndex: 5 }}>
       <Glass radius={radius.full} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.m, gap: 2 }}>
-        <Search size={15} color={c.muted} />
+        <Search size={15} color={c.text2} />
         <TextInput
           autoFocus
           value={query}
           onChangeText={setQuery}
           placeholder={say('Find in conversation')}
           accessibilityLabel={say('Find in conversation')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -63,7 +63,7 @@ export function ChatFindBar({
         {query.trim() ? (
           <T
             size={font.caption}
-            tone="muted"
+            tone="text2"
             style={{ fontVariant: ['tabular-nums'] }}
             accessibilityLiveRegion="polite"
           >
@@ -73,18 +73,18 @@ export function ChatFindBar({
         <IconButton
           icon={ChevronUp}
           label={say('Previous match')}
-          tone="muted"
+          tone="text2"
           disabled={matches.length < 2}
           onPress={() => step(-1)}
         />
         <IconButton
           icon={ChevronDown}
           label={say('Next match')}
-          tone="muted"
+          tone="text2"
           disabled={matches.length < 2}
           onPress={() => step(1)}
         />
-        <IconButton icon={X} label={say('Close find')} tone="muted" onPress={onClose} />
+        <IconButton icon={X} label={say('Close find')} tone="text2" onPress={onClose} />
       </Glass>
     </View>
   )

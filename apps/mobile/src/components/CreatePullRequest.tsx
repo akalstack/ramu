@@ -134,12 +134,12 @@ export function CreatePullRequest({
         {!input && !error ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
             <ActivityIndicator color={c.accent} />
-            <T tone="muted">{say('Writing the title and description from your commits…')}</T>
+            <T tone="text2">{say('Writing the title and description from your commits…')}</T>
           </View>
         ) : null}
         {input ? (
           <>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {input.branch !== undefined
                 ? say(
                     'Into {0}. Your commits move to a new branch, which is published first. {0} itself is not changed.',
@@ -151,7 +151,7 @@ export function CreatePullRequest({
             </T>
             {input.branch !== undefined ? (
               <View style={{ gap: space.xs }}>
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {say('New branch')}
                 </T>
                 <TextInput
@@ -166,7 +166,7 @@ export function CreatePullRequest({
               </View>
             ) : null}
             <View style={{ gap: space.xs }}>
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('Title')}
               </T>
               <TextInput
@@ -178,7 +178,7 @@ export function CreatePullRequest({
               />
             </View>
             <View style={{ gap: space.xs }}>
-              <T size={font.caption} tone="muted">
+              <T size={font.caption} tone="text2">
                 {say('Description')}
               </T>
               <TextInput

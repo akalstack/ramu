@@ -65,11 +65,11 @@ export function AbilitySummary({ hostId }: { hostId: string }) {
                   <T size={font.control} style={{ flexShrink: 1 }}>
                     {say(ABILITY_LABELS[ability])}
                   </T>
-                  <T size={font.control} tone="muted">
+                  <T size={font.control} tone="text2">
                     {describe(choices[ability])}
                   </T>
                 </View>
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {checks === null
                     ? say('Checking…')
                     : passed.length

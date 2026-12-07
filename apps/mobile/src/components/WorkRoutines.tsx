@@ -88,7 +88,7 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.muted} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />}
       >
         <LargeTitle>{say('Work')}</LargeTitle>
         {tabs}
@@ -107,7 +107,7 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
           />
         </View>
         <T
-          tone="muted"
+          tone="text2"
           size={font.control}
           style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.m, lineHeight: 19 }}
         >
@@ -115,7 +115,7 @@ export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
         </T>
         {viewOnly && (
           <T
-            tone="muted"
+            tone="text2"
             size={font.control}
             accessibilityRole="alert"
             style={{ paddingHorizontal: space.l, paddingBottom: space.m }}

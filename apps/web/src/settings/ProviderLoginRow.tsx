@@ -172,7 +172,7 @@ export function ProviderLoginRow({
           )}
           {mcpSharing?.readiness && (
             <span
-              className={`min-w-0 truncate ${readinessTone(mcpSharing.readiness.status) === 'warn' ? 'text-warn' : readinessTone(mcpSharing.readiness.status) === 'ok' ? 'text-brand' : 'text-muted-foreground'}`}
+              className={`min-w-0 truncate ${readinessTone(mcpSharing.readiness.status) === 'warn' ? 'text-need' : readinessTone(mcpSharing.readiness.status) === 'ok' ? 'text-brand' : 'text-muted-foreground'}`}
               title={mcpSharing.readiness.reason}
             >
               {statusLine ? '· ' : ''}
@@ -203,7 +203,7 @@ export function ProviderLoginRow({
       <span className="ml-auto flex flex-none items-center gap-1.5">
         {peak && (
           <span
-            className={`min-w-9 flex-none whitespace-nowrap text-right tabular-nums text-caption ${usageTone(peak) === 'bad' ? 'text-bad' : usageTone(peak) === 'warn' ? 'text-warn' : 'text-soft'}`}
+            className={`min-w-9 flex-none whitespace-nowrap text-right tabular-nums text-caption ${usageTone(peak) === 'bad' ? 'text-bad' : usageTone(peak) === 'warn' ? 'text-need' : 'text-muted-foreground'}`}
             title={t('Highest usage window for {0}', { '0': row.name })}
           >
             {peak.status === 'limited' ? t('Limited') : `${peak.usedPercent}%`}

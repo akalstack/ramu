@@ -51,7 +51,7 @@ export function UsageLimitChip({
       <Chip
         small
         icon={Gauge}
-        tone={usageTone(reading) === 'bad' ? 'bad' : 'warn'}
+        tone={usageTone(reading) === 'bad' ? 'bad' : 'need'}
         label={label}
         maxLabelWidth={240}
         accessibilityHint={say('Plan usage')}

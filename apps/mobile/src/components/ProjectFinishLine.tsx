@@ -88,7 +88,7 @@ export function ProjectFinishLine({
   return (
     <Sheet open={open} onClose={onClose} title={say('Delivery · {0}', { 0: projectName })}>
       <View style={{ padding: space.m, gap: space.s }}>
-        {!online ? <T tone="muted">{say('Reconnect to see this project’s deployments.')}</T> : null}
+        {!online ? <T tone="text2">{say('Reconnect to see this project’s deployments.')}</T> : null}
         {error ? <T tone="bad">{error}</T> : null}
         {online && !ship && !error ? <ActivityIndicator color={c.accent} /> : null}
         {ship && !ship.decided ? (
@@ -96,7 +96,7 @@ export function ProjectFinishLine({
             <T size={font.control}>
               {say('Recommended: {0}', { 0: say(FINISH_LINE_LABEL[ship.recommended.finishLine]) })}
             </T>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say(ship.recommended.reason)}
             </T>
             <View style={{ flexDirection: 'row', gap: space.s }}>
@@ -112,7 +112,7 @@ export function ProjectFinishLine({
         ) : null}
         {ship ? (
           <>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Finish line')}
             </T>
             <View
@@ -137,7 +137,7 @@ export function ProjectFinishLine({
               ))}
             </View>
             {shipExplanation(ship, say).map((line) => (
-              <T key={line} size={font.caption} tone="muted">
+              <T key={line} size={font.caption} tone="text2">
                 {line}
               </T>
             ))}
@@ -147,7 +147,7 @@ export function ProjectFinishLine({
                 <View key={option} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <T size={font.control}>{row.title}</T>
-                    <T size={font.caption} tone="muted">
+                    <T size={font.caption} tone="text2">
                       {row.help}
                     </T>
                   </View>
@@ -162,7 +162,7 @@ export function ProjectFinishLine({
             })}
             {ship.finishLine === 'main' ? (
               <>
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {say('Full suite before main')}
                 </T>
                 <View
@@ -180,7 +180,7 @@ export function ProjectFinishLine({
                     />
                   ))}
                 </View>
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {fullSuiteChoices(ship, say).help}
                 </T>
               </>

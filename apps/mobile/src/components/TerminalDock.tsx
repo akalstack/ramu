@@ -165,7 +165,7 @@ export function TerminalDock({
                     justifyContent: 'center',
                   }}
                 >
-                  <T size={10} weight="600" tone="muted" numberOfLines={1}>
+                  <T size={10} weight="600" tone="text2" numberOfLines={1}>
                     {detail
                       ? `${say('Worktree')} · ${detail}`
                       : kind === 'project'
@@ -183,10 +183,10 @@ export function TerminalDock({
                   width: 5,
                   height: 5,
                   borderRadius: 3,
-                  backgroundColor: !connected ? c.warn : exited ? c.muted : c.ok,
+                  backgroundColor: !connected ? c.need : exited ? c.text2 : c.ok,
                 }}
               />
-              <T size={11} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+              <T size={11} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
                 {!connected
                   ? `${computer} · ${say('Disconnected')}`
                   : exited
@@ -197,7 +197,7 @@ export function TerminalDock({
               </T>
             </View>
           </View>
-          <ChevronDown size={14} color={c.muted} />
+          <ChevronDown size={14} color={c.text2} />
         </Pressable>
         {button(Copy, say('Copy from terminal'), onCopy, !hasShell)}
         {onAddToChat ? button(MessageSquarePlus, say('Add screen to chat'), onAddToChat, !hasShell) : null}
@@ -205,7 +205,7 @@ export function TerminalDock({
     )
   // One row, keyboard up or down, so the terminal above never changes height when the keyboard comes and goes.
   return (
-    <Glass radius={18} style={{ paddingHorizontal: 4, borderWidth: 0.5, borderColor: c.lineStrong }}>
+    <Glass radius={18} style={{ paddingHorizontal: 4, borderWidth: 0.5, borderColor: c.line2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <ScrollView
           style={{ flex: 1 }}
@@ -251,9 +251,9 @@ export function TerminalDock({
                 })}
               >
                 {I ? (
-                  <I size={17} color={c.soft} strokeWidth={1.8} />
+                  <I size={17} color={c.text2} strokeWidth={1.8} />
                 ) : (
-                  <T mono size={font.control} weight="500" style={{ color: latch === label ? c.primaryInk : c.soft }}>
+                  <T mono size={font.control} weight="500" style={{ color: latch === label ? c.primaryInk : c.text2 }}>
                     {label}
                   </T>
                 )}

@@ -253,7 +253,7 @@ export default function RoutineEdit() {
       <Screen bg="canvas">
         <Header modal title={existing ? t.editRoutine : t.newRoutine} subtitle={pc?.name} />
         <PageScrollView contentContainerStyle={{ padding: space.l }}>
-          <T accessibilityRole="alert" tone="muted">
+          <T accessibilityRole="alert" tone="text2">
             {VIEW_ONLY_ROUTINE_NOTICE[lang]}
           </T>
         </PageScrollView>
@@ -318,7 +318,7 @@ export default function RoutineEdit() {
         <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} />
         {target ? (
           <Field label={t.scope}>
-            <T tone="soft">
+            <T tone="text2">
               {say('Each run sends this message into {0}, with its agent and settings.', { 0: target })}
             </T>
             <Pressable
@@ -345,7 +345,7 @@ export default function RoutineEdit() {
                   flexShrink: 1,
                 }}
               >
-                <Folder size={14} color={c.soft} />
+                <Folder size={14} color={c.text2} />
                 <T weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {projectName}
                 </T>
@@ -357,14 +357,14 @@ export default function RoutineEdit() {
 
         {rule.kind === 'webhook' ? (
           <Field label={t.repeat}>
-            <T tone="soft">{describeRule(rule, lang, undefined, say)}</T>
-            <T size={font.caption} tone="muted">
+            <T tone="text2">{describeRule(rule, lang, undefined, say)}</T>
+            <T size={font.caption} tone="text2">
               {say('Set up the trigger, address and secret on a computer, where you can copy them into the sender.')}
             </T>
           </Field>
         ) : rule.kind === 'connector' || rule.kind === 'timing' ? (
           <Field label={t.repeat}>
-            <T tone="soft">{describeRule(rule, lang, input.timezone, say)}</T>
+            <T tone="text2">{describeRule(rule, lang, input.timezone, say)}</T>
             <Pressable
               accessibilityRole="button"
               onPress={() => patch({ rule: ruleOfKind('daily', rule) })}
@@ -572,11 +572,11 @@ export default function RoutineEdit() {
         {!untimedRule(rule) ? (
           <Field label={t.upcoming}>
             <View style={{ gap: 4 }}>
-              <T tone="soft" weight="500">
+              <T tone="text2" weight="500">
                 {describeRule(rule, lang, input.timezone, say)}
               </T>
               {preview.slice(0, 5).map((at) => (
-                <T key={at} size={font.control} tone="muted">
+                <T key={at} size={font.control} tone="text2">
                   {formatWhen(at, input.timezone, lang)}
                 </T>
               ))}
@@ -585,7 +585,7 @@ export default function RoutineEdit() {
                   {previewError}
                 </T>
               ) : null}
-              <T size={font.caption} tone="muted">{`${t.timezone}: ${input.timezone}`}</T>
+              <T size={font.caption} tone="text2">{`${t.timezone}: ${input.timezone}`}</T>
             </View>
           </Field>
         ) : null}
@@ -595,7 +595,7 @@ export default function RoutineEdit() {
           </T>
         ) : null}
         {!online ? (
-          <T tone="warn" size={font.control}>
+          <T tone="need" size={font.control}>
             {t.offlineNeeded}
           </T>
         ) : null}

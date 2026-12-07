@@ -86,7 +86,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
       title={say('Switch network')}
     >
       <View style={{ padding: space.l, gap: space.m }}>
-        <T tone="muted" size={font.caption}>
+        <T tone="text2" size={font.caption}>
           {say('Both devices must be on the network you pick. Ramu checks it is the same host before switching.')}
         </T>
         <Pressable
@@ -135,7 +135,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
         >
           <View style={{ flex: 1 }}>
             <T>{say('Automatic')}</T>
-            <T size={font.caption} tone="muted" numberOfLines={2}>
+            <T size={font.caption} tone="text2" numberOfLines={2}>
               {say('The fastest that answers: local network, then VPN, then Ramu Link.')}
             </T>
           </View>
@@ -164,13 +164,13 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           >
             <View style={{ flex: 1 }}>
               <T>{say(networkName(hostOfUrl(route)))}</T>
-              <T mono size={font.caption} tone="muted" numberOfLines={1}>
+              <T mono size={font.caption} tone="text2" numberOfLines={1}>
                 {hostOfUrl(route)}
               </T>
             </View>
             {computer.address === route ? (
               automatic ? (
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {say('In use')}
                 </T>
               ) : (
@@ -179,7 +179,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
             ) : null}
           </Pressable>
         ))}
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Or enter another address')}
         </T>
         <TextInput

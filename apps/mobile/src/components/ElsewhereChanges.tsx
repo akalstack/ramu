@@ -51,14 +51,14 @@ export function ElsewhereChanges({
   return (
     <View style={{ gap: space.s, paddingTop: space.s }}>
       {theirs.length ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Also changed by another thread, so not undone with this turn: {0}', {
             0: theirs.map((file) => file.path).join(', '),
           })}
         </T>
       ) : null}
       {yours.length ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Also edited by you, so not undone with this turn: {0}', {
             0: yours.map((file) => file.path).join(', '),
           })}
@@ -76,8 +76,8 @@ export function ElsewhereChanges({
               onPress={() => setOpen((state) => ({ ...state, [key]: !expanded }))}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 32 }}
             >
-              <Chevron size={14} color={c.muted} />
-              <T size={font.control} tone="muted" style={{ flex: 1 }}>
+              <Chevron size={14} color={c.text2} />
+              <T size={font.control} tone="text2" style={{ flex: 1 }}>
                 {label(group)}
               </T>
               {group.taskId ? (

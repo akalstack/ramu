@@ -128,7 +128,7 @@ export function ModelPicker({
             provider,
             peak ? (
               <span
-                className={`mp-usage [&.warn]:text-warn [&.bad]:text-bad text-muted-foreground ${usageTone(peak)}`}
+                className={`mp-usage [&.warn]:text-need [&.bad]:text-bad text-muted-foreground ${usageTone(peak)}`}
                 title={t('{0} usage', { '0': windowLabel(peak) })}
               >
                 {' '}
@@ -331,7 +331,7 @@ export function ModelPicker({
             <Button
               variant="secondary"
               type="button"
-              className={`mp-edit [&:hover]:text-foreground [&:hover]:bg-accent [&.on]:text-foreground [&.on]:bg-accent shrink-0 grid place-items-center w-7 h-7 p-0 [border:0] rounded-(--radius-s) bg-transparent text-soft${editingFavorites ? ' on' : ''}`}
+              className={`mp-edit [&:hover]:text-foreground [&:hover]:bg-accent [&.on]:text-foreground [&.on]:bg-accent shrink-0 grid place-items-center w-7 h-7 p-0 [border:0] rounded-(--radius-s) bg-transparent text-muted-foreground${editingFavorites ? ' on' : ''}`}
               aria-label={editingFavorites ? t('Finish reordering favorites') : t('Reorder favorites')}
               title={editingFavorites ? t('Done') : t('Reorder favorites')}
               aria-pressed={editingFavorites}
@@ -591,7 +591,7 @@ export function ModelPicker({
           {createPortal(
             <DragOverlay zIndex={10000}>
               {draggedFavorite && modelByKey.get(draggedFavorite) && (
-                <div className="pointer-events-none flex h-full w-full items-center gap-2 rounded-(--radius-s) border border-(--line-strong) bg-raised px-2 text-control font-medium text-foreground shadow-lg">
+                <div className="pointer-events-none flex h-full w-full items-center gap-2 rounded-(--radius-s) border border-(--line-2) bg-raised px-2 text-control font-medium text-foreground shadow-lg">
                   <GripVertical size={14} className="flex-none text-muted-foreground" />
                   <ProviderIcon provider={modelByKey.get(draggedFavorite)!.provider} size={14} />
                   <span className="min-w-0 flex-1 truncate">{modelLabel(modelByKey.get(draggedFavorite)!).name}</span>

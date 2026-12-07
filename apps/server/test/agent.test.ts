@@ -61,7 +61,7 @@ function fakeQuery(calls: Options[]): QueryFn {
           } as unknown as SDKMessage
           return
         }
-        if (first) {
+        if (first || text === 'ask again') {
           first = false
           // Like Claude, bypass mode runs a routine command without calling canUseTool.
           const res =
@@ -3997,6 +3997,31 @@ it('remembers exact Claude approvals for a project and forgets them from the tra
   svc.forgetPermission(first.id, request.requestId, 'project')
   const third = svc.start('t', scopeOf(cwd), 'Ask again', { ...DEFAULT_AGENT_SETTINGS, access: 'auto' })
   await until(() => svc.get(third.id).state === 'needs-input')
+  svc.stopAll()
+})
+
+it('allows a request in its thread without saving a rule another thread would use', async () => {
+  const svc = new AgentService(db, () => {}, fakeQuery([]))
+  const first = svc.start('t', scopeOf(cwd), 'Thread approval', { ...DEFAULT_AGENT_SETTINGS, access: 'auto' })
+  await until(() => svc.get(first.id).state === 'needs-input')
+  const request = svc.events(first.id).find((event) => event.kind === 'permission-request')!
+  if (request.kind !== 'permission-request') throw new Error('No permission request')
+  svc.replyPermission(first.id, request.requestId, true, undefined, 'thread')
+  await until(() => svc.get(first.id).state === 'idle')
+  expect(svc.events(first.id)).toContainEqual(
+    expect.objectContaining({ kind: 'request-resolved', outcome: 'allowed-thread' }),
+  )
+  // The same request later in the thread is answered for it.
+  await svc.send(first.id, 'ask again')
+  await until(
+    () =>
+      svc.events(first.id).filter((event) => event.kind === 'request-resolved' && event.outcome === 'allowed-thread')
+        .length === 2,
+  )
+  expect(svc.events(first.id)).toContainEqual(expect.objectContaining({ kind: 'text', text: 'perm:allow' }))
+  // Another thread still asks, and nothing was saved.
+  const second = svc.start('t2', scopeOf(cwd), 'Ask again', { ...DEFAULT_AGENT_SETTINGS, access: 'auto' })
+  await until(() => svc.get(second.id).state === 'needs-input')
   svc.stopAll()
 })
 

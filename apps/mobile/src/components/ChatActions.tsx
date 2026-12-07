@@ -482,7 +482,7 @@ export function ChatActionsSheet({
     .join(' · ')
   return (
     <Sheet open={open} onClose={onClose} title={renaming ? say('Rename thread') : chat.title}>
-      {viewOnly ? <T tone="muted">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
+      {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
       {renaming ? (
         <View style={{ padding: space.l, gap: space.m }}>
           <TextInput
@@ -491,7 +491,7 @@ export function ChatActionsSheet({
             value={title}
             onChangeText={setTitle}
             placeholder={say('Thread title')}
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             returnKeyType="done"
             onSubmitEditing={() =>
               title.trim() &&
@@ -510,7 +510,7 @@ export function ChatActionsSheet({
             }}
           />
           {titleSourceNote(chat.titleSource) ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say(titleSourceNote(chat.titleSource)!)}
             </T>
           ) : null}
@@ -533,7 +533,7 @@ export function ChatActionsSheet({
         <>
           {/* What the desktop's hover card says: where the thread stands, what lets it go on, and who started it. */}
           {about ? (
-            <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
+            <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
               {about}
             </T>
           ) : null}
@@ -816,7 +816,7 @@ export function ProjectActionsSheet({
     )
   return (
     <Sheet open={open} onClose={onClose} title={renaming ? say('Rename project') : project.name}>
-      {viewOnly ? <T tone="muted">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
+      {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
       {renaming ? (
         <View style={{ padding: space.l, gap: space.m }}>
           <TextInput
@@ -825,7 +825,7 @@ export function ProjectActionsSheet({
             value={name}
             onChangeText={setName}
             placeholder={say('Project name')}
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             returnKeyType="done"
             onSubmitEditing={() =>
               name.trim() && void run(() => store.invoke(project.computerId, 'projects.rename', raw, name.trim()))

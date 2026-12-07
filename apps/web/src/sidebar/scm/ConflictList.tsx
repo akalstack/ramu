@@ -65,7 +65,7 @@ export function ConflictList({
   const resolved = conflicts.filter((entry) => entry.resolved)
   return (
     <>
-      <div className={`${SUB_TITLE} warn text-warn`}>
+      <div className={`${SUB_TITLE} warn text-need`}>
         <span>{t('Conflicts ({0})', { '0': conflicts.length })}</span>
         <span className="flex items-center gap-0.5">
           {resolved.length > 0 && (
@@ -170,7 +170,7 @@ export function ConflictList({
               </span>
             ) : (
               <span
-                className="letter w-3.5 flex-none text-center font-mono text-caption tabular-nums text-warn"
+                className="letter w-3.5 flex-none text-center font-mono text-caption tabular-nums text-need"
                 title={t('Has conflicts')}
               >
                 !

@@ -9,17 +9,17 @@ export function appThemeVariables(): Record<string, string> {
   const read = (name: string, value: string) => style.getPropertyValue(name).trim() || value
   return interactiveThemeVariables({
     scheme: fallback.scheme,
-    background: read('--canvas', fallback.background),
+    background: read('--surface', fallback.background),
     foreground: read('--text', fallback.foreground),
-    muted: read('--muted', fallback.muted),
+    muted: read('--text-2', fallback.muted),
     primary: read('--accent', fallback.primary),
     surface: read('--raised', fallback.surface),
-    surfaceRaised: read('--bubble', fallback.surfaceRaised),
+    surfaceRaised: read('--sunken', fallback.surfaceRaised),
     codeBackground: read('--code-bg', fallback.codeBackground),
     button: read('--primary', fallback.button),
     buttonForeground: read('--primary-ink', fallback.buttonForeground),
     success: read('--ok', fallback.success),
-    warning: read('--warn', fallback.warning),
+    warning: read('--need', fallback.warning),
     danger: read('--bad', fallback.danger),
   })
 }

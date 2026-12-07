@@ -50,7 +50,7 @@ export function PlanUsageReading({
       : say('{0}% used', { 0: Math.round(percent) })
   const lastKnown = offline || usageStale(r, now)
   const id = language === 'id'
-  const color = percent === null ? c.muted : tone === 'bad' ? c.bad : tone === 'warn' ? c.warn : c.primary
+  const color = percent === null ? c.text2 : tone === 'bad' ? c.bad : tone === 'warn' ? c.need : c.primary
   // How long until it resets reads at a glance; the exact time stays for when it is far off.
   const until = r.resetsAt ? r.resetsAt - now : null
   const reset =
@@ -82,7 +82,7 @@ export function PlanUsageReading({
           {usageWindow(r, false, language)}
         </T>
         {percent === null ? (
-          <T tone="muted" size={font.caption}>
+          <T tone="text2" size={font.caption}>
             {value}
           </T>
         ) : (
@@ -101,7 +101,7 @@ export function PlanUsageReading({
           />
         </View>
       ) : null}
-      <T tone="muted" size={font.caption}>
+      <T tone="text2" size={font.caption}>
         {[
           reset,
           !compact && r.plan ? planName(r.plan) : null,
@@ -296,7 +296,7 @@ export function PlanLimits({
   return (
     <>
       <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
-        <T tone="muted" size={font.control}>
+        <T tone="text2" size={font.control}>
           {multiHost
             ? say('Every login on every connected host. A login signed in on several hosts shows once.')
             : say('Every login on this host. At a limit, fallback moves a thread only to a login with an API key.')}
@@ -326,7 +326,7 @@ export function PlanLimits({
           </T>
         ))}
         {offline.length ? (
-          <T tone="warn" size={font.caption}>
+          <T tone="need" size={font.caption}>
             {say('Offline: {0}. Last-known readings are shown.', { 0: offline.map(name).join(', ') })}
           </T>
         ) : null}
@@ -337,7 +337,7 @@ export function PlanLimits({
             <SectionLabel
               right={
                 section.rows.length > 1 ? (
-                  <T size={font.caption} tone="muted">
+                  <T size={font.caption} tone="text2">
                     {say('{0} logins · {1} with room', {
                       0: section.rows.length,
                       1: loginsWithRoom(section.rows),
@@ -379,7 +379,7 @@ export function PlanLimits({
           </View>
         ))
       ) : (
-        <T tone="muted" style={{ padding: space.l }}>
+        <T tone="text2" style={{ padding: space.l }}>
           {say('No usage reported yet. It appears once a provider runs.')}
         </T>
       )}
@@ -453,10 +453,8 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
           accessibilityLabel={place.inUse ? say('Threads on {0} use this login', { 0: place.host }) : place.host}
           style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}
         >
-          <View
-            style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: place.inUse ? c.primary : c.lineStrong }}
-          />
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: place.inUse ? c.primary : c.line2 }} />
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
             {place.inUse ? say('{0} · in use', { 0: place.host }) : place.host}
           </T>
         </View>
@@ -513,7 +511,7 @@ function LoginCard({
         </View>
         {multiHost ? <LoginHosts where={row.where} /> : null}
         {stale ? (
-          <T size={font.caption} tone="warn">
+          <T size={font.caption} tone="need">
             {say('Updated {0}', { 0: relative(row.newest, say, language === 'id') })}
           </T>
         ) : null}
@@ -579,7 +577,7 @@ export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: str
         ) : summary && !actionOnly ? (
           <ProviderIcon provider={summary.reading.provider} size={16} />
         ) : (
-          <Gauge size={16} color={c.soft} />
+          <Gauge size={16} color={c.text2} />
         )}
         {actionOnly ? null : (
           <T size={font.caption} style={{ flexShrink: 1 }}>
@@ -599,10 +597,10 @@ function UsageRing({ percent }: { percent: number }) {
   const r = (size - stroke) / 2
   const around = 2 * Math.PI * r
   const used = Math.max(0, Math.min(100, percent))
-  const tint = used >= 90 ? c.bad : used >= 70 ? c.warn : c.accent
+  const tint = used >= 90 ? c.bad : used >= 70 ? c.need : c.accent
   return (
     <Svg width={size} height={size} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.lineStrong} strokeWidth={stroke} fill="none" />
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.line2} strokeWidth={stroke} fill="none" />
       <Circle
         cx={size / 2}
         cy={size / 2}

@@ -87,7 +87,7 @@ export function SettingsAttentionNotice({
           key={`${item.section}:${item.text}:${JSON.stringify(item.values)}`}
           className="flex items-center gap-2 px-2 py-1"
         >
-          <CircleAlert size={14} className="flex-none text-warn" />
+          <CircleAlert size={14} className="flex-none text-need" />
           <span className="min-w-0 flex-1 text-control">{t(item.text, item.values)}</span>
           <Button size="xs" variant="secondary" onClick={() => onOpen(item.section, item.target)}>
             {t(item.action)}

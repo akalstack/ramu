@@ -111,7 +111,7 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
   return (
     <section
       aria-label={t('Morning brief')}
-      className="flex flex-col gap-3 rounded-(--radius-m) border border-(--line) bg-canvas p-4"
+      className="flex flex-col gap-3 rounded-(--radius-m) border border-(--line) bg-surface p-4"
     >
       <header className="flex items-center gap-2">
         <NeedsYouMark tone="ok">

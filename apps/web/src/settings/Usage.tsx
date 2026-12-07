@@ -214,13 +214,13 @@ function ageText(at: number, now = Date.now()): string {
         : new Date(at).toLocaleDateString(formatLocale())
 }
 
-const toneText: Record<UsageTone, string> = { ok: 'text-soft', warn: 'text-warn', bad: 'text-bad' }
+const toneText: Record<UsageTone, string> = { ok: 'text-muted-foreground', warn: 'text-need', bad: 'text-bad' }
 const toneFill: Record<UsageTone, string> = {
   ok: '[&_[data-slot=progress-indicator]]:bg-brand',
-  warn: '[&_[data-slot=progress-indicator]]:bg-warn',
+  warn: '[&_[data-slot=progress-indicator]]:bg-need',
   bad: '[&_[data-slot=progress-indicator]]:bg-bad',
 }
-const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-warn', bad: 'stroke-bad' }
+const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-need', bad: 'stroke-bad' }
 
 /** A 14px ring for status-bar meters: a faint track and a filled arc. */
 function Ring({ percent, className }: { percent: number; className: string }) {
@@ -447,7 +447,7 @@ function ProviderLogins({
                 )}
                 {multiHost && <LoginHosts where={row.where} />}
                 {readings.length > 0 && Date.now() - row.newest > STALE_MS && (
-                  <span className="text-caption text-warn" title={t('Refreshes when this provider next runs.')}>
+                  <span className="text-caption text-need" title={t('Refreshes when this provider next runs.')}>
                     {t('Updated')} {ageText(row.newest)}
                   </span>
                 )}
@@ -647,7 +647,7 @@ function backIn(at: number | undefined, now = Date.now()): string | null {
       ? `${Math.round(minutes / 60)}h`
       : `${Math.round(minutes / 1440)}d`
 }
-const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-warn', bad: 'bg-bad' }
+const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 
 /**
  * Plan usage at the start of the status bar, on every page: one bar per signed-in provider with its fullest window as
@@ -671,7 +671,7 @@ export function UsageMeter() {
       <Button
         type="button"
         variant="ghost"
-        className="usage-meter h-[22px] min-h-[22px] flex-none gap-3 px-1.5 text-caption font-normal text-soft hover:bg-hover hover:text-foreground dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
+        className="usage-meter h-[22px] min-h-[22px] flex-none gap-3 px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={t('Plan usage. {0}', { '0': label })}

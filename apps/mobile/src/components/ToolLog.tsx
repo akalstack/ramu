@@ -55,11 +55,11 @@ function LogPreview({
       style={({ pressed }) => ({ padding: space.s + 2, gap: space.xs, opacity: pressed ? 0.6 : 1 })}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.m }}>
-        <T size={font.caption} weight="600" tone="muted">
+        <T size={font.caption} weight="600" tone="text2">
           {label}
         </T>
         {long && count ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {say(count === 1 ? '1 line' : '{0} lines', { 0: count })}
           </T>
         ) : null}
@@ -67,7 +67,7 @@ function LogPreview({
       <T
         size={font.caption}
         mono
-        tone={bad ? 'bad' : 'soft'}
+        tone={bad ? 'bad' : 'text2'}
         {...(long ? { numberOfLines: lines, ellipsizeMode: 'tail' as const } : { copyable: text })}
       >
         {long ? text.slice(0, PREVIEW_CHARACTERS) : text}
@@ -184,7 +184,7 @@ export function ToolLogSheet({
         notice={
           !complete ? (
             <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-              <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+              <T size={font.caption} tone="text2" style={{ flex: 1 }}>
                 {say(answer ? 'The rest of this output could not be loaded.' : 'Loading the rest…')}
               </T>
               {answer ? (
@@ -192,7 +192,7 @@ export function ToolLogSheet({
               ) : null}
             </View>
           ) : output.shortened ? (
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('Only a shortened copy of this output was saved.')}
             </T>
           ) : null
@@ -284,7 +284,7 @@ export function LogBody({
       contentContainerStyle={{ padding: space.m }}
       ListEmptyComponent={
         empty ? (
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone="text2">
             {empty}
           </T>
         ) : undefined
@@ -294,7 +294,7 @@ export function LogBody({
           <T
             size={font.caption}
             mono
-            tone="placeholder"
+            tone="text3"
             accessibilityElementsHidden
             importantForAccessibility="no"
             style={{ width: gutter, textAlign: 'right' }}
@@ -304,7 +304,7 @@ export function LogBody({
           <T
             size={font.caption}
             mono
-            tone={failed && showing === 'output' ? 'bad' : 'soft'}
+            tone={failed && showing === 'output' ? 'bad' : 'text2'}
             style={{ flex: wrap ? 1 : undefined }}
           >
             {showing === 'output' && onLink ? linked(item.text, onLink) : item.text || ' '}
@@ -339,7 +339,7 @@ export function LogBody({
         />
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.l }}>
-        <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+        <T size={font.caption} tone="text2" style={{ flex: 1 }}>
           {whole && count ? say(count === 1 ? '1 line' : '{0} lines', { 0: count }) : ''}
         </T>
         <LogAction label={say('Wrap')} selected={wrap} onPress={() => setLogWrap(!wrap)} />
@@ -411,7 +411,7 @@ export function LogAction({
         onPress()
       }}
     >
-      <T size={font.caption} weight="600" tone={disabled || selected === false ? 'muted' : 'accent'}>
+      <T size={font.caption} weight="600" tone={disabled || selected === false ? 'text2' : 'accent'}>
         {label}
       </T>
     </Pressable>

@@ -127,7 +127,7 @@ function HostHeading({ host, first }: { host: RamuHost; first: boolean }) {
           <CountBadge count={host.needs} />
         ) : null
       ) : (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Offline')}
         </T>
       )}
@@ -210,7 +210,7 @@ function HostChats({
   const layout = listLayout(topics, folders)
   const byId = new Map(topics.map((topic) => [topic.id, topic]))
   const editing = topics.find((entry) => entry.id === editingId) ?? null
-  const mark = (Glyph: typeof Plus) => <Glyph size={16} color={toneColor(c, 'muted')} />
+  const mark = (Glyph: typeof Plus) => <Glyph size={16} color={toneColor(c, 'text2')} />
   const topicRow = (id: string, index: number) => {
     const topic = byId.get(id)!
     return (
@@ -239,7 +239,7 @@ function HostChats({
     <View>
       {heading ? <HostHeading host={heading} first={first} /> : null}
       {!online && !heading ? (
-        <T tone="muted" accessibilityRole="text" style={{ paddingHorizontal: space.l, paddingVertical: space.s }}>
+        <T tone="text2" accessibilityRole="text" style={{ paddingHorizontal: space.l, paddingVertical: space.s }}>
           {say('Host is offline')}
         </T>
       ) : null}
@@ -314,11 +314,11 @@ function ChatRow({
     >
       <View style={{ width: 16, alignItems: 'center' }}>{icon}</View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T numberOfLines={1} tone={muted ? 'muted' : undefined}>
+        <T numberOfLines={1} tone={muted ? 'text2' : undefined}>
           {title}
         </T>
         {status ? (
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {status}
           </T>
         ) : null}

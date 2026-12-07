@@ -281,7 +281,7 @@ export function TopicSettingsSheet({
               {form.icon ? (
                 <Text style={{ fontSize: 24 }}>{form.icon}</Text>
               ) : (
-                <Hash size={20} color={c.soft} strokeWidth={1.8} />
+                <Hash size={20} color={c.text2} strokeWidth={1.8} />
               )}
             </Pressable>
             <TextInput
@@ -291,14 +291,14 @@ export function TopicSettingsSheet({
               autoFocus={focusName}
               selectTextOnFocus={focusName}
               maxLength={TITLE_MAX}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               accessibilityLabel={say('Name')}
               returnKeyType="done"
               style={[inputStyle, { flex: 1, fontWeight: '600' }]}
             />
           </View>
           <View style={{ paddingHorizontal: space.l, gap: space.xs }}>
-            <T size={font.caption} tone="muted">
+            <T size={font.caption} tone="text2">
               {say('About')}
             </T>
             <TextInput
@@ -310,7 +310,7 @@ export function TopicSettingsSheet({
               placeholder={say(
                 'What this topic is about and how to work on it, such as: The phone release. Work in the ramu project, keep changes small and ask before you push.',
               )}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               accessibilityLabel={say('Instructions')}
               style={longStyle}
             />

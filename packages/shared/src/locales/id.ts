@@ -10622,4 +10622,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Topic closed': 'Topik ditutup',
   'Change icon…': 'Ganti ikon…',
   'Instructions…': 'Instruksi…',
+  'Always in this thread': 'Selalu di thread ini',
+  'or type below to tell it something else': 'atau ketik di bawah untuk menyuruhnya hal lain',
+  'Allowed in this thread': 'Diizinkan di thread ini',
 }

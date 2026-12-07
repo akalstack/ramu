@@ -118,7 +118,7 @@ export function BranchNameControls({
         autoCapitalize="none"
         autoCorrect={false}
         placeholder={t.branchNameAutomatic}
-        placeholderTextColor={c.placeholder}
+        placeholderTextColor={c.text3}
         onChangeText={(name) => {
           cancel()
           setBusy(null)
@@ -140,8 +140,8 @@ export function BranchNameControls({
           {t.branchNameInvalid}
         </T>
       ) : null}
-      {choice?.source === 'fallback' ? <T tone="muted">{t.branchNameFallback}</T> : null}
-      {!online ? <T tone="muted">{t.branchNameOffline}</T> : null}
+      {choice?.source === 'fallback' ? <T tone="text2">{t.branchNameFallback}</T> : null}
+      {!online ? <T tone="text2">{t.branchNameOffline}</T> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.m }}>
         {intent.strategy !== 'fixed' ? (
           <Button
@@ -174,7 +174,7 @@ export function BranchNameControls({
       ) : null}
       {plan ? (
         <View style={{ gap: space.s }}>
-          <T tone="muted">{t.branchNameProvisional}</T>
+          <T tone="text2">{t.branchNameProvisional}</T>
           <Button
             title={t.branchKeepBases}
             disabled={!plan.length || plan.some((entry) => !entry.baseOid)}
@@ -187,10 +187,10 @@ export function BranchNameControls({
               <T weight="500">
                 {entry.repoName}: {entry.taskBranch}
               </T>
-              <T tone="muted">
+              <T tone="text2">
                 {entry.baseRef} · {entry.baseOid?.slice(0, 12)}
               </T>
-              <T tone="muted" selectable>
+              <T tone="text2" selectable>
                 {entry.path}
               </T>
             </View>

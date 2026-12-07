@@ -163,7 +163,7 @@ export function ReviewBinaryNote({ file, image = false }: { file: ChangeFile; im
   return (
     <p className="review-binary m-0 p-3 text-control text-muted-foreground">
       {image ? t('This run kept no preview of this image.') : t('This binary or large file has no text diff.')}
-      {sizes.length > 0 && <span className="ml-2 text-soft">{sizes.join(' → ')}</span>}
+      {sizes.length > 0 && <span className="ml-2 text-muted-foreground">{sizes.join(' → ')}</span>}
     </p>
   )
 }

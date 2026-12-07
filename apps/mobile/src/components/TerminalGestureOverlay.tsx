@@ -106,7 +106,7 @@ export function TerminalGestureOverlay({
             width: 6,
             height: 6,
             borderRadius: 3,
-            backgroundColor: state.direction ? c.accent : c.muted,
+            backgroundColor: state.direction ? c.accent : c.text2,
             opacity: state.direction ? 1 : 0.5,
           }}
         />
@@ -129,7 +129,7 @@ export function TerminalGestureOverlay({
             </Reanimated.View>
           ) : (
             <View key={direction} style={{ position: 'absolute', ...keys[direction], width: SPOT, height: SPOT }}>
-              {glyphs(direction, c.soft, 1)}
+              {glyphs(direction, c.text2, 1)}
             </View>
           )
         })}

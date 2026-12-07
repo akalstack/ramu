@@ -127,9 +127,9 @@ export function ProjectCommandSettings({
   return (
     <Sheet open={open} onClose={onClose} title={t.manageProjectActions}>
       <View style={{ padding: space.m, gap: space.m }}>
-        <T tone="muted">{`${store.computers?.find((host) => host.id === hostId)?.name ?? hostId} · ${projectName ?? projectId}`}</T>
-        {viewOnly ? <T tone="muted">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
-        {!online ? <T tone="muted">{t.actionSettingsOffline}</T> : null}
+        <T tone="text2">{`${store.computers?.find((host) => host.id === hostId)?.name ?? hostId} · ${projectName ?? projectId}`}</T>
+        {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
+        {!online ? <T tone="text2">{t.actionSettingsOffline}</T> : null}
         {data.key === key && data.error ? <T tone="bad">{data.error}</T> : null}
         {data.key === key && data.error ? (
           <Button
@@ -140,7 +140,7 @@ export function ProjectCommandSettings({
           />
         ) : null}
         {!viewOnly && online && !settings && !data.error ? <ActivityIndicator color={c.accent} /> : null}
-        {settings && !settings.actions.length ? <T tone="muted">{t.noProjectActions}</T> : null}
+        {settings && !settings.actions.length ? <T tone="text2">{t.noProjectActions}</T> : null}
         {settings?.actions.map((action) => {
           const isHidden = hidden.has(action.id)
           const index = visible.findIndex((item) => item.id === action.id)
@@ -150,10 +150,10 @@ export function ProjectCommandSettings({
                 {action.name}
                 {isHidden ? ` · ${t.hiddenAction}` : ''}
               </T>
-              <T tone="muted" size={font.caption}>
+              <T tone="text2" size={font.caption}>
                 {action.command}
               </T>
-              <T tone="muted" size={font.caption}>
+              <T tone="text2" size={font.caption}>
                 {action.source ?? t.localAction}
               </T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
@@ -194,7 +194,7 @@ export function ProjectCommandSettings({
           )
         })}
         {settings?.hiddenIds.length ? (
-          <T tone="muted" size={font.caption}>
+          <T tone="text2" size={font.caption}>
             {t.hiddenActionsHint}
           </T>
         ) : null}

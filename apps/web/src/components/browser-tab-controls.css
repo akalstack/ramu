@@ -9,14 +9,14 @@
   gap: 2px;
   padding-right: 5px;
   border-radius: var(--radius-s);
-  color: var(--muted);
+  color: var(--text-2);
   transition:
     background 0.12s var(--ease),
     color 0.12s var(--ease);
 }
 .browser-tab-frame:hover:not([data-active]) {
   background: var(--fill-hover);
-  color: var(--soft);
+  color: var(--text-2);
 }
 .browser-tab-frame[data-active] {
   background: var(--pressed);
@@ -79,7 +79,7 @@ button.browser-tab-close svg {
 }
 button.browser-tab-button:focus-visible,
 button.browser-tab-close:focus-visible {
-  outline: 1px solid var(--line-strong);
+  outline: 1px solid var(--line-2);
   outline-offset: -1px;
 }
 button.browser-tab-button:disabled,
@@ -94,7 +94,7 @@ button.browser-tab-new {
   min-height: 0;
   flex: none;
   padding: 0;
-  color: var(--muted);
+  color: var(--text-2);
 }
 button.browser-tab-new:hover:not(:disabled) {
   background: var(--hover);

@@ -41,7 +41,7 @@ const TONE_TEXT: Record<PullRequestTone, string> = {
 
 const TONE_FILL: Record<PullRequestTone, string> = {
   ok: 'bg-ok',
-  warn: 'bg-warn',
+  warn: 'bg-need',
   bad: 'bg-bad',
   muted: 'bg-muted-foreground',
   accent: 'bg-brand',

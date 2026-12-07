@@ -88,7 +88,7 @@ export function StatusDot({ status, className = '' }: { status: ComputerStatus; 
   return (
     <span
       aria-hidden
-      className={`size-1.5 flex-none rounded-full ${status === 'connected' ? 'bg-(--ok)' : status === 'rejected' ? 'bg-bad' : status === 'hostOutdated' || status === 'appOutdated' ? 'bg-warn' : 'bg-muted-foreground'} ${status === 'connecting' ? 'animate-pulse' : ''} ${className}`}
+      className={`size-1.5 flex-none rounded-full ${status === 'connected' ? 'bg-(--ok)' : status === 'rejected' ? 'bg-bad' : status === 'hostOutdated' || status === 'appOutdated' ? 'bg-need' : 'bg-muted-foreground'} ${status === 'connecting' ? 'animate-pulse' : ''} ${className}`}
     />
   )
 }
@@ -214,7 +214,7 @@ export function ComputerSwitcher({ chip, chosen }: { chip: string; chosen: strin
             ) : (
               // Every host on one list: say at a glance when one of them is away, since its rows may be out of date.
               connected < state.computers.length && (
-                <span className="flex-none text-caption tabular-nums text-warn">
+                <span className="flex-none text-caption tabular-nums text-need">
                   {connected}/{state.computers.length}
                 </span>
               )

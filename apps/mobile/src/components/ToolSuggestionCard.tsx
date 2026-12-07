@@ -71,7 +71,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
           {card.title}
         </T>
         {status.state === 'on' ? <Check size={13} color={c.ok} /> : null}
-        <T size={font.caption} tone={status.state === 'on' ? 'ok' : 'muted'}>
+        <T size={font.caption} tone={status.state === 'on' ? 'ok' : 'text2'}>
           {status.state === 'on'
             ? say('On')
             : status.state === 'dismissed'
@@ -80,7 +80,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
         </T>
       </View>
       {card.description ? <T>{card.description}</T> : null}
-      <T size={font.caption} tone="muted">
+      <T size={font.caption} tone="text2">
         {say(reason.text, reason.values)}
       </T>
       {error ? (
@@ -89,7 +89,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
         </T>
       ) : null}
       {canAnswer && !settled && !canTurnOn ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say(ADMINISTER_REFUSAL)}
         </T>
       ) : null}

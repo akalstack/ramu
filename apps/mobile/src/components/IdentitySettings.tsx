@@ -75,7 +75,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
     return online ? (
       <ActivityIndicator color={c.accent} style={{ padding: space.l }} />
     ) : (
-      <T tone="muted" style={{ padding: space.l }}>
+      <T tone="text2" style={{ padding: space.l }}>
         {t('Reconnect this host to see its identities.')}
       </T>
     )
@@ -98,7 +98,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
         </T>
       ) : null}
       {!identities.length ? (
-        <T tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
+        <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
           {t(
             'With one account of each kind nothing changes. Add identities once you connect a second account, such as a work login.',
           )}
@@ -180,7 +180,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
             />
             {!locked && suggested(identity).length ? (
               <View style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.s }}>
-                <T size={font.caption} tone="muted">
+                <T size={font.caption} tone="text2">
                   {t('Suggested:')}
                 </T>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
@@ -202,7 +202,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
               </View>
             ) : null}
             <Divider inset={space.l} />
-            <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
+            <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
               {usedBy(identity.id).length
                 ? t('Used by {names}', { names: usedBy(identity.id).join(', ') })
                 : t('No project uses it yet.')}

@@ -37,7 +37,7 @@ function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0
       disabled={disabled}
       onPress={onPress}
     >
-      <T tone={disabled ? 'muted' : 'text'} style={{ flex: 1 }}>
+      <T tone={disabled ? 'text2' : 'text'} style={{ flex: 1 }}>
         {title}
       </T>
     </Row>
@@ -74,15 +74,15 @@ export function InteractiveDocumentCard({
         scheme,
         background: c.window,
         foreground: c.text,
-        muted: c.muted,
+        muted: c.text2,
         primary: c.accent,
         surface: c.raised2,
-        surfaceRaised: c.bubble,
+        surfaceRaised: c.sunken,
         codeBackground: c.code,
         button: c.primary,
         buttonForeground: c.primaryInk,
         success: c.ok,
-        warning: c.warn,
+        warning: c.need,
         danger: c.bad,
       }),
     [c, scheme],
@@ -303,7 +303,7 @@ export function InteractiveDocumentCard({
             ))}
           </ScrollView>
         )}
-        <T tone="muted">{source.path}</T>
+        <T tone="text2">{source.path}</T>
         <ScrollView
           nestedScrollEnabled
           style={{ maxHeight: 500, backgroundColor: c.code }}
@@ -326,7 +326,7 @@ export function InteractiveDocumentCard({
   return (
     <View style={{ marginVertical: 12, gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <ArtifactKindMark kind={kind} color={c.muted} />
+        <ArtifactKindMark kind={kind} color={c.text2} />
         {/* The title opens the content too, so the largest part of the header does what people expect of it. */}
         <Pressable
           accessibilityRole="button"
@@ -340,7 +340,7 @@ export function InteractiveDocumentCard({
           <T weight="600" numberOfLines={1}>
             {reference.title}
           </T>
-          <T size={font.caption} tone="muted" numberOfLines={1}>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
             {[
               t(kindLabel(kind)),
               `v${reference.version}`,
@@ -352,12 +352,12 @@ export function InteractiveDocumentCard({
         <IconButton icon={MoreHorizontal} label={t('Content actions')} onPress={() => setActionsOpen(true)} />
       </View>
       {reference.changes ? (
-        <T tone="muted">
+        <T tone="text2">
           {translate(store.language, 'Updated · v{version}', { version: reference.version })} · {reference.changes}
         </T>
       ) : null}
       {update?.state === 'failed' ? (
-        <T tone="muted">
+        <T tone="text2">
           {translate(store.language, 'The latest revision did not publish, so this version is unchanged: {detail}', {
             detail: update.detail,
           })}
@@ -365,7 +365,7 @@ export function InteractiveDocumentCard({
       ) : null}
       {carried ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <T tone="muted" style={{ flex: 1 }}>
+          <T tone="text2" style={{ flex: 1 }}>
             {carried.moved
               ? translate(store.language, 'Your values from v{version} carried over.', { version: carried.from })
               : translate(
@@ -390,16 +390,16 @@ export function InteractiveDocumentCard({
           )}
         </View>
       ) : null}
-      {!document && !error ? <T tone="muted">{t('Loading content…')}</T> : null}
+      {!document && !error ? <T tone="text2">{t('Loading content…')}</T> : null}
       {error ? (
-        <T tone="muted">
+        <T tone="text2">
           {error}
           {document ? t(' Saved content is available.') : ''}
         </T>
       ) : null}
       {mode === 'preview' && (failed || evicted) && document ? (
         <View style={{ gap: 8 }}>
-          <T tone="muted">
+          <T tone="text2">
             {failed
               ? t('Content stopped. Reload to try again.')
               : t('Other content is running. Reload to use this card.')}
@@ -588,7 +588,7 @@ function InteractiveContentBrowser({
               }}
             />
           </View>
-          {error ? <T tone="muted">{error}</T> : null}
+          {error ? <T tone="text2">{error}</T> : null}
           {selected && selected.version !== reference.version && (
             <InteractiveDocumentCard
               key={`${selected.id}:${selected.version}`}
@@ -641,7 +641,7 @@ export function InteractiveOlderVersion({
       <T weight="600" numberOfLines={1}>
         {reference.title}
       </T>
-      <T tone="muted" numberOfLines={2}>
+      <T tone="text2" numberOfLines={2}>
         {translate(store.language, 'v{version} · replaced by v{latest}', {
           version: reference.version,
           latest: replacedBy.version,
@@ -661,7 +661,7 @@ export function InteractiveOlderVersion({
           {preview ? (
             <Image source={{ uri: preview }} resizeMode="contain" style={{ height: 260, width: '100%' }} />
           ) : null}
-          {error ? <T tone="muted">{error}</T> : null}
+          {error ? <T tone="text2">{error}</T> : null}
           {readOnly ? null : (
             <Button
               title={translate(store.language, 'Restore v{version}', { version: reference.version })}

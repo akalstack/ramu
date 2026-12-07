@@ -173,7 +173,7 @@ export function AntigravitySignIn({
             >
               <span className="text-body font-medium">{t(entry.title)}</span>
               <span className="text-caption text-muted-foreground">{t(entry.help)}</span>
-              {entry.note && method === entry.id && <span className="text-caption text-warn">{t(entry.note)}</span>}
+              {entry.note && method === entry.id && <span className="text-caption text-need">{t(entry.note)}</span>}
             </RowButton>
           ))}
         </div>

@@ -32,11 +32,11 @@ export function ListSearch({
         backgroundColor: c.raised2,
       }}
     >
-      <Search size={16} color={c.muted} />
+      <Search size={16} color={c.text2} />
       <TextInput
         accessibilityLabel={label}
         placeholder={label}
-        placeholderTextColor={c.placeholder}
+        placeholderTextColor={c.text3}
         value={value}
         onChangeText={onChangeText}
         autoCapitalize="none"
@@ -45,7 +45,7 @@ export function ListSearch({
         style={{ flex: 1, alignSelf: 'stretch', color: c.text, fontSize: font.body }}
       />
       {value ? (
-        <IconButton icon={X} label={say('Clear search')} size={36} tone="muted" onPress={() => onChangeText('')} />
+        <IconButton icon={X} label={say('Clear search')} size={36} tone="text2" onPress={() => onChangeText('')} />
       ) : null}
     </View>
   )

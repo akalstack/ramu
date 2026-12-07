@@ -64,7 +64,7 @@ export function VoiceSettings() {
         />
         <Divider inset={space.l} />
         <Row style={{ paddingVertical: space.m }} accessibilityLiveRegion="polite">
-          <T tone="muted" style={{ flex: 1 }}>
+          <T tone="text2" style={{ flex: 1 }}>
             {capability ? status[capability.readiness] : t.voiceStatusUnsupported}
           </T>
         </Row>

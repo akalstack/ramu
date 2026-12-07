@@ -33,7 +33,7 @@ export function PendingSettingsChange({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="separator-action size-[22px] min-h-[22px] p-0 text-soft"
+            className="separator-action size-[22px] min-h-[22px] p-0 text-muted-foreground"
             title={translate('Cancel the change and keep the current model')}
             onClick={onCancel}
           >

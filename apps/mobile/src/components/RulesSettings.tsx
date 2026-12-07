@@ -64,10 +64,10 @@ export function RulesSettings({ hostId }: { hostId: string }) {
   const matches = rules.filter((rule) => matchesWords(`${rule.name} ${rule.body}`, words))
   return (
     <View style={{ padding: space.l, gap: space.m }}>
-      <T tone="muted">
+      <T tone="text2">
         {t('Instructions for how agents work, sent at the start of a thread. They never grant permissions.')}
       </T>
-      {!online ? <T tone="muted">{t('Reconnect to use these controls.')}</T> : null}
+      {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}
       {error ? <T tone="bad">{error}</T> : null}
       {loading ? <ActivityIndicator color={c.accent} /> : null}
       <View style={{ flexDirection: 'row', gap: space.s }}>
@@ -91,7 +91,7 @@ export function RulesSettings({ hostId }: { hostId: string }) {
         <Row key={rule.id} accessibilityRole="button" onPress={() => setEditor({ rule })}>
           <View style={{ flex: 1, gap: space.s }}>
             <T weight="600">{rule.name}</T>
-            <T tone="muted" size={font.caption}>
+            <T tone="text2" size={font.caption}>
               {[
                 rule.projectId
                   ? (store.projects.find(
@@ -109,7 +109,7 @@ export function RulesSettings({ hostId }: { hostId: string }) {
       {matches.length > limit ? (
         <Button kind="ghost" title={t('Show more')} onPress={() => setLimit((value) => value + 30)} />
       ) : null}
-      {!loading && !error && online && !matches.length ? <T tone="muted">{t('No rules found')}</T> : null}
+      {!loading && !error && online && !matches.length ? <T tone="text2">{t('No rules found')}</T> : null}
       {editor ? (
         <RuleEditor
           key={editor.rule?.id ?? 'new'}
@@ -212,9 +212,9 @@ export function RuleEditor({
     >
       <View style={{ padding: space.l, gap: space.m }}>
         {error ? <T tone="bad">{error}</T> : null}
-        {!online ? <T tone="muted">{t('Reconnect to use these controls.')}</T> : null}
+        {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}
         {!owner ? (
-          <T tone="muted">
+          <T tone="text2">
             {t('This device is view-only, so it cannot change this. Ask the host owner to pair it with full access.')}
           </T>
         ) : null}
@@ -225,7 +225,7 @@ export function RuleEditor({
           maxLength={RULE_NAME_LIMIT}
           accessibilityLabel={t('Rule name')}
           placeholder={t('Rule name')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           style={inputStyle}
         />
         <TextInput
@@ -236,11 +236,11 @@ export function RuleEditor({
           multiline
           accessibilityLabel={t('Rule text')}
           placeholder={t('Rule text')}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           style={{ ...inputStyle, minHeight: 160, textAlignVertical: 'top' }}
         />
         <T weight="600">{t('Project scope')}</T>
-        {!scopeChosen ? <T tone="muted">{t('Choose where this rule applies before saving.')}</T> : null}
+        {!scopeChosen ? <T tone="text2">{t('Choose where this rule applies before saving.')}</T> : null}
         <Button
           kind={scopeChosen && draft.projectId === null ? 'secondary' : 'ghost'}
           title={t('All projects and no-project threads on this host')}
@@ -314,10 +314,10 @@ export function RuleEditor({
               accessibilityLabel={t('File patterns')}
               accessibilityHint={t('One pattern per line, such as src/api/**')}
               placeholder={'src/api/**\n**/*.test.ts'}
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               style={{ ...inputStyle, minHeight: 88, textAlignVertical: 'top' }}
             />
-            <T tone="muted" size={font.caption}>
+            <T tone="text2" size={font.caption}>
               {t(
                 'One pattern per line, relative to each repository. Claude Code applies the rule when it works on matching files. Other providers get it, with its patterns, at the start of a thread.',
               )}
@@ -379,7 +379,7 @@ export function RuleEditor({
                     setPreview(null)
                   }}
                 />
-                <T tone="muted">{t('Review the restored text, then Save as a new revision.')}</T>
+                <T tone="text2">{t('Review the restored text, then Save as a new revision.')}</T>
               </View>
             ) : null}
             <Button

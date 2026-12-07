@@ -33,7 +33,7 @@ const PLATFORM_TITLE: Record<TestPlatform, string> = { ios: 'iOS Simulator', and
 function Status({ ready }: { ready: boolean }) {
   return (
     <span
-      className={`inline-flex flex-none items-center gap-1 text-caption ${ready ? 'text-[var(--ok)]' : 'text-warn'}`}
+      className={`inline-flex flex-none items-center gap-1 text-caption ${ready ? 'text-[var(--ok)]' : 'text-need'}`}
     >
       {ready ? <CircleCheck size={13} aria-hidden /> : <TriangleAlert size={13} aria-hidden />}
       {ready ? t('Ready') : t('Needs setup')}

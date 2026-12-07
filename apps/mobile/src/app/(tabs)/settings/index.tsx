@@ -60,7 +60,7 @@ export default function SettingsMenu() {
           autoCapitalize="none"
           hideWhenScrolling={false}
           textColor={c.text}
-          hintTextColor={c.muted}
+          hintTextColor={c.text2}
           tintColor={c.accent}
           onChangeText={(event) => setQuery(event.nativeEvent.text)}
           onCancelButtonPress={() => setQuery('')}
@@ -80,12 +80,12 @@ export default function SettingsMenu() {
             backgroundColor: c.raised,
           }}
         >
-          <Search size={18} color={c.muted} />
+          <Search size={18} color={c.text2} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder={translate(language, 'Search settings')}
-            placeholderTextColor={c.placeholder}
+            placeholderTextColor={c.text3}
             accessibilityLabel={translate(language, 'Search settings')}
             autoCapitalize="none"
             autoCorrect={false}
@@ -115,16 +115,16 @@ export default function SettingsMenu() {
                     {'view' in hit ? <SectionIcon icon={Archive} /> : <SectionIcon section={hit.section} />}
                     <View style={{ flex: 1, gap: 2 }}>
                       <T>{translate(language, hit.title)}</T>
-                      <T size={font.caption} tone="muted">
+                      <T size={font.caption} tone="text2">
                         {translate(language, 'view' in hit ? 'Threads' : sectionLabel(hit.section))}
                       </T>
                     </View>
-                    <ChevronRight size={16} color={c.muted} />
+                    <ChevronRight size={16} color={c.text2} />
                   </Row>
                 </View>
               ))
             ) : (
-              <T tone="muted" style={{ padding: space.l }}>
+              <T tone="text2" style={{ padding: space.l }}>
                 {translate(language, 'No settings match “{query}”.', { query: q })}
               </T>
             )}
@@ -165,7 +165,7 @@ export default function SettingsMenu() {
                         <Row onPress={() => open(section.id)}>
                           <SectionIcon section={section.id} />
                           <T style={{ flex: 1 }}>{translate(language, section.label)}</T>
-                          <ChevronRight size={16} color={c.muted} />
+                          <ChevronRight size={16} color={c.text2} />
                         </Row>
                       </View>
                     ))}
@@ -173,7 +173,7 @@ export default function SettingsMenu() {
                 </View>
               ),
             )}
-            <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.xl }}>
+            <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.xl }}>
               {translate(language, '{0} are set in Ramu on the host.', {
                 0: HOST_ONLY_LABELS.map((label) => translate(language, label)).join(', '),
               })}

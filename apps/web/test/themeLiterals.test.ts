@@ -26,7 +26,7 @@ const ALLOWED = new Set([
   'components/step-slider.tsx bg-white', // slider thumb
   'models/ModelPicker.tsx #f0a63c', // favorite star
   'settings/AppearanceSettings.tsx #0a84ff', // accent swatches
-  'settings/AppearanceSettings.tsx #7652d4',
+  'settings/AppearanceSettings.tsx #5b47e6',
   'settings/AppearanceSettings.tsx #087f7b',
   'views/MediaFileView.tsx bg-white', // a document's own page background
   'pages/artifactApp.ts #f4f4f5', // an installed artifact's app icon tile, the same in every theme

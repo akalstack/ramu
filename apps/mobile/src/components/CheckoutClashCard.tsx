@@ -39,8 +39,8 @@ export function CheckoutClashCard({ path, taskId, chat }: { path: string; taskId
   return (
     <View style={{ gap: space.xs, paddingVertical: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <GitFork size={14} color={c.muted} />
-        <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+        <GitFork size={14} color={c.text2} />
+        <T size={font.caption} tone="text2" style={{ flex: 1 }}>
           {say('“{0}” is also editing {1} in this checkout. Each thread keeps only its own changes.', {
             0: title,
             1: file,

@@ -34,7 +34,7 @@ export function BottomSearch({
           placeholder={placeholder}
           headerIconColor={c.text}
           textColor={c.text}
-          hintTextColor={c.muted}
+          hintTextColor={c.text2}
           tintColor={c.accent}
           autoCapitalize="none"
           hideWhenScrolling={false}
@@ -69,13 +69,13 @@ export function BottomSearch({
           backgroundColor: c.fill,
         }}
       >
-        <Search size={16} color={c.muted} strokeWidth={2.2} />
+        <Search size={16} color={c.text2} strokeWidth={2.2} />
         <TextInput
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
           accessibilityLabel={label}
-          placeholderTextColor={c.placeholder}
+          placeholderTextColor={c.text3}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"

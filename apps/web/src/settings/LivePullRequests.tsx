@@ -126,8 +126,8 @@ export function LivePullRequestsSetting() {
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption" aria-label={t('Repositories')}>
           {status.repos.map((repo) => (
             <li key={repo.slug} className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-soft">{repo.name}</span>
-              <span className={repo.state === 'problem' ? 'text-warn' : 'text-muted-foreground'}>{repoText(repo)}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{repo.name}</span>
+              <span className={repo.state === 'problem' ? 'text-need' : 'text-muted-foreground'}>{repoText(repo)}</span>
             </li>
           ))}
         </ul>

@@ -7,6 +7,7 @@ import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { Button, Card, Divider, Row, SectionLabel, T, type Icon } from './ui'
+import { StatusGlyph } from './StatusGlyph'
 
 /** A row in an activity sheet: the pill's icon in a tinted circle, what it is, one line of detail, and where it leads. */
 export function ActivityRow({
@@ -23,7 +24,7 @@ export function ActivityRow({
   onPress?(): void
 }) {
   const { c } = useTheme()
-  const color = tone === 'attention' ? c.warn : tone === 'off' ? c.muted : c.soft
+  const color = tone === 'attention' ? c.need : tone === 'off' ? c.text2 : c.text2
   return (
     <Row onPress={onPress} accessibilityLabel={detail ? `${title}, ${detail}` : title} style={{ gap: space.m }}>
       <View
@@ -41,12 +42,12 @@ export function ActivityRow({
       <View style={{ flex: 1, gap: 2, paddingVertical: space.s }}>
         <T weight="500">{title}</T>
         {detail ? (
-          <T size={font.caption} tone="muted" numberOfLines={2}>
+          <T size={font.caption} tone="text2" numberOfLines={2}>
             {detail}
           </T>
         ) : null}
       </View>
-      {onPress ? <ChevronRight size={16} color={c.muted} /> : null}
+      {onPress ? <ChevronRight size={16} color={c.text2} /> : null}
     </Row>
   )
 }
@@ -125,18 +126,18 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
     <View style={{ gap: space.s }}>
       <Card style={{ marginHorizontal: space.l, padding: space.l, gap: space.s }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: running ? c.accent : c.muted }} />
+          <StatusGlyph status={running ? 'running' : working ? 'idle' : 'done'} label={null} />
           <T weight="600" style={{ flex: 1 }}>
             {running ? t(step.label) : working ? `${t('Last known')} · ${t(step.label)}` : t('Finished')}
           </T>
           {since ? (
-            <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
               {elapsedText(now - since)}
             </T>
           ) : null}
         </View>
         {running && step.detail ? (
-          <T size={font.caption} mono numberOfLines={2} tone="muted">
+          <T size={font.caption} mono numberOfLines={2} tone="text2">
             {step.detail}
           </T>
         ) : null}
@@ -155,7 +156,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
                     ) : running ? (
                       <ActivityIndicator size="small" color={c.accent} style={{ transform: [{ scale: 0.75 }] }} />
                     ) : (
-                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.muted }} />
+                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.text2 }} />
                     )}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
@@ -163,7 +164,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
                       {t(entry.label)}
                     </T>
                     {entry.detail ? (
-                      <T size={font.caption} mono tone="muted" numberOfLines={1}>
+                      <T size={font.caption} mono tone="text2" numberOfLines={1}>
                         {entry.detail}
                       </T>
                     ) : null}

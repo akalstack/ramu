@@ -216,7 +216,7 @@ export function BranchActionSheets({
           </SheetGroup>
         ) : (
           <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-            <T tone="muted">
+            <T tone="text2">
               {sheet === 'rename'
                 ? say('Renames {branch} on this computer. Its branch on the remote keeps its name.', {
                     branch: current,
@@ -232,7 +232,7 @@ export function BranchActionSheets({
               autoCorrect={false}
               maxLength={200}
               placeholder="feature/name"
-              placeholderTextColor={c.placeholder}
+              placeholderTextColor={c.text3}
               accessibilityLabel={say('Branch name')}
               returnKeyType="done"
               onSubmitEditing={submit}

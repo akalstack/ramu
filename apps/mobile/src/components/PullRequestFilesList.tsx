@@ -44,7 +44,7 @@ function FilePatch({
   const [anchor, setAnchor] = useState<number | null>(null)
   if (!file.patch)
     return (
-      <T size={font.caption} tone="muted" style={{ padding: space.m }}>
+      <T size={font.caption} tone="text2" style={{ padding: space.m }}>
         {say('No diff to show for this file.')}
       </T>
     )
@@ -161,7 +161,7 @@ function FilePatch({
         }}
       />
       {file.truncated ? (
-        <T size={font.caption} tone="muted" style={{ padding: space.s }}>
+        <T size={font.caption} tone="text2" style={{ padding: space.s }}>
           {say('The rest of this diff is too long to show here.')}
         </T>
       ) : null}
@@ -257,7 +257,7 @@ export function PullRequestFilesList({
   return (
     <View style={{ gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <T size={font.control} tone="muted" style={{ flex: 1 }}>
+        <T size={font.control} tone="text2" style={{ flex: 1 }}>
           {`${say('{0} files', { 0: `${files.length}${more ? '+' : ''}` })} · `}
           <T size={font.control} tone="ok">{`+${added}`}</T> <T size={font.control} tone="bad">{`−${removed}`}</T>
         </T>
@@ -276,14 +276,14 @@ export function PullRequestFilesList({
             backgroundColor: wrap ? c.accentSoft : pressed ? c.pressed : 'transparent',
           })}
         >
-          <WrapText size={16} color={wrap ? c.accent : c.muted} />
+          <WrapText size={16} color={wrap ? c.accent : c.text2} />
         </Pressable>
         {!large && files.length > OPEN_AT_FIRST ? (
           <IconButton
             icon={ListTree}
             label={say('Jump to file')}
             size={32}
-            tone="muted"
+            tone="text2"
             onPress={() => setJumping(true)}
           />
         ) : null}
@@ -330,7 +330,7 @@ export function PullRequestFilesList({
             ? (['ok', c.okWash] as const)
             : letter === 'D'
               ? (['bad', c.badWash] as const)
-              : (['warn', c.warnWash] as const)
+              : (['need', c.needWash] as const)
         return (
           <View
             key={file.path}
@@ -360,7 +360,7 @@ export function PullRequestFilesList({
                   backgroundColor: pressed ? c.pressed : 'transparent',
                 })}
               >
-                {expanded ? <ChevronDown size={15} color={c.muted} /> : <ChevronRight size={15} color={c.muted} />}
+                {expanded ? <ChevronDown size={15} color={c.text2} /> : <ChevronRight size={15} color={c.text2} />}
                 <Pill tone={tone} wash={wash}>
                   {letter}
                 </Pill>
@@ -369,7 +369,7 @@ export function PullRequestFilesList({
                     {name}
                   </T>
                   {dir || file.previousPath ? (
-                    <T size={font.caption} tone="muted" numberOfLines={1}>
+                    <T size={font.caption} tone="text2" numberOfLines={1}>
                       {file.previousPath && file.previousPath !== file.path ? `${file.previousPath} → ` : ''}
                       {dir}
                     </T>
@@ -377,8 +377,8 @@ export function PullRequestFilesList({
                 </View>
                 {fileThreads.length + filePending.length ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                    <MessageSquare size={11} color={c.muted} />
-                    <T size={font.caption} tone="muted">
+                    <MessageSquare size={11} color={c.text2} />
+                    <T size={font.caption} tone="text2">
                       {String(fileThreads.length + filePending.length)}
                     </T>
                   </View>
@@ -408,7 +408,7 @@ export function PullRequestFilesList({
         )
       })}
       {more ? (
-        <T size={font.caption} tone="muted">
+        <T size={font.caption} tone="text2">
           {say('Showing the first {0} files. Open it on the hosting service for the rest.', { 0: files.length })}
         </T>
       ) : null}

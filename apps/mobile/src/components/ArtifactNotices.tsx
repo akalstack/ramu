@@ -33,12 +33,12 @@ export function ArtifactNotices({ host }: { host: string | null }) {
                 router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: id, id: notice.artifactId! } })
               }}
             >
-              <AppWindow size={16} color={c.warn} />
+              <AppWindow size={16} color={c.need} />
               <View style={{ flex: 1 }}>
                 <T weight="500" numberOfLines={2}>
                   {notice.title}
                 </T>
-                <T size={font.caption} tone="muted" numberOfLines={1}>
+                <T size={font.caption} tone="text2" numberOfLines={1}>
                   {[notice.body, multi ? store.computers.find((computer) => computer.id === id)?.name : '']
                     .filter(Boolean)
                     .join(' · ')}

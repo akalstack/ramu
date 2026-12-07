@@ -157,7 +157,7 @@ export function CodeBlock({ source: raw, hint }: { source: string; hint?: string
     void Clipboard.setStringAsync(source).then(() => setCopied(true))
   }
   const code = (
-    <Text selectable style={{ fontFamily: font.mono, fontSize: font.control, lineHeight: 20, color: c.body }}>
+    <Text selectable style={{ fontFamily: font.mono, fontSize: font.control, lineHeight: 20, color: c.text }}>
       {lines
         ? lines.map((line, index) => (
             <Text key={index}>
@@ -192,7 +192,7 @@ export function CodeBlock({ source: raw, hint }: { source: string; hint?: string
         <FileIcon path={header.icon} size={14} />
         <Text
           accessibilityLabel={header.title}
-          style={{ flex: 1, color: c.soft, fontSize: font.caption, fontWeight: '500' }}
+          style={{ flex: 1, color: c.text2, fontSize: font.caption, fontWeight: '500' }}
           numberOfLines={1}
           ellipsizeMode="middle"
         >
@@ -217,8 +217,8 @@ export function CodeBlock({ source: raw, hint }: { source: string; hint?: string
               backgroundColor: pressed ? c.pressed : 'transparent',
             })}
           >
-            <Play size={13} color={c.muted} />
-            <Text style={{ color: c.muted, fontSize: font.caption }}>{say('Run')}</Text>
+            <Play size={13} color={c.text2} />
+            <Text style={{ color: c.text2, fontSize: font.caption }}>{say('Run')}</Text>
           </Pressable>
         ) : null}
         <Pressable
@@ -236,8 +236,8 @@ export function CodeBlock({ source: raw, hint }: { source: string; hint?: string
             backgroundColor: pressed ? c.pressed : 'transparent',
           })}
         >
-          {copied ? <Check size={13} color={c.ok} /> : <Copy size={13} color={c.muted} />}
-          <Text style={{ color: copied ? c.ok : c.muted, fontSize: font.caption }}>
+          {copied ? <Check size={13} color={c.ok} /> : <Copy size={13} color={c.text2} />}
+          <Text style={{ color: copied ? c.ok : c.text2, fontSize: font.caption }}>
             {say(copied ? 'Copied' : 'Copy')}
           </Text>
         </Pressable>

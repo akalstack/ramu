@@ -61,17 +61,17 @@ export function WorktreeBaseReview({ item, onClose }: { item: OutboxItem; onClos
     >
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
         <T>{t.branchReviewHint}</T>
-        {!online ? <T tone="muted">{t.branchNameOffline}</T> : !plan && !error ? <T>{t.branchReviewLoading}</T> : null}
+        {!online ? <T tone="text2">{t.branchNameOffline}</T> : !plan && !error ? <T>{t.branchReviewLoading}</T> : null}
         {plan?.map((entry) => (
           <View key={entry.repoId}>
             <T weight="500">
               {entry.repoName}: {entry.taskBranch}
             </T>
-            <T tone="muted">
+            <T tone="text2">
               {entry.baseRef} · {item.reviewedPlan?.find((old) => old.repoId === entry.repoId)?.baseOid?.slice(0, 12)} →{' '}
               {entry.baseOid?.slice(0, 12)}
             </T>
-            <T tone="muted" selectable>
+            <T tone="text2" selectable>
               {entry.path}
             </T>
           </View>

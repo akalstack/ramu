@@ -93,7 +93,7 @@ export function ServerRow({
           <span className="w-full truncate text-foreground tabular-nums">{address}</span>
           <span className="w-full truncate text-caption text-muted-foreground">
             {serverOrigin(server)}
-            {server.orphaned && <span className="text-warn"> · {t('Outlived what started it')}</span>}
+            {server.orphaned && <span className="text-need"> · {t('Outlived what started it')}</span>}
           </span>
         </span>
       </RowButton>

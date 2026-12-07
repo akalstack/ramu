@@ -15,11 +15,11 @@ export function readRevision(oid: string | undefined, stash: string | undefined)
   return oid && /^[a-f0-9]{40,64}$/.test(oid) ? { oid, stash: stash === '1' } : undefined
 }
 
-export type RevisionTone = 'ok' | 'warn' | 'bad'
+export type RevisionTone = 'ok' | 'need' | 'bad'
 /** The one-letter status git reports (A, M, D, R…) with the colour the file lists give it. */
 export function revisionLetter(status: string): { letter: string; tone: RevisionTone } {
   const letter = status.trim().charAt(0).toUpperCase() || 'M'
-  return { letter, tone: letter === 'A' ? 'ok' : letter === 'D' ? 'bad' : 'warn' }
+  return { letter, tone: letter === 'A' ? 'ok' : letter === 'D' ? 'bad' : 'need' }
 }
 
 export interface RevisionFile extends GitCommitFile {

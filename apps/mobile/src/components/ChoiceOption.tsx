@@ -42,7 +42,7 @@ export function Option({
           marginTop: 1,
           borderRadius: multi ? 5 : 9,
           borderWidth: 1.5,
-          borderColor: selected ? c.primary : c.lineStrong,
+          borderColor: selected ? c.primary : c.line2,
           backgroundColor: selected ? c.primary : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
@@ -55,7 +55,7 @@ export function Option({
           {label}
         </T>
         {description ? (
-          <T size={font.caption + 1} tone="muted" style={{ lineHeight: 18 }}>
+          <T size={font.caption + 1} tone="text2" style={{ lineHeight: 18 }}>
             {description}
           </T>
         ) : null}
