@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { defaultUserData, loadConfig, parseListen } from '../src/config'
+import { defaultUserData, developmentProfileRefusal, loadConfig, parseListen } from '../src/config'
 
 it('parses listen addresses and binds loopback by default', () => {
   expect(parseListen('7788')).toEqual({ host: '127.0.0.1', port: 7788 })
@@ -48,4 +48,18 @@ it('requires explicit browser access, and validates credential lifetimes', () =>
     expect(() => loadConfig({ ...base, RAMU_DEVICE_TOKEN_DAYS: days })).toThrow()
   for (const origin of ['*', 'null', 'https://app.example/path', 'file:///tmp'])
     expect(() => loadConfig({ ...base, RAMU_BROWSER_ORIGINS: origin })).toThrow()
+})
+
+it('gives a development build its own default profile', () => {
+  expect(loadConfig({}, true).userData).toMatch(/Ramu Dev$/)
+  expect(loadConfig({ RAMU_USER_DATA: '/tmp/p' }, true).userData).toBe('/tmp/p')
+})
+
+it('refuses the installed profile to a development build unless told to use it', () => {
+  const installed = defaultUserData()
+  expect(developmentProfileRefusal(installed, true, {})).toMatch(/does not run on the installed Ramu's profile/)
+  expect(developmentProfileRefusal(`${installed}/`, true, {})).not.toBeNull()
+  expect(developmentProfileRefusal(installed, true, { RAMU_ALLOW_INSTALLED_PROFILE: '1' })).toBeNull()
+  expect(developmentProfileRefusal(installed, false, {})).toBeNull()
+  expect(developmentProfileRefusal('/tmp/ramu-shots-1/profile', true, {})).toBeNull()
 })

@@ -10171,4 +10171,17 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread-nya, termasuk yang diarsipkan, dihapus beserta transkrip agennya, dan agen serta perintah yang sedang berjalan dihentikan. Aturan proyeknya juga dihapus.',
   'Its folder, worktrees and branches stay on the host. Adding the folder again brings the project back without its threads.':
     'Folder, worktree, dan branch-nya tetap ada di host. Menambahkan foldernya lagi mengembalikan proyek ini tanpa thread-nya.',
+  'Another app may be using this port; you can choose another port under Advanced.':
+    'Mungkin ada aplikasi lain yang memakai port ini; kamu bisa memilih port lain di Lanjutan.',
+  'Port {0} is used by {1} (process {2}). Quit it, or choose another port under Advanced.':
+    'Port {0} dipakai oleh {1} (proses {2}). Tutup aplikasi itu, atau pilih port lain di Lanjutan.',
+  'another app': 'aplikasi lain',
+  'Port {0} is held by a development copy of Ramu ({1}, process {2}) at {3}.':
+    'Port {0} dipakai oleh salinan pengembangan Ramu ({1}, proses {2}) di {3}.',
+  'Port {0} is held by an older version of Ramu ({1}, process {2}) at {3}.':
+    'Port {0} dipakai oleh Ramu versi lama ({1}, proses {2}) di {3}.',
+  'Port {0} is held by another Ramu ({1}, process {2}) at {3}.': 'Port {0} dipakai oleh Ramu lain ({1}, proses {2}) di {3}.',
+  'Stop it so this Ramu can listen.': 'Hentikan agar Ramu ini bisa listen.',
+  'Quit it, or choose another port under Advanced.': 'Tutup, atau pilih port lain di Lanjutan.',
+  'Stop it': 'Hentikan',
 }

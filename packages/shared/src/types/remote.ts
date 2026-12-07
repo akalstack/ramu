@@ -104,6 +104,25 @@ export interface NetworkAddress {
   name: string
   address: string
 }
+/** A process listening on the port this host wants, named so the person can stop it or choose another port. */
+export interface PortHolder {
+  pid: number
+  /** The program, as the person knows it; empty when it could not be read. */
+  name: string
+  /** Set when it is a Ramu service. */
+  ramu: {
+    version: string
+    /** Its checkout for a development copy, else its daemon's path. */
+    path: string
+    development: boolean
+    olderVersion: boolean
+    /** It serves this host's own profile. */
+    sameProfile: boolean
+  } | null
+  /** Ramu may stop it from here: a Ramu service on this profile, or a stale one (older, or a leftover copy). */
+  stoppable: boolean
+}
+
 export interface NetworkStatus {
   /** Network access is switched on (it may not be listening yet; see `error`). */
   enabled: boolean
@@ -114,6 +133,8 @@ export interface NetworkStatus {
   source: 'settings' | 'command-line'
   tls: boolean
   error: string | null
+  /** Who holds the port when `error` is EADDRINUSE, when it could be found. */
+  errorHolder?: PortHolder | null
   addresses: NetworkAddress[]
   devices: NetworkDevice[]
   /** How long an unused paired device stays paired. `saved` is false while the server default applies. */

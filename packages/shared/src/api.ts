@@ -1065,6 +1065,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** Pairs a device that asked, spending the given open offer (and its access). */
   'network.approveRequest'(requestId: string, access: 'owner' | 'viewer'): NetworkStatus
   'network.denyRequest'(requestId: string): NetworkStatus
+  /** Stops the Ramu service holding this host's port, when Settings offered to (`errorHolder.stoppable`). */
+  'network.stopPortHolder'(pid: number): NetworkStatus
   /** Sets where a paired device's permission stands: allowed, ask first or blocked. Host-only. */
   'network.setDevicePermission'(
     deviceId: string,

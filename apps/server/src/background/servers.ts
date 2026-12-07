@@ -15,6 +15,7 @@ import {
   type ThreadServer,
 } from '@ramu/shared/servers'
 import { readProcesses } from './resources'
+import { stopProcess } from '../ramuDaemons'
 
 const run = promisify(execFile)
 const FRESH_MS = 1500
@@ -110,6 +111,42 @@ async function readDaemons(): Promise<RunningDaemon[]> {
   return found
 }
 
+/** A process whose starter has exited (its parent is now init or launchd), with the owner its environment names. */
+export interface LeftoverProcess {
+  pid: number
+  owner: string
+}
+
+/**
+ * Every orphaned process a thread's work started: its parent is gone and its environment still names an owner. A
+ * service an end-to-end run or screenshot script started from a worktree, a `nohup` job, a watcher a crashed tool left:
+ * nothing else stops them once their thread is finished. One `ps` of the whole table, read only then.
+ */
+async function readLeftovers(): Promise<LeftoverProcess[]> {
+  const found: LeftoverProcess[] = []
+  if (process.platform === 'linux') {
+    const { readdir } = await import('node:fs/promises')
+    for (const name of (await readdir('/proc').catch(() => [] as string[])).filter((entry) => /^\d+$/.test(entry))) {
+      const stat = await readFile(`/proc/${name}/stat`, 'utf8').catch(() => '')
+      if (/\)\s+\S+\s+(\d+)/.exec(stat)?.[1] !== '1') continue
+      const owner = ownerFromEnvironment(await readFile(`/proc/${name}/environ`, 'utf8').catch(() => ''))
+      if (owner) found.push({ pid: Number(name), owner })
+    }
+    return found
+  }
+  if (process.platform !== 'darwin') return found
+  const { stdout } = await run('/bin/ps', ['-axEww', '-o', 'pid=,ppid=,command='], {
+    timeout: 5000,
+    maxBuffer: 64_000_000,
+  }).catch(() => ({ stdout: '' }))
+  for (const line of stdout.split('\n')) {
+    const match = /^\s*(\d+)\s+1\s+(.*)$/.exec(line)
+    const owner = match && ownerFromEnvironment(match[2]!)
+    if (match && owner) found.push({ pid: Number(match[1]), owner })
+  }
+  return found
+}
+
 /** CPU seconds each of these processes has used; one that has exited is left out. */
 async function readCpuTimes(pids: number[]): Promise<Map<number, number>> {
   const times = new Map<number, number>()
@@ -168,6 +205,7 @@ export class ServerService {
       answersHttp,
       daemons: readDaemons,
       cpuTimes: readCpuTimes,
+      leftovers: readLeftovers,
       sampleMs: SAMPLE_MS,
     },
   ) {}
@@ -243,8 +281,8 @@ export class ServerService {
   }
 
   /**
-   * Gives back everything the thread's work left running, as when it is marked done: every server it started, and its
-   * build daemons whether busy or not.
+   * Gives back everything the thread's work left running, as when it is marked done or archived: every server it
+   * started, its build daemons whether busy or not, and any process it started whose starter has exited.
    */
   async release(taskId: string): Promise<number> {
     this.cached = null
@@ -252,8 +290,23 @@ export class ServerService {
     const pids = [...new Set((await this.list(taskId)).map((server) => server.pid))]
     for (const pid of pids) if (pid !== process.pid) await terminate(pid)
     const { stopped } = await this.stopDaemons(taskId, { force: true })
+    const owners = new Set(
+      [...this.ended.values()].filter((root) => root.taskId === taskId).map((root) => root.item.id),
+    )
+    const agents = new Set(
+      this.roots()
+        .filter((root) => root.item.kind === 'agent')
+        .map((root) => root.pid),
+    )
+    const leftovers = owners.size
+      ? (await this.sources.leftovers()).filter(
+          (entry) =>
+            owners.has(entry.owner) && entry.pid !== process.pid && !agents.has(entry.pid) && !pids.includes(entry.pid),
+        )
+      : []
+    for (const entry of leftovers) await terminate(entry.pid)
     this.cached = null
-    return pids.length + stopped
+    return pids.length + stopped + leftovers.length
   }
 
   private async read(): Promise<ThreadServer[]> {
@@ -284,25 +337,4 @@ export class ServerService {
 }
 
 /** SIGTERM, then SIGKILL if it is still there after a moment. */
-async function terminate(pid: number): Promise<void> {
-  try {
-    process.kill(pid, 'SIGTERM')
-  } catch {
-    return
-  }
-  const deadline = Date.now() + STOP_WAIT_MS
-  while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    if (!alive(pid)) return
-  }
-  if (alive(pid)) process.kill(pid, 'SIGKILL')
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
+const terminate = (pid: number) => stopProcess(pid, STOP_WAIT_MS)

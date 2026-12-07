@@ -1,7 +1,7 @@
 // Where the workspace server keeps its data and how clients reach it. Everything comes from the environment,
 // so the same bundle runs under Electron's Node, a launchd/systemd unit, or a terminal.
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { runtimeSocket } from '@ramu/client-runtime'
 import { isLoopbackHost } from '@ramu/contracts'
 import { parsePublicUrl } from './remote/network'
@@ -29,11 +29,33 @@ export interface ServerConfig {
   tls: { cert: string; key: string } | null
 }
 
-/** The directory Electron uses for the desktop app, so a headless server and the desktop app share one profile. */
-export function defaultUserData(platform = process.platform, env: NodeJS.ProcessEnv = process.env): string {
-  if (platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Ramu')
-  if (platform === 'win32') return join(env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Ramu')
-  return join(env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'Ramu')
+/**
+ * The directory Electron uses for the desktop app, so a headless server and the desktop app share one profile. A
+ * development build's is "Ramu Dev", the folder `pnpm dev` uses, so it never serves the installed Ramu's threads.
+ */
+export function defaultUserData(
+  platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  name: 'Ramu' | 'Ramu Dev' = 'Ramu',
+): string {
+  if (platform === 'darwin') return join(homedir(), 'Library', 'Application Support', name)
+  if (platform === 'win32') return join(env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), name)
+  return join(env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), name)
+}
+
+/**
+ * Why a development build may not open this profile, or null when it may. The installed Ramu's own profile is refused
+ * unless RAMU_ALLOW_INSTALLED_PROFILE=1 says so: a dev service there shares its database and port with the installed
+ * one, and a RAMU_USER_DATA inherited from a terminal inside Ramu would otherwise point it there without anyone asking.
+ */
+export function developmentProfileRefusal(
+  userData: string,
+  development: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+  installed = defaultUserData(process.platform, env),
+): string | null {
+  if (!development || env.RAMU_ALLOW_INSTALLED_PROFILE === '1' || resolve(userData) !== resolve(installed)) return null
+  return `A development build does not run on the installed Ramu's profile (${installed}). Unset RAMU_USER_DATA to use "Ramu Dev", point it at another folder, or set RAMU_ALLOW_INSTALLED_PROFILE=1 after quitting the installed Ramu.`
 }
 
 /** Accepts "7788", ":7788" or "host:port" (including "[::1]:7788"). A bare port binds loopback only. */
@@ -45,8 +67,9 @@ export function parseListen(value: string): ListenAddress {
   return { host: (match[1] || '127.0.0.1').replace(/^\[|\]$/g, ''), port }
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const userData = env.RAMU_USER_DATA || defaultUserData()
+/** `development`: this server runs from a Ramu checkout, so its default profile is "Ramu Dev". */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, development = false): ServerConfig {
+  const userData = env.RAMU_USER_DATA || defaultUserData(process.platform, env, development ? 'Ramu Dev' : 'Ramu')
   const listen = env.RAMU_LISTEN ? parseListen(env.RAMU_LISTEN) : null
   if (!env.RAMU_TLS_CERT !== !env.RAMU_TLS_KEY)
     throw new Error('TLS needs both a certificate (--tls-cert) and a key (--tls-key).')

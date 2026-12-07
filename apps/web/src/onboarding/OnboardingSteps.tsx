@@ -22,6 +22,7 @@ import { PairingCode } from '../settings/PairingCode'
 import { defaultPairUrl, pairingNetwork } from '@ramu/shared/pairingOffer'
 import { usePairingOffer } from '../settings/usePairingOffer'
 import { StayReachable } from '../settings/StayReachable'
+import { ListenError } from '../settings/access/ListenError'
 import { AntigravitySignIn } from '../settings/AntigravitySignIn'
 import { antigravityKeyName } from '@ramu/shared/providers/environment'
 
@@ -452,13 +453,16 @@ function ReachStep({ onError }: { onError(message: string): void }) {
         </Group>
       ) : !ready ? (
         <p className="m-0 text-caption text-muted-foreground" role="status">
-          {status.error
-            ? t('Cannot listen on {0}:{1} ({2}). Local use still works, and Ramu keeps retrying.', {
-                0: status.host,
-                1: status.port,
-                2: status.error,
-              })
-            : t('Getting this host ready for your phone…')}
+          {status.error ? (
+            <ListenError
+              status={status}
+              stop={(pid) => invoke('network.stopPortHolder', pid)}
+              onStatus={setStatus}
+              onError={(error) => onError(errorText(error))}
+            />
+          ) : (
+            t('Getting this host ready for your phone…')
+          )}
         </p>
       ) : pairing.joined ? (
         <>

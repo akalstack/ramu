@@ -85,7 +85,14 @@ import type { JsonValue } from '@ramu/shared/interactive'
 import { PublicPages } from './interactive/publicPages'
 import { ArtifactFolders } from './interactive/folders'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
-import type { AgentSessionState, ForgeStatus, PairingOffer, PullRequestDraft, TunnelChoice } from '@ramu/shared/types'
+import type {
+  AgentSessionState,
+  ForgeStatus,
+  PairingOffer,
+  PortHolder,
+  PullRequestDraft,
+  TunnelChoice,
+} from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
 import { readPicture, registerThemeTools } from './themeTools'
 import { registerScriptTools } from './agent/scriptTools'
@@ -167,7 +174,17 @@ import {
   type Capability,
   type InvokeRequest,
 } from '@ramu/contracts'
-import { loadConfig } from './config'
+import { developmentProfileRefusal, loadConfig } from './config'
+import {
+  describeOwner,
+  developmentCheckout,
+  ownerOf,
+  portHolder,
+  stopProcess,
+  stopStaleDaemons,
+  type OwnerRecord,
+} from './ramuDaemons'
+import { newerVersion } from '@ramu/shared/version'
 import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo, type DeviceRole } from './remote/devices'
 import { RemoteAccess, accessOf, encryptedConnection, mayAdministerIntegrations, remoteRefusal } from './remote/access'
 import { PermissionRequests } from './remote/permissionRequests'
@@ -272,6 +289,7 @@ import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
 import { runtimeBuild, runtimeVersion, startFailurePath } from './build'
 import { claimSocketPath } from './socketClaim'
+import { watchParent } from './parentWatch'
 import { ownerIsLive } from './runtimeOwner'
 import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
@@ -301,8 +319,19 @@ import { setConnectionIdentityScope } from './connectors/mcp/policy'
 import { isBuiltInTracker, RAMU_INDEX_KEY } from '@ramu/shared/plugins'
 import { NO_PROJECT, type AgentSessionInfo, type RoutineInput, type SetupOmission } from '@ramu/shared/types'
 
-const config = loadConfig()
+const daemonPath = process.argv[1] ?? ''
+const checkout = developmentCheckout(daemonPath)
+const config = loadConfig(process.env, checkout !== null)
 const { userData, socketPath } = config
+{
+  const refusal = developmentProfileRefusal(userData, checkout !== null)
+  if (refusal) {
+    console.error(refusal)
+    process.exit(0)
+  }
+}
+// What this service starts (agents, the `ramu` command, tools that find the profile) uses the profile it chose.
+process.env.RAMU_USER_DATA = userData
 mkdirSync(userData, { recursive: true })
 // Network clients present their own device token (see `ramu pair`).
 const devices = new DeviceStore(config.devicesPath, config.deviceLifetimeMs)
@@ -435,8 +464,8 @@ const publicCandidates = () => (network.enabled && publicUrl() ? [{ url: publicU
 // A launchd instance can supervise a daemon that was started by the UI without interrupting it.
 // Intentional stops exit successfully; crashes let launchd restart or take over execution.
 const stoppedPath = join(userData, 'background.stopped')
-const serviceBuild = runtimeBuild(process.argv[1] ?? '')
-const serviceVersion = runtimeVersion(process.argv[1] ?? '')
+const serviceBuild = runtimeBuild(daemonPath)
+const serviceVersion = runtimeVersion(daemonPath)
 const serviceManaged = managedByServiceManager(process.env)
 if (process.env.RAMU_SUPERVISOR === '1') {
   try {
@@ -455,12 +484,25 @@ if (process.env.RAMU_SUPERVISOR === '1') {
     } catch {}
   }
 }
+// One service per profile. The lock names its holder (pid, version, path, socket) so a second one can say which process
+// holds the profile, and the installed runtime can tell a stray it should replace from a service it must leave alone.
 const ownerPath = join(userData, 'runtime-owner')
+const ownerRecord: OwnerRecord = {
+  pid: process.pid,
+  startedAt: Date.now(),
+  version: serviceVersion,
+  daemonPath,
+  socketPath,
+  development: checkout !== null,
+}
+/** The installed app's own service, as opposed to a development build or an end-to-end run's. */
+const installedRuntime = !checkout && process.env.RAMU_E2E_HEADLESS !== '1'
 let owned = false
 for (let attempts = 0; attempts < 20 && !owned; attempts++) {
   try {
     mkdirSync(ownerPath, { mode: 0o700 })
     writeFileSync(join(ownerPath, 'pid'), String(process.pid))
+    writeFileSync(join(ownerPath, 'owner.json'), JSON.stringify(ownerRecord))
     owned = true
   } catch {
     try {
@@ -477,7 +519,33 @@ for (let attempts = 0; attempts < 20 && !owned; attempts++) {
         }
       }
       if (ownerIsLive(pid, statSync(pidPath).mtimeMs, { alive, bootedAtMs: Date.now() - systemUptime() * 1000 })) {
-        console.error(`Ramu is already running for ${userData} (pid ${pid}).`)
+        const holder = await ownerOf(ownerPath, pid)
+        // A holder that answers on another socket is invisible to this profile's app: it serves the same database
+        // and port while the app finds no service. The installed runtime takes the profile back from a development
+        // copy or an older version doing that; anything else is named and left running.
+        const stray = Boolean(holder?.socketPath) && holder!.socketPath !== socketPath
+        if (
+          installedRuntime &&
+          holder &&
+          stray &&
+          (holder.development || newerVersion(serviceVersion, holder.version))
+        ) {
+          console.error(
+            `Stopping the Ramu service holding this profile on another socket (${describeOwner(holder, pid)}).`,
+          )
+          await stopProcess(pid, 15_000)
+          continue
+        }
+        const message = `Ramu is already running for ${userData} (${describeOwner(holder, pid)}).`
+        console.error(message)
+        // The app starting this copy finds no service on its socket; it shows this instead of a log path.
+        if (stray)
+          try {
+            writeFileSync(
+              startFailurePath(userData),
+              `${message} Quit that copy, or give this one a profile of its own with RAMU_USER_DATA.`,
+            )
+          } catch {}
         process.exit(0)
       }
       rmSync(ownerPath, { recursive: true, force: true })
@@ -492,6 +560,17 @@ for (let attempts = 0; attempts < 20 && !owned; attempts++) {
   }
 }
 if (!owned) throw new Error('Another service is starting; try again shortly')
+// Services left on this profile by an older version, by a development checkout whose app is gone, or by a test run
+// would share this database and hold its port; the installed runtime stops them before it listens.
+if (installedRuntime)
+  for (const { daemon, reason } of await stopStaleDaemons({
+    version: serviceVersion,
+    userData,
+    pid: process.pid,
+  }).catch(() => []))
+    console.error(
+      `Stopped a ${reason === 'older' ? `Ramu ${daemon.version}` : reason === 'development' ? 'development copy of Ramu' : 'test run of Ramu'} on this profile (pid ${daemon.pid}, ${daemon.checkout ?? daemon.daemonPath}).`,
+    )
 // The person's tools (npm, `gh`, provider CLIs) and the Node their scripts need; see `ensureToolsOnPath`. Not awaited:
 // asking the login shell can take seconds, and each install asks again before it needs them.
 void ensureToolsOnPath()
@@ -2942,6 +3021,8 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
 const runtime = createServer((_req, res) => res.writeHead(404).end())
 let remote: ReturnType<typeof createServer> | null = null
 let remoteError: string | null = null
+/** Who holds the port while `remoteError` is EADDRINUSE, when it could be found. */
+let remoteHolder: PortHolder | null = null
 let remoteRetry: NodeJS.Timeout | undefined
 // Per-agent bearer credentials bind tool calls to their originating chat, including no-project chats.
 const toolTokens = new ToolTokens()
@@ -3437,9 +3518,23 @@ function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {
     if (remote !== server) return
     remoteError = error.code ?? error.message
     const delay = Math.min(30000, 1000 * 2 ** attempt)
-    console.error(
-      `Ramu cannot listen on ${host}:${port} (${remoteError}). Local clients still work; retrying in ${Math.round(delay / 1000)}s.`,
-    )
+    // The holder is looked up once per conflict, not on every retry: it rarely changes while the port stays taken.
+    if (error.code === 'EADDRINUSE' && (attempt === 0 || remoteHolder === null))
+      void portHolder(port, { version: serviceVersion, userData })
+        .then((holder) => {
+          if (remote !== server || remoteError !== 'EADDRINUSE') return
+          remoteHolder = holder
+          if (holder)
+            console.error(
+              `Port ${port} is held by ${holder.ramu ? `Ramu ${holder.ramu.version} (pid ${holder.pid}, ${holder.ramu.path})` : `${holder.name || 'another program'} (pid ${holder.pid})`}.`,
+            )
+        })
+        .catch(() => {})
+    else if (error.code !== 'EADDRINUSE') remoteHolder = null
+    if (attempt === 0 || delay < 30000)
+      console.error(
+        `Ramu cannot listen on ${host}:${port} (${remoteError}). Local clients still work; retrying in ${Math.round(delay / 1000)}s.`,
+      )
     remoteRetry = setTimeout(() => {
       if (remote === server && !stopping) listenRemote(server, attempt + 1)
     }, delay)
@@ -3448,7 +3543,10 @@ function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {
   server.listen(port, host, () => {
     server.off('error', failed)
     remoteError = null
+    remoteHolder = null
     presence.announce()
+    // Listening again after a network change must not add a second logger for the same server.
+    server.removeAllListeners('error')
     server.on('error', (error) => console.error(`Ramu network listener error: ${error.message}`))
     syncDiscovery()
     syncTunnel()
@@ -3572,6 +3670,7 @@ const pairingNotice = createPairingNotice({
 function startRemote() {
   if (!network.enabled || stopping) return
   remoteError = null
+  remoteHolder = null
   const server = (remote = config.tls
     ? createHttpsServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, handle())
     : createServer(handle()))
@@ -3594,6 +3693,7 @@ function stopRemote() {
   const old = remote
   remote = null
   remoteError = null
+  remoteHolder = null
   sockets?.close()
   sockets = null
   // Event streams from paired devices would keep a closing server open; they reconnect (or are refused) afterwards.
@@ -3618,6 +3718,7 @@ function networkStatus() {
     source: config.listen ? ('command-line' as const) : ('settings' as const),
     tls: Boolean(config.tls),
     error: remoteError,
+    errorHolder: remoteHolder,
     addresses: localAddresses(),
     devices: devices.panel(),
     deviceLifetime: devices.lifetime(),
@@ -3807,6 +3908,18 @@ async function networkMethod(method: string, args: unknown[]) {
     syncDiscovery()
     return networkStatus()
   }
+  if (method === 'network.stopPortHolder') {
+    const pid = z.number().int().positive().parse(args[0])
+    // Checked again now: only the process still holding this port, and only one Settings offered to stop.
+    const holder = network.enabled ? await portHolder(network.port, { version: serviceVersion, userData }) : null
+    if (!holder || holder.pid !== pid || !holder.stoppable || pid === process.pid)
+      throw new Error('That process no longer holds the port, or it is not a Ramu service Ramu may stop.')
+    await stopProcess(pid, 15_000)
+    clearTimeout(remoteRetry)
+    if (remote && !remote.listening && !stopping) listenRemote(remote)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return networkStatus()
+  }
   if (method === 'network.denyRequest') {
     if (typeof args[0] !== 'string') throw new Error('Invalid pairing request')
     pairingRequests.deny(args[0])
@@ -3918,6 +4031,10 @@ const liveSync = setInterval(() => void livePullRequests.sync().catch(console.er
 liveSync.unref()
 process.on('SIGTERM', () => void stop())
 process.on('SIGINT', () => void stop())
+watchParent(() => {
+  console.error('The run that started this test service has ended; stopping.')
+  void stop(true)
+})
 
 /** test_device_* tools for one session. Opening a device follows computer use's approval and then grants it as the thread's computer. */
 async function startRecording(run: AgentSessionInfo, source: RecordingSource) {

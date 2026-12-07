@@ -19,6 +19,7 @@ function service(roots: () => ProcessRoot[]) {
     answersHttp: async ({ port }) => port === 5173,
     daemons: async () => [],
     cpuTimes: async () => new Map(),
+    leftovers: async () => [],
     sampleMs: 0,
   })
 }
@@ -82,6 +83,7 @@ it('stops only idle build daemons, listening or not, and leaves one in the middl
     // The Kotlin daemon keeps compiling while it is watched.
     cpuTimes: async (pids) =>
       new Map(pids.map((pid) => [pid, pid === kotlin.pid ? 40 + ++compiled * 3 : pid === gradle.pid ? 5 : 1])),
+    leftovers: async () => [],
     sampleMs: 10,
   })
   const listed = await servers.list('t1')
@@ -138,4 +140,31 @@ it('gives an agent’s builds a ten-minute daemon idle timeout, keeping the pers
   // Only an agent's own environment: one with no session is Ramu's, and stays as it was.
   expect(ownedEnvironment({ PATH: '/bin' }, 's1')).toMatchObject({ RAMU_OWNER: 's1', GRADLE_OPTS: expect.any(String) })
   expect(ownedEnvironment({ PATH: '/bin' }, undefined)).toEqual({ PATH: '/bin' })
+})
+
+it('when a thread is finished, stops the orphaned processes its work left, and nothing of anyone else’s', async () => {
+  const { spawn } = await import('node:child_process')
+  const leftover = spawn('sleep', ['30'])
+  const others = spawn('sleep', ['30'])
+  const terminal: ProcessRoot = { pid: 30, taskId: 't1', item: { kind: 'command', id: 'term-1', name: 'zsh' } }
+  const servers = new ServerService(() => [terminal], {
+    listening: async () => [],
+    processes: async () => [],
+    detached: async () => ({ owners: new Map(), daemons: new Map() }),
+    answersHttp: async () => false,
+    daemons: async () => [],
+    cpuTimes: async () => new Map(),
+    // A screenshot run's service left from the thread's terminal, and another thread's.
+    leftovers: async () => [
+      { pid: leftover.pid!, owner: 'term-1' },
+      { pid: others.pid!, owner: 'term-9' },
+      { pid: process.pid, owner: 'term-1' },
+    ],
+    sampleMs: 0,
+  })
+  expect(await servers.release('t1')).toBe(1)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(leftover.signalCode).toBe('SIGTERM')
+  expect(others.signalCode).toBeNull()
+  others.kill()
 })

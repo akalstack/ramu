@@ -27,6 +27,7 @@ import {
   STATUS_LINE,
   type TunnelDraft,
 } from './reach'
+import { ListenError } from './ListenError'
 import { StayReachableSwitch } from './StayReachableSwitch'
 import { TunnelChoiceRows, tunnelName, TunnelStatus } from './TunnelSettings'
 import { Lock, TriangleAlert } from '@/icons'
@@ -223,15 +224,18 @@ export function ReachableFrom({
         <div className="mb-3 flex flex-col divide-y divide-(--line) overflow-hidden rounded-(--radius-m) bg-fill">
           {status.enabled && (
             <p className={STATUS_LINE} role="status">
-              {listening
-                ? t('Listening on {0}', { 0: listening })
-                : status.error
-                  ? t('Cannot listen on {0}:{1} ({2}). Local use still works, and Ramu keeps retrying.', {
-                      0: status.host,
-                      1: status.port,
-                      2: status.error,
-                    })
-                  : t('Starting…')}
+              {listening ? (
+                t('Listening on {0}', { 0: listening })
+              ) : status.error ? (
+                <ListenError
+                  status={status}
+                  stop={(pid) => invoke('network.stopPortHolder', pid)}
+                  onStatus={onStatus}
+                  onError={fail}
+                />
+              ) : (
+                t('Starting…')
+              )}
             </p>
           )}
           {/* Through an https link the connection is encrypted; only a device reaching the host directly is not. */}

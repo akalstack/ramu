@@ -237,8 +237,9 @@ export function threadOps({
     }
   }
   /**
-   * Archived threads stop watching and give their test device back, after the answer; opening them again leases anew.
-   * Unarchiving a thread that is not archived leaves its state alone.
+   * Archived threads stop watching, give their test device back and stop the servers and leftover processes their work
+   * started, after the answer; opening them again leases anew. Unarchiving a thread that is not archived leaves its
+   * state alone.
    */
   const setArchived = (taskId: string, archived: boolean) => {
     if (!archived && workspace.getTask(taskId).status !== 'archived') return workspace.getTask(taskId)
@@ -249,6 +250,7 @@ export function threadOps({
       afterAnswer(() => {
         watchers.release(taskId)
         void testDevices?.releaseThread(taskId)
+        void servers?.release(taskId).catch(() => 0)
       })
     }
     return task

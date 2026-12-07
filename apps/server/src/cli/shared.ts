@@ -2,6 +2,7 @@
 import { runtimeInvoke, type RuntimeResult } from '@ramu/client-runtime'
 import type { ArgsDef, CommandDef } from 'citty'
 import { loadConfig } from '../config'
+import { developmentCheckout } from '../ramuDaemons'
 
 type CliConfig = ReturnType<typeof loadConfig>
 
@@ -157,7 +158,7 @@ let loaded: CliConfig | undefined
 export function config(): CliConfig {
   if (!loaded)
     try {
-      loaded = loadConfig()
+      loaded = loadConfig(process.env, developmentCheckout(process.argv[1] ?? '') !== null)
     } catch (error) {
       fail((error as Error).message)
     }
