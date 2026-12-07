@@ -548,6 +548,17 @@ export async function fetchedBranch(cwd: string, branch: string): Promise<{ ref:
   return { ref, oid: (await git(cwd, ['rev-parse', '--verify', ref])).trim() }
 }
 
+/**
+ * The remote's default branch, fetched now, so a new worktree starts from what is shipped rather than from whatever
+ * this checkout last pulled or has checked out. Null without a remote or a known default branch, or when the fetch
+ * fails (offline): the caller then starts from this checkout.
+ */
+export async function freshDefaultBranch(cwd: string): Promise<{ ref: string; oid: string } | null> {
+  const { defaultBranch } = await commitBranchInfo(cwd)
+  if (!defaultBranch) return null
+  return fetchedBranch(cwd, defaultBranch).catch(() => null)
+}
+
 /** Fetches a ref that is not a branch of the remote (a fork's pull request head) to a Ramu-owned ref. */
 export async function fetchedRef(cwd: string, ref: string, name: string): Promise<{ ref: string; oid: string }> {
   const { remote } = await publishRemote(cwd, null)

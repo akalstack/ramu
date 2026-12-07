@@ -881,6 +881,28 @@ describe('authoritative worktree creation', () => {
     expect(state()).toEqual(before)
     expect(sh(web, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('HEAD')
   })
+  it('starts a new worktree from the remote’s default branch fetched now, not the checkout’s branch', async () => {
+    const remote = join(tmp, 'remote.git')
+    sh(tmp, 'clone', '-q', '--bare', web, remote)
+    sh(web, 'remote', 'add', 'origin', remote)
+    sh(web, 'fetch', '-q', 'origin')
+    sh(web, 'remote', 'set-head', 'origin', 'main')
+    // Someone else ships to main after this checkout last fetched, and the person sits on a feature branch.
+    const other = join(tmp, 'other')
+    sh(tmp, 'clone', '-q', remote, other)
+    sh(other, '-c', 'user.email=o@example.com', '-c', 'user.name=O', 'commit', '-q', '--allow-empty', '-m', 'shipped')
+    sh(other, 'push', '-q', 'origin', 'main')
+    const shipped = sh(other, 'rev-parse', 'HEAD').trim()
+    sh(web, 'checkout', '-q', '-b', 'feature')
+    const project = ws.createProject('Fresh')
+    const repo = await ws.addRepository(project.id, web)
+    const [entry] = await ws.planWorktrees(project.id, 'Fresh start', [repo.id])
+    expect(entry).toMatchObject({ baseRef: 'refs/remotes/origin/main', baseOid: shipped })
+    // Without the remote (offline), it starts from the checkout as before.
+    sh(web, 'remote', 'set-url', 'origin', join(tmp, 'missing.git'))
+    const [offline] = await ws.planWorktrees(project.id, 'Offline start', [repo.id])
+    expect(offline).toMatchObject({ baseRef: 'feature', baseOid: sh(web, 'rev-parse', 'HEAD').trim() })
+  })
   it('reports a repository without commits instead of creating a worktree from nothing', async () => {
     const project = ws.createProject('Unborn')
     const empty = join(tmp, 'code', 'empty')

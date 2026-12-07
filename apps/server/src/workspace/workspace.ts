@@ -878,9 +878,10 @@ export class Workspace {
         continue
       }
       // A full local ref (refs/heads/…) is another thread's branch here, which may not be pushed; a repository of the
-      // project without it starts from its current branch.
+      // project without it starts from its current branch. With no base named, the remote's default branch is fetched
+      // first, so the thread does not start from a stale or unrelated checkout.
       const base = !baseBranch
-        ? null
+        ? await gitCli.freshDefaultBranch(repo.root)
         : baseBranch.startsWith('refs/heads/')
           ? await gitCli.localBranch(repo.root, baseBranch)
           : await gitCli.fetchedBranch(repo.root, baseBranch)
