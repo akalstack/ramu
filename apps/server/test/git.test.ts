@@ -313,3 +313,64 @@ describe('a remote that never answers', () => {
     },
   )
 })
+
+describe('Binary diffs', () => {
+  // A PNG signature with a NUL byte, as every real PNG has.
+  const png = (fill: number) => Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d', 'hex'), Buffer.alloc(32, fill)])
+  const dataUrl = (bytes: Buffer) => `data:image/png;base64,${bytes.toString('base64')}`
+  const working = (path: string, staged: boolean | 'all', images?: boolean) =>
+    git.workingDiff(repo, path, join(repo, path), staged, images)
+
+  it('sends both sides of a changed picture as images instead of empty text', async () => {
+    writeFileSync(join(repo, 'shot.png'), png(1))
+    sh(repo, 'add', 'shot.png')
+    sh(repo, 'commit', '-q', '-m', 'Add shot')
+    writeFileSync(join(repo, 'shot.png'), png(2))
+    expect(await working('shot.png', false, true)).toEqual({
+      original: '',
+      modified: '',
+      binary: { original: { size: 44, url: dataUrl(png(1)) }, modified: { size: 44, url: dataUrl(png(2)) } },
+    })
+  })
+
+  it('marks the missing side of an untracked or staged new picture, and sends sizes only unless asked', async () => {
+    writeFileSync(join(repo, 'new.png'), png(3))
+    expect((await working('new.png', false, true)).binary).toEqual({
+      original: null,
+      modified: { size: 44, url: dataUrl(png(3)) },
+    })
+    sh(repo, 'add', 'new.png')
+    expect((await working('new.png', true)).binary).toEqual({ original: null, modified: { size: 44 } })
+  })
+
+  it('reads a committed picture and a deleted one from the commit and its parent', async () => {
+    writeFileSync(join(repo, 'shot.png'), png(1))
+    sh(repo, 'add', 'shot.png')
+    sh(repo, 'commit', '-q', '-m', 'Add shot')
+    const added = (await git.headOid(repo))!
+    sh(repo, 'rm', '-q', 'shot.png')
+    sh(repo, 'commit', '-q', '-m', 'Remove shot')
+    expect((await git.commitFileDiff(repo, added, 'shot.png', true)).binary).toEqual({
+      original: null,
+      modified: { size: 44, url: dataUrl(png(1)) },
+    })
+    expect((await git.commitFileDiff(repo, (await git.headOid(repo))!, 'shot.png', true)).binary).toEqual({
+      original: { size: 44, url: dataUrl(png(1)) },
+      modified: null,
+    })
+  })
+
+  it('gives other binary files their sizes without contents, and leaves text diffs as text', async () => {
+    writeFileSync(join(repo, 'data.bin'), Buffer.from([1, 0, 2]))
+    sh(repo, 'add', 'data.bin')
+    sh(repo, 'commit', '-q', '-m', 'Add data')
+    writeFileSync(join(repo, 'data.bin'), Buffer.from([1, 0, 2, 3, 4]))
+    writeFileSync(join(repo, 'hello.txt'), 'two\n')
+    expect(await working('data.bin', 'all', true)).toEqual({
+      original: '',
+      modified: '',
+      binary: { original: { size: 3 }, modified: { size: 5 } },
+    })
+    expect(await working('hello.txt', false, true)).toEqual({ original: 'one\n', modified: 'two\n' })
+  })
+})

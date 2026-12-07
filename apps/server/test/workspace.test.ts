@@ -264,8 +264,8 @@ describe('current checkout (default)', () => {
     // Reading status and diffs through the binding is read-only too.
     for (const b of bindings) {
       await git.status(b.cwd)
-      await git.showBlob(b.cwd, 'HEAD', 'staged file.txt')
-      await git.showBlob(b.cwd, 'INDEX', 'staged file.txt')
+      await git.workingDiff(b.cwd, 'staged file.txt', join(b.cwd, 'staged file.txt'), true)
+      await git.workingDiff(b.cwd, 'staged file.txt', join(b.cwd, 'staged file.txt'), false)
     }
     expect({ web: fingerprint(web), api: fingerprint(api) }).toEqual(before)
   })
