@@ -13,6 +13,9 @@ The seventh alpha of Ramu 2, and the first with the new design. Install it over 
 - **The phone** has bottom tabs (Chat, Work, Needs you, More), a chat list grouped by host, a compact thread header with model and access chips, and an approval sheet with the exact command.
 - **Polish:** menus and dialogs opened from the keyboard appear at once, buttons and rows respond to a press, swipe rows on the phone follow your finger, and lists no longer jump while things load.
 - **True to the design:** buttons, chips, filters, segmented controls, menus, dialogs, the composer and the main pane share one set of sizes, radii and soft shadows on the desktop and the phone, so every screen looks the same.
+- **Every page redesigned:** Work with a hosts rail, Pull requests and Issues (grouped by who it waits on, merge from a split button), Routines, Docs, Settings (one header, grouped sections, unsaved-changes footer), Connectors and skills (tabs with counts, details beside the list), the topic page (fact chips and a details inspector on ⌘\), Review changes (file tree, viewed marks and a commit dock), Files (Git letters, new file in the tree), onboarding, Resources (a page of Work with Free up space grouped by what it undoes), the hosts popover, the ⌘K palette and Usage. On the phone, More, Settings and Pull requests are inset grouped lists.
+- **A calmer status bar:** resources and notifications stay pinned on the right, with running work to their left, and an app update shows once.
+- **Long goals** stay on one line in rows and open in full with Show more.
 
 ## Needs you
 
@@ -56,6 +59,7 @@ The seventh alpha of Ramu 2, and the first with the new design. Install it over 
 
 - Reviews work from both sides: Ramu knows whose pull request it is and who wrote each comment. Author replies come back to the thread that reviewed; anything on someone else's pull request waits for you, and approving your own is refused.
 - Tidier tools: one way to name a pull request or thread, paged reads, suggestions in replies, several replies sent as one review, and no duplicate posts on retry.
+- **Re-reviews act like a person:** comments that are settled are resolved, mostly without a reply; a fix that missed gets one follow-up; points already posted are never repeated; the review is approved once everything is settled. Pull requests that keep getting pushes are reviewed after 15 quiet minutes, and drafts wait.
 - Reviewer and assignee pickers on GitHub, Bitbucket and Azure DevOps search everyone who can be asked.
 
 ## Quick checks
@@ -72,6 +76,10 @@ The seventh alpha of Ramu 2, and the first with the new design. Install it over 
 
 ## Fixed
 
+- Image files in Changes show the picture before and after instead of an empty diff.
+- Opening a chat or thread no longer jumps to the top of the transcript.
+- Tabs in a thread's Changes pane keep long names short.
+- Agent list tools (`project_list`, `thread_list`, `pull_request_list`, `routine_list`, `skill_find` and others) take filters and limits, so agents read less.
 - The image viewer fits the whole picture inside what the zoom bar and arrows leave uncovered, and a picture swiped to on the phone is sharp and centred.
 - After a restart, only turns the restart really cut off are reported, and an empty run is never called finished.
 - A conversation or thread never opens on a blank pane.
