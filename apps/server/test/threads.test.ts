@@ -1973,6 +1973,32 @@ describe('thread_list', () => {
     await callerIn(api)
     expect(tools('caller').registered.thread_list).toBeUndefined()
   })
+
+  it('says a thread waits for room on this host and its place in line', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat-session', chat.id, { access: 'full' })
+    const { call } = tools('chat-session')
+    approvals.push(true)
+    const out = await call('thread_start', {
+      threads: [
+        { prompt: 'First waiting', project: 'api' },
+        { prompt: 'Second waiting', project: 'web' },
+      ],
+    })
+    const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId)
+    const { threads } = await call('thread_list', {})
+    const row = (id: string) => threads.find((entry: { threadId: string }) => entry.threadId === id)
+    expect(row(first)).toMatchObject({ state: 'not started', waiting: { reason: 'admission', position: 1 } })
+    expect(row(second)).toMatchObject({ waiting: { reason: 'admission', position: 2 } })
+    admission.stop()
+  })
 })
 
 describe("where Ramu's chat reads projects and threads", () => {

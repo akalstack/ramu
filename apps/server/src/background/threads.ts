@@ -72,7 +72,7 @@ import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { isRamuChat } from '@ramu/shared/workThreads'
-import type { SplitPartRequest, WorkSplits } from './workSplits'
+import type { SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import type { RamuTopics } from './ramuTopics'
 import { agentSettings } from '../ipc/schemas'
 
@@ -338,6 +338,16 @@ const PERSON_TURN_MS = 30 * 60_000
 const ROOM_START = 'room-start:'
 
 /** What an agent hears about a thread whose start waits for room, so it neither retries nor tells the person to open it. */
+/** How many changed files thread_list names per thread. */
+const TOUCHED_FILES = 30
+
+interface CheckoutFacts {
+  head?: string
+  pushed?: boolean
+  files?: string[]
+  moreFiles?: number
+}
+
 /** A part of a pending card as thread_list names it: `card:<cardId>:<partId>`. */
 const CARD_PART = /^card:([^:]+):([a-z0-9][a-z0-9-]{0,39})$/
 
@@ -514,7 +524,10 @@ export class ThreadService {
   private stopping = false
   private readonly messages = new Map<string, number[]>()
   /** Requests across projects, for Ramu's chat; absent where splits are not followed. */
-  private splits?: Pick<WorkSplits, 'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief'>
+  private splits?: Pick<
+    WorkSplits,
+    'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'
+  >
   private topics?: Pick<RamuTopics, 'threadStarted' | 'byChat'>
 
   constructor(
@@ -533,7 +546,7 @@ export class ThreadService {
   }
 
   /** Where starts nobody made in that moment wait while the host is under pressure. */
-  admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting'>
+  admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'queued'>
 
   /** The agent of a thread whose start waited for room, once there is room (or the person chose Start now). */
   private launchWaiting(taskId: string, how?: Admitted): void {
@@ -643,7 +656,10 @@ export class ThreadService {
 
   /** Ramu's chat splits requests across projects and holds work a running thread already does on this host. */
   useSplits(
-    splits: Pick<WorkSplits, 'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief'>,
+    splits: Pick<
+      WorkSplits,
+      'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'
+    >,
   ): void {
     this.splits = splits
   }
@@ -736,7 +752,7 @@ export class ThreadService {
         'thread_list',
         {
           description:
-            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Read-only: to change a thread, the person opens it.',
+            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only: to change a thread, the person opens it.',
           inputSchema: {
             project: z.string().min(1).max(200).optional(),
             state: z.enum(['active', 'done']).optional(),
@@ -1737,7 +1753,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
    */
   /** Parts of one request, by id: one card in Ramu's chat, nothing started before Start all. */
   /** The cards of threads to start are Ramu's chat's: other threads have none to change. */
-  private cardSplits(sessionId: string): Pick<WorkSplits, 'revise' | 'cancel' | 'addToBrief'> {
+  private cardSplits(sessionId: string): Pick<WorkSplits, 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'> {
     if (!this.splits || !isRamuChat(this.workspace.getTask(this.agents.get(sessionId).taskId)))
       throw new Error("Cards of threads to start belong to Ramu's chat; this thread has none.")
     return this.splits
@@ -3318,7 +3334,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
   }
 
   /** The host's threads for Ramu's chat, newest activity first, with the same report thread_status gives. */
-  private listThreads(chatTaskId: string, projectName?: string, state: 'active' | 'done' = 'active', limit = 20) {
+  private async listThreads(chatTaskId: string, projectName?: string, state: 'active' | 'done' = 'active', limit = 20) {
     const wanted = projectName?.trim().toLowerCase()
     const projects = this.workspace.listProjects()
     const project = wanted
@@ -3338,12 +3354,89 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
           (state === 'done' ? !!task.doneAt : !task.doneAt),
       )
       .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-    return {
-      threads: threads.slice(0, limit).map((task) => {
+    // Cards nobody started come first: they are what the chat may still change or what waits on the person.
+    const pending =
+      state === 'active' && this.splits
+        ? this.splits.pendingParts(chatTaskId).filter((part) => !project || part.project === project.name)
+        : []
+    const rows = await Promise.all(
+      threads.slice(0, limit).map(async (task) => {
         const { relation: _relation, ...row } = this.status(task.id, '')
-        return { ...row, ...this.threadPlace(task.id), ...(state === 'done' ? { state: 'done' } : {}) }
+        const waiting = row.state === 'not started' ? this.waitingFor(task.id) : null
+        return {
+          ...row,
+          ...(waiting ? { waiting } : {}),
+          ...this.threadPlace(task.id),
+          ...(await this.checkoutFacts(task.id)),
+          ...(state === 'done' ? { state: 'done' } : {}),
+        }
       }),
+    )
+    return {
+      threads: [...pending.map((part) => ({ ...part, state: 'not started' })), ...rows],
       ...(threads.length > limit ? { more: threads.length - limit } : {}),
+    }
+  }
+
+  /** Why a thread with no agent yet has not started. */
+  private waitingFor(taskId: string): ThreadWaiting | null {
+    const parked = this.workspace.getAppState<RoomStart | null>(`${ROOM_START}${taskId}`, null)
+    if (parked?.after) {
+      const title = this.lookupTitle(parked.after.taskId)
+      return { reason: 'after-thread', detail: `Starts once "${title}" has stopped, on its branch's latest commit.` }
+    }
+    if (this.admission?.waiting(taskId)) {
+      const position = this.admission.queued().indexOf(taskId) + 1
+      return {
+        reason: 'admission',
+        detail: 'Waits for room on this host; it starts by itself, or when the person chooses Start now.',
+        ...(position > 0 ? { position } : {}),
+      }
+    }
+    return null
+  }
+
+  private lookupTitle(taskId: string): string {
+    try {
+      return this.workspace.getTask(taskId).title
+    } catch {
+      return taskId
+    }
+  }
+
+  /**
+   * What a thread's own checkout holds, so the chat can spot two threads changing the same files before it starts
+   * another: its head commit, whether that is on the remote, and the files it changed against its base.
+   */
+  private async checkoutFacts(taskId: string): Promise<CheckoutFacts> {
+    const binding = this.workspace
+      .listBindings(taskId)
+      .find((entry) => !entry.folderOnly && !entry.notGit && entry.cwd && existsSync(entry.cwd))
+    if (!binding) return {}
+    try {
+      const facts = await continuationFacts(binding.cwd)
+      const head = (await git(binding.cwd, ['rev-parse', '--short=12', 'HEAD'])).trim()
+      const out: CheckoutFacts = { head, pushed: facts.pushed && facts.unpushed === 0 }
+      // A shared checkout's changes are not this thread's alone.
+      if (!binding.taskBranch || !binding.baseRef) return out
+      const committed = await git(binding.cwd, ['diff', '--name-only', `${binding.baseRef}...HEAD`]).catch(() => '')
+      const uncommitted = await git(binding.cwd, ['status', '--porcelain', '--untracked-files=all']).catch(() => '')
+      const files = [
+        ...new Set([
+          ...committed.split('\n').filter(Boolean),
+          ...uncommitted
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => line.slice(3).split(' -> ').at(-1)!),
+        ]),
+      ]
+      return {
+        ...out,
+        files: files.slice(0, TOUCHED_FILES),
+        ...(files.length > TOUCHED_FILES ? { moreFiles: files.length - TOUCHED_FILES } : {}),
+      }
+    } catch {
+      return {}
     }
   }
 

@@ -178,6 +178,22 @@ export interface WorkSplitHost {
 /** Enough of a running thread's brief for an agent to tell whether new work is the same. */
 const MATCH_BRIEF_CHARS = 2000
 
+/** Why a thread or a card's part has not started, as thread_list reports it. */
+export interface ThreadWaiting {
+  reason: 'held-card' | 'admission' | 'after-thread' | 'host-offline'
+  detail: string
+  /** Its place in line, from 1, where it waits in one. */
+  position?: number
+}
+
+/** A part of a card the person has not started yet. */
+export interface PendingPart {
+  threadId: string
+  title: string
+  project: string | null
+  waiting: ThreadWaiting
+}
+
 /** A change to one part of a pending card; a part not on the card is added. */
 export interface CardPartChange {
   id: string
@@ -398,6 +414,54 @@ export class WorkSplits {
         if (request) stored.request = clipText(request.replace(/\s+/g, ' '), 300)
       }),
     )
+  }
+
+  /**
+   * Parts of this chat's cards the person has not started, so thread_list shows them beside the threads that run:
+   * held ones name the running thread they may duplicate, and a part for another host says when that host is away.
+   */
+  pendingParts(chatTaskId: string): PendingPart[] {
+    const projects = this.host.workspace.listProjects()
+    const name = (part: StoredPart) =>
+      part.projectName ?? projects.find((entry) => entry.id === part.projectId)?.name ?? null
+    const splits = Object.values(this.all()).filter((split) => split.chatTaskId === chatTaskId)
+    // A part started for another host has no thread there until that host is reachable.
+    const away = splits
+      .filter((split) => split.state === 'started')
+      .flatMap((split) =>
+        split.parts
+          .filter((part) => part.host && part.taskId && !this.remoteTask(part) && !part.error)
+          .map((part): PendingPart => ({
+            threadId: `card:${split.id}:${part.id}`,
+            title: part.job,
+            project: name(part),
+            waiting: {
+              reason: 'host-offline',
+              detail: `Starts on ${part.host!.name} once that host is reachable.`,
+            },
+          })),
+      )
+    return splits
+      .filter((split) => split.state === 'proposed')
+      .flatMap((split) =>
+        split.parts
+          .filter((part) => !part.taskId && !part.replied && !part.stopped)
+          .map((part): PendingPart => {
+            const matched = part.match ? this.lookup(part.match) : null
+            return {
+              threadId: `card:${split.id}:${part.id}`,
+              title: part.job,
+              project: name(part),
+              waiting: {
+                reason: 'held-card',
+                detail: matched
+                  ? `Held on a card: it may duplicate the running thread "${matched.title}"; the person chooses Reply or Start anyway.`
+                  : 'On a card the person has not started yet.',
+              },
+            }
+          }),
+      )
+      .concat(away)
   }
 
   /** A message for a part not started yet, from the chat that put its card up: its thread reads it with the brief. */

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -159,6 +159,7 @@ beforeEach(async () => {
     events: (id: string) => events.get(id) ?? [],
     personMessageThisTurn: () => null,
     launchSettings: () => ({ advisor: false }),
+    isRecoveryPending: () => false,
     requestPermission: async () => true,
     catalog: async () => [],
     threadsStarted: () => {},
@@ -477,6 +478,47 @@ describe('requests across projects', () => {
     await expect(
       tools('chat')('thread_message', { threadId: `card:${splitId}:web`, text: 'Too late.' }),
     ).rejects.toThrow(/already acted/)
+  })
+
+  it('lists cards nobody started, why waiting threads wait, and each checkout’s head, push state and changed files', async () => {
+    await ramuChat()
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
+    const first = await tools('chat')('thread_start', {
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+    })
+    const header = first.started[0].threadId as string
+    commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
+    writeFileSync(join(checkoutOf(header), 'src/draft.css'), '.draft {}\n')
+    const after = await tools('chat')('thread_start', {
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+    })
+    const footer = after.started[0].threadId as string
+
+    const { threads } = await tools('chat')('thread_list', {})
+    expect(threads.slice(0, 3)).toMatchObject([
+      { threadId: `card:${splitId}:api`, state: 'not started', waiting: { reason: 'held-card' } },
+      { threadId: `card:${splitId}:web`, waiting: { reason: 'held-card' } },
+      { threadId: `card:${splitId}:mobile`, waiting: { reason: 'held-card' } },
+    ])
+    const byId = (id: string) => threads.find((row: { threadId: string }) => row.threadId === id)
+    expect(byId(footer)).toMatchObject({
+      state: 'not started',
+      waiting: { reason: 'after-thread', detail: expect.stringContaining('"Header"') },
+    })
+    expect(byId(header)).toMatchObject({
+      head: gitIn(checkoutOf(header), 'rev-parse', '--short=12', 'HEAD').trim(),
+      pushed: false,
+      files: ['src/header.tsx', 'src/draft.css'],
+    })
+    expect(byId(header).waiting).toBeUndefined()
+
+    gitIn(checkoutOf(header), 'push', '-q', '-u', 'origin', 'HEAD')
+    rmSync(join(checkoutOf(header), 'src/draft.css'))
+    const again = await tools('chat')('thread_list', {})
+    expect(again.threads.find((row: { threadId: string }) => row.threadId === header)).toMatchObject({
+      pushed: true,
+      files: ['src/header.tsx'],
+    })
   })
 
   it('starts after a thread that already stopped at once, and refuses one in another project', async () => {
