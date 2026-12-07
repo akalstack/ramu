@@ -9,7 +9,9 @@ import { dirname } from 'node:path'
 const MAX_KEYS = 500
 const MAX_KEY = 200
 const MAX_VALUE = 64 * 1024
-const KEY = /^ramu\.[A-Za-z0-9._:/@-]+$/
+// Keys are Ramu's own (`ramu.*`), plus `appearance`: the light or dark choice, which the main process also reads to set
+// the native chrome, under the same key the page has always stored it with.
+const KEY = /^(?:ramu\.[A-Za-z0-9._:/@-]+|appearance)$/
 
 export type DeviceFiles = {
   read(file: string): string

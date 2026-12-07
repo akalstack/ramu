@@ -29,6 +29,17 @@ describe('DeviceState', () => {
     expect(new DeviceState('f', memory('{not json').files).snapshot()).toEqual({})
   })
 
+  it('keeps the appearance choice, which the main process reads for the native chrome', () => {
+    const { files, writes } = memory()
+    const state = new DeviceState('f', files, 0)
+    expect(state.set('appearance', 'light')).toBe(true)
+    expect(state.snapshot().appearance).toBe('light')
+    state.flush()
+    expect(JSON.parse(writes.at(-1)!)).toEqual({ appearance: 'light' })
+    expect(new DeviceState('f', memory(writes.at(-1)!).files).snapshot()).toEqual({ appearance: 'light' })
+    expect(() => state.set('appearance2', 'dark')).toThrow('Invalid device setting')
+  })
+
   it('reports changes, ignores repeats, and removes with null', () => {
     const state = new DeviceState('f', memory().files)
     expect(state.set('ramu.sidebar-width', '300')).toBe(true)
