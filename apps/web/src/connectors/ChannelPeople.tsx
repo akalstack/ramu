@@ -25,6 +25,15 @@ import { Quiet, SectionTitle } from './parts'
 let requested: string | null = null
 const OPEN_PERSON = 'ramu:channel-person'
 
+/** The entry asked for before People showed, once: outside any component, so the React Compiler leaves the read as written. */
+function takeRequested(): string | null {
+  try {
+    return requested
+  } finally {
+    requested = null
+  }
+}
+
 /** Opens Settings → Hosts and devices → Chat apps at one person's entry in People. */
 export function openChannelPerson(personId: string, host?: string) {
   requested = personId
@@ -67,11 +76,7 @@ export function PeopleSection({
   const people = useQuery({ queryKey: peopleKey(host), queryFn: () => invoke('channels.people') })
   const refetch = people.refetch
   useEffect(() => on('channels:changed', () => void refetch()), [on, refetch])
-  const [open, setOpen] = useState<string | null>(() => {
-    const first = requested
-    requested = null
-    return first
-  })
+  const [open, setOpen] = useState<string | null>(takeRequested)
   useEffect(() => {
     const show = (event: Event) => {
       requested = null

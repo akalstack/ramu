@@ -556,6 +556,28 @@ function FactList({ facts }: { facts: ReportFact[] }) {
   )
 }
 
+/**
+ * The card's "Budi in Team on Telegram" with the sender's name opening their entry in People, on the host the message
+ * came to. Only a channel message with an entry draws it, so other messages never read the host.
+ */
+function SenderLink({ label, sender, personId }: { label: string; sender: string; personId: string }) {
+  const hostId = useHost().id
+  const at = label.indexOf(sender)
+  return (
+    <>
+      {label.slice(0, at)}
+      <InlineAction
+        tone="muted"
+        aria-label={t('Open {0} in People', { '0': sender })}
+        onClick={() => openChannelPerson(personId, hostId)}
+      >
+        {sender}
+      </InlineAction>
+      {label.slice(at + sender.length)}
+    </>
+  )
+}
+
 /** Text longer than this folds to a few lines with Show more. */
 const LONG_MESSAGE = 600
 
@@ -573,11 +595,6 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
         ? t('Message from Ramu’s chat')
         : t('Message from {0}', { '0': from.title })
   const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
-  const hostId = useHost().id
-  // The sender's name opens their entry in People, on the host the message came to.
-  const person = from.kind === 'channel-message' && from.personId ? from.personId : null
-  const sender = from.kind === 'channel-message' ? from.sender : ''
-  const nameAt = person ? label.indexOf(sender) : -1
   const detail = from.detail ?? ''
   const long = detail.length > LONG_MESSAGE || detail.split('\n').length > 10
   return (
@@ -596,18 +613,8 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
           </span>
         ) : (
           <span className="min-w-0 truncate">
-            {person && nameAt >= 0 ? (
-              <>
-                {label.slice(0, nameAt)}
-                <InlineAction
-                  tone="muted"
-                  aria-label={t('Open {0} in People', { '0': sender })}
-                  onClick={() => openChannelPerson(person, hostId)}
-                >
-                  {sender}
-                </InlineAction>
-                {label.slice(nameAt + sender.length)}
-              </>
+            {from.kind === 'channel-message' && from.personId && label.includes(from.sender) ? (
+              <SenderLink label={label} sender={from.sender} personId={from.personId} />
             ) : from.kind === 'channel-message' ? (
               label
             ) : (
