@@ -1847,6 +1847,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): { mode: 'pr' | 'merge' | 'push'; place: import('./ship').DeliveryPlace | null }
   /** **Take over** from the board: stops the thread's running turn so the person writes next; false when none ran. */
   'threads.takeOver'(threadId: string): { stopped: boolean }
+  /** Stop on an automatic start's card ends what those threads are doing; Undo also marks them done. */
+  'threads.stopStarted'(threadIds: string[], undo: boolean): { stopped: number }
   /** A thread whose agent has not started yet, waiting for room or for the thread it starts after; null otherwise. */
   'threads.parked'(threadId: string): import('./types').ParkedThread | null
   /** Changes a parked thread's brief, or the model, effort and access its agent starts with. */

@@ -632,28 +632,38 @@ describe('thread_start', () => {
     expect(goals).toEqual([])
   })
 
-  it('asks once before starting in another project, and starting nothing when the person declines', async () => {
-    await callerIn(api)
+  it('starts in another project at once, and asks first where the person set that project to ask', async () => {
+    await callerIn(api, 'edits')
     const { call } = tools('caller')
-    const declined = await call('thread_start', { threads: [{ prompt: 'Show dueDate', project: 'web' }] })
+    const out = await call('thread_start', { threads: [{ prompt: 'Show dueDate', project: 'web' }] })
+    expect(permissionDetails).toEqual([])
+    expect(ws.getTask(out.started[0].threadId).projectId).toBe(web.id)
+    ws.setAppState('app-preferences', { autonomy: { [web.id]: { threads: 'ask' } } })
+    const declined = await call('thread_start', { threads: [{ prompt: 'Show the due date badge', project: 'web' }] })
     expect(declined).toMatchObject({ started: [], declined: true })
     expect(permissionDetails[0]).toContain('web')
-    expect(ws.listTasks(web.id)).toEqual([])
-    approvals.push(true)
-    const out = await call('thread_start', { threads: [{ prompt: 'Show dueDate', project: 'web' }] })
-    expect(ws.getTask(out.started[0].threadId).projectId).toBe(web.id)
+    expect(ws.listTasks(web.id)).toHaveLength(1)
   })
 
-  it('asks for any start outside Full access and for several threads at once', async () => {
+  it('starts several threads at once outside Full access, as one group', async () => {
     await callerIn(api, 'auto')
-    approvals.push(true)
     const out = await tools('caller').call('thread_start', {
       threads: [{ prompt: 'API part' }, { prompt: 'Web part', project: web.id }],
     })
-    expect(permissionDetails).toHaveLength(1)
+    expect(permissionDetails).toEqual([])
     expect(out.started).toHaveLength(2)
     const [first, second] = out.started.map((entry: { threadId: string }) => ws.getTask(entry.threadId))
     expect(first.startedFrom.taskId).toBe(second.startedFrom.taskId)
+  })
+
+  it('stops the threads it started from their card, and Undo marks them done', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })
+    const threadId = out.started[0].threadId as string
+    sessions.get('started-1')!.state = 'running'
+    expect(await service.stopStarted([threadId], true)).toEqual({ stopped: 1 })
+    expect(interrupted).toEqual(['started-1'])
+    expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
   })
 
   it('writes the brief with the starting request, and names no other threads', async () => {

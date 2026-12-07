@@ -86,6 +86,7 @@ import type { SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import type { RamuTopics } from './ramuTopics'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
+import { autonomyTier, cleanOverrides } from '@ramu/shared/autonomy'
 import { RUNAWAY_MESSAGES, RUNAWAY_STARTS, recentSent, runaway, sentKey, type Sent } from './loopGuard'
 
 /** Threads one call may start. There is no hourly quota: extra starts wait for room, and the loop guard holds runaways. */
@@ -878,6 +879,33 @@ export class ThreadService {
     return this.parked(taskId)!
   }
 
+  /**
+   * Stop and Undo on the card of threads an agent started by itself: Stop ends what each is doing now (its turn, or its
+   * wait for room); Undo also marks them done, so they leave the line and the sidebar's active list, with Reopen there.
+   */
+  async stopStarted(taskIds: string[], undo: boolean): Promise<{ stopped: number }> {
+    let stopped = 0
+    for (const taskId of taskIds) {
+      try {
+        this.workspace.getTask(taskId)
+      } catch {
+        continue
+      }
+      const session = this.latestSession(taskId)
+      if (session && ['starting', 'running', 'needs-input'].includes(session.state)) {
+        await this.agents.interrupt(session.id).catch(() => {})
+        stopped += 1
+      }
+      if (this.parkedStart(taskId) && this.wantsRoom(taskId)) {
+        this.admission?.leave(taskId)
+        stopped += 1
+      }
+      if (undo) await this.invoke('tasks.done', [taskId, true])
+    }
+    this.changed()
+    return { stopped }
+  }
+
   /** The person changes a parked thread's brief, or the model, effort and access its agent starts with. */
   editParked(taskId: string, edit: { prompt?: string; settings?: AgentSettings }): ParkedThread {
     return this.updateParked(taskId, (start) => ({
@@ -1279,7 +1307,7 @@ With continue (the default) the work goes on in the new project toward a goal ch
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
 In Ramu's chat, when one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
 In Ramu's chat, before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell.`,
         inputSchema: {
@@ -3693,9 +3721,20 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
   }
 
   /** A Full-access thread starting one thread in its own project needs no approval; anything wider asks once. */
+  /**
+   * Starting threads is automatic under the autonomy policy: they start at once, in the line for room, and the card that
+   * lists them offers Stop and Undo. A project whose Start threads is set to Ask me (its threads group set to ask) is
+   * asked first, for the thread's own project and the caller's alike.
+   */
   private preApproved(caller: AgentSessionInfo, planned: Planned[]): boolean {
-    if (caller.settings.access !== 'full' || planned.length !== 1) return false
-    return planned[0]!.projectId === this.workspace.getTask(caller.taskId).projectId
+    const all = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy ?? {}
+    const projects = new Set([
+      this.workspace.getTask(caller.taskId).projectId,
+      ...planned.map((entry) => entry.projectId),
+    ])
+    return [...projects].every(
+      (projectId) => autonomyTier('thread_start', {}, cleanOverrides(all[projectId])) !== 'ask',
+    )
   }
 
   /** Creates, prepares and starts each planned thread. One failure never undoes the threads that started. */

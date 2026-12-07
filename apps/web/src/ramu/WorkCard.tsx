@@ -44,7 +44,7 @@ import { errorText } from '../lib/errors'
 import { Menu } from '../Menu'
 import { PendingInput } from '../needs-you/PendingInput'
 import { SettingsChange } from '../views/agent/components/SettingsChange'
-import { ThreadsStartedCard } from '../views/agent/components/StartedThreads'
+import { StartedThreadsActions, ThreadsStartedCard } from '../views/agent/components/StartedThreads'
 import { useComputers } from '../workspace/computers'
 import { HostContent } from '../workspace/HostContent'
 import { useHost } from '../workspace/HostProvider'
@@ -105,7 +105,17 @@ export function StartedThreadsEvent({ threads, taskId }: { threads: StartedThrea
         const topic = moved(thread)
         return topic ? <MovedCard key={thread.taskId} title={thread.title} topic={topic.title} /> : null
       })}
-      {shown.length > 0 && <WorkCards threads={shown} />}
+      {shown.length > 0 && (
+        <>
+          <div className="flex min-h-7 items-center gap-2 text-caption text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate">
+              {shown.length === 1 ? t('Started a thread') : t('Started {0} threads', { '0': shown.length })}
+            </span>
+            <StartedThreadsActions threads={shown} />
+          </div>
+          <WorkCards threads={shown} />
+        </>
+      )}
     </>
   )
 }

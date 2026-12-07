@@ -131,6 +131,11 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
         return { stopped: true }
       },
     },
+    // Stop and Undo on the card of threads an agent started by itself.
+    'threads.stopStarted': {
+      args: z.tuple([z.array(id).min(1).max(8), z.boolean()]),
+      run: (threadIds: string[], undo: boolean) => ramuThreads().stopStarted(threadIds, undo),
+    },
     // A parked thread (waiting for room or for the thread it starts after): its brief, settings and messages.
     'threads.parked': {
       args: z.tuple([id]),

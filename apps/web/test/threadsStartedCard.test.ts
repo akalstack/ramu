@@ -10,11 +10,17 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
+const tasks = [{ id: 'local-1', title: 'Release desktop and mobile, publish iOS', status: 'running' }]
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({
-    tasks: [{ id: 'local-1', title: 'Release desktop and mobile, publish iOS', status: 'running' }],
+    tasks,
+    task: (id: string) => tasks.find((task) => task.id === id),
     openTask: vi.fn(),
   }),
+}))
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: vi.fn() }) }))
+vi.mock('../src/composer/useHostWriteAccess', () => ({
+  useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
 }))
 
 it('makes a thread on this host one row that opens it and says how it is doing', () => {
@@ -33,6 +39,9 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   expect(html).toContain('<button')
   expect(html).toContain('Working · ')
   expect(html).toContain('ramu')
+  // Started by an agent on its own: Stop and Undo sit on the card.
+  expect(html).toContain('>Stop<')
+  expect(html).toContain('>Undo<')
 })
 
 it('lists a thread on another host without an open button, with its host and wait', () => {

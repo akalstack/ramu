@@ -23,6 +23,7 @@ import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
+import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
 import { CARET_CLASS, GHOST_TEXT_BUTTON_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
@@ -113,7 +114,8 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
     <div className="my-1 text-control" role="group" aria-label={title}>
       <div className="flex min-h-7 items-center gap-2 px-1.5 text-muted-foreground">
         <GitFork size={14} className="flex-none" aria-hidden="true" />
-        <span className="font-medium text-soft">{title}</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-soft">{title}</span>
+        <StartedThreadsActions threads={threads} />
       </div>
       <ul className="m-0 ml-3 flex list-none flex-col [border-left:1px_solid_var(--line)] py-0 pr-0 pl-1.5">
         {threads.map((thread, index) => {
@@ -169,6 +171,49 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
         })}
       </ul>
     </div>
+  )
+}
+
+/**
+ * Stop and Undo for threads an agent started by itself: Stop ends what they are doing now, Undo also marks them done.
+ * Gone once every one of them is done or archived.
+ */
+export function StartedThreadsActions({ threads }: { threads: StartedThread[] }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const host = useHost()
+  const { canWrite, viewOnly } = useHostWriteAccess()
+  const [busy, setBusy] = useState(false)
+  const [undone, setUndone] = useState(false)
+  const local = threads.filter((thread) => thread.taskId && !thread.host && !thread.error)
+  const open = local.filter((thread) => {
+    const task = ws.task(thread.taskId)
+    return task && !task.doneAt && task.status !== 'archived'
+  })
+  if (undone) return <span className="flex-none text-caption">{t('Undone')}</span>
+  if (!open.length) return null
+  const act = (undo: boolean) => {
+    if (!canWrite()) return
+    setBusy(true)
+    void host
+      .invoke(
+        'threads.stopStarted',
+        open.map((thread) => thread.taskId),
+        undo,
+      )
+      .then(() => undo && setUndone(true))
+      .catch((error) => notifyError(errorText(error), undo ? t('Undo') : t('Stop')))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <span className="flex flex-none items-center gap-1">
+      <Button variant="ghost" size="xs" disabled={busy || viewOnly} onClick={() => act(false)}>
+        {t('Stop')}
+      </Button>
+      <Button variant="secondary" size="xs" disabled={busy || viewOnly} onClick={() => act(true)}>
+        {t('Undo')}
+      </Button>
+    </span>
   )
 }
 
