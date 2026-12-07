@@ -4,7 +4,7 @@ import { isLimitHold } from '@ramu/shared/chat/goalHold'
 import type { Chat } from './types'
 
 type LiveChat = Pick<Chat, 'id' | 'sessionId' | 'title' | 'status' | 'items' | 'goal' | 'lastActiveAt'> &
-  Partial<Pick<Chat, 'waitingUntil' | 'inputSummary'>>
+  Partial<Pick<Chat, 'waitingUntil' | 'inputSummary' | 'helperSummary'>>
 
 /** Where one thread stands, as the Live Activity names it; null for one that is archived. */
 export function liveThreadStatus(chat: LiveChat): LiveActivityThreadStatus | null {
@@ -12,7 +12,10 @@ export function liveThreadStatus(chat: LiveChat): LiveActivityThreadStatus | nul
   if (chat.status === 'failed') return 'failed'
   const limited = !!chat.waitingUntil || isLimitHold(chat.goal)
   if (chat.status === 'running') return limited ? 'limit' : 'working'
-  if (chat.status !== 'needs-input') return 'done'
+  // A turn that ended while its sub-agents or the commands it waits on still run continues by itself when they finish,
+  // and an active goal starts its next turn by itself.
+  if (chat.status !== 'needs-input')
+    return chat.helperSummary?.active || chat.goal?.status === 'active' ? (limited ? 'limit' : 'working') : 'done'
   const open = chat.items.filter(
     (item) =>
       (item.kind === 'permission' && item.decision === undefined) ||

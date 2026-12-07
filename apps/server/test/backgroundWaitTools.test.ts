@@ -277,9 +277,12 @@ it('keeps a thread running when its turn ends saying it waits on the background 
   expect(svc.task(session.id, checks[0]!)).toMatchObject({ status: 'running', awaited: true })
   expect(svc.task(session.id, 'dev-server')?.awaited).toBeUndefined()
   expect(threadOutcome(db, svc, session.id).status).toBe('running')
+  // The Live Activity counts it as at work between its turns, not done.
+  expect(svc.counts()).toEqual({ running: 1, needsInput: 0 })
 
   update(session.id, checks[0]!, { status: 'completed', endedAt: Date.now() })
   expect(threadOutcome(db, svc, session.id).status).toBe('completed')
+  expect(svc.counts()).toEqual({ running: 0, needsInput: 0 })
 })
 
 it('leaves commands alone when the turn does not say it waits on them', async () => {

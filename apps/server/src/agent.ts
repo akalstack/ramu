@@ -823,8 +823,25 @@ export class AgentService {
     return this.parts.recovery.resumeInterruptedChats(...args)
   }
 
-  counts(...args: Parameters<SessionStore['counts']>) {
-    return this.parts.store.counts(...args)
+  /**
+   * Threads at work and threads waiting on the person, for the Live Activity. A thread whose turn ended while its
+   * sub-agents or the commands it waits on still run is at work: it continues by itself when they finish, so the
+   * Lock Screen does not say the work is done between its turns. So is one whose goal's next turn is about to start.
+   */
+  counts(): { running: number; needsInput: number } {
+    const base = this.parts.store.counts()
+    const { live, runners } = this.parts.registry
+    const helping = new Set(this.commandWakes?.tasks() ?? [])
+    const continuing = new Set(this.parts.goals.continuing())
+    for (const id of new Set([...live.keys(), ...runners.keys(), ...continuing]))
+      try {
+        if (continuing.has(id) || this.sessionHelperSummary(id).active > 0) helping.add(this.parts.store.get(id).taskId)
+      } catch {}
+    const counted: readonly string[] = ['starting', 'running', 'needs-input']
+    let waiting = 0
+    for (const taskId of helping)
+      if (!this.parts.store.list(taskId).some((session) => counted.includes(session.state))) waiting++
+    return { running: base.running + waiting, needsInput: base.needsInput }
   }
 
   list(...args: Parameters<SessionStore['list']>) {

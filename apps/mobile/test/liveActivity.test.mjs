@@ -123,3 +123,16 @@ test('a moment with nothing running (a steer, the gap between turns) does not ca
   assert.equal(dismissalOver({ dismissed: true, ongoing: 0, quietMs: 1_000, online: true }), false)
   assert.equal(dismissalOver({ dismissed: true, ongoing: 0, quietMs: 7_000, online: true }), true)
 })
+
+test('a turn that ended while the commands it waits on still run is still at work, not done', () => {
+  const waits = { helperSummary: { active: 1, waiting: 0, commands: 1, commandNames: ['pnpm test'] } }
+  assert.equal(liveThreadStatus(chat('a', 'ready-for-review', waits)), 'working')
+  assert.equal(liveThreadStatus(chat('a', 'idle', waits)), 'working')
+  assert.equal(liveThreadStatus(chat('a', 'idle', { helperSummary: { active: 0, waiting: 0 } })), 'done')
+  // An active goal starts its next turn by itself; a paused one waits for the person.
+  assert.equal(liveThreadStatus(chat('a', 'ready-for-review', { goal: { status: 'active' } })), 'working')
+  assert.equal(
+    liveThreadStatus(chat('a', 'ready-for-review', { goal: { status: 'paused', pausedBy: 'user' } })),
+    'done',
+  )
+})

@@ -349,6 +349,11 @@ export class GoalManager {
     }
   }
 
+  /** Sessions whose goal's next turn is about to start by itself. */
+  continuing(): string[] {
+    return [...this.goalTimers.keys()]
+  }
+
   scheduleGoal(id: string, delay = 1000): void {
     if (this.host.shutdown() || this.goalTimers.has(id)) return
     const timer = setTimeout(() => {
