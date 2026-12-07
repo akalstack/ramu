@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { PullRequestThread } from '@ramu/shared/types'
-import { reviewerFollowUpPrompt } from '../src/workspace/forge/reviewPrompt'
+import { reviewRequestPrompt, reviewerFollowUpPrompt } from '../src/workspace/forge/reviewPrompt'
 
 const pr = { number: 9, url: 'https://github.com/o/r/pull/9', headBranch: 'fix', baseBranch: 'main' }
 const thread = (resolved = false) =>
@@ -25,4 +25,10 @@ it('reviews like a person: accepts a reason that holds, resolves without a reply
 
 it('says nothing when there is no thread to follow up', () => {
   expect(reviewerFollowUpPrompt(pr, [])).toBeNull()
+})
+
+it('a fresh review reads the threads already posted and never raises the same point twice', () => {
+  const prompt = reviewRequestPrompt({ number: 9, url: pr.url, title: 'Fix', author: 'ana', body: '' })
+  expect(prompt).toContain('never raise a point that you or someone else already raised there')
+  expect(prompt).toContain('follow up in that thread with review_reply')
 })
