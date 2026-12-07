@@ -16,6 +16,7 @@ import {
   type HostPressure,
   type CpuLoadState,
   type HostResources,
+  type HostRoom,
   type LowMemory,
   type ProcessRoot,
   type ResourceSnapshot,
@@ -70,6 +71,8 @@ export interface ResourceSources {
   stopAgents?(taskIds: string[]): Promise<void>
   /** Stops the dev servers, bundlers and watchers these threads left running; the agent may start them again. */
   stopServers?(taskIds: string[]): Promise<void>
+  /** Room for agents and the line waiting for it, from the line for room. */
+  room?(): HostRoom
 }
 
 /** A thread idle this long has its agent stopped while the host is low on memory; one idle a moment may be read now. */
@@ -145,7 +148,12 @@ export class ResourceService {
             this.reading = null
           }))
     const idle = this.sources.idleThreads()
-    return { ...value, threads: value.threads.map((thread) => ({ ...thread, idle: idle.has(thread.taskId) })) }
+    const room = this.sources.room?.()
+    return {
+      ...value,
+      threads: value.threads.map((thread) => ({ ...thread, idle: idle.has(thread.taskId) })),
+      ...(room ? { room } : {}),
+    }
   }
 
   /** Test device platforms ready here, refreshed by the host now and then; reported with the memory reading. */

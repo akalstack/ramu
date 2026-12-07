@@ -234,3 +234,22 @@ it('stops the dev servers of threads idle half an hour that keep a saturated pro
   await service.check()
   expect(stopServers).toHaveBeenCalledExactlyOnceWith(['old'])
 })
+
+it('reports the room for agents and the line waiting for it with each reading', async () => {
+  const room = {
+    agents: 3,
+    devices: 0,
+    heavyCommands: 1,
+    servers: 1,
+    used: 4,
+    limit: 4,
+    automatic: true,
+    waiting: [{ taskId: 't2', title: 'Add the index', position: 1, why: 'agents' as const }],
+  }
+  const service = new ResourceService(
+    { ...sources(), room: () => room },
+    async () => null,
+    async () => [],
+  )
+  expect((await service.snapshot()).room).toEqual(room)
+})

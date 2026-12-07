@@ -48,6 +48,8 @@ export interface ResourceSnapshot {
   hostCpu?: number
   /** The service's own processes' CPU, outside any thread. */
   ramuCpu?: number
+  /** Room for agents and the line waiting for it. */
+  room?: HostRoom
 }
 
 /** What the Brief needs from a host that is low on memory; the idle figures are read only while it is low. */
@@ -82,8 +84,27 @@ export function automaticAgentLimit(totalBytes: number, cores = Infinity, loadPe
  * a heavy command running, or a dev server, bundler or watcher a thread left running, counts half, since the processor
  * they keep busy is what slows every thread on the host.
  */
-export const roomInUse = (counts: { agents: number; devices: number; heavyCommands: number; servers: number }) =>
+export const roomInUse = (counts: RoomCounts) =>
   counts.agents + counts.devices + (counts.heavyCommands + counts.servers) / 2
+
+/** What takes room on a host for the agent limit. */
+export interface RoomCounts {
+  agents: number
+  devices: number
+  heavyCommands: number
+  servers: number
+}
+
+/**
+ * The host's room for agents as the line for room sees it: what takes it, the limit and whether that limit is the
+ * automatic one, and the threads waiting with why, so the person sees why a thread has not started.
+ */
+export interface HostRoom extends RoomCounts {
+  used: number
+  limit: number
+  automatic: boolean
+  waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' }[]
+}
 
 /** Load average per core above this, twice in a row, counts as a saturated processor. */
 export const CPU_SATURATED = 0.9

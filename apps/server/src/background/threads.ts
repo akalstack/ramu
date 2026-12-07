@@ -59,7 +59,7 @@ import {
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
-import { lineOrder, type AdmissionQueue, type Admitted } from './admission'
+import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
 import type { LifecycleFactsService } from './lifecycleFacts'
 import { saveScope, scopeOf } from './threadScopes'
 import type { ShipService } from './ship'
@@ -386,6 +386,13 @@ interface HeldMessage {
 
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. thread_message reaches it with its brief; do not start it again or check on it.'
+
+/** Why a thread waits in the line for room, in the words thread tools give. */
+function roomReason(wait: AdmissionWait): string {
+  if (wait.why === 'memory') return 'because the host is low on memory'
+  if (wait.why === 'processor') return 'because the host’s processor is busy, so waiting threads start one at a time'
+  return `because ${wait.running} of ${wait.limit} agents already run here`
+}
 
 /** A thread that archived itself, kept until its turn ends so it is still archived after a restart. */
 const ARCHIVE_AFTER_TURN = 'thread-archive-after-turn:'
@@ -3871,7 +3878,12 @@ ${ORCHESTRATOR_DECISIONS}`,
         ) {
           // Its card says it waits for room, with Start now; the agent starts by itself when there is room.
           this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
-          started.push({ taskId: task.id, title, projectName: entry.projectName, note: WAITING_FOR_ROOM })
+          started.push({
+            taskId: task.id,
+            title,
+            projectName: entry.projectName,
+            note: `${WAITING_FOR_ROOM} ${this.waitingFor(task.id)?.detail ?? ''}`.trim(),
+          })
           continue
         }
         await this.launch(task.id, start)
@@ -4222,7 +4234,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     if (wait)
       return {
         reason: 'admission',
-        detail: `Waiting for room · ${englishOrdinal(wait.position)} in line; it starts by itself, or when the person chooses Start now. thread_message adds to its brief.`,
+        detail: `Waiting for room on this host · ${englishOrdinal(wait.position)} in line, ${roomReason(wait)}; it starts by itself, or when the person chooses Start now. thread_message adds to its brief.`,
         position: wait.position,
       }
     return null

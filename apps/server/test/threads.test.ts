@@ -366,6 +366,7 @@ describe('waiting for room', () => {
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Wait for room' }] })
     const id = out.started[0].threadId as string
     expect(out.started[0].note).toContain('starts by itself')
+    expect(out.started[0].note).toMatch(/1st in line, because the host is low on memory/)
     // A message meanwhile waits with its brief.
     expect(await tools('caller').call('thread_message', { threadId: id, text: 'Any news?' })).toMatchObject({
       queued: true,

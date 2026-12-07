@@ -16,6 +16,7 @@ import {
   threadActivity,
   threadServerGroups,
   type HostMemory,
+  type HostRoom,
   type ResourceItem,
   type ThreadResources,
 } from '@ramu/shared/resources'
@@ -187,6 +188,69 @@ function Meter({
           </span>
         ))}
       </div>
+    </div>
+  )
+}
+
+const WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
+  agents: 'Every agent slot is in use',
+  memory: 'The host is low on memory',
+  processor: 'The processor is busy, so waiting threads start one at a time',
+}
+
+/**
+ * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
+ * limit, which follows its memory, cores and load unless the person chose one. The threads waiting for room follow,
+ * first in line first, each with why it waits.
+ */
+function RoomMeter({ room }: { room: HostRoom }) {
+  const half = (count: number) => count / 2
+  const parts: Part[] = [
+    { key: 'agents', label: t('Agents'), value: room.agents, text: String(room.agents), className: 'bg-primary' },
+    {
+      key: 'devices',
+      label: t('Test devices'),
+      value: room.devices,
+      text: String(room.devices),
+      className: 'bg-primary/60',
+    },
+    {
+      key: 'heavy',
+      label: t('Builds and tests'),
+      value: half(room.heavyCommands),
+      text: String(room.heavyCommands),
+      className: 'bg-foreground/45',
+    },
+    {
+      key: 'servers',
+      label: t('Dev servers'),
+      value: half(room.servers),
+      text: String(room.servers),
+      className: 'bg-foreground/25',
+    },
+  ]
+  const used = Math.round(room.used * 10) / 10
+  return (
+    <div className="flex flex-col gap-2">
+      <Meter
+        title={t('Room for agents')}
+        total={Math.max(room.limit, room.used)}
+        headline={t('{0} of {1}', { 0: used, 1: room.limit })}
+        detail={room.automatic ? t('limit set by the host’s memory, cores and load') : t('limit you chose')}
+        {...(room.waiting.length ? { warning: t('{0} waiting', { 0: room.waiting.length }) } : {})}
+        parts={parts}
+      />
+      {room.waiting.length > 0 && (
+        <ol className="m-0 flex list-none flex-col gap-0.5 p-0 text-caption text-muted-foreground">
+          {room.waiting.slice(0, 5).map((entry) => (
+            <li key={entry.taskId} className="flex gap-1.5">
+              <span className="tabular-nums">{entry.position}.</span>
+              <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
+              <span className="flex-none">{t(WAIT_REASONS[entry.why])}</span>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   )
 }
@@ -564,6 +628,7 @@ function ResourcesPanel() {
           hostCpu={active.data.hostCpu}
           cores={cores}
         />
+        {active.data.room && <RoomMeter room={active.data.room} />}
         <div className="flex flex-col gap-1.5">
           <div className="flex min-h-6 items-center gap-1.5">
             <h4 className="m-0 flex flex-1 items-baseline gap-1.5 text-caption font-medium text-muted-foreground">

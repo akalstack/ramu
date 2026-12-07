@@ -36,7 +36,7 @@ import { CommandQueue } from './background/commandQueue'
 import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
 import { ServerService } from './background/servers'
-import { automaticAgentLimit, roomInUse, type ProcessRoot } from '@ramu/shared/resources'
+import { automaticAgentLimit, roomInUse, type ProcessRoot, type RoomCounts } from '@ramu/shared/resources'
 import { isRamuChat } from '@ramu/shared/workThreads'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { eventMessages, writeEvent } from './remote/eventStream'
@@ -1145,6 +1145,24 @@ const servers = new ServerService(threadRoots)
 const resources: ResourceService = new ResourceService(
   {
     roots: threadRoots,
+    room: () => {
+      const counts = roomCounts()
+      return {
+        ...counts,
+        used: roomInUse(counts),
+        limit: agentLimit(),
+        automatic: chosenAgentLimit() === undefined,
+        waiting: admission.queued().flatMap((taskId) => {
+          const wait = admission.waitOf(taskId)
+          if (!wait) return []
+          try {
+            return [{ taskId, title: workspace.getTask(taskId).title, position: wait.position, why: wait.why }]
+          } catch {
+            return []
+          }
+        }),
+      }
+    },
     idleThreads: (): Set<string> => {
       const sessions = agents.all()
       // A thread waiting for room is about to work, and one whose queue is held is paused, not idle.
@@ -1208,22 +1226,22 @@ const inRamuChat = (taskId: string) => {
     return false
   }
 }
+const roomCounts = (): RoomCounts => ({
+  agents: agentsAtWork(agents.all(), inRamuChat),
+  devices: new Set(testDevices.processes().map((device) => device.id)).size,
+  heavyCommands: commandQueue.runningCount(),
+  // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
+  servers: terminals.liveBackgroundCommands().filter((command) => longRunningCommand(command) && !heavyCommand(command))
+    .length,
+})
+const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
+const agentLimit = () =>
+  chosenAgentLimit() ?? automaticAgentLimit(totalmem(), availableParallelism(), resources.loadPerCore())
 const admission: AdmissionQueue = new AdmissionQueue(
   {
     pressure: () => resources.pressure(),
-    running: () =>
-      roomInUse({
-        agents: agentsAtWork(agents.all(), inRamuChat),
-        devices: new Set(testDevices.processes().map((device) => device.id)).size,
-        heavyCommands: commandQueue.runningCount(),
-        // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
-        servers: terminals
-          .liveBackgroundCommands()
-          .filter((command) => longRunningCommand(command) && !heavyCommand(command)).length,
-      }),
-    limit: () =>
-      workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce ??
-      automaticAgentLimit(totalmem(), availableParallelism(), resources.loadPerCore()),
+    running: () => roomInUse(roomCounts()),
+    limit: agentLimit,
     loadPerCore: () => resources.loadPerCore(),
   },
   () => send('workspace:changed', {}),
