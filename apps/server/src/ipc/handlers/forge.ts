@@ -903,6 +903,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         return redacted(() => forge.pullRequestCandidates(cwd, url, force))
       },
     },
+    'forge.pullRequestPeople': {
+      args: z.tuple([id, pullRequestRepo, prUrl.nullable(), z.string().trim().min(1).max(100)]),
+      run: async (taskId: string, repoId: string, url: string | null, query: string) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url ?? undefined)
+        return redacted(() => forge.searchPeople(cwd, url, query))
+      },
+    },
     'forge.pullRequestConversation': {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {

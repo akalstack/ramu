@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Plus, Settings2, X } from '@/icons'
 import { cn } from 'cn'
@@ -14,7 +14,9 @@ import {
   offersPick,
   pickWrite,
   singlePick,
+  searchesPeople,
   togglePick,
+  withFound,
   withPick,
   type PullRequestPickerKind,
   type PullRequestPickerOption,
@@ -53,6 +55,38 @@ export function usePullRequestCandidates(taskId: string, repoId: string, url: st
   })
 }
 
+/** How long typing rests before the service is searched, so each keystroke does not cost a request. */
+const SEARCH_DELAY_MS = 300
+
+/**
+ * People the service finds for what is typed in a reviewer or assignee picker, beyond the first page it listed; none
+ * until two letters are typed and typing pauses.
+ */
+function usePeopleSearch(source: PickerSource, kind: PullRequestPickerKind, query: string) {
+  const host = useHost()
+  const [settled, setSettled] = useState('')
+  useEffect(() => {
+    const typed = searchesPeople(kind, query) ? query.trim().replace(/^@/, '') : ''
+    const timer = setTimeout(() => setSettled(typed), typed ? SEARCH_DELAY_MS : 0)
+    return () => clearTimeout(timer)
+  }, [kind, query])
+  const found = useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequestPeople', source.taskId, source.repoId, source.url, settled),
+    queryFn: () =>
+      queryInvokerFor(host.id)('forge.pullRequestPeople', source.taskId, source.repoId, source.url, settled),
+    staleTime: 60_000,
+    enabled: !!settled,
+  })
+  return found.data ?? []
+}
+
+/** Which pull request a picker belongs to, so typing in it can search the service. */
+interface PickerSource {
+  taskId: string
+  repoId: string
+  url: string | null
+}
+
 /** A chosen entry: a label in its colour, a person with their picture, a milestone with its due date. */
 function Choice({ option, onRemove }: { option: PullRequestPickerOption; onRemove?: () => void }) {
   const color = labelColor(option.color)
@@ -87,6 +121,7 @@ function Choice({ option, onRemove }: { option: PullRequestPickerOption; onRemov
  * each chosen entry. Every typed word narrows the list; a login or label the list does not hold can still be typed.
  */
 export function PullRequestPickerField({
+  source,
   kind,
   candidates,
   chosen,
@@ -95,6 +130,7 @@ export function PullRequestPickerField({
   onOpenChange,
   onChange,
 }: {
+  source: PickerSource
   kind: PullRequestPickerKind
   candidates: PullRequestCandidates
   chosen: string[]
@@ -105,7 +141,11 @@ export function PullRequestPickerField({
 }) {
   const [query, setQuery] = useState('')
   const text = TEXT[kind]
-  const options = useMemo(() => allPickOptions(kind, candidates, chosen), [kind, candidates, chosen])
+  const found = usePeopleSearch(source, kind, query)
+  const options = useMemo(
+    () => allPickOptions(kind, withFound(candidates, kind, found), chosen),
+    [kind, candidates, found, chosen],
+  )
   const shown = useMemo(() => filterPickOptions(kind, options, query), [kind, options, query])
   const byValue = (value: string) =>
     options.find((option) => option.value.toLowerCase() === value.toLowerCase()) ?? { value, label: value }
@@ -278,6 +318,7 @@ export function PullRequestPeople({
         {KINDS.filter((kind) => offersPick(kind, data)).map((kind) => (
           <PullRequestPickerField
             key={kind}
+            source={{ taskId, repoId, url }}
             kind={kind}
             candidates={data}
             chosen={currentPick(kind, data)}
@@ -322,6 +363,7 @@ export function NewPullRequestPicks({
       {KINDS.filter((kind) => offersPick(kind, data)).map((kind) => (
         <PullRequestPickerField
           key={kind}
+          source={{ taskId, repoId, url: null }}
           kind={kind}
           candidates={data}
           chosen={currentPick(kind, data)}

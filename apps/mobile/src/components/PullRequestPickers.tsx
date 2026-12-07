@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { ChevronRight, Milestone, Plus, Tag, UserPlus, Users, X, type LucideIcon } from '../icons'
-import type { PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
+import type { PullRequestCandidates, PullRequestPerson, PullRequestWrite } from '@ramu/shared/types'
 import {
   allPickOptions,
   currentPick,
@@ -10,7 +10,9 @@ import {
   offersPick,
   pickWrite,
   singlePick,
+  searchesPeople,
   togglePick,
+  withFound,
   withPick,
   type PullRequestPickerKind,
   type PullRequestPickerOption,
@@ -93,12 +95,52 @@ function Choice({
   )
 }
 
+/** How long typing rests before the service is searched, so each keystroke does not cost a request. */
+const SEARCH_DELAY_MS = 300
+
+/**
+ * People the service finds for what is typed in a reviewer or assignee picker, beyond the first page it listed; none
+ * until two letters are typed and typing pauses.
+ */
+function usePeopleSearch(source: PickerSource, kind: PullRequestPickerKind, query: string) {
+  const { invoke } = useStore()
+  const [found, setFound] = useState<{ query: string; people: PullRequestPerson[] }>({ query: '', people: [] })
+  const typed = searchesPeople(kind, query) ? query.trim().replace(/^@/, '') : ''
+  const { computerId, taskId, repoId, url } = source
+  useEffect(() => {
+    if (!typed) return
+    let live = true
+    const timer = setTimeout(() => {
+      invoke(computerId, 'forge.pullRequestPeople', taskId, repoId, url, typed).then(
+        (people) => {
+          if (live) setFound({ query: typed, people })
+        },
+        // A failed search leaves the listed people and the typed login to choose from.
+        () => undefined,
+      )
+    }, SEARCH_DELAY_MS)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [invoke, computerId, taskId, repoId, url, typed])
+  return typed && found.query === typed ? found.people : []
+}
+
+/** Which pull request a picker belongs to, so typing in it can search the service. */
+export interface PickerSource {
+  computerId: string
+  taskId: string
+  repoId: string
+  url: string | null
+}
+
 /**
  * The list a picker shows: the choices as removable chips, then every option matching the search with a check on the
  * chosen ones. A login or label the service did not list can still be typed and added.
  */
 export function PickerOptions({
-  computerId,
+  source,
   kind,
   candidates,
   chosen,
@@ -106,7 +148,7 @@ export function PickerOptions({
   onChange,
   onPicked,
 }: {
-  computerId: string
+  source: PickerSource
   kind: PullRequestPickerKind
   candidates: PullRequestCandidates
   chosen: string[]
@@ -117,7 +159,9 @@ export function PickerOptions({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const options = allPickOptions(kind, candidates, chosen)
+  const { computerId } = source
+  const found = usePeopleSearch(source, kind, query)
+  const options = allPickOptions(kind, withFound(candidates, kind, found), chosen)
   const shown = filterPickOptions(kind, options, query)
   const isChosen = (value: string) => chosen.some((entry) => entry.toLowerCase() === value.toLowerCase())
   return (
@@ -371,7 +415,7 @@ export function PullRequestPeopleCard({
           search={{ value: query, onChangeText: setQuery, placeholder: say(TEXT[picking].search) }}
         >
           <PickerOptions
-            computerId={computerId}
+            source={{ computerId, taskId, repoId, url }}
             kind={picking}
             candidates={data}
             chosen={currentPick(picking, data)}

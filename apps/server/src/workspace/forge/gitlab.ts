@@ -37,6 +37,7 @@ import type {
   PullRequestThreadStatus,
   PullRequestUpdate,
   PullRequestCandidates,
+  PullRequestPerson,
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
@@ -1608,6 +1609,16 @@ export function parseCandidates(
   }
 }
 
+/** Active project members whose username or name matches `query`; never the merge request's author. */
+export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
+  const a = await access(cwd)
+  const [members, mr] = await Promise.all([
+    projectApi<RawMember[]>(a, `/members/all?query=${encodeURIComponent(query)}&per_page=20`),
+    url ? readMergeRequest(a, url) : Promise.resolve(null),
+  ])
+  return parseCandidates(members ?? [], [], [], mr).reviewers
+}
+
 export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
   const a = await access(cwd)
   const [members, labels, milestones, mr] = await Promise.all([
@@ -1658,6 +1669,7 @@ registerForgeAdapter({
   // Every note on no file is a discussion that `reviewThreads` already returns.
   conversation: async () => [],
   pullRequestCandidates,
+  searchPeople,
   comment,
   lineComment,
   editComment,

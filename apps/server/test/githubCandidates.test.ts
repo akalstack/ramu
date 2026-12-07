@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { pullRequestCandidates, updatePullRequest } from '../src/workspace/forge/githubPulls'
+import { pullRequestCandidates, searchPeople, updatePullRequest } from '../src/workspace/forge/githubPulls'
 import { forgeRemoteOf, githubGraphql, githubRest } from '../src/workspace/forge/github'
 
 vi.mock('../src/workspace/forge/github', async (load) => ({
@@ -74,6 +74,25 @@ it('reads the repository alone for a pull request not opened yet', async () => {
   expect(vi.mocked(githubGraphql).mock.calls[0]![2]).toEqual({ owner: 'o', repo: 'r', number: 0, open: false })
   expect(found.current).toEqual({ reviewers: [], assignees: [], labels: [], milestone: null })
   expect(found.reviewers).toHaveLength(3)
+})
+
+it('searches everyone who can be assigned by what was typed, past the first page, never the author', async () => {
+  vi.mocked(githubGraphql).mockResolvedValue({
+    repository: {
+      assignableUsers: { nodes: [{ login: 'zed', name: 'Zed Ng', avatarUrl: 'https://x/z.png' }, { login: 'me' }] },
+      pullRequest: { author: { login: 'me' } },
+    },
+  })
+  expect(await searchPeople('/repo', URL, 'ze')).toEqual([
+    { login: 'zed', name: 'Zed Ng', avatarUrl: 'https://x/z.png' },
+  ])
+  expect(vi.mocked(githubGraphql).mock.calls[0]![2]).toEqual({
+    owner: 'o',
+    repo: 'r',
+    number: 7,
+    open: true,
+    query: 'ze',
+  })
 })
 
 it('sets and clears a milestone on the pull request’s issue', async () => {

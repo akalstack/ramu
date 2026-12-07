@@ -1344,6 +1344,7 @@ registerForgeAdapter({
   submitReview: pulls.submitReview,
   conversation: pulls.conversation,
   pullRequestCandidates: pulls.pullRequestCandidates,
+  searchPeople: pulls.searchPeople,
   comment: pulls.comment,
   lineComment: pulls.lineComment,
   editComment: pulls.editComment,

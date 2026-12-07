@@ -114,7 +114,7 @@ export function CreatePullRequest({
         search={{ value: query, onChangeText: setQuery, placeholder: say(pickerText(picking).search) }}
       >
         <PickerOptions
-          computerId={computerId}
+          source={{ computerId, taskId, repoId, url: null }}
           kind={picking}
           candidates={offered}
           chosen={currentPick(picking, offered)}

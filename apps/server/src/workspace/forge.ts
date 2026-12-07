@@ -18,6 +18,7 @@ import type {
   PullRequestThreadStatus,
   PullRequestUpdate,
   PullRequestCandidates,
+  PullRequestPerson,
 } from '@ramu/shared/types'
 import { forgeAdapter } from './forge/adapter'
 import { adapterFor, adapterForOrigin } from './forge/route'
@@ -71,6 +72,11 @@ export async function pullRequestCandidates(cwd: string, url: string | null, for
     if (kept.get(key)?.value === value) kept.delete(key)
   })
   return value
+}
+/** People whose name matches `query`, for a reviewer or assignee picker; none where the service cannot search. */
+export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
+  const adapter = await adapterFor(cwd)
+  return adapter.searchPeople ? adapter.searchPeople(cwd, url, query) : []
 }
 export const pullRequestDraft = async (cwd: string, issue: IssueLink | null) =>
   (await adapterFor(cwd)).pullRequestDraft(cwd, issue)

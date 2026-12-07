@@ -2107,6 +2107,16 @@ export interface RamuMethods extends ArtifactMethods {
     url: string | null,
     force: boolean,
   ): import('./types').PullRequestCandidates
+  /**
+   * People whose name matches `query` that a reviewer or assignee picker can add beyond the candidates' first page;
+   * empty where the service cannot search.
+   */
+  'forge.pullRequestPeople'(
+    taskId: string,
+    repoId: string,
+    url: string | null,
+    query: string,
+  ): import('./types').PullRequestPerson[]
   /** The pull request's conversation comments on no file. */
   'forge.pullRequestConversation'(
     taskId: string,

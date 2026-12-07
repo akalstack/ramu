@@ -7,7 +7,9 @@ import {
   offersPick,
   pickChange,
   pickWrite,
+  searchesPeople,
   togglePick,
+  withFound,
   withPick,
 } from '../src/pullRequestPickers'
 import type { PullRequestCandidates } from '../src/types'
@@ -33,6 +35,19 @@ describe('pull request pickers', () => {
     expect(options.map((option) => option.value)).toEqual(['bo', 'cy', 'ana', 'acme/core'])
     expect(options.find((option) => option.value === 'ana')?.detail).toBe('Ana Lima')
     expect(allPickOptions('milestone', candidates, []).map((option) => option.label)).toEqual(['v1.2'])
+  })
+
+  it('adds people a search found past the listed page, once each, and asks the service only about people', () => {
+    const found = withFound(candidates, 'reviewers', [{ login: 'ANA' }, { login: 'dee', name: 'Dee Park' }])
+    expect(found.reviewers.map((person) => person.login)).toEqual(['ana', 'bo', 'acme/core', 'dee'])
+    // What the search found is filtered the same way as what was listed.
+    const shown = filterPickOptions('reviewers', allPickOptions('reviewers', found, []), 'park')
+    expect(shown.map((option) => option.value)).toEqual(['dee', 'park'])
+    expect(withFound(candidates, 'labels', [{ login: 'dee' }])).toBe(candidates)
+    expect(withFound({ ...candidates, assignees: null }, 'assignees', [{ login: 'dee' }]).assignees).toBeNull()
+    expect(searchesPeople('reviewers', ' @d')).toBe(false)
+    expect(searchesPeople('assignees', 'de')).toBe(true)
+    expect(searchesPeople('labels', 'bug')).toBe(false)
   })
 
   it('filters by every typed word, closest first, and offers a name typed by hand where one can be', () => {

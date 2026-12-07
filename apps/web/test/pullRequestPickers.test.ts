@@ -12,6 +12,7 @@ vi.mock('../src/i18n', () => ({
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host', invoke: vi.fn() }) }))
 vi.mock('../src/git/CommentAvatar', () => ({ CommentAvatar: () => null }))
 vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => vi.fn() }))
+vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: undefined }), useQueryClient: () => ({}) }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...key: unknown[]) => key }))
 vi.mock('@/components/desktop-button', () => ({
@@ -43,6 +44,7 @@ const removals = () => state.buttons.filter((button) => String(button['aria-labe
 const render = (kind: 'labels' | 'reviewers' | 'milestone', chosen: string[], onChange = vi.fn(), disabled = false) =>
   renderToStaticMarkup(
     createElement(PullRequestPickerField, {
+      source: { taskId: 't', repoId: 'r', url: null },
       kind,
       candidates,
       chosen,

@@ -1123,6 +1123,29 @@ export async function pullRequestCandidates(cwd: string, url: string | null): Pr
   return parseCandidates(raw)
 }
 
+const PEOPLE_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $open: Boolean!, $query: String!) {
+  repository(owner: $owner, name: $repo) {
+    assignableUsers(query: $query, first: 20) { nodes { login name avatarUrl } }
+    pullRequest(number: $number) @include(if: $open) { author { login } }
+  }
+}`
+
+/** People who can be assigned, so asked to review, whose login or name matches `query`; never the author of `url`. */
+export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
+  const target = url ? await pullRequestTarget(cwd, url) : { ...(await repository(cwd)), number: 0 }
+  const raw = await githubGraphql<{
+    repository: { assignableUsers: { nodes: RawUserNode[] }; pullRequest?: { author: { login: string } | null } | null }
+  }>(cwd, PEOPLE_QUERY, { owner: target.owner, repo: target.repo, number: target.number, open: !!url, query })
+  const author = raw.repository.pullRequest?.author?.login.toLowerCase()
+  return raw.repository.assignableUsers.nodes
+    .filter((node) => node.login.toLowerCase() !== author)
+    .map((node) => ({
+      login: node.login,
+      ...(node.name ? { name: node.name } : {}),
+      ...(node.avatarUrl ? { avatarUrl: node.avatarUrl } : {}),
+    }))
+}
+
 const FAILED_RUN = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure'])
 
 /** Re-runs the failed jobs of each failed Actions run on the head commit. Other services' checks re-run there. */

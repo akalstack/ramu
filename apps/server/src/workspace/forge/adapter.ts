@@ -22,6 +22,7 @@ import type {
   PullRequestThreadStatus,
   PullRequestUpdate,
   PullRequestCandidates,
+  PullRequestPerson,
 } from '@ramu/shared/types'
 
 /** The hosting services with an adapter. */
@@ -96,6 +97,11 @@ export interface ForgeAdapter {
    * request not opened yet). A list is null where the service has no such thing.
    */
   pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates>
+  /**
+   * People whose name matches `query` beyond the first page `pullRequestCandidates` lists, never the author of `url`.
+   * Absent where the service has no such search, so its pickers filter what they listed.
+   */
+  searchPeople?(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]>
   /** Runs the failed checks of the head commit again; returns how many runs were started. */
   rerunChecks(cwd: string, url: string): Promise<number>
   listIssues(cwd: string, search: string): Promise<IssueSummary[]>

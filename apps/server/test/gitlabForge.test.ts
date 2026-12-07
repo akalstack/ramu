@@ -892,6 +892,11 @@ it('lists active people, labels and milestones, keeps the author off reviewers, 
         { id: 3, username: 'gone', state: 'blocked' },
         { id: 4, username: 'deploy_bot', bot: true },
       ])
+    if (path === '/members/all?query=z%20e&per_page=20')
+      return json([
+        { id: 9, username: 'zed', name: 'Zed Ng' },
+        { id: 2, username: 'bo' },
+      ])
     if (path === '/labels?per_page=100') return json([{ name: 'bug', color: '#D73A4A', description: 'Broken' }])
     if (path === '/milestones?state=active&include_ancestors=true&per_page=100')
       return json([{ id: 77, title: 'v2', due_date: '2026-12-31' }])
@@ -918,6 +923,10 @@ it('lists active people, labels and milestones, keeps the author off reviewers, 
     const before = fake.calls.length
     expect((await forgeAdapter('gitlab').pullRequestCandidates(fake.dir, null)).current.reviewers).toEqual([])
     expect(fake.calls.slice(before).some((call) => call[1].startsWith('/merge_requests'))).toBe(false)
+    // Typing searches every member past the first page; the author still cannot review.
+    expect(await forgeAdapter('gitlab').searchPeople!(fake.dir, mrUrl, 'z e')).toEqual([
+      { login: 'zed', name: 'Zed Ng' },
+    ])
     await updatePullRequest(fake.dir, mrUrl, { milestone: '77' })
     expect(fake.calls.at(-1)).toEqual(['PUT', '/merge_requests/4', { milestone_id: 77 }])
     await updatePullRequest(fake.dir, mrUrl, { milestone: null })

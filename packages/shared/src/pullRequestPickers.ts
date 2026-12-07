@@ -1,7 +1,7 @@
 // What the reviewer, assignee, label and milestone pickers list, and what choosing in them changes. Both apps draw
 // these the same way: a searchable list with a check on each chosen entry, and the choices as removable chips.
 import { matchesWords, startsWithQuery } from './search/matchWords'
-import type { PullRequestCandidates } from './types'
+import type { PullRequestCandidates, PullRequestPerson } from './types'
 
 export type PullRequestPickerKind = 'reviewers' | 'assignees' | 'labels' | 'milestone'
 
@@ -104,6 +104,26 @@ export function filterPickOptions(
     return ordered
   return [...ordered, { value: typed, label: typed, custom: true }]
 }
+
+/**
+ * The candidates with the people a search found added after the ones already listed, so typing a name reaches past the
+ * first page the service gave. Labels and milestones are left alone.
+ */
+export function withFound(
+  candidates: PullRequestCandidates,
+  kind: PullRequestPickerKind,
+  found: readonly PullRequestPerson[],
+): PullRequestCandidates {
+  if (kind !== 'reviewers' && kind !== 'assignees') return candidates
+  const listed = candidates[kind]
+  if (!listed || !found.length) return candidates
+  const extra = found.filter((person) => !listed.some((entry) => same(entry.login, person.login)))
+  return extra.length ? { ...candidates, [kind]: [...listed, ...extra] } : candidates
+}
+
+/** Whether typing in this picker should also ask the service, rather than only filter what it listed. */
+export const searchesPeople = (kind: PullRequestPickerKind, query: string) =>
+  (kind === 'reviewers' || kind === 'assignees') && query.trim().replace(/^@/, '').length >= 2
 
 /** The choice after tapping one option: toggled among several, or the only one (tapped again, none). */
 export function togglePick(kind: PullRequestPickerKind, chosen: readonly string[], value: string): string[] {
