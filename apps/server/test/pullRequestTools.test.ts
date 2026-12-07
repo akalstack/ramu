@@ -13,6 +13,7 @@ vi.mock('../src/workspace/forge', () => ({
   reviewThreads: vi.fn(),
   pullRequestConversation: vi.fn(),
   pullRequestStatus: vi.fn(),
+  listPullRequests: vi.fn(),
 }))
 vi.mock('../src/workspace/git', () => ({ git: vi.fn() }))
 
@@ -300,4 +301,54 @@ it('replies one at a time or several together, with suggestions in the serviceâ€
   ).toEqual({
     error: 'Bitbucket has no suggested changes.',
   })
+})
+
+it('lists pull requests by state, words and a limit per repository, all open ones by default', async () => {
+  const tools = new Map<string, (args: Record<string, unknown>) => Promise<Reply>>()
+  registerPullRequestTools(
+    { registerTool: (name: string, _def: unknown, run: never) => tools.set(name, run) } as unknown as McpServer,
+    'session',
+    {} as PullRequestWrites,
+    { get: () => ({ taskId: 'task', covers: ['/repo'] }) } as unknown as AgentService,
+    { listBindings: () => [{ cwd: '/repo', repoName: 'r', repoId: 'repo' }] } as unknown as Workspace,
+    {} as PullRequestIndex,
+    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
+  )
+  const pr = (number: number, state: string, title: string, author: string) => ({
+    number,
+    state,
+    title,
+    author,
+    url: `https://github.com/o/r/pull/${number}`,
+    group: 'mine',
+    headBranch: `branch-${number}`,
+    baseBranch: 'main',
+  })
+  vi.mocked(forge.listPullRequests).mockImplementation(
+    async (_cwd, options) =>
+      ({
+        service: 'github',
+        viewer: 'me',
+        pullRequests: [
+          pr(1, 'open', 'Fix login', 'ana'),
+          pr(2, 'open', 'Add search', 'ben'),
+          ...(options?.includeClosed
+            ? [pr(3, 'merged', 'Old login fix', 'ana'), pr(4, 'closed', 'Drop it', 'ben')]
+            : []),
+        ],
+      }) as never,
+  )
+  const list = async (args: Record<string, unknown>) => {
+    const [repo] = JSON.parse((await tools.get('pull_request_list')!(args)).content[0]!.text)
+    return { numbers: repo.pullRequests.map((entry: { number: number }) => entry.number), more: repo.more }
+  }
+  expect(await list({})).toEqual({ numbers: [1, 2], more: undefined })
+  expect(vi.mocked(forge.listPullRequests)).toHaveBeenLastCalledWith('/repo', { includeClosed: false })
+  expect(await list({ includeClosed: true })).toEqual({ numbers: [1, 2, 3, 4], more: undefined })
+  expect(await list({ state: 'merged' })).toEqual({ numbers: [3], more: undefined })
+  expect(await list({ state: 'open', includeClosed: true })).toEqual({ numbers: [1, 2], more: undefined })
+  expect(await list({ query: 'LOGIN', includeClosed: true })).toEqual({ numbers: [1, 3], more: undefined })
+  expect(await list({ query: 'ben' })).toEqual({ numbers: [2], more: undefined })
+  expect(await list({ query: 'branch-1' })).toEqual({ numbers: [1], more: undefined })
+  expect(await list({ limit: 1, includeClosed: true })).toEqual({ numbers: [1], more: 3 })
 })
