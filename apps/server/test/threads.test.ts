@@ -1289,7 +1289,7 @@ describe('related threads', () => {
     execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: apiRoot })
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Write the migration', checkout: 'worktree' }],
+      threads: [{ prompt: 'Write the migration', checkout: 'worktree', scope: ['db/**'] }],
     })
     const threadId = out.started[0].threadId as string
     await service.tick()
@@ -1306,6 +1306,8 @@ describe('related threads', () => {
     // The report says the commit is on the remote's main already, so the chat need not check it with Git.
     expect(submitted[0]!.from).toMatchObject({ landed: 'origin/main' })
     expect(submitted[0]!.text).toMatch(/landed on main as [0-9a-f]{7}/)
+    // A structured completion: what it changed, against the scope it declared.
+    expect(submitted[0]!.text).toContain('Outside its declared scope (db/**): migration.ts.')
     expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
     expect(ws.getTask(threadId).status).not.toBe('archived')
     expect(doneCards).toEqual([{ id: 'caller', taskId: threadId, title: 'Write the migration', reason: 'delivered' }])
