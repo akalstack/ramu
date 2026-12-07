@@ -5,10 +5,12 @@ import {
   doneByItself,
   dueForArchive,
   dueForDelete,
+  heldStillDue,
   keptPasses,
   lowDiskOrder,
   undoableThreads,
   type CleanupThread,
+  type HeldThread,
 } from '../src/threadCleanup'
 
 const DAY = 86_400_000
@@ -147,6 +149,46 @@ describe('deleting', () => {
     ]
     expect(dueForDelete(threads, 30, NOW)).toEqual(['due', 'legacy'])
     expect(dueForDelete(threads, 0, NOW)).toEqual([])
+  })
+})
+
+describe('held threads', () => {
+  const held = (taskId: string, due: HeldThread['due']): HeldThread => ({
+    taskId,
+    title: taskId,
+    projectId: 'p',
+    reason: 'unpushed',
+    due,
+    at: NOW,
+  })
+  const done = { doneAt: NOW - 8 * DAY }
+
+  it('stay held only while cleanup would still archive or delete them', () => {
+    const threads = [
+      thread('still', done),
+      thread('archived', { ...done, archived: true, archivedAt: NOW }),
+      thread('reopened'),
+      thread('redone', { doneAt: NOW }),
+      thread('pinned', { ...done, pinned: true }),
+      thread('kept', { ...done, kept: true }),
+      thread('working', { ...done, outcome: 'busy' }),
+      thread('old', { archived: true, archivedAt: NOW - 40 * DAY }),
+      thread('back', { archivedAt: NOW - 40 * DAY }),
+    ]
+    const entries = [
+      ...['still', 'archived', 'reopened', 'redone', 'pinned', 'kept', 'working', 'deleted'].map((id) =>
+        held(id, 'archive'),
+      ),
+      held('old', 'delete'),
+      held('back', 'delete'),
+    ]
+    expect(heldStillDue(entries, threads, 30, false, NOW).map((entry) => entry.taskId)).toEqual(['still', 'old'])
+  })
+
+  it('stay held for low disk while the disk is still low', () => {
+    const threads = [thread('early', { doneAt: NOW - DAY })]
+    expect(heldStillDue([held('early', 'archive')], threads, 30, true, NOW)).toHaveLength(1)
+    expect(heldStillDue([held('early', 'archive')], threads, 30, false, NOW)).toEqual([])
   })
 })
 

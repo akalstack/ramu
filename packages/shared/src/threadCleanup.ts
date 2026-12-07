@@ -159,6 +159,31 @@ export interface HeldThread {
   at: number
 }
 
+/**
+ * The held threads cleanup would still archive or delete now, by the same rules that held them. One archived, brought
+ * back, reopened, marked done again, pinned, kept, busy or deleted since is no longer due, so it no longer waits on the
+ * person.
+ */
+export function heldStillDue(
+  held: HeldThread[],
+  threads: CleanupThread[],
+  archivedDays: number,
+  lowDisk: boolean,
+  now: number,
+): HeldThread[] {
+  const byId = new Map(threads.map((thread) => [thread.id, thread]))
+  const archive = new Set(dueForArchive(threads, now).map((entry) => entry.id))
+  const remove = new Set(dueForDelete(threads, archivedDays, now))
+  const early = new Set(lowDisk ? lowDiskOrder(threads) : [])
+  return held.filter((entry) => {
+    const thread = byId.get(entry.taskId)
+    if (!thread) return false
+    return entry.due === 'archive'
+      ? !thread.archived && (archive.has(thread.id) || early.has(thread.id))
+      : thread.archived && (remove.has(thread.id) || early.has(thread.id))
+  })
+}
+
 /** One pass that changed something, kept for the weekly line. */
 export interface CleanupPass {
   at: number

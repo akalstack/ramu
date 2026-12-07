@@ -10,8 +10,12 @@ import { threadOps } from '../threadOps'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
-/** How often cleanup looks, and how often the brief checks whether its time has come. */
+/**
+ * How often cleanup looks; how often what it holds is checked again, since the host does not watch Git refs and a
+ * thread can commit, push or be archived between reads; and how often the brief checks whether its time has come.
+ */
 const CLEANUP_EVERY = 3_600_000
+const HELD_EVERY = 60_000
 const BRIEF_EVERY = 60_000
 
 /** Cleanup without asking, and the morning brief: both from the host's own state, with no model call. */
@@ -111,6 +115,10 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
       .catch((error: unknown) => console.error('Cleaning up threads:', error))
   setTimeout(sweep, 30_000).unref()
   setInterval(sweep, CLEANUP_EVERY).unref()
+  setInterval(
+    () => void cleanup.held().catch((error: unknown) => console.error('Checking threads held from cleanup:', error)),
+    HELD_EVERY,
+  ).unref()
   setInterval(
     () => void briefs.tick().catch((error: unknown) => console.error('Sending the morning brief:', error)),
     BRIEF_EVERY,

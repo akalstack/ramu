@@ -68,9 +68,13 @@ function fakeHost(
     archivedDays: () => 30,
     getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
     setState: (key, value) => void state.set(key, structuredClone(value)),
-    changed: () => {},
+    changed: () => void changes.push(1),
   }
-  return { host, done, archived, removed, pushed, archivedAt, tasks: () => tasks }
+  const changes: number[] = []
+  /** A person or the thread itself changes a thread between passes. */
+  const update = (id: string, fields: Partial<Task>) =>
+    (tasks = tasks.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry)))
+  return { host, done, archived, removed, pushed, archivedAt, unsaved, changes, update, tasks: () => tasks }
 }
 
 describe('cleanup without asking', () => {
@@ -105,22 +109,72 @@ describe('cleanup without asking', () => {
     await cleanup.run(NOW)
     expect(fake.archived).toEqual([])
     expect(fake.removed).toEqual([{ id: 'clean', discard: false }])
-    expect(cleanup.held().map((held) => [held.taskId, held.reason, held.due])).toEqual([
+    expect((await cleanup.held(NOW)).map((held) => [held.taskId, held.reason, held.due])).toEqual([
       ['dirty', 'uncommitted', 'archive'],
       ['ahead', 'unpushed', 'delete'],
     ])
 
     await cleanup.push('ahead')
     expect(fake.pushed).toEqual(['ahead'])
-    expect(cleanup.held().map((held) => held.taskId)).toEqual(['dirty'])
+    expect((await cleanup.held(NOW)).map((held) => held.taskId)).toEqual(['dirty'])
 
     cleanup.keep('dirty')
-    expect(cleanup.held()).toEqual([])
+    expect(await cleanup.held(NOW)).toEqual([])
     await cleanup.run(NOW + DAY)
     // Kept for good; the pushed one is now cleaned.
-    expect(cleanup.held()).toEqual([])
+    expect(await cleanup.held(NOW + DAY)).toEqual([])
     expect(fake.removed.map((entry) => entry.id)).toEqual(['clean', 'ahead'])
     await expect(cleanup.discard('dirty')).rejects.toThrow(/not holding/)
+  })
+
+  it('drops a held thread once it is archived, reopened, marked done again or deleted, without waiting for a pass', async () => {
+    const done = { doneAt: NOW - 8 * DAY }
+    const fake = fakeHost([task('archived', done), task('reopened', done), task('redone', done), task('gone', done)], {
+      unsaved: { archived: 'unpushed', reopened: 'unpushed', redone: 'unpushed', gone: 'uncommitted' },
+    })
+    const cleanup = new ThreadCleanup(fake.host)
+    await cleanup.run(NOW)
+    expect((await cleanup.held(NOW)).map((held) => held.taskId)).toEqual(['archived', 'reopened', 'redone', 'gone'])
+    const changes = fake.changes.length
+
+    // The thread archived itself after its turn, as thread_archive does; the person reopened one and marked one done.
+    fake.update('archived', { status: 'archived' })
+    fake.update('reopened', { doneAt: null })
+    fake.update('redone', { doneAt: NOW })
+    await fake.host.remove('gone', false)
+    expect(await cleanup.held(NOW)).toEqual([])
+    // Every device is told, so the rows go everywhere at once.
+    expect(fake.changes.length).toBe(changes + 1)
+    expect(fake.archived).toEqual([])
+  })
+
+  it('drops a held thread once its commits are pushed, and follows changes that were committed', async () => {
+    const done = { doneAt: NOW - 8 * DAY }
+    const fake = fakeHost([task('ahead', done), task('dirty', done)], {
+      unsaved: { ahead: 'unpushed', dirty: 'uncommitted' },
+    })
+    const cleanup = new ThreadCleanup(fake.host)
+    await cleanup.run(NOW)
+
+    // Pushed from the thread itself or a terminal, not through Push: the remote branch now holds the commits.
+    delete fake.unsaved.ahead
+    fake.unsaved.dirty = 'unpushed'
+    expect((await cleanup.held(NOW)).map((held) => [held.taskId, held.reason])).toEqual([['dirty', 'unpushed']])
+    delete fake.unsaved.dirty
+    expect(await cleanup.held(NOW)).toEqual([])
+    // Nothing is left to hold, so the next pass archives both.
+    await cleanup.run(NOW + 1000)
+    expect(fake.archived).toEqual(['archive:ahead', 'archive:dirty'])
+  })
+
+  it('keeps a held thread when Git cannot be read, rather than taking that as saved work', async () => {
+    const fake = fakeHost([task('dirty', { doneAt: NOW - 8 * DAY })], { unsaved: { dirty: 'uncommitted' } })
+    const cleanup = new ThreadCleanup(fake.host)
+    await cleanup.run(NOW)
+    fake.host.unsaved = async () => {
+      throw new Error('git refused')
+    }
+    expect((await cleanup.held(NOW)).map((held) => held.taskId)).toEqual(['dirty'])
   })
 
   it('discards a held thread with its changes', async () => {
@@ -129,7 +183,7 @@ describe('cleanup without asking', () => {
     await cleanup.run(NOW)
     await cleanup.discard('dirty', NOW)
     expect(fake.removed).toEqual([{ id: 'dirty', discard: true }])
-    expect(cleanup.held()).toEqual([])
+    expect(await cleanup.held(NOW)).toEqual([])
     expect(cleanup.week(NOW)).toMatchObject({ deleted: 1, worktrees: 1, bytes: 100 })
   })
 

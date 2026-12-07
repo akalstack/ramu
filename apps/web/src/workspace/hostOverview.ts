@@ -1,4 +1,4 @@
-import { queryClient } from '../dataQueries'
+import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { useQueries } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import type { HostOverview } from '@ramu/shared/hostOverview'
@@ -9,10 +9,20 @@ import { storeForHost } from '../hostStorage'
 import { LAST_OVERVIEW_KEY, readLastOverview } from './lastOverview'
 import { onWorkspaceVisibility, workspaceVisible } from './workspaceLifetime'
 
+/**
+ * Host reads Needs you shows beside the overview that change with the host's threads: a thread archived, marked done,
+ * deleted or pushed takes its held-from-cleanup row and its brief line with it on every host at once, not at the next
+ * poll.
+ */
+const THREAD_READS = ['threads.held', 'threads.brief', 'threads.checkpoints']
+
 // The main process coalesces host events, so token streaming never refetches an overview.
 ramu.on('computers:activity', ({ ids }) => {
-  for (const id of ids)
+  for (const id of ids) {
     void queryClient.invalidateQueries({ queryKey: ['host-overview', id] }, { cancelRefetch: false })
+    for (const method of THREAD_READS)
+      void queryClient.invalidateQueries({ queryKey: ipcQueryKeyOn(id, method) }, { cancelRefetch: false })
+  }
 })
 
 const overviewKey = (id: string) => ['host-overview', id] as const

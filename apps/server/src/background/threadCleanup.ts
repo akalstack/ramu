@@ -9,6 +9,7 @@ import {
   doneByItself,
   dueForArchive,
   dueForDelete,
+  heldStillDue,
   keptPasses,
   lowDiskOrder,
   undoableThreads,
@@ -88,6 +89,7 @@ export async function folderBytes(path: string, limit = 200_000): Promise<number
  */
 export class ThreadCleanup {
   private running: Promise<void> | null = null
+  private checking: Promise<HeldThread[]> | null = null
 
   constructor(private readonly host: ThreadCleanupHost) {}
 
@@ -239,9 +241,47 @@ export class ThreadCleanup {
     }
   }
 
-  /** Threads past their time that cleanup left alone because their work is not committed and pushed. */
-  held(): HeldThread[] {
-    return this.state().held
+  /**
+   * Threads past their time that cleanup left alone because their work is not committed and pushed, checked again on
+   * each read: one archived, reopened, marked done, deleted or kept since, or whose work was committed and pushed since,
+   * is dropped there and then rather than at the next hourly pass. A check already under way is joined.
+   */
+  held(now = Date.now()): Promise<HeldThread[]> {
+    this.checking ??= this.recheck(now).finally(() => (this.checking = null))
+    return this.checking
+  }
+
+  private async recheck(now: number): Promise<HeldThread[]> {
+    const stored = this.state().held
+    if (!stored.length) return stored
+    const tasks = await this.host.threads()
+    const marks = this.host.marks()
+    const results = this.host.results()
+    const { kept, autoDone } = this.state()
+    const threads = tasks.map((task) => this.cleanupThread(task, marks, results, new Set(kept), new Set(autoDone)))
+    const due = heldStillDue(stored, threads, this.host.archivedDays(), diskLow(await this.host.disk()), now)
+    const checked = new Map<HeldThread, HeldThread | null>(stored.map((entry) => [entry, null]))
+    for (const entry of due) {
+      // Git refusing to answer is no evidence the work was saved, so the entry stays as it was.
+      const reason = await this.host.unsaved(entry.taskId).catch(() => entry.reason)
+      checked.set(entry, reason ? { ...entry, reason } : null)
+    }
+    // A pass, Keep, Push or Discard may have landed while this waited on Git: only the entries read above are updated.
+    const latest = this.state()
+    const same = (a: HeldThread, b: HeldThread) => a.taskId === b.taskId && a.at === b.at
+    const held = latest.held.flatMap((entry) => {
+      const read = stored.find((candidate) => same(candidate, entry))
+      if (!read) return [entry]
+      const result = checked.get(read)
+      return result ? [result] : []
+    })
+    const changed =
+      held.length !== latest.held.length || held.some((entry, index) => entry.reason !== latest.held[index]?.reason)
+    if (changed) {
+      this.save({ ...latest, held })
+      this.host.changed()
+    }
+    return held
   }
 
   private settle(taskId: string, kept: boolean) {
@@ -256,7 +296,7 @@ export class ThreadCleanup {
 
   /** Push and Discard act only on a thread cleanup holds, never on one a person is working in. */
   private heldOnly(taskId: string) {
-    if (!this.held().some((entry) => entry.taskId === taskId))
+    if (!this.state().held.some((entry) => entry.taskId === taskId))
       throw new Error('Cleanup is not holding this thread. Open it to push or delete its work.')
   }
 

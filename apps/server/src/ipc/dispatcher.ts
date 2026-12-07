@@ -6,12 +6,15 @@ import { createHandlerContext } from './context'
 import { registerHandlers } from './registry'
 import type { RuntimeHost, Services } from './types'
 
-/** Methods that change which projects, chats or sessions exist, or how the sidebar shows them. */
+/**
+ * Methods that change which projects, chats or sessions exist, or how the sidebar shows them. A push counts: what
+ * cleanup holds for commits not pushed is read again from it.
+ */
 const WORKSPACE_MUTATIONS =
-  /^(projects\.(create|addFolder|rename|setRouting|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control)|ramuChat\.(get|topicCreate|topicUpdate|topicClose|topicMove|topicArrange|folderCreate|folderRename|folderDelete|startOffered))$/
+  /^(git\.push|projects\.(create|addFolder|rename|setRouting|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control)|ramuChat\.(get|topicCreate|topicUpdate|topicClose|topicMove|topicArrange|folderCreate|folderRename|folderDelete|startOffered))$/
 
 /** Methods that change only a thread's own row: clients re-read the thread list, not every project and repository. */
-const THREAD_ROW_MUTATIONS = /^tasks\.(rename|pin|done|archive)$/
+const THREAD_ROW_MUTATIONS = /^(tasks\.(rename|pin|done|archive)|git\.push)$/
 
 export function createDispatcher(host: RuntimeHost, services: Services) {
   const { workspace } = services

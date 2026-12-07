@@ -43,3 +43,28 @@ it('keeps a host’s last rows on this device, so an offline host lists its thre
   })
   expect(fresh.readLastOverview('other')).toBeUndefined()
 })
+
+it('reads another host’s held threads and brief again as soon as that host’s threads change', async () => {
+  const listeners = new Map<string, (payload: { ids: string[] }) => void>()
+  vi.doMock('../src/ipc', () => ({
+    ramu: {
+      on: (channel: string, listener: (payload: { ids: string[] }) => void) => {
+        listeners.set(channel, listener)
+        return () => {}
+      },
+      invoke: async () => ({}),
+    },
+  }))
+  vi.stubGlobal('window', { ramu: { hostId: 'local' } })
+  await import('../src/workspace/hostOverview')
+  const { ipcQueryKeyOn, queryClient } = await import('../src/dataQueries')
+  queryClient.setQueryData(ipcQueryKeyOn('studio', 'threads.held'), [{ taskId: 'archived-since' }])
+  queryClient.setQueryData(ipcQueryKeyOn('studio', 'threads.brief'), { day: '2026-12-07' })
+  queryClient.setQueryData(ipcQueryKeyOn('local', 'threads.held'), [])
+  // The thread on studio was archived there: its workspace change arrives as host activity.
+  listeners.get('computers:activity')?.({ ids: ['studio'] })
+  expect(queryClient.getQueryState(ipcQueryKeyOn('studio', 'threads.held'))?.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(ipcQueryKeyOn('studio', 'threads.brief'))?.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(ipcQueryKeyOn('local', 'threads.held'))?.isInvalidated).toBe(false)
+  vi.doUnmock('../src/ipc')
+})

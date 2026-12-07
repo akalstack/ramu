@@ -36,6 +36,20 @@ describe('Git management', () => {
     expect(await git.unsavedCommits(repo)).toBe(0)
   })
 
+  it('counts commits pushed under another branch name, or fetched from a remote branch, as saved', async () => {
+    const remote = join(tmp, 'remote.git')
+    sh(tmp, 'init', '-q', '--bare', remote)
+    sh(repo, 'remote', 'add', 'origin', remote)
+    sh(repo, 'switch', '-q', '-c', 'thread')
+    writeFileSync(join(repo, 'hello.txt'), 'thread\n')
+    sh(repo, 'commit', '-q', '-am', 'Thread work')
+    sh(repo, 'branch', '-q', '-D', 'main')
+    expect(await git.unsavedCommits(repo)).toBe(2)
+    // As an agent pushing its HEAD to a pull request branch with its own name does.
+    sh(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/pull-request')
+    expect(await git.unsavedCommits(repo)).toBe(0)
+  })
+
   it('undoes the latest commit while preserving staged and unstaged work and the full message', async () => {
     const parent = await git.headOid(repo)
     writeFileSync(join(repo, 'hello.txt'), 'committed\n')
