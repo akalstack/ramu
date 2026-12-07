@@ -89,6 +89,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'thread_start',
       'thread_message',
       'thread_update',
+      'thread_answer',
       'thread_done',
       'thread_reopen',
       'thread_unarchive',

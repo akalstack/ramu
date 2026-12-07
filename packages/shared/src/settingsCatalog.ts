@@ -776,6 +776,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
+    title: "Let agents answer their threads' questions",
+    words: 'answer question orchestrator chat starter thread decide',
+    path: 'threadsAnswerQuestions',
+    help: "A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
+  },
+  {
+    section: 'threads',
     title: 'Autonomy',
     words:
       'autonomy policy automatic undo ask approve approval cards by itself human in the loop project override activity undo routines settings installs',

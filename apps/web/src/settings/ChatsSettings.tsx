@@ -65,6 +65,12 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       />
       <ToggleRow
         {...toggleProps}
+        setting="threadsAnswerQuestions"
+        title="Let agents answer their threads' questions"
+        description="A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you."
+      />
+      <ToggleRow
+        {...toggleProps}
         setting="liveViewDesktop"
         title="Float on desktop"
         description="Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach."

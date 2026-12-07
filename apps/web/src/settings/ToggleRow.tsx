@@ -12,6 +12,7 @@ export type ToggleKey =
   | 'includeTabContext'
   | 'autoTitles'
   | 'threadsStartThreads'
+  | 'threadsAnswerQuestions'
   | 'modelCatalogLookups'
   | 'newModelNotices'
   | 'liveViewDesktop'

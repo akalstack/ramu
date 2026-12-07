@@ -165,6 +165,7 @@ const KNOWN = new Set([
   'test_device_stop',
   'test_device_tap',
   'test_device_type',
+  'thread_answer',
   'thread_archive',
   'thread_board',
   'thread_continue_in_worktree',
@@ -352,6 +353,8 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Reopened a thread', 'Reopening a thread', 'message', quote(text(data.title)))
     case 'thread_update':
       return reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
+    case 'thread_answer':
+      return reply('Answered a thread', 'Answering a thread', 'message', quote(text(data.title)))
     case 'pull_request_view':
       return reply('Read pull request', 'Reading pull request', 'review', text(args.pullRequest))
     case 'pull_request_link':

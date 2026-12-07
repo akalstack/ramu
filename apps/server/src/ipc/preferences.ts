@@ -202,6 +202,7 @@ export const appPreferences = z.object({
   busyMessageAction: z.enum(['queue', 'steer']).default('steer'),
   includeTabContext: z.boolean().default(true),
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
+  threadsAnswerQuestions: z.boolean().default(true).meta(personOnly),
   autonomy: z
     .record(id, z.record(z.string().max(40), z.string().max(20)))
     .transform((value) =>

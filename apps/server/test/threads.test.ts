@@ -102,6 +102,8 @@ const catalogs = [
 let personTurn: { seq: number; first: boolean } | null = null
 /** Lines saying a waiting thread started by itself, by the session they were written in. */
 let startedLater: { id: string; taskId: string; title: string }[] = []
+let openQuestions: Map<string, unknown[]>
+let answered: { id: string; requestId: string; answers: Record<string, string>; note?: string }[]
 let remoteStatus: Record<string, unknown> = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
 
 type Project = Awaited<ReturnType<Workspace['addProjectFromFolder']>>['project']
@@ -138,6 +140,8 @@ beforeEach(async () => {
   db = openDb(':memory:')
   ws = new Workspace(db, '/tmp/ramu-agent-threads-test')
   sessions = new Map()
+  openQuestions = new Map()
+  answered = []
   events = new Map()
   approvals = []
   permissionDetails = []
@@ -230,6 +234,10 @@ beforeEach(async () => {
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
     catalog: async () => catalogs,
+    openQuestions: (id: string) => openQuestions.get(id) ?? [],
+    replyQuestion: vi.fn((id: string, requestId: string, answers: Record<string, string>, note?: string) =>
+      answered.push({ id, requestId, answers, note }),
+    ),
     relocate: vi.fn(async (id: string, scope: { cwd: string }) => {
       sessions.set(id, { ...sessions.get(id)!, cwd: scope.cwd })
     }),
@@ -669,6 +677,36 @@ describe('thread_start', () => {
       .filter((entry) => entry.id.startsWith('started-'))
       .map((entry) => entry.settings)
     expect(settings.map((entry) => entry.model)).toEqual(['opus', DEFAULT_AGENT_SETTINGS.model])
+  })
+
+  it('lets the starting thread answer a question its thread asked, said to be from it, unless the person turned that off', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })
+    const threadId = out.started[0].threadId as string
+    await expect(
+      tools('caller').call('thread_answer', { threadId, requestId: 'q1', answers: { layout: 'List' } }),
+    ).rejects.toThrow('no open question')
+    openQuestions.set('started-1', [
+      {
+        kind: 'question',
+        requestId: 'q1',
+        responseMode: 'message',
+        questions: [{ id: 'layout', question: 'Which layout?', header: 'Layout', multiSelect: false, options: [] }],
+      },
+    ])
+    expect(
+      await tools('caller').call('thread_answer', { threadId, requestId: 'q1', answers: { layout: 'List' } }),
+    ).toMatchObject({ answered: true, threadId })
+    expect(answered).toEqual([
+      {
+        id: 'started-1',
+        requestId: 'q1',
+        answers: { layout: 'List' },
+        note: expect.stringContaining('not by the person'),
+      },
+    ])
+    ws.setAppState('app-preferences', { threadsAnswerQuestions: false })
+    expect(Object.keys(tools('caller').registered)).not.toContain('thread_answer')
   })
 
   it('stops the threads it started from their card, and Undo marks them done', async () => {

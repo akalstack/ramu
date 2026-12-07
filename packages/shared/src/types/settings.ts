@@ -104,6 +104,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   includeTabContext: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   threadsStartThreads: boolean
+  /** The thread or chat that started a thread may answer its questions; approvals still go to the person. */
+  threadsAnswerQuestions: boolean
   /**
    * A project's changes to the autonomy policy (`autonomy.ts`), by project id: a group may ask more or drop its Undo,
    * never loosen what always asks. Only the person changes it.
@@ -256,6 +258,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
   threadsStartThreads: true,
+  threadsAnswerQuestions: true,
   autonomy: {},
   browserControl: true,
   modelCatalogLookups: true,

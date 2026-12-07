@@ -2878,6 +2878,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started a thread': 'Memulai satu thread',
   'Started {0} threads': 'Memulai {0} thread',
   'Let threads start threads': 'Izinkan thread memulai thread',
+  "Let agents answer their threads' questions": 'Izinkan agen menjawab pertanyaan thread-nya',
+  "A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.":
+    'Pertanyaan sebuah thread lebih dulu sampai ke thread atau chat Ramu yang memulainya, yang menjawab apa yang bisa ia putuskan dan menyisakan sisanya untuk Anda. Persetujuan dan hal yang selalu ditanyakan tetap sampai ke Anda.',
   "Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself.":
     'Chat Ramu dan thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: chat Ramu lalu memintamu memulai pekerjaan proyek sendiri.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
@@ -10495,5 +10498,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} (default)': '{0} (bawaan)',
   'Done by agents lately': 'Dikerjakan agent baru-baru ini',
   'Updated a thread': 'Thread diperbarui',
+  'Answered a thread': 'Menjawab thread',
+  'Answering a thread': 'Menjawab thread',
   'Updating a thread': 'Memperbarui thread',
 }

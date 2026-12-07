@@ -1447,6 +1447,10 @@ export class AgentService {
     return this.parts.requests.replyElicitation(...args)
   }
 
+  openQuestions(...args: Parameters<UserRequests['openQuestions']>) {
+    return this.parts.requests.openQuestions(...args)
+  }
+
   replyQuestion(...args: Parameters<UserRequests['replyQuestion']>) {
     return this.parts.requests.replyQuestion(...args)
   }

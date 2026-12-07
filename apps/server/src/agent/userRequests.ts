@@ -560,6 +560,18 @@ export class UserRequests {
     })
   }
 
+  /** Ramu questions this session still waits on an answer for; a routine run's own questions are not the agent's. */
+  openQuestions(id: string): QuestionRequest[] {
+    const events = this.host.requestEvents(id)
+    return events.filter(
+      (event): event is QuestionRequest =>
+        event.kind === 'question' &&
+        !!event.responseMode &&
+        !event.routineRunId &&
+        !questionState(events, event.requestId).outcome,
+    )
+  }
+
   hasBlockingQuestions(id: string): boolean {
     const events = this.host.requestEvents(id)
     const outcomes = requestOutcomes(events)
