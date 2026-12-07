@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from '@/icons'
 import {
@@ -24,6 +24,7 @@ import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../s
 import { useQrImage } from '../settings/usePairingOffer'
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../settings/cards'
 import { ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
+import { GroupProfile, PeopleSection } from './ChannelPeople'
 
 interface AppCopy {
   name: string
@@ -200,6 +201,11 @@ export function ChannelsSection() {
                   />
                 ))}
               </SettingsCardList>
+              <PeopleSection
+                channels={summary.channels}
+                canAdminister={summary.canAdminister}
+                idRule={(kind) => ({ label: t(APPS[kind].userId), idOf: APPS[kind].idOf })}
+              />
             </>
           )}
           {adding ? (
@@ -443,6 +449,7 @@ function ChannelCard({
   const invoke = useSettingsInvoke()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [profile, setProfile] = useState<string | null>(null)
   const run = (work: () => Promise<void>) => {
     setBusy(true)
     setError(null)
@@ -520,38 +527,58 @@ function ChannelCard({
         {/* A number still waiting for its code to be scanned has no one to allow yet: the code is the only step. */}
         {waiting ? null : (
           <>
-            <EntryList
-              title={t('Can ask')}
-              help={t('Their questions are answered; their requests run read-only, and changes wait for you.')}
-              entries={channel.canAsk}
-              disabled={disabled}
-              onChange={(canAsk) => change({ canAsk })}
-              add={{ label: t(app.userId), idOf: app.idOf }}
-            />
+            <span className="text-muted-foreground">
+              {t('Can ask: {0}. Change who may ask in People below.', { 0: String(channel.canAsk.length) })}
+            </span>
             <EntryList
               title={t('Groups')}
               help={t('Ramu answers there only when an allowed sender mentions it or replies to it.')}
               entries={channel.groups}
               disabled={disabled}
               onChange={(groups) => change({ groups })}
+              below={(group: ChannelGroup) =>
+                profile === group.id && (
+                  <GroupProfile
+                    group={group}
+                    disabled={disabled}
+                    onSave={(next) => {
+                      setProfile(null)
+                      change({
+                        groups: channel.groups.map((entry) =>
+                          entry.id === group.id ? { ...withoutProfile(entry), ...filled(next) } : entry,
+                        ),
+                      })
+                    }}
+                  />
+                )
+              }
               trailing={(group: ChannelGroup) => (
-                <ReactionsChoice
-                  label={t('Reactions in {0}', { 0: group.name })}
-                  value={group.reactions ?? 'channel'}
-                  inherit
-                  disabled={disabled}
-                  onChange={(value) =>
-                    change({
-                      groups: channel.groups.map((entry) =>
-                        entry.id !== group.id
-                          ? entry
-                          : value === 'channel'
-                            ? { id: entry.id, name: entry.name }
-                            : { ...entry, reactions: value },
-                      ),
-                    })
-                  }
-                />
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled}
+                    aria-expanded={profile === group.id}
+                    onClick={() => setProfile(profile === group.id ? null : group.id)}
+                  >
+                    {t('Profile')}
+                  </Button>
+                  <ReactionsChoice
+                    label={t('Reactions in {0}', { 0: group.name })}
+                    value={group.reactions ?? 'channel'}
+                    inherit
+                    disabled={disabled}
+                    onChange={(value) =>
+                      change({
+                        groups: channel.groups.map((entry) => {
+                          if (entry.id !== group.id) return entry
+                          const { reactions: _reactions, ...rest } = entry
+                          return value === 'channel' ? rest : { ...rest, reactions: value }
+                        }),
+                      })
+                    }
+                  />
+                </>
               )}
             />
             {channel.ignored.length > 0 && (
@@ -643,14 +670,25 @@ function ReactionsChoice({
   )
 }
 
+/** A group's profile without its parts, so emptied ones are left out rather than kept empty. */
+function withoutProfile(group: ChannelGroup): ChannelGroup {
+  const { about: _about, role: _role, tone: _tone, ...rest } = group
+  return rest
+}
+
+function filled(profile: Pick<ChannelGroup, 'about' | 'role' | 'tone'>): Partial<ChannelGroup> {
+  return Object.fromEntries(Object.entries(profile).filter(([, value]) => value))
+}
+
+/** Entries come from **Allow** on what was ignored; each has its controls beside it and, when open, more below. */
 function EntryList<Entry extends ChannelEntry>({
   title,
   help,
   entries,
   disabled,
   onChange,
-  add,
   trailing,
+  below,
 }: {
   title: string
   help: string
@@ -659,13 +697,9 @@ function EntryList<Entry extends ChannelEntry>({
   onChange: (entries: Entry[]) => void
   /** A control beside each entry, such as a group's own reactions. */
   trailing?: (entry: Entry) => ReactNode
-  /** Offers adding one by its ID, read the app's way; without it, entries come from **Allow** on what was ignored. */
-  add?: { label: string; idOf: (typed: string) => string | null }
+  /** Shown under an entry, such as a group's profile while it is edited. */
+  below?: (entry: Entry) => ReactNode
 }) {
-  const [id, setId] = useState('')
-  const [name, setName] = useState('')
-  const idField = useId()
-  const typed = add?.idOf(id) ?? null
   return (
     <div className="flex flex-col gap-1">
       <span>
@@ -673,46 +707,23 @@ function EntryList<Entry extends ChannelEntry>({
         <span className="text-muted-foreground"> · {help}</span>
       </span>
       {entries.map((entry) => (
-        <div key={entry.id} className={SETTINGS_CARD_LINE}>
-          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-          {trailing?.(entry)}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={disabled}
-            aria-label={t('Remove {0}', { 0: entry.name })}
-            onClick={() => onChange(entries.filter((item) => item.id !== entry.id))}
-          >
-            <X />
-          </Button>
-        </div>
+        <Fragment key={entry.id}>
+          <div className={SETTINGS_CARD_LINE}>
+            <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+            {trailing?.(entry)}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={disabled}
+              aria-label={t('Remove {0}', { 0: entry.name })}
+              onClick={() => onChange(entries.filter((item) => item.id !== entry.id))}
+            >
+              <X />
+            </Button>
+          </div>
+          {below?.(entry)}
+        </Fragment>
       ))}
-      {add && !disabled && (
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!typed) return
-            onChange([...entries, { id: typed, name: name.trim() || id.trim() } as Entry])
-            setId('')
-            setName('')
-          }}
-        >
-          <label htmlFor={idField} className="sr-only">
-            {add.label}
-          </label>
-          <Input id={idField} placeholder={add.label} value={id} onChange={(event) => setId(event.target.value)} />
-          <Input
-            aria-label={t('Name')}
-            placeholder={t('Name')}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Button type="submit" variant="secondary" size="sm" disabled={!typed}>
-            {t('Add')}
-          </Button>
-        </form>
-      )}
     </div>
   )
 }

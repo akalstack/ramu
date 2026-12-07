@@ -77,6 +77,8 @@ export interface WhatsAppLink {
   /** Rewrites a message this number sent. */
   editText(jid: string, id: string, text: string): Promise<void>
   react(jid: string, key: WhatsAppMessage['key'], emoji: string): Promise<void>
+  /** Shows "typing…" in the chat. */
+  typing?(jid: string): Promise<void>
   groupName(jid: string): Promise<string>
   logout(): Promise<void>
   close(): void
@@ -138,6 +140,7 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
     react: async (jid, key, emoji) => {
       await socket.sendMessage(jid, { react: { text: emoji, key } })
     },
+    typing: (jid) => socket.sendPresenceUpdate('composing', jid),
     groupName: async (jid) => (await socket.groupMetadata(jid)).subject,
     logout: () => socket.logout(),
     close: () => void socket.end(undefined),
@@ -410,6 +413,10 @@ export class WhatsAppTransport implements ChannelTransport {
       () => pause(this.paceMs),
     )
     return next
+  }
+
+  async typing(conversationId: string): Promise<void> {
+    await this.linked().typing?.(conversationId)
   }
 
   async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {

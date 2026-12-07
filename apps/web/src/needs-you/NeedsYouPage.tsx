@@ -9,6 +9,7 @@ import { HostNotice, NeedsYouEmpty, NeedsYouTabsList } from './NeedsYouParts'
 import { t, useLanguage } from '../i18n'
 import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
 import { LearningReviewList } from './LearningReviews'
+import { LearnedPeopleList, useLearnedPeople } from './LearnedPeople'
 import { useLearningReviews } from '../learning/learningQueries'
 import { useComputers } from '../workspace/computers'
 import { Reminders } from './Reminders'
@@ -31,9 +32,9 @@ import { NotUrgentRules } from './GoneQuiet'
 export function NeedsYouPage() {
   useLanguage()
   // Only hosts that answer are asked; an offline host's waiting reviews return with it.
-  const reviews = useLearningReviews(
-    (useComputers()?.computers ?? []).filter((c) => c.status === 'connected').map((c) => c.id),
-  )
+  const connected = (useComputers()?.computers ?? []).filter((c) => c.status === 'connected').map((c) => c.id)
+  const reviews = useLearningReviews(connected)
+  const people = useLearnedPeople(connected)
   const { model, hosts, computers, quiet } = useNeedsYouModel({ everyHost: true, reviews })
   const items = useNeedsYouItems()
   const lastSeen = model.offline.waiting.length + model.offline.failed.length + model.offline.pullRequests.length
@@ -121,9 +122,16 @@ export function NeedsYouPage() {
             {tab === 'learned' && (
               <NotUrgentRules hosts={quiet} where={(computerId) => (many ? (pc(computerId)?.name ?? '') : '')} />
             )}
+            {tab === 'learned' && (
+              <LearnedPeopleList
+                learned={people}
+                {...(many ? { where: (computerId: string) => pc(computerId)?.name ?? '' } : {})}
+              />
+            )}
             {!pending &&
               tab === 'learned' &&
               !model.learningReviews.length &&
+              !people.length &&
               !quiet.some((entry) => entry.snapshot.rules.length) && (
                 <NeedsYouEmpty
                   icon={<Sparkles />}

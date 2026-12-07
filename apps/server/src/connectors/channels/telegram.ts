@@ -300,6 +300,14 @@ export class TelegramTransport implements ChannelTransport {
     })
   }
 
+  async typing(conversationId: string, thread?: string): Promise<void> {
+    await this.call('sendChatAction', {
+      chat_id: conversationId,
+      action: 'typing',
+      ...(thread ? { message_thread_id: Number(thread) } : {}),
+    })
+  }
+
   async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {
     await this.call('setMessageReaction', {
       chat_id: conversationId,

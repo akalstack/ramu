@@ -26,7 +26,14 @@ import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './prov
 import type { AbilityCall, AbilityCheck, AbilityMcpCheck, AbilityMcpToolOption } from './providers/abilities'
 import type { LiveCard, UptimeStatus, LocalAppStatus } from './types/deploy'
 import type { MediaAccount, MediaAccountsSummary, MediaService } from './types/media'
-import type { ChannelInfo, ChannelKind, ChannelsSummary, ChannelUpdate } from './types/channels'
+import type {
+  ChannelInfo,
+  ChannelKind,
+  ChannelPeople,
+  ChannelPersonUpdate,
+  ChannelsSummary,
+  ChannelUpdate,
+} from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
 import type { CiPreview, CiSetupResult } from './ciWorkflow'
@@ -1942,6 +1949,20 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.update'(id: string, update: ChannelUpdate): ChannelInfo
   /** Unlinks a channel and deletes its token, or signs WhatsApp's linked device out and deletes its keys. */
   'channels.remove'(id: string): ChannelsSummary
+  /** People on the host's chat apps and what introductions taught Ramu this week; empty on a device that is not the host. */
+  'channels.people'(): ChannelPeople
+  /** Changes what Ramu calls a person, its note on them, how to talk to them, or their access. */
+  'channels.person.update'(id: string, update: ChannelPersonUpdate): ChannelPeople
+  /** Adds someone by their id in a channel's app, with Can ask access. */
+  'channels.person.add'(channelId: string, id: string, name: string): ChannelPeople
+  /** Puts the second entry's accounts into the first, as one person. */
+  'channels.person.link'(intoId: string, fromId: string): ChannelPeople
+  /** Takes one account out of an entry into one of its own. */
+  'channels.person.unlink'(personId: string, channelId: string, id: string): ChannelPeople
+  /** Forgets an entry and takes away its Can ask access. */
+  'channels.person.remove'(id: string): ChannelPeople
+  /** Takes back what an introduction changed in an entry. */
+  'channels.learned.undo'(id: string): ChannelPeople
   /** A thread's recent chore steps (files moved to the trash or backed up), newest first. */
   'chores.steps'(taskId: string): import('./types/workspace').ChoreStep[]
   /** Files Ramu's chat or a topic wrote in the Ramu folder that are still there, newest first, relative to it. */

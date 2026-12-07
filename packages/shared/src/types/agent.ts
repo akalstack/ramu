@@ -408,6 +408,8 @@ export type MessageOrigin =
       conversation?: string
       /** What the sender wrote, without the framing the agent reads. */
       detail: string
+      /** The sender's entry in the host's People, which their name on the card opens. */
+      personId?: string
     }
   | {
       /** Ramu sent it on its own (a check failed, a review came, a site answers again), not the person. */

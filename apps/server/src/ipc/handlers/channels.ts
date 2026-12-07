@@ -1,19 +1,44 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
-import { CHANNEL_KINDS, CHANNEL_REACTIONS, type ChannelKind, type ChannelUpdate } from '@ramu/shared/types'
+import {
+  CHANNEL_KINDS,
+  CHANNEL_REACTIONS,
+  type ChannelKind,
+  type ChannelPersonUpdate,
+  type ChannelUpdate,
+} from '@ramu/shared/types'
+import { CALLED_MAX, NOTE_MAX, SAID_MAX } from '../../connectors/channels/people'
 import type { ChannelService } from '../../connectors/channels/service'
 import type { RegisterHandlers } from '../types'
 
 const token = z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the token alone')
 const entry = z.object({ id: z.string().trim().min(1).max(100), name: z.string().trim().min(1).max(200) })
 const reactions = z.enum(CHANNEL_REACTIONS)
+const profileText = z.string().max(500)
+const accountId = z.string().trim().min(1).max(100)
+const personUpdate = z
+  .object({
+    called: z.string().max(CALLED_MAX).optional(),
+    about: z.string().max(NOTE_MAX).optional(),
+    tone: z.string().max(200).optional(),
+    said: z.string().max(SAID_MAX).optional(),
+    access: z.enum(['can-ask', 'none']).optional(),
+  })
+  .strict()
 const update = z
   .object({
     reactions: reactions.optional(),
     limitUsd: z.number().min(0).max(1000).optional(),
     canAsk: z.array(entry).max(200).optional(),
     groups: z
-      .array(entry.extend({ reactions: reactions.optional() }))
+      .array(
+        entry.extend({
+          reactions: reactions.optional(),
+          about: profileText.optional(),
+          role: profileText.optional(),
+          tone: profileText.optional(),
+        }),
+      )
       .max(200)
       .optional(),
     owner: z.null().optional(),
@@ -43,6 +68,35 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     'channels.update': {
       args: z.tuple([z.uuid(), update]),
       run: (id: string, change: ChannelUpdate) => admin().update(id, change),
+    },
+    // People hold the owner's private notes, so only the host itself reads or changes them.
+    'channels.people': {
+      args: z.tuple([]),
+      run: () => (administrator() ? service().peopleList() : { people: [], learned: [] }),
+    },
+    'channels.person.update': {
+      args: z.tuple([z.uuid(), personUpdate]),
+      run: (id: string, update: ChannelPersonUpdate) => admin().updatePerson(id, update),
+    },
+    'channels.person.add': {
+      args: z.tuple([z.uuid(), accountId, z.string().trim().max(200)]),
+      run: (channelId: string, id: string, name: string) => admin().addPerson(channelId, id, name),
+    },
+    'channels.person.link': {
+      args: z.tuple([z.uuid(), z.uuid()]),
+      run: (intoId: string, fromId: string) => admin().linkPeople(intoId, fromId),
+    },
+    'channels.person.unlink': {
+      args: z.tuple([z.uuid(), z.uuid(), accountId]),
+      run: (personId: string, channelId: string, id: string) => admin().unlinkAccount(personId, channelId, id),
+    },
+    'channels.person.remove': {
+      args: z.tuple([z.uuid()]),
+      run: (id: string) => admin().removePerson(id),
+    },
+    'channels.learned.undo': {
+      args: z.tuple([z.uuid()]),
+      run: (id: string) => admin().undoLearned(id),
     },
     'channels.remove': {
       args: z.tuple([z.uuid()]),

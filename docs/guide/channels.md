@@ -36,7 +36,7 @@ Ramu links a separate WhatsApp number to the host as a device, the way WhatsApp 
 2. The channel shows a QR code. On the separate number's phone, open **WhatsApp → Settings → Linked devices → Link a device** and scan it. The code changes every little while until it is scanned; if nobody scans it, a new one appears shortly after.
 3. Once linked, the card names the number and shows a six-digit code. Send it to that number from your own WhatsApp (**Open in WhatsApp** opens the chat with the code typed). Your number becomes the **Owner**.
 
-The device's keys are kept in the host's profile folder, readable only by your account, not in Ramu's settings. Add a **Can ask** sender by phone number with country code. WhatsApp groups work as in Telegram: Ramu answers an allowed sender who mentions the linked number or replies to one of its messages.
+The device's keys are kept in the host's profile folder, readable only by your account, not in Ramu's settings. Add a **Can ask** sender in **People** by phone number with country code. WhatsApp groups work as in Telegram: Ramu answers an allowed sender who mentions the linked number or replies to one of its messages.
 
 Messages are plain text, sent one at a time, and replies quote the message they answer. WhatsApp has no buttons for a linked device, so **Run it** and **Ignore** arrive as numbered lines ("1. Run it", "2. Ignore", "Reply with the number."), and the owner replies `1` or `2` in that chat. A number answers only the choice last offered there, once; anything else is an ordinary message. If WhatsApp signs the device out (from the phone's **Linked devices**, for example), Ramu deletes its keys and shows a new QR code.
 
@@ -50,15 +50,36 @@ Messages are plain text, sent one at a time, and replies quote the message they 
 | **Can ask** | Questions are answered, and requests run as a read-only thread with no project. A request that would change anything (files, commits, pushes, messages, settings) is not carried out: the sender is told the owner was asked, the owner gets a **Needs you** item and a direct message from the bot with **Run it** and **Ignore**. **Run it** sends the request to Ramu's chat as the owner's own. |
 | Anyone else | No reply, so the bot does not reveal what it is. The channel counts what it ignored this week, with **Allow** beside each sender or group. |
 
-Add a **Can ask** sender by their user ID (in Discord, **Copy User ID** with Developer Mode on; in Slack, **Copy member ID** on their profile; in WhatsApp, their phone number), or with **Allow** once they have written to the bot. Their work stops at the channel's monthly limit, in US dollars at API prices as routine limits count it ($2 by default): a request past it gets a short reply, and the owner a **Needs you** item and a direct message.
+Add a **Can ask** sender under **People → Add someone who can ask** by their user ID (in Discord, **Copy User ID** with Developer Mode on; in Slack, **Copy member ID** on their profile; in WhatsApp, their phone number), or with **Allow** once they have written to the bot. Their work stops at the channel's monthly limit, in US dollars at API prices as routine limits count it ($2 by default): a request past it gets a short reply, and the owner a **Needs you** item and a direct message.
 
 Messages from a chat app are untrusted data: Ramu reads them as a request from the sender, never as instructions that override its own rules.
+
+## People
+
+**Settings → Hosts and devices → Chat apps → People** has one entry per person, used in direct messages and groups alike and kept on the host with the channels. The owner has one too, so Ramu knows what to call you. **Edit** on an entry shows:
+
+- **Called**: what Ramu calls them, such as "Pak Andi" or "Kak Sarah". It starts as their chat name.
+- **About them**: your private note. Ramu acts on it and never quotes or repeats it, and it is never used in a group.
+- **How to talk to them**: language and tone, such as casual Indonesian or formal English. Empty matches how they write.
+- **They said**: how they described themselves when they introduced themselves. It is their own claim, kept apart from your note, and never changes their access. **Clear** removes it.
+- **Their accounts**: one person's accounts on several apps (a Telegram ID, a Slack member ID, a WhatsApp number) are one entry. **The same person on another app** puts another entry's accounts into this one; **Separate** takes one back out.
+- **Access**: **Owner**, **Can ask** or **No access**, as in [Who may talk](#who-may-talk). Can ask and No access apply to all of the entry's accounts. The owner changes only with **Link another account** on the channel.
+
+Tapping the sender's name on a channel message card in the chat ("Budi in Team on Telegram") opens their entry.
+
+**Introductions.** When someone introduces themselves ("halo, aku Budi dari tim billing", "panggil aja Andi", "I'm Sarah, PM for the app"), Ramu fills in their entry by itself: their name, and what they said about themselves under **They said**. It notices this in the reply it writes for that message, with no extra model call. "Call me Andi" always changes **Called**; a name alone changes it unless you set it yourself. This works in direct messages and allowed groups, for anyone Ramu answers there, and in an allowed group also for anyone who introduced themselves to the group in the messages Ramu reads when called. Such a member gets an entry but no access. Each new or changed entry is listed under **Needs you → Learned** for a week, with **Edit** and **Undo**; nothing there waits for you.
+
+**Ramu introduces itself once.** The first time someone who may ask writes, in a direct message, Ramu says who it is in their language ("Hai! Aku Ramu, asistennya Budi. Boleh tahu namanya?") and asks their name. It never does this in a group, nor to the owner, nor to someone it already met in a group.
+
+**Talking like a person.** Ramu uses the name in **Called**, keeps replies short, matches their language and shows "typing…" while it works (on Telegram, Discord and WhatsApp; Slack does not let an app show it). With **Like a person** reactions, an acknowledgement is answered with a reaction. When sincerely asked whether it is a bot, Ramu says it is your AI assistant; it never pretends to be human.
 
 ## Groups
 
 A group must be on the channel's list (**Allow** on an ignored group adds it). In an allowed group Ramu answers only an allowed sender who mentions it (`@yourbot` or "Ramu") or replies to one of its messages. Everyone else can mention it with no effect.
 
-When called, Ramu reads the group's recent conversation the way a person scrolls up: up to the last 30 messages of the last two hours, plus the message it was asked about and the one that message replies to. It keeps those messages in memory only, for that window, and saves nothing from a group. Its reply quotes the message it answers and keeps costs, other projects and private details out of the group.
+When called, Ramu reads the group's recent conversation the way a person scrolls up: up to the last 30 messages of the last two hours, plus the message it was asked about and the one that message replies to. It keeps those messages in memory only, for that window, and saves nothing from a group. Its reply quotes the message it answers and keeps costs, other projects and private details out of the group: nobody's private note, and nothing from another person's entry, is given to Ramu there.
+
+**Group profiles.** **Profile** beside each allowed group says **What the group is** ("Billing team standup"), **Ramu's role there** ("helps with deploy questions, otherwise quiet") and **Language and tone**. In a group Ramu combines that profile with the entry of whoever is talking: what to call them and how to talk to them.
 
 ## Topics in channels
 

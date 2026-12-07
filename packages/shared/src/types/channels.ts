@@ -23,9 +23,76 @@ export interface ChannelEntry {
   name: string
 }
 
-/** A group Ramu answers in; `reactions` there replaces the channel's own choice. */
+/**
+ * A group Ramu answers in; `reactions` there replaces the channel's own choice. Its profile tells Ramu what the group is
+ * (`about`), what Ramu does there (`role`) and how to talk there (`tone`); empty parts are left out.
+ */
 export interface ChannelGroup extends ChannelEntry {
   reactions?: ChannelReactions
+  about?: string
+  role?: string
+  tone?: string
+}
+
+/** One of a person's accounts: their id in the app a channel speaks, and the name the app shows for them. */
+export interface ChannelAccount {
+  channelId: string
+  kind: ChannelKind
+  id: string
+  name: string
+}
+
+/**
+ * Who a person is to Ramu on every linked chat app. `owner` is the person who linked a channel with its code; `can-ask`
+ * may ask questions and read-only requests; `none` gets no reply, though Ramu keeps a profile of someone who introduced
+ * themselves in an allowed group.
+ */
+export type ChannelAccess = 'owner' | 'can-ask' | 'none'
+
+/** One person, the same in direct messages and groups, with their accounts across apps linked into one entry. */
+export interface ChannelPerson {
+  id: string
+  /** What Ramu calls them, such as "Pak Andi"; their chat name until it is set. */
+  called: string
+  /** The owner's private note: Ramu acts on it and never repeats it. */
+  about: string
+  /** Language and tone, such as "casual Indonesian"; empty matches how they write. */
+  tone: string
+  /** What they said about themselves when introducing themselves: their own claim, which grants nothing. */
+  said: string
+  accounts: ChannelAccount[]
+  /** Read from each channel's lists; an entry with an owner account is the owner. */
+  access: ChannelAccess
+  updatedAt: number
+}
+
+/** What a person changes in an entry; access other than the owner's is kept in each account's channel. */
+export interface ChannelPersonUpdate {
+  called?: string
+  about?: string
+  tone?: string
+  said?: string
+  access?: 'can-ask' | 'none'
+}
+
+/** An entry Ramu made or changed by itself from an introduction, shown under Needs you → Learned with Undo. */
+export interface ChannelLearned {
+  id: string
+  personId: string
+  /** The entry's name now, and what it was called before, when it was renamed. */
+  called: string
+  before: string | null
+  /** What they said about themselves, as it was stored. */
+  said: string
+  /** True when the introduction made the entry. */
+  created: boolean
+  at: number
+}
+
+export interface ChannelPeople {
+  people: ChannelPerson[]
+  /** Introductions from the last week, newest first, until they are undone. */
+  learned: ChannelLearned[]
 }
 
 /** Messages a channel ignored from one sender or group in the last week, so the person can allow them. */

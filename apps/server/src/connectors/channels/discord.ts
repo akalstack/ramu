@@ -339,6 +339,10 @@ export class DiscordTransport implements ChannelTransport {
     })
   }
 
+  async typing(conversationId: string): Promise<void> {
+    await this.call('POST', `/channels/${conversationId}/typing`)
+  }
+
   async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {
     const reaction = (emoji: string) =>
       `/channels/${conversationId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}/@me`

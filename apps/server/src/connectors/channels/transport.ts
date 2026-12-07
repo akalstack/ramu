@@ -90,6 +90,11 @@ export interface ChannelTransport {
    * conversation cannot have one (a Telegram chat that is not a forum group, a Discord direct message).
    */
   openThread?(conversationId: string, title: string): Promise<OpenedThread | null>
+  /**
+   * Shows "typing…" in a conversation for a few seconds, for apps that let a bot do so (not Slack); sent again while the
+   * work runs.
+   */
+  typing?(conversationId: string, thread?: string): Promise<void>
   /** Sets or clears (null) Ramu's mark on a message. */
   mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void>
   /** Signs this host out of the app and deletes what the app keeps on the host, for apps that keep more than a token. */

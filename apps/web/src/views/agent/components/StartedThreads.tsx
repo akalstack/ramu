@@ -17,12 +17,14 @@ import type {
   ThreadReportOutcome,
 } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { InlineAction } from '@/components/inline-action'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
+import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
@@ -555,6 +557,11 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
         ? t('Message from Ramu’s chat')
         : t('Message from {0}', { '0': from.title })
   const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
+  const hostId = useHost().id
+  // The sender's name opens their entry in People, on the host the message came to.
+  const person = from.kind === 'channel-message' && from.personId ? from.personId : null
+  const sender = from.kind === 'channel-message' ? from.sender : ''
+  const nameAt = person ? label.indexOf(sender) : -1
   const detail = from.detail ?? ''
   const long = detail.length > LONG_MESSAGE || detail.split('\n').length > 10
   return (
@@ -572,7 +579,25 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
             <ThreadLink taskId={thread.taskId} host={thread.host} title={thread.title} />
           </span>
         ) : (
-          <span className="min-w-0 truncate">{from.kind === 'channel-message' ? label : t('From Ramu’s chat')}</span>
+          <span className="min-w-0 truncate">
+            {person && nameAt >= 0 ? (
+              <>
+                {label.slice(0, nameAt)}
+                <InlineAction
+                  tone="muted"
+                  aria-label={t('Open {0} in People', { '0': sender })}
+                  onClick={() => openChannelPerson(person, hostId)}
+                >
+                  {sender}
+                </InlineAction>
+                {label.slice(nameAt + sender.length)}
+              </>
+            ) : from.kind === 'channel-message' ? (
+              label
+            ) : (
+              t('From Ramu’s chat')
+            )}
+          </span>
         )}
         {thread?.host && <span className="flex-none">{t('on {0}', { '0': thread.host })}</span>}
         <span className="ml-auto flex-none">
