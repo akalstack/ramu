@@ -5927,8 +5927,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pilih satu untuk dipakai sekarang, hanya di perangkat ini. Tidak ada yang disimpan sampai kamu menyimpan perubahan.',
   'Rename theme': 'Ganti nama tema',
   'Theme actions for {name}': 'Aksi tema untuk {name}',
-  'Themes you keep, import or make appear here. Customize a built-in theme to start.':
-    'Tema yang kamu simpan, impor, atau buat muncul di sini. Sesuaikan tema bawaan untuk memulai.',
+  'Themes you keep, import or make appear here': 'Tema yang kamu simpan, impor, atau buat muncul di sini',
   'This theme is in use. Ramu Default takes over. You can export it first to keep a copy.':
     'Tema ini sedang dipakai. Ramu Default akan menggantikannya. Kamu bisa mengekspornya dulu untuk menyimpan salinan.',
   Yours: 'Milikmu',
@@ -10754,4 +10753,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Git does not know this worktree.': 'Git tidak mengenal worktree ini.',
   'It is not inside a worktree any more.': 'Sudah tidak berada di dalam worktree.',
   'Git no longer ignores it.': 'Git tidak lagi mengabaikannya.',
+  '1 change not saved yet': '1 perubahan belum disimpan',
+  '{0} changes not saved yet': '{0} perubahan belum disimpan',
+  'Close details': 'Tutup detail',
+  'Ask asks before each call, Allow runs without asking, Off hides it.':
+    'Tanya dulu meminta izin sebelum tiap panggilan, Izinkan berjalan tanpa bertanya, Mati menyembunyikannya.',
 }

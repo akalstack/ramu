@@ -13,8 +13,26 @@ import { useStagedValue } from './stagedChanges'
 import { previewAppearance, setAppearance, useAppearance, type Appearance } from '../appearance'
 import { Dropdown } from '../Menu'
 import { openOn, setOpenOn, type OpenOn } from '../openOn'
-import { SECONDARY_BUTTON_CLASS, SETTINGS_FORM_CLASS, sizeOptions } from './constants'
+import { SETTINGS_FORM_CLASS, sizeOptions } from './constants'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { ToggleRow, type DraftProps } from './ToggleRow'
+
+/** Ramu Default's primary colours, each with the dot its choice and the preview show. */
+const ACCENTS: { value: AppPreferences['accent']; label: string; color: string }[] = [
+  { value: 'blue', label: 'Blue', color: '#0a84ff' },
+  { value: 'violet', label: 'Violet', color: '#5b47e6' },
+  { value: 'teal', label: 'Teal', color: '#087f7b' },
+]
+
+function AccentSwatch({ accent, size = 10 }: { accent: AppPreferences['accent']; size?: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="accent-swatch flex-none rounded-full"
+      style={{ width: size, height: size, background: ACCENTS.find((entry) => entry.value === accent)?.color }}
+    />
+  )
+}
 
 /** A language's name in itself, such as Français for fr; the code when the system has no name for it. */
 function languageName(code: string) {
@@ -130,16 +148,15 @@ export function AppearanceSettings({
           title={t('Theme')}
           help={t('Choose light or dark, or follow your device. Saved on this device only.')}
         />
-        <Dropdown
-          label={t('Theme')}
-          value={stagedAppearance}
-          options={[
-            { value: 'system', label: t('Match device') },
-            { value: 'light', label: t('Light') },
-            { value: 'dark', label: t('Dark') },
-          ]}
-          onChange={(value) => stageAppearance(value as Appearance)}
-        />
+        <SegmentedControl
+          aria-label={t('Theme')}
+          value={[stagedAppearance]}
+          onValueChange={(values) => values[0] && stageAppearance(values[0] as Appearance)}
+        >
+          <SegmentedItem value="system">{t('Match device')}</SegmentedItem>
+          <SegmentedItem value="light">{t('Light')}</SegmentedItem>
+          <SegmentedItem value="dark">{t('Dark')}</SegmentedItem>
+        </SegmentedControl>
       </SettingsRow>
       <ThemeGallery
         editing={!!opened}
@@ -169,17 +186,19 @@ export function AppearanceSettings({
               : t('Set by your color theme. Choose Ramu Default to use this.')
           }
         />
-        <Dropdown
-          label={t('Primary color')}
+        <SegmentedControl
+          aria-label={t('Primary color')}
           disabled={current.id !== 'ramu-default'}
-          value={draft.accent}
-          options={[
-            { value: 'blue', label: t('Blue') },
-            { value: 'violet', label: t('Violet') },
-            { value: 'teal', label: t('Teal') },
-          ]}
-          onChange={(accent) => onChange({ ...draft, accent: accent as AppPreferences['accent'] })}
-        />
+          value={[draft.accent]}
+          onValueChange={(values) => values[0] && onChange({ ...draft, accent: values[0] as AppPreferences['accent'] })}
+        >
+          {ACCENTS.map((accent) => (
+            <SegmentedItem key={accent.value} value={accent.value}>
+              <AccentSwatch accent={accent.value} />
+              {t(accent.label)}
+            </SegmentedItem>
+          ))}
+        </SegmentedControl>
       </SettingsRow>
       <SettingsRow setting="fontFamily">
         <SettingsLabel title={t('Interface font')} help={t('Choose the font used throughout Ramu.')} />
@@ -225,16 +244,14 @@ export function AppearanceSettings({
             'Return the sidebar, editor/thread split and terminal height to their default sizes in every workspace.',
           )}
         />
-        <Button variant="secondary" className={SECONDARY_BUTTON_CLASS} onClick={onResetSizes}>
+        <Button variant="outline" onClick={onResetSizes}>
           {sizesReset ? t('Sizes reset') : t('Reset sizes')}
         </Button>
       </SettingsRow>
-      <div className="settings-appearance-sample flex items-center gap-2.5 p-3.5 [border:1px_solid_transparent] rounded-(--radius-s) flex-wrap mt-4 bg-fill">
-        <span
-          className={`accent-swatch w-4 h-4 rounded-full accent-${draft.accent} [&.accent-blue]:bg-[#0a84ff] [&.accent-violet]:bg-[#5b47e6] [&.accent-teal]:bg-[#087f7b]`}
-        />
+      <div className="settings-appearance-sample mt-3 flex h-10 items-center gap-2.5 rounded-(--radius-row) bg-(--sunken) px-3 shadow-[inset_0_0_0_1px_var(--line)]">
+        <AccentSwatch accent={draft.accent} size={14} />
         <span>{t('Project workspace')}</span>
-        <span className="muted text-muted-foreground">{t('Preview of your primary accent')}</span>
+        <span className="min-w-0 truncate text-(--text-3)">{t('Preview of your primary accent')}</span>
       </div>
     </div>
   )

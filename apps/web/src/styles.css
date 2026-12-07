@@ -105,6 +105,10 @@
   /* The chosen segment of a segmented control: the selected fill in the dark, a raised chip with the pane's ring in light. */
   --segment-on: var(--selected);
   --segment-on-shadow: none;
+  /* A switch that is on is ink, not violet: violet stays for running work and the primary action. */
+  --switch-on: var(--text);
+  --switch-on-thumb: var(--surface);
+  --switch-off: var(--line-2);
   /* Motion: hover and press 120ms, enter and leave 180ms on one curve. Only opacity and transform animate. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --press-duration: 120ms;
@@ -931,6 +935,18 @@ body {
   ):hover:not(:disabled) {
   @apply [background:var(--fill-hover)];
 }
+/* A Settings row's select is the quiet outlined control: 28px, sized to its choice, a hairline inside and filled only
+   under the pointer, so a page of rows reads as text with controls rather than a stack of fields. */
+.settings-page-content .settings-row .dropdown-trigger {
+  @apply h-7;
+  @apply min-h-7;
+  @apply w-auto;
+  @apply [background:transparent];
+  @apply [box-shadow:inset_0_0_0_1px_var(--line-2)];
+}
+.settings-page-content .settings-row .dropdown-trigger:hover:not(:disabled) {
+  @apply [background:var(--hover)];
+}
 :is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   textarea {
   @apply min-h-[64px];
@@ -1064,6 +1080,16 @@ body {
 [data-slot='switch'] ~ input[type='checkbox']::after,
 [data-slot='switch'] > input::after {
   @apply [content:none];
+}
+/* The switch's colours come from the tokens above; components/ui keeps the registry's primary fill. */
+[data-slot='switch'] {
+  @apply [background:var(--switch-off)];
+}
+[data-slot='switch'][data-checked] {
+  @apply [background:var(--switch-on)];
+}
+[data-slot='switch'][data-checked] > [data-slot='switch-thumb'] {
+  @apply [background:var(--switch-on-thumb)];
 }
 
 /* Floating menus: translucent so the blur behind them shows. On by default, no setting needed. */

@@ -64,7 +64,7 @@ export function AccountProfileHeader({ user, providers }: { user: AccountUser; p
 }
 
 /**
- * The account at the top of the Settings menu, opening the Account section: who is signed in, or a quiet offer to
+ * The account in the Settings header, opening the Account section: who is signed in on one line, or a quiet offer to
  * sign in, since the account is optional. Nothing while the host has not said, or for a device that may not read it.
  */
 export function SettingsAccountRow({ disabled, onOpen }: { disabled: boolean; onOpen: () => void }) {
@@ -74,32 +74,26 @@ export function SettingsAccountRow({ disabled, onOpen }: { disabled: boolean; on
   const user = account.signedIn ? account.user : null
   return (
     <RowButton
-      size="lg"
-      className="settings-account mb-3 rounded-(--radius-s) px-2"
-      title={t('Ramu account')}
+      size="sm"
+      className="settings-account h-[30px] min-h-[30px] w-auto max-w-[360px] flex-initial gap-2 rounded-(--radius-row) px-2 py-0 whitespace-nowrap"
+      title={user ? t('Ramu account') : t('Back up settings, reach your hosts')}
       disabled={disabled}
       onClick={onOpen}
     >
       {user ? (
-        <AccountAvatar user={user} size={28} />
+        <AccountAvatar user={user} size={22} />
       ) : (
         <span
           aria-hidden="true"
-          className="flex size-7 flex-none items-center justify-center rounded-full bg-fill text-muted-foreground"
+          className="flex size-[22px] flex-none items-center justify-center rounded-full bg-(--selected) text-muted-foreground"
         >
-          <UserRound size={16} />
+          <UserRound size={13} />
         </span>
       )}
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-control font-medium text-foreground">
-          {user ? user.name || user.email : t('Sign in to Ramu')}
-        </span>
-        {user ? (
-          user.name && <span className="truncate text-caption text-muted-foreground">{user.email}</span>
-        ) : (
-          <span className="truncate text-caption text-muted-foreground">{t('Back up settings, reach your hosts')}</span>
-        )}
+      <span className="min-w-0 truncate text-control text-foreground">
+        {user ? user.name || user.email : t('Sign in to Ramu')}
       </span>
+      {user?.name && <span className="min-w-0 truncate text-caption text-(--text-3)">{user.email}</span>}
     </RowButton>
   )
 }
