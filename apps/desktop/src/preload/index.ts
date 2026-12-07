@@ -58,6 +58,7 @@ const bridge: RamuBridge = {
   },
   deviceState,
   setDeviceState: (key, value) => ipcRenderer.send('ramu:device-state:set', key, value),
+  setOnScreen: (conversations) => ipcRenderer.send('ramu:on-screen', conversations),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file)

@@ -109,8 +109,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
     if (!store) return
     if (!pending.refreshed && !needsRefresh(pending.destination, store)) {
       // Lists may be behind; the store on screen catches up without holding the switch.
-      if (pending.destination.kind === 'task' || pending.destination.kind === 'project')
-        void store.refresh().catch(() => {})
+      if (['task', 'alert', 'project'].includes(pending.destination.kind)) void store.refresh().catch(() => {})
     } else if (!pending.refreshed) {
       if (refreshing.current === pending.seq) return
       refreshing.current = pending.seq

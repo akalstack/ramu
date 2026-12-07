@@ -302,3 +302,41 @@ it("names Ramu's main chat Main chat with its host while several are linked, and
   expect(system.shown[1]!.closed).toBe(true)
   system.supported = false
 })
+
+it('raises no system notification about a conversation the window shows, even with another app in front', async () => {
+  system.supported = true
+  system.shown.length = 0
+  let shown = true
+  const invoke = vi.fn(async (method: string) => {
+    if (method === 'notifications.elsewhere') return false
+    if (method === 'agent.get') return { id: 's1', taskId: 'main', title: 'Main chat' }
+    if (method === 'tasks.list') return [{ id: 'main', title: 'Main chat', kind: 'ramu-chat' }]
+    return null
+  })
+  const window = {
+    isDestroyed: () => false,
+    isFocused: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+  } as unknown as BrowserWindow
+  const notifier = createAgentNotifier({
+    window,
+    send: vi.fn(),
+    invoke,
+    onScreen: (taskId) => shown && taskId === 'main',
+    preferences: async () => ({ notifications: DEFAULT_NOTIFICATION_PREFERENCES }) as never,
+  })
+  const turn = async () => {
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' } })
+    await flush()
+    await flush()
+  }
+  await turn()
+  expect(system.shown).toHaveLength(0)
+  // Off screen again: the next turn's news reaches the person.
+  shown = false
+  await turn()
+  expect(system.shown).toHaveLength(1)
+  system.supported = false
+})

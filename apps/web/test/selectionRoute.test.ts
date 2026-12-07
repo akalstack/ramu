@@ -1,4 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { HostDestination } from '@ramu/shared/hostOverview'
+import { showsThread } from '@ramu/shared/sections'
+import type { WorkspaceUiState } from '@ramu/shared/types'
+import { activateWorkspaceContext } from '../src/workspace/workspaceModel'
 import { applyDestination, needsRefresh, routeSelection, type DestinationTarget } from '../src/workspace/selectionRoute'
 
 it('switches connected hosts in the shell and keeps unavailable hosts off screen', () => {
@@ -77,11 +81,89 @@ it("opens Ramu's chat and its topics on the Ramu page, where opening them marks 
   expect(openRamuChat).toHaveBeenLastCalledWith(null)
   applyDestination(store, { kind: 'task', taskId: 'topic-chat', sessionId: 's' }, openRamuChat)
   expect(openRamuChat).toHaveBeenLastCalledWith('tp')
-  expect(store.showRamu).toHaveBeenCalledTimes(2)
-  expect(store.openTask).not.toHaveBeenCalled()
-  // Any other thread, or a link to one message of the chat, still opens as a thread.
-  applyDestination(store, { kind: 'task', taskId: 'thread' }, openRamuChat)
+  // A link to one of the chat's messages scrolls the chat there, still on the Ramu page.
   applyDestination(store, { kind: 'task', taskId: 'main', sessionId: 's', sourceSeq: 4 }, openRamuChat)
-  expect(store.openTask).toHaveBeenCalledTimes(2)
-  expect(openRamuChat).toHaveBeenCalledTimes(2)
+  expect(store.openView).toHaveBeenLastCalledWith('main', expect.objectContaining({ kind: 'agent', sourceSeq: 4 }))
+  expect(store.showRamu).toHaveBeenCalledTimes(3)
+  expect(store.openTask).not.toHaveBeenCalled()
+  applyDestination(store, { kind: 'task', taskId: 'thread' }, openRamuChat)
+  expect(store.openTask).toHaveBeenCalledWith('thread')
+})
+
+describe('an alert click', () => {
+  const tasks = [
+    { id: 'main', kind: 'ramu-chat' },
+    { id: 'topic-chat', kind: 'ramu-chat', topic: { id: 'tp', title: 'Launch' } },
+    { id: 'thread' },
+    { id: 'other' },
+  ]
+  /** A store whose screen follows the real rules, so the test reads which header shows. */
+  const screen = (start: Partial<WorkspaceUiState>) => {
+    let ui: WorkspaceUiState = { openTaskIds: [], activeTaskId: null, sidebar: 'ramu', ...start }
+    const views: [string, unknown][] = []
+    const topics: (string | null)[] = []
+    const store = {
+      tasks,
+      setSidebar: (sidebar: WorkspaceUiState['sidebar']) => (ui = { ...ui, sidebar }),
+      openTask: (taskId: string) => (ui = activateWorkspaceContext(ui, taskId)),
+      openView: (taskId: string, view: unknown) => views.push([taskId, view]),
+      showRamu: () => (ui = { ...ui, sidebar: 'ramu', activeTaskId: null }),
+      openProject: vi.fn(),
+      newTask: vi.fn(),
+    } as unknown as DestinationTarget
+    const click = (destination: Omit<Extract<HostDestination, { kind: 'alert' }>, 'kind'>) =>
+      applyDestination(store, { kind: 'alert', ...destination }, (topic) => topics.push(topic))
+    return {
+      click,
+      header: () => (showsThread(ui, false) ? ui.activeTaskId : null),
+      sidebar: () => ui.sidebar,
+      views,
+      topics,
+    }
+  }
+  const starts: Partial<WorkspaceUiState>[] = [
+    { sidebar: 'ramu' },
+    { sidebar: 'ramu', activeTaskId: 'other' },
+    { sidebar: 'projects', activeTaskId: 'other' },
+    { sidebar: 'needs-you', activeTaskId: 'other' },
+  ]
+
+  it('opens the main chat or a topic on the Ramu page with no thread header above it, whatever was on screen', () => {
+    for (const start of starts) {
+      const main = screen(start)
+      main.click({ taskId: 'main', sessionId: 's' })
+      expect(main.header()).toBeNull()
+      expect(main.sidebar()).toBe('ramu')
+      expect(main.topics).toEqual([null])
+      const topic = screen(start)
+      topic.click({ taskId: 'topic-chat', sessionId: 's' })
+      expect(topic.header()).toBeNull()
+      expect(topic.topics).toEqual(['tp'])
+    }
+  })
+
+  it('opens a thread in Threads with its own header, whatever was on screen', () => {
+    for (const start of starts) {
+      const view = screen(start)
+      view.click({ taskId: 'thread', sessionId: 's' })
+      expect(view.header()).toBe('thread')
+      expect(view.sidebar()).toBe('projects')
+      expect(view.views).toEqual([['thread', { kind: 'agent', sessionId: 's' }]])
+    }
+  })
+
+  it('scrolls to the question or approval it is about, in a thread and in the main chat', () => {
+    const thread = screen({ sidebar: 'ramu' })
+    thread.click({ taskId: 'thread', sessionId: 'helper', requestId: 'r1' })
+    expect(thread.views).toEqual([['thread', { kind: 'agent', sessionId: 'helper', focusRequestId: 'r1' }]])
+    const main = screen({ sidebar: 'projects', activeTaskId: 'other' })
+    main.click({ taskId: 'main', sessionId: 's', requestId: 'r2' })
+    expect(main.header()).toBeNull()
+    expect(main.views).toEqual([['main', { kind: 'agent', sessionId: 's', focusRequestId: 'r2' }]])
+  })
+
+  it('waits for a conversation the store has not seen yet', () => {
+    expect(needsRefresh({ kind: 'alert', taskId: 'new' }, { tasks, projects: [] } as never)).toBe(true)
+    expect(needsRefresh({ kind: 'alert', taskId: 'main' }, { tasks, projects: [] } as never)).toBe(false)
+  })
 })

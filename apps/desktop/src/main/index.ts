@@ -911,6 +911,8 @@ async function main() {
   const hostNavigation = new HostNavigation((hostId, destination) =>
     send('computers:navigate', { hostId, destination }),
   )
+  // The conversations the window shows the person right now, as `<host>\n<task>`; none while it is hidden.
+  let onScreen = new Set<string>()
   const notifierFor = (id: string) => {
     let notifier = notifiers.get(id)
     if (!notifier) {
@@ -922,6 +924,7 @@ async function main() {
         invoke: (method, args) => runtimeInvoke(computers.endpoint(id), method, args),
         preferences: () => runtimeInvoke(runtime, 'settings.app.get'),
         visible: () => true,
+        onScreen: (taskId) => !win.isMinimized() && win.isVisible() && onScreen.has(`${id}\n${taskId}`),
         hostName: () => {
           const linked = computers.list(LOCAL).computers
           return linked.length > 1 ? linked.find((computer) => computer.id === id)?.name : undefined
@@ -931,7 +934,7 @@ async function main() {
           : { label: () => computers.list(LOCAL).computers.find((computer) => computer.id === id)?.name ?? '' }),
         reveal: (target) => {
           try {
-            openComputer(id, { kind: 'task', ...target })
+            openComputer(id, { kind: 'alert', ...target })
           } catch {
             return
           }
@@ -1984,6 +1987,22 @@ async function main() {
   ipcMain.handle('ramu:backdrop:read-image', (event, id: unknown) =>
     event.sender === win.webContents || artifactWindows.owns(event.sender) ? themeImages.read(id) : null,
   )
+  ipcMain.on('ramu:on-screen', (event, conversations: unknown) => {
+    if (event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame) return
+    if (!Array.isArray(conversations)) return
+    onScreen = new Set(
+      conversations
+        .slice(0, 20)
+        .flatMap((entry: unknown) =>
+          entry &&
+          typeof entry === 'object' &&
+          typeof (entry as { host?: unknown }).host === 'string' &&
+          typeof (entry as { taskId?: unknown }).taskId === 'string'
+            ? [`${(entry as { host: string }).host}\n${(entry as { taskId: string }).taskId}`]
+            : [],
+        ),
+    )
+  })
   ipcMain.on('ramu:device-state:set', (event, key: unknown, value: unknown) => {
     if (event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame) return
     try {
@@ -2024,6 +2043,7 @@ async function main() {
     ipcMain.removeHandler('ramu:invoke')
     ipcMain.removeAllListeners('ramu:device-state')
     ipcMain.removeAllListeners('ramu:device-state:set')
+    ipcMain.removeAllListeners('ramu:on-screen')
     ipcMain.removeAllListeners('ramu:backdrop:see-through-supported')
     ipcMain.removeAllListeners('ramu:backdrop:see-through')
     ipcMain.removeHandler('ramu:backdrop:save-image')

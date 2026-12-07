@@ -8,6 +8,9 @@ import type { AgentSessionInfo, AgentSessionState, AppPreferences, ChatGoal, Tas
 export type AgentNotice = {
   sessionId: string
   taskId: string
+  /** The question it is about, which opening it scrolls to, and the session asking it (a helper's own). */
+  requestId?: string
+  requestSessionId?: string
   kind: 'done' | 'input' | 'failed'
   title: string
   body: string
@@ -30,10 +33,15 @@ export function createAgentNotifier(options: {
   label?: () => string
   /** This computer's name while more than one is linked, which follows the name of Ramu's chat or one of its topics. */
   hostName?: () => string | undefined
+  /**
+   * Whether the window shows the person this conversation right now. They are reading it, so no system notification
+   * tells them about it, even while another app has the focus.
+   */
+  onScreen?: (taskId: string) => boolean
   /** Whether this computer's window is the one on screen. A hidden one gets a system notification instead of a toast. */
   visible?: () => boolean
   /** Brings this computer's window to the front before the chat opens. */
-  reveal?: (notice: { taskId: string; sessionId: string }) => void
+  reveal?: (notice: { taskId: string; sessionId: string; requestId?: string }) => void
   /** Where "notify when done" is read from; this computer's setting, even for a paired computer. */
   preferences?: () => Promise<AppPreferences>
 }) {
@@ -53,7 +61,9 @@ export function createAgentNotifier(options: {
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
-    const target = { taskId: notice.taskId, sessionId: notice.sessionId }
+    const target = notice.requestId
+      ? { taskId: notice.taskId, sessionId: notice.requestSessionId ?? notice.sessionId, requestId: notice.requestId }
+      : { taskId: notice.taskId, sessionId: notice.sessionId }
     if (options.reveal) options.reveal(target)
     else options.send('notify:open', target)
   }
@@ -87,6 +97,7 @@ export function createAgentNotifier(options: {
       const notice: AgentNotice = {
         sessionId: session.parentId ?? sessionId,
         taskId: session.taskId,
+        ...(question ? { requestId: question.slice('question:'.length), requestSessionId: sessionId } : {}),
         kind,
         title:
           task && isRamuChat(task)
@@ -100,6 +111,7 @@ export function createAgentNotifier(options: {
         options.send('notify:inapp', notice)
         return
       }
+      if (options.onScreen?.(notice.taskId)) return
       // Quiet hours hold every place alike; the notice still waits in the app's list.
       if (
         !Notification.isSupported() ||

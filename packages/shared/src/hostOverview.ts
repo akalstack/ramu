@@ -16,6 +16,11 @@ export type HostDestination =
    * `sourceSeq` the place in the transcript, such as the turn a learning review is about.
    */
   | { kind: 'task'; taskId: string; sessionId?: string; requestId?: string; sourceSeq?: number }
+  /**
+   * What an alert (a notification, its toast, its row in the inbox) is about, opened the one way every alert opens: its
+   * conversation on its own screen, at `requestId` when it asks something.
+   */
+  | { kind: 'alert'; taskId: string; sessionId?: string; requestId?: string }
   | { kind: 'project'; projectId: string }
   | { kind: 'new'; projectId?: string }
   | { kind: 'needs-you' }
@@ -34,6 +39,12 @@ export function isHostDestination(value: unknown): value is HostDestination {
         (d.requestId === undefined || (id('requestId') && id('sessionId'))) &&
         (d.sourceSeq === undefined ||
           (typeof d.sourceSeq === 'number' && Number.isInteger(d.sourceSeq) && d.sourceSeq >= 0 && id('sessionId')))
+      )
+    case 'alert':
+      return (
+        id('taskId') &&
+        (d.sessionId === undefined || id('sessionId')) &&
+        (d.requestId === undefined || (id('requestId') && id('sessionId')))
       )
     case 'project':
       return id('projectId')

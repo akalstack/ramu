@@ -16,7 +16,8 @@ import { PageView } from './PageView'
 export function ArtifactWindowView({ hostId, artifactId }: { hostId: string; artifactId: string }) {
   const navigate = useCallback(
     (destination: HostDestination) => {
-      if (destination.kind === 'task') void ramu.invoke('live.open', hostId, destination.taskId).catch(() => {})
+      if (destination.kind === 'task' || destination.kind === 'alert')
+        void ramu.invoke('live.open', hostId, destination.taskId).catch(() => {})
     },
     [hostId],
   )

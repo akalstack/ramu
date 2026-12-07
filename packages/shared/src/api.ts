@@ -2518,11 +2518,14 @@ export type PushEvents = {
     hostId?: string
     sessionId: string
     taskId: string
+    /** The question or approval it is about, which opening it scrolls to, and the session asking (a helper's own). */
+    requestId?: string
+    requestSessionId?: string
     kind: 'done' | 'input' | 'failed'
     title: string
     body: string
   }
-  'notify:open': { sessionId: string; taskId: string }
+  'notify:open': { sessionId: string; taskId: string; requestId?: string }
   /** A clicked link the person chose to open in the integrated browser; the window opens it in the active thread. */
   'browser:open-link': { url: string }
   /** A clicked pull request link to show in Ramu's own view when it lists that pull request. */
@@ -2604,6 +2607,11 @@ export interface RamuBridge {
   /** Device-wide UI state (panel widths and the like) shared by every window, loaded synchronously at startup. */
   readonly deviceState: Readonly<Record<string, string>>
   setDeviceState(key: string, value: string | null): void
+  /**
+   * The conversations this window shows the person right now (each by its host), or none while the window is hidden;
+   * the app raises no system notification about one of them.
+   */
+  setOnScreen?(conversations: { host: string; taskId: string }[]): void
   /** The on-disk path of a file or folder dropped onto the window ('' when it has none). */
   pathForFile(file: File): string
   /** Local dictation. Only the desktop shell has it; audio never leaves this computer. */

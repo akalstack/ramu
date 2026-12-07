@@ -40,7 +40,8 @@ export const canOpenOffline = (status: ComputerStatus | null) =>
  * hold yet waits for a re-read. One it already holds opens now and is brought up to date behind the switch.
  */
 export const needsRefresh = (destination: HostDestination, store: Pick<WorkspaceApi, 'tasks' | 'projects'> | null) => {
-  if (destination.kind === 'task') return !store?.tasks.some((task) => task.id === destination.taskId)
+  if (destination.kind === 'task' || destination.kind === 'alert')
+    return !store?.tasks.some((task) => task.id === destination.taskId)
   if (destination.kind === 'project') return !store?.projects.some((project) => project.id === destination.projectId)
   return false
 }
@@ -53,8 +54,8 @@ export type DestinationTarget = Pick<
 /**
  * Applies a destination to the store that owns it. Returns false when the thread is not on that host. Ramu's chat and
  * its topics are no thread tabs: they open on the Ramu page, through `openRamuChat` with the topic or null for the main
- * chat, so the page that marks them seen is the one showing them. A link to one of their messages still opens the
- * thread, which scrolls to it.
+ * chat, with no thread in front of them, so the page that marks them seen is the one showing them. An alert's thread
+ * opens in Threads, whichever section was on screen, so only the thread's own header shows above it.
  */
 export function applyDestination(
   ws: DestinationTarget,
@@ -64,24 +65,26 @@ export function applyDestination(
   switch (destination.kind) {
     case 'host':
       return true
-    case 'task': {
+    case 'task':
+    case 'alert': {
       const task = ws.tasks.find((entry) => entry.id === destination.taskId)
       if (!task) return false
-      if (openRamuChat && isRamuChat(task) && destination.sourceSeq === undefined) {
+      const ramuChat = !!openRamuChat && isRamuChat(task)
+      if (ramuChat) {
         openRamuChat(task.topic?.id ?? null)
         ws.showRamu()
-        return true
+      } else {
+        if (destination.kind === 'alert') ws.setSidebar('projects')
+        ws.openTask(destination.taskId)
       }
-      ws.openTask(destination.taskId)
-      if (destination.sessionId)
+      const sourceSeq = destination.kind === 'task' ? destination.sourceSeq : undefined
+      // The conversation's own view, scrolled once to the request or the message; it never puts a thread in front.
+      if (destination.sessionId && (!ramuChat || destination.requestId || sourceSeq !== undefined))
         ws.openView(destination.taskId, {
           kind: 'agent',
           sessionId: destination.sessionId,
           ...(destination.requestId ? { focusRequestId: destination.requestId } : {}),
-          // Scrolls to that place once, as a link to a message does.
-          ...(destination.sourceSeq !== undefined
-            ? { sourceSeq: destination.sourceSeq, sourceRequestId: crypto.randomUUID() }
-            : {}),
+          ...(sourceSeq !== undefined ? { sourceSeq, sourceRequestId: crypto.randomUUID() } : {}),
         })
       return true
     }
