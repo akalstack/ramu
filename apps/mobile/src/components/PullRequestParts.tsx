@@ -48,19 +48,22 @@ export function PullRequestGlyph({
   pr,
   stage,
   size = 13,
+  color,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
   stage?: PullRequestStage
   size?: number
+  /** Draws the shape in this colour (a list row's, tinted by its stage) instead of its state's, with no dot. */
+  color?: string
 }) {
   const { c } = useTheme()
   const glyph = pullRequestGlyph(pr)
   const Icon = GLYPHS[glyph]
   const tone = stage ? PULL_REQUEST_STAGE_TONE[stage] : null
-  const dot = pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || stage === 'agent-working')
+  const dot = !color && pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || stage === 'agent-working')
   return (
     <View style={{ width: size, height: size }}>
-      <Icon size={size} color={c[paletteTone(GLYPH_TONE[glyph])]} strokeWidth={size <= 14 ? 1.85 : 2} />
+      <Icon size={size} color={color ?? c[paletteTone(GLYPH_TONE[glyph])]} strokeWidth={size <= 14 ? 1.85 : 2} />
       {dot ? (
         // The dot scales with the glyph and hangs just past its corner, ringed in the page colour to part it from the shape.
         <View

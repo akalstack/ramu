@@ -19,6 +19,7 @@
 import { FONT_WEIGHTS, ROW_HEIGHT, type StatusKind } from '@ramu/shared/tokens'
 import type { ReactNode } from 'react'
 import { Pressable, View, type PressableProps } from 'react-native'
+import { ChevronRight, type LucideIcon } from '../icons'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
 import { T, type Tone } from './ui'
@@ -33,6 +34,7 @@ export function ListRow({
   wordTone,
   reason,
   meta,
+  selected,
   onPress,
   ...rest
 }: Omit<PressableProps, 'children' | 'style'> & {
@@ -41,8 +43,11 @@ export function ListRow({
   title: string
   word?: string
   wordTone?: Tone
-  reason?: string
+  /** The quiet rest of the second line; parts of it may carry their own tone (a diff's added and removed lines). */
+  reason?: ReactNode
   meta?: ReactNode
+  /** The row open beside the list on a wide window. */
+  selected?: boolean
 }) {
   const { c, textSize } = useTheme()
   const scale = TEXT_SCALE[textSize]
@@ -57,7 +62,7 @@ export function ListRow({
         alignItems: 'center',
         gap: space.m,
         paddingHorizontal: space.l,
-        backgroundColor: pressed && onPress ? c.pressed : 'transparent',
+        backgroundColor: pressed && onPress ? c.pressed : selected ? c.accentSoft : 'transparent',
       })}
     >
       <View
@@ -110,5 +115,86 @@ export function ListRow({
         </T>
       </View>
     </Pressable>
+  )
+}
+
+const TILE = 32
+
+/**
+ * A row of an `InsetGroup` (phone-lists.css): a 32pt icon tile, the title with an optional tag after it, a quiet
+ * second line only where there is something to say, then what sits at its end and a chevron when it opens a page.
+ * 60pt tall (scaled with the in-app text size) like every phone row. `action` is a sibling of the row's press, as a
+ * row's own fix must be.
+ */
+export function GroupRow({
+  icon: Icon,
+  tone,
+  title,
+  tag,
+  detail,
+  meta,
+  action,
+  onPress,
+  ...rest
+}: Omit<PressableProps, 'children' | 'style'> & {
+  icon: LucideIcon
+  /** `need` tints the tile amber, for what waits on the person. */
+  tone?: 'need'
+  title: string
+  tag?: ReactNode
+  detail?: ReactNode
+  /** Non-interactive things at the row's end, before the chevron: a count. */
+  meta?: ReactNode
+  action?: ReactNode
+}) {
+  const { c, textSize } = useTheme()
+  const height = ROW_HEIGHT.phone * TEXT_SCALE[textSize]
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: height }}>
+      <Pressable
+        accessibilityRole={onPress ? 'button' : undefined}
+        {...rest}
+        onPress={onPress}
+        style={({ pressed }) => ({
+          flex: 1,
+          minHeight: height,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.m,
+          paddingLeft: 14,
+          paddingRight: action ? space.s : 14,
+          backgroundColor: pressed && onPress ? c.pressed : 'transparent',
+        })}
+      >
+        <View
+          style={{
+            width: TILE,
+            height: TILE,
+            borderRadius: 9,
+            backgroundColor: tone === 'need' ? c.needWash : c.hover,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Icon size={18} color={tone === 'need' ? c.need : c.text2} strokeWidth={1.7} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            <T size={font.rowTitle} weight={FONT_WEIGHTS.medium} numberOfLines={1} style={{ flexShrink: 1 }}>
+              {title}
+            </T>
+            {tag}
+          </View>
+          {detail ? (
+            <T size={font.rowSecondary} tone="text2" numberOfLines={1}>
+              {detail}
+            </T>
+          ) : null}
+        </View>
+        {meta}
+        {onPress && !action ? <ChevronRight size={16} color={c.text3} /> : null}
+      </Pressable>
+      {action ? <View style={{ paddingRight: 14 }}>{action}</View> : null}
+    </View>
   )
 }

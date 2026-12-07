@@ -16,6 +16,7 @@ import {
   rowDefaultEdits,
   searchSettings,
   sectionById,
+  sectionSummary,
   setHostSetting,
   splitAdvanced,
   switchAllMuted,
@@ -559,4 +560,22 @@ test('a muted kind switched back on leaves the list, and one switched off joins 
   assert.deepEqual(switchAllMuted(row, ['review', 'later-kind'], false), [...offered, 'later-kind'])
   assert.deepEqual(switchAllMuted(row, [...offered, 'later-kind'], true), ['later-kind'])
   assert.deepEqual(switchAllMuted(row, undefined, false), offered)
+})
+
+test('a menu row shows its section’s current value, named where the value alone would not say what it is', () => {
+  const settings = [
+    setting('pullRequestReview.enabled', true),
+    setting('morningBrief', '08:00'),
+    setting('defaultAccess', 'auto'),
+    setting('memory.enabled', false),
+  ]
+  assert.deepEqual(sectionSummary('review', settings), ['On'])
+  assert.deepEqual(sectionSummary('memory', settings), ['Off'])
+  assert.deepEqual(sectionSummary('notifications', settings), ['Morning brief', '08:00'])
+  assert.deepEqual(sectionSummary('agent-setup', settings), ['Default access', 'Auto'])
+  // Not read from the host yet, or a section with nothing short to show.
+  assert.equal(sectionSummary('git', settings), null)
+  assert.equal(sectionSummary('models', settings), null)
+  // A value no choice offers says nothing rather than something wrong.
+  assert.equal(sectionSummary('agent-setup', [setting('defaultAccess', 'new-mode')]), null)
 })

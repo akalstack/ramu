@@ -2,10 +2,8 @@ import { useState } from 'react'
 import { translate } from '@ramu/shared/i18n'
 import { Platform, TextInput, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Archive, ChevronRight, CircleAlert, Search } from '../../../icons'
-import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
-import { grantPreferences, useHostGrants } from '../../../components/GrantSettings'
-import { font, radius, space, useTheme } from '../../../theme'
+import { Archive, CircleAlert, Search } from '../../../icons'
+import { font, space, useTheme } from '../../../theme'
 import { useStore } from '../../../runtime/store'
 import {
   HOST_ONLY_LABELS,
@@ -14,33 +12,33 @@ import {
   searchSettings,
   sectionById,
   sectionLabel,
+  sectionSummary,
   type SearchHit,
   type SettingsSection,
 } from '../../../runtime/settingsModel'
-import { useHostSettings } from '../../../runtime/useHostSettings'
 import { useT } from '../../../i18n'
 import { Screen, useScrolledUnderBar, PageScrollView as ScrollView } from '../../../components/Screen'
-import { Card, Divider, Row, SectionLabel, T } from '../../../components/ui'
-import { SectionIcon, SettingsHeader } from '../../../components/SettingsChrome'
+import { GroupLabel, InsetGroup, RowAction, T } from '../../../components/ui'
+import { GroupRow } from '../../../components/ListRow'
+import { PhoneTag, SettingsHeader, sectionIcon, useSettingsAttention } from '../../../components/SettingsChrome'
 
+/**
+ * The settings menu: what needs the person first, each with the button that fixes it, then the desktop's groups as
+ * inset lists of 60pt rows with each page's current value where it has a short one. Pages that change only this phone
+ * carry a Phone tag; the sections left to the host are named once at the foot. The search stays in view.
+ */
 export default function SettingsMenu() {
   const edge = useScrolledUnderBar()
   const { c } = useTheme()
   const t = useT()
   const router = useRouter()
-  const { language, selected, computers } = useStore()
-  const host = useHostSettings(selected)
-  const [hostGrants] = useHostGrants(selected)
-  // Each group opens on what needs the person there, with the button that fixes it.
-  const attention = settingsAttention({
-    grants: host.state.status === 'ready' ? ramuGrants({ ...hostGrants, preferences: grantPreferences(host) }) : [],
-    outdatedHosts: computers.filter((computer) => computer.status === 'hostOutdated').map((computer) => computer.name),
-  })
+  const { language } = useStore()
+  const { attention, host } = useSettingsAttention()
+  const settings = host.state.status === 'ready' ? host.state.settings : null
+  const say = (text: string, values?: Record<string, string | number>) => translate(language, text, values)
   const [query, setQuery] = useState('')
   const q = query.trim()
-  const results = q
-    ? searchSettings(q, host.state.status === 'ready' ? host.state.settings : null, (text) => translate(language, text))
-    : []
+  const results = q ? searchSettings(q, settings, (text) => say(text)) : []
   // Usage and limits is its own screen, shared with plan usage.
   const open = (section: SettingsSection, target?: string) =>
     section === 'usage'
@@ -50,13 +48,17 @@ export default function SettingsMenu() {
     'view' in hit
       ? router.navigate({ pathname: '/work', params: { filter: 'archived' } })
       : open(hit.section, hit.title)
+  const summary = (section: SettingsSection) => {
+    const parts = settings && sectionSummary(section, settings)
+    return parts ? parts.map((part) => say(part)).join(' · ') : undefined
+  }
   return (
     <Screen bg="window">
       <SettingsHeader host align="center" title={t.settings} scrollEdge scrolled={edge.scrolled} />
       {Platform.OS !== 'web' ? (
         <Stack.SearchBar
           headerIconColor={c.text}
-          placeholder={translate(language, 'Search settings')}
+          placeholder={say('Search settings')}
           autoCapitalize="none"
           hideWhenScrolling={false}
           textColor={c.text}
@@ -73,23 +75,24 @@ export default function SettingsMenu() {
             flexDirection: 'row',
             alignItems: 'center',
             gap: space.s,
-            margin: space.l,
-            paddingHorizontal: space.l,
-            height: 48,
-            borderRadius: radius.full,
-            backgroundColor: c.raised,
+            marginHorizontal: space.l,
+            marginTop: space.xs,
+            paddingHorizontal: 10,
+            height: 38,
+            borderRadius: 11,
+            backgroundColor: c.hover,
           }}
         >
-          <Search size={18} color={c.text2} />
+          <Search size={18} color={c.text3} />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder={translate(language, 'Search settings')}
+            placeholder={say('Search settings')}
             placeholderTextColor={c.text3}
-            accessibilityLabel={translate(language, 'Search settings')}
+            accessibilityLabel={say('Search settings')}
             autoCapitalize="none"
             autoCorrect={false}
-            style={{ flex: 1, color: c.text, fontSize: font.body }}
+            style={{ flex: 1, color: c.text, fontSize: font.body + 1 }}
           />
         </View>
       ) : null}
@@ -99,83 +102,87 @@ export default function SettingsMenu() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingBottom: space.xl * 2, gap: space.m }}
+        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
       >
         {q ? (
-          <Card
-            style={{
-              marginHorizontal: space.l,
-            }}
-          >
-            {results.length ? (
-              results.map((hit, index) => (
-                <View key={'view' in hit ? `view:${hit.view}` : `${hit.section}:${hit.title}`}>
-                  {index ? <Divider inset={60} /> : null}
-                  <Row onPress={() => choose(hit)} style={{ paddingVertical: space.m }}>
-                    {'view' in hit ? <SectionIcon icon={Archive} /> : <SectionIcon section={hit.section} />}
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <T>{translate(language, hit.title)}</T>
-                      <T size={font.caption} tone="text2">
-                        {translate(language, 'view' in hit ? 'Threads' : sectionLabel(hit.section))}
-                      </T>
-                    </View>
-                    <ChevronRight size={16} color={c.text2} />
-                  </Row>
-                </View>
-              ))
-            ) : (
-              <T tone="text2" style={{ padding: space.l }}>
-                {translate(language, 'No settings match “{query}”.', { query: q })}
-              </T>
-            )}
-          </Card>
+          results.length ? (
+            <>
+              <GroupLabel>{say(results.length === 1 ? '1 result' : '{0} results', { 0: results.length })}</GroupLabel>
+              <InsetGroup>
+                {results.map((hit) => (
+                  <GroupRow
+                    key={'view' in hit ? `view:${hit.view}` : `${hit.section}:${hit.title}`}
+                    icon={'view' in hit ? Archive : sectionIcon(hit.section)}
+                    title={say(hit.title)}
+                    detail={say('view' in hit ? 'Threads' : sectionLabel(hit.section))}
+                    onPress={() => choose(hit)}
+                  />
+                ))}
+              </InsetGroup>
+            </>
+          ) : (
+            <T tone="text2" style={{ padding: space.l, textAlign: 'center' }}>
+              {say('No settings match “{query}”.', { query: q })}
+            </T>
+          )
         ) : (
           <>
+            {attention.length ? (
+              <>
+                <GroupLabel count={attention.length} need>
+                  {say('Needs you')}
+                </GroupLabel>
+                <InsetGroup>
+                  {attention.map((item) => {
+                    const fix = () => {
+                      const at = sectionById(item.section)
+                      if (at) open(at.id, item.target)
+                    }
+                    return (
+                      <GroupRow
+                        key={`${item.section}:${item.text}:${JSON.stringify(item.values)}`}
+                        icon={CircleAlert}
+                        tone="need"
+                        title={say(sectionLabel(item.section as SettingsSection))}
+                        detail={
+                          <T size={font.rowSecondary} weight="500" tone="need">
+                            {say(item.text, item.values)}
+                          </T>
+                        }
+                        onPress={fix}
+                        action={<RowAction label={say(item.action)} onPress={fix} />}
+                      />
+                    )
+                  })}
+                </InsetGroup>
+              </>
+            ) : null}
             {SETTINGS_GROUPS.filter((group) => SETTINGS_SECTIONS.some((section) => section.group === group.id)).map(
               (group) => (
                 <View key={group.id}>
-                  <SectionLabel>{translate(language, group.label)}</SectionLabel>
-                  <Card
-                    style={{
-                      marginHorizontal: space.l,
-                    }}
-                  >
-                    {attention
-                      .filter((item) => item.group === group.id)
-                      .map((item) => (
-                        <View key={`${item.section}:${item.text}:${JSON.stringify(item.values)}`}>
-                          <Row
-                            onPress={() => {
-                              const at = sectionById(item.section)
-                              if (at) open(at.id, item.target)
-                            }}
-                          >
-                            <SectionIcon icon={CircleAlert} />
-                            <T style={{ flex: 1 }}>{translate(language, item.text, item.values)}</T>
-                            <T tone="accent" weight="500">
-                              {translate(language, item.action)}
-                            </T>
-                          </Row>
-                          <Divider inset={60} />
-                        </View>
-                      ))}
-                    {SETTINGS_SECTIONS.filter((section) => section.group === group.id).map((section, index) => (
-                      <View key={section.id}>
-                        {index ? <Divider inset={60} /> : null}
-                        <Row onPress={() => open(section.id)}>
-                          <SectionIcon section={section.id} />
-                          <T style={{ flex: 1 }}>{translate(language, section.label)}</T>
-                          <ChevronRight size={16} color={c.text2} />
-                        </Row>
-                      </View>
+                  <GroupLabel>{say(group.label)}</GroupLabel>
+                  <InsetGroup>
+                    {SETTINGS_SECTIONS.filter((section) => section.group === group.id).map((section) => (
+                      <GroupRow
+                        key={section.id}
+                        icon={sectionIcon(section.id)}
+                        title={say(section.label)}
+                        tag={section.scope === 'phone' ? <PhoneTag /> : null}
+                        detail={summary(section.id)}
+                        onPress={() => open(section.id)}
+                      />
                     ))}
-                  </Card>
+                  </InsetGroup>
                 </View>
               ),
             )}
-            <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.xl }}>
-              {translate(language, '{0} are set in Ramu on the host.', {
-                0: HOST_ONLY_LABELS.map((label) => translate(language, label)).join(', '),
+            <T
+              size={font.control}
+              tone="text3"
+              style={{ paddingHorizontal: space.xl + space.s, paddingTop: 10, lineHeight: font.control * 1.45 }}
+            >
+              {say('{0} are set in Ramu on the host.', {
+                0: HOST_ONLY_LABELS.map((label) => say(label)).join(', '),
               })}
             </T>
           </>

@@ -1101,11 +1101,14 @@ for (const os of ['android', 'ios']) {
         }),
       },
       '../../../runtime/store': { useStore: () => ({ language: 'en', selected: null, computers: [] }) },
-      '../../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
       '../../../runtime/settingsModel': settingsModel,
       // What needs the person has its own tests in the shared package; here nothing does.
-      '../../../components/GrantSettings': { useHostGrants: () => [{}, () => {}], grantPreferences: () => ({}) },
-      '@ramu/shared/grants': { ramuGrants: () => [], settingsAttention: () => [] },
+      '../../../components/SettingsChrome': {
+        SettingsHeader: 'SettingsHeader',
+        PhoneTag: 'PhoneTag',
+        sectionIcon: () => 'Icon',
+        useSettingsAttention: () => ({ attention: [], host: { state: { status: 'offline' } } }),
+      },
       '../../../i18n': { useT: () => ({ settings: 'Settings' }) },
     })
     const initial = Menu()
@@ -1117,7 +1120,7 @@ for (const os of ['android', 'ios']) {
     assert.equal(find(initial, 'NativeSearchSlot'), undefined)
     assert.equal(find(initial, 'TextInput'), undefined)
     search.props.onChangeText({ nativeEvent: { text: 'appearance' } })
-    const result = nodes(Menu()).find((node) => node.type === 'Row' && node.props.onPress)
+    const result = nodes(Menu()).find((node) => node.type === 'GroupRow' && node.props.onPress)
     assert.ok(result)
     result.props.onPress()
     assert.equal(destination.params.section, 'appearance')
@@ -13390,7 +13393,9 @@ test('every pull request row opens in full on the phone, a repository in no proj
   const listOf = (tree) => find(tree, 'PageLegendList')
   const rowsOf = (tree) => {
     const list = listOf(tree)
-    return list.props.data.map((item, index) => find(list.props.renderItem({ item, index }), 'PullRequestListRow'))
+    return list.props.data
+      .filter((item) => item.kind === 'row')
+      .map((item, index) => find(list.props.renderItem({ item, index }), 'PullRequestListRow'))
   }
   const header = (tree) => listOf(tree).props.ListHeaderComponent
   const row = rowsOf(render())[0]
@@ -13417,7 +13422,8 @@ test('every pull request row opens in full on the phone, a repository in no proj
   const notices = find(header(render()), 'PullRequestListNotices')
   assert.deepEqual([...notices.props.repos.map((entry) => entry.repoName)], ['ai-brain-web'])
   assert.deepEqual([...notices.props.offline], [])
-  assert.ok(find(header(render()), 'SectionLabel'), 'the rows waiting on you are labelled')
+  // All open lists the review asked of you under its own heading, first.
+  assert.deepEqual({ ...listOf(render()).props.data[0] }, { kind: 'section', section: 'review', count: 1 })
   assert.equal(typeof listOf(render()).props.refreshControl.props.onRefresh, 'function')
   // Offline, the kept rows stay, the host is named as last known, and there is nothing to pull to refresh.
   status = 'offline'

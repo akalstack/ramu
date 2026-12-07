@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 import {
   Bell,
   BookOpen,
@@ -26,9 +26,15 @@ import {
   type LucideIcon,
   ChartColumn,
 } from '../icons'
-import { radius, useTheme } from '../theme'
+import { radius, space, useTheme } from '../theme'
+import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
 import { Header } from './Screen'
 import { HostChipButton, HostSheet } from './HostChip'
+import { grantPreferences, useHostGrants } from './GrantSettings'
+import { T } from './ui'
+import { useSay } from '../i18n'
+import { useStore } from '../runtime/store'
+import { useHostSettings } from '../runtime/useHostSettings'
 import type { SettingsSection } from '../runtime/settingsModel'
 
 // The desktop's icons for the same sections.
@@ -58,22 +64,46 @@ const icons: Record<SettingsSection, LucideIcon> = {
   about: Info,
 }
 
-/** The tinted square a section (or a view search finds, by its own icon) wears in the menu, as on the desktop. */
-export function SectionIcon(props: { section: SettingsSection } | { icon: LucideIcon }) {
+/** A section's icon, the desktop's own for the same section. */
+export const sectionIcon = (section: SettingsSection): LucideIcon => icons[section]
+
+/**
+ * What in Settings needs the person on the selected host, each with the page and button that fix it: Settings lists
+ * them on top and More counts them. Also returns that host's settings, which Settings shows its values from.
+ */
+export function useSettingsAttention() {
+  const { selected, computers } = useStore()
+  const host = useHostSettings(selected)
+  const [hostGrants] = useHostGrants(selected)
+  const attention = settingsAttention({
+    grants: host.state.status === 'ready' ? ramuGrants({ ...hostGrants, preferences: grantPreferences(host) }) : [],
+    outdatedHosts: computers.filter((computer) => computer.status === 'hostOutdated').map((computer) => computer.name),
+  })
+  return { attention, host }
+}
+
+/** Marks a settings page that changes only this phone, not the host its other pages edit. */
+export function PhoneTag() {
+  const say = useSay()
   const { c } = useTheme()
-  const Icon = 'icon' in props ? props.icon : icons[props.section]
   return (
     <View
       style={{
-        width: 30,
-        height: 30,
-        borderRadius: radius.s,
-        backgroundColor: Platform.OS === 'android' ? 'transparent' : c.fill,
+        flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
+        gap: 3,
+        height: 20,
+        paddingHorizontal: 6,
+        borderRadius: radius.chip,
+        borderWidth: 1,
+        borderColor: c.line,
+        marginLeft: space.xs / 2,
       }}
     >
-      <Icon size={16} color={c.text2} strokeWidth={1.8} />
+      <Smartphone size={11} color={c.text3} />
+      <T size={11.5} weight="500" tone="text3">
+        {say('Phone')}
+      </T>
     </View>
   )
 }
