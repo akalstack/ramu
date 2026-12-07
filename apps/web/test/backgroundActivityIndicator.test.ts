@@ -70,9 +70,18 @@ it('collapses multiple jobs to a count without putting them in the bell', () => 
   expect(trigger(html, 'Notifications')).not.toContain('<span')
 })
 it('leaves a downloading app update to its own status-bar button and keeps it in the panel', () => {
-  const html = render([{ id: 'app-update', label: 'Downloading app update', cancellable: true }])
+  const html = render([{ ...job, id: 'app-update', label: 'Downloading app update' }])
   expect(trigger(html, 'Background activity')).toBeUndefined()
   expect(html).toContain('Downloading app update')
+})
+it('keeps pinned icons between the running label and the bell', () => {
+  const html = renderToStaticMarkup(
+    createElement(BackgroundActivityIndicator, { items: [job], pinned: createElement('i', { id: 'pinned' }) }),
+  )
+  const label = html.indexOf('aria-label="Background activity"')
+  const pin = html.indexOf('id="pinned"')
+  expect(label).toBeLessThan(pin)
+  expect(pin).toBeLessThan(html.indexOf('aria-label="Notifications"'))
 })
 it('hides the task trigger while idle and keeps a useful empty state', () => {
   const html = render([])

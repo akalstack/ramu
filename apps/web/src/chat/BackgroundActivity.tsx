@@ -1,5 +1,5 @@
 import { readBackgroundActivity } from './backgroundActivityState'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Bell, CircleCheck, Info, LoaderCircle, OctagonX, WifiOff, X } from '@/icons'
 import { notices, useNotices, useStatusPanel } from './notificationCenter'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
@@ -15,8 +15,11 @@ import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceL
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 
-/** Global activity remains visible on Ramu's chat and in every checkout. */
-export function BackgroundActivity() {
+/**
+ * Global activity remains visible on Ramu's chat and in every checkout. `pinned` holds the status bar's other fixed
+ * icons: they sit between the running label and the bell, so a label that comes and goes never moves them.
+ */
+export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {
   useLanguage()
   // Activity and notices are the host's; the background service status is this window's own (main handles it).
   const { invoke } = useHost()
@@ -90,7 +93,7 @@ export function BackgroundActivity() {
     setActivities(state.activities)
     setConnected(state.connected)
   }
-  return <BackgroundActivityIndicator items={activities} connected={connected} onStop={stop} />
+  return <BackgroundActivityIndicator items={activities} connected={connected} onStop={stop} pinned={pinned} />
 }
 
 /** The id the host gives an app update being checked or downloaded. */
@@ -110,10 +113,12 @@ export function BackgroundActivityIndicator({
   items,
   connected = true,
   onStop,
+  pinned,
 }: {
   items: Activity[]
   connected?: boolean
   onStop?: (id: string) => Promise<void>
+  pinned?: ReactNode
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
@@ -163,14 +168,14 @@ export function BackgroundActivityIndicator({
         setOpen(next)
       }}
     >
-      <div className="ml-auto flex min-w-0 max-w-[240px] items-center gap-1">
+      <div className="ml-auto flex min-w-0 items-center gap-1">
         {(!connected || inline.length > 0) && (
           <>
             {/* Not a second trigger: the panel stays anchored to the bell, which is always there. Anchored here, it
                 lost its place and jumped to the window's corner when the running task ended while it was open. */}
             <Button
               variant="ghost"
-              className="min-w-0 shrink h-[22px] min-h-[22px] rounded-(--radius-s) px-1.5 py-0 gap-1.5 text-caption! leading-[18px] text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [&_svg]:size-3.5"
+              className="min-w-0 max-w-[240px] shrink h-[22px] min-h-[22px] rounded-(--radius-s) px-1.5 py-0 gap-1.5 text-caption! leading-[18px] text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [&_svg]:size-3.5"
               aria-label={t('Background activity')}
               aria-description={summary}
               aria-haspopup="dialog"
@@ -187,6 +192,7 @@ export function BackgroundActivityIndicator({
             </Button>
           </>
         )}
+        {pinned}
         <PopoverTrigger
           render={
             <Button
