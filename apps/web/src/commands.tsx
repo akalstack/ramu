@@ -61,7 +61,7 @@ export interface ShellControls {
 
 /** The palette's command for each section. */
 const SECTION_COMMANDS: Record<Section, { id: string; title: string }> = {
-  ramu: { id: 'view.ramu', title: 'Show Ramu' },
+  ramu: { id: 'view.ramu', title: 'Show chat' },
   threads: { id: 'view.threads', title: 'Show threads' },
   'needs-you': { id: 'view.needsYou', title: 'Show Needs you' },
   pulls: { id: 'view.pulls', title: 'Show pull requests' },

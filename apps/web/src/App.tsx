@@ -936,7 +936,7 @@ function Shell() {
           >
             {/* The work sections on top; account status and controls at the foot. Only what waits on the person is
               counted, once: threads and hosts on Needs you, pull requests no thread there holds on Pull requests. */}
-            {railButton('ramu', RamuGlyph, 'Ramu', badges.ramu)}
+            {railButton('ramu', RamuGlyph, t('Chat'), badges.ramu)}
             {railButton('threads', Briefcase, t('Threads'), badges.threads)}
             {railButton('needs-you', Inbox, t('Needs you'), badges['needs-you'])}
             {railButton('pulls', GitPullRequest, t('Pull requests'), badges.pulls)}

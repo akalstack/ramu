@@ -72,8 +72,8 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
   const { model } = useNeedsYouModel({ everyHost: true })
   const shown = <HostChats topics={topics} topic={topic} counts={topicNeedsYou(model, host.id)} shown />
   return (
-    // The rail already says this is Ramu, so the list has no heading.
-    <SectionList label="Ramu">
+    // The rail already says this is the chat, so the list has no visible heading.
+    <SectionList label={t('Chat')}>
       {hosts.length > 1
         ? hosts.map((computer) => (
             <HostGroup

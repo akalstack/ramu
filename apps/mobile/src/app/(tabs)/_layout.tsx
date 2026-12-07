@@ -9,8 +9,10 @@ import { useBackgroundWork } from '../../runtime/backgroundWork'
 import { PullRequestFeed, useOpenPullRequestRows } from '../../runtime/pullRequestsWaiting'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { useSay, useT } from '../../i18n'
+import chatMark from '../../../assets/tabs/chat.png'
+import chatMarkSelected from '../../../assets/tabs/chat-selected.png'
 
-// The app's places, as a native tab bar (Liquid Glass on iOS 26), the same four the desktop has: Ramu, Work, Needs you and
+// The app's places, as a native tab bar (Liquid Glass on iOS 26), the same four the desktop has: Chat, Work, Needs you and
 // Settings. Each tab holds its own stack, so a thread opened from any of them pushes on the root stack above the bar.
 export default function TabsLayout() {
   return (
@@ -60,8 +62,9 @@ function Tabs() {
       <ScreenCovered value={covered}>
         <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown" sidebarAdaptable {...material}>
           <NativeTabs.Trigger name="(ramu)">
-            <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left', selected: 'bubble.left.fill' }} md="chat_bubble" />
-            <NativeTabs.Trigger.Label>{say('Ramu')}</NativeTabs.Trigger.Label>
+            {/* Ramu's r., as on the desktop's rail: a template image tinted like the symbols beside it, heavier when selected. */}
+            <NativeTabs.Trigger.Icon src={{ default: chatMark, selected: chatMarkSelected }} renderingMode="template" />
+            <NativeTabs.Trigger.Label>{say('Chat')}</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="work" accessibilityLabel={waitingLabel(say('Work'), workWaiting)}>
             <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />

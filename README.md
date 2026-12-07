@@ -87,14 +87,14 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 
 |  |  |
 | --- | --- |
-| 💬 **One chat, nothing to set up** | Say what you want in Ramu's chat, from the desktop, the phone, Telegram, Discord, Slack or WhatsApp. Ramu picks the project, starts the thread and tells you when it needs you. There are no agents to make, name or pick. [Ramu, Threads and Needs you →](docs/guide/needs-you.md) |
+| 💬 **One chat, nothing to set up** | Say what you want in Ramu's chat, from the desktop, the phone, Telegram, Discord, Slack or WhatsApp. Ramu picks the project, starts the thread and tells you when it needs you. There are no agents to make, name or pick. [Chat, Threads and Needs you →](docs/guide/needs-you.md) |
 | 🔁 **Usage limits don't stop you** | Rank your providers. When one runs out, the thread moves to the next with its context, and comes back when your first choice has room. If all are limited, Ramu waits and resumes, even after a restart. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback) |
 | 🔍 **See what really changed** | Every thread works in its own worktree with a recorded diff, undo and review. With **Review before pull requests** on, a read-only review on a second model checks the branch before the pull request opens. [Review →](docs/guide/working-with-agents.md#review-before-pull-requests) |
 | 🎯 **Work that finishes itself** | For longer tasks the agent sets a goal and keeps going across turns and providers. Ramu calls it done only when the checks pass and the changes are really in the repo. [Goals →](docs/guide/goals.md) |
 
 ## What's inside
 
-**💬 Ramu, Threads and Needs you**
+**💬 Chat, Threads and Needs you**
 
 - **Ramu's chat** answers questions about your hosts, projects and threads, does quick chores in a `~/Ramu` folder with **Undo**, and starts threads for project changes.
 - Every section is a list beside its content, on the rail with ⌘1…⌘8: **Ramu** (Everything and your topics), **Threads** (grouped by what they need), **Needs you**, **Pull requests** (grouped by what they wait on), **Issues** from your connected trackers, **Routines**, **Artifacts** and **Usage**.

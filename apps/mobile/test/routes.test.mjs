@@ -6,13 +6,22 @@ const app = new URL('../src/app/', import.meta.url)
 const has = (path) => existsSync(new URL(path, app))
 const source = (path) => readFileSync(new URL(path, app), 'utf8')
 
-test('the top level is the four places the desktop has: Ramu, Work, Needs you and Settings', () => {
+test('the top level is the four places the desktop has: Chat, Work, Needs you and Settings', () => {
   const triggers = [...source('(tabs)/_layout.tsx').matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
   assert.deepEqual(triggers, ['(ramu)', 'work', 'needs-you', 'settings'])
   for (const name of triggers) {
     assert.ok(has(`(tabs)/${name}/_layout.tsx`), `${name} layout`)
     assert.ok(has(`(tabs)/${name}/index.tsx`), `${name} screen`)
   }
+})
+
+test('the first tab is named Chat and carries Ramu’s r. mark, on the (ramu) route links already use', () => {
+  const layout = source('(tabs)/_layout.tsx')
+  assert.match(layout, /Trigger name="\(ramu\)">[\s\S]*?Label>\{say\('Chat'\)\}</)
+  assert.ok(!layout.includes('bubble.left'), 'no speech bubble')
+  for (const name of ['chat', 'chat-selected'])
+    for (const scale of ['', '@2x', '@3x'])
+      assert.ok(existsSync(new URL(`../assets/tabs/${name}${scale}.png`, import.meta.url)), `${name}${scale}`)
 })
 
 test('the places 2.0 folds into Work and Ramu have no tabs or routes of their own', () => {
