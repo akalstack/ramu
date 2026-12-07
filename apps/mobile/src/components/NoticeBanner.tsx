@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import Reanimated, {
-  Easing,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated'
+import Reanimated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useGlobalSearchParams, useRouter } from 'expo-router'
@@ -19,6 +12,7 @@ import { EVERYTHING } from '../runtime/ramuTopics'
 import { isThreadViewed } from '../runtime/threadViewing'
 import { Glass } from './Glass'
 import { T, tap } from './ui'
+import { ENTER_EASING, useReducedMotion } from './Motion'
 import { useSay } from '../i18n'
 
 // How long a notice stays: long enough to read, longer when the agent is waiting on the user.
@@ -42,9 +36,11 @@ export function NoticeBanner() {
   const notice = store.notifications.find((n) => !toasted.has(keyOf(n)))
   const [shown, setShown] = useState<typeof notice>()
   const slide = useSharedValue(0)
+  const reduced = useReducedMotion()
+  // Under Reduce Motion the notice only fades; otherwise it also drops in from above.
   const slideStyle = useAnimatedStyle(() => ({
     opacity: slide.value,
-    transform: [{ translateY: interpolate(slide.value, [0, 1], [-24, 0]) }],
+    transform: [{ translateY: reduced ? 0 : interpolate(slide.value, [0, 1], [-24, 0]) }],
   }))
   // In front already: a pushed thread, or one of Ramu's chats, which has no `id` in its route.
   const noticeSession = notice && store.chats.find((chat) => chat.id === notice.chatId)?.sessionId
@@ -61,14 +57,14 @@ export function NoticeBanner() {
   }, [key, viewing])
   useEffect(() => {
     if (!notice || viewing) {
-      slide.value = withTiming(0, { duration: 180, easing: Easing.in(Easing.quad) }, (finished) => {
+      slide.value = withTiming(0, { duration: 150, easing: ENTER_EASING }, (finished) => {
         if (finished) scheduleOnRN(setShown, undefined)
       })
       return
     }
     setShown(notice)
     slide.value = 0
-    slide.value = withSpring(1, { damping: 22, stiffness: 240, mass: 1 })
+    slide.value = withTiming(1, { duration: 180, easing: ENTER_EASING })
     const timer = setTimeout(park, notice.body === 'Needs your input' ? SHOW_MS_INPUT : SHOW_MS)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [key, viewing] by design; the values it reads beyond these are current as of that run
@@ -107,7 +103,14 @@ export function NoticeBanner() {
             accessibilityRole="button"
             accessibilityLabel={`${shown.title}. ${say(shown.body)}`}
             onPress={open}
-            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s }}
+            style={({ pressed }) => ({
+              flex: 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.m,
+              paddingVertical: space.s,
+              opacity: pressed ? 0.6 : 1,
+            })}
           >
             <Bell size={16} color={c.accent} />
             <View style={{ flex: 1, gap: 1 }}>
@@ -122,9 +125,15 @@ export function NoticeBanner() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={say('Move to activity')}
-            hitSlop={8}
+            hitSlop={12}
             onPress={park}
-            style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+            style={({ pressed }) => ({
+              width: 32,
+              height: 32,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? 0.6 : 1,
+            })}
           >
             <X size={15} color={c.text2} />
           </Pressable>

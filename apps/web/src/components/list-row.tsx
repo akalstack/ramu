@@ -55,7 +55,9 @@ export function Row({
         )}
       </span>
       {meta !== undefined && meta !== null && meta !== false && (
-        <span className="row-meta flex-none text-caption text-(--text-3) tabular-nums">{meta}</span>
+        <span className="row-meta min-w-0 max-w-[40%] shrink truncate text-caption text-(--text-3) tabular-nums">
+          {meta}
+        </span>
       )}
     </>
   )

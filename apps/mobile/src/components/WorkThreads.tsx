@@ -41,7 +41,7 @@ import { WorkLive } from './LiveCard'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
-import { Disclosure, animateLayout } from './Motion'
+import { Disclosure } from './Motion'
 import { Chip, Row, SectionLabel, Sheet, T, tap } from './ui'
 import { TopFade } from './Glass'
 import { useTabActions } from './Overlays'
@@ -161,7 +161,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (set: typeof setCollapsed, key: string) => {
     tap()
-    animateLayout()
+    // A group opens at once: this list is toggled many times a day, and the rows are virtualised.
     set((current) => {
       const next = new Set(current)
       if (!next.delete(key)) next.add(key)

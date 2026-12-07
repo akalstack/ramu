@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LayoutAnimation, View } from 'react-native'
+import { View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
 import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
 import {
@@ -53,7 +53,6 @@ function useCostReports(days: number) {
       })),
     ).then((read) => {
       if (!live) return
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
       setState({
         key,
         reports: read.flatMap((entry) =>

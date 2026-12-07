@@ -181,7 +181,9 @@ export function ThreadInspector({
                 className="flex h-7 min-w-0 items-center font-mono text-caption"
                 title={file.path}
               >
-                <span className="min-w-0 truncate [direction:rtl] text-left">{file.path}</span>
+                <span className="min-w-0 truncate [direction:rtl] text-left">
+                  <bdi dir="ltr">{file.path}</bdi>
+                </span>
               </li>
             ))}
           </ul>

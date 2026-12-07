@@ -120,6 +120,7 @@ export function ApprovalSheet({
                 <Button
                   title={say('Allow once')}
                   accessibilityLabel={`${say('Allow once')}. ${say('Applies to this request only.')}`}
+                  decision="allow"
                   onPress={() => decide('allow')}
                   style={{ minHeight: 50, borderRadius: radius.m }}
                 />
@@ -129,6 +130,7 @@ export function ApprovalSheet({
                     <Button
                       kind="secondary"
                       title={say('Always in this thread')}
+                      decision="allow"
                       onPress={() => decide('allow', 'thread')}
                       style={{ flex: 1, minHeight: 48, borderRadius: radius.m }}
                     />
@@ -136,6 +138,7 @@ export function ApprovalSheet({
                   <Button
                     kind="danger"
                     title={say('Deny')}
+                    decision="deny"
                     onPress={() => decide('deny')}
                     style={{ flex: 1, minHeight: 48, borderRadius: radius.m }}
                   />

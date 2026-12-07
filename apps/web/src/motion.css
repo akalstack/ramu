@@ -44,3 +44,41 @@
     animation: none;
   }
 }
+
+/* Exits are quicker than entrances: a menu, picker or popover gets out of the way. */
+:is(
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'],
+  [data-slot='popover-content'],
+  [data-slot='hover-card-content']
+)[data-closed] {
+  animation-duration: 90ms;
+}
+
+/* Nothing the keyboard opens or closes animates (lib/keyboardIntent.ts): the palette, menus, pickers and dialogs
+   appear and go at once. A pointer press puts their motion back. */
+:root[data-keyboard-action]
+  :is(
+    .palette,
+    [data-slot='dialog-overlay'],
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-overlay'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [data-slot='hover-card-content']
+  ) {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* A tooltip grows out of what it explains (Base UI sets the origin on the trigger's side), never from its centre. */
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}

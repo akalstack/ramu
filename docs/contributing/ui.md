@@ -40,6 +40,13 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 
 `packages/shared/src/chat/presentation.ts` is the shared reference for desktop and phone: 180 ms, a 4-point rise and one easing curve. New blocks fade and rise. History, pagination and recycled rows don't animate. System and in-app Reduce Motion turn it all off.
 
+- Nothing a key opens or closes animates. `lib/keyboardIntent.ts` marks the document from a key press until the next pointer press, and `motion.css` turns off the palette's, menus', pickers' and dialogs' motion while it is set.
+- Tooltips wait before the first one shows. The next one within 300 ms shows at once, with no entrance.
+- Buttons shrink to 0.97 on press. Full-width rows take the pressed fill instead.
+- Floating surfaces (menus, popovers, tooltips, the palette) take their edge from `--shadow-float` or `--shadow-tip`, never from a border.
+- Lists, strips and sections hold their space while data loads, so nothing above the pointer moves.
+- On the phone, gestures run on the UI thread (Gesture Handler with Reanimated) and settle with the finger's velocity. Sheets are the platform's own.
+
 ## Copy
 
 Every visible string goes through `t()` with an Indonesian translation ([Localization](localization.md)). Name things the way the product does: **thread** in copy, `task` in code.

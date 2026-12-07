@@ -138,11 +138,11 @@ function CardShell({ thread, note }: { thread: StartedThread; note?: string }) {
         <strong className="min-w-0 flex-initial truncate font-semibold">{thread.title}</strong>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{where}</span>
       </header>
-      {(thread.error || note) && (
-        <p className={cn(STRIP_ROW, 'm-0', thread.error ? 'text-bad' : 'text-muted-foreground')}>
-          <span className="min-w-0 flex-1 truncate">{thread.error ?? note}</span>
-        </p>
-      )}
+      {/* The step and checks lines are held here too, so the strip keeps its height when the card arrives. */}
+      <p className={cn(STRIP_ROW, 'm-0', thread.error ? 'text-bad' : 'text-muted-foreground')}>
+        <span className="min-w-0 flex-1 truncate">{thread.error ?? note}</span>
+      </p>
+      <EmptyLine />
     </section>
   )
 }
@@ -389,7 +389,16 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
   )
 }
 
-/** The strip's three lines: the goal, what the thread does now (or what it left), and its checks. */
+/** A held line: the strip keeps its step and checks lines while they have nothing to say, so it never changes height. */
+function EmptyLine() {
+  return <p className={cn(STRIP_ROW, 'm-0')} aria-hidden="true" />
+}
+
+/**
+ * The strip's three lines: the goal, what the thread does now (or what it left), and its checks. The step and checks
+ * lines are always drawn, empty when there is nothing to say, so a turn ending or the first check arriving moves
+ * nothing beneath the strip.
+ */
 function StripLines({ card, working, waiting }: { card: WorkCard; working: boolean; waiting: string | null }) {
   useLanguage()
   const goal = card.goal
@@ -467,6 +476,8 @@ function StripLines({ card, working, waiting }: { card: WorkCard; working: boole
           </p>
         )
       )}
+      {!(working && card.step) && !waiting && (working || (card.files.length === 0 && !card.deploy)) && <EmptyLine />}
+      {card.checks.length === 0 && unseen === 0 && <EmptyLine />}
       {(card.checks.length > 0 || unseen > 0) && (
         <p className={cn(STRIP_ROW, 'm-0')}>
           <CircleCheck size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
@@ -479,20 +490,20 @@ function StripLines({ card, working, waiting }: { card: WorkCard; working: boole
               .join('\n')}
           >
             {checkSummary(card.checks).map((part) => (
-              <span key={part.verdict} className={cn('flex-none', CHECK_TONE[part.verdict])}>
+              <span key={part.verdict} className={cn('min-w-0 shrink truncate', CHECK_TONE[part.verdict])}>
                 {t(part.label, { 0: part.count })}
               </span>
             ))}
             {unseen > 0 && (
               <span
-                className="flex-none text-need"
+                className="min-w-0 shrink truncate text-need"
                 title={card.unobserved.map((claim) => t(claimLine(claim), { 0: claim.text })).join('\n')}
               >
                 {unseen === 1 ? t('1 claim not seen') : t('{0} claims not seen', { 0: unseen })}
               </span>
             )}
           </span>
-          {model && <span className="flex-none text-muted-foreground">{model}</span>}
+          {model && <span className="min-w-0 max-w-[35%] truncate text-muted-foreground">{model}</span>}
         </p>
       )}
     </>

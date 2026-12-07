@@ -6716,7 +6716,11 @@ test("above Ramu's message box, Needs you is one line about other threads; the c
   const failed = { kind: 'failure', chat: { computerId: 'mac', taskId: 'build' } }
   let rows = [own, other, failed]
   const { HomeDecision } = load('components/HomeDecision.tsx', 'ios', {
-    '@ramu/shared/needsYou': { briefRows: () => rows, briefRowHost: (row) => row.chat.computerId },
+    '@ramu/shared/needsYou': {
+      briefRows: () => rows,
+      briefRowHost: (row) => row.chat.computerId,
+      isHostRow: (row) => row.kind === 'low-memory' || row.kind === 'low-disk',
+    },
     '../runtime/backgroundWork': { useBackgroundWork: () => ({ needsYou: {} }) },
     '../runtime/threadPlace': { useThreadPlace: () => () => '' },
     '../i18n': { useSay: () => english },
@@ -11418,7 +11422,7 @@ test('a native tool label shimmers only while it runs past the delay, and a fini
       },
       'react-native-reanimated': {
         default: { View: 'ReanimatedView' },
-        Easing: { linear: 'linear', inOut: (value) => value, sin: 'sin' },
+        Easing: { linear: 'linear', inOut: (value) => value, sin: 'sin', bezier: () => 'bezier' },
         makeMutable: (value) => ({ value }),
         useSharedValue: (value) => hooks.react.useRef({ value }).current,
         useAnimatedStyle: (style) => style(),

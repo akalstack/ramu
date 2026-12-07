@@ -17,6 +17,7 @@ import {
 } from '@ramu/shared/storage'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { Pill, type Tone } from '@/components/tone'
 import { notifyError } from './Notifications'
 import { t, useLanguage } from '../i18n'
@@ -268,10 +269,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
               .map((part) => (
                 <span
                   key={part.key}
-                  className={cn(
-                    'h-full min-w-[3px] first:rounded-l-full transition-[width] duration-500 ease-out motion-reduce:transition-none',
-                    part.className,
-                  )}
+                  className={cn('h-full min-w-[3px] first:rounded-l-full', part.className)}
                   style={{ width: `${Math.min(100, (part.value / disk.totalBytes) * 100)}%` }}
                 />
               ))}
@@ -296,9 +294,12 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
         </>
       )}
       {!data?.measuredAt ? (
-        <p className="m-0 text-caption text-muted-foreground">
-          {query.isError ? t('This host cannot measure its disk use.') : t('Measuring what Ramu holds on disk…')}
-        </p>
+        query.isError ? (
+          <p className="m-0 text-caption text-muted-foreground">{t('This host cannot measure its disk use.')}</p>
+        ) : (
+          // Held at about the size of the result, so the totals and biggest items don't push the page down on arrival.
+          <ContentSkeleton rows={5} label={t('Measuring what Ramu holds on disk…')} />
+        )
       ) : (
         <>
           {!freeing && (

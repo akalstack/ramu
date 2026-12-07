@@ -2,7 +2,7 @@
 export const CHAT_MOTION = {
   durationMs: 180,
   rise: 4,
-  easing: [0.22, 1, 0.36, 1] as const,
+  easing: [0.2, 0.8, 0.2, 1] as const,
 }
 
 /**

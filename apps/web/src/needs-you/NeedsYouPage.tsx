@@ -5,6 +5,7 @@ import { laterUntil, type LaterChoice } from '@ramu/shared/needsYouLater'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/page-header'
 import { Row } from '@/components/list-row'
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
@@ -279,11 +280,8 @@ function Waiting({
         role="list"
       >
         {notices}
-        {pending && (
-          <p role="status" className="m-0 px-2 text-caption text-muted-foreground">
-            {t('Loading…')}
-          </p>
-        )}
+        {/* Nothing is drawn above the rows while hosts answer: a line there would push the row under the pointer down. */}
+        {pending && !triage.groups.length && <ContentSkeleton rows={3} label={t('Loading…')} />}
         {hasBrief && (
           <Row
             data-triage-id={BRIEF_ID}
@@ -303,6 +301,11 @@ function Waiting({
             {items.map(row)}
           </section>
         ))}
+        {pending && triage.groups.length > 0 && (
+          <p role="status" className="m-0 px-2 pt-3 text-caption text-muted-foreground">
+            {t('Loading…')}
+          </p>
+        )}
         {triage.offline.length > 0 && (
           // What this window last saw on hosts it cannot reach: listed apart and left out of the count.
           <section aria-label={t('Last seen on offline hosts')} className="flex flex-col">

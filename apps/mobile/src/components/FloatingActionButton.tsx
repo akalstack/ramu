@@ -1,5 +1,6 @@
 import { Platform, Pressable } from 'react-native'
-import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { ENTER_EASING } from './Motion'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { space, useTheme } from '../theme'
 import { tap, type Icon } from './ui'
@@ -9,7 +10,8 @@ import { tap, type Icon } from './ui'
 const SIZE = 56
 const REST = 16
 const PRESSED = 28
-const SPRING = { damping: 14, stiffness: 520, mass: 1 }
+/** A press answers within one beat and settles without the overshoot a loose spring gave it. */
+const PRESS = { duration: 120, easing: ENTER_EASING }
 
 /**
  * A screen's main way to make something, as Material 3's FAB on Android: an icon at the bottom end of the screen, with
@@ -54,8 +56,8 @@ export function FloatingActionButton({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        onPressIn={() => (pressed.value = withSpring(1, SPRING))}
-        onPressOut={() => (pressed.value = withSpring(0, SPRING))}
+        onPressIn={() => (pressed.value = withTiming(1, PRESS))}
+        onPressOut={() => (pressed.value = withTiming(0, PRESS))}
         onPress={() => {
           tap()
           onPress()

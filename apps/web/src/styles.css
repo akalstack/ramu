@@ -99,6 +99,9 @@
   --action-compact: 24px;
   --shadow-1: 0 0 0 1px rgb(var(--ink) / 0.07);
   --shadow-float: 0 20px 48px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(var(--ink) / 0.09);
+  /* A floating surface's edge is a soft ring and shadow, never a hard border; in the dark a faint top light lifts it. */
+  --float-highlight: inset 0 1px 0 rgb(var(--ink) / 0.06);
+  --shadow-tip: 0 6px 16px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(var(--ink) / 0.09);
   /* Motion: hover and press 120ms, enter and leave 180ms on one curve. Only opacity and transform animate. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --press-duration: 120ms;
@@ -144,6 +147,8 @@
   --bad-wash: #c8312b12;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.04), 0 0 0 1px rgb(var(--ink) / 0.06);
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(var(--ink) / 0.06);
+  --float-highlight: 0 0 #0000;
+  --shadow-tip: 0 4px 12px rgb(0 0 0 / 0.1), 0 0 0 1px rgb(var(--ink) / 0.07);
   @apply [color-scheme:light];
 }
 /* On a white canvas a raised surface needs an edge, since there is no lighter tone to lift it. */
@@ -671,8 +676,6 @@ kbd {
 [data-slot='select-content'] {
   @apply [background:var(--raised)];
   @apply text-foreground;
-  @apply [border:1px_solid_var(--edge)];
-  @apply [box-shadow:0_8px_30px_#0006];
   @apply z-1100;
   @apply p-1;
   @apply [animation-duration:120ms];
@@ -745,8 +748,6 @@ kbd {
   @apply z-1200;
   @apply [background:var(--raised)];
   @apply text-foreground;
-  @apply [border:1px_solid_var(--edge)];
-  @apply [animation-duration:100ms];
   @apply max-w-[360px];
 }
 [data-slot='tooltip-content'] svg {
@@ -1120,12 +1121,16 @@ kbd {
 [data-slot='dropdown-menu-sub-content'],
 [data-slot='select-content'],
 [data-slot='popover-content'],
+[data-slot='hover-card-content'],
 [data-slot='tooltip-content'] {
   @apply [background:var(--float-bg)];
   @apply [-webkit-backdrop-filter:var(--float-blur)];
   @apply [backdrop-filter:var(--float-blur)];
-  @apply [border:1px_solid_var(--edge)];
-  @apply [box-shadow:0_18px_48px_rgba(0,_0,_0,_0.45),_0_2px_8px_rgba(0,_0,_0,_0.25),_inset_0_1px_0_rgb(var(--ink)_/_0.07)];
+  @apply [border:0];
+  @apply [box-shadow:var(--shadow-float),_var(--float-highlight)];
+}
+[data-slot='tooltip-content'] {
+  @apply [box-shadow:var(--shadow-tip),_var(--float-highlight)];
 }
 /* A plain dim, not a blur: a blur over the whole window is redrawn each frame while a running thread changes the app
    beneath it, which made a scrolling dialog such as Settings, and the window around it, flicker. */

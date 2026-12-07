@@ -20,18 +20,28 @@ import { ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
 
+// The system "Reduce Motion" setting, read once at start and kept current. The startup screen waits for the first
+// read, so a screen that decides on mount (an entrance, the mark drawing itself) already sees the real value.
+let reduceMotion = false
+const reduceMotionListeners = new Set<(value: boolean) => void>()
+const setReduceMotion = (value: boolean) => {
+  reduceMotion = value
+  for (const listener of reduceMotionListeners) listener(value)
+}
+void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion)
+AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion)
+
+/** The one enter and leave curve (DIRECTION.md, `cubic-bezier(.2,.8,.2,1)`): it moves at once and settles gently. */
+export const ENTER_EASING = ReEasing.bezier(0.2, 0.8, 0.2, 1)
+
 /** Honors the system "Reduce Motion" setting, as the desktop does with prefers-reduced-motion. */
 export function useReducedMotion() {
-  const [reduced, setReduced] = useState(false)
+  const [reduced, setReduced] = useState(reduceMotion)
   useEffect(() => {
-    let alive = true
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (alive) setReduced(value)
-    })
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced)
+    setReduced(reduceMotion)
+    reduceMotionListeners.add(setReduced)
     return () => {
-      alive = false
-      subscription.remove()
+      reduceMotionListeners.delete(setReduced)
     }
   }, [])
   return reduced
@@ -310,15 +320,6 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
   )
 }
 
-// Read synchronously by one-shot animations (expand/collapse) that run outside a component's render.
-let reduceMotion = false
-void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-  reduceMotion = value
-})
-AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
-  reduceMotion = value
-})
-
 /**
  * Animates the next layout change (a group opening or closing) with the platform's own layout animator:
  * Core Animation on iOS, Android's view animator on Android. Rows below slide instead of jumping.
@@ -406,8 +407,8 @@ export function PressGrow({ pressed, children }: { pressed: boolean; children: R
   const scale = useSharedValue(1)
   useEffect(() => {
     scale.value = withTiming(pressed && !reduced ? 1.18 : 1, {
-      duration: pressed ? 160 : 200,
-      easing: ReEasing.out(ReEasing.cubic),
+      duration: pressed ? 120 : 160,
+      easing: ENTER_EASING,
     })
   }, [pressed, reduced, scale])
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))

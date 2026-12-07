@@ -23,6 +23,7 @@ import { ownHostId } from './hosts'
 import { pruneDrafts } from './composer/drafts'
 import { installAppearance } from './appearance'
 import { installFloatingScrollbars } from './lib/floatingScrollbars'
+import { installKeyboardIntent } from './lib/keyboardIntent'
 import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installThemeSync } from './theme/themeSync'
@@ -108,6 +109,7 @@ installPluginThemes()
 installLanguagePacks()
 installEditorTheme()
 installFloatingScrollbars()
+installKeyboardIntent()
 installSelectionDismiss()
 
 // A call made in the background to a host that went offline (lost, timed out, never sent) is expected, not a crash:

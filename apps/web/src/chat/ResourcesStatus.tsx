@@ -182,10 +182,7 @@ function Meter({
         {shown.map((part) => (
           <span
             key={part.key}
-            className={cn(
-              'h-full min-w-[3px] first:rounded-l-full transition-[width] duration-500 ease-out motion-reduce:transition-none',
-              part.className,
-            )}
+            className={cn('h-full min-w-[3px] first:rounded-l-full', part.className)}
             style={{ width: percent(part.value, total) }}
           />
         ))}

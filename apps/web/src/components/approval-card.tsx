@@ -132,7 +132,9 @@ export function ApprovalCard({
         <h3 className="m-0 min-w-0 flex-1 text-body font-semibold text-foreground [overflow-wrap:anywhere]">
           {question}
         </h3>
-        {where && <span className="min-w-0 flex-none truncate text-caption text-muted-foreground">{where}</span>}
+        {where && (
+          <span className="min-w-0 max-w-[45%] shrink truncate text-caption text-muted-foreground">{where}</span>
+        )}
       </header>
       {command && (
         <pre className="m-0 max-h-[160px] overflow-auto rounded-(--radius-s) bg-(--code-bg) p-[8px_10px] font-mono text-[length:var(--font-caption)] leading-[1.5] whitespace-pre-wrap text-foreground shadow-[inset_0_0_0_1px_var(--line)] [overflow-wrap:anywhere] select-text">

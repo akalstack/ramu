@@ -48,9 +48,10 @@ const EXPLAINED_DISABLED: Record<string, string> = {
 }
 
 /**
- * Keep desktop density and the user's font size while composing the registry Button. A press leaves the button where it
- * is: the registry nudges every button but a menu trigger down a pixel, so neighbouring buttons in a toolbar moved
- * differently under the pointer.
+ * Keep desktop density and the user's font size while composing the registry Button. A press shrinks a button slightly
+ * about its centre, so it answers at once and stays where it is: the registry nudges every button but a menu trigger
+ * down a pixel, so neighbouring buttons in a toolbar moved differently under the pointer. Rows and links don't shrink;
+ * a full-width row takes the pressed fill instead (`RowButton`).
  */
 export function Button({ className, size, variant = 'secondary', ...props }: ComponentProps<typeof NativeButton>) {
   const field = useSettingsField()
@@ -63,6 +64,10 @@ export function Button({ className, size, variant = 'secondary', ...props }: Com
       size={size}
       className={cn(
         'text-[length:var(--font-body)] font-normal whitespace-inherit disabled:opacity-40 active:not-aria-[haspopup]:translate-y-0',
+        variant !== 'tree' &&
+          variant !== 'link' &&
+          !disabled &&
+          'transition-[background-color,color,border-color,transform] duration-(--press-duration) ease-(--ease) active:not-aria-[haspopup]:scale-[0.97]',
         size?.startsWith('icon') ? 'min-h-0' : variant === 'link' ? null : 'h-auto min-h-[26px]',
         variant === 'secondary' && 'bg-fill hover:bg-fill-hover',
         variant === 'link' && LINK,

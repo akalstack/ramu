@@ -55,6 +55,18 @@ export function setHapticsEnabled(on: boolean) {
 export function tap() {
   if (hapticsEnabled) Haptics.selectionAsync().catch(() => {})
 }
+/**
+ * A decision that lets work go on or stops it (an approval's Allow or Deny): a firmer feel than a tap, so the hand knows
+ * it went through without looking.
+ */
+export function committed(decision: 'allow' | 'deny') {
+  if (!hapticsEnabled) return
+  const felt =
+    decision === 'allow'
+      ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+  felt.catch(() => {})
+}
 /** A finished step the person waited for, such as pairing a host. */
 export function succeeded() {
   if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
@@ -192,6 +204,7 @@ export function Button({
   kind = 'primary',
   disabled,
   style,
+  decision,
 }: {
   title: string
   accessibilityLabel?: string
@@ -200,6 +213,8 @@ export function Button({
   kind?: 'primary' | 'secondary' | 'danger' | 'ghost'
   disabled?: boolean
   style?: StyleProp<ViewStyle>
+  /** The button answers an approval: it gives that decision's feel instead of a tap's. */
+  decision?: 'allow' | 'deny'
 }) {
   const { c, textSize } = useTheme()
   const bg = { primary: c.primary, secondary: c.fill, danger: c.badWash, ghost: 'transparent' }[kind]
@@ -212,7 +227,8 @@ export function Button({
       android_ripple={{ color: kind === 'primary' ? 'rgba(255,255,255,0.16)' : c.pressed }}
       disabled={disabled}
       onPress={() => {
-        tap()
+        if (decision) committed(decision)
+        else tap()
         onPress?.()
       }}
       style={({ pressed }) => [
@@ -349,7 +365,7 @@ export function Chip({
       </T>
       {badge ? <CountBadge count={badge} /> : null}
       {count ? (
-        <T size={font.caption} tone={tone} style={{ opacity: 0.7 }}>
+        <T size={font.caption} tone={tone} style={{ opacity: 0.7, flexShrink: 0, fontVariant: ['tabular-nums'] }}>
           {badgeText(count)}
         </T>
       ) : null}
@@ -373,7 +389,7 @@ export function CountBadge({ count }: { count: number }) {
         justifyContent: 'center',
       }}
     >
-      <T size={font.caption} weight="600" style={{ color: '#ffffff' }}>
+      <T size={font.caption} weight="600" style={{ color: '#ffffff', fontVariant: ['tabular-nums'] }}>
         {badgeText(count)}
       </T>
     </View>
@@ -997,12 +1013,17 @@ export function Segmented<K extends string>({
               size={small ? font.caption : font.control}
               weight={selected ? '600' : '500'}
               tone="text"
+              numberOfLines={1}
               style={{ opacity: selected ? 1 : 0.7, flexShrink: 1, textAlign: 'center' }}
             >
               {option.label}
             </T>
             {option.count ? (
-              <T size={font.caption} tone="text" style={{ opacity: selected ? 0.7 : 0.5 }}>
+              <T
+                size={font.caption}
+                tone="text"
+                style={{ opacity: selected ? 0.7 : 0.5, flexShrink: 0, fontVariant: ['tabular-nums'] }}
+              >
                 {option.count}
               </T>
             ) : null}

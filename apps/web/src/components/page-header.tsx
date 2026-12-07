@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
  */
 export function PageHeader({ title, tabs, actions }: { title?: ReactNode; tabs?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="grid h-11 flex-none grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-(--line) px-6">
+    <div className="grid h-11 flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-(--line) px-6">
       <div className="flex min-w-0 items-center gap-2">{title}</div>
       <div className="flex h-full min-w-0 items-center">{tabs}</div>
       <div className="flex min-w-0 items-center justify-end gap-1">{actions}</div>

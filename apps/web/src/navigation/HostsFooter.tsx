@@ -81,7 +81,9 @@ export function HostsFooter({
           {!collapsed && (
             <>
               <span className="min-w-0 truncate">{summary}</span>
-              <span className={cn('flex-none text-caption', allOnline ? 'text-muted-foreground' : 'text-need')}>
+              <span
+                className={cn('flex-none text-caption tabular-nums', allOnline ? 'text-muted-foreground' : 'text-need')}
+              >
                 {state}
               </span>
             </>

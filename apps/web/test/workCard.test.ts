@@ -58,14 +58,16 @@ const render = (value: WorkCard) =>
 
 const rows = (html: string) => html.split('h-[30px]').length - 1
 
-it('leads with a header: where it runs, Reply, Stop and Open, and an empty hairline before anything measured it', () => {
+it('leads with a header: where it runs, Reply, Stop and Open, and holds its step and checks lines empty before anything measured it', () => {
   const html = render(card())
   expect(html).toContain('Fix red CI on main')
   expect(html).toContain('MacBook · ramu')
   for (const action of ['Reply', 'Stop', 'Open']) expect(html).toContain(action)
   expect(html).toContain('data-status="running"')
   expect(html).not.toContain('h-full bg-(--run)')
-  expect(rows(html)).toBe(0)
+  // The strip keeps its height: the step and checks lines are drawn, empty and hidden, until there is something to say.
+  expect(rows(html)).toBe(2)
+  expect(html.match(/aria-hidden="true"><\/p>/g)?.length).toBe(2)
 })
 
 it('once stopped, shows what it left and its checks in one line each, with no Stop', () => {

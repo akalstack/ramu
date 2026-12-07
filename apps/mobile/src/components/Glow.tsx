@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { View } from 'react-native'
 import Reanimated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -9,7 +8,7 @@ import Reanimated, {
   withTiming,
 } from 'react-native-reanimated'
 import { radius, useTheme } from '../theme'
-import { useReducedMotion } from './Motion'
+import { ENTER_EASING, useReducedMotion } from './Motion'
 
 /**
  * Lights what it wraps once each time `pulse` changes to a new value: an accent wash and outline arrive, hold long
@@ -32,8 +31,8 @@ export function Glow({
   const shown = useSharedValue(0)
   useEffect(() => {
     if (pulse === null) return
-    const fadeIn = withTiming(1, { duration: reduced ? 0 : 200, easing: Easing.out(Easing.quad) })
-    const fadeOut = withTiming(0, { duration: reduced ? 0 : 700, easing: Easing.in(Easing.quad) })
+    const fadeIn = withTiming(1, { duration: reduced ? 0 : 200, easing: ENTER_EASING })
+    const fadeOut = withTiming(0, { duration: reduced ? 0 : 300, easing: ENTER_EASING })
     shown.value = withDelay(reduced ? 0 : delay, withSequence(fadeIn, withDelay(reduced ? 1600 : 1100, fadeOut)))
   }, [pulse, delay, reduced, shown])
   const style = useAnimatedStyle(() => ({ opacity: shown.value }))
