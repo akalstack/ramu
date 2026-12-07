@@ -954,139 +954,39 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
           // Threads named by id are parts of one request, planned together on one card.
           if (threads.some((entry) => entry.id || entry.needs?.length))
             return this.proposeParts(sessionId, threads, { request, access, host, model, effort }, extra.signal)
-          if (threads.some((entry) => entry.host))
-            throw new Error(
-              'A host on one thread is only for parts with ids. To start threads on another host, pass host for the whole call.',
-            )
-          const caller = this.agents.get(sessionId)
-          const asked = { ...caller.settings, ...(access ? { access } : {}) }
-          const settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
-          if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
-            throw new Error('A started thread cannot have more access than this thread.')
-          const depth = this.depthOf(caller.taskId) + 1
-          if (depth > MAX_DEPTH)
-            throw new Error(
-              'This thread was itself started by a thread that an agent started, so it cannot start more. Ask the person to start it.',
-            )
-          const recent = this.recentStarts(sessionId)
-          if (recent + threads.length > MAX_THREADS_PER_HOUR)
-            throw new Error(
-              `This thread has started ${recent} threads in the last hour; at most ${MAX_THREADS_PER_HOUR} are allowed. Ask the person to start more.`,
-            )
-          const callerTask = this.workspace.getTask(caller.taskId)
-          if (host)
-            return this.startRemote(
-              sessionId,
-              caller,
-              callerTask,
-              await this.hostNamed(host, { sessionId, signal: extra.signal }),
-              threads,
-              settings,
-              depth,
-              extra.signal,
-              { model, effort },
-            )
-          const all = await this.plan(threads, callerTask, settings, extra.signal)
-          // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
-          const continued: { threadId: string; why: string }[] = []
-          const fresh: Planned[] = []
-          for (const entry of all) {
-            const into = entry.subject ? await this.continueSubject(callerTask, entry, settings) : null
-            if (into) continued.push(into)
-            else fresh.push(entry)
-          }
-          // In Ramu's chat, a running thread that may already do the work is a hint for the agent: words in common
-          // alone were wrong too often to hold anything. Only askPerson puts it on a card for the person.
-          const matches = this.splits && isRamuChat(callerTask) ? this.splits.runningMatches(fresh) : []
-          const askPerson = fresh.flatMap((entry, index) =>
-            matches[index] && entry.askPerson ? [{ ...entry, index, match: matches[index].taskId }] : [],
-          )
-          const held = askPerson.length
-            ? this.splits!.hold({ taskId: caller.taskId, sessionId }, askPerson, settings)
-            : null
-          const matched = held && {
-            cardId: held.id,
-            threads: held.parts.map((part) => ({
-              partId: part.id,
-              title: part.job,
-              runningThread: part.match?.job ?? '',
-            })),
-          }
-          const toStart = fresh.flatMap((entry, index) =>
-            matches[index] && entry.askPerson ? [] : [{ entry, match: matches[index] ?? null }],
-          )
-          const planned = toStart.map(({ entry }) => entry)
-          if (!planned.length)
-            return {
-              started: [],
-              ...(continued.length ? { continued } : {}),
-              ...(matched ? { matched } : {}),
-              note: matched
-                ? 'The person sees a card with Reply, which sends it to that thread, and Start anyway. Change it with card_update or withdraw it with card_cancel while they have not acted.'
-                : 'Sent to the thread already working on that subject; it reports back here.',
-              next: 'End your turn and do not poll.',
-            }
-          if (!this.preApproved(caller, planned)) {
-            const allowed = await this.agents.requestPermission(
-              sessionId,
-              planned.length === 1
-                ? `starting a thread in ${planned[0]!.projectName}`
-                : `starting ${planned.length} threads`,
-              planned.map(describe).join('\n\n'),
-              extra.signal,
+          return this.startThreads(sessionId, threads, { access, host, model, effort }, extra.signal)
+        }),
+    )
+    server.registerTool(
+      'branches_combine',
+      {
+        description:
+          "Ship several threads' work together: starts one thread in their project that merges their branches, in the order given, onto the default branch freshly fetched, resolves conflicts that are only mechanical, runs the project's committed test and build commands, and reports back here with the conflicts it could not resolve. Each thread must have its own worktree branch in the same project and must have stopped. The combined thread does not push or open a pull request unless push or pullRequest says the person asked for it. The person may be asked to approve the start.",
+        inputSchema: {
+          threadIds: z.array(z.string().min(1).max(100)).min(2).max(MAX_THREADS_PER_CALL),
+          title: z.string().min(1).max(200).optional(),
+          push: z.boolean().optional().describe('The person asked for the combined branch to be pushed.'),
+          pullRequest: z.boolean().optional().describe('The person asked for a pull request of the combined branch.'),
+          requestId: REQUEST_ID,
+        },
+      },
+      ({ threadIds, title, push, pullRequest, requestId }, extra) =>
+        this.once(sessionId, 'branches_combine', requestId, async () => {
+          const combine = await this.combineBrief(threadIds, { push, pullRequest })
+          const out = await this.startThreads(
+            sessionId,
+            [
               {
-                brief: threadStartBrief(
-                  planned.map((entry) => ({
-                    ...entry,
-                    project: entry.projectName,
-                    checkout: entry.readOnly ? 'current' : entry.mode,
-                  })),
-                  { ...(await this.modelNamed(settings)), access: settings.access },
-                ),
+                prompt: combine.prompt,
+                title: title ?? combine.title,
+                project: combine.projectId,
+                checkout: 'worktree',
               },
-            )
-            if (!allowed)
-              return {
-                started: [],
-                declined: true,
-                message: 'The person chose not to start these threads. Do not retry.',
-              }
-          }
-          const started = await this.start(planned, {
-            source: { taskId: caller.taskId, sessionId },
-            settings,
-            context: this.contextOf(caller, callerTask),
-            depth,
-            room: 'later',
-            ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
-          })
-          this.agents.threadsStarted(sessionId, started)
-          const hinted = toStart.some(({ match }) => match)
-          return {
-            started: started.map((entry, index) => {
-              const match = toStart[index]?.match
-              return {
-                threadId: entry.taskId,
-                ...entry,
-                ...(match
-                  ? {
-                      possibleMatch: {
-                        threadId: match.taskId,
-                        title: match.title,
-                        brief: match.brief,
-                        branch: match.branch,
-                      },
-                    }
-                  : {}),
-              }
-            }),
-            ...(continued.length ? { continued } : {}),
-            ...(matched ? { matched } : {}),
-            note: hinted
-              ? `${POSSIBLE_MATCH_NOTE} Each thread reports back here when it finishes or needs input.`
-              : 'Each thread reports back here when it finishes or needs input.',
-            next: 'End your turn and do not poll; use thread_status only if the person asks.',
-          }
+            ],
+            {},
+            extra.signal,
+          )
+          return { ...out, branches: combine.branches }
         }),
     )
     server.registerTool(
@@ -2995,6 +2895,230 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
   }
 
   /** The local branch a thread started after another one branches from: that thread's, in the same project. */
+  /** Starts threads in one call, not as parts of a card: thread_start without ids, and branches_combine. */
+  private async startThreads(
+    sessionId: string,
+    threads: z.infer<typeof thread>[],
+    {
+      access,
+      host,
+      model,
+      effort,
+    }: { access?: 'edits' | 'auto' | 'full'; host?: string; model?: string; effort?: z.infer<typeof EFFORT> },
+    signal: AbortSignal,
+  ) {
+    if (threads.some((entry) => entry.host))
+      throw new Error(
+        'A host on one thread is only for parts with ids. To start threads on another host, pass host for the whole call.',
+      )
+    const caller = this.agents.get(sessionId)
+    const asked = { ...caller.settings, ...(access ? { access } : {}) }
+    const settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
+    if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
+      throw new Error('A started thread cannot have more access than this thread.')
+    const depth = this.depthOf(caller.taskId) + 1
+    if (depth > MAX_DEPTH)
+      throw new Error(
+        'This thread was itself started by a thread that an agent started, so it cannot start more. Ask the person to start it.',
+      )
+    const recent = this.recentStarts(sessionId)
+    if (recent + threads.length > MAX_THREADS_PER_HOUR)
+      throw new Error(
+        `This thread has started ${recent} threads in the last hour; at most ${MAX_THREADS_PER_HOUR} are allowed. Ask the person to start more.`,
+      )
+    const callerTask = this.workspace.getTask(caller.taskId)
+    if (host)
+      return this.startRemote(
+        sessionId,
+        caller,
+        callerTask,
+        await this.hostNamed(host, { sessionId, signal: signal }),
+        threads,
+        settings,
+        depth,
+        signal,
+        { model, effort },
+      )
+    const all = await this.plan(threads, callerTask, settings, signal)
+    // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
+    const continued: { threadId: string; why: string }[] = []
+    const fresh: Planned[] = []
+    for (const entry of all) {
+      const into = entry.subject ? await this.continueSubject(callerTask, entry, settings) : null
+      if (into) continued.push(into)
+      else fresh.push(entry)
+    }
+    // In Ramu's chat, a running thread that may already do the work is a hint for the agent: words in common
+    // alone were wrong too often to hold anything. Only askPerson puts it on a card for the person.
+    const matches = this.splits && isRamuChat(callerTask) ? this.splits.runningMatches(fresh) : []
+    const askPerson = fresh.flatMap((entry, index) =>
+      matches[index] && entry.askPerson ? [{ ...entry, index, match: matches[index].taskId }] : [],
+    )
+    const held = askPerson.length ? this.splits!.hold({ taskId: caller.taskId, sessionId }, askPerson, settings) : null
+    const matched = held && {
+      cardId: held.id,
+      threads: held.parts.map((part) => ({
+        partId: part.id,
+        title: part.job,
+        runningThread: part.match?.job ?? '',
+      })),
+    }
+    const toStart = fresh.flatMap((entry, index) =>
+      matches[index] && entry.askPerson ? [] : [{ entry, match: matches[index] ?? null }],
+    )
+    const planned = toStart.map(({ entry }) => entry)
+    if (!planned.length)
+      return {
+        started: [],
+        ...(continued.length ? { continued } : {}),
+        ...(matched ? { matched } : {}),
+        note: matched
+          ? 'The person sees a card with Reply, which sends it to that thread, and Start anyway. Change it with card_update or withdraw it with card_cancel while they have not acted.'
+          : 'Sent to the thread already working on that subject; it reports back here.',
+        next: 'End your turn and do not poll.',
+      }
+    if (!this.preApproved(caller, planned)) {
+      const allowed = await this.agents.requestPermission(
+        sessionId,
+        planned.length === 1 ? `starting a thread in ${planned[0]!.projectName}` : `starting ${planned.length} threads`,
+        planned.map(describe).join('\n\n'),
+        signal,
+        {
+          brief: threadStartBrief(
+            planned.map((entry) => ({
+              ...entry,
+              project: entry.projectName,
+              checkout: entry.readOnly ? 'current' : entry.mode,
+            })),
+            { ...(await this.modelNamed(settings)), access: settings.access },
+          ),
+        },
+      )
+      if (!allowed)
+        return {
+          started: [],
+          declined: true,
+          message: 'The person chose not to start these threads. Do not retry.',
+        }
+    }
+    const started = await this.start(planned, {
+      source: { taskId: caller.taskId, sessionId },
+      settings,
+      context: this.contextOf(caller, callerTask),
+      depth,
+      room: 'later',
+      ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
+    })
+    this.agents.threadsStarted(sessionId, started)
+    const hinted = toStart.some(({ match }) => match)
+    return {
+      started: started.map((entry, index) => {
+        const match = toStart[index]?.match
+        return {
+          threadId: entry.taskId,
+          ...entry,
+          ...(match
+            ? {
+                possibleMatch: {
+                  threadId: match.taskId,
+                  title: match.title,
+                  brief: match.brief,
+                  branch: match.branch,
+                },
+              }
+            : {}),
+        }
+      }),
+      ...(continued.length ? { continued } : {}),
+      ...(matched ? { matched } : {}),
+      note: hinted
+        ? `${POSSIBLE_MATCH_NOTE} Each thread reports back here when it finishes or needs input.`
+        : 'Each thread reports back here when it finishes or needs input.',
+      next: 'End your turn and do not poll; use thread_status only if the person asks.',
+    }
+  }
+
+  /**
+   * The brief of a thread that combines finished threads' branches in order. The branches are local refs of the one
+   * repository every worktree of it shares, so they need no push first.
+   */
+  private async combineBrief(threadIds: string[], asked: { push?: boolean; pullRequest?: boolean }) {
+    const threads = threadIds.map((id) => {
+      try {
+        return this.workspace.getTask(this.movedTo(id))
+      } catch {
+        throw new Error(`There is no thread ${id} on this host to combine.`)
+      }
+    })
+    if (new Set(threads.map((task) => task.id)).size < threads.length) throw new Error('Name each thread once.')
+    const projectId = threads[0]!.projectId
+    if (projectId === NO_PROJECT || threads.some((task) => task.projectId !== projectId))
+      throw new Error('Combine threads of one project.')
+    const branches = await Promise.all(
+      threads.map(async (task) => {
+        const bindings = this.workspace.listBindings(task.id).filter((binding) => binding.taskBranch)
+        if (!bindings.length)
+          throw new Error(`"${task.title}" has no branch of its own to combine; it works in a shared checkout.`)
+        if (this.working(task.id)) throw new Error(`"${task.title}" is still working. Combine it once it has stopped.`)
+        const facts = await this.checkoutFacts(task.id)
+        return {
+          threadId: task.id,
+          title: task.title,
+          branches: bindings.map((binding) => ({ repo: binding.repoName, branch: binding.taskBranch! })),
+          ...(facts.head ? { commit: facts.head } : {}),
+          uncommitted: await this.uncommitted(bindings),
+        }
+      }),
+    )
+    const project = this.workspace.listProjects().find((entry) => entry.id === projectId)!
+    const root = this.workspace.listRepositories(projectId)[0]?.root
+    const [test, build] = root
+      ? await Promise.all(
+          (['test', 'build'] as const).map((which) => committedStackCommand(root, which).catch(() => null)),
+        )
+      : [null, null]
+    const lines = branches.map(
+      (entry, index) =>
+        `${index + 1}. ${entry.branches.map((b) => (branches.some((other) => other.branches.length > 1) ? `${b.repo}: ${b.branch}` : b.branch)).join(', ')} from the thread "${entry.title}" (threadId ${entry.threadId})${entry.uncommitted ? ', which also has uncommitted changes that are not on its branch: tell the person they are left out' : ''}`,
+    )
+    const checks = [test, build].filter(Boolean)
+    const prompt = [
+      `Combine the work of ${branches.length} threads in ${project.name} so it can ship together. This worktree's branch starts from the default branch, freshly fetched. Merge these local branches into it, in this order, with git merge --no-ff (they are branches of this same repository, no fetch needed):`,
+      lines.join('\n'),
+      'Resolve a conflict yourself only when it is mechanical: both sides added lines next to each other, imports, lockfiles or generated files you can regenerate. When a conflict needs a decision about what the code should do, abort that merge (git merge --abort), keep the branches merged so far, go on with the next ones, and list each conflict you left: the branch, the files and what each side wants.',
+      checks.length
+        ? `Then run the project's checks: ${checks.join(' and ')}. Fix only what the merge broke.`
+        : "Then run the project's tests and build. Fix only what the merge broke.",
+      asked.pullRequest
+        ? 'The person asked for a pull request: push the branch and open one when the checks pass.'
+        : asked.push
+          ? 'The person asked for the branch to be pushed: push it when the checks pass. Do not open a pull request.'
+          : 'Do not push and do not open a pull request; the person decides that.',
+      'End with the branches merged, the conflicts you left, and each check with its result.',
+    ].join('\n\n')
+    return {
+      projectId,
+      title: `Combine ${branches.length} branches`,
+      prompt,
+      branches: branches.map(({ threadId, title, branches: own, commit }) => ({
+        threadId,
+        title,
+        branches: own,
+        ...(commit ? { commit } : {}),
+      })),
+    }
+  }
+
+  /** Whether any of these checkouts has changes not yet committed. */
+  private async uncommitted(bindings: RepositoryBinding[]): Promise<boolean> {
+    for (const binding of bindings) {
+      if (!binding.cwd || !existsSync(binding.cwd)) continue
+      const status = await git(binding.cwd, ['status', '--porcelain']).catch(() => '')
+      if (status.trim()) return true
+    }
+    return false
+  }
+
   private branchAfter(request: ThreadRequest, projectId: string): string {
     if (request.bringChanges || request.readOnly || request.checkout === 'current')
       throw new Error(

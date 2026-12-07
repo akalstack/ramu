@@ -38,6 +38,7 @@ A provider's own sub-agents (Claude's Agent tool, Codex's sub-agents and the lik
 A sub-agent's conversation reads like the thread's: what it was asked opens it as your message would, its work folds into **Worked for** once it finishes, and its report is its answer. While sub-agents work, the **N running** chip above the message box lists them first with **Stop**, then the five most recent finished ones, and keeps older ones under **Earlier agents**, on the desktop and the phone alike.
 
 - A sub-agent that stops at a usage limit, in a thread with fallback on, continues as a [thread of its own](#threads-started-by-agents) on the next account or model in the thread's fallback order, with what it had done so far. Its line says where it went.
+- To ship several finished threads together, ask Ramu's chat to combine them. It starts one thread that merges their branches in the order you give onto the latest default branch, settles conflicts that are only mechanical, runs the project's checks and tells you which conflicts it left. It does not push or open a pull request unless you ask.
 - For a second look by another model or provider, the agent starts a read-only thread on that model (`thread_start` with `readOnly` and `model`; `agent_models` lists each provider's current models). It reads the thread's checkout in place, can't change it, and reports back here.
 
 ## Abilities

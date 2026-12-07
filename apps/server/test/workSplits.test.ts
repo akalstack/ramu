@@ -544,6 +544,36 @@ describe('requests across projects', () => {
     ).rejects.toThrow(/same project/)
   })
 
+  it('combines stopped threads’ branches in order in one new thread that does not push unless asked', async () => {
+    const chat = await ramuChat()
+    const start = async (title: string) =>
+      (
+        await tools('chat')('thread_start', {
+          threads: [{ title, prompt: `${title} on the order page.`, project: 'web', checkout: 'worktree' }],
+        })
+      ).started[0].threadId as string
+    const header = await start('Header')
+    const footer = await start('Footer')
+    commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
+    commitAndPush(footer, { 'src/footer.tsx': 'export const Footer = () => null\n' }, false)
+    await expect(tools('chat')('branches_combine', { threadIds: [header, footer] })).rejects.toThrow(/still working/)
+    sessions.get('started-1')!.state = 'idle'
+    sessions.get('started-2')!.state = 'idle'
+    const out = await tools('chat')('branches_combine', { threadIds: [footer, header] })
+    expect(starts).toBe(3)
+    const branch = (id: string) => gitIn(checkoutOf(id), 'rev-parse', '--abbrev-ref', 'HEAD').trim()
+    expect(out.branches).toMatchObject([
+      { threadId: footer, branches: [{ branch: branch(footer) }] },
+      { threadId: header, branches: [{ branch: branch(header) }] },
+    ])
+    const combined = out.started[0].threadId as string
+    expect(branch(combined)).not.toMatch(new RegExp(`^(${branch(header)}|${branch(footer)})$`))
+    const brief = (events.get('started-3')![0] as { text: string }).text
+    expect(brief.indexOf(branch(footer))).toBeLessThan(brief.indexOf(branch(header)))
+    expect(brief).toContain('Do not push and do not open a pull request')
+    await expect(tools('chat')('branches_combine', { threadIds: [header, chat.id] })).rejects.toThrow(/one project/)
+  })
+
   it('refuses parts that need each other in a circle or an unknown part', async () => {
     await ramuChat()
     const call = tools('chat')
