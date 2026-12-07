@@ -11,11 +11,12 @@ function textSizes(className: string) {
 }
 
 /**
- * Ghost buttons fill on hover, in every theme and on every surface. The registry's own hover is a half-strength muted
- * fill in dark mode that beats a caller's `hover:bg-*`, so it reads as no hover at all on cards and dialogs. A button
- * that sets `hover:bg-transparent` has its own hover treatment and keeps it.
+ * Ghost and outline buttons fill on hover, in every theme and on every surface. The registry's own hovers are a muted
+ * fill that matches Ramu's raised surfaces, and in dark mode a half-strength muted fill (ghost) or a fill of the
+ * transparent input colour (outline) that beats a caller's `hover:bg-*`, so they read as no hover at all on cards,
+ * dialogs and settings pages. A button that sets `hover:bg-transparent` has its own hover treatment and keeps it.
  */
-function ghostHover(className: unknown) {
+function fillHover(className: unknown) {
   const own = typeof className === 'string' ? className : ''
   if (/(^|\s)hover:bg-transparent(\s|$)/.test(own)) return 'dark:hover:bg-transparent'
   // A toggle whose expanded state is its resting state (the sidebar button while the sidebar shows) sets its own.
@@ -66,7 +67,7 @@ export function Button({ className, size, variant = 'secondary', ...props }: Com
         variant === 'secondary' && 'bg-fill hover:bg-fill-hover',
         variant === 'link' && LINK,
         typeof className === 'string' ? textSizes(className) : className,
-        variant === 'ghost' && ghostHover(className),
+        (variant === 'ghost' || variant === 'outline') && fillHover(className),
         explained &&
           cn('data-disabled:opacity-40 data-disabled:cursor-default', variant && EXPLAINED_DISABLED[variant]),
       )}

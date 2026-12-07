@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
-import { TELEMETRY_EVENTS } from '@ramu/shared/telemetry'
+import { POSTHOG_PROJECT_KEY, TELEMETRY_EVENTS, telemetryKey } from '@ramu/shared/telemetry'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { TelemetryService, featuresOf } from '../src/background/telemetry'
@@ -50,6 +50,24 @@ it('sends nothing without consent, and nothing from a build without a key', asyn
   await keyless.tick()
   expect(sent).toEqual([])
   expect(keyless.status().available).toBe(false)
+})
+
+it('lets a release build without RAMU_POSTHOG_KEY share, posting the preferences event to the Ramu project once turned on', async () => {
+  const telemetry = service(telemetryKey(undefined))
+  expect(telemetry.status()).toEqual({ available: true, enabled: false, lastSentAt: null })
+  await telemetry.tick()
+  expect(sent).toEqual([])
+
+  consent(true)
+  telemetry.settingsChanged()
+  expect(telemetry.status().enabled).toBe(true)
+  await telemetry.tick()
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.url).toBe('https://eu.i.posthog.com/batch/')
+  expect(sent[0]!.body.api_key).toBe(POSTHOG_PROJECT_KEY)
+  const batch = sent[0]!.body.batch as { event: string; properties: Record<string, unknown> }[]
+  expect(batch.map((entry) => entry.event)).toContain('preferences')
+  expect(telemetry.status().lastSentAt).toBe(now)
 })
 
 it('posts only allowlisted properties to the EU batch endpoint, once a day, and resets counts after a send', async () => {

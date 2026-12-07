@@ -249,6 +249,8 @@ describe('isSettingsActionAllowed', () => {
       'forge.setConnectionEnabled',
       'forge.removeConnection',
       'forge.selectAccount',
+      'forge.livePullRequests',
+      'forge.setLivePullRequests',
       'computer.status',
       'computer.setEnabled',
     ])
@@ -272,6 +274,17 @@ describe('isSettingsActionAllowed', () => {
   it('lets Settings read the chosen host’s resources for Agents running at once, and nothing else there', () => {
     expect(isSettingsActionAllowed('resources.host')).toBe(true)
     for (const operation of ['resources.snapshot', 'resources.stopIdle', 'resources.hostx'])
+      expect(isSettingsActionAllowed(operation)).toBe(false)
+  })
+  it('lets Settings → Grants read the chosen host’s test devices, and nothing else there', () => {
+    expect(isSettingsActionAllowed('testDevices.status')).toBe(true)
+    for (const operation of ['testDevices.open', 'testDevices.setEnabled'])
+      expect(isSettingsActionAllowed(operation)).toBe(false)
+  })
+  it('lets Settings → About read the chosen host’s usage sharing, but not count or report usage for it', () => {
+    for (const operation of ['telemetry.status', 'telemetry.preview', 'diagnostics.export', 'diagnostics.clear'])
+      expect(isSettingsActionAllowed(operation)).toBe(true)
+    for (const operation of ['telemetry.count', 'telemetry.device', 'telemetry.statusx'])
       expect(isSettingsActionAllowed(operation)).toBe(false)
   })
   it('keeps thread, file and unlisted project actions out', () => {

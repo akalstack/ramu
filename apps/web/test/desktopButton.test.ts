@@ -55,6 +55,18 @@ it('fills every ghost button on hover, in dark mode too', () => {
   }
 })
 
+it('fills outline buttons on hover like ghost ones, in dark mode too, keeping the focus ring', () => {
+  const list = renderToStaticMarkup(createElement(Button, { variant: 'outline', size: 'sm' }, 'Clear diagnostics'))
+    .match(/class="([^"]*)"/)![1]!
+    .split(' ')
+  expect(list).toContain('hover:bg-fill-hover')
+  expect(list).toContain('dark:hover:bg-fill-hover')
+  expect(list).toContain('aria-expanded:bg-fill-hover')
+  expect(list).toContain('focus-visible:ring-3')
+  expect(list).not.toContain('hover:bg-muted')
+  expect(list).not.toContain('dark:hover:bg-input/50')
+})
+
 it('leaves a button that opts out of the hover fill alone', () => {
   const list = ghostClasses('hover:bg-transparent')
   expect(list).toContain('dark:hover:bg-transparent')
