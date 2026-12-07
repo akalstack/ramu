@@ -82,7 +82,7 @@ import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThrea
 import type { DeviceInfo } from '../remote/devices'
 import { isRamuChat } from '@ramu/shared/workThreads'
 import { observedChecks } from '@ramu/shared/workCards'
-import type { SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
+import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import type { RamuTopics } from './ramuTopics'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
@@ -877,6 +877,38 @@ export class ThreadService {
     this.workspace.setAppState(`${ROOM_START}${taskId}`, change(start))
     this.changed()
     return this.parked(taskId)!
+  }
+
+  /**
+   * Two threads whose declared scope meets learn of each other when the second starts, so briefs need no hand-written
+   * coordination notes: the running one gets a queued note naming the new thread and the files both may change, and
+   * the new one gets the same about the running one with its branch, read with its brief.
+   */
+  private async coordinate(newTaskId: string, newTitle: string, match: RunningMatch): Promise<void> {
+    const files = `${match.files.join(', ')}${match.more ? ` and ${match.more} more` : ''}`
+    const running = this.latestSession(match.taskId)
+    if (running && ['starting', 'running'].includes(running.state))
+      await this.agents
+        .submit(
+          running.id,
+          `Ramu: the thread "${newTitle}" (threadId ${newTaskId}) just started in this project and may also change ${files}. Commit and push what you change there early, and message it with thread_message if a shared contract changes.`,
+          'queue',
+          [],
+          undefined,
+          false,
+          { kind: 'thread-message', taskId: newTaskId, title: newTitle, detail: clipText(files, 4000) },
+        )
+        .catch(() => {})
+    const note = `Ramu: the running thread "${match.title}" (threadId ${match.taskId}${match.branch ? `, branch ${match.branch}` : ''}) may also change ${files}. Build on its latest commit for those files, keep your changes there small, and message it with thread_message before changing a shared contract.`
+    if (this.parkedStart(newTaskId) && this.wantsRoom(newTaskId)) {
+      this.updateParked(newTaskId, (start) => ({
+        ...start,
+        messages: [...(start.messages ?? []), { text: note, at: Date.now(), from: match.taskId }],
+      }))
+      return
+    }
+    const fresh = this.latestSession(newTaskId)
+    if (fresh) await this.agents.submit(fresh.id, note, 'queue').catch(() => {})
   }
 
   /**
@@ -3492,9 +3524,10 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
     }
     // In Ramu's chat, a running thread whose declared scope or changed files overlap the new thread's scope is named for
     // the agent; titles and briefs are never compared. Only askPerson puts it on a card for the person.
-    const matches = this.splits && isRamuChat(callerTask) ? await this.splits.runningMatches(fresh) : []
+    const matches = this.splits ? await this.splits.runningMatches(fresh) : []
+    const chat = isRamuChat(callerTask)
     const askPerson = fresh.flatMap((entry, index) =>
-      matches[index] && entry.askPerson
+      matches[index] && entry.askPerson && chat
         ? [{ ...entry, index, match: matches[index].taskId, overlap: matches[index].files }]
         : [],
     )
@@ -3508,7 +3541,7 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       })),
     }
     const toStart = fresh.flatMap((entry, index) =>
-      matches[index] && entry.askPerson ? [] : [{ entry, match: matches[index] ?? null }],
+      matches[index] && entry.askPerson && chat ? [] : [{ entry, match: matches[index] ?? null }],
     )
     const planned = toStart.map(({ entry }) => entry)
     if (!planned.length)
@@ -3554,6 +3587,12 @@ In Ramu's chat, before starting, check thread_list for a running thread that alr
       ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
     })
     this.agents.threadsStarted(sessionId, started)
+    await Promise.all(
+      started.map((entry, index) => {
+        const match = toStart[index]?.match
+        return match && entry.taskId ? this.coordinate(entry.taskId, entry.title, match) : null
+      }),
+    )
     const hinted = toStart.some(({ match }) => match)
     return {
       started: started.map((entry, index) => {
