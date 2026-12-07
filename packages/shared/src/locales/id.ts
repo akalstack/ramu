@@ -10217,6 +10217,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review reply': 'Tinjau balasan',
   'Send…': 'Kirim…',
   'Reply to {0}': 'Balasan untuk {0}',
-  'Ramu’s chat sends it once you approve. Nothing was sent yet.': 'Chat Ramu mengirimnya setelah kamu menyetujui. Belum ada yang terkirim.',
+  'Main chat sends it once you approve. Nothing was sent yet.': 'Chat utama mengirimnya setelah kamu menyetujui. Belum ada yang terkirim.',
   'Send the reply to {0}': 'Kirim balasan untuk {0}',
 }

@@ -31,7 +31,7 @@ export function BriefAccountsPart({
   viewOnly: boolean
   act: Act
   host: string
-  /** Opens Ramu's chat, where the reply waits for the person's approval to go out. */
+  /** Opens the main chat, where the reply waits for the person's approval to go out. */
   openChat: (taskId: string) => void
 }) {
   useLanguage()
@@ -168,7 +168,7 @@ function ReplyRow({
                 {t('Send…')}
               </Button>
               <span className="min-w-0 flex-1 text-caption text-muted-foreground">
-                {t('Ramu’s chat sends it once you approve. Nothing was sent yet.')}
+                {t('Main chat sends it once you approve. Nothing was sent yet.')}
               </span>
             </div>
           )}
