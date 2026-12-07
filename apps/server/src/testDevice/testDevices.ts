@@ -191,6 +191,31 @@ export interface OpenRequest {
  * The name a project's starting point on one platform is saved under: this Ramu's own label, so another profile's are
  * left alone, then the platform and the project, which a listing reads back. Simlock allows a-z, 0-9, '.', '_' and '-'.
  */
+/**
+ * What test_device_list tells an agent: each platform's readiness and models, the default models and the device this
+ * thread holds, narrowed to one `platform` and to models whose name has `query`.
+ */
+export function testDeviceList(
+  status: TestDeviceStatus,
+  taskId: string,
+  { platform, query }: { platform?: TestPlatform; query?: string } = {},
+) {
+  const words = query?.toLowerCase()
+  const of = (name: TestPlatform) => ({
+    ready: status[name].ready,
+    unsupported: status[name].unsupported,
+    models: words
+      ? status.models[name].filter((model) => model.name.toLowerCase().includes(words))
+      : status.models[name],
+  })
+  return {
+    ...(platform !== 'android' ? { ios: of('ios') } : {}),
+    ...(platform !== 'ios' ? { android: of('android') } : {}),
+    defaults: platform ? { [platform]: status.defaults[platform] } : status.defaults,
+    held: status.inUse.find((entry) => entry.taskId === taskId) ?? null,
+  }
+}
+
 export function startingPointName(label: string, projectId: string, platform: TestPlatform): string {
   const profile = label.replace(/^ramu:/, '')
   const project = /^[a-z0-9-]{1,36}$/.test(projectId)
