@@ -742,6 +742,29 @@ describe('Ramu goals', () => {
     await tick()
     expect((await calls.get('set_goal')!(claimed)).isError).toBeUndefined()
   })
+
+  it('keeps a goal the thread was given until a later message changes what is asked', async () => {
+    const calls = new Map<string, (args: any) => any>()
+    registerGoalTools(
+      {
+        registerTool: (name: string, _: unknown, call: (args: any) => any) => calls.set(name, call),
+      } as unknown as McpServer,
+      service,
+      id,
+    )
+    // As thread_start does: the brief goes first, then the starting thread's goal.
+    service.setGoal(id, 'The four issues are fixed')
+    const own = { objective: 'Fix four issues', continuationReason: 'Several separate deliverables.' }
+    const refused = await calls.get('set_goal')!(own)
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0].text).toContain('already has its goal')
+    expect(service.getGoal(id)?.objective).toBe('The four issues are fixed')
+    done()
+    await service.submit(id, 'Also fix a fifth issue', 'queue', [], undefined, true)
+    await tick()
+    const refined = { objective: 'Fix five issues', continuationReason: 'The person added a fifth issue.' }
+    expect((await calls.get('set_goal')!(refined)).isError).toBeUndefined()
+  })
 })
 
 describe('goal completion evidence', () => {

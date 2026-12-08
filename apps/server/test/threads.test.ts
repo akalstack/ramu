@@ -17,7 +17,7 @@ import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { ThreadService, briefOf, MAX_DEPTH } from '../src/background/threads'
+import { ThreadService, briefOf, GIVEN_GOAL, MAX_DEPTH } from '../src/background/threads'
 import { messageMode } from '../src/background/messageMode'
 import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
@@ -68,6 +68,7 @@ let doneImpact: {
 }
 let calls: string[]
 let goals: { id: string; objective: string; verify?: string }[]
+let goalMode: 'auto' | 'manual'
 /** Goals the agent service holds, by session. */
 let sessionGoals: Map<string, unknown>
 let api: Project, web: Project, apiRoot: string
@@ -171,6 +172,7 @@ beforeEach(async () => {
   doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
   goals = []
+  goalMode = 'auto'
   sessionGoals = new Map()
   advisorStep = null
   personTurn = null
@@ -263,6 +265,7 @@ beforeEach(async () => {
     setGoal: vi.fn((id: string, objective: string, _fromUser: boolean, verify?: string) =>
       goals.push({ id, objective, verify }),
     ),
+    goalPreferences: () => ({ mode: goalMode }),
   } as unknown as AgentService
   const invoke = async (method: string, args: unknown[]) => {
     calls.push(method)
@@ -700,6 +703,25 @@ describe('thread_start', () => {
     expect(goals.at(-1)).toEqual({ id: 'started-1', objective: 'The billing tests pass', verify: 'pnpm test' })
   })
 
+  it('tells a thread given a goal that it has one, so it does not set its own', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [
+        { prompt: 'Fix the billing tests', goal: 'The billing tests pass' },
+        { prompt: 'Explain the billing tests' },
+      ],
+    })
+    const brief = (taskId: string) =>
+      (events.get([...sessions.values()].find((s) => s.taskId === taskId)!.id)![0] as { text: string }).text
+    expect(brief(out.started[0].threadId)).toContain(GIVEN_GOAL)
+    expect(brief(out.started[1].threadId)).not.toContain(GIVEN_GOAL)
+    goalMode = 'manual'
+    const manual = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Fix the login tests', goal: 'The login tests pass' }],
+    })
+    expect(brief(manual.started[0].threadId)).not.toContain(GIVEN_GOAL)
+  })
+
   it('starts the thread without a goal when goals are left to the person', async () => {
     await callerIn(api)
     vi.mocked((service as unknown as { agents: AgentService }).agents.setGoal).mockImplementationOnce(() => {
@@ -908,6 +930,15 @@ describe('thread_start', () => {
       tools('caller').call('thread_start', { threads: [{ prompt: 'x', project: 'mobile' }] }),
     ).rejects.toThrow(/No project matches "mobile".*api, web/)
     expect(calls).not.toContain('tasks.create')
+  })
+
+  it('starts a thread with no project when a project-less chat names its own project', async () => {
+    await callerIn({ id: NO_PROJECT } as Project)
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Make a theme', project: NO_PROJECT }],
+    })
+    expect(ws.getTask(out.started[0].threadId).projectId).toBe(NO_PROJECT)
   })
 
   it('never gives a started thread more access than the caller', async () => {
