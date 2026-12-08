@@ -94,6 +94,23 @@ it('stays in place when pressed, like the menu buttons beside it', () => {
   }
 })
 
+it('keeps a vertically centred overlay button centred while pressed', () => {
+  const list = renderToStaticMarkup(
+    createElement(Button, {
+      variant: 'secondary',
+      size: 'icon',
+      className: 'absolute top-1/2 -translate-y-1/2 rounded-full',
+      'aria-label': 'Next image',
+    }),
+  )
+    .match(/class="([^"]*)"/)![1]!
+    .split(' ')
+  expect(list).toContain('-translate-y-1/2')
+  expect(list).toContain('active:not-aria-[haspopup]:-translate-y-1/2')
+  expect(list).not.toContain('active:not-aria-[haspopup]:translate-y-0')
+  expect(list).not.toContain('active:not-aria-[haspopup]:translate-y-px')
+})
+
 it('keeps a disabled button with a reason reachable so its tooltip can say why', () => {
   const html = renderToStaticMarkup(
     createElement(Button, { disabled: true, title: 'Choose a host in the Host filter to import into.' }, 'Import…'),

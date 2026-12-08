@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { RamuBridge } from '@ramu/shared/api'
 import { syncConfirmationMessage } from '@ramu/shared/protectedBranch'
 import { syncRepositories } from '../src/git/syncRepositories'
+import { isCancelled } from '../src/lib/errors'
 const state = vi.hoisted(() => ({ confirm: vi.fn() }))
 vi.mock('../src/git/ProtectedSyncDialog', () => ({ confirmProtectedSync: state.confirm }))
 const approval = { branch: 'main', targetBranch: 'main', oid: 'a'.repeat(40) }
@@ -32,13 +33,28 @@ it('groups protected pushes into one confirmation and retries only those reposit
     ['git.sync', 'thread', 'api', approval],
   ])
 })
-it('does not retry a protected push when the user cancels', async () => {
+it('does not retry a protected push when the user cancels, and ends as a cancel rather than a failure', async () => {
   const invoke = vi.fn().mockRejectedValue(new Error(syncConfirmationMessage(approval)))
   state.confirm.mockResolvedValue(false)
-  await expect(syncRepositories(invoke as RamuBridge['invoke'], 'thread', repositories.slice(0, 1))).rejects.toThrow(
-    'Sync cancelled',
+  const outcome = await syncRepositories(invoke as RamuBridge['invoke'], 'thread', repositories.slice(0, 1)).then(
+    () => null,
+    (reason: unknown) => reason,
   )
+  expect(isCancelled(outcome)).toBe(true)
   expect(invoke).toHaveBeenCalledOnce()
+})
+it('still reports other repositories that failed when the protected push is cancelled', async () => {
+  const invoke = vi.fn().mockImplementation(async (_method, _task, repo) => {
+    throw new Error(repo === 'api' ? syncConfirmationMessage(approval) : 'Merge conflict')
+  })
+  state.confirm.mockResolvedValue(false)
+  const outcome = await syncRepositories(invoke as RamuBridge['invoke'], 'thread', repositories).then(
+    () => null,
+    (reason: unknown) => reason,
+  )
+  expect(isCancelled(outcome)).toBe(false)
+  expect(String(outcome)).toContain('Web: Merge conflict')
+  expect(String(outcome)).not.toContain('cancelled')
 })
 it('reports failed retries and never treats a changed branch or commit as approved', async () => {
   const invoke = vi
