@@ -31,13 +31,6 @@ import { saveLanguagePack } from '../../storage'
 import { setEnglishOverlay } from '@ramu/shared/i18n'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
-import {
-  PUSH_CATEGORIES,
-  PUSH_MUTED_KEY,
-  isCategoryOn,
-  parseSwitched,
-  type PushCategory,
-} from '../../runtime/pushCategories'
 import { ago, useT, useSay } from '../../i18n'
 import { accountName } from '@ramu/shared/providers/providers'
 import { useAccountLogins } from '../../runtime/useAccountLogins'
@@ -260,7 +253,8 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
   )
 }
 
-/** The host's notification settings in the desktop's order, then whether and which alerts reach this phone. */
+/** The host's notification settings in the desktop's order, then whether alerts reach this phone. Which kinds reach it is
+ * the host's Muted notifications, the same list the desktop shows. */
 function Notifications({
   host,
   name,
@@ -271,16 +265,8 @@ function Notifications({
   locked: boolean
 }) {
   const say = useSay()
-  const { drafts, setDraft, enablePush, disablePush, setPushCategory } = useStore()
-  const t = useT()
+  const { drafts, setDraft, enablePush, disablePush } = useStore()
   const pushOn = drafts['push-enabled'] === 'yes'
-  const labels: Record<PushCategory, [string, string]> = {
-    input: [t.alertInput, t.alertInputHelp],
-    failed: [t.alertFailed, t.alertFailedHelp],
-    done: [t.alertDone, t.alertDoneHelp],
-    scheduled: [t.alertScheduled, t.alertScheduledHelp],
-    artifacts: [say('Artifacts'), say('Notifications from artifacts you allowed to notify, in their own words.')],
-  }
   return (
     <>
       <HostGroups section="notifications" host={host} name={name} locked={locked} withPanels />
@@ -306,35 +292,6 @@ function Notifications({
           </>
         ) : null}
       </Card>
-      {pushOn ? (
-        <>
-          <SectionLabel>{t.alertsWhen}</SectionLabel>
-          <Card style={{ marginHorizontal: space.l }}>
-            {PUSH_CATEGORIES.map((category, index) => (
-              <View key={category}>
-                {index ? <Divider inset={space.l} /> : null}
-                <ToggleRow
-                  title={labels[category][0]}
-                  help={labels[category][1]}
-                  value={isCategoryOn(drafts[PUSH_MUTED_KEY], category)}
-                  onChange={(on) => setPushCategory(category, on)}
-                />
-              </View>
-            ))}
-          </Card>
-          <ScopeControl
-            field="notifyCompletion"
-            overridden={parseSwitched(drafts[PUSH_MUTED_KEY]).length > 0}
-            inheritedLabel={t.alertsDefaults}
-            onUseInherited={() => {
-              // Back to each alert's own default; permission and registration are untouched.
-              for (const category of parseSwitched(drafts[PUSH_MUTED_KEY]))
-                setPushCategory(category, !isCategoryOn(drafts[PUSH_MUTED_KEY], category))
-            }}
-          />
-          <Hint>{t.alertsPermissionSeparate}</Hint>
-        </>
-      ) : null}
       <Hint>{say('Alerts only reach you if “Background alerts” is on and this computer is paired.')}</Hint>
     </>
   )
