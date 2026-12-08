@@ -1,4 +1,4 @@
-import { CircleAlert } from '@/icons'
+import { CircleAlert, Pencil } from '@/icons'
 import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import { t as translate } from '../../../i18n'
@@ -9,6 +9,10 @@ import type { Attachment } from '@ramu/shared/types'
 import { unsentReason } from '../lib/messages'
 import type { PendingSubmission as Submission } from '../lib/pendingSubmission'
 import { useSentRise } from '../../../chat/ChatMotion'
+import { MessageActions } from './MessageActions'
+import { MessageTime } from './MessageTime'
+import { CopyButton } from './CopyButton'
+import { ICON_BUTTON_CLASS } from '../styles'
 
 /**
  * A message shown the moment it is sent; the host's copy replaces it without a second one. A send that failed stays in
@@ -30,8 +34,14 @@ export function PendingSubmission({
 }) {
   const failed = submission.state === 'failed'
   return (
-    <SentMessage text={submission.text} attachments={submission.attachments} start failed={failed}>
-      {failed && (
+    <SentMessage
+      text={submission.text}
+      attachments={submission.attachments}
+      at={submission.sentAt}
+      start
+      failed={failed}
+    >
+      {failed ? (
         <div className="flex flex-wrap items-center justify-end gap-1 text-control text-muted-foreground" role="alert">
           <CircleAlert size={13} className="flex-none text-bad" aria-hidden="true" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{unsentReason(submission.error)}</span>
@@ -45,24 +55,28 @@ export function PendingSubmission({
             {translate('Remove')}
           </Button>
         </div>
-      )}
+      ) : undefined}
     </SentMessage>
   )
 }
 
 /**
- * A message this device sent that the host has not echoed yet, drawn as the host's copy will be. `start` begins its rise
- * from the message box; a copy shown in its place later (`start` false) carries the same rise on.
+ * A message this device sent that the host has not echoed yet, drawn as the host's copy will be, its time, copy and edit
+ * row included (edit waits for the host's copy), so nothing under it moves when the host's copy takes its place. `start`
+ * begins its rise from the message box; a copy shown in its place later (`start` false) carries the same rise on.
  */
 export function SentMessage({
   text,
   attachments,
+  at,
   start,
   failed = false,
   children,
 }: {
   text: string
   attachments: Attachment[]
+  /** When it was sent, shown where the host's copy shows its time. */
+  at?: number
   start: boolean
   failed?: boolean
   children?: React.ReactNode
@@ -71,7 +85,7 @@ export function SentMessage({
   return (
     // Spaced and sized as the host's copy is (UserShell), so the bubble neither moves nor re-wraps when it takes over.
     <Message align="end" className="mt-3.5" aria-busy={!failed}>
-      <MessageContent ref={rise} className="max-w-[86%] origin-bottom-right items-end">
+      <MessageContent ref={rise} className="max-w-[86%] origin-bottom-right items-end gap-2">
         <div className={`flex max-w-full min-w-0 flex-col items-end gap-2 ${failed ? 'opacity-60' : ''}`}>
           {attachments.length > 0 && <Attachments files={attachments} />}
           {text && (
@@ -80,7 +94,22 @@ export function SentMessage({
             </UserBubble>
           )}
         </div>
-        {children}
+        {children ??
+          (!failed && (
+            <MessageActions latest className="mt-0.5 mr-1">
+              <MessageTime at={at} />
+              <CopyButton text={text} />
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className={`${ICON_BUTTON_CLASS} copy-btn`}
+                aria-label={translate('Edit message')}
+                disabled
+              >
+                <Pencil size={14} />
+              </Button>
+            </MessageActions>
+          ))}
       </MessageContent>
     </Message>
   )

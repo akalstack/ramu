@@ -41,7 +41,7 @@ export function OpeningTurn({
   return (
     <div className="turn flex flex-col gap-3.5 min-w-0">
       {date !== undefined && <TurnDate at={date} now={now} />}
-      <SentMessage text={text} attachments={attachments} start={start} />
+      <SentMessage text={text} attachments={attachments} at={sentAt} start={start} />
     </div>
   )
 }
