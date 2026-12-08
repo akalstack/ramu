@@ -4,7 +4,7 @@ import { RAIL_SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { CalendarClock, CircleDot, FileText, GitPullRequest, Inbox, Briefcase, Search, SquarePen } from '@/icons'
+import { CalendarClock, CircleDot, FileText, GitPullRequest, Inbox, Briefcase } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 
@@ -38,8 +38,8 @@ export interface PlaceCounts {
 }
 
 /**
- * The sidebar: a rail of icons down the window's left edge (search, New thread, Ramu's places and the hosts footer),
- * and beside it the person's chats: each host with its topics under it, then the threads Ramu looks after. Nothing in
+ * The sidebar: a rail of icons down the window's left edge (Ramu's places and the hosts footer; search is ⌘K and a new
+ * thread ⌘N or the Work page's button), and beside it the person's chats: each host with its topics under it, then the threads Ramu looks after. Nothing in
  * it changes with the place on screen; each place's own lists and filters are in its page. Folded, only the rail stays.
  */
 export function AppSidebar({
@@ -47,8 +47,6 @@ export function AppSidebar({
   current,
   counts,
   onPlace,
-  onSearch,
-  onNewThread,
   chats,
   footer,
 }: {
@@ -57,25 +55,14 @@ export function AppSidebar({
   current: Section | null
   counts: PlaceCounts
   onPlace: (place: Place) => void
-  onSearch: () => void
-  onNewThread: () => void
   /** Topics and the threads Ramu looks after. */
   chats: ReactNode
   footer: ReactNode
 }) {
   useLanguage()
-  const searchTitle = `${t('Search everything')} (${formatKeys('mod+k')})`
-  const newTitle = `${t('New thread')} (${formatKeys('mod+n')})`
   return (
     <nav className="app-sidebar flex h-full min-h-0 min-w-0" aria-label={t('Sidebar')}>
       <div className="flex w-[52px] flex-none flex-col items-center gap-1 pt-0.5 pb-2">
-        <RailButton label={searchTitle} onClick={onSearch}>
-          <Search size={16} strokeWidth={1.6} />
-        </RailButton>
-        <RailButton label={newTitle} onClick={onNewThread}>
-          <SquarePen size={16} strokeWidth={1.6} />
-        </RailButton>
-        <span className="my-1 h-px w-6 flex-none bg-(--line)" aria-hidden="true" />
         <PlaceIcons current={current} counts={counts} onPlace={onPlace} />
         <span className="flex-1" />
         {footer}

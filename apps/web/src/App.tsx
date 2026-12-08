@@ -888,8 +888,6 @@ function Shell() {
           else if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
         } else showSection(place)
       }}
-      onSearch={() => setPalette('all')}
-      onNewThread={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
       chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage && !drafting ? (openTopic ?? null) : null} />}
       footer={<HostsFooter collapsed onUsage={() => showSection('usage')} onSettings={openSettings} />}
     />
