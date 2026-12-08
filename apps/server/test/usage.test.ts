@@ -129,14 +129,40 @@ describe('Claude on-demand usage', () => {
 it('keeps only limit notices for providers that report usage only at a limit', () => {
   const service = new UsageService(
     () => [
-      { provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 40, status: 'ok', updatedAt: 1 },
+      { provider: 'opencode', window: 'weekly', usedPercent: 40, status: 'ok', updatedAt: 1 },
       { provider: 'cursor', window: 'five_hour', usedPercent: 100, status: 'limited', source: 'notice', updatedAt: 1 },
       { provider: 'codex', window: 'weekly', usedPercent: 5, status: 'ok', updatedAt: 1 },
+      { provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 40, status: 'ok', updatedAt: 1 },
     ],
     () => {},
     () => {},
   )
-  expect(service.all().map((r) => r.provider)).toEqual(['cursor', 'codex'])
+  expect(service.all().map((r) => r.provider)).toEqual(['cursor', 'codex', 'antigravity'])
+})
+
+it("replaces a login's limit notice once its quota is read, and keeps it while no read works", () => {
+  const notice: UsageReading = {
+    provider: 'antigravity',
+    window: 'five_hour',
+    usedPercent: 100,
+    status: 'limited',
+    source: 'notice',
+    updatedAt: 1,
+  }
+  const service = new UsageService(
+    () => [notice, { ...notice, accountId: 'work' }],
+    () => {},
+    () => {},
+  )
+  service.update([notice])
+  expect(service.all()).toHaveLength(2)
+  service.update([
+    { provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 27, status: 'ok', updatedAt: 2 },
+  ])
+  expect(service.all()).toEqual([
+    { ...notice, accountId: 'work' },
+    { provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 27, status: 'ok', updatedAt: 2 },
+  ])
 })
 
 it('keeps account windows separate and only exposes the selected account', async () => {

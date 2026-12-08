@@ -6,8 +6,7 @@ export const USAGE_STALE_MS = 10 * 60_000
  * Providers that report plan usage only to their own apps. Ramu never reads their quota services with a borrowed login,
  * so it learns a limit from what the runtime says when one is reached.
  */
-export const usageOnlyAtLimit = (provider: AgentProvider): boolean =>
-  provider === 'opencode' || provider === 'cursor' || provider === 'antigravity'
+export const usageOnlyAtLimit = (provider: AgentProvider): boolean => provider === 'opencode' || provider === 'cursor'
 export const usagePercent = (reading: UsageReading): number | null =>
   reading.source === 'notice' || !Number.isFinite(reading.usedPercent)
     ? null
