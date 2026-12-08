@@ -15,7 +15,7 @@ const TEXT: Record<Tone, string> = {
   quiet: 'text-muted-foreground',
 }
 
-/** A thread at work: the running ring. */
+/** A thread at work: the breathing violet dot. */
 export function WorkingDot({ label }: { label?: string }) {
   return <StatusGlyph status="running" label={label ?? null} className="task-state" />
 }

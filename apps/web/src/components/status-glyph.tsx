@@ -7,7 +7,7 @@ import { t, useLanguage } from '../i18n'
  *
  * `<StatusGlyph status="running" | "needs-you" | "failed" | "done" | "idle" size? label? className? />`
  *
- * - running: a violet open ring, the only looping animation; Reduce Motion stills it.
+ * - running: a violet dot with a slow breathing halo, the only looping animation; Reduce Motion stills the halo.
  * - needs-you: an amber dot with a halo. failed: a red dot. done: a green check. idle: a hollow grey circle.
  *
  * Colour always comes with shape. Every state draws in the same square box, so a row that changes state swaps the glyph
@@ -36,16 +36,11 @@ export function StatusGlyph({
     >
       <svg viewBox="0 0 14 14" width={size} height={size} aria-hidden="true" focusable="false">
         {status === 'running' ? (
-          <g className="status-glyph-spin">
-            <circle cx="7" cy="7" r="4.6" fill="none" stroke="var(--run)" strokeOpacity="0.25" strokeWidth="1.75" />
-            <path
-              d="M7 2.4a4.6 4.6 0 0 1 4.6 4.6"
-              fill="none"
-              stroke="var(--run)"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-            />
-          </g>
+          <>
+            {/* A steady violet dot that breathes, not a spinner: a thread at work is alive, not loading. */}
+            <circle className="status-glyph-pulse" cx="7" cy="7" r="6" fill="var(--run)" />
+            <circle cx="7" cy="7" r="3.6" fill="var(--run)" />
+          </>
         ) : status === 'needs-you' ? (
           <>
             <circle cx="7" cy="7" r="7" fill="var(--need-wash)" />
