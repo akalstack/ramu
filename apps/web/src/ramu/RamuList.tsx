@@ -22,14 +22,14 @@ import { chatRowStatus, statusKind, threadStatus } from '@ramu/shared/chat/threa
 import { originOfSection } from '@ramu/shared/navigation'
 import { sectionOf } from '@ramu/shared/sections'
 import { BrandIcon } from '@/components/brand-icon'
-import { DeviceIcon } from '@/components/device-icon'
 import { Button } from '@/components/desktop-button'
-import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
-import { ChevronDown, ChevronRight, Ellipsis, Folder, Hash, Layers, MessagesSquare, Plus } from '@/icons'
+import { CHIP_CLASS } from '@/components/button-classes'
+import { ChevronRight, Ellipsis, Folder, Hash, MessagesSquare, Plus } from '@/icons'
 import { TopicIcon } from './TopicSettings'
 import { t, useLanguage } from '../i18n'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
+import { formatKeys } from '../commands'
 import { queryInvokerFor } from '../git/hostQuery'
 import { ListGroup, ListRow } from '../navigation/SectionLayout'
 import { Row } from '@/components/list-row'
@@ -40,16 +40,14 @@ import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
 import { topicUnread } from './channelTopics'
-import { useComputers } from '../workspace/computers'
+import { StatusDot, useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
-import { HostStore, useWorkspace, useWorkspaceOf } from '../workspace/workspace'
+import { useWorkspace } from '../workspace/workspace'
 import { ownHostId } from '../hosts'
-import { Collapse } from '../sidebar/projects/Collapse'
-import { useRamuChat } from './RamuPage'
 import { TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
-import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
-import { hostGroupKeys, hostGroupOpen, keepHostGroupsOpen, ramuHosts } from './hostGroups'
+import { selectTopic, useTopicFolders } from './topics'
+import { ramuHosts } from './hostGroups'
 import { dropFolder, dropTopic } from './topicLayout'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 
@@ -65,33 +63,21 @@ function useChannelKinds(hostId: string, enabled: boolean): Map<string, ChannelK
 }
 
 /**
- * The sidebar's Topics and the threads Ramu looks after: the person's own topics with their folders, then Channels (the
- * topics chat-app groups talk to), then the threads the chat on screen looks after. The main chat is the sidebar's Ramu
- * place, so it has no row here. Each row says how its chat stands in its meta, with an amber dot while something in it
- * waits on the person and a grey one for news not seen yet. With several hosts connected, each host's topics sit under
- * its own heading: they live on that host and its chat agent works on that host's files, so they stay separate.
+ * The sidebar's Topics and the threads Ramu looks after for the host on screen: the person's own topics with their
+ * folders, then Channels (the topics chat-app groups talk to), then the threads the chat on screen looks after. The
+ * main chat is the sidebar's Ramu place, so it has no row here. With several hosts paired, a switcher above them brings
+ * another host's chat on screen; each host's topics live on that host and its chat agent works on that host's files.
  */
 export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTopic | null }) {
   useLanguage()
   const host = useHost()
   const computers = useComputers()?.computers ?? []
-  const hosts = ramuHosts(computers, ownHostId(), host.id)
+  const hosts = ramuHosts(computers, ownHostId())
   const { model } = useNeedsYouModel({ everyHost: true })
-  const shown = <HostChats topics={topics} topic={topic} counts={topicNeedsYou(model, host.id)} shown />
   return (
     <div className="flex flex-col gap-0.5" aria-label={t('Topics')} role="group">
-      {hosts.length > 1
-        ? hosts.map((computer) => (
-            <HostGroup
-              key={computer.id}
-              computer={computer}
-              shown={computer.id === host.id}
-              counts={topicNeedsYou(model, computer.id)}
-            >
-              {computer.id === host.id ? shown : null}
-            </HostGroup>
-          ))
-        : shown}
+      {hosts.length > 1 && <HostSwitcher hosts={hosts} shown={host.id} model={model} />}
+      <HostChats topics={topics} topic={topic} counts={topicNeedsYou(model, host.id)} />
       <ChatThreads topic={topic} topics={topics} />
     </div>
   )
@@ -99,112 +85,101 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
 
 type HostCounts = ReturnType<typeof topicNeedsYou>
 
+const hostWaiting = (counts: HostCounts) =>
+  counts.main + Object.values(counts.topics).reduce((sum, count) => sum + count, 0)
+
 /**
- * One host's chats under a heading that opens and closes it, remembered per host in the window's own store. The host on
- * screen draws `children`; another host's chats read and act through that host's own store.
+ * The hosts Ramu's chat switches between, one chip each with its online dot and how much waits on the person there.
+ * ⌃1–9 picks a host from anywhere. An offline host stays, so its chat shows what it last knew.
  */
-function HostGroup({
-  computer,
+function HostSwitcher({
+  hosts,
   shown,
-  counts,
-  children,
+  model,
 }: {
-  computer: Computer
-  shown: boolean
-  counts: HostCounts
-  children: ReactNode
+  hosts: Computer[]
+  shown: string
+  model: Parameters<typeof topicNeedsYou>[0]
 }) {
   useLanguage()
-  const active = useWorkspace()
-  const chrome = useWorkspaceOf(ownHostId()) ?? active
-  const needsYou = counts.main > 0 || Object.values(counts.topics).some((count) => count > 0)
-  const open = hostGroupOpen(chrome.ui.collapsed ?? [], computer.id, { shown, needsYou })
-  const keys = hostGroupKeys(computer.id)
-  const toggle = () => {
-    chrome.setExpanded(keys.opened, open)
-    chrome.setExpanded(keys.closed, !open)
+  const ws = useWorkspace()
+  const { select } = useHostSelection()
+  const choose = (id: string) => {
+    if (id === shown) {
+      if (sectionOf(ws.ui.sidebar) !== 'ramu' || ws.ui.activeTaskId) ws.showSection('ramu', null)
+      return
+    }
+    select(id, { kind: 'ramu' })
   }
-  const id = `ramu-host-${computer.id}`
+  const latest = useRef(choose)
+  latest.current = choose
+  const ids = hosts.map((computer) => computer.id).join(' ')
+  useEffect(() => {
+    const list = ids.split(' ')
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      const index = Number(event.key) - 1
+      if (!Number.isInteger(index) || index < 0 || index > 8 || !list[index]) return
+      event.preventDefault()
+      latest.current(list[index])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ids])
   return (
-    <div>
-      <div className="flex min-h-8 items-center px-1 pt-3 pb-1 first:pt-1">
-        <SidebarDisclosureButton
-          className="w-full justify-start gap-1.5 px-1 py-0.5 text-[length:var(--font-caption)]"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={toggle}
-        >
-          <DeviceIcon name={computer.name} size={13} />
-          <span className="min-w-0 truncate">{computer.name}</span>
-          <ChevronDown
-            size={12}
-            aria-hidden="true"
-            className={cn('flex-none transition-transform', !open && '-rotate-90')}
-          />
-          {!open && needsYou && <StatusGlyph status="needs-you" size={12} className="ml-auto" />}
-        </SidebarDisclosureButton>
-      </div>
-      <Collapse open={open} id={id} className="flex flex-col gap-0.5">
-        {shown ? (
-          children
-        ) : (
-          <HostStore host={computer.id}>
-            <OtherHostChats counts={counts} />
-          </HostStore>
-        )}
-      </Collapse>
+    <div role="radiogroup" aria-label={t('Host')} className="flex flex-wrap gap-1 px-1 pt-1 pb-2">
+      {hosts.map((computer, index) => {
+        const waiting = hostWaiting(topicNeedsYou(model, computer.id))
+        const on = computer.id === shown
+        const offline = computer.status !== 'connected'
+        return (
+          <Button
+            key={computer.id}
+            variant="ghost"
+            role="radio"
+            aria-checked={on}
+            title={[
+              computer.name,
+              offline ? t('Offline') : null,
+              waiting ? t('{0} waiting on you', { 0: waiting }) : null,
+              index < 9 ? formatKeys(`ctrl+${index + 1}`) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            className={cn(
+              CHIP_CLASS,
+              'max-w-full min-w-0 gap-1.5 text-muted-foreground',
+              on && 'bg-hover text-foreground',
+            )}
+            onClick={() => choose(computer.id)}
+          >
+            <StatusDot status={computer.status} />
+            <span className={cn('min-w-0 truncate', offline && !on && 'opacity-70')}>{computer.name}</span>
+            {waiting > 0 && <StatusGlyph status="needs-you" size={12} label={null} />}
+          </Button>
+        )
+      })}
     </div>
   )
 }
 
-/** Another host's chats: its own topics, and a row chosen here brings that host on screen with that chat open. */
-function OtherHostChats({ counts }: { counts: HostCounts }) {
-  const host = useHost()
-  const topics = useRamuTopics(host.id, host.status === 'connected').data ?? []
-  return <HostChats topics={topics} topic={null} counts={counts} shown={false} />
-}
-
-/** One host's main chat, topics, folders, New topic and Channels, acting on the host of the `HostProvider` above. */
-function HostChats({
-  topics,
-  topic,
-  counts,
-  shown,
-}: {
-  topics: RamuTopic[]
-  topic: RamuTopic | null
-  counts: HostCounts
-  /** Whether this is the host on screen; another host's rows never show as chosen and open by switching to it. */
-  shown: boolean
-}) {
+/** The host on screen's topics, folders, New topic and Channels. */
+function HostChats({ topics, topic, counts }: { topics: RamuTopic[]; topic: RamuTopic | null; counts: HostCounts }) {
   useLanguage()
   const host = useHost()
   const ws = useWorkspace()
-  const { select, activeHost } = useHostSelection()
-  const chrome = useWorkspaceOf(ownHostId()) ?? ws
   // The sidebar stays in every place, so a chat shows as chosen only while Ramu's chat is the page on screen; a thread
   // opened from the list below (or from a chat) takes the center, and choosing a chat puts the chat back.
-  const onRamu = shown && sectionOf(ws.ui.sidebar) === 'ramu'
+  const onRamu = sectionOf(ws.ui.sidebar) === 'ramu'
   const threadOpen = onRamu && !!ws.ui.activeTaskId
   const openChat = (topicId: string | null) => {
-    if (!shown) {
-      for (const key of keepHostGroupsOpen(chrome.ui.collapsed ?? [], [activeHost, host.id]))
-        chrome.setExpanded(key, false)
-      select(host.id, { kind: 'ramu' })
-    }
     selectTopic(host.id, topicId)
-    if (shown && (threadOpen || !onRamu)) ws.showSection('ramu', null)
+    if (threadOpen || !onRamu) ws.showSection('ramu', null)
   }
-  const main = useRamuChat(host.status !== 'offline')
   const kinds = useChannelKinds(host.id, host.status !== 'offline' && topics.some(isChannelTopic))
   const calls = useTopicCalls()
-  // A topic made on another host opens there, so that host comes on screen with it.
-  const newTopic = (folderId: string | null = null) =>
-    void calls.createNew(folderId).then(() => {
-      if (!shown) select(host.id, { kind: 'ramu' })
-    })
+  const newTopic = (folderId: string | null = null) => void calls.createNew(folderId)
   useEffect(() => {
-    if (!shown) return
     const open = () => newTopic()
     window.addEventListener('ramu:new-topic', open)
     return () => window.removeEventListener('ramu:new-topic', open)
@@ -277,21 +252,8 @@ function HostChats({
       />
     )
   }
-  const mainTask = main.data?.taskId ? ws.task(main.data.taskId) : undefined
-  // Folder and Channels groups keep their open state apart per host.
-  const groupId = (id: string) => (shown ? id : `${id}-${host.id}`)
   return (
     <>
-      {/* The host on screen has its main chat as the sidebar's Ramu place; another host's sits in its own group. */}
-      {!shown && (
-        <Row
-          height="nav"
-          lead={<Layers size={16} strokeWidth={1.6} />}
-          title={t('Main chat')}
-          meta={counts.main > 0 ? <StatusGlyph status="needs-you" size={12} /> : status(mainTask)}
-          onClick={() => openChat(null)}
-        />
-      )}
       <DndContext
         sensors={sensors}
         collisionDetection={collisions}
@@ -303,7 +265,7 @@ function HostChats({
           nothing in it yet, one quiet New topic row stands in for the whole block. */}
         {layout.top.length || layout.folders.length ? (
           <ListGroup
-            id={groupId('ramu-topics')}
+            id="ramu-topics"
             title={t('Topics')}
             count={layout.top.length + layout.folders.reduce((sum, entry) => sum + entry.topicIds.length, 0)}
             actions={!viewOnly && <NewTopicButton label={t('New topic')} onClick={() => newTopic()} />}
@@ -350,7 +312,7 @@ function HostChats({
           </>
         )}
         {layout.channels.length > 0 && (
-          <ListGroup id={groupId('ramu-channel-topics')} title={t('Channels')} count={layout.channels.length}>
+          <ListGroup id="ramu-channel-topics" title={t('Channels')} count={layout.channels.length}>
             <SortableContext items={layout.channels.map(topicKey)} strategy={verticalListSortingStrategy}>
               {layout.channels.map(row)}
             </SortableContext>
