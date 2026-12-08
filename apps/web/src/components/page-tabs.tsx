@@ -95,3 +95,10 @@ export function PageTabsList({ label, tabs, className }: { label?: string; tabs:
     </TabsList>
   )
 }
+
+/**
+ * A page's empty state (Needs you, Pull requests, Routines, Artifacts): it fills what is left of the pane and sits in
+ * its middle, so every page's empty state is at the same height. Its scroll area is a flex column at least the pane's
+ * height.
+ */
+export const PAGE_EMPTY_CLASS = 'flex-1 justify-center py-12'

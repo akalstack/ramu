@@ -100,7 +100,7 @@ export function NeedsYouPage() {
         <Waiting triage={triage} pending={pending} notices={notices} />
       </TabsContent>
       <TabsContent value="later" className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-6 pt-5 pb-10">
+        <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-5 px-6 pt-5 pb-10">
           {notices}
           <LaterList hosts={quiet} where={where} />
           {!laterCount && (
@@ -115,7 +115,7 @@ export function NeedsYouPage() {
         </div>
       </TabsContent>
       <TabsContent value="learned" className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-6 pt-5 pb-10">
+        <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-5 px-6 pt-5 pb-10">
           {notices}
           <LearningReviewList
             reviews={model.learningReviews}

@@ -1,3 +1,4 @@
+import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { ListDetail } from '@/components/list-detail'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CircleAlert, FileText, Pin, Upload } from '@/icons'
@@ -373,7 +374,7 @@ export function PagesPage() {
                 </RowSection>
               )}
               {!loading && !any && (
-                <Empty className="mt-10">
+                <Empty className={PAGE_EMPTY_CLASS}>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <AppWindow />

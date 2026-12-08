@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
@@ -29,7 +30,7 @@ import {
   Zap,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
-import { PageTabs } from '@/components/page-tabs'
+import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
@@ -910,7 +911,7 @@ const ROUTINE_IDEAS = [
 /** No routine on any host: what routines are for, a few ideas, and the way to make the first one. */
 function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () => void }) {
   return (
-    <Empty className="routines-empty mt-10">
+    <Empty className={cn('routines-empty', PAGE_EMPTY_CLASS)}>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <CalendarClock />

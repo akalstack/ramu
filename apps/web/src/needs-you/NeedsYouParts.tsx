@@ -18,13 +18,14 @@ import { TONE_TEXT, ToneMark, type Tone } from '@/components/tone'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { t } from '../i18n'
+import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { timeAgo } from '../Menu'
 import { StatusDot, statusText } from '../workspace/computers'
 
-/** An empty tab: what will show up here and where it comes from. */
+/** An empty tab: what will show up here and where it comes from, centred in the pane as every page's empty state is. */
 export function NeedsYouEmpty({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
   return (
-    <Empty className="py-16">
+    <Empty className={PAGE_EMPTY_CLASS}>
       <EmptyHeader>
         <EmptyMedia variant="icon">{icon}</EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>

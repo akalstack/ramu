@@ -9,7 +9,7 @@ import { Button } from '@/components/desktop-button'
 import { ListDetail } from '@/components/list-detail'
 import { SearchField } from '@/components/search-field'
 import { Row } from '@/components/list-row'
-import { PageTabs } from '@/components/page-tabs'
+import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
 import { CHIP_CLASS } from '@/components/button-classes'
@@ -453,7 +453,7 @@ export function PullRequestsPage() {
   ]
 
   const empty = settled && !rows.length && (
-    <Empty className="py-12">
+    <Empty className={PAGE_EMPTY_CLASS}>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <GitPullRequest />
@@ -574,7 +574,7 @@ export function PullRequestsPage() {
                 />
               </div>
             )}
-            <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
+            <div ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
               <div className="flex flex-col gap-1 pt-2">
                 <RepositoryAccessNotices
                   repos={attention}
