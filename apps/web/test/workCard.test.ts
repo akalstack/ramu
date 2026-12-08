@@ -130,8 +130,8 @@ it('answers from the strip: a question’s choices as buttons, and an approval a
   expect(html).toContain('data-status="needs-you"')
   expect(html).toContain('Asks')
   expect(html).toContain('One app per repo, or one shared app?')
-  expect(html).toContain('>Per repo</button>')
-  expect(html).toContain('>Shared</button>')
+  expect(html).toContain('>Per repo</span></button>')
+  expect(html).toContain('>Shared</span></button>')
   expect(html).toContain('approval:s1')
 })
 
@@ -172,7 +172,8 @@ it('never grows while its thread works: the goal, one live line and one line of 
   // The files a turn changed are listed once it is done.
   expect(html).not.toContain('src/ci.ts')
   expect(html).toContain('People and group profiles')
-  expect(html).toContain('turn 4')
+  // The goal says what it works toward, never how many turns it has taken.
+  expect(html).not.toContain('turn 4')
   expect(html).toContain('width:20%')
   expect(rows(html)).toBe(3)
 })

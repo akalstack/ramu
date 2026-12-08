@@ -116,7 +116,10 @@ it('keeps the path typed when it cannot be read, and says when the host is too o
   answers['memory.importSources'] = new Error('Unknown method memory.importSources')
   render()
   await settle()
-  expect(dialog()).toMatchObject({ error: 'Update this host to import memories.', confirmDisabled: true })
+  expect(dialog()).toMatchObject({
+    error: 'This host runs an older Ramu that can’t do this yet. Update it, or restart its service.',
+    confirmDisabled: true,
+  })
 
   const input = () => render().find((node) => node.type === 'Input')!.props
   input().onChange({ target: { value: ' /tmp/notes.json ' } })

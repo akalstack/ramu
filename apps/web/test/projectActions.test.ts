@@ -176,7 +176,7 @@ it('reports unsupported hosts without exposing management commands and retries a
   expect(RenderSettings('p')).toMatchObject({
     supported: false,
     loading: false,
-    error: 'Unknown method projects.actionSettings',
+    error: 'This host runs an older Ramu that can’t do this yet. Update it, or restart its service.',
   })
   state.status = 'disconnected'
   RenderSettings('p')

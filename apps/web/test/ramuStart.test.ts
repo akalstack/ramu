@@ -22,6 +22,8 @@ vi.mock('../src/needs-you/useNeedsYouItems', () => ({
     model: { waiting: state.waiting, failed: [], pullRequests: [] },
   }),
 }))
+// The brief reads its host on its own; the start's own layout is what these tests check.
+vi.mock('../src/ramu/MorningBriefCard', () => ({ MorningBriefCard: () => null }))
 vi.mock('../src/ramu/topics', () => ({ useRamuTopics: () => ({ data: state.topics }) }))
 const { ChatFacts, RamuStart } = await import('../src/ramu/RamuStart')
 
