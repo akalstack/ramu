@@ -59,8 +59,13 @@ export function confirmCancel(
   }
 }
 
-/** Where a message sent from here sits in the transcript: on the right, as the host's copy of it will. */
-export const SENT_ROW = { alignSelf: 'stretch', alignItems: 'flex-end', gap: 4 } as const
+/**
+ * Where a message sent from here sits in the transcript: on the right, as the host's copy of it will. Its children
+ * stretch to the full row and the bubble puts itself on the right, so the bubble's width limit is measured against the
+ * same width as the host's copy. Lining the children up on the right shrank the bubble's wrapper to its words, which
+ * wrapped a long message onto an extra line and moved the conversation when the host's copy took its place.
+ */
+export const SENT_ROW = { alignSelf: 'stretch', alignItems: 'stretch', gap: 4 } as const
 
 /**
  * The bubble of a message sent from here before the host has it: the sent message's own bubble, given the words the
@@ -134,7 +139,16 @@ export function PendingBubble({
       >
         <SentBubble text={item.text} waiting={!delivering} files={item.files} computerId={item.computerId} />
         {delivering ? null : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 4, maxWidth: '86%' }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignSelf: 'flex-end',
+              alignItems: 'center',
+              gap: 5,
+              paddingRight: 4,
+              maxWidth: '86%',
+            }}
+          >
             <ModeIcon size={12} color={c.text2} />
             <T size={font.caption} tone="text2">
               {item.state === 'review'

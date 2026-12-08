@@ -886,6 +886,7 @@ export function Composer({
   chatId,
   onMcp,
   extraContent,
+  onClearing,
   onFindQuote,
   compaction,
   nextMessages,
@@ -963,8 +964,17 @@ export function Composer({
   onCancelEdit?: () => void
   /** Something else waits to go with the message (terminal output), so Send works with no words typed. */
   extraContent?: boolean
+  /**
+   * Called as the box empties on Send, with how many points shorter the text field is about to get. The screen moves
+   * the transcript's end by as much in the same step, so a message of several lines does not move the conversation
+   * up and then down while the box measures its new height.
+   */
+  onClearing?: (shrinkBy: number) => void
 }) {
   const textInput = useRef<import('react-native').TextInputInstance>(null)
+  // The field's drawn height now, and with nothing typed: what Send is about to take away.
+  const fieldHeight = useRef(0)
+  const emptyFieldHeight = useRef(0)
   const [reading, setReading] = useState<import('@ramu/shared/types').Attachment | null>(null)
   // A picture or file pasted into the field attaches as if chosen from the attach menu.
   usePastedFiles(textInput, (files) => (textOnly ? undefined : void upload(...files)))
@@ -1491,6 +1501,8 @@ export function Composer({
             // Something typed meanwhile is drawn instead, which changes the box just as well.
             setTimeout(done, 500)
           })
+        if (text && fieldHeight.current && emptyFieldHeight.current)
+          onClearing?.(Math.max(0, fieldHeight.current - emptyFieldHeight.current))
         textInput.current?.clear()
         setText('')
         setAttachments([])
@@ -1748,6 +1760,11 @@ export function Composer({
               if (forced && event.nativeEvent.selection.start === forced.start) setForced(undefined)
             }}
             selection={forced}
+            onLayout={(event) => {
+              const height = event.nativeEvent.layout.height
+              fieldHeight.current = height
+              if (!text) emptyFieldHeight.current = height
+            }}
             multiline
             editable={!busy && !viewOnly && !dictating && !guardBusy}
             ref={textInput}

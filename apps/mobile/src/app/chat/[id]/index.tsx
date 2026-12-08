@@ -371,6 +371,11 @@ export function ChatView({
     setComposerHeight(height)
     endInset.set(height + FEED_END_GAP)
   }
+  // Send empties a box of several lines: the end moves down with it at once, not a few frames later when the box has
+  // measured itself, which moved the conversation up for the new message and then down for the smaller box.
+  const onComposerClearing = (shrinkBy: number) => {
+    if (shrinkBy > 0) endInset.set(Math.max(FEED_END_GAP, endInset.get() - shrinkBy))
+  }
   // The message box's home-indicator padding hides behind the keys, so the keyboard covers that much less of the list
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
   const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
@@ -1956,6 +1961,7 @@ export function ChatView({
                       </Glass>
                     ) : (
                       <Composer
+                        onClearing={onComposerClearing}
                         activity={
                           <>
                             <PendingApprovals chat={chat} />
