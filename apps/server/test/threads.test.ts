@@ -2067,11 +2067,50 @@ describe('thread_archive', () => {
     expect(ws.getTask(chat.id).doneAt).toBeFalsy()
   })
 
-  it('refuses marking done a running thread, or one this thread did not start', async () => {
+  it('marks a running thread done once its turn ends, or now with force, as the person’s Mark done does', async () => {
     const { other } = await ramuChat()
     sessions.get('other')!.state = 'running'
+    expect(await tools('chat').call('thread_done', { threadId: other.id })).toMatchObject({
+      marking: true,
+      queued: true,
+      threadId: other.id,
+    })
+    expect(doneCards).toEqual([{ id: 'chat', taskId: other.id, title: 'Revamp the sidebar', afterTurn: true }])
+    expect(await tools('chat').call('thread_update', { threadId: other.id, state: 'done' })).toMatchObject({
+      changed: ['state'],
+    })
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+    sessions.get('other')!.state = 'idle'
+    said('other', 2, 'text', 'Sidebar shipped.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+
+    await tools('chat').call('thread_reopen', { threadId: other.id })
+    sessions.get('other')!.state = 'running'
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({ done: true })
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+  })
+
+  it('keeps a running thread open when the person writes to it before its turn ends', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'running'
+    await tools('chat').call('thread_done', { threadId: other.id })
+    said('other', 5, 'user', 'Keep going with the footer too.')
+    sessions.get('other')!.state = 'idle'
+    said('other', 6, 'text', 'Footer done.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+  })
+
+  it('refuses marking done a thread waiting for the person, or one this thread did not start', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'needs-input'
     await expect(tools('chat').call('thread_done', { threadId: other.id, force: true })).rejects.toThrow(
-      /Mark it once it has finished/,
+      /waiting for the person/,
     )
     sessions.get('other')!.state = 'idle'
     await callerIn(web)
@@ -2079,6 +2118,54 @@ describe('thread_archive', () => {
       /may mark done only itself and the threads it started/,
     )
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
+  })
+
+  it('delivers a thread that asked to once its turn ends, before marking it done', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = out.started[0].threadId as string
+    const order: string[] = []
+    const deliver = vi.fn(async (taskId: string) => {
+      order.push(`deliver:${ws.getTask(taskId).doneAt ? 'done' : 'open'}`)
+      return { mode: 'push' as const, place: null }
+    })
+    service.ship = { deliver, deliveryLine: () => [] }
+    expect(await tools('started-1').call('thread_deliver', {})).toMatchObject({
+      threadId: child,
+      queued: true,
+      next: 'Delivers when this turn ends; end your turn.',
+    })
+    await tools('started-1').call('thread_done', {})
+    await service.tick()
+    await service.tick()
+    expect(deliver).not.toHaveBeenCalled()
+    sessions.get('started-1')!.state = 'idle'
+    said('started-1', 1, 'text', 'Committed and ready.')
+    await service.tick()
+    await service.tick()
+    expect(deliver).toHaveBeenCalledWith(child, undefined)
+    expect(order).toEqual(['deliver:open'])
+    expect(ws.getTask(child).doneAt).toBeTruthy()
+  })
+
+  it('tells a thread its delivery did not start after its turn, and keeps it open', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = out.started[0].threadId as string
+    service.ship = {
+      deliver: vi.fn(async () => {
+        throw new Error('This thread has no Git checkout to deliver.')
+      }),
+      deliveryLine: () => [],
+    }
+    await tools('started-1').call('thread_deliver', { mode: 'merge' })
+    await tools('started-1').call('thread_done', {})
+    sessions.get('started-1')!.state = 'idle'
+    said('started-1', 1, 'text', 'Committed and ready.')
+    await service.tick()
+    await service.tick()
+    expect(submitted.find((entry) => entry.id === 'started-1')?.text).toContain('no Git checkout to deliver')
+    expect(ws.getTask(child).doneAt).toBeFalsy()
   })
 })
 

@@ -467,6 +467,15 @@ interface ArchiveAfterTurn {
   done?: true
 }
 
+/** A thread that asked to deliver itself, kept until its turn ends: a running thread cannot join the line yet. */
+const DELIVER_AFTER_TURN = 'thread-deliver-after-turn:'
+
+interface DeliverAfterTurn {
+  sessionId: string
+  userSeq: number
+  mode?: 'pr' | 'merge' | 'push'
+}
+
 /** How the refusals name what was asked: archiving the thread, or marking it done. */
 interface ThreadAction {
   verb: string
@@ -499,7 +508,7 @@ const DONE_ACTION: ThreadAction = {
   ramuChat: 'Ramu’s chat and its topics are not marked done; the person closes a topic.',
 }
 
-const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue and goal pause, and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running or waits for the person is refused, and so is one that still runs background commands, servers, helpers, browser tabs or computer use, unless force is true; pass force only when the person asked.`
+const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue and goal pause, and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running is marked done once its current turn ends (force stops it now instead); one that waits for the person is refused, and so is one that still runs background commands, servers, helpers, browser tabs or computer use, unless force is true; pass force only when the person asked.`
 
 const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. Ramu’s chat manages this host, so it may message any thread here by threadId (from thread_list); it then follows that thread, whose reports come back to it, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person.
 
@@ -1767,7 +1776,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       'thread_deliver',
       {
         description:
-          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out, a thread it started, or in Ramu’s chat any thread here. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line.',
+          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out (it is delivered once this turn ends, so end your turn after calling it), a thread it started, or in Ramu’s chat any thread here. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line.',
         inputSchema: {
           threadId: z.string().max(100).optional(),
           mode: z.enum(['pr', 'merge', 'push']).optional(),
@@ -1776,7 +1785,21 @@ ${ORCHESTRATOR_DECISIONS}`,
       ({ threadId, mode }) =>
         result(async () => {
           if (!this.ship) throw new Error('This host cannot deliver threads.')
-          const { task } = this.archivable(sessionId, threadId, DELIVER_ACTION)
+          const { task, own } = this.archivable(sessionId, threadId, DELIVER_ACTION)
+          const main = own ? this.mainSession(task.id) : undefined
+          if (main && ['starting', 'running'].includes(main.state)) {
+            this.workspace.setAppState(`${DELIVER_AFTER_TURN}${task.id}`, {
+              sessionId: main.id,
+              userSeq: this.lastUserSeq(main.id),
+              ...(mode ? { mode } : {}),
+            } satisfies DeliverAfterTurn)
+            return {
+              threadId: task.id,
+              queued: true,
+              next: 'Delivers when this turn ends; end your turn.',
+              note: 'It is delivered as the person’s Deliver does, along the project’s deliver mode, with the same checks: what goes back to this thread (a conflict, failing checks, or a delivery that cannot start) arrives as a message. A later message from the person keeps it from delivering. A thread_done in this turn waits for the delivery to start.',
+            }
+          }
           const delivered = await this.ship.deliver(task.id, mode)
           return {
             threadId: task.id,
@@ -2047,16 +2070,21 @@ ${ORCHESTRATOR_DECISIONS}`,
       throw new Error('That thread is waiting for the person. Leave it for them; tell them instead.')
   }
 
-  /** Keeps this thread's wish to be archived or marked done once its turn ends, so it holds across a restart. */
-  private afterTurn(sessionId: string, taskId: string, done: boolean) {
+  /** The newest message the person had sent to the session. */
+  private lastUserSeq(sessionId: string): number {
     const row = this.db
       .prepare(
         "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'",
       )
       .get(sessionId) as { seq: number | null } | undefined
+    return row?.seq ?? 0
+  }
+
+  /** Keeps this thread's wish to be archived or marked done once its turn ends, so it holds across a restart. */
+  private afterTurn(sessionId: string, taskId: string, done: boolean) {
     this.workspace.setAppState(`${ARCHIVE_AFTER_TURN}${taskId}`, {
       sessionId,
-      userSeq: row?.seq ?? 0,
+      userSeq: this.lastUserSeq(sessionId),
       ...(done ? { done: true as const } : {}),
     } satisfies ArchiveAfterTurn)
   }
@@ -2067,14 +2095,21 @@ ${ORCHESTRATOR_DECISIONS}`,
       throw new Error('That thread is archived. thread_unarchive brings it back first, if it should be in Done.')
     if (task.doneAt) return { done: true, threadId: task.id, note: 'It was already done.' }
     const pending = this.workspace.getAppState<ArchiveAfterTurn | null>(`${ARCHIVE_AFTER_TURN}${task.id}`, null)
-    if (own && pending)
+    if (pending && (own || pending.done))
       return {
         marking: true,
         threadId: task.id,
         note: pending.done ? 'It is marked done when this turn ends.' : 'It is archived when this turn ends.',
       }
+    let runningTurn: string | null = null
     if (!own) {
-      this.refuseBusy(task.id, 'Mark')
+      // A running thread is marked done once its turn ends, as its own thread_done is; force stops it now, as the
+      // person's confirmed Mark done does. One waiting for the person stays theirs.
+      const target = this.latestSession(task.id)
+      const outcome = target ? threadOutcome(this.db, this.agents, target.id).status : null
+      if (outcome === 'needs-input')
+        throw new Error('That thread is waiting for the person. Leave it for them; tell them instead.')
+      if (outcome === 'running' && !force) runningTurn = target!.id
       if (!force) {
         const impact = (await this.invoke('tasks.doneImpact', [task.id])) as ThreadDoneImpact
         const holds = [
@@ -2099,6 +2134,16 @@ ${ORCHESTRATOR_DECISIONS}`,
         marking: true,
         threadId: task.id,
         note: 'This thread is marked done when this turn ends, after its final message reaches whoever follows it. End your turn now with a short final message. A later message from the person keeps it open.',
+      }
+    }
+    if (runningTurn) {
+      this.afterTurn(runningTurn, task.id, true)
+      this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
+      return {
+        marking: true,
+        queued: true,
+        threadId: task.id,
+        note: 'That thread is still running, so it is marked done once its current turn ends; its final report still reaches you. A message from the person to it, or a turn that fails or is stopped, keeps it open. force: true stops it now instead, only when the person asked.',
       }
     }
     await this.invoke('tasks.done', [task.id, true, true])
@@ -2269,18 +2314,21 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * Threads that archived themselves are archived once their turn has ended, after `report` has passed their final
-   * message on. One the person wrote to since, or whose turn failed or was stopped, stays open.
+   * Threads that archived themselves, marked themselves done or asked to be delivered get it once their turn has ended,
+   * after `report` has passed their final message on; a thread another one marked done while it ran gets it once that
+   * turn ends. One the person wrote to since, or whose turn failed or was stopped, stays open. A delivery goes first, so
+   * a thread that delivers and marks itself done in one turn joins the line before it moves to Done.
    */
   private readonly endedTurns = new Map<string, string>()
   private async archiveAfterTurns(): Promise<void> {
     const rows = this.db
-      .prepare('SELECT key FROM app_state WHERE key LIKE ? ORDER BY rowid')
-      .all(`${ARCHIVE_AFTER_TURN}%`) as { key: string }[]
+      .prepare('SELECT key FROM app_state WHERE key LIKE ? OR key LIKE ? ORDER BY key LIKE ? DESC, rowid')
+      .all(`${ARCHIVE_AFTER_TURN}%`, `${DELIVER_AFTER_TURN}%`, `${DELIVER_AFTER_TURN}%`) as { key: string }[]
     for (const { key } of rows) {
       if (this.stopping) return
-      const taskId = key.slice(ARCHIVE_AFTER_TURN.length)
-      const wish = this.workspace.getAppState<ArchiveAfterTurn | null>(key, null)
+      const deliver = key.startsWith(DELIVER_AFTER_TURN)
+      const taskId = key.slice((deliver ? DELIVER_AFTER_TURN : ARCHIVE_AFTER_TURN).length)
+      const wish = this.workspace.getAppState<(ArchiveAfterTurn & DeliverAfterTurn) | null>(key, null)
       const drop = () => this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       let status: ThreadOutcome
       try {
@@ -2289,12 +2337,8 @@ ${ORCHESTRATOR_DECISIONS}`,
           drop()
           continue
         }
-        const latest = this.db
-          .prepare(
-            "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'",
-          )
-          .get(wish.sessionId) as { seq: number | null } | undefined
-        if ((latest?.seq ?? 0) > wish.userSeq || this.latestSession(taskId)?.id !== wish.sessionId) {
+        const current = deliver ? this.mainSession(taskId) : this.latestSession(taskId)
+        if (this.lastUserSeq(wish.sessionId) > wish.userSeq || current?.id !== wish.sessionId) {
           drop()
           continue
         }
@@ -2304,23 +2348,47 @@ ${ORCHESTRATOR_DECISIONS}`,
         continue
       }
       if (status === 'running' || status === 'needs-input') continue
-      // The turn may have ended while this pass ran, after `report` looked: archive on the next pass, once it has.
+      // The turn may have ended while this pass ran, after `report` looked: act on the next pass, once it has.
       const seen = `${status}:${this.revision(wish.sessionId)}`
-      if (this.endedTurns.get(taskId) !== seen) {
-        this.endedTurns.set(taskId, seen)
+      if (this.endedTurns.get(key) !== seen) {
+        this.endedTurns.set(key, seen)
         continue
       }
-      this.endedTurns.delete(taskId)
+      this.endedTurns.delete(key)
       drop()
       if (status !== 'completed') continue
+      if (deliver) {
+        await this.deliverAfterTurn(taskId, wish)
+        continue
+      }
       try {
         await this.invoke(wish.done ? 'tasks.done' : 'tasks.archive', [taskId, true])
         this.changed()
       } catch (error) {
-        console.error(
-          `A thread that ${wish.done ? 'marked itself done' : 'archived itself'} stayed open: ${messageOf(error)}`,
-        )
+        console.error(`A thread to be ${wish.done ? 'marked done' : 'archived'} stayed open: ${messageOf(error)}`)
       }
+    }
+  }
+
+  /** A delivery that cannot start goes back to the thread, which stays open to fix it. */
+  private async deliverAfterTurn(taskId: string, wish: DeliverAfterTurn): Promise<void> {
+    try {
+      if (!this.ship) throw new Error('This host cannot deliver threads.')
+      await this.ship.deliver(taskId, wish.mode)
+      this.changed()
+    } catch (error) {
+      this.cancelArchive(taskId)
+      await this.agents
+        .submit(
+          wish.sessionId,
+          `Ramu could not deliver this thread after your turn: ${messageOf(error)} Fix what it names, then deliver again.`,
+          'queue',
+          [],
+          undefined,
+          false,
+          ramuMessage('Delivery did not start'),
+        )
+        .catch((sendError: unknown) => console.error(`A thread's delivery did not start: ${messageOf(sendError)}`))
     }
   }
 
@@ -4534,6 +4602,14 @@ ${ORCHESTRATOR_DECISIONS}`,
 
   private latestSession(taskId: string): AgentSessionInfo | undefined {
     return this.agents.list(taskId).at(-1)
+  }
+
+  /** The thread's own agent, not a helper it started: the one Deliver takes. */
+  private mainSession(taskId: string): AgentSessionInfo | undefined {
+    return this.agents
+      .list(taskId)
+      .filter((session) => !session.parentId)
+      .at(-1)
   }
 
   /** The host's threads for Ramu's chat, newest activity first, with the same report thread_status gives. */
