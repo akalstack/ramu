@@ -116,6 +116,11 @@ export interface NativeFeatures {
    */
   backgroundCommands?: boolean
   /**
+   * The runtime keeps a long shell command going without holding the turn: it moves it to the background or yields
+   * while it runs (Claude Code's auto-background, Codex's unified exec). Agents then need no advice on long commands.
+   */
+  longCommands?: boolean
+  /**
    * The runtime runs code that calls MCP tools itself (OpenCode's `execute`). Ramu's `run_script` would only run nested
    * inside it, so the thread keeps its own.
    */

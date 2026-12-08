@@ -46,7 +46,13 @@ import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
 import { extensionsKey, projectExtensions } from './secretGuard'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
-import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
+import {
+  handlesLongCommands,
+  nativeToolSearch,
+  tracksBackgroundCommands,
+  usesRamuQuestionTools,
+  usesRamuToolSearch,
+} from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
 import { classifyLimit } from '../providers/limitClassifier'
@@ -516,6 +522,7 @@ export class SessionProcess {
           : pins.asyncQuestions
             ? 'async'
             : 'blocking',
+        longCommands: !handlesLongCommands(s),
         backgroundWait: tracksBackgroundCommands(s),
         advisor: pins.advisor,
         secrets: !s.parentId,

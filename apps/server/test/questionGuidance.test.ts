@@ -201,3 +201,16 @@ it('lets Ramu’s chat use subagents for reading and research only, and sends pr
   // A thread does not get the chat's rule.
   expect(sessionGuidance({ ...base, chores: undefined })).not.toContain('subagents are for reading')
 })
+
+it('advises on long commands only for a provider that cannot keep them from holding the turn', () => {
+  const sections = {
+    questions: 'async' as const,
+    advisor: false,
+    goal: null,
+    memory: undefined,
+    toolSearch: false,
+    learning: undefined,
+  }
+  expect(sessionGuidance(sections)).not.toContain('Long-running commands')
+  expect(sessionGuidance({ ...sections, longCommands: true })).toContain('Long-running commands')
+})

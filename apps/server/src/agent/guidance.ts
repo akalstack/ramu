@@ -103,6 +103,8 @@ interface ChatTools {
 export interface GuidanceSections {
   /** Ramu's async questions, Ramu's questions made blocking, or only the provider's own question tool. */
   questions: 'async' | 'blocking' | 'native'
+  /** The provider has no way of its own to keep a long command from holding the turn, so agents are told to start one in the background. */
+  longCommands?: boolean
   /** The provider's own background commands are tracked, so the agent is told to mark the ones it waits on. */
   backgroundWait?: boolean
   advisor: boolean
@@ -143,7 +145,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
         ? BLOCKING_QUESTION_PREAMBLE
         : 'When you need a decision from the user, ask with your built-in question tool and wait for the answer. Never assume an unanswered decision.'
   let instructions = `${USER_MESSAGE_PREAMBLE}\n\n${TOOL_PRESENTATION_PREAMBLE}\n\n${FULL_TEXT_PREAMBLE}\n\n${FILE_LINK_PREAMBLE}\n\n${questions}`
-  instructions += `\n\n${BACKGROUND_PREAMBLE}`
+  if (sections.longCommands) instructions += `\n\n${BACKGROUND_PREAMBLE}`
   if (sections.backgroundWait) instructions += `\n\n${BACKGROUND_WAIT_GUIDE}`
   if (sections.advisor) instructions += `\n\n${ADVISOR_PREAMBLE}`
   if (sections.secrets) instructions += `\n\n${SECRET_PREAMBLE}`

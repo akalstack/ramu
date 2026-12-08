@@ -927,7 +927,7 @@ describe('AgentService', () => {
     await expect(svc.backgroundTool(s.id, 'toolu_1')).rejects.toThrow('Only a running Claude thread')
   })
 
-  it('tells every agent to background long commands', async () => {
+  it('leaves long commands to a provider that handles them itself', async () => {
     const seen: string[] = []
     const capture = ((args: Parameters<QueryFn>[0]) => {
       const prompt = args.options?.systemPrompt
@@ -938,8 +938,7 @@ describe('AgentService', () => {
     svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
     svc.start('t', scopeOf(cwd), 'one', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
     await until(() => seen.length === 1)
-    expect(seen[0]).toContain('Long-running commands')
-    expect(seen[0]).not.toContain('Ramu itself moves')
+    expect(seen[0]).not.toContain('Long-running commands')
     expect(seen[0]).toContain(USER_MESSAGE_PREAMBLE)
     svc.stopAll()
   })
