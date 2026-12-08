@@ -4,6 +4,7 @@ import type { RamuTopic, Task } from '@ramu/shared/types'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { onHostEvent } from '../workspace/workspace'
+import { discardTopicDraft } from './topicDraft'
 
 /** A topic untouched this long offers to close itself. */
 export const TOPIC_STALE_MS = 7 * 24 * 60 * 60_000
@@ -12,7 +13,9 @@ export const TOPIC_STALE_MS = 7 * 24 * 60 * 60_000
 const chosen = new Map<string, string | null>()
 const listeners = new Set<() => void>()
 
+/** Opens a chat on a host's Ramu page; a New topic draft open there is let go. */
 export function selectTopic(hostId: string, topicId: string | null): void {
+  discardTopicDraft()
   chosen.set(hostId, topicId)
   for (const listener of listeners) listener()
 }

@@ -28,7 +28,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { TOPIC_STALE_MS, topicLastActive, selectTopic, selectedTopic, useRamuTopics, useTopicFolders } from './topics'
 import { arrangedTopics, arrangement, dropTopic } from './topicLayout'
 import { showTopicDetails, type TopicSettingsChange, type TopicSettingsField } from './TopicSettings'
-import { nextTopicName } from '@ramu/shared/topicEmoji'
+import { openTopicDraft } from './topicDraft'
 import { notify } from '@/components/app-toaster'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -70,28 +70,14 @@ export function useTopicCalls() {
       return topic
     },
     /**
-     * **+ New topic**: starts a topic named "New topic" at once, in `folderId` when given, and opens it with its details
-     * on its name. Its first message names it and picks its emoji unless the person does first.
+     * **+ New topic**: opens a draft of a topic, in `folderId` when given, with nothing made on the host yet. Its first
+     * message makes the topic, names it and picks its emoji; leaving the draft before then leaves nothing behind.
      */
-    createNew: async (folderId: string | null = null) => {
+    createNew: (folderId: string | null = null) => {
       if (!canWrite()) return
-      try {
-        const key = ipcQueryKeyOn(host.id, 'ramuChat.topics')
-        const open = (queries.getQueryData<RamuTopic[]>(key) ?? []).map((topic) => topic.title)
-        const topic = await host.invoke('ramuChat.topicCreate', { title: nextTopicName(open) })
-        if (folderId) {
-          const topics = await host.invoke('ramuChat.topics')
-          const folders = queries.getQueryData<TopicFolder[]>(ipcQueryKeyOn(host.id, 'ramuChat.topicFolders')) ?? []
-          const next = dropTopic(listLayout(topics, folders), topic.id, { kind: 'folder', id: folderId }, () => false)
-          if (next) await host.invoke('ramuChat.topicArrange', arrangement(next))
-        }
-        await refreshFolders()
-        selectTopic(host.id, topic.id)
-        ws.showRamu()
-        showTopicDetails(topic.id, 'title')
-      } catch (error) {
-        notifyError(errorText(error), t('New topic'))
-      }
+      openTopicDraft(host.id, folderId)
+      // A thread opened from Ramu's list would otherwise stay in front of the draft.
+      ws.showRamu()
     },
     update: async (topicId: string, change: TopicSettingsChange) => {
       await host.invoke('ramuChat.topicUpdate', topicId, change)

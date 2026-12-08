@@ -1,5 +1,5 @@
 // Esc on an open thread goes back to the list it was opened from, as ⌘[ does, when nothing else wanted the key.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 /** What Esc found when it was pressed, and whether anything on the page answered it. */
 export interface EscapePress {
@@ -27,7 +27,12 @@ const OVERLAY =
  * listener has run, so an approval card's Deny, dictation or a find bar keeps the key; whether focus was editing and an
  * overlay was open is read at the press, before Esc closes it.
  */
-export function useEscapeLeavesThread(active: boolean, leave: () => void) {
+export function useEscapeLeavesThread(
+  active: boolean,
+  leave: () => void,
+  /** A view whose own message box Esc leaves from too, as the New topic draft's does. */
+  own?: RefObject<HTMLElement | null>,
+) {
   const latest = useRef(leave)
   latest.current = leave
   useEffect(() => {
@@ -38,7 +43,7 @@ export function useEscapeLeavesThread(active: boolean, leave: () => void) {
       const press = {
         key: event.key,
         modified: event.metaKey || event.ctrlKey || event.altKey || event.shiftKey,
-        editing: !!focused?.closest(EDITING),
+        editing: !!focused?.closest(EDITING) && !own?.current?.contains(focused),
         overlayOpen: !!document.querySelector(OVERLAY),
       }
       setTimeout(() => {
@@ -47,5 +52,5 @@ export function useEscapeLeavesThread(active: boolean, leave: () => void) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active])
+  }, [active, own])
 }

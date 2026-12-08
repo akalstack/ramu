@@ -143,6 +143,25 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
 }
 
 /**
+ * The start of a New topic draft, drawn as an empty topic's chat starts: the plain # mark, its name to be, and what a
+ * topic is for. Nothing is made until its first message is sent, which also names it.
+ */
+export function TopicDraftStart() {
+  useLanguage()
+  return (
+    <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-end gap-5 px-6 pb-2">
+      <div className="flex flex-col items-start gap-1.5">
+        <StartMark mark={startMark({ kind: 'chat', topic: {} })} size={44} />
+        <h2 className="m-0 text-heading font-medium text-foreground">{t('New topic')}</h2>
+        <p className="m-0 text-control text-muted-foreground">
+          {t('A chat kept to this subject. Threads it starts report back here.')}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/**
  * Today's morning brief at the top of Ramu's main chat, the one place it shows; a topic's chat has none. Absent before
  * the brief goes out and once it is put away.
  */

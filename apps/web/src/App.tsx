@@ -102,6 +102,8 @@ import {
   type Section,
 } from '@ramu/shared/sections'
 import { selectTopic, useRamuTopics, useSelectedTopic } from './ramu/topics'
+import { discardTopicDraft, useTopicDraft } from './ramu/topicDraft'
+import { TopicDraftView } from './ramu/TopicDraftView'
 import { setShownRamuChat } from './ramu/shownChat'
 import { StaleTopicNote } from './ramu/TopicTabs'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
@@ -607,8 +609,17 @@ function Shell() {
   // The sidebar lists the topics in every place, so they load whatever is on screen.
   const ramuTopics = useRamuTopics(shownHost, shownHostStatus !== 'offline')
   const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
+  // + New topic's draft stands in for the chat until its first message makes the topic; leaving Ramu's chat, or this
+  // host, lets it go.
+  const onRamuChat = ramuPage && !threadShown
+  const topicDraft = useTopicDraft(shownHost)
+  const drafting = onRamuChat && !!topicDraft
+  useEffect(() => {
+    if (!onRamuChat) discardTopicDraft()
+  }, [onRamuChat])
+  useEffect(() => discardTopicDraft, [shownHost])
   // A thread opened from Ramu's list or chat takes the center until a chat in the list is chosen again.
-  const ramuChatId = ramuPage && !threadShown ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
+  const ramuChatId = onRamuChat && !drafting ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
   // A reply in the chat on screen is already read, so it raises no notice and no unread mark.
   useEffect(() => {
     setShownRamuChat(shownHost, ramuChatId ?? null)
@@ -852,7 +863,7 @@ function Shell() {
     ? computers.computers.reduce((sum, computer) => sum + (computer.status === 'connected' ? computer.running : 0), 0)
     : ws.tasks.filter((task) => task.status === 'running').length
   // The place marked in the sidebar: Ramu only while its main chat is on screen, since a topic marks its own row.
-  const currentPlace: Section | null = ramuPage ? (openTopic || threadShown ? null : 'ramu') : section
+  const currentPlace: Section | null = ramuPage ? (openTopic || threadShown || drafting ? null : 'ramu') : section
   const openSettings = () => {
     setSettingsSection('appearance')
     setSettingsOpen(true)
@@ -871,7 +882,7 @@ function Shell() {
       }}
       onSearch={() => setPalette('all')}
       onNewThread={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
-      chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage ? (openTopic ?? null) : null} />}
+      chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage && !drafting ? (openTopic ?? null) : null} />}
       ramuHost={<RamuHostSwitcher />}
       footer={
         <HostsFooter collapsed={sidebarCollapsed} onUsage={() => showSection('usage')} onSettings={openSettings} />
@@ -977,7 +988,8 @@ function Shell() {
                     className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
                   />
                   <SectionMount section="ramu" active={ramuPage}>
-                    {!threadShown && !ramuChatId && (
+                    {drafting && <TopicDraftView scopeId={ramuChat.data?.taskId} />}
+                    {!threadShown && !ramuChatId && !drafting && (
                       <RamuChatStatus error={ramuChat.error} onRetry={() => void ramuChat.refetch()} />
                     )}
                   </SectionMount>
