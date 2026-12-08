@@ -317,6 +317,15 @@ export function PullRequestsPage() {
       entry.stage !== 'checks-pending' &&
       (pr.checks === 'failure' || pr.checks === 'pending')
     const waiting = pullRequestWaitingDetail(entry.stage, pr.waiting, t)
+    const stageWord = (
+      <StageWord
+        stage={entry.stage}
+        reviewed={reviewedByYou(pr, entry.stage)}
+        asked={pr.group === 'review'}
+        yours={group === 'review' || group === 'yours'}
+        title={waiting ?? undefined}
+      />
+    )
     return (
       <Row
         key={pr.url}
@@ -325,15 +334,22 @@ export function PullRequestsPage() {
           .filter(Boolean)
           .join(' · ')}
         lead={<PullRequestIcon pr={pr} size={15} />}
+        // A narrow list cannot hold the title, the reference and the stage on one line, so the row takes two: the
+        // title alone, then the reference and where it stands, with the diff and the time still at the end.
+        className="@max-[640px]/prs:h-12 @max-[640px]/prs:min-h-12"
         title={
-          // The reference stays beside the title, which gives way first, as the mockup's rows read.
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className={cn('min-w-0 truncate', pr.draft && 'text-muted-foreground')}>{pr.title}</span>
-            <span
-              className="flex-none text-caption text-(--text-3)"
-              title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}
-            >
-              {entry.repoName} {pullRequestRef(entry.service, pr.number)}
+          <span className="flex min-w-0 items-baseline gap-2 @max-[640px]/prs:flex-col @max-[640px]/prs:items-stretch @max-[640px]/prs:gap-0.5">
+            <span className={cn('min-w-[min(14ch,100%)] truncate', pr.draft && 'text-muted-foreground')}>
+              {pr.title}
+            </span>
+            <span className="flex min-w-0 shrink-[4] items-baseline gap-1.5 text-caption">
+              <span
+                className="min-w-0 truncate text-(--text-3)"
+                title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}
+              >
+                {entry.repoName} {pullRequestRef(entry.service, pr.number)}
+              </span>
+              <span className="hidden flex-none @max-[640px]/prs:inline-flex">{stageWord}</span>
             </span>
           </span>
         }
@@ -347,15 +363,9 @@ export function PullRequestsPage() {
               </span>
             )}
             {/* Where it stands, always at the row's end so a list of them scans down one column. */}
-            <StageWord
-              stage={entry.stage}
-              reviewed={reviewedByYou(pr, entry.stage)}
-              asked={pr.group === 'review'}
-              yours={group === 'review' || group === 'yours'}
-              title={waiting ?? undefined}
-            />
+            <span className="inline-flex @max-[640px]/prs:hidden">{stageWord}</span>
             <span
-              className="w-16 text-right font-mono text-[length:11.5px] tabular-nums"
+              className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-[length:11.5px] tabular-nums"
               title={
                 pr.additions !== undefined && pr.deletions !== undefined
                   ? t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })
@@ -364,12 +374,13 @@ export function PullRequestsPage() {
             >
               {pr.additions !== undefined && pr.deletions !== undefined && (
                 <>
-                  <span className="text-ok">+{pr.additions}</span> <span className="text-bad">−{pr.deletions}</span>
+                  <span className="text-ok">+{lineCount(pr.additions)}</span>{' '}
+                  <span className="text-bad">−{lineCount(pr.deletions)}</span>
                 </>
               )}
             </span>
             <span
-              className="inline-flex w-3.5 justify-center"
+              className="inline-flex w-3.5 justify-center @max-[640px]/prs:hidden"
               title={
                 elsewhere.length
                   ? t('Opens on {0}. Also on {1}', { '0': hostName(entry.host), '1': elsewhere.join(', ') })
@@ -380,7 +391,7 @@ export function PullRequestsPage() {
             </span>
           </>
         }
-        meta={<span className="inline-block w-7 text-right">{timeAgo(pr.updatedAt)}</span>}
+        meta={<span className="inline-block min-w-7 text-right">{timeAgo(pr.updatedAt)}</span>}
         selected={selected?.pr.url === pr.url}
         onClick={() => {
           setAsking(null)
@@ -573,7 +584,7 @@ export function PullRequestsPage() {
                 />
               </div>
             )}
-            <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
+            <div ref={listRef} className="@container/prs min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
               <div className="flex flex-col gap-1 pt-2">
                 <RepositoryAccessNotices
                   repos={attention}
@@ -692,4 +703,9 @@ function PullRequestHost({
       className={cn(CHIP_CLASS, 'max-w-[220px] min-h-6 bg-hover shadow-none')}
     />
   )
+}
+
+/** A diff's line count as a short column entry: whole below ten thousand, then in thousands (42k), as GitHub's lists do. */
+export function lineCount(lines: number): string {
+  return lines < 10_000 ? String(lines) : `${Math.round(lines / 1000)}k`
 }
