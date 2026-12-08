@@ -72,6 +72,23 @@ export function chatThreadGroups<T extends ChatThreadTask>(tasks: readonly T[]):
   })
 }
 
+/**
+ * What a chat's threads pill says: how many run and how many wait on the person, as catalog words with their count,
+ * running first. A part with no threads is left out, so with neither there is nothing to say and the pill hides;
+ * finished threads stay in the list it opens but are not counted, since they ask nothing more of anyone.
+ */
+export function chatThreadSummary(
+  groups: readonly Pick<ChatThreadGroup<unknown>, 'key' | 'threads'>[],
+): { text: string; values: { 0: number } }[] {
+  const count = (key: ChatThreadGroupKey) => groups.find((group) => group.key === key)?.threads.length ?? 0
+  const running = count('running')
+  const need = count('needs-you')
+  return [
+    ...(running ? [{ text: '{0} running', values: { 0: running } }] : []),
+    ...(need ? [{ text: need === 1 ? '1 needs you' : '{0} need you', values: { 0: need } }] : []),
+  ]
+}
+
 /** A row's second line: catalog words with their values, then any raw detail (a command or file) after them. */
 export interface ChatThreadLine {
   label: string

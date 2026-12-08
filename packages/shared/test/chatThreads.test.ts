@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatThreadGroups, chatThreadLine } from '../src/chat/chatThreads'
+import { chatThreadGroups, chatThreadLine, chatThreadSummary } from '../src/chat/chatThreads'
 import { chatRowStatus } from '../src/chat/threadStatus'
 import type { Task } from '../src/types/workspace'
 
@@ -69,6 +69,36 @@ describe('chatThreadGroups', () => {
 
   it('leaves out the empty groups', () => {
     expect(chatThreadGroups([task('working', { status: 'running' })]).map((group) => group.key)).toEqual(['running'])
+  })
+})
+
+describe('chatThreadSummary', () => {
+  const summary = (tasks: Task[]) => chatThreadSummary(chatThreadGroups(tasks))
+
+  it('counts running threads and the ones that need the person, leaving finished ones out', () => {
+    expect(
+      summary([
+        task('finished'),
+        task('working', { status: 'running' }),
+        task('room', { hold: { kind: 'room', host: 'mac' } }),
+        task('question', { status: 'needs-input' }),
+      ]),
+    ).toEqual([
+      { text: '{0} running', values: { 0: 2 } },
+      { text: '1 needs you', values: { 0: 1 } },
+    ])
+  })
+
+  it('drops a part whose count is zero', () => {
+    expect(summary([task('working', { status: 'running' })])).toEqual([{ text: '{0} running', values: { 0: 1 } }])
+    expect(summary([task('question', { status: 'needs-input' }), task('failed', { status: 'failed' })])).toEqual([
+      { text: '{0} need you', values: { 0: 2 } },
+    ])
+  })
+
+  it('says nothing when every thread has finished, so the pill hides', () => {
+    expect(summary([task('finished')])).toEqual([])
+    expect(summary([])).toEqual([])
   })
 })
 
