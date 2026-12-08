@@ -1863,8 +1863,9 @@ export function UserBubble({
             paddingHorizontal: space.m + 2,
             paddingVertical: space.s + 2,
             gap: space.s,
-            // Drawn on every bubble, so marking one held on the phone does not change its size.
-            borderWidth: 1,
+            // Drawn on every bubble, so marking one held on the phone does not change its size; a hairline, as the
+            // phone's cards draw theirs, so the edge stays as light as theirs on a dense screen.
+            borderWidth: StyleSheet.hairlineWidth,
             borderStyle: waiting ? 'dashed' : 'solid',
             borderColor: waiting ? c.line2 : c.line,
           }}

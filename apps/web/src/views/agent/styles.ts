@@ -44,7 +44,7 @@ export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-for
  * line height is a reply's, as T3 Code sets both.
  */
 export const USER_BUBBLE_CLASS =
-  'msg user whitespace-pre-wrap rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) bg-(--bubble)! px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)] text-chat leading-[1.62] tracking-[-0.006em] text-(--text)!'
+  'msg user whitespace-pre-wrap rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) bg-(--bubble)! px-3 py-2 text-chat leading-[1.62] tracking-[-0.006em] text-(--text)!'
 
 /** Message bubble base: add `user`, `assistant` or `error text-bad`. An answer's text sits in a `MarkdownText` inside it. */
 export const MSG_CLASS =
