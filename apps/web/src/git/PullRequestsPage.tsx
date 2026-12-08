@@ -343,13 +343,7 @@ export function PullRequestsPage() {
         }
         aside={
           <>
-            {!!pr.openThreads && (
-              <span className="inline-flex items-center gap-0.5 tabular-nums" title={t('Open review threads')}>
-                <MessageSquare size={12} aria-hidden="true" />
-                {pr.openThreads}
-              </span>
-            )}
-            {/* Where it stands, always at the row's end so a list of them scans down one column. */}
+            {/* Its size, in a column of its own so a list of them scans down one column. */}
             <span
               className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-[length:11.5px] tabular-nums"
               title={
@@ -363,6 +357,15 @@ export function PullRequestsPage() {
                   <span className="text-ok">+{lineCount(pr.additions)}</span>{' '}
                   <span className="text-bad">−{lineCount(pr.deletions)}</span>
                 </>
+              )}
+            </span>
+            {/* Open review threads in their own column beside the host, so the counts line up down the list. */}
+            <span className="inline-flex w-8 flex-none justify-end">
+              {!!pr.openThreads && (
+                <span className="inline-flex items-center gap-0.5 tabular-nums" title={t('Open review threads')}>
+                  <MessageSquare size={12} aria-hidden="true" />
+                  {pr.openThreads}
+                </span>
               )}
             </span>
             <span
