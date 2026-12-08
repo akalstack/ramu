@@ -43,10 +43,10 @@ Before and after shots are in `built/polish-*`. `polish-*-session.webm` are reco
 | 20 | Phone: layout animations | `LayoutAnimation` ran when cost data arrived, and on every Done-group toggle of the virtualised Work list. | Both removed. The pairing flow keeps its one-time layout animation. | Fixed |
 | 21 | Phone: timings | The floating action button's press spring overshot (damping ratio about .3). PressGrow took 160ms; the Glow faded out over 700ms on ease-in. | 120ms timing on the app curve; 120ms / 160ms; 300ms on the app curve. | Fixed |
 | 22 | Shared: chat motion curve | `CHAT_MOTION.easing` was `[0.22,1,0.36,1]`, not DIRECTION.md's curve, so chat entrances differed from every other enter. | `[0.2,0.8,0.2,1]` on both apps. | Fixed |
-| 23 | Desktop: Work overview | Pinned pages and Live sections pop in above Projects and Hosts once each host answers. | Hold a skeleton of their height while a host loads, or move them below Projects. | Next |
-| 24 | Desktop: Needs you brief row | The one-row brief appears above the groups once the brief resolves. | Hold a 44px slot while the brief loads on a host that has one. | Next |
-| 25 | Desktop: Storage buttons | "Hapus 12,4 GB" → "Menghapus…" and "Ukur lagi" → "Mengukur…" change width. | Keep the label; show a spinner in a fixed slot, or stack both labels in a grid. | Next |
-| 26 | Desktop: strip questions | Four long options overflow the strip and hide Reply. | Show at most two inline and the rest under More. | Next |
+| 23 | Desktop: Work overview | Pinned pages and Live sections pop in above Projects and Hosts once each host answers. | Hold a skeleton of their height while a host loads, or move them below Projects. | Moot: Work no longer has the Hosts rail or pinned pages; Live sits under the list. |
+| 24 | Desktop: Needs you brief row | The one-row brief appears above the groups once the brief resolves. | Hold a 44px slot while the brief loads on a host that has one. | Moot: the brief lives only in the main chat. |
+| 25 | Desktop: Storage buttons | "Hapus 12,4 GB" → "Menghapus…" and "Ukur lagi" → "Mengukur…" change width. | Keep the label; show a spinner in a fixed slot, or stack both labels in a grid. | Fixed: both labels hold one grid cell. |
+| 26 | Desktop: strip questions | Four long options overflow the strip and hide Reply. | Show at most two inline and the rest under More. | Fixed: two answers inline, the rest under More. |
 | 27 | Phone: Chat by host | Topics and folders start empty on every mount, so the list grows as they load. | Seed from a per-host cache, with placeholder rows of the cached count. | Next |
 | 28 | Phone: fixed-height rows | The OS's largest text sizes clip 60pt rows and the 36pt goal strip. | `maxFontSizeMultiplier={1.3}` and a row height scaled by `min(fontScale, 1.3)`. | Next |
 | 29 | Phone: image viewer | Dismiss and snap-back are fixed timing, not seeded with the fling velocity; the zoomed pan has no momentum. | Velocity-seeded springs and `withDecay`. | Next |
@@ -58,9 +58,9 @@ Before and after shots are in `built/polish-*`. `polish-*-session.webm` are reco
 |---|---|---|---|---|
 | 31 | Desktop: hosts footer | "1 dari 3 online" changed width as hosts connected. | Tabular numbers. | Fixed |
 | 32 | Desktop: menus and popovers | Exits took as long as entrances. | Exits take 90ms. | Fixed |
-| 33 | Desktop: Work overview counts | Count cells appear and disappear, so icons don't line up between rows. | Fixed-width cells, invisible at zero. | Next |
-| 34 | Desktop: collapsed rail badge | "99+" covers the icon. | Above 9, an 8px dot. | Next |
-| 35 | Desktop: offline triage rows | Natively disabled, so a click can't select them. | Give a tooltip so the explained-disabled path applies. | Next |
+| 33 | Desktop: Work overview counts | Count cells appear and disappear, so icons don't line up between rows. | Fixed-width cells, invisible at zero. | Moot: the Hosts rail is gone. |
+| 34 | Desktop: collapsed rail badge | "99+" covers the icon. | Above 9, an 8px dot. | Fixed. |
+| 35 | Desktop: offline triage rows | Natively disabled, so a click can't select them. | Give a tooltip so the explained-disabled path applies. | Fixed: selectable, with a tooltip. |
 | 36 | Phone: Chip selected state | The weight changes from 500 to 600 on selection, so the chip changes width. | Keep the weight and mark selection with the fill alone (a visible design change; for the person to decide). | Next |
 | 37 | Phone: haptics on navigation | `tap()` fires on every navigation row and ghost button. | Keep selection haptics for real selection changes only. | Next |
 

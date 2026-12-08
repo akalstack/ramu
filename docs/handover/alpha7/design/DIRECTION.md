@@ -5,7 +5,7 @@ The goal is calm, dense and fast. Ramu looks after many threads on many machines
 ## Principles
 1. **One row everywhere.** The sidebar, Needs you, Work, PRs and the phone all use the same row: a lead (status glyph, emoji or line icon), a title, a quiet reason, and right-aligned meta. Rows have a fixed height: 30px for nav, 36px for content lists and 60px on the phone. A row never grows. Long text gets an ellipsis, and detail opens beside it or in a sheet.
 2. **One status language.** Five glyphs, the same on desktop, phone, toasts and notifications:
-   - running: violet open ring;
+   - running: violet dot with a slow breathing halo;
    - needs you: amber dot with a halo;
    - failed: red dot;
    - done: green check;
@@ -38,7 +38,7 @@ The goal is calm, dense and fast. Ramu looks after many threads on many machines
   - Only `opacity` and `transform` animate; height and width never do.
   - **Nothing triggered from the keyboard animates** (Raycast).
   - Lists reserve space: a row that changes state swaps its glyph and keeps its place, so nothing shifts.
-  - The running ring is the only looping animation. Reduce Motion turns it into a still ring.
+  - The running dot's halo is the only looping animation. Reduce Motion leaves the still dot.
 
 ## Icons
 - **Emoji for things the person names:** topics, clients and folders' children. Line icons (1.6 stroke, 24 grid, lucide-style) for Ramu's own places and actions. The Ramu mark stands for Ramu itself.
