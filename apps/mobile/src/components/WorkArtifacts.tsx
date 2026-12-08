@@ -1,3 +1,4 @@
+import type { LegendListRef } from '@legendapp/list/react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -41,7 +42,7 @@ export function WorkArtifacts() {
   const store = useStore()
   // Stable across store changes, so loads and subscriptions run once rather than on every streamed update.
   const { invoke, subscribe } = store
-  const scrolledEdge = useScrolledUnderBar(40)
+  const scrolledEdge = useScrolledUnderBar<LegendListRef>(40)
   const multi = store.computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
   const hosts = useMemo(
@@ -147,6 +148,7 @@ export function WorkArtifacts() {
       {/* Artifacts come from threads, so the page has no New; its search is the field above the list. */}
       <Header large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Artifacts')} />
       <PageLegendList
+        ref={scrolledEdge.ref}
         fullWidth
         data={rows}
         keyExtractor={({ page, host }) => `${host.id}:${page.id}`}

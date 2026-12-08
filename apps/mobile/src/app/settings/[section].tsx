@@ -13,6 +13,7 @@ import { AccountHostList, useAccountHosts } from '../../components/AccountHostLi
 import { showToast } from '../../runtime/toast'
 import { DeviceIcon } from '../../components/DeviceIcon'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
+import { newerVersion } from '@ramu/shared/version'
 import { Alert, Platform, View } from 'react-native'
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import Constants from 'expo-constants'
@@ -353,6 +354,12 @@ function Computers() {
   const accountHosts = useAccountHosts()
   const pc = computers.find((computer) => computer.id === selected)
   const running = pc ? counts(chats, pc.id).running : 0
+  const phone = phoneRelease()
+  // An older host is what usually explains a missing feature or fix, so the row says so.
+  const hostVersionText = (version: string) =>
+    newerVersion(phone, version)
+      ? say('Ramu {0}, older than this phone', { 0: version })
+      : say('Ramu {0}', { 0: version })
   return (
     <>
       <SectionLabel>{say('Paired computers')}</SectionLabel>
@@ -378,6 +385,7 @@ function Computers() {
                         ? `${t[computer.status]} · ${ago(computer.lastSeen)}`
                         : t[computer.status],
                       say(networkName(hostOfUrl(computer.address))),
+                      ...(computer.version ? [hostVersionText(computer.version)] : []),
                     ].join(' · ')}
                   </T>
                 </View>
@@ -503,13 +511,17 @@ function Computers() {
 
 const REPO = 'https://github.com/akalstack/ramu'
 
+/** The Ramu release this build came from, as the desktop and the host show it, rather than the store's plain number. */
+function phoneRelease(): string {
+  const release = Constants.expoConfig?.extra?.releaseVersion
+  return typeof release === 'string' ? release : (Constants.expoConfig?.version ?? '0.1.0')
+}
+
 /** This phone's Ramu: its version, then where to read more, ask or report, each opening in the browser. */
 function About() {
   const say = useSay()
   const { c } = useTheme()
-  // The Ramu release this build came from, as the desktop and the host show it, rather than the store's plain number.
-  const release = Constants.expoConfig?.extra?.releaseVersion
-  const version = typeof release === 'string' ? release : (Constants.expoConfig?.version ?? '0.1.0')
+  const version = phoneRelease()
   const links: { title: string; help: string; url: string }[] = [
     { title: 'What’s new', help: 'Release notes for this version.', url: `${REPO}/releases/tag/v${version}` },
     { title: 'Documentation', help: 'Guides to every feature.', url: `${REPO}/tree/main/docs/guide` },

@@ -51,11 +51,11 @@ export function Option({
         {selected ? <Check size={11} color={c.primaryInk} strokeWidth={3} /> : null}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <T size={font.body - 1} weight="500">
+        <T size={font.body} weight="500">
           {label}
         </T>
         {description ? (
-          <T size={font.caption + 1} tone="text2" style={{ lineHeight: 18 }}>
+          <T size={font.control} tone="text2" style={{ lineHeight: 18 }}>
             {description}
           </T>
         ) : null}

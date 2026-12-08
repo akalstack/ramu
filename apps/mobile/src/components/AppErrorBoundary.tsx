@@ -2,7 +2,7 @@ import { View } from 'react-native'
 import type { ErrorBoundaryProps } from 'expo-router'
 import { translate } from '@ramu/shared/i18n'
 import { copyText } from '../runtime/feedback'
-import { space, ThemeProvider, useTheme } from '../theme'
+import { font, space, ThemeProvider, useTheme } from '../theme'
 import { Button, T } from './ui'
 
 /** The app's language is in its store, which this screen cannot rely on; the device's language stands in. */
@@ -22,7 +22,7 @@ function Fallback({ error, retry }: ErrorBoundaryProps) {
       accessibilityRole="alert"
       style={{ flex: 1, justifyContent: 'center', gap: space.m, padding: space.xl, backgroundColor: c.window }}
     >
-      <T weight="600" size={20}>
+      <T weight="600" size={font.title}>
         {say('Ramu hit a problem')}
       </T>
       <T tone="text2">

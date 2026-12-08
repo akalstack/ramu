@@ -165,7 +165,7 @@ export function TerminalDock({
                     justifyContent: 'center',
                   }}
                 >
-                  <T size={10} weight="600" tone="text2" numberOfLines={1}>
+                  <T size={font.micro} weight="600" tone="text2" numberOfLines={1}>
                     {detail
                       ? `${say('Worktree')} · ${detail}`
                       : kind === 'project'
@@ -186,7 +186,7 @@ export function TerminalDock({
                   backgroundColor: !connected ? c.need : exited ? c.text2 : c.ok,
                 }}
               />
-              <T size={11} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+              <T size={font.micro} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
                 {!connected
                   ? `${computer} · ${say('Disconnected')}`
                   : exited

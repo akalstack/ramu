@@ -1,4 +1,5 @@
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
+import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import {
@@ -148,7 +149,7 @@ import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/share
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { fileLinkChecksFor, useOpenFile } from '../runtime/openFile'
-import { Button, Card, Chip, ClampedText, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, type Icon } from './ui'
+import { Button, Card, Chip, ClampedText, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure, Shimmer } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
@@ -545,7 +546,7 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
         })}
       >
         <FileIcon path={file.name} size={14} />
-        <T size={font.caption + 1} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {file.name}
         </T>
       </Pressable>
@@ -1381,6 +1382,7 @@ function ThreadMessageCard({
         <View>
           <Pressable
             onPress={() => {
+              tap()
               setNotesOpen((value) => !value)
             }}
             accessibilityRole="button"
@@ -1412,6 +1414,7 @@ function ThreadMessageCard({
         <View>
           <Pressable
             onPress={() => {
+              tap()
               setOpen((value) => !value)
             }}
             accessibilityRole="button"
@@ -1468,8 +1471,10 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       .catch((error) => Alert.alert(say('Model'), error instanceof Error ? error.message : String(error)))
       .finally(() => setUndoing(false))
   }
+  // A worktree move or a handoff records the same settings as before: nothing to switch back to.
+  const changed = !!item.previous && !!item.settings && !sameAgentSettings(item.previous, item.settings)
   const undo =
-    item.previous && chat.sessionId && !item.pending && !item.held
+    changed && chat.sessionId && !item.pending && !item.held
       ? () => {
           setUndoing(true)
           void store
@@ -1718,6 +1723,7 @@ function TurnSummary({
         accessibilityState={empty ? undefined : { expanded: open }}
         disabled={empty}
         onPress={() => {
+          tap()
           setOpen((o) => !o)
         }}
         style={{
@@ -1881,6 +1887,7 @@ export function UserBubble({
                 label={expanded ? say('Show less') : say('Show more')}
                 accent={c.accent}
                 onToggle={() => {
+                  tap()
                   setExpanded((open) => !open)
                 }}
               />
@@ -2099,6 +2106,7 @@ function ToolGroup({
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
@@ -2171,6 +2179,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
@@ -2314,6 +2323,7 @@ function ToolRow({
         accessibilityState={{ expanded: open, disabled: !openable }}
         disabled={!openable}
         onPress={() => {
+          tap()
           setOpen((o) => !o)
         }}
         // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
@@ -2543,6 +2553,7 @@ function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; a
         accessibilityRole={question.options.length ? 'button' : 'text'}
         accessibilityState={question.options.length ? { expanded: open } : undefined}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}
@@ -2592,8 +2603,8 @@ type QuestionItem = Extract<TranscriptItem, { kind: 'question' }>
 export const InlineRequests = createContext(false)
 
 /**
- * Set on the thread screen, which shows a waiting approval inline above the message box (DIRECTION.md change #6): the
- * transcript then leaves it out, so it is answered in one place, and keeps the answered line where it happened.
+ * Set on the thread screen, which opens a waiting approval as its sheet: the transcript then leaves it out, so it is
+ * answered in one place, and keeps the answered line where it happened.
  */
 export const ApprovalsAboveComposer = createContext(false)
 
@@ -2601,24 +2612,6 @@ function PermissionSlot({ item, chatId }: { item: Extract<TranscriptItem, { kind
   const above = useContext(ApprovalsAboveComposer)
   if (above && item.decision === undefined) return null
   return <PermissionCard item={item} chatId={chatId} />
-}
-
-/** The thread's waiting approvals, newest last, as the cards the transcript draws; shown above the message box. */
-export function PendingApprovals({ chat }: { chat: Chat }) {
-  const pending = chat.items.filter(
-    (item): item is Extract<TranscriptItem, { kind: 'permission' }> =>
-      item.kind === 'permission' && item.decision === undefined,
-  )
-  if (!pending.length) return null
-  return (
-    <ApprovalsAboveComposer.Provider value={false}>
-      <View style={{ paddingHorizontal: space.s, paddingBottom: space.s, gap: space.s }}>
-        {pending.map((item) => (
-          <PermissionCard key={item.id} item={item} chatId={chat.id} />
-        ))}
-      </View>
-    </ApprovalsAboveComposer.Provider>
-  )
 }
 
 /** Questions that already opened their sheet by themselves, so closing one never brings it back on its own. */
@@ -2878,7 +2871,7 @@ function QuestionForm({ item, state, headers }: { item: QuestionItem; state: Que
               onChangeText={(value) => state.type(q, value)}
               style={{
                 color: c.text,
-                fontSize: font.body - 1,
+                fontSize: font.body,
                 padding: space.m,
                 paddingTop: space.m,
                 maxHeight: 160,
@@ -3049,7 +3042,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         details ? (
           <RequestDetails>
             {details.kind === 'code' ? (
-              <T size={font.caption + 1} mono tone="text2" selectable>
+              <T size={font.control} mono tone="text2" selectable>
                 {details.text}
               </T>
             ) : (
@@ -3111,7 +3104,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           <RequestCode>{summary.text}</RequestCode>
         ) : summary.kind === 'file' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <T size={font.caption + 1} mono numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1 }}>
+            <T size={font.control} mono numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1 }}>
               {summary.path}
             </T>
             {summary.added ? <T size={font.caption} mono tone="ok">{`+${summary.added}`}</T> : null}
@@ -3326,6 +3319,7 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
         <Pressable
           accessibilityRole="button"
           onPress={() => {
+            tap()
             setExpanded((value) => !value)
           }}
           style={{
@@ -3383,6 +3377,7 @@ function CommandNote({
         accessibilityLabel={`${title}: ${commandLine(command.text)}`}
         accessibilityState={{ expanded: open }}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
@@ -3460,6 +3455,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
         accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
         accessibilityState={{ expanded: open }}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
@@ -3494,6 +3490,7 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
@@ -3808,6 +3805,7 @@ function RamuEventRow({ from }: { from: Extract<import('@ramu/shared/types').Mes
         accessibilityState={{ expanded: open }}
         disabled={!from.detail}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         hitSlop={{ top: 4, bottom: 4 }}
@@ -3936,6 +3934,7 @@ function ThinkingRow({ text, live, alone = false }: { text: string; live: boolea
         accessibilityLabel={title}
         accessibilityState={{ expanded: open }}
         onPress={() => {
+          tap()
           setOpen((value) => !value)
         }}
         hitSlop={{ top: 4, bottom: 4 }}

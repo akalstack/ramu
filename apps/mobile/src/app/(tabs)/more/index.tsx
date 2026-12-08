@@ -31,6 +31,7 @@ export default function MoreScreen() {
     <Screen>
       <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('More')} />
       <PageScrollView
+        ref={edge.ref}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingTop: space.s, paddingBottom: space.xl * 2 }}

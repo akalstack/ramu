@@ -840,7 +840,7 @@ export default function NewChat() {
               <View style={{ marginBottom: space.s }}>
                 <StartMark mark={startMark({ kind: 'thread', project: startingNew ? null : (project ?? null) })} />
               </View>
-              <T size={font.hero - 4} weight="600" style={{ letterSpacing: -0.5, textAlign: 'center' }}>
+              <T size={font.hero} weight="600" style={{ letterSpacing: -0.5, textAlign: 'center' }}>
                 {startingNew
                   ? say('What should we build?')
                   : project

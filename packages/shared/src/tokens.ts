@@ -14,7 +14,7 @@
 import type { ThemeVariant } from './theme'
 
 export const TYPE_SCALE = { micro: 11, caption: 12, control: 13, body: 14, large: 16, heading: 20, hero: 28 } as const
-export const PHONE_TYPE = { title: 15.5, secondary: 13.5 } as const
+export const PHONE_TYPE = { title: 15, secondary: 13 } as const
 export const FONT_WEIGHTS = { regular: '400', medium: '500', semibold: '600' } as const
 
 export const SPACE = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const

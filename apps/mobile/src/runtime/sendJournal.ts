@@ -28,7 +28,7 @@ export function restoreOutbox(outbox: OutboxItem[], journal: readonly string[]):
   const sent = new Set(journal)
   return outbox.map((item) =>
     item.state === 'sending' || (sent.has(item.id) && item.state === 'waiting')
-      ? { ...item, state: 'uncertain', error: INTERRUPTED_SEND }
+      ? { ...item, state: 'uncertain', error: INTERRUPTED_SEND, failedAt: Date.now() }
       : item,
   )
 }

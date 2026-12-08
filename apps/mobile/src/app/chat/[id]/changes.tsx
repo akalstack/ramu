@@ -82,7 +82,7 @@ function FileDiff({
         {open ? <ChevronDown size={15} color={c.text2} /> : <ChevronRight size={15} color={c.text2} />}
         <Pill tone={tone}>{letter}</Pill>
         <View style={{ flex: 1 }}>
-          <T size={font.body - 1} weight="500" numberOfLines={1}>
+          <T size={font.body} weight="500" numberOfLines={1}>
             {name}
           </T>
           <T size={font.caption} tone="text2" numberOfLines={1}>
@@ -95,10 +95,10 @@ function FileDiff({
           </T>
         ) : (
           <>
-            <T size={font.caption + 1} mono tone="ok">
+            <T size={font.control} mono tone="ok">
               +{file.additions}
             </T>
-            <T size={font.caption + 1} mono tone="bad">
+            <T size={font.control} mono tone="bad">
               −{file.deletions}
             </T>
           </>

@@ -187,7 +187,7 @@ function FileRow({
         }}
         style={{ flex: 1, justifyContent: 'center', alignSelf: 'stretch' }}
       >
-        <T size={font.body - 1} weight="500" numberOfLines={1}>
+        <T size={font.body} weight="500" numberOfLines={1}>
           {file.path.slice(dir.length)}
         </T>
         <T size={font.caption} tone="text2" numberOfLines={1}>
@@ -265,7 +265,7 @@ function ConflictRow({
         }}
         style={{ flex: 1, justifyContent: 'center', alignSelf: 'stretch' }}
       >
-        <T size={font.body - 1} weight="500" numberOfLines={1}>
+        <T size={font.body} weight="500" numberOfLines={1}>
           {path.slice(dir.length)}
         </T>
         <T size={font.caption} tone="text2" numberOfLines={1}>
@@ -1379,7 +1379,7 @@ export default function SourceControl() {
                             }}
                           />
                           <View style={{ flex: 1, gap: 2 }}>
-                            <T size={font.body - 1} weight="500" numberOfLines={1}>
+                            <T size={font.body} weight="500" numberOfLines={1}>
                               {x.subject}
                             </T>
                             <T size={font.caption} tone="text2" numberOfLines={1}>
@@ -1419,7 +1419,7 @@ export default function SourceControl() {
                       >
                         <Archive size={16} color={c.text2} />
                         <View style={{ flex: 1, gap: 2 }}>
-                          <T size={font.body - 1} weight="500" numberOfLines={1}>
+                          <T size={font.body} weight="500" numberOfLines={1}>
                             {stashTitle(s.subject)}
                           </T>
                           <T size={font.caption} mono tone="text2" numberOfLines={1}>

@@ -21,12 +21,15 @@ import { StatusGlyph } from './StatusGlyph'
 export function WorkingLine({
   chat,
   sending,
+  starting,
   inline,
   timed = true,
   onPress,
 }: {
   chat: Chat
   sending?: boolean
+  /** The host has the message but has not yet said its turn started: it reads as working, so the line never blanks. */
+  starting?: boolean
   inline?: boolean
   /** Inline only: the line counts the turn's time. Off while the turn's own top already counts it. */
   timed?: boolean
@@ -74,7 +77,8 @@ export function WorkingLine({
   // From the moment a message is sent, so the pill does not wait for the host to report the turn.
   // Inline, the line keeps its height while idle too, so sending a message does not add a row to the end of the chat
   // and move the transcript under it.
-  if (!running && !(sending && online)) return inline ? <View style={{ height: 24 }} /> : null
+  const working = running || (!!starting && online)
+  if (!working && !(sending && online)) return inline ? <View style={{ height: 24 }} /> : null
   const step = chat.compacting
     ? { label: 'Compacting context…' }
     : running
@@ -95,7 +99,7 @@ export function WorkingLine({
             ? translate(language, chat.goal?.status === 'active' ? 'Working on the goal for {0}' : 'Working for {0}', {
                 0: elapsedText(now - since),
               })
-            : t(running ? (chat.compacting ? 'Compacting context…' : (chat.activityLabel ?? 'Working')) : 'Sending…')}
+            : t(working ? (chat.compacting ? 'Compacting context…' : (chat.activityLabel ?? 'Working')) : 'Sending…')}
         </Shimmer>
       </View>
     )

@@ -92,6 +92,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
     <Screen>
       <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Work')} right={actions} />
       <PageScrollView
+        ref={edge.ref}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}

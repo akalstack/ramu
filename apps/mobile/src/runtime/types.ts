@@ -21,6 +21,8 @@ export interface Computer {
    * it connects. Absent in a 1.x save that did not record it, decided on the next connection.
    */
   named?: boolean
+  /** The Ramu release the host runs, as it last reported it on connecting. */
+  version?: string
   status: ComputerStatus
   lastSeen: number
   error?: string

@@ -110,7 +110,7 @@ test('the state word comes first in its own colour, then the reason in grey', ()
   assert.equal(reason.props.children.at(-1), 'a migration · MacBook')
   // A row with nothing to say keeps its second line, so its height does not change while it loads.
   const empty = flat(ListRow({ ...row, reason: undefined })).filter(
-    (node) => node.type === 'T' && node.props.size === tokens.PHONE_TYPE.secondary,
+    (node) => node.type === 'T' && node.props.size === tokens.PHONE_TYPE.secondary && node.props.tone === 'text2',
   )
   assert.equal(empty.length, 1)
 })

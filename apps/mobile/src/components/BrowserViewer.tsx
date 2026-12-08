@@ -787,7 +787,7 @@ export function BrowserViewer({
             backgroundColor: theme.fill,
             paddingHorizontal: space.l,
             color: editable ? theme.text : theme.text2,
-            fontSize: font.control + 1,
+            fontSize: font.body,
           }}
         />
         <ControlPill

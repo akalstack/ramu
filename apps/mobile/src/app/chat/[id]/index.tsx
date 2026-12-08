@@ -39,7 +39,6 @@ import {
   AppWindow,
   BookmarkCheck,
   ArrowUpRight,
-  PanelRight,
 } from '../../../icons'
 import { font, radius, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
@@ -114,7 +113,6 @@ import {
   ApprovalsAboveComposer,
   ChatDateLabel,
   MessageMenuProvider,
-  PendingApprovals,
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
@@ -195,6 +193,12 @@ const rememberNextMessages = (key: string, list: string[]) => {
   if (shownNextMessages.size > 50) shownNextMessages.delete(shownNextMessages.keys().next().value!)
 }
 
+/** Approvals whose sheet already opened by itself, so closing one never brings it back on its own. */
+const shownApprovals = new Set<string>()
+
+/** How long a message the host took may wait for its turn to be reported before the end of the chat stops saying Working. */
+const STARTING_GRACE_MS = 15_000
+
 export default function ChatScreen() {
   const { id, from, started, approve } = useLocalSearchParams<{
     id: string
@@ -239,6 +243,13 @@ export function ChatView({
   const [approving, setApproving] = useState(approve)
   const tr = useSay()
   const chat = useChat(id)
+  // A new approval comes up as its sheet by itself, once: closing it leaves the Approval needed chip to open it again.
+  const waitingApproval = chat ? pendingApproval(chat)?.id : undefined
+  useEffect(() => {
+    if (!waitingApproval || shownApprovals.has(`${id}:${waitingApproval}`)) return
+    shownApprovals.add(`${id}:${waitingApproval}`)
+    setApproving(true)
+  }, [id, waitingApproval])
   // A thread this phone does not hold yet: its host's list may still be on the way, or the host away.
   const listedOn = useStoreFields((s) => {
     const hostId = id.slice(0, Math.max(0, id.indexOf(':')))
@@ -934,7 +945,9 @@ export function ChatView({
   const headerStatus = chat.pending
     ? null
     : threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
-  const headerGlyph = headerStatus ? <StatusGlyph status={statusKind(headerStatus)} size={11} /> : null
+  // A running thread already shows it works at the end of the chat, so the header marks only what needs a look.
+  const headerKind = headerStatus ? statusKind(headerStatus) : null
+  const headerGlyph = headerKind && headerKind !== 'running' ? <StatusGlyph status={headerKind} size={11} /> : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const project =
     chat.projectId === STANDALONE ? tr('Standalone') : shown.projects.find((p) => p.id === chat.projectId)?.name
@@ -987,6 +1000,11 @@ export function ChatView({
   const offline = !store.isOnline(chat.computerId)
   // Keep the submitted text visible while the host accepts it.
   const pending = shown.outbox.filter((o) => o.chatId === chat.id && !deliveryVisible(o, chat))
+  // The host took the newest message a moment ago and has not reported its turn yet: the end of the chat keeps saying
+  // Working instead of going blank between Sending… and the turn's first report.
+  const newest = chat.items.at(-1)
+  const turnStarting =
+    !running && chat.status !== 'failed' && newest?.kind === 'user' && Date.now() - newest.at < STARTING_GRACE_MS
   // A message on its way is a row of the list, as T3 Code does it, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
@@ -1436,14 +1454,6 @@ export function ChatView({
             right={
               !chat.pending ? (
                 <>
-                  {!ramu ? (
-                    <HeaderButton
-                      icon={PanelRight}
-                      label={tr('Goal, checks and changes')}
-                      systemIcon="sidebar.right"
-                      onPress={() => setInspectorOpen(true)}
-                    />
-                  ) : null}
                   {chat.projectId !== STANDALONE ? (
                     <HeaderButton
                       icon={GitBranch}
@@ -1904,7 +1914,13 @@ export function ChatView({
                       // (reasoning, or a tool group at work) already says what the agent is doing on a line of its own.
                       lastShowsWork ? null : (
                         <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                          <WorkingLine inline timed={!turnCounts} chat={chat} sending={pending.length > 0} />
+                          <WorkingLine
+                            inline
+                            timed={!turnCounts}
+                            chat={chat}
+                            sending={pending.length > 0}
+                            starting={turnStarting}
+                          />
                         </View>
                       )
                     }
@@ -1964,7 +1980,6 @@ export function ChatView({
                         onClearing={onComposerClearing}
                         activity={
                           <>
-                            <PendingApprovals chat={chat} />
                             {startSwitch ? (
                               <T
                                 size={font.caption}

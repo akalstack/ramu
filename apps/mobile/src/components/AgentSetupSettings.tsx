@@ -330,7 +330,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
               <RowLabel title={memory.title} help={memory.tags.length ? memory.tags.join(', ') : undefined} />
               {open === memory.id ? (
                 <>
-                  <T size={14} tone="text2" selectable>
+                  <T size={font.body} tone="text2" selectable>
                     {memory.content}
                   </T>
                   {owner ? (

@@ -129,6 +129,10 @@ export const radius = {
   full: RADIUS.full,
 } as const
 export const space = { xs: SPACE[1], s: SPACE[2], m: SPACE[3], l: SPACE[4], xl: SPACE[6] } as const
+/**
+ * The phone's one type ladder, 11 · 12 · 13 · 15 · 17 · 22 · 28 · 34: every text takes a step from it, never a step plus
+ * or minus a point, so the same kind of text is the same size on every page.
+ */
 export const font = {
   micro: TYPE_SCALE.micro,
   caption: TYPE_SCALE.caption,
@@ -139,6 +143,8 @@ export const font = {
   rowSecondary: PHONE_TYPE.secondary,
   heading: 17,
   title: 22,
+  /** A page's large title and a hero number, as iOS draws them. */
+  largeTitle: 34,
   hero: TYPE_SCALE.hero,
   mono: Platform.select({
     ios: 'Menlo',

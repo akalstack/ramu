@@ -288,7 +288,7 @@ export function Button({
       <Text
         style={{
           color: fg,
-          fontSize: (font.control + 1) * TEXT_SCALE[textSize],
+          fontSize: font.body * TEXT_SCALE[textSize],
           fontWeight: '600',
           flexShrink: 1,
           textAlign: 'center',
@@ -577,7 +577,7 @@ export function RowAction({ label, onPress }: { label: string; onPress: () => vo
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <T size={font.control + 1} weight="500" tone="accent" numberOfLines={1}>
+      <T size={font.body} weight="500" tone="accent" numberOfLines={1}>
         {label}
       </T>
     </Pressable>
@@ -619,7 +619,7 @@ export function Pill({ children, tone = 'text2', wash }: { children: ReactNode; 
         flexShrink: 1,
       }}
     >
-      <T size={11} weight="600" tone={tone} numberOfLines={1}>
+      <T size={font.micro} weight="600" tone={tone} numberOfLines={1}>
         {children}
       </T>
     </View>
@@ -676,7 +676,7 @@ export function Notice({
       <Glyph size={15} color={toneColor(c, tone)} style={{ marginTop: 2 }} />
       <View style={{ flex: 1, gap: 2 }}>
         {title ? (
-          <T size={font.body - 1} weight="600">
+          <T size={font.body} weight="600">
             {title}
           </T>
         ) : null}
@@ -698,7 +698,7 @@ export function DetailRow({ label, icon: Glyph, children }: { label: string; ico
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
       <View style={{ width: '34%', maxWidth: 140, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         {Glyph ? <Glyph size={13} color={c.text2} /> : null}
-        <T size={font.body - 1} tone="text2" style={{ flexShrink: 1 }}>
+        <T size={font.body} tone="text2" style={{ flexShrink: 1 }}>
           {label}
         </T>
       </View>
@@ -1156,7 +1156,7 @@ export function Segmented<K extends string>({
           >
             {I ? <I size={small ? 13 : 15} color={selected ? c.text : c.text2} strokeWidth={1.9} /> : null}
             <T
-              size={small ? font.control : font.body - 1}
+              size={small ? font.control : font.body}
               weight={selected ? '600' : '500'}
               tone={selected ? 'text' : 'text2'}
               numberOfLines={1}

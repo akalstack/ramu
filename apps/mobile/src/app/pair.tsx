@@ -520,7 +520,10 @@ export default function Pair() {
                       <T tone="text2" style={{ textAlign: 'center' }}>
                         {fill(t.pairAskConfirm, asking.host)}
                       </T>
-                      <T weight="600" style={{ fontSize: 34, letterSpacing: 4, fontVariant: ['tabular-nums'] }}>
+                      <T
+                        weight="600"
+                        style={{ fontSize: font.largeTitle, letterSpacing: 4, fontVariant: ['tabular-nums'] }}
+                      >
                         {asking.code}
                       </T>
                     </>

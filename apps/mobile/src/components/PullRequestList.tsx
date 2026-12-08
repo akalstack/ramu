@@ -1,3 +1,4 @@
+import type { LegendListRef } from '@legendapp/list/react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Linking, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -87,7 +88,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const router = useRouter()
   const { c } = useTheme()
   const store = useStore()
-  const edge = useScrolledUnderBar(40)
+  const edge = useScrolledUnderBar<LegendListRef>(40)
   const insets = useSafeAreaInsets()
   const [menuOpen, setMenuOpen] = useState(false)
   // From a thread's Source Control: that host's repository only, until the chip clears it.
@@ -519,6 +520,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     <Screen>
       <Header back={!pane} large scrollEdge collapsed={edge.scrolled} title={say('Pull requests')} right={actions} />
       <PageLegendList
+        ref={edge.ref}
         {...list}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
@@ -568,7 +570,7 @@ function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostNa
         ) : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        <StageText stage={row.stage} reviewed={reviewedByYou(pr, row.stage)} size={font.control + 1} />
+        <StageText stage={row.stage} reviewed={reviewedByYou(pr, row.stage)} size={font.rowSecondary} />
         {pr.checks ? (
           <View style={[fact, { borderRadius: radius.row, backgroundColor: c.hover }]}>
             <ChecksLine checks={pr.checks} />

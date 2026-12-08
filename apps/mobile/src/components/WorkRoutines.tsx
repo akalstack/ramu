@@ -86,6 +86,7 @@ export function WorkRoutines() {
     <Screen>
       <Header large scrollEdge collapsed={edge.scrolled} title={say('Routines')} right={actions} />
       <PageScrollView
+        ref={edge.ref}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ flexGrow: 1, paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}

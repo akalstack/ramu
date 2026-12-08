@@ -180,6 +180,7 @@ export function RamuHome() {
         }
       />
       <PageScrollView
+        ref={edge.ref}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: space.xl * 3 }}

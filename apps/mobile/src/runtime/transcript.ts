@@ -664,20 +664,42 @@ export function holdsQueue(item: OutboxItem, now = Date.now()): boolean {
  * "Sending…" while the one holding them is no longer drawn.
  */
 export function reconcileDelivered(outbox: OutboxItem[], chats: Chat[], now = Date.now()): OutboxItem[] {
-  const kept = outbox.filter((item) => {
-    if (item.state === 'uncertain') {
-      const chat = chats.find((chat) => chat.id === item.chatId)
-      return !chat || !deliveryVisible(item, chat)
-    }
-    if (item.state !== 'accepted') return true
-    if (!holdsQueue(item, now)) return false
-    // A refresh can briefly leave the thread out; the hold above still bounds how long that keeps it.
+  let changed = false
+  const kept = outbox.flatMap((item) => {
     const chat = chats.find((chat) => chat.id === item.chatId)
-    return !chat || !deliveryVisible(item, chat)
+    if (item.state === 'uncertain') {
+      if (chat && deliveryVisible(item, chat)) return ((changed = true), [])
+      if (!chat || !resendsItself(item, now)) return [item]
+      changed = true
+      return [{ ...item, state: 'waiting' as const, error: undefined, resent: (item.resent ?? 0) + 1 }]
+    }
+    if (item.state !== 'accepted') return [item]
+    // A refresh can briefly leave the thread out; the hold still bounds how long that keeps it.
+    if (holdsQueue(item, now) && (!chat || !deliveryVisible(item, chat))) return [item]
+    changed = true
+    return []
   })
   // Runs on every change to the store: a new list each time made each one look like a message on its way, which saved
   // every transcript a moment after each live update.
-  return kept.length === outbox.length ? outbox : kept
+  return changed ? kept : outbox
+}
+
+/** How long a follow-up in doubt waits for its thread to show it before the phone sends it again by itself. */
+export const RESEND_AFTER_MS = 45_000
+
+/**
+ * A follow-up in doubt that its thread still does not show after a while never reached the host (a dropped connection,
+ * a host too busy to answer): the phone sends it again once by itself, so it and the messages behind it do not stay
+ * stuck. A new thread is left for the person, since making it twice would make two threads.
+ */
+export function resendsItself(item: OutboxItem, now = Date.now()): boolean {
+  return (
+    item.kind === 'message' &&
+    !item.held &&
+    (item.resent ?? 0) < 1 &&
+    item.failedAt !== undefined &&
+    now - item.failedAt >= RESEND_AFTER_MS
+  )
 }
 
 /** Whether a message still on this phone may be held or changed: one on its way, or the host's already, may not. */

@@ -53,7 +53,7 @@ export function GoalVerifySheet({
       setSaving(false)
     }
   }
-  const mono = { fontFamily: font.mono, fontSize: font.caption + 0.5 }
+  const mono = { fontFamily: font.mono, fontSize: font.caption }
   return (
     <Sheet open={open} onClose={onClose} title={t.verifyCommand} scroll={false}>
       <SheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>

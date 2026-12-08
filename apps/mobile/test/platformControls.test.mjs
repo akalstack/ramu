@@ -9640,7 +9640,7 @@ for (const os of ['ios', 'android']) {
     const ui = load('components/ui.tsx', os, { '../theme': scaledTheme })
     const button = ui.Button({ title: 'A long translated action' })
     const label = find(button, 'Text')
-    assert.equal(label.props.style.fontSize, (theme.font.control + 1) * 1.3)
+    assert.equal(label.props.style.fontSize, theme.font.body * 1.3)
     const style = Object.assign({}, ...button.props.style({ pressed: false }).flat(Infinity).filter(Boolean))
     assert.equal(style.height, undefined, 'fixed heights clip wrapped or enlarged labels')
     assert.ok(style.minHeight >= 44)

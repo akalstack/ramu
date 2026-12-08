@@ -314,7 +314,7 @@ function RichText({ text, look = 'body' }: { text: string; look?: 'title' | 'sub
   const { c } = useTheme()
   return (
     <T
-      size={look === 'caption' ? font.caption : look === 'title' ? font.body + 1 : font.body - 1}
+      size={look === 'caption' ? font.caption : look === 'title' ? font.heading : font.body}
       weight={look === 'title' ? '600' : look === 'subtitle' ? '500' : undefined}
       tone={look === 'caption' || look === 'subtitle' ? 'text2' : 'text'}
       accessibilityRole={look === 'title' ? 'header' : undefined}
@@ -404,7 +404,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
   const editable = context.canAct && !!tokens
   const field = {
     color: c.text,
-    fontSize: font.body - 1,
+    fontSize: font.body,
     padding: space.m,
     borderRadius: radius.s + 2,
     backgroundColor: c.fill,
@@ -505,7 +505,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
           ) : null}
           <View style={{ flex: 1, gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-              <T size={font.body - 1} weight="500" numberOfLines={1} style={{ flex: 1 }}>
+              <T size={font.body} weight="500" numberOfLines={1} style={{ flex: 1 }}>
                 {context.busy === component.id ? say('Sending…') : title}
               </T>
               {meta ? (

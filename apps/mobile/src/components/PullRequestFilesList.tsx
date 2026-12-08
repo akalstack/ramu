@@ -365,7 +365,7 @@ export function PullRequestFilesList({
                   {letter}
                 </Pill>
                 <View style={{ flex: 1 }}>
-                  <T size={font.body - 1} weight="500" numberOfLines={1}>
+                  <T size={font.body} weight="500" numberOfLines={1}>
                     {name}
                   </T>
                   {dir || file.previousPath ? (
@@ -383,10 +383,10 @@ export function PullRequestFilesList({
                     </T>
                   </View>
                 ) : null}
-                <T size={font.caption + 1} mono tone="ok">
+                <T size={font.control} mono tone="ok">
                   +{file.additions}
                 </T>
-                <T size={font.caption + 1} mono tone="bad">
+                <T size={font.control} mono tone="bad">
                   −{file.deletions}
                 </T>
               </Pressable>

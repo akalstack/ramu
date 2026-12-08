@@ -167,3 +167,20 @@ test('an edit sends a message in doubt again, and never changes one already on i
   assert.equal(editOutboxItem(outbox, 'c', chat(), 'new'), null)
   assert.equal(holdOutboxItem(outbox, 'b', true)[1].held, undefined)
 })
+
+test('a follow-up in doubt that its thread never shows goes out again once by itself', async () => {
+  const { RESEND_AFTER_MS } = await import('../src/runtime/transcript.ts')
+  const failedAt = 1_000
+  const item = { ...outgoing(chat(), 'uncertain'), kind: 'message', failedAt }
+  // Too soon: the host may still show it.
+  assert.deepEqual(reconcileDelivered([item], [chat()], failedAt + 1), [item])
+  const [again] = reconcileDelivered([item], [chat()], failedAt + RESEND_AFTER_MS)
+  assert.equal(again.state, 'waiting')
+  assert.equal(again.resent, 1)
+  // Once resent, a second doubt is left to the person.
+  const twice = { ...again, state: 'uncertain', failedAt }
+  assert.deepEqual(reconcileDelivered([twice], [chat()], failedAt + RESEND_AFTER_MS), [twice])
+  // A new thread is never made twice by itself.
+  const first = { ...item, kind: 'chat' }
+  assert.deepEqual(reconcileDelivered([first], [chat()], failedAt + RESEND_AFTER_MS), [first])
+})

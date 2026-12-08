@@ -2777,6 +2777,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu hit an unexpected error. Your threads and files are safe.':
     'Ramu mengalami error tak terduga. Thread dan file-mu aman.',
   'Ramu {0}': 'Ramu {0}',
+  'Send again': 'Kirim lagi',
+  'Continue on another host': 'Lanjutkan di host lain',
+  'Ramu {0}, older than this phone': 'Ramu {0}, lebih lama dari ponsel ini',
   'Reading website names… macOS may ask you to allow keychain access.':
     'Membaca nama situs web… macOS mungkin meminta izin akses keychain.',
   'Reconnecting…': 'Menghubungkan kembali…',
@@ -5652,6 +5655,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This page has no file field.': 'Halaman ini tidak punya kolom untuk file.',
   'The app closed while sending. Check the thread before retrying.':
     'Aplikasi ditutup saat mengirim. Periksa utas sebelum mencoba lagi.',
+  'The host did not answer. Sending again shortly.': 'Host tidak menjawab. Segera dikirim lagi.',
   'Continue after a usage limit resets': 'Lanjutkan setelah batas pemakaian direset',
   'Favorite models': 'Model favorit',
   'Models in the picker': 'Model di pemilih',

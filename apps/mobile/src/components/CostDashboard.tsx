@@ -501,7 +501,7 @@ function Headline({
             {say('Saved with plans')}
           </T>
           <T
-            size={34}
+            size={font.largeTitle}
             weight="600"
             style={{ color: summary.savedUsd >= 0 ? c.ok : c.need, fontVariant: ['tabular-nums'], marginVertical: 2 }}
           >

@@ -85,7 +85,7 @@ export function ApprovalSheet({
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <StatusGlyph status="needs-you" size={16} label={null} />
-              <T size={font.title - 2} weight="600" style={{ flex: 1 }} accessibilityRole="header">
+              <T size={font.title} weight="600" style={{ flex: 1 }} accessibilityRole="header">
                 {say(item.view.question.text, item.view.question.values)}
               </T>
             </View>

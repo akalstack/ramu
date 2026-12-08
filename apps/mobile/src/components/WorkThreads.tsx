@@ -1,3 +1,4 @@
+import type { LegendListRef } from '@legendapp/list/react-native'
 import { Spinner } from './Spinner'
 import { translate } from '@ramu/shared/i18n'
 import { useHostsIdentities } from '../runtime/identities'
@@ -88,7 +89,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
   const t = useT()
   const router = useRouter()
-  const edge = useScrolledUnderBar(40)
+  const edge = useScrolledUnderBar<LegendListRef>(40)
   const store = useStore()
   const { projects, selected, computers, outbox: allOutbox } = store
   // Ramu's chats open from the Chat tab, never as a row here.
@@ -591,6 +592,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
         />
       )}
       <PageLegendList
+        ref={edge.ref}
         fullWidth
         data={hosts ? [] : rows}
         keyExtractor={(row) => row.key}

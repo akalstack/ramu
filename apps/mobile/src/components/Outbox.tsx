@@ -17,6 +17,7 @@ export function confirmCancel(
   onEdit: ((item: OutboxItem) => void) | undefined,
   cancel: ((id: string) => string | undefined) | undefined,
   say: (text: string) => string,
+  resend?: (id: string) => void,
 ) {
   const first = item.kind === 'chat'
   const title = first ? say('Cancel this new thread?') : say('Cancel this message?')
@@ -33,6 +34,9 @@ export function confirmCancel(
   const remove = () => cancel?.(item.id)
   const edit = () => onEdit?.(item)
   const actions = [
+    ...(resend && !first && (item.state === 'uncertain' || item.state === 'refused')
+      ? [{ label: say('Send again'), run: () => resend(item.id) }]
+      : []),
     ...(onEdit && !first ? [{ label: say('Edit message'), run: edit }] : []),
     { label: say('Delete'), run: remove },
   ]
@@ -108,7 +112,7 @@ export function PendingBubble({
 }) {
   const { c } = useTheme()
   const store = useStore()
-  const { cancelOutbox } = store
+  const { cancelOutbox, resendOutbox } = store
   const viewOnly = store.computers?.find((host) => host.id === item.computerId)?.access === 'viewer'
   // One open in the message box waits in its place, so it reads as waiting even with the host there.
   const delivering =
@@ -133,7 +137,7 @@ export function PendingBubble({
         }
         onPress={() => {
           tap()
-          confirmCancel(item, onEdit, cancelOutbox, say)
+          confirmCancel(item, onEdit, cancelOutbox, say, resendOutbox)
         }}
         style={SENT_ROW}
       >

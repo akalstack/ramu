@@ -479,7 +479,7 @@ function AgentStack({ agents, hidden }: { agents: AgentProvider[]; hidden: numbe
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {hidden > 0 ? (
-        <T size={10} tone="text2" style={{ marginRight: 2, fontVariant: ['tabular-nums'], color: c.text2 }}>
+        <T size={font.micro} tone="text2" style={{ marginRight: 2, fontVariant: ['tabular-nums'], color: c.text2 }}>
           +{hidden}
         </T>
       ) : null}

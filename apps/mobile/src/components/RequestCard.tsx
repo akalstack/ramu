@@ -82,7 +82,7 @@ export function RequestCode({ children }: { children: string }) {
     <View
       style={{ backgroundColor: c.code, borderRadius: radius.s, paddingHorizontal: space.s + 2, paddingVertical: 6 }}
     >
-      <T size={font.caption + 1} mono tone="text2" copyable={children}>
+      <T size={font.control} mono tone="text2" copyable={children}>
         {children}
       </T>
     </View>

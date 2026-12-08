@@ -92,7 +92,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
             backgroundColor: c.fill,
             paddingHorizontal: space.l,
             color: c.text,
-            fontSize: font.control + 1,
+            fontSize: font.body,
           }}
         />
       </View>

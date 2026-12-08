@@ -24,6 +24,7 @@ import {
   ScrollView,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
   View,
   type StyleProp,
   type ViewStyle,
@@ -32,7 +33,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MenuView, type MenuComponentRef } from '@react-native-menu/menu'
-import { Stack, useNavigation, useRoute, useRouter } from 'expo-router'
+import { Stack, useFocusEffect, useNavigation, useRoute, useRouter } from 'expo-router'
 import { ScrollViewMarker } from 'react-native-screens/experimental'
 import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
@@ -504,7 +505,7 @@ export function Header({
               <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start' }}>
                 {typeof title === 'string' ? (
                   <T
-                    size={13}
+                    size={font.control}
                     weight="600"
                     numberOfLines={2}
                     style={{ width: '100%', textAlign: 'left', lineHeight: 15 }}
@@ -515,7 +516,7 @@ export function Header({
                   title
                 )}
                 {typeof subtitle === 'string' ? (
-                  <T size={11} tone="text2" numberOfLines={1} style={{ width: '100%', textAlign: 'left' }}>
+                  <T size={font.micro} tone="text2" numberOfLines={1} style={{ width: '100%', textAlign: 'left' }}>
                     {subtitle}
                   </T>
                 ) : (
@@ -684,7 +685,7 @@ export function Header({
           style={{ flex: 1, paddingHorizontal: leading ? 2 : space.xs, justifyContent: 'center' }}
         >
           {typeof title === 'string' ? (
-            <T size={font.heading - 1} weight="600" numberOfLines={1}>
+            <T size={font.heading} weight="600" numberOfLines={1}>
               {title}
             </T>
           ) : (
@@ -749,30 +750,62 @@ export function Screen({
 /**
  * Tracks whether a scroll view has moved under the transparent navigation bar. `past` is how far, in points,
  * beyond the resting position (below the bar) before it counts, e.g. the height of a large title.
+ *
+ * Pass `ref` to the scroll view too: a page left at its top comes back there with its title in full. iOS otherwise
+ * returns from a pushed screen with the large title half tucked under the bar.
  */
-export function useScrolledUnderBar(past = 8) {
+export function useScrolledUnderBar<V extends TopScrollable = ScrollViewInstance>(past = 8) {
   const insets = useSafeAreaInsets()
   const [scrolled, setScrolled] = useState(false)
+  const ref = useRef<V>(null)
+  const place = useRef<{ inset: number; atTop: boolean } | null>(null)
+  const leftAtTop = useRef(false)
   const onScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-      setScrolled(
-        pastScrollEdge(
-          event.nativeEvent.contentOffset.y,
-          event.nativeEvent.contentInset?.top ?? insets.top + BAR,
-          past,
-        ),
-      ),
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const inset = event.nativeEvent.contentInset?.top ?? insets.top + BAR
+      const offset = event.nativeEvent.contentOffset.y
+      place.current = { inset, atTop: offset <= -inset + 1 }
+      setScrolled(pastScrollEdge(offset, inset, past))
+    },
     [past, insets.top],
   )
-  return { scrolled, onScroll }
+  /** Back to the top with the title in full; under a large title the top is minus the inset the header takes. */
+  const toTop = useCallback(() => {
+    const inset = place.current?.inset
+    if (inset === undefined) return
+    const view: TopScrollable | null = ref.current
+    if (view && 'scrollTo' in view) view.scrollTo({ y: -inset, animated: false })
+    else view?.scrollToOffset({ offset: -inset, animated: false })
+  }, [])
+  useFocusEffect(
+    useCallback(() => {
+      // Where it was when it was left decides: the move iOS makes on the way back reports a scroll of its own.
+      const wasAtTop = leftAtTop.current
+      if (wasAtTop) toTop()
+      // The way back ends after focus, and iOS may move the page then.
+      // Once the back transition settles, the list may have shifted under the bar again.
+      const settled = wasAtTop ? setTimeout(toTop, 400) : undefined
+      return () => {
+        clearTimeout(settled)
+        // A page never scrolled was at its top.
+        leftAtTop.current = place.current?.atTop ?? true
+      }
+    }, [toTop]),
+  )
+  return { scrolled, onScroll, ref, toTop }
 }
+
+/** A page's scroll view or list, as `useScrolledUnderBar` returns it to its top. */
+type TopScrollable =
+  | { scrollTo: (options: { y: number; animated: boolean }) => void }
+  | { scrollToOffset: (options: { offset: number; animated: boolean }) => void }
 
 /** Large title for builds without the native one: sits left-aligned at the top of the content, then the bar title takes over. */
 export function LargeTitle({ children }: { children: string }) {
   if (nativeScrollEdge || Platform.OS !== 'ios') return null
   return (
     <T
-      size={34}
+      size={font.largeTitle}
       weight="700"
       numberOfLines={1}
       style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xs }}

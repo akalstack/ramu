@@ -1,4 +1,5 @@
 import { Spinner } from './Spinner'
+import { Glass } from './Glass'
 import { queuedText } from '@ramu/shared/chat/queueActions'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
@@ -1573,17 +1574,7 @@ export function Composer({
     },
   )
   return (
-    // One quiet hairline in the line colour around an opaque surface, as the desktop's message box: no glass rim.
-    <View
-      style={{
-        marginHorizontal: space.s + 2,
-        borderRadius: radius.xl,
-        overflow: 'hidden',
-        backgroundColor: c.raised2,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: c.line2,
-      }}
-    >
+    <ComposerSurface>
       {header || (routeChat && !limited && (nextRoute.chip || near)) ? (
         <View
           style={{
@@ -2156,6 +2147,34 @@ export function Composer({
           <AutoResumeRows chatId={limitChat.id} />
         ) : null}
       </Sheet>
+    </ComposerSurface>
+  )
+}
+
+/**
+ * The message box's surface: iOS keeps its glass, floating over the conversation like the other bottom controls;
+ * Android draws an opaque surface with one quiet hairline, as the desktop's message box.
+ */
+function ComposerSurface({ children }: { children: ReactNode }) {
+  const { c } = useTheme()
+  if (Platform.OS === 'ios')
+    return (
+      <Glass radius={radius.xl} style={{ marginHorizontal: space.s + 2 }}>
+        {children}
+      </Glass>
+    )
+  return (
+    <View
+      style={{
+        marginHorizontal: space.s + 2,
+        borderRadius: radius.xl,
+        overflow: 'hidden',
+        backgroundColor: c.raised2,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: c.line2,
+      }}
+    >
+      {children}
     </View>
   )
 }
@@ -2391,7 +2410,7 @@ function ArrivingFile({ file }: { file: PickedFile }) {
       ) : null}
       <Spinner size="small" color={picture ? c.text : c.text2} style={{ transform: [{ scale: picture ? 1 : 0.7 }] }} />
       {picture ? null : (
-        <T size={font.caption + 1} weight="500" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T size={font.control} weight="500" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {file.name}
         </T>
       )}
@@ -2420,7 +2439,7 @@ function ContextChip({
     <>
       {/* Lucide icons are forwardRef objects, not functions: anything that is not already an element is a component. */}
       {isValidElement(I) ? I : I ? <IconOf icon={I as typeof FileText} color={c.accent} /> : null}
-      <T size={font.caption + 1} weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
+      <T size={font.control} weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}
       </T>
     </>

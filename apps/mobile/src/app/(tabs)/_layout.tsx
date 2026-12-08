@@ -127,8 +127,8 @@ function WebTabs({
         tabBarInactiveTintColor: c.text2,
         // Tall enough for the icon and a label in either language, so neither is cut at the bottom edge.
         tabBarStyle: { backgroundColor: c.page, borderTopColor: c.line, height: 68, paddingTop: 6, paddingBottom: 8 },
-        tabBarLabelStyle: { fontSize: font.caption - 1, lineHeight: 14, fontWeight: '500' },
-        tabBarBadgeStyle: { backgroundColor: c.bad, color: '#ffffff', fontSize: font.caption - 1 },
+        tabBarLabelStyle: { fontSize: font.micro, lineHeight: 14, fontWeight: '500' },
+        tabBarBadgeStyle: { backgroundColor: c.bad, color: '#ffffff', fontSize: font.micro },
         sceneStyle: { backgroundColor: c.stage },
       }}
     >

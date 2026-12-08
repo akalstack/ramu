@@ -50,7 +50,12 @@ const CodeLine = memo(function CodeLine({
 }) {
   return (
     <View style={{ flexDirection: 'row', backgroundColor: highlighted ? wash : 'transparent' }}>
-      <T size={11} mono tone="text3" style={{ width: 38, paddingRight: space.s, textAlign: 'right', lineHeight: 18 }}>
+      <T
+        size={font.micro}
+        mono
+        tone="text3"
+        style={{ width: 38, paddingRight: space.s, textAlign: 'right', lineHeight: 18 }}
+      >
         {number}
       </T>
       <T size={font.caption} mono tone="text2" copyable={line} style={{ flex: 1, lineHeight: 18 }}>

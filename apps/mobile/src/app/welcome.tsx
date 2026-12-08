@@ -210,7 +210,7 @@ function StepLayout({ children, actions }: { children: ReactNode; actions: React
 function Heading({ title, body }: { title: string; body?: string }) {
   return (
     <View style={{ alignItems: 'center', gap: space.m }}>
-      <T accessibilityRole="header" size={28} weight="700" style={{ textAlign: 'center', letterSpacing: -0.4 }}>
+      <T accessibilityRole="header" size={font.hero} weight="700" style={{ textAlign: 'center', letterSpacing: -0.4 }}>
         {title}
       </T>
       {body ? (

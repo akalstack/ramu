@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Platform, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
@@ -15,6 +15,7 @@ import {
   CloudOff,
   GitBranch,
   GitPullRequest,
+  Inbox,
   Mail,
   MessageCircleQuestion,
   Rocket,
@@ -104,6 +105,10 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   }
   const [selected, setSelected] = useState<string | null>(null)
   const edge = useScrolledUnderBar(40)
+  // A shorter tab after a scrolled list left iOS holding the old offset, with the title tucked under the bar: each tab
+  // opens at the top instead.
+  const { toTop } = edge
+  useEffect(toTop, [tab, toTop])
   const insets = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   const refresh = useCallback(async () => {
@@ -131,10 +136,10 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const laterCount = hostsOnScreen.reduce((sum, entry) => sum + (entry.snapshot.later?.length ?? 0), 0)
   const ruleCount = learnedRules.reduce((sum, entry) => sum + entry.snapshot.rules.length, 0)
   const options = [
-    { key: 'waiting' as const, label: say('Waiting'), count: items.length },
+    { key: 'waiting' as const, label: say('Waiting'), icon: Inbox, count: items.length },
     // Later holds what the person put away on purpose, so it is not counted as waiting.
-    { key: 'later' as const, label: say('Later') },
-    { key: 'learned' as const, label: say('Learned'), count: model.learningReviews.length },
+    { key: 'later' as const, label: say('Later'), icon: Clock },
+    { key: 'learned' as const, label: say('Learned'), icon: Sparkles, count: model.learningReviews.length },
   ]
   const current = selected ? items.find((item) => item.id === selected) : undefined
   const waiting = (
@@ -220,18 +225,17 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
 
   const content = (
     <>
+      {/* The tabs under the title as Work has them, then the host to show on its own row under them. */}
+      <Segmented value={tab} onChange={choose} options={options} style={{ marginHorizontal: space.l }} />
       <View
         style={{
           flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
           paddingHorizontal: space.l,
-          paddingTop: space.xs,
+          paddingTop: multi ? space.m : 0,
           paddingBottom: space.m,
         }}
       >
         {multi ? <HostChip all={allHosts} onAll={setAllHosts} /> : null}
-        <Segmented value={tab} onChange={choose} options={options} style={{ flex: 1 }} />
       </View>
       {{ waiting, later, learned }[tab]}
       <Sheet
@@ -265,6 +269,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       <Screen>
         <Header back={false} large scrollEdge collapsed={edge.scrolled} title={t.needsYou} right={actions} />
         <PageScrollView
+          ref={edge.ref}
           fullWidth
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}

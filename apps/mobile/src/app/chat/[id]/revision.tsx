@@ -222,7 +222,7 @@ export default function Revision() {
                     >
                       <FileDiff size={17} color={tone === 'ok' ? c.ok : tone === 'bad' ? c.bad : c.text2} />
                       <View style={{ flex: 1, gap: 1 }}>
-                        <T size={font.body - 1} weight="500" numberOfLines={1}>
+                        <T size={font.body} weight="500" numberOfLines={1}>
                           {file.name}
                         </T>
                         <T size={font.caption} tone="text2" numberOfLines={1}>

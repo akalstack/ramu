@@ -99,7 +99,7 @@ export function ControlPill({
             justifyContent: 'center',
           }}
         >
-          <T size={font.caption - 1} weight="700">
+          <T size={font.micro} weight="700">
             {badge}
           </T>
         </View>
@@ -296,7 +296,7 @@ export function ViewerMenu({
                     })}
                   >
                     <item.icon size={20} color={tint} strokeWidth={1.8} />
-                    <T size={font.body + 1} style={{ color: tint, flexShrink: 1 }} numberOfLines={1}>
+                    <T size={font.body} style={{ color: tint, flexShrink: 1 }} numberOfLines={1}>
                       {item.title}
                     </T>
                   </Pressable>

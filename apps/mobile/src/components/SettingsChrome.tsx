@@ -26,7 +26,7 @@ import {
   type LucideIcon,
   ChartColumn,
 } from '../icons'
-import { radius, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
 import { Header } from './Screen'
 import { HostChipButton, HostSheet } from './HostChip'
@@ -101,7 +101,7 @@ export function PhoneTag() {
       }}
     >
       <Smartphone size={11} color={c.text3} />
-      <T size={11.5} weight="500" tone="text3">
+      <T size={font.caption} weight="500" tone="text3">
         {say('Phone')}
       </T>
     </View>

@@ -65,7 +65,7 @@ export function OutwardDetail({
         ) : null}
       </View>
       <Field label={say('To')}>
-        <T size={font.caption + 1} mono selectable>
+        <T size={font.control} mono selectable>
           {action.destination}
         </T>
       </Field>
@@ -111,7 +111,7 @@ export function OutwardDetail({
       {action.content !== undefined ? (
         <Field label={say('Exact content')}>
           <View style={{ backgroundColor: c.code, borderRadius: radius.s, padding: space.m }}>
-            <T size={font.caption + 1} tone="text2" selectable>
+            <T size={font.control} tone="text2" selectable>
               {action.content || say('(empty)')}
             </T>
           </View>
@@ -145,7 +145,7 @@ export function OutwardDetail({
             </T>
           </View>
         )}
-        <T size={font.caption - 1} tone="text2">
+        <T size={font.micro} tone="text2">
           {say('Checked by Ramu against your messages in this thread, without a model.')}
         </T>
       </View>

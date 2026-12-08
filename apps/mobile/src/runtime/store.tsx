@@ -140,6 +140,7 @@ import {
   holdOutboxItem,
   holdsQueue,
   reconcileDelivered,
+  resendsItself,
   transcript,
   visibleText,
 } from './transcript'
@@ -183,6 +184,9 @@ export interface OutboxItem {
   state?: 'waiting' | 'sending' | 'accepted' | 'uncertain' | 'refused' | 'review'
   /** When the host acknowledged it; an accepted message stops holding the queue after ACCEPTED_HOLD_MS. */
   acceptedAt?: number
+  /** When its delivery came into doubt, and how often the phone has sent it again by itself since. */
+  failedAt?: number
+  resent?: number
   deliveryBaseline?: { userCount: number; queueIds: string[] }
   error?: string
   settings?: AgentSettings
@@ -329,6 +333,8 @@ export interface Store extends State {
   previewOutbox(id: string): Promise<WorktreePlanEntry[]>
   resumeOutbox(id: string, plan: WorktreePlanEntry[]): Promise<void>
   cancelOutbox(id: string): string | undefined
+  /** Sends a message in doubt, or one the host refused, again in its place. */
+  resendOutbox(id: string): void
   /** Keeps a message on this phone from going out while it is edited; letting go sends it in its place. */
   holdOutbox(id: string, held: boolean): void
   /** Changes a message on this phone where it is; `attachments` are its new files, left out when they did not change. */
@@ -1548,6 +1554,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                     // A host that answered no is not in doubt: nothing was sent, and checking the host finds nothing.
                     state: review ? 'review' : error instanceof HostError && error.refused ? 'refused' : 'uncertain',
                     error: error instanceof Error ? error.message : String(error),
+                    failedAt: Date.now(),
                   }
                 : o,
             ),
@@ -1567,6 +1574,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   flushRef.current = flush
   useEffect(() => {
     const timer = setInterval(() => {
+      // A quiet host sends no update to look again at a message in doubt, so the phone does: one due to go out again
+      // turns back to waiting here.
+      if (ref.current.outbox.some((o) => o.state === 'uncertain' && resendsItself(o))) change((s) => s)
       for (const computer of ref.current.computers)
         if (
           computer.status === 'online' &&
@@ -1969,6 +1979,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 access: info.access ?? c.access,
                 os: info.platform === 'darwin' ? 'macos' : info.platform === 'win32' ? 'windows' : 'linux',
                 ...(info.os ? { system: info.os } : {}),
+                ...(info.version ? { version: info.version } : {}),
                 ...followedName(c, info.hostname),
               }
             : c,
@@ -2803,6 +2814,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // It may have been holding back the rest of its thread.
       void flush(item.computerId)
       return item.text
+    },
+    resendOutbox: (id) => {
+      const item = ref.current.outbox.find((o) => o.id === id)
+      if (!item || (item.state !== 'uncertain' && item.state !== 'refused')) return
+      change((s) => ({
+        ...s,
+        outbox: s.outbox.map((o) => (o.id === id ? { ...o, state: 'waiting', error: undefined } : o)),
+      }))
+      void flush(item.computerId)
     },
     holdOutbox: (id, held) => {
       const item = ref.current.outbox.find((o) => o.id === id)

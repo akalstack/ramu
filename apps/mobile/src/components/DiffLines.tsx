@@ -1,7 +1,7 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { CodeTokens, grammarFor, highlightLines } from './Code'
-import { space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import type { ChangedFile, DiffLine } from '../runtime/types'
 import { T } from './ui'
 import { useSay } from '../i18n'
@@ -78,11 +78,11 @@ export function DiffLines({
                 opacity: pressed && (onLine || onLongLine) ? 0.6 : 1,
               })}
             >
-              <T size={11} mono tone="text3" style={{ width: 30, textAlign: 'right', paddingVertical: 1 }}>
+              <T size={font.micro} mono tone="text3" style={{ width: 30, textAlign: 'right', paddingVertical: 1 }}>
                 {l.type === 'hunk' ? '' : (l.new ?? l.old ?? '')}
               </T>
               <T
-                size={12}
+                size={font.caption}
                 mono
                 tone={l.type === 'add' ? 'ok' : l.type === 'del' ? 'bad' : 'text2'}
                 style={{ width: 18, textAlign: 'center', paddingVertical: 1 }}
@@ -90,7 +90,7 @@ export function DiffLines({
                 {l.type === 'hunk' ? '' : sign}
               </T>
               <T
-                size={12}
+                size={font.caption}
                 mono
                 tone={l.type === 'hunk' ? 'accent' : 'text2'}
                 style={{ paddingVertical: 1, flexShrink: wrap ? 1 : 0 }}

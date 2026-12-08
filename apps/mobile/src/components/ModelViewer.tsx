@@ -39,7 +39,7 @@ export function ModelTile({ file, computerId }: { file: Attachment; computerId: 
         }}
       >
         <Box size={14} color={c.text2} />
-        <T size={font.caption + 1} tone="text2" numberOfLines={1}>
+        <T size={font.control} tone="text2" numberOfLines={1}>
           {file.name}
         </T>
       </Pressable>
