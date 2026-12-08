@@ -1,6 +1,5 @@
 import { Button } from '@/components/desktop-button'
 import { Files, GitBranch, History, Search, X } from '@/icons'
-import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { formatKeys } from '../commands'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, useLanguage } from '../i18n'
@@ -26,8 +25,8 @@ const TOOLS = [
 ] as const
 
 /**
- * Explorer, Search and Source Control share one rail inside the right pane. The top bar or the rail's own icon switch
- * picks the tool, and the rail's close button hides only the rail. Ramu's chat has Changes instead of Source Control,
+ * Explorer, Search and Source Control share one rail inside the right pane. The top bar's buttons pick the tool (the
+ * rail names it, without a second set of the same buttons), and the rail's close button hides only the rail. Ramu's chat has Changes instead of Source Control,
  * since its folder has no Git.
  */
 export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
@@ -36,7 +35,6 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
   const target = useContext(ToolTarget)
   const taskId = useToolTaskId()
   const current = TOOLS.find((entry) => entry.id === tool)!
-  const choices = TOOLS.filter((entry) => (target ? entry.id !== 'scm' : entry.id !== 'changes'))
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
@@ -48,28 +46,6 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
           <span className="flex-none text-micro font-normal text-(--text-3)">{formatKeys(current.keys)}</span>
         )}
         <span className="flex-1" />
-        <SegmentedControl
-          aria-label={t('Tools')}
-          value={[tool]}
-          onValueChange={(value) => {
-            const next = choices.find((entry) => value.includes(entry.id) && entry.id !== tool)
-            if (!next) return
-            if (target) target.pick(next.id)
-            else ws.setSidebar(next.id as 'explorer' | 'search' | 'scm')
-          }}
-        >
-          {choices.map(({ id, label, keys, Icon }) => (
-            <SegmentedItem
-              key={id}
-              value={id}
-              aria-label={t(label)}
-              title={keys ? `${t(label)} (${formatKeys(keys)})` : t(label)}
-              className="w-7 px-0"
-            >
-              <Icon size={14} />
-            </SegmentedItem>
-          ))}
-        </SegmentedControl>
         <Button
           variant="ghost"
           size="icon-sm"
