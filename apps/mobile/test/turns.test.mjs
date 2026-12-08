@@ -788,3 +788,30 @@ test('a report the agent answered folds once a newer report came, and the newest
   assert.equal(reportAnswered(rows, id('unanswered')), false)
   assert.equal(reportAnswered(rows, id('newest')), false)
 })
+
+test("a turn's answer stays visible under the fold when a report card or a tool arrives after it", () => {
+  const report = (at, steered = false) => ({
+    kind: 'user',
+    text: 'Polish',
+    at,
+    ...(steered ? { steered } : {}),
+    from: { kind: 'thread-report', taskId: 'polish', title: 'Polish', outcome: 'needs-input' },
+  })
+  const result = (at) => ({ kind: 'result', isError: false, text: '', costUsd: null, at })
+  const visible = (rows) => rows.filter((row) => row.kind !== 'summary').map((row) => row.text ?? row.kind)
+  // While the turn ran: the report card arrived after the answer, before the result, and a tool ran after both.
+  const within = foldTurns(
+    transcript([...finished.slice(0, -1), report(65_500, true), ...tool('late', 65_800), result(66_000)]),
+    false,
+    false,
+  )
+  assert.deepEqual(visible(within), ['go', 'done!', 'Polish'])
+  assert.equal(summaries(within)[0].label, 'Worked for 1m 5s')
+  // Soon after the result, carrying the turn on: the answer still shows, then the report card in the open.
+  const after = foldTurns(transcript([...finished, report(70_000), result(71_000)]), false, false)
+  assert.deepEqual(visible(after), ['go', 'done!', 'Polish'])
+  assert.deepEqual(
+    summaries(after).map((row) => row.label),
+    ['Worked for 1m 10s'],
+  )
+})

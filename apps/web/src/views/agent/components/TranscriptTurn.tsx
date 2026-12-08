@@ -170,17 +170,20 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const { blocks, working, needsInput } = ctx
   // A turn is done when the agent reported a result, a later message exists, or nothing is running any more.
   const finished = turn.ended || !isLast || (!working && !needsInput)
-  // Each message steered in starts a part of the turn. Only the last part ends in the answer; earlier parts fold whole
-  // once the turn is done, since what the agent said there was overtaken by the steer.
-  const parts = turnParts(turn.items, turn.resumes).map((part, index, all) => {
-    const thought = turnThinking(part.items, finished, ctx.outcomes, ctx.results)
-    return index === all.length - 1
-      ? { ...part, ...thought }
-      : { ...part, folded: [...thought.folded, ...thought.answer], kept: thought.kept, answer: [] as Block[] }
-  })
+  // Each message steered in starts a part of the turn. The part with the agent's last reply ends in the answer, with
+  // what arrived after it for the person; earlier parts fold whole once the turn is done, since what the agent said there
+  // was overtaken by the steer.
+  const split = turnParts(turn.items, turn.resumes)
+  const shown = turnThinking(
+    split.map((part) => part.items),
+    finished,
+    ctx.outcomes,
+    ctx.results,
+  )
+  const parts = split.map((part, index) => ({ ...part, ...shown[index]! }))
   const folded = parts.flatMap((part) => part.folded)
-  const kept = parts.flatMap((part) => part.kept)
-  const answer = parts.at(-1)!.answer
+  const kept = parts.flatMap((part) => [...part.kept, ...part.after])
+  const answer = parts.flatMap((part) => part.answer)
   // A report the agent replied to after it (the turn's opening message or one steered in) folds to its result line once
   // the turn is done, unless it is the newest report.
   const replies = turn.items
@@ -334,7 +337,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                 was mounted again, and its whole Markdown parsed and painted over. */}
             {[
               ...renderList(part.kept),
-              ...(index === parts.length - 1 ? answer.map((b) => renderBlock(b, b === ctx.latestAssistant)) : []),
+              ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
+              ...renderList(part.after),
             ]}
           </Fragment>
         )

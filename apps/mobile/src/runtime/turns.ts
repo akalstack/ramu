@@ -1,6 +1,7 @@
 import type { TranslationValues } from '@ramu/shared/i18n'
 import type { AgentTask } from '@ramu/shared/types'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
+import { turnShown } from '@ramu/shared/chat/turnResult'
 
 /** A message Ramu or another thread sent by itself (a report, a check result), not one the person wrote. */
 const automatic = (item: TranscriptItem) =>
@@ -198,8 +199,8 @@ export function foldTurns(
         : duration !== undefined
           ? say('Stopped after {0}', { 0: formatDuration(duration) })
           : say('Stopped')
-      // Each steered message starts a part. Only the last part ends in the answer; earlier ones fold whole, since what the
-      // agent said there was overtaken by the steer. The first fold carries the turn's whole time, later ones how long
+      // Each steered message starts a part. The part with the agent's last reply ends in the answer; earlier ones fold
+      // whole, since what the agent said there was overtaken by the steer. The first fold carries the turn's whole time, later ones how long
       // the work went on after their steer.
       // Carrying on again before the person steers (several commands ending one after another) stays in the first
       // "Continued for" part, as on the desktop, so what the agent said while it waited folds into it.
@@ -215,16 +216,22 @@ export function foldTurns(
           if (automatic(item)) parts.push({ steer: item, items: [] })
           else parts.push({ ...('at' in item && item.at !== undefined ? { resumedAt: item.at } : {}), items: [item] })
         } else parts.at(-1)!.items.push(item)
+      // Updates sent with the message that heads each part stay right under it, above the work that folds.
+      const leads = parts.map((part) => {
+        let lead = 0
+        while (lead < part.items.length && joinedTo(part.items[lead]!)) lead++
+        return lead
+      })
+      // The answer is the agent's last reply, kept below the fold with what arrived after it for the person.
+      const results = turnShown(
+        parts.map((part, p) => part.items.slice(leads[p])),
+        { reply: (item) => item.kind === 'text', folds: settled },
+      )
       let first = true
       const shown = parts.flatMap((part, p) => {
         const last = p === parts.length - 1
-        // Updates sent with the message that heads this part stay right under it, above the work that folds.
-        let lead = 0
-        while (lead < part.items.length && joinedTo(part.items[lead]!)) lead++
-        const head = part.items.slice(0, lead)
-        let start = part.items.length
-        if (last) while (start > 0 && part.items[start - 1]!.kind === 'text') start--
-        const work = part.items.slice(lead, Math.max(lead, start))
+        const head = part.items.slice(0, leads[p])
+        const { work, answer, after } = results[p]!
         const folded = work.filter(settled)
         const kept = work.filter((item) => !settled(item))
         const from = part.steer && 'at' in part.steer ? part.steer.at : (part.resumedAt ?? startedAt)
@@ -256,7 +263,8 @@ export function foldTurns(
               ]
             : []),
           ...kept,
-          ...part.items.slice(Math.max(lead, start)),
+          ...answer,
+          ...after,
         ]
       })
       return [...(user ? [user] : []), ...shown, ...notes]

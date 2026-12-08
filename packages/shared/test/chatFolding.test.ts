@@ -57,11 +57,12 @@ const commandEnd = (failed: boolean): ChatBlock =>
   event({ kind: 'background-command-end', commandId: 'c', command: 'pnpm test', failed })
 it('keeps the answer open when a background command ends after it', () => {
   const work: ChatBlock = { kind: 'tools', tools: [tool('a')] }
-  for (const end of [commandEnd(false), commandEnd(true)]) {
-    const folded = foldChatTurn([work, answer, end], new Map(), new Map([['a', result('a')]]))
-    expect(folded.folded).toEqual([work])
-    expect(folded.answer).toEqual([answer, end])
-  }
+  const folded = foldChatTurn([work, answer, commandEnd(false)], new Map(), new Map([['a', result('a')]]))
+  expect(folded.folded).toEqual([work, commandEnd(false)])
+  expect(folded.answer).toEqual([answer])
+  const failed = foldChatTurn([work, answer, commandEnd(true)], new Map(), new Map([['a', result('a')]]))
+  expect(failed.answer).toEqual([answer])
+  expect(failed.after).toEqual([commandEnd(true)])
 })
 it('folds a background command that ended well with the work around it, and keeps a failed one in view', () => {
   const folded = foldChatTurn([commandEnd(false), commandEnd(true), answer], new Map(), new Map())
@@ -89,5 +90,28 @@ it('keeps the reply out of the work when something follows the turn’s result, 
     new Map([['step', result('step')]]),
   )
   expect(folded.folded).toEqual([{ kind: 'tools', tools: [call] }])
-  expect(folded.answer).toEqual([answer, done, goal])
+  expect(folded.answer).toEqual([answer])
+  expect(folded.after).toEqual([done, goal])
+})
+
+it('keeps the answer visible above a report card and an idle compaction that arrive after it', () => {
+  const step: ChatBlock = { kind: 'tools', tools: [tool('a')] }
+  const report = event({
+    kind: 'user',
+    text: 'Polish: needs you',
+    from: { kind: 'thread-report', taskId: 't', title: 'Polish', outcome: 'needs-input' },
+  } as AgentEvent)
+  const compaction = event({ kind: 'compaction', state: 'completed' })
+  const later: ChatBlock = { kind: 'tools', tools: [tool('b')] }
+  const folded = foldChatTurn(
+    [step, answer, report, later, compaction],
+    new Map(),
+    new Map([
+      ['a', result('a')],
+      ['b', result('b')],
+    ]),
+  )
+  expect(folded.folded).toEqual([step, later])
+  expect(folded.answer).toEqual([answer])
+  expect(folded.after).toEqual([report, compaction])
 })

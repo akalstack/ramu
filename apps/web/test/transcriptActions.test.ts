@@ -69,8 +69,9 @@ const render = ({
   clock = {} as Partial<Turn>,
   opening = user,
   latestReport = undefined as ChatBlock | undefined,
+  items = [progress, tools, answer],
 } = {}) => {
-  const turn: Turn = { key: 0, user: opening, items: [progress, tools, answer], ended, ...clock }
+  const turn: Turn = { key: 0, user: opening, items, ended, ...clock }
   const ctx: TranscriptContext = {
     sessionId: 'session',
     cwd: '/project',
@@ -242,4 +243,32 @@ it('folds a report the agent replied to, but keeps the newest report and a runni
   expect(render({ ended: true, opening: report, latestReport: newer })).toContain('Answered')
   expect(render({ ended: true, opening: report, latestReport: report })).not.toContain('Answered')
   expect(render({ opening: report, latestReport: newer })).not.toContain('Answered')
+})
+
+it("keeps the turn's answer outside the fold when a report card arrives after it", () => {
+  const report = (steered: boolean): ChatBlock => ({
+    kind: 'event',
+    event: {
+      kind: 'user',
+      text: 'Polish: needs you',
+      ...(steered ? { steered } : {}),
+      from: { kind: 'thread-report', taskId: 'polish', title: 'Polish', outcome: 'needs-input' },
+    },
+  })
+  const done: ChatBlock = { kind: 'event', event: { kind: 'result', isError: false, text: '', costUsd: null } }
+  const thought: ChatBlock = { kind: 'event', event: { kind: 'thinking', text: 'Checking' } }
+  const late = report(false)
+  // A report steered in while the turn ran, and one after its result that carried the turn on in a part of its own.
+  for (const { items, resumes } of [
+    { items: [progress, thought, answer, report(true), done], resumes: [] },
+    { items: [progress, thought, answer, done, late], resumes: [late] },
+  ]) {
+    const html = render({ ended: true, working: false, items, clock: { ...clock, resumes } })
+    const fold = /<details>.*?<\/details>/.exec(html)?.[0] ?? ''
+    expect(fold).toContain('I will check the files.')
+    expect(fold).not.toContain('The files are fixed.')
+    expect(html.indexOf('The files are fixed.')).toBeGreaterThan(html.indexOf('</details>'))
+    expect(html.indexOf('Polish: needs you')).toBeGreaterThan(html.indexOf('The files are fixed.'))
+    expect(html).toContain('Actions: The files are fixed.')
+  }
 })
