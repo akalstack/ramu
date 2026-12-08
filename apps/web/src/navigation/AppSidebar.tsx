@@ -173,6 +173,7 @@ function RailButton({
       variant="ghost"
       size="icon-sm"
       className={cn(
+        place && 'sidebar-place',
         'relative size-9 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
         pressed && 'bg-(--selected) text-foreground hover:bg-(--selected)',
       )}
