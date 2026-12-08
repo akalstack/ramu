@@ -605,7 +605,7 @@ export function TaskRow({
           end), what it is doing and its columns on the second. */}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         {title('task-title min-w-0 overflow-hidden whitespace-nowrap text-foreground')}
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-1.5">
           <span
             className="task-reason min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground"
             title={reason?.title}
@@ -833,7 +833,7 @@ export function TaskRow({
  * hover (or open) fill over the surface, since the fills are translucent.
  */
 const WIDE_ROW_CLASS =
-  'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-trailing]:h-5 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:top-1.5 [&_.task-row-end]:h-5 [&_.task-row-end]:right-0 [&:hover_.task-trailing]:flex! [&:hover_.task-trailing]:invisible [&:focus-within_.task-trailing]:flex! [&:focus-within_.task-trailing]:invisible [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
+  'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:w-[18px] [&_.task-mark]:justify-center [&_.task-trailing]:h-5 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:top-1.5 [&_.task-row-end]:h-5 [&_.task-row-end]:right-0 [&:hover_.task-trailing]:flex! [&:hover_.task-trailing]:invisible [&:focus-within_.task-trailing]:flex! [&:focus-within_.task-trailing]:invisible [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14

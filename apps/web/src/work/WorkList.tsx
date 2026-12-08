@@ -199,7 +199,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
             const open = tree.isExpanded(key)
             const id = `threads-board-${column.key}`
             return (
-              <div key={column.key}>
+              <div key={column.key} className="pb-3">
                 <SectionHead
                   title={t(BOARD_LABELS[column.key])}
                   icon={BOARD_ICONS[column.key]}
@@ -229,7 +229,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
             const roots = section.rows.filter((entry) => entry.depth === 0).length
             const requests = section.key === 'landing' ? landing : []
             return (
-              <div key={section.key}>
+              <div key={section.key} className="pb-3">
                 <SectionHead
                   title={t(LABELS[section.key])}
                   count={section.total + requests.length}

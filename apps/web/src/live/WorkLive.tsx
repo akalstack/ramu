@@ -57,7 +57,7 @@ export function WorkLive({ sources, project }: { sources: HostThreads[]; project
   }
   if (project === NO_PROJECT || (!cards.length && !addable.length)) return null
   return (
-    <section aria-label={t('Live apps')} className="flex flex-col gap-2">
+    <section aria-label={t('Live apps')} className="mt-3 flex flex-col gap-2 border-t border-(--line) pt-3">
       <div className="flex min-h-7 items-center gap-2 px-2 text-caption font-medium text-muted-foreground">
         <Rocket size={14} aria-hidden />
         <h3 className="m-0 flex-1 text-caption font-medium">{t('Live apps')}</h3>
