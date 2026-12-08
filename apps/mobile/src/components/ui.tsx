@@ -516,7 +516,9 @@ export function GroupLabel({ children, count, need }: { children: ReactNode; cou
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme()
   return (
-    <View style={[{ backgroundColor: c.raised2, borderRadius: radius.m, overflow: 'hidden' }, style]}>{children}</View>
+    <View style={[{ backgroundColor: c.raised2, borderRadius: radius.card, overflow: 'hidden' }, style]}>
+      {children}
+    </View>
   )
 }
 
@@ -525,7 +527,7 @@ export const GROUP_ROW_INSET = 14 + 32 + space.m
 
 /**
  * The inset grouped list of the phone's list pages (More, Settings, Pull requests' notices): one card 16pt from the
- * screen's edges with a 12pt corner, its rows parted by hairlines that start at their text.
+ * screen's edges with a 20pt corner, its rows parted by hairlines that start at their text.
  */
 export function InsetGroup({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme()
@@ -536,7 +538,7 @@ export function InsetGroup({ children, style }: { children: ReactNode; style?: S
         {
           marginHorizontal: space.l,
           backgroundColor: c.raised2,
-          borderRadius: radius.m,
+          borderRadius: radius.card,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: c.line,
           overflow: 'hidden',
@@ -957,7 +959,7 @@ function SheetPanel({ children }: { children: ReactNode }) {
     <View
       style={{
         backgroundColor: c.window,
-        borderRadius: 34,
+        borderRadius: radius.card,
         overflow: 'hidden',
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: c.line2,

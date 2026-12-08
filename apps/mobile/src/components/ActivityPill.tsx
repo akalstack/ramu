@@ -46,7 +46,7 @@ export function ActivityPill({
         alignItems: 'center',
         flexShrink: 0,
         height: CHIP_HEIGHT,
-        borderRadius: radius.tag,
+        borderRadius: radius.chip,
         backgroundColor: c.fill,
       }}
     >

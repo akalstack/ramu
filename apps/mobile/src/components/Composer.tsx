@@ -429,7 +429,7 @@ export function ModelChip({
             gap: 4,
             height: COMPOSER_CHIP,
             paddingHorizontal: space.s + 2,
-            borderRadius: radius.tag,
+            borderRadius: radius.chip,
             backgroundColor: pressed ? c.pressed : c.fill,
           })}
         >
@@ -2776,7 +2776,7 @@ function AccessChip({
         height: COMPOSER_CHIP,
         marginLeft: space.xs + 2,
         paddingHorizontal: space.s + 2,
-        borderRadius: radius.tag,
+        borderRadius: radius.chip,
         backgroundColor: pressed ? c.pressed : c.fill,
       })}
     >
