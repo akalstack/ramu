@@ -120,7 +120,6 @@ import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
 import {
   CancelPendingSettings,
   ApprovalsAboveComposer,
-  ChatDateLabel,
   MessageMenuProvider,
   TranscriptListRow,
   type ItemMeta,
@@ -131,14 +130,14 @@ import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadInspector } from '../../../components/ThreadInspector'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { GalleryItem, ImageGalleryProvider } from '../../../components/ImageGallery'
+import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass, TopFade } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
-import { PendingBubble } from '../../../components/Outbox'
-import { SteeringBubble } from '../../../components/SteeringBubble'
+import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
+import { SteeringAnswers, SteeringFooter, isSteeringAnswers } from '../../../components/SteeringBubble'
 import { useQueuedEdit } from '../../../components/queuedEdit'
 import { confirmClearGoal } from '../../../components/confirmClearGoal'
 import { QueuedOpening } from '../../../components/QueuedOpening'
@@ -856,54 +855,76 @@ export function ChatView({
     const key = rowKey(item)
     const fresh = !seen.current.has(key)
     seen.current.add(key)
-    if (item.kind === 'steering')
-      return (
-        <SteeringBubble
-          chatId={chat!.id}
-          message={item.message}
-          readOnly={viewOnly || offline}
-          editing={queuedEdit.edit?.id === item.message.id}
-          onEdit={() => queuedEdit.open(item.message)}
-        />
-      )
+    if (item.kind === 'steering' && isSteeringAnswers(item.message))
+      return <SteeringAnswers chatId={chat!.id} message={item.message} />
     if (item.kind === 'opening') return <QueuedOpening message={item.message} />
-    if (item.kind === 'pending')
-      return (
-        // Inside the rise, as the host's copy carries its label, so the row keeps one shape when the copy arrives.
-        // A new thread's first message left New thread's message box as this screen opened, so it rises from it here.
-        <SentArrive
-          key="sending"
-          identity={key}
-          start={
-            fresh && (item.outbox.createdAt >= openedAt.current || (arrival === 'rise' && item.outbox.kind === 'chat'))
-          }
-        >
-          {item.id === pendingDate?.id ? <ChatDateLabel date={pendingDate.date} /> : null}
-          <GalleryItem.Provider value={item.id}>
-            <PendingBubble item={item.outbox} computer={computer?.name ?? 'the host'} onEdit={editPending} />
-          </GalleryItem.Provider>
-        </SentArrive>
-      )
+    // A steer and a message still on the phone are drawn as the sent message they become: the same row, the same
+    // bubble (its native Markdown view included) and a footer line of the same height, given only the words that say
+    // where the message is. When the host's copy takes the row's key, React keeps every view, so the text is not drawn
+    // again a beat later and the bottom of the row does not move.
+    const pending = item.kind === 'pending' ? item.outbox : undefined
+    const steer = item.kind === 'steering' ? item.message : undefined
+    const message: TranscriptItem = pending
+      ? {
+          kind: 'user',
+          id: item.id,
+          text: visibleText(pending.text),
+          at: pending.createdAt,
+          attachments: pending.files,
+        }
+      : steer
+        ? { kind: 'user', id: item.id, text: visibleText(steer.text), at: 0, attachments: steer.attachments }
+        : (item as TranscriptItem)
+    const date = pending ? (item.id === pendingDate?.id ? pendingDate.date : undefined) : itemMeta.get(item.id)?.date
     const row = (
       <TranscriptListRow
         found={found?.id === item.id ? found.at : undefined}
         mark={found?.id === item.id ? found.mark : undefined}
-        item={item}
+        item={message}
         chat={chat!}
-        date={itemMeta.get(item.id)?.date}
+        date={date}
         footer={itemMeta.get(item.id)?.footer}
         // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
         // a group's headline follows its latest call, and a reply fades in block by block.
         streaming={['thinking', 'text', 'tool', 'tools'].includes(item.kind) && rowsRunning && item === rows.at(-1)}
-        fresh={fresh && item.kind !== 'user'}
+        fresh={fresh && message.kind !== 'user'}
+        waiting={
+          pending
+            ? !outboxDelivering(
+                pending,
+                store.isOnline(pending.computerId),
+                store.computers?.find((host) => host.id === pending.computerId)?.access === 'viewer',
+              )
+            : undefined
+        }
+        userFooter={
+          pending ? (
+            <OutboxFooter item={pending} computer={computer?.name ?? 'the host'} onEdit={editPending} />
+          ) : steer ? (
+            <SteeringFooter
+              chatId={chat!.id}
+              message={steer}
+              readOnly={viewOnly || offline}
+              editing={queuedEdit.edit?.id === steer.id}
+              onEdit={() => queuedEdit.open(steer)}
+            />
+          ) : undefined
+        }
         visibility={rowVisibility}
       />
     )
-    // The host's copy of a message sent from here keeps its row's key, and finishes the rise the sent one began. The
-    // list keeps the row's view, so without its own key the rise would carry on as the same instance and never hold the
-    // bubble's height while the copy's text is measured again.
-    return item.kind === 'user' && key.startsWith('pending:') ? (
-      <SentArrive key="sent" identity={key} start={false}>
+    // A message sent from here rises into place, and its row, still the same view once the host's copy has its key,
+    // finishes that rise instead of starting another.
+    // A new thread's first message left New thread's message box as this screen opened, so it rises from it here.
+    return key.startsWith('pending:') && message.kind === 'user' ? (
+      <SentArrive
+        identity={key}
+        start={
+          !!pending &&
+          fresh &&
+          (pending.createdAt >= openedAt.current || (arrival === 'rise' && pending.kind === 'chat'))
+        }
+      >
         {row}
       </SentArrive>
     ) : (

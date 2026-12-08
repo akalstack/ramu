@@ -5589,13 +5589,54 @@ function chatView() {
   }
   return {
     invoke,
-    block(item) {
-      const root = component.TranscriptItemView({ item, chat: { id: 'chat' } })
+    block(item, meta) {
+      const root = component.TranscriptItemView({ item, chat: { id: 'chat' }, meta })
       const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
       return invoke(invoke(block))
     },
+    /** The person's message as the row draws it, before its parts render. */
+    message(item, meta) {
+      const root = component.TranscriptItemView({ item, chat: { id: 'chat', computerId: 'host' }, meta })
+      return invoke(nodes(root).find((node) => node.type?.name === 'TranscriptBlock'))
+    },
   }
 }
+
+test('mobile message on its way is the sent message’s own row, so only its footer line changes when it is sent', () => {
+  const view = chatView()
+  const item = { kind: 'user', id: 'pending:1', text: 'Fix **this**', at: 1 }
+  const status = { type: 'OutboxFooter', props: {} }
+  const onItsWay = view.message(item, { waiting: true, userFooter: status })
+  const sent = view.message({ ...item, seq: 4, at: 2 }, {})
+  // The same parts in the same places: React keeps the bubble's views, its native Markdown included, across the swap.
+  assert.equal(onItsWay.type, sent.type)
+  const [bubble, chips, footer] = onItsWay.props.children
+  const [sentBubble, sentChips, sentFooter] = sent.props.children
+  assert.equal(bubble.type, sentBubble.type)
+  assert.equal(bubble.props.text, sentBubble.props.text)
+  assert.equal(bubble.props.waiting, true)
+  assert.equal(sentBubble.props.waiting, undefined)
+  assert.equal(chips, null)
+  assert.equal(sentChips, null)
+  // Only the line under it differs: where it is going, then the sent message's time, Copy and Edit.
+  assert.equal(footer, status)
+  assert.equal(sentFooter.type.name, 'UserFooter')
+})
+
+test('mobile footer under a message keeps one line in every state', () => {
+  const view = chatView()
+  const footer = view.invoke({
+    type: view.message({ kind: 'user', id: 'u', text: 'Hi', at: 1, seq: 1 }, {}).props.children[2].type,
+    props: { at: 1, text: 'Hi', seq: 1 },
+  })
+  // The footer is memoized; its function is what draws the row.
+  const draw = footer.type.type ?? footer.type
+  const row = view.invoke({ type: draw, props: footer.props })
+  assert.equal(row.props.style.minHeight, 28)
+  const status = view.invoke({ type: draw, props: { ...footer.props, status: 'Sending…' } })
+  assert.equal(status.props.style.minHeight, 28)
+  assert.equal(find(status, 'T').props.numberOfLines, 1)
+})
 
 test('mobile answered questions keep the bold answer outside the collapsed original options', () => {
   const view = chatView()
@@ -8435,15 +8476,17 @@ for (const os of ['ios', 'android']) {
   test(`${os} a viewer outbox item explains its paused delivery and keeps local cancellation available`, () => {
     const hooks = hookHarness(),
       alerts = []
-    const { PendingBubble } = load('components/Outbox.tsx', os, {
+    const { OutboxFooter } = load('components/Outbox.tsx', os, {
       react: hooks.react,
       '../runtime/store': {
         useStore: () => ({
           language: 'en',
           computers: [{ id: 'a', access: 'viewer' }],
+          isOnline: () => true,
           cancelOutbox: () => 'kept text',
         }),
       },
+      '../runtime/transcript': mobileTranscript,
       '../i18n': { useT: () => ({ branchReviewBases: 'Review bases' }) },
       './ui': { T: 'T', tap() {} },
       'react-native': {
@@ -8452,12 +8495,12 @@ for (const os of ['ios', 'android']) {
       },
     })
     const tree = hooks.render(() =>
-      PendingBubble({
+      OutboxFooter({
         item: { id: 'pending', computerId: 'a', text: 'kept text', state: 'review', mode: 'queue' },
         computer: 'Host',
         onEdit() {},
       }),
-    )
+    ).props.status
     assert.ok(
       nodes(tree).some((node) =>
         [node.props?.children].flat(Infinity).includes(viewerAccess.VIEW_ONLY_WRITE_NOTICE.en),

@@ -658,6 +658,14 @@ export interface ItemMeta {
   streaming?: boolean
   /** The reply began while this chat was open, so its first block fades in too. */
   fresh?: boolean
+  /** The person's message is still held on the phone, so its bubble is drawn as waiting. */
+  waiting?: boolean
+  /**
+   * What sits under the person's message while it is on its way (a steer, or one still on the phone) in place of its
+   * time and Copy. The bubble above it is the same view in every state, so the host's copy taking its place redraws
+   * nothing but this one fixed-height line.
+   */
+  userFooter?: ReactNode
 }
 
 interface RowProps {
@@ -667,6 +675,8 @@ interface RowProps {
   footer?: boolean
   streaming: boolean
   fresh: boolean
+  waiting?: boolean
+  userFooter?: ReactNode
   visibility: RowVisibility
   /** Set when a quote's Show in conversation or a find led here: the row lights up once per value. */
   found?: number
@@ -685,12 +695,17 @@ export const TranscriptListRow = memo(function TranscriptListRow({
   footer,
   streaming,
   fresh,
+  waiting,
+  userFooter,
   visibility,
   found,
   mark,
 }: RowProps) {
   const visible = useSyncExternalStore(visibility.subscribe, () => visibility.has(item.id))
-  const meta = useMemo(() => ({ date, footer, streaming, fresh }), [date, footer, streaming, fresh])
+  const meta = useMemo(
+    () => ({ date, footer, streaming, fresh, waiting, userFooter }),
+    [date, footer, streaming, fresh, waiting, userFooter],
+  )
   const inText = useMemo(() => {
     if (!mark?.length || !nativeMarkdown) return false
     // A report opens folded, so words inside it would not show; it lights up whole instead.
@@ -717,6 +732,8 @@ function sameRow(previous: RowProps, next: RowProps): boolean {
     previous.footer === next.footer &&
     previous.streaming === next.streaming &&
     previous.fresh === next.fresh &&
+    previous.waiting === next.waiting &&
+    previous.userFooter === next.userFooter &&
     previous.visibility === next.visibility &&
     previous.found === next.found &&
     previous.mark === next.mark &&
@@ -749,7 +766,6 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
   )
 }
 
-/** Time of an answer and a copy button, like the desktop's row under each reply. */
 /** The row under a message: its time and Copy, and on the person's own message Edit; one height in every state. */
 export const MessageFooter = memo(function MessageFooter({
   at,
@@ -764,8 +780,11 @@ export const MessageFooter = memo(function MessageFooter({
   copyLabel: string
   /** Lined up at the right, under the person's own bubble. */
   end?: boolean
-  /** Said in place of the time and buttons while the message is still on its way ("Sending…"). */
-  status?: string
+  /**
+   * Said in place of the time and buttons while the message is still on its way ("Sending…", a steer's actions). It
+   * keeps to one line, so the row keeps its height when the time and buttons take its place.
+   */
+  status?: ReactNode
   onEdit?: () => void
 }) {
   const say = useSay()
@@ -792,13 +811,15 @@ export const MessageFooter = memo(function MessageFooter({
         justifyContent: end ? 'flex-end' : 'flex-start',
         gap: space.xs,
         marginTop: space.xs,
-        height: 28,
+        minHeight: 28,
       }}
     >
-      {status ? (
+      {typeof status === 'string' ? (
         <T size={font.caption} tone="text2" numberOfLines={1}>
           {status}
         </T>
+      ) : status ? (
+        status
       ) : (
         <>
           {time ? (
@@ -958,9 +979,9 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       }
       return (
         <MessageActions text={item.text} from="user" seq={item.seq} files={item.attachments}>
-          <UserBubble text={item.text} attachments={item.attachments} chat={chat} />
+          <UserBubble text={item.text} attachments={item.attachments} chat={chat} waiting={meta?.waiting} />
           {item.raw ? <SentContextChips raw={item.raw} computer={chat.computerId} /> : null}
-          <UserFooter at={item.at} text={item.text} seq={item.seq} files={item.attachments} />
+          {meta?.userFooter ?? <UserFooter at={item.at} text={item.text} seq={item.seq} files={item.attachments} />}
         </MessageActions>
       )
     case 'error':
