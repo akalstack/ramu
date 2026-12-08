@@ -1,8 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import type { ChatGoal } from '@ramu/shared/types'
 import type { StatusKind } from '@ramu/shared/tokens'
-import { goalPips, WORK_CHECK_LABELS, type WorkCheckVerdict } from '@ramu/shared/workCards'
+import { goalRowStatus, type GoalRowView } from '@ramu/shared/chat/goalHold'
+import {
+  INSPECTOR_CHECKS_SHOWN,
+  INSPECTOR_FILES_SHOWN,
+  WORK_CHECK_LABELS,
+  inspectorChecks,
+  type WorkCheckVerdict,
+} from '@ramu/shared/workCards'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { CircleCheck, FileDiff, Target, X } from '@/icons'
@@ -24,7 +31,21 @@ const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
   'no-tests': 'needs-you',
 }
 
-/** The goal pinned under the thread's header: what it works toward, its pips and turn, opening the inspector. */
+const GOAL_ROW_TONE: Record<GoalRowView['tone'], string> = {
+  run: 'text-(--run)',
+  need: 'text-need',
+  ok: 'text-ok',
+  idle: 'text-muted-foreground',
+}
+
+const GOAL_ROW_BAR: Record<GoalRowView['tone'], string> = {
+  run: 'bg-(--run)',
+  need: 'bg-need',
+  ok: 'bg-ok',
+  idle: 'bg-(--text-3)',
+}
+
+/** The goal pinned under the thread's header: what it works toward, its state and turn progress, opening the inspector. */
 export function GoalRow({
   goal,
   limit,
@@ -36,30 +57,35 @@ export function GoalRow({
   onOpen: () => void
 }) {
   useLanguage()
-  const pips = goalPips({ turns: goal.turns, limit, status: goal.status })
+  const row = goalRowStatus(goal, limit)
   return (
     <Button
       variant="ghost"
-      className="goal-row flex h-9 w-full min-w-0 flex-none cursor-default items-center justify-start gap-2 rounded-none border-0 border-b border-(--line) bg-(--fill) px-4 text-left text-control font-normal hover:bg-hover"
+      className="goal-row relative flex h-9 w-full min-w-0 flex-none cursor-default items-center justify-start gap-2 rounded-none border-0 border-b border-(--line) bg-(--fill) px-4 text-left text-control font-normal hover:bg-hover"
       title={goal.objective}
       onClick={onOpen}
     >
-      <Target size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+      <Target size={14} className={cn('flex-none', GOAL_ROW_TONE[row.tone])} aria-hidden="true" />
       <span className="flex-none font-semibold text-foreground">{t('Goal')}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{goal.objective}</span>
-      {pips && (
-        <span className="flex flex-none items-center gap-1" aria-hidden="true">
-          {Array.from({ length: pips.total }, (_, index) => (
-            <span
-              key={index}
-              className={cn('h-[3px] w-3.5 rounded-full', index < pips.filled ? 'bg-(--run)' : 'bg-(--line-2)')}
-            />
-          ))}
+      <span className="flex flex-none items-center gap-1.5 text-caption tabular-nums text-muted-foreground">
+        <span className={row.tone === 'need' || row.tone === 'ok' ? GOAL_ROW_TONE[row.tone] : undefined}>
+          {t(row.label, row.values)}
         </span>
-      )}
-      <span className="flex-none text-caption text-muted-foreground tabular-nums">
-        {limit ? t('turn {0} of {1}', { 0: goal.turns, 1: limit }) : t('turn {0}', { 0: goal.turns })}
+        {row.turns && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{t(row.turns.label, row.turns.values)}</span>
+          </>
+        )}
       </span>
+      {row.progress !== null && (
+        <span
+          aria-hidden="true"
+          className={cn('pointer-events-none absolute bottom-0 left-0 h-[2px]', GOAL_ROW_BAR[row.tone])}
+          style={{ width: `${Math.round(row.progress * 100)}%` }}
+        />
+      )}
     </Button>
   )
 }
@@ -98,6 +124,18 @@ export function ThreadInspector({
   const read = card && 'card' in card ? card.card : null
   const checkout = useGitChanges(taskId ?? null, taskId ? (ws.bindings[taskId] ?? []) : [], true)
   const review = useReviewChanges(sessionId, taskId)
+  const [allChecks, setAllChecks] = useState(false)
+  const [allFiles, setAllFiles] = useState(false)
+  useEffect(() => {
+    setAllChecks(false)
+    setAllFiles(false)
+  }, [sessionId, taskId])
+  const checks = read ? inspectorChecks(read.checks) : []
+  const shownChecks = allChecks ? checks : checks.slice(0, INSPECTOR_CHECKS_SHOWN)
+  const hiddenChecks = checks.length - shownChecks.length
+  const files = read?.files ?? []
+  const shownFiles = allFiles ? files : files.slice(0, INSPECTOR_FILES_SHOWN)
+  const hiddenFiles = files.length - shownFiles.length
   const lines = (n: number) => n.toLocaleString(formatLocale())
   return (
     <aside
@@ -137,21 +175,33 @@ export function ThreadInspector({
         <header className="flex items-center gap-2 text-muted-foreground">
           <CircleCheck size={14} aria-hidden="true" />
           <h3 className="m-0 flex-1 text-control font-medium">{t('Checks')}</h3>
+          {checks.length > 0 && <span className="text-caption tabular-nums">{checks.length}</span>}
         </header>
-        {read?.checks.length ? (
-          <ul className="m-0 flex list-none flex-col p-0">
-            {read.checks.map((check) => (
-              <li key={check.command} className="flex h-8 min-w-0 items-center gap-2">
-                <StatusGlyph status={CHECK_GLYPH[check.verdict]} label={null} />
-                <span className="min-w-0 flex-1 truncate font-mono text-caption" title={check.command}>
-                  {check.command}
-                </span>
-                <span className={cn('flex-none text-caption', CHECK_TONE[check.verdict])}>
-                  {t(WORK_CHECK_LABELS[check.verdict])}
-                </span>
-              </li>
-            ))}
-          </ul>
+        {checks.length ? (
+          <>
+            <ul className="m-0 flex list-none flex-col p-0">
+              {shownChecks.map((check) => (
+                <li key={check.command} className="flex h-8 min-w-0 items-center gap-2">
+                  <StatusGlyph status={CHECK_GLYPH[check.verdict]} label={null} />
+                  <span className="min-w-0 flex-1 truncate font-mono text-caption" title={check.command}>
+                    {check.command}
+                  </span>
+                  <span className={cn('flex-none text-caption', CHECK_TONE[check.verdict])}>
+                    {t(WORK_CHECK_LABELS[check.verdict])}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {checks.length > INSPECTOR_CHECKS_SHOWN && (
+              <Button
+                variant="link"
+                className="mt-0.5 self-start text-caption"
+                onClick={() => setAllChecks((shown) => !shown)}
+              >
+                {allChecks ? t('Show less') : t('Show {0} more', { 0: hiddenChecks })}
+              </Button>
+            )}
+          </>
         ) : (
           <p className="m-0 text-muted-foreground">{t('No checks ran yet.')}</p>
         )}
@@ -173,20 +223,31 @@ export function ThreadInspector({
         {/* Files are the turn's outcome: listed once the thread stops, not while they are still changing. */}
         {read?.working ? (
           <p className="m-0 text-muted-foreground">{t('Listed when the turn ends.')}</p>
-        ) : read?.files.length ? (
-          <ul className="m-0 flex list-none flex-col p-0">
-            {read.files.map((file) => (
-              <li
-                key={`${file.repoName}/${file.path}`}
-                className="flex h-7 min-w-0 items-center font-mono text-caption"
-                title={file.path}
+        ) : files.length ? (
+          <>
+            <ul className="m-0 flex list-none flex-col p-0">
+              {shownFiles.map((file) => (
+                <li
+                  key={`${file.repoName}/${file.path}`}
+                  className="flex h-7 min-w-0 items-center font-mono text-caption"
+                  title={file.path}
+                >
+                  <span className="min-w-0 truncate [direction:rtl] text-left">
+                    <bdi dir="ltr">{file.path}</bdi>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {files.length > INSPECTOR_FILES_SHOWN && (
+              <Button
+                variant="link"
+                className="mt-0.5 self-start text-caption"
+                onClick={() => setAllFiles((shown) => !shown)}
               >
-                <span className="min-w-0 truncate [direction:rtl] text-left">
-                  <bdi dir="ltr">{file.path}</bdi>
-                </span>
-              </li>
-            ))}
-          </ul>
+                {allFiles ? t('Show less') : t('Show {0} more', { 0: hiddenFiles })}
+              </Button>
+            )}
+          </>
         ) : (
           <p className="m-0 text-muted-foreground">{t('No changes yet.')}</p>
         )}

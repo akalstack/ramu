@@ -94,7 +94,7 @@ export function PhoneTag() {
         gap: 3,
         height: 20,
         paddingHorizontal: 6,
-        borderRadius: radius.chip,
+        borderRadius: radius.full,
         borderWidth: 1,
         borderColor: c.line,
         marginLeft: space.xs / 2,

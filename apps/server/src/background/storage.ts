@@ -504,10 +504,12 @@ export class StorageService {
       }).catch(() => '')
       for (const dir of buildCacheDirs(listing)) caches.push(join(cwd, dir))
     }
-    const measured = await this.measureSizes([...cwds, ...caches])
+    // Separate runs: GNU du counts a folder once per run, so a cache measured with its worktree would read as empty.
+    const trees = await this.measureSizes(cwds)
+    const inside = await this.measureSizes(caches)
     return {
-      total: cwds.reduce((sum, cwd) => sum + (measured.get(cwd) ?? 0), 0),
-      caches: caches.map((path) => ({ path, bytes: measured.get(path) ?? 0 })).filter((cache) => cache.bytes > 0),
+      total: cwds.reduce((sum, cwd) => sum + (trees.get(cwd) ?? 0), 0),
+      caches: caches.map((path) => ({ path, bytes: inside.get(path) ?? 0 })).filter((cache) => cache.bytes > 0),
     }
   }
 

@@ -23,7 +23,7 @@ const Context = stableContext<{
  */
 const DARK_ACCENTS = {
   blue: ['#0a84ff', '#3395ff', '#64a8ff', '#ffffff'],
-  violet: ['#8b7cff', '#9a8dff', '#9d90ff', '#0b0b10'],
+  violet: ['#6a58e8', '#5d4be0', '#9d90ff', '#ffffff'],
   teal: ['#087f7b', '#11928e', '#5bd4ca', '#ffffff'],
 }
 const LIGHT_ACCENTS = {

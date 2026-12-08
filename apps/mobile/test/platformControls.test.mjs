@@ -13696,3 +13696,101 @@ test('a thread near its usage limit warns above the message box only while the h
   assert.equal(near({ enabled: false }), null)
   assert.deepEqual(asked, [false, false, false], 'usage is not read when nothing would show it')
 })
+
+test('the phone pinned goal row avoids pips and turn 0, showing the limit and state cleanly', async () => {
+  const sharedTypes = await import('../../../packages/shared/src/types/goal.ts')
+  const hooks = hookHarness()
+  const { ThreadGoalRow } = load('components/ThreadGoalRow.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useRouter: () => ({ push() {} }) },
+    '@ramu/shared/types': { ...sharedTypes, DEFAULT_GOAL_PREFERENCES: { mode: 'auto', maxTurns: 10 } },
+    '@ramu/shared/workCards': {
+      INSPECTOR_CHECKS_SHOWN: 5,
+      INSPECTOR_FILES_SHOWN: 8,
+      WORK_CHECK_LABELS: {},
+      WORK_GOAL_LABELS: {},
+      checkSummary: () => [],
+      inspectorChecks: (checks) => checks,
+    },
+    '@ramu/shared/chat/goalHold': await import('../../../packages/shared/src/chat/goalHold.ts'),
+    '../runtime/store': {
+      useStore: () => ({ appPreferences: { a: { goals: { maxTurns: 10 } } }, isOnline: () => true }),
+    },
+    './GoalSheet': { GoalSheet: 'GoalSheet' },
+    './confirmClearGoal': { confirmClearGoal() {} },
+  })
+  const textOf = (goal) => {
+    const tree = nodes(hooks.render(() => ThreadGoalRow({ chat: { id: 'c1', computerId: 'a', goal } })))
+    return tree
+      .filter((node) => node.type === 'T')
+      .map((node) =>
+        []
+          .concat(node.props.children)
+          .flat()
+          .filter((part) => part !== null && part !== undefined)
+          .join(''),
+      )
+      .join(' | ')
+  }
+  const initial = textOf({ id: 'g1', objective: 'Ship', status: 'active', turns: 0, reason: '', updatedAt: 1 })
+  assert.match(initial, /Limit 10/)
+  assert.doesNotMatch(initial, /turn 0/)
+
+  const running = textOf({ id: 'g1', objective: 'Ship', status: 'active', turns: 3, reason: '', updatedAt: 1 })
+  assert.match(running, /turn 3 of 10/)
+
+  const paused = textOf({ id: 'g1', objective: 'Ship', status: 'paused', turns: 2, reason: '', updatedAt: 1 })
+  assert.match(paused, /Paused/)
+  assert.match(paused, /turn 2 of 10/)
+})
+
+test('the phone thread inspector caps long checks and changes lists behind Show more', async () => {
+  const sharedTypes = await import('../../../packages/shared/src/types/goal.ts')
+  const hooks = hookHarness()
+  const card = {
+    checks: Array.from({ length: 8 }, (_, i) => ({ command: `pnpm test s-${i}`, verdict: 'passed' })),
+    files: Array.from({ length: 11 }, (_, i) => ({ repoName: 'ramu', path: `src/f-${i}.ts`, status: 'modified' })),
+  }
+  const { ThreadInspector } = load('components/ThreadGoalRow.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useRouter: () => ({ push() {} }) },
+    '@ramu/shared/types': { ...sharedTypes, DEFAULT_GOAL_PREFERENCES: { mode: 'auto', maxTurns: 10 } },
+    '@ramu/shared/workCards': {
+      INSPECTOR_CHECKS_SHOWN: 5,
+      INSPECTOR_FILES_SHOWN: 8,
+      WORK_CHECK_LABELS: { passed: 'Passed' },
+      WORK_GOAL_LABELS: { active: 'Working toward it' },
+      checkSummary: () => [{ verdict: 'passed', count: 8, label: '{0} passed' }],
+      inspectorChecks: (checks) => checks,
+    },
+    '@ramu/shared/chat/goalHold': await import('../../../packages/shared/src/chat/goalHold.ts'),
+    '../runtime/store': {
+      useStore: () => ({
+        appPreferences: { a: { goals: { maxTurns: 10 } } },
+        isOnline: () => true,
+        invoke: async () => ({ card }),
+      }),
+    },
+    './GoalSheet': { GoalSheet: 'GoalSheet' },
+    './confirmClearGoal': { confirmClearGoal() {} },
+  })
+  const chat = { id: 'c1', computerId: 'a', taskId: 't1', status: 'running', goal: null }
+  hooks.render(() => ThreadInspector({ chat, open: true, onClose() {} }))
+  await settle()
+  const tree = nodes(hooks.render(() => ThreadInspector({ chat, open: true, onClose() {} })))
+  const texts = tree
+    .filter((node) => node.type === 'T')
+    .map((node) =>
+      []
+        .concat(node.props.children)
+        .flat()
+        .filter((part) => part !== null && part !== undefined)
+        .join(''),
+    )
+    .join(' | ')
+  assert.match(texts, /pnpm test s-4/)
+  assert.doesNotMatch(texts, /pnpm test s-5/)
+  assert.match(texts, /Show 3 more/)
+  assert.match(texts, /src\/f-7\.ts/)
+  assert.doesNotMatch(texts, /src\/f-8\.ts/)
+})

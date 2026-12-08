@@ -1869,7 +1869,7 @@ export function UserBubble({
       {hasText ? (
         <View
           style={{
-            backgroundColor: c.sunken,
+            backgroundColor: c.raised,
             opacity: waiting ? 0.6 : 1,
             borderRadius: radius.l - 2,
             borderBottomRightRadius: radius.xs,

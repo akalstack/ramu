@@ -191,6 +191,10 @@ export function checkSummary(
 
 /** The most checks a card lists when opened; the thread's own view has them all. */
 export const CHECKS_SHOWN = 4
+/** Default visible check rows in the thread inspector before expanding. */
+export const INSPECTOR_CHECKS_SHOWN = 5
+/** Default visible changed-file rows in the thread inspector before expanding. */
+export const INSPECTOR_FILES_SHOWN = 8
 
 /** A goal's state on the card, as English translation keys, the same on the desktop and the phone. */
 export const WORK_GOAL_LABELS: Record<ChatGoal['status'], string> = {
@@ -461,14 +465,32 @@ function commandWords(segment: Segment): Word[] {
   return words
 }
 
+/** Flags that only query a tool's version, help or SDK list rather than running a check. */
+const PROBE_FLAG = /^(--version|-version|--help|-help|-h|-showsdks|-list)$/
+const SHORT_VERSION_TOOLS = new Set([
+  'tsc',
+  'eslint',
+  'knip',
+  'ruff',
+  'mypy',
+  'pyright',
+  'playwright',
+  'vitest',
+  'jest',
+])
+
 /** Whether one simple command runs a check: a real test, typecheck, lint or build runner, never data passed to one. */
 function isCheck(segment: Segment): boolean {
   const words = commandWords(segment)
   const program = words[0]
   if (!program || program.quoted) return false
   const name = program.text.replace(/^.*\//, '')
-  if (TOOLS.has(name)) return true
   const rest = words.slice(1)
+  if (TOOLS.has(name)) {
+    if (rest.some((word) => !word.quoted && PROBE_FLAG.test(word.text))) return false
+    if (SHORT_VERSION_TOOLS.has(name) && rest.length === 1 && !rest[0]!.quoted && rest[0]!.text === '-v') return false
+    return true
+  }
   if (name === 'python' || name === 'python3') {
     const module = rest.findIndex((word) => word.text === '-m')
     return module >= 0 && /^(pytest|unittest|mypy|ruff|pyright)$/.test(rest[module + 1]?.text ?? '')
@@ -948,21 +970,31 @@ export function cardGlyph(
   return 'idle'
 }
 
-/** How many pips a goal row draws: few enough to read at a glance, whatever the turn limit. */
-export const GOAL_PIPS = 5
+const INSPECTOR_VERDICT_ORDER: Record<WorkCheckVerdict, number> = {
+  failed: 0,
+  running: 1,
+  'no-tests': 2,
+  passed: 3,
+  stale: 4,
+  masked: 5,
+}
 
 /**
- * A goal's progress as pips: the automatic turns it has taken against its turn limit, scaled to `GOAL_PIPS`. Null
- * without a limit, where only "turn N" says how far it got. A reached goal fills every pip.
+ * Checks for the thread inspector: drops non-checks and normalizes raw command lines (for older hosts that did not
+ * parse shells), deduplicates keeping the latest run, and orders failures and active runs ahead of stale or masked runs.
  */
-export function goalPips(
-  goal: { turns: number; limit: number | null; status?: string },
-  pips = GOAL_PIPS,
-): { filled: number; total: number } | null {
-  if (goal.status === 'completed') return { filled: pips, total: pips }
-  if (!goal.limit || goal.limit <= 0) return null
-  const ratio = Math.min(1, Math.max(0, goal.turns / goal.limit))
-  return { filled: Math.min(pips, Math.ceil(ratio * pips)), total: pips }
+export function inspectorChecks(checks: readonly WorkCheck[]): WorkCheck[] {
+  const latest = new Map<string, WorkCheck & { order: number }>()
+  checks.forEach((check, order) => {
+    if (!runsCheck(check.command)) return
+    const command = oneLine(checkName(check.command))
+    if (!command) return
+    latest.delete(command)
+    latest.set(command, { command, verdict: check.verdict, order })
+  })
+  return [...latest.values()]
+    .sort((a, b) => INSPECTOR_VERDICT_ORDER[a.verdict] - INSPECTOR_VERDICT_ORDER[b.verdict] || b.order - a.order)
+    .map(({ command, verdict }) => ({ command, verdict }))
 }
 
 /**

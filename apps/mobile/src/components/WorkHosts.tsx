@@ -270,7 +270,7 @@ export function HostStorage({ hostId }: { hostId: string }) {
               style={({ pressed }) => ({
                 paddingHorizontal: space.m,
                 paddingVertical: 6,
-                borderRadius: radius.chip,
+                borderRadius: radius.full,
                 backgroundColor: c.hover,
                 opacity: freeing ? 0.5 : pressed ? 0.7 : 1,
               })}

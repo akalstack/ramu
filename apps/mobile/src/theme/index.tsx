@@ -46,8 +46,8 @@ const dark = {
   text: '#ededf0',
   text2: '#a5a5ae',
   text3: '#82828c',
-  primary: '#8b7cff',
-  primaryInk: '#0b0b10',
+  primary: '#6a58e8',
+  primaryInk: '#ffffff',
   accent: '#9d90ff',
   accentWash: 'rgba(157,144,255,0.10)',
   // Selected chips and toggles: a quiet tonal violet, not the loud filled primary.

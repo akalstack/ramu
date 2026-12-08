@@ -34,12 +34,12 @@ const LINK =
   'h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-brand bg-transparent shadow-none underline-offset-2 hover:bg-transparent hover:underline aria-expanded:bg-transparent aria-expanded:text-brand'
 
 /**
- * The mockup's button sizes (DIRECTION.md): 28px with 10px sides and an 8px corner; small ones 24px with 8px sides, a
- * 6px corner and caption text. The registry's own heights (32 and 28) are taller than Ramu's rows.
+ * Desktop button sizes: 28px with 10px sides and a 10px corner; small ones 24px with 8px sides, an 8px corner and
+ * caption text. The registry's own heights (32 and 28) are taller than Ramu's rows.
  */
 const SIZES: Record<string, string> = {
-  default: 'h-auto min-h-7 px-2.5 py-0',
-  lg: 'h-auto min-h-8 px-3 py-0',
+  default: 'h-auto min-h-7 px-2.5 py-0 rounded-[10px]',
+  lg: 'h-auto min-h-8 px-3 py-0 rounded-[10px]',
   sm: 'h-auto min-h-6 px-2 py-0 rounded-(--radius-chip) text-[length:var(--font-caption)] leading-4',
   xs: 'h-auto min-h-6 px-2 py-0 rounded-(--radius-chip) text-[length:var(--font-caption)] leading-4',
 }

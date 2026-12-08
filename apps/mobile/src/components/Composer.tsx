@@ -671,7 +671,7 @@ export function GoalQueueTray({
             {goal.objective}
           </T>
           <T size={font.caption} tone="text2">
-            {paused ? say('paused') : say('turn {0}', { 0: goal.turns })}
+            {paused ? say('paused') : goal.turns > 0 ? say('turn {0}', { 0: goal.turns }) : say('Active')}
           </T>
           {onVerifyGoal && verifyOffered ? (
             <IconButton

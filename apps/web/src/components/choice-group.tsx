@@ -29,7 +29,7 @@ export function SegmentedControl({ className, onValueChange, disabled, ...props 
         onValueChange?.(...args)
       }}
       spacing={0}
-      className={cn('gap-0 rounded-(--radius-s) bg-hover p-0.5', className)}
+      className={cn('gap-0 rounded-[10px] bg-hover p-0.5', className)}
     />
   )
 }

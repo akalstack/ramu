@@ -41,9 +41,9 @@
   --text: #ededf0;
   --text-2: #a5a5ae;
   --text-3: #82828c;
-  --primary: #8b7cff;
-  --primary-hover: #9a8dff;
-  --primary-ink: #0b0b10;
+  --primary: #6a58e8;
+  --primary-hover: #5d4be0;
+  --primary-ink: #ffffff;
   /* Violet text, focus and selection; with the default theme it is the running colour. */
   --accent: #9d90ff;
   --run: #9d90ff;
@@ -80,9 +80,9 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  /* Radii: kbd 4, chip 6, row and button 8, pane, strip and approval 12, composer 16, sheet 22. */
+  /* Radii: kbd 4, chip and row 8, button 10, pane, strip and approval 12, composer 16, sheet 22. */
   --radius-xs: 4px;
-  --radius-chip: 6px;
+  --radius-chip: 8px;
   --radius-s: 8px;
   --radius-row: 8px;
   --radius-m: 12px;

@@ -343,7 +343,7 @@ export function FileDiff({
                       <Button
                         variant="default"
                         size="icon-xs"
-                        className="absolute top-0.5 -right-2 z-1 size-4 rounded-sm p-0 opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
+                        className="absolute top-0.5 -right-2 z-1 size-4 rounded-full p-0 opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
                         aria-label={t('Comment on line {0}', { '0': row.new })}
                         title={t('Click or drag to comment on lines')}
                         onPointerDown={(event) => {

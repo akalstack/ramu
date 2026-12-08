@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { DEFAULT_GOAL_PREFERENCES, goalTurnLimit } from '@ramu/shared/types'
-import { isUserPaused } from '@ramu/shared/chat/goalHold'
+import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import {
+  INSPECTOR_CHECKS_SHOWN,
+  INSPECTOR_FILES_SHOWN,
   WORK_CHECK_LABELS,
   WORK_GOAL_LABELS,
   checkSummary,
+  inspectorChecks,
   type WorkCard,
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
@@ -17,7 +20,6 @@ import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { Target } from '../icons'
 import { confirmClearGoal } from './confirmClearGoal'
-import { GoalPips } from './GoalPips'
 import { GoalSheet } from './GoalSheet'
 import { StatusGlyph } from './StatusGlyph'
 import { Button, ClampedText, Sheet, T, tap } from './ui'
@@ -29,9 +31,9 @@ function useDefaultLimit(chat: Chat) {
 }
 
 /**
- * The thread's goal pinned under the header (DIRECTION.md change #6): what it works toward, pips for its turns against
- * the limit and "turn N", so where the work stands shows while reading. Tapping it opens the goal's own sheet, which
- * pauses, resumes, sets its check and limit, or clears it.
+ * The thread's goal pinned under the header (DIRECTION.md change #6): what it works toward, its state and turn
+ * progress, so where the work stands shows while reading. Tapping it opens the goal's own sheet, which pauses,
+ * resumes, sets its check and limit, or clears it.
  */
 export function ThreadGoalRow({ chat }: { chat: Chat }) {
   const say = useSay()
@@ -41,8 +43,11 @@ export function ThreadGoalRow({ chat }: { chat: Chat }) {
   const defaultLimit = useDefaultLimit(chat)
   const goal = chat.goal
   if (!goal) return null
-  const paused = isUserPaused(goal)
   const online = store.isOnline(chat.computerId)
+  const limit = goalTurnLimit(goal, { maxTurns: defaultLimit })
+  const row = goalRowStatus(goal, limit)
+  const toneColor = row.tone === 'ok' ? c.ok : row.tone === 'need' ? c.need : row.tone === 'run' ? c.run : c.text2
+  const metaColor = row.tone === 'ok' ? c.ok : row.tone === 'need' ? c.need : c.text3
   return (
     <>
       <Pressable
@@ -54,6 +59,7 @@ export function ThreadGoalRow({ chat }: { chat: Chat }) {
           setOpen(true)
         }}
         style={({ pressed }) => ({
+          position: 'relative',
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
@@ -64,22 +70,36 @@ export function ThreadGoalRow({ chat }: { chat: Chat }) {
           borderBottomColor: c.line,
         })}
       >
-        <Target
-          size={14}
-          color={goal.status === 'completed' ? c.ok : goal.status === 'active' && !paused ? c.run : c.text2}
-        />
+        <Target size={14} color={toneColor} />
         <T size={font.caption} weight="600">
           {say('Goal')}
         </T>
         <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
           {goal.objective}
         </T>
-        <GoalPips
-          turns={goal.turns}
-          limit={goalTurnLimit(goal, { maxTurns: defaultLimit })}
-          status={goal.status}
-          paused={paused}
-        />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          <T size={font.caption} style={{ color: metaColor, fontVariant: ['tabular-nums'] }}>
+            {say(row.label, row.values)}
+          </T>
+          {row.turns ? (
+            <T size={font.caption} tone="text3" style={{ fontVariant: ['tabular-nums'] }}>
+              · {say(row.turns.label, row.turns.values)}
+            </T>
+          ) : null}
+        </View>
+        {row.progress !== null ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: 0,
+              bottom: 0,
+              height: 2,
+              width: `${Math.round(row.progress * 100)}%`,
+              backgroundColor: toneColor,
+            }}
+          />
+        ) : null}
       </Pressable>
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Goal')}>
         {online ? (
@@ -124,6 +144,8 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
   const defaultLimit = useDefaultLimit(chat)
   const [card, setCard] = useState<WorkCard | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [allChecks, setAllChecks] = useState(false)
+  const [allFiles, setAllFiles] = useState(false)
   const online = store.isOnline(chat.computerId)
   const load = useCallback(() => {
     if (!chat.taskId || !online) return
@@ -138,8 +160,18 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
   // Read when it opens and again when the thread's state changes while it is open.
   useEffect(() => {
     if (open) load()
+    else {
+      setAllChecks(false)
+      setAllFiles(false)
+    }
   }, [open, load, chat.status])
   const goal = chat.goal
+  const checks = card ? inspectorChecks(card.checks) : []
+  const shownChecks = allChecks ? checks : checks.slice(0, INSPECTOR_CHECKS_SHOWN)
+  const hiddenChecks = checks.length - shownChecks.length
+  const files = card?.files ?? []
+  const shownFiles = allFiles ? files : files.slice(0, INSPECTOR_FILES_SHOWN)
+  const hiddenFiles = files.length - shownFiles.length
   const tone = (verdict: WorkCheckVerdict) =>
     verdict === 'passed'
       ? 'ok'
@@ -168,6 +200,7 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
           goal
             ? (() => {
                 const limit = goalTurnLimit(goal, { maxTurns: defaultLimit })
+                if (goal.turns === 0) return limit ? say('Limit {0}', { 0: limit }) : say('No limit')
                 return limit ? say('{0} of {1} turns', { 0: goal.turns, 1: limit }) : say('turn {0}', { 0: goal.turns })
               })()
             : undefined,
@@ -189,8 +222,8 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
         )}
         {section(
           say('Checks'),
-          card?.checks.length
-            ? checkSummary(card.checks)
+          checks.length
+            ? checkSummary(checks)
                 .map((part) => say(part.label, { 0: part.count }))
                 .join(' · ')
             : undefined,
@@ -203,30 +236,47 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
           <T size={font.caption} tone="text2">
             {online ? say('Loading…') : say('Reconnect to use these controls.')}
           </T>
-        ) : card.checks.length ? (
-          card.checks.map((check) => (
-            <View
-              key={check.command}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 28 }}
-            >
-              <StatusGlyph status={CHECK_GLYPH[check.verdict]} size={13} label={null} />
-              <T size={font.caption} mono numberOfLines={1} style={{ flex: 1 }}>
-                {check.command}
-              </T>
-              <T size={font.caption} tone={tone(check.verdict)}>
-                {say(WORK_CHECK_LABELS[check.verdict])}
-              </T>
-            </View>
-          ))
+        ) : checks.length ? (
+          <>
+            {shownChecks.map((check) => (
+              <View
+                key={check.command}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 28 }}
+              >
+                <StatusGlyph status={CHECK_GLYPH[check.verdict]} size={13} label={null} />
+                <T size={font.caption} mono numberOfLines={1} style={{ flex: 1 }}>
+                  {check.command}
+                </T>
+                <T size={font.caption} tone={tone(check.verdict)}>
+                  {say(WORK_CHECK_LABELS[check.verdict])}
+                </T>
+              </View>
+            ))}
+            {checks.length > INSPECTOR_CHECKS_SHOWN ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={6}
+                onPress={() => {
+                  tap()
+                  setAllChecks((shown) => !shown)
+                }}
+                style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+              >
+                <T size={font.caption} tone="accent" weight="500">
+                  {allChecks ? say('Show less') : say('Show {0} more', { 0: hiddenChecks })}
+                </T>
+              </Pressable>
+            ) : null}
+          </>
         ) : (
           <T size={font.caption} tone="text2">
             {say('No checks ran yet')}
           </T>
         )}
-        {section(say('Changes'), card?.files.length ? String(card.files.length) : undefined)}
-        {card?.files.length ? (
+        {section(say('Changes'), files.length ? String(files.length) : undefined)}
+        {files.length ? (
           <View style={{ gap: 2 }}>
-            {card.files.map((file) => (
+            {shownFiles.map((file) => (
               <View
                 key={`${file.repoName}/${file.path}`}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 26 }}
@@ -243,6 +293,21 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
                 </T>
               </View>
             ))}
+            {files.length > INSPECTOR_FILES_SHOWN ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={6}
+                onPress={() => {
+                  tap()
+                  setAllFiles((shown) => !shown)
+                }}
+                style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+              >
+                <T size={font.caption} tone="accent" weight="500">
+                  {allFiles ? say('Show less') : say('Show {0} more', { 0: hiddenFiles })}
+                </T>
+              </Pressable>
+            ) : null}
           </View>
         ) : card ? (
           <T size={font.caption} tone="text2">

@@ -130,7 +130,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
             gap: space.s,
             paddingHorizontal: space.m,
             backgroundColor: c.fill,
-            borderRadius: radius.s,
+            borderRadius: radius.m,
           }}
         >
           <View style={{ flex: 1 }}>
@@ -159,7 +159,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
               gap: space.s,
               paddingHorizontal: space.m,
               backgroundColor: c.fill,
-              borderRadius: radius.s,
+              borderRadius: radius.m,
             }}
           >
             <View style={{ flex: 1 }}>
@@ -200,7 +200,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
             minHeight: 48,
             color: c.text,
             backgroundColor: c.fill,
-            borderRadius: radius.s,
+            borderRadius: radius.m,
             padding: space.m,
             fontSize: font.body,
           }}

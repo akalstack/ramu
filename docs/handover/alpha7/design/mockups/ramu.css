@@ -31,7 +31,7 @@
   --text: #ededf0; --text-2: #a5a5ae; --text-3: #75757f;
   --line: rgb(var(--ink) / 0.07); --line-2: rgb(var(--ink) / 0.12);
   --hover: rgb(var(--ink) / 0.045); --selected: rgb(var(--ink) / 0.075);
-  --accent: #8b7cff; --accent-text: #a99dff; --accent-wash: #8b7cff1f; --on-accent: #0b0b10;
+  --accent: #8b7cff; --accent-text: #a99dff; --accent-wash: #8b7cff1f; --on-accent: #ffffff;
   --run: #9d90ff; --need: #f2b149; --need-wash: #f2b14922; --ok: #4cc77a; --ok-wash: #4cc77a1a; --bad: #ff6f66; --bad-wash: #ff6f661a;
   --add: #4cc77a; --del: #ff6f66;
   --code: #0c0c0f;

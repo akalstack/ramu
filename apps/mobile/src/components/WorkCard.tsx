@@ -21,7 +21,6 @@ import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { choiceReply, stripAskMode } from '../runtime/stripAsk'
 import { font, radius, space, useTheme } from '../theme'
-import { GoalPips } from './GoalPips'
 import { InputRequests } from './InputRequests'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
@@ -291,7 +290,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           <Target
             size={13}
             color={
-              card.goal.status === 'blocked' || card.goal.checked === false
+              card.goal.status === 'blocked' || card.goal.status === 'turn-limit' || card.goal.checked === false
                 ? c.need
                 : card.goal.status === 'completed'
                   ? c.ok
@@ -304,13 +303,17 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {card.goal.objective}
           </T>
-          {card.goal.turns !== undefined ? (
-            <GoalPips turns={card.goal.turns} limit={card.goal.limit ?? null} status={card.goal.status} />
-          ) : (
-            <T size={font.caption} tone="text3">
-              {say(WORK_GOAL_LABELS[card.goal.status])}
+          {card.goal.status !== 'active' || (card.goal.turns !== undefined && card.goal.turns > 0) ? (
+            <T
+              size={font.caption}
+              tone={card.goal.status === 'blocked' || card.goal.status === 'turn-limit' ? 'need' : 'text3'}
+              style={{ fontVariant: ['tabular-nums'] }}
+            >
+              {card.goal.status === 'active'
+                ? say('turn {0}', { 0: card.goal.turns! })
+                : say(WORK_GOAL_LABELS[card.goal.status])}
             </T>
-          )}
+          ) : null}
         </StripLine>
       ) : null}
       {working && card.step ? (

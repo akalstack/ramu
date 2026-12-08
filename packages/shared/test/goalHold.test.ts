@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { goalContinues, goalHold, goalReason, goalState, isLimitHold } from '../src/chat/goalHold'
+import { goalContinues, goalHold, goalReason, goalRowStatus, goalState, isLimitHold } from '../src/chat/goalHold'
 import type { ChatGoal } from '../src/types'
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
@@ -44,4 +44,60 @@ it('names one state per goal, so the two paused kinds are labelled apart', () =>
   expect(goalState(goal({ status: 'paused', pausedBy: 'provider-limit' }))).toBe('limit')
   expect(goalState(goal({ status: 'paused' }))).toBe('paused')
   expect(goalState(goal({ status: 'turn-limit' }))).toBe('turn-limit')
+})
+
+it('summarizes a pinned goal row without turn 0 or pips, showing limits and states clearly', () => {
+  expect(goalRowStatus({ status: 'active', turns: 0 }, 10)).toEqual({
+    tone: 'run',
+    progress: null,
+    label: 'Limit {0}',
+    values: { 0: 10 },
+  })
+  expect(goalRowStatus({ status: 'active', turns: 0 }, null)).toEqual({
+    tone: 'run',
+    progress: null,
+    label: 'Active',
+  })
+  expect(goalRowStatus({ status: 'active', turns: 4 }, 20)).toEqual({
+    tone: 'run',
+    progress: 0.2,
+    label: 'turn {0} of {1}',
+    values: { 0: 4, 1: 20 },
+  })
+  expect(goalRowStatus({ status: 'active', turns: 2 }, null)).toEqual({
+    tone: 'run',
+    progress: null,
+    label: 'turn {0}',
+    values: { 0: 2 },
+  })
+  expect(goalRowStatus({ status: 'paused', turns: 0 }, 10)).toEqual({
+    tone: 'idle',
+    progress: null,
+    label: 'Paused',
+    turns: undefined,
+  })
+  expect(goalRowStatus({ status: 'paused', pausedBy: 'provider-limit', turns: 3 }, 10)).toEqual({
+    tone: 'need',
+    progress: 0.3,
+    label: 'Limit reached',
+    turns: { label: 'turn {0} of {1}', values: { 0: 3, 1: 10 } },
+  })
+  expect(goalRowStatus({ status: 'blocked', turns: 2 }, 10)).toEqual({
+    tone: 'need',
+    progress: 0.2,
+    label: 'Needs input',
+    turns: { label: 'turn {0} of {1}', values: { 0: 2, 1: 10 } },
+  })
+  expect(goalRowStatus({ status: 'turn-limit', turns: 10 }, 10)).toEqual({
+    tone: 'need',
+    progress: 1,
+    label: 'Turn limit',
+    turns: { label: 'turn {0} of {1}', values: { 0: 10, 1: 10 } },
+  })
+  expect(goalRowStatus({ status: 'completed', turns: 2 }, null)).toEqual({
+    tone: 'ok',
+    progress: 1,
+    label: 'Done',
+    turns: { label: 'turn {0}', values: { 0: 2 } },
+  })
 })

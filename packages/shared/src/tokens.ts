@@ -19,7 +19,7 @@ export const FONT_WEIGHTS = { regular: '400', medium: '500', semibold: '600' } a
 
 export const SPACE = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const
 
-export const RADIUS = { kbd: 4, chip: 6, row: 8, pane: 12, composer: 16, sheet: 22, full: 999 } as const
+export const RADIUS = { kbd: 4, chip: 8, row: 8, pane: 12, composer: 16, sheet: 22, full: 999 } as const
 
 /** Row heights: sidebar and other navigation, content lists, and a phone list row. */
 export const ROW_HEIGHT = { nav: 30, content: 36, phone: 60 } as const

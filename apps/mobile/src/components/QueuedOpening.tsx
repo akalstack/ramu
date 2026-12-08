@@ -20,7 +20,7 @@ export function QueuedOpening({ message }: { message: QueuedMessage }) {
       {text ? (
         <View
           style={{
-            backgroundColor: c.sunken,
+            backgroundColor: c.raised,
             borderRadius: radius.l - 2,
             borderBottomRightRadius: radius.xs,
             paddingHorizontal: space.m + 2,

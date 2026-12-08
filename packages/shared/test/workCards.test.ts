@@ -3,11 +3,11 @@ import type { AgentEvent } from '../src/types'
 import {
   cardGlyph,
   cardProgress,
-  goalPips,
   checkName,
   cardChangeable,
   changedFiles,
   deployState,
+  inspectorChecks,
   masksStatus,
   mergeOrder,
   observedChecks,
@@ -56,8 +56,21 @@ describe('which commands are checks', () => {
       'tsc --noEmit',
     ])
       expect(runsCheck(command), command).toBe(true)
-    for (const command of ['git checkout main', 'cat test.txt', 'ls tests', 'pnpm install', 'echo test'])
+    for (const command of [
+      'git checkout main',
+      'cat test.txt',
+      'ls tests',
+      'pnpm install',
+      'echo test',
+      'xcodebuild -version 2>&1 | head -n 1',
+      'xcodebuild -showsdks',
+      'eslint --version',
+      'tsc -v',
+      'vitest --help',
+    ])
       expect(runsCheck(command), command).toBe(false)
+    expect(runsCheck('pytest -v')).toBe(true)
+    expect(runsCheck('xcodebuild test -scheme Ramu')).toBe(true)
   })
 
   it('does not count edit scripts, heredocs, sed, grep, cd or PATH chains as checks', () => {
@@ -347,12 +360,21 @@ describe('the live strip', () => {
     expect(cardGlyph({ state: 'idle', working: false, waiting: null })).toBe('idle')
   })
 
-  it('fills goal pips by turns against the limit, all of them once reached, and none without a limit', () => {
-    expect(goalPips({ turns: 4, limit: 20 })).toEqual({ filled: 1, total: 5 })
-    expect(goalPips({ turns: 11, limit: 20 })).toEqual({ filled: 3, total: 5 })
-    expect(goalPips({ turns: 30, limit: 20 })).toEqual({ filled: 5, total: 5 })
-    expect(goalPips({ turns: 2, limit: null, status: 'completed' })).toEqual({ filled: 5, total: 5 })
-    expect(goalPips({ turns: 2, limit: null })).toBeNull()
+  it('cleans and prioritizes checks for the thread inspector: drops non-checks, deduplicates, and puts failures first', () => {
+    const cleaned = inspectorChecks([
+      { command: "python3 - <<'EOF'\np='apps/web/test/a.ts'\nEOF", verdict: 'masked' },
+      { command: "cat >> apps/server/test/git.test.ts <<'EOF'\nhello\nEOF", verdict: 'failed' },
+      { command: 'xcodebuild -version 2>&1 | head -1', verdict: 'masked' },
+      { command: 'source /tmp/env.sh; cd /repo && pnpm build 2>&1 | tail -5', verdict: 'masked' },
+      { command: 'pnpm typecheck', verdict: 'passed' },
+      { command: 'pnpm test', verdict: 'failed' },
+      { command: 'cd /repo && pnpm build', verdict: 'passed' },
+    ])
+    expect(cleaned).toEqual([
+      { command: 'pnpm test', verdict: 'failed' },
+      { command: 'pnpm build', verdict: 'passed' },
+      { command: 'pnpm typecheck', verdict: 'passed' },
+    ])
   })
 
   it('measures the hairline by goal turns, else by checks that passed, and leaves it empty when nothing measured it', () => {

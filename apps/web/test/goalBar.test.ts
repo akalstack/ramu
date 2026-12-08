@@ -23,8 +23,18 @@ vi.mock('@/components/desktop-button', () => ({
   Button: ({ variant, size: _size, ...props }: ComponentProps<'button'> & { variant?: string; size?: string }) =>
     createElement('button', { 'data-variant': variant, ...props }),
 }))
+vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
+vi.mock('../src/commands', () => ({ formatKeys: (key: string) => key }))
+vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ bindings: {} }) }))
+vi.mock('../src/git/reviews', () => ({ openReview: vi.fn(), useReviews: () => ({ reviews: [] }) }))
+vi.mock('../src/git/useGitChangeCount', () => ({
+  useGitChanges: () => ({ count: 0, added: 0, removed: 0 }),
+}))
+let threadCard: unknown = null
+vi.mock('../src/ramu/WorkCard', () => ({ CHECK_TONE: {}, useThreadCard: () => ({ data: threadCard }) }))
 
 const { GoalFacts, GoalVerifyEditor, GoalPanel } = await import('../src/chat/GoalBar')
+const { GoalRow, ThreadInspector } = await import('../src/views/agent/components/ThreadInspector')
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   id: 'g1',
@@ -148,4 +158,65 @@ it('shows a long objective and reason whole but clamped, with line breaks kept, 
   expect(html.match(/-webkit-line-clamp:6/g)).toHaveLength(2)
   expect(html.match(/whitespace-pre-wrap[^"]*select-text/g)).toHaveLength(2)
   expect(html).toContain('continuation turns')
+})
+
+it('shows the pinned goal row with limit or state instead of pips and turn 0, and draws progress once turns run', () => {
+  const initial = renderToStaticMarkup(
+    createElement(GoalRow, { goal: goal({ turns: 0, status: 'active' }), limit: 10, onOpen: vi.fn() }),
+  )
+  expect(initial).toContain('Limit 10')
+  expect(initial).not.toContain('turn 0')
+  expect(initial).not.toContain('w-3.5 rounded-full')
+  expect(initial).not.toContain('h-[2px]')
+
+  const running = renderToStaticMarkup(
+    createElement(GoalRow, { goal: goal({ turns: 3, status: 'active' }), limit: 10, onOpen: vi.fn() }),
+  )
+  expect(running).toContain('turn 3 of 10')
+  expect(running).toContain('width:30%')
+
+  const blocked = renderToStaticMarkup(
+    createElement(GoalRow, { goal: goal({ turns: 2, status: 'blocked' }), limit: 10, onOpen: vi.fn() }),
+  )
+  expect(blocked).toContain('Needs input')
+  expect(blocked).toContain('turn 2 of 10')
+})
+
+it('caps checks and changed files in the desktop thread inspector, cleaning non-checks and putting failures first', () => {
+  threadCard = {
+    card: {
+      working: false,
+      checks: [
+        { command: "python3 - <<'EOF'\np='apps/web/test/a.ts'\nEOF", verdict: 'masked' },
+        { command: 'xcodebuild -version 2>&1 | head', verdict: 'masked' },
+        ...Array.from({ length: 7 }, (_, i) => ({
+          command: `pnpm test suite-${i}`,
+          verdict: i === 6 ? 'failed' : 'passed',
+        })),
+      ],
+      files: Array.from({ length: 12 }, (_, i) => ({ repoName: 'ramu', path: `src/file-${i}.ts`, status: 'modified' })),
+    },
+  }
+  const html = renderToStaticMarkup(
+    createElement(ThreadInspector, {
+      sessionId: 's1',
+      taskId: 't1',
+      goal: goal(),
+      waitingOnThreads: false,
+      readOnly: false,
+      onGoalControl: vi.fn(),
+      onGoalVerify: vi.fn(),
+      onGoalLimit: vi.fn(),
+      onGoalQuickCheck: vi.fn(),
+      onClose: vi.fn(),
+    }),
+  )
+  threadCard = null
+  expect(html).not.toContain('python3')
+  expect(html).not.toContain('xcodebuild')
+  expect(html).toContain('pnpm test suite-6')
+  expect(html).toContain('Show 2 more')
+  expect(html).toContain('src/file-7.ts')
+  expect(html).not.toContain('src/file-8.ts')
+  expect(html).toContain('Show 4 more')
 })

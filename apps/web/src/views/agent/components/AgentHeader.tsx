@@ -314,7 +314,7 @@ function ThreadTitle({ taskId }: { taskId: string }) {
         {task.title}
       </strong>
       <span
-        className={`inline-flex flex-none items-center gap-1.5 rounded-(--radius-xs) px-2 py-0.5 text-caption ${kind === 'needs-you' ? 'bg-(--need-wash) text-need' : kind === 'failed' ? 'text-bad' : 'text-muted-foreground'}`}
+        className={`inline-flex flex-none items-center gap-1.5 rounded-(--radius-chip) px-2 py-0.5 text-caption ${kind === 'needs-you' ? 'bg-(--need-wash) text-need' : kind === 'failed' ? 'text-bad' : 'text-muted-foreground'}`}
       >
         <StatusGlyph status={kind} size={12} label={null} />
         {status ? translate(status.short, status.values) : translate(task.doneAt ? 'Done' : 'Idle')}

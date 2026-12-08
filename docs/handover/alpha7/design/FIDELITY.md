@@ -16,7 +16,7 @@ The app shots use sandbox data, so their content differs from the mockup's; comp
 | Window, surface, raised, sunken | #f3f3f5, #fff, #fff, #f6f6f8 | #09090b, #111113, #18181b, #0c0c0e |
 | Text, text-2, text-3 | #111118, #50505a, #7c7c87 | #ededf0, #a5a5ae, #75757f |
 | Line, line-2, hover, selected (ink) | 8%, 13%, 4%, 6% | 7%, 12%, 4.5%, 7.5% |
-| Accent, accent-text, on-accent | #5b47e6, #4a37d1, #fff | #8b7cff, #a99dff, #0b0b10 |
+| Accent, accent-text, on-accent | #5b47e6, #4a37d1, #fff | #8b7cff (buttons #6a58e8), #a99dff, #fff |
 | Need, ok, bad | #b26a00, #1a7f45, #c8312b | #f2b149, #4cc77a, #ff6f66 |
 | shadow-1 | 0 1px 2px rgb(0 0 0/.04), ring ink/.06 | ring ink/.07 |
 | shadow-float | 0 16px 40px .12, 0 2px 6px .06, ring ink/.06 | 0 20px 48px .55, ring ink/.09 |
@@ -121,7 +121,7 @@ The app shots use sandbox data, so their content differs from the mockup's; comp
 | --- | --- | --- | --- | --- |
 | Button type | 500 13px | 400 14px | components/desktop-button.tsx | `--font-control` at 500 |
 | Primary weight | 500 | 600 on Save and Commit, 400 on Sign in | button-classes.ts, CommitDialog, CommentForm | 500 everywhere |
-| Primary text | on-accent (#fff light, #0b0b10 dark) | Matched | — | Kept |
+| Primary text | on-accent (#fff in both) | Matched | — | Kept |
 | Button size | 28 high, padding 0 10 | Settings 32 high, padding 4 12; footers 0 14 | styles.css context overrides | Overrides removed; the component size rules |
 | Small button | 24 high, radius 6, 12px | radius 8, 13–14px | desktop-button.tsx | sm and xs: chip radius, caption text |
 | Quiet (outline) button | Transparent, inset line-2 | 1px border, a fill in dark | desktop-button.tsx | Inset ring, transparent |

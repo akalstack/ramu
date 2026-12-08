@@ -29,7 +29,7 @@ The goal is calm, dense and fast. Ramu looks after many threads on many machines
 | raised | #ffffff | #18181b |
 | text / 2 / 3 | #111118 / #50505a / #7c7c87 | #ededf0 / #a5a5ae / #75757f |
 | line / line-2 | ink 8% / 13% | ink 7% / 12% |
-| accent (Ramu violet, from the logo dot #7d6cff) | #5b47e6 | #8b7cff |
+| accent (Ramu violet, from the logo dot #7d6cff) | #5b47e6 | #8b7cff (filled buttons #6a58e8 with white text) |
 | run / need / ok / bad | #5b47e6 / #b26a00 / #1a7f45 / #c8312b | #9d90ff / #f2b149 / #4cc77a / #ff6f66 |
 
   Violet is reserved for **running** and the **primary action**. Amber appears only on things that need you.
