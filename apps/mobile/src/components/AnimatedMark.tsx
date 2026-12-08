@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import Reanimated, {
+  cancelAnimation,
   Easing as ReEasing,
   interpolate,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
@@ -26,6 +28,8 @@ const VIEW = MARK.size,
 const STEM = MARK.stem
 const STEM_LENGTH = 440
 const WorkletPath = Reanimated.createAnimatedComponent(Path)
+const WorkletCircle = Reanimated.createAnimatedComponent(Circle)
+const EASE = ReEasing.bezierFn(0.65, 0, 0.35, 1)
 let revealed = false
 
 /** The mark's stem color: the text color, or the accent when the theme tints the logo. The shape never changes. */
@@ -179,5 +183,49 @@ export function RamuGlyph({ size, color }: { size: number; color: string }) {
       <Path d={STEM} stroke={color} strokeWidth={120} strokeLinecap="round" fill="none" />
       <Circle cx={664} cy={622} r={72} fill={color} />
     </Svg>
+  )
+}
+
+/**
+ * Waiting on Ramu itself, such as a thread opening: the desktop's loading mark. The stem traces over a faint copy while
+ * the dot settles, on a loop; with reduced motion it holds still at full strength.
+ */
+export function LoadingMark({ size = 28, color, label }: { size?: number; color: string; label: string }) {
+  const reduced = useReducedMotion()
+  const loop = useSharedValue(0)
+  useEffect(() => {
+    if (reduced) return
+    loop.value = withRepeat(withTiming(1, { duration: 1800, easing: ReEasing.linear }), -1)
+    return () => cancelAnimation(loop)
+  }, [loop, reduced])
+  // On the UI thread, so the mark keeps its pace while JavaScript is busy laying out a long thread.
+  const stem = useAnimatedProps(() => {
+    const t = loop.value
+    const offset = t < 0.45 ? STEM_LENGTH * (1 - EASE(t / 0.45)) : t < 0.6 ? 0 : -STEM_LENGTH * EASE((t - 0.6) / 0.4)
+    return { strokeDashoffset: reduced ? 0 : offset }
+  })
+  const dot = useAnimatedProps(() => {
+    const t = loop.value
+    return {
+      r: reduced ? 72 : interpolate(t, [0, 0.3, 0.5, 0.62, 1], [43, 43, 79, 72, 43]),
+      opacity: reduced ? 1 : interpolate(t, [0, 0.3, 0.5, 0.62, 1], [0.2, 0.2, 1, 1, 0.2]),
+    }
+  })
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label}>
+      <Svg width={size} height={size} viewBox={VIEW_BOX}>
+        <Path d={STEM} stroke={color} strokeOpacity={0.18} strokeWidth={120} strokeLinecap="round" fill="none" />
+        <WorkletPath
+          d={STEM}
+          stroke={color}
+          strokeWidth={120}
+          strokeLinecap="round"
+          fill="none"
+          strokeDasharray={[STEM_LENGTH, STEM_LENGTH]}
+          animatedProps={stem}
+        />
+        <WorkletCircle cx={664} cy={622} fill={color} animatedProps={dot} />
+      </Svg>
+    </View>
   )
 }

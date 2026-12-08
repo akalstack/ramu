@@ -1110,14 +1110,13 @@ export function Segmented<K extends string>({
 }: {
   value: K
   onChange: (key: K) => void
-  options: readonly { key: K; label: string; count?: number }[]
+  options: readonly { key: K; label: string; count?: number; icon?: Icon }[]
   style?: StyleProp<ViewStyle>
   /** Compact, for a choice inside a toolbar or the composer: 28 points tall, with a slop that keeps it tappable. */
   small?: boolean
 }) {
   const { c, scheme } = useTheme()
-  // The mockup's segmented control (DIRECTION.md): a quiet track with a 2pt inset; the chosen segment is the raised
-  // surface with a hairline ring in light, the selected fill in dark. Both are washes, so the track shows on a card too.
+  // Quiet capsule track with a pill thumb: raised with a hairline ring in light, selected fill in dark.
   const track = c.hover
   const thumb = scheme === 'light' ? c.raised2 : c.selected
   return (
@@ -1127,21 +1126,22 @@ export function Segmented<K extends string>({
         {
           flexDirection: 'row',
           backgroundColor: track,
-          borderRadius: small ? radius.row + 2 : radius.m + 2,
-          padding: 2,
+          borderRadius: radius.full,
+          padding: 3,
         },
         style,
       ]}
     >
       {options.map((option) => {
         const selected = option.key === value
+        const I = option.icon
         return (
           <Pressable
             key={option.key}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={option.count ? `${option.label}, ${option.count}` : option.label}
-            hitSlop={small ? 8 : undefined}
+            hitSlop={small ? 8 : 4}
             onPress={() => {
               if (!selected) {
                 tap()
@@ -1150,24 +1150,24 @@ export function Segmented<K extends string>({
             }}
             style={{
               flex: 1,
-              // The full-size item keeps a 44-point touch target, taller than the mockup's 30, so large text and thumbs fit.
-              minHeight: small ? 24 : 44,
-              paddingVertical: 2,
-              paddingHorizontal: space.xs,
-              borderRadius: small ? radius.row : radius.m,
+              minHeight: small ? 28 : 44,
+              paddingVertical: 3,
+              paddingHorizontal: space.s,
+              borderRadius: radius.full,
               alignItems: 'center',
               justifyContent: 'center',
               flexDirection: 'row',
-              gap: 5,
+              gap: 6,
               backgroundColor: selected ? thumb : 'transparent',
               ...(selected && scheme === 'light'
                 ? { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line2 }
                 : { borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' }),
             }}
           >
+            {I ? <I size={small ? 13 : 15} color={selected ? c.text : c.text2} strokeWidth={1.9} /> : null}
             <T
               size={small ? font.control : font.body - 1}
-              weight="500"
+              weight={selected ? '600' : '500'}
               tone={selected ? 'text' : 'text2'}
               numberOfLines={1}
               style={{ flexShrink: 1, textAlign: 'center' }}

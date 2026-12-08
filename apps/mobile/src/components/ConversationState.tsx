@@ -1,66 +1,29 @@
-import { useEffect } from 'react'
 import { View } from 'react-native'
-import Reanimated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated'
 import type { ConversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { CircleAlert, CloudOff, RotateCcw } from '../icons'
 import { useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
+import { LoadingMark } from './AnimatedMark'
 import { Button, T } from './ui'
 
-/** Your message, then the reply's lines, as a thread draws them, so the loaded rows take the placeholder's place. */
-const TURNS = [
-  { bubble: '58%', lines: ['92%', '78%', '54%'] },
-  { bubble: '42%', lines: ['88%', '64%'] },
-  { bubble: '66%', lines: ['90%', '72%', '48%'] },
-] as const
-
-/** The thread's shape while its first read is on the way. */
-export function ConversationSkeleton() {
+/** Centered Ramu loading mark shown while a conversation's first read is on the way. */
+export function ConversationLoading() {
   const say = useSay()
   const { c } = useTheme()
-  const pulse = useSharedValue(1)
-  useEffect(() => {
-    pulse.value = withRepeat(withTiming(0.55, { duration: 900 }), -1, true)
-    return () => cancelAnimation(pulse)
-  }, [pulse])
-  const fade = useAnimatedStyle(() => ({ opacity: pulse.value }))
-  const bar = { backgroundColor: c.fill, borderRadius: radius.s, height: 12 }
   return (
     <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={say('Loading conversation')}
       testID="conversation-loading"
-      style={{ paddingHorizontal: space.l, paddingTop: space.l }}
+      style={{ flex: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center', padding: space.xl }}
     >
-      <Reanimated.View style={[{ gap: space.l }, fade]}>
-        {TURNS.map((turn, index) => (
-          <View key={index} style={{ gap: space.m }}>
-            <View style={{ alignItems: 'flex-end' }}>
-              <View style={{ backgroundColor: c.fill, borderRadius: radius.l, height: 36, width: turn.bubble }} />
-            </View>
-            <View style={{ gap: space.s }}>
-              {turn.lines.map((width, line) => (
-                <View key={line} style={[bar, { width }]} />
-              ))}
-            </View>
-          </View>
-        ))}
-      </Reanimated.View>
+      <LoadingMark color={c.text2} label={say('Loading conversation')} />
     </View>
   )
 }
 
 /**
- * What a conversation shows while it has no messages to draw: its shape while it loads, why it could not load with
- * Retry, that its host is away, or that it has no messages. Threads, Ramu's chat and topics all use it, as the desktop
- * does, with the same words.
+ * What a conversation shows while it has no messages to draw: Ramu's loading mark while it loads, why it could not load
+ * with Retry, that its host is away, or that it has no messages. Threads, Ramu's chat and topics all use it, as the
+ * desktop does, with the same words.
  */
 export function ConversationState({
   state,
@@ -76,7 +39,7 @@ export function ConversationState({
   const say = useSay()
   const { c } = useTheme()
   if (state === 'ready') return null
-  if (state === 'loading') return <ConversationSkeleton />
+  if (state === 'loading') return <ConversationLoading />
   if (state === 'empty')
     return (
       <View testID="conversation-empty" style={{ alignItems: 'center', padding: space.xl }}>

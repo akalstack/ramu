@@ -65,8 +65,8 @@ function conversationState() {
   const named = new Proxy({}, { get: (_, key) => String(key) })
   const mocks = {
     'react-native': { View: 'View' },
-    'react-native-reanimated': { __esModule: true, default: { View: 'Animated.View' }, ...named },
     '../icons': named,
+    './AnimatedMark': { LoadingMark: 'LoadingMark' },
     '../i18n': {
       useSay:
         () =>
@@ -107,7 +107,7 @@ const find = (node, type) =>
 test('the state view says the same as the desktop for each state, with Retry only after a failure', () => {
   const ConversationState = conversationState()
   assert.equal(ConversationState({ state: 'ready', hostName: 'Studio' }), null)
-  assert.equal(ConversationState({ state: 'loading', hostName: 'Studio' }).type.name, 'ConversationSkeleton')
+  assert.equal(ConversationState({ state: 'loading', hostName: 'Studio' }).type.name, 'ConversationLoading')
   const retry = () => {}
   const failed = ConversationState({ state: 'error', error: 'Permission denied', hostName: 'Studio', onRetry: retry })
   assert.match(textOf(failed), /This conversation could not load/)

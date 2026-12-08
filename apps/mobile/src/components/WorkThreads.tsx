@@ -671,7 +671,12 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                   showsHorizontalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
                   style={{ flexGrow: 0 }}
-                  contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}
+                  contentContainerStyle={{
+                    paddingHorizontal: space.l,
+                    paddingTop: space.m,
+                    paddingBottom: space.xs,
+                    gap: space.s,
+                  }}
                 >
                   <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
                   {identityList ? (

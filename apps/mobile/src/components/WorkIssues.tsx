@@ -105,7 +105,16 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
       >
         <LargeTitle>{say('Work')}</LargeTitle>
         {tabs}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: space.s,
+            paddingHorizontal: space.l,
+            paddingTop: space.m,
+            paddingBottom: space.xs,
+          }}
+        >
           <Chip
             label={stateLabel[state]}
             accessibilityLabel={say('State')}

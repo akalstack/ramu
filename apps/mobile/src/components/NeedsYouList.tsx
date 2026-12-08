@@ -266,7 +266,16 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
 
   const content = (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.l, paddingTop: space.s }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          paddingHorizontal: space.l,
+          paddingTop: space.xs,
+          paddingBottom: space.m,
+        }}
+      >
         {multi ? <HostChip all={allHosts} onAll={setAllHosts} /> : null}
         <Segmented value={tab} onChange={choose} options={options} style={{ flex: 1 }} />
       </View>

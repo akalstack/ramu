@@ -6,7 +6,7 @@ import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { HomeToday } from '../../../components/HomeToday'
-import { ConversationSkeleton, ConversationState } from '../../../components/ConversationState'
+import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
 import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
 import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
@@ -2482,7 +2482,7 @@ function OpeningCover({
       style={[StyleSheet.absoluteFill, { backgroundColor: color }, fade]}
     >
       {offset === null || !slow ? null : (
-        // In what is visible between the floating header and the composer, where the thread's first rows will be.
+        // Centered in what is visible between the floating header and the composer.
         <View
           style={{
             position: 'absolute',
@@ -2490,10 +2490,11 @@ function OpeningCover({
             right: 0,
             top: Math.max(top, offset) - offset,
             height: Math.max(0, window.height - bottom - Math.max(top, offset)),
-            overflow: 'hidden',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          <ConversationSkeleton />
+          <ConversationLoading />
         </View>
       )}
     </Reanimated.View>
