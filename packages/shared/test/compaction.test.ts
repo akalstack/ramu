@@ -8,7 +8,6 @@ import {
   compactionSizes,
   contextTokensShort,
   isCompacting,
-  isTurnFooter,
   promptCacheTtlMs,
 } from '../src/chat/compaction'
 
@@ -37,14 +36,6 @@ it('ends the live compaction status on completion, failure, interruption or prov
       { kind: 'settings', settings: DEFAULT_AGENT_SETTINGS, reason: 'Changed provider', handoff: true },
     ]),
   ).toBe(false)
-})
-
-it('keeps a final answer visible when idle compaction follows its result', () => {
-  expect(isTurnFooter({ kind: 'compaction', state: 'completed' })).toBe(true)
-  expect(isTurnFooter({ kind: 'compaction', state: 'failed' })).toBe(true)
-  expect(isTurnFooter({ kind: 'result', text: 'done', isError: false, costUsd: null })).toBe(true)
-  expect(isTurnFooter({ kind: 'result', text: 'failed', isError: true, costUsd: null })).toBe(false)
-  expect(isTurnFooter({ kind: 'text', text: 'Final answer' })).toBe(false)
 })
 
 it('shows exact counts, supports zero, and marks unavailable counts explicitly', () => {

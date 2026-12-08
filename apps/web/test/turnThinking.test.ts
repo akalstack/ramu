@@ -6,7 +6,7 @@ const thought = (text: string): ChatBlock => ({ kind: 'event', event: { kind: 't
 const first = thought('First approach')
 const next = thought('Revised approach')
 const message: ChatBlock = { kind: 'event', event: { kind: 'text', text: 'The answer' } }
-const split = (items: ChatBlock[], finished = false) => turnThinking(items, finished, new Map(), new Map())
+const split = (items: ChatBlock[], finished = false) => turnThinking([items], finished, new Map(), new Map())[0]!
 
 it('keeps every thought in place while the turn runs', () => {
   const result = split([first, next, message])

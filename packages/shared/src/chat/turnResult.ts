@@ -126,3 +126,40 @@ export function resumedTurns(events: readonly AgentEvent[]): Set<AgentEvent> {
   }
   return resumed
 }
+
+/** A finished part of a turn as the person reads it: the work that folds or stays beside it, then what stays visible. */
+export interface TurnShown<T> {
+  /** Work before the answer, and the folding steps after it (tools, thinking): it goes into "Worked for". */
+  work: T[]
+  /** The turn's final answer: the agent's last run of replies. */
+  answer: T[]
+  /** What arrived after the answer and is meant for the person (a report, a notice, an approval), in order. */
+  after: T[]
+}
+
+/**
+ * Which items of a finished turn are its visible result, the same on the desktop and the phone. The answer is the
+ * agent's last reply in the turn, not its last item: a report, a notice, an approval, a tool or a goal update that
+ * arrives after it never pulls it into the fold. What follows the answer and does not fold stays visible after it, in
+ * order; steps that fold join the work. A turn's parts (split at each message steered in, or where it carried on by
+ * itself) end in the answer only in the last part with a reply; parts before it were overtaken, so their replies fold.
+ * A part with no reply (a report between turns) is all work, and what does not fold stays open as before.
+ */
+export function turnShown<T>(
+  parts: readonly (readonly T[])[],
+  is: { reply: (item: T) => boolean; folds: (item: T) => boolean },
+): TurnShown<T>[] {
+  const answerPart = parts.findLastIndex((items) => items.some(is.reply))
+  return parts.map((items, index) => {
+    const last = index < answerPart ? -1 : items.findLastIndex(is.reply)
+    if (last < 0) return { work: [...items], answer: [], after: [] }
+    let start = last
+    while (start > 0 && is.reply(items[start - 1]!)) start--
+    const later = items.slice(last + 1)
+    return {
+      work: [...items.slice(0, start), ...later.filter(is.folds)],
+      answer: items.slice(start, last + 1),
+      after: later.filter((item) => !is.folds(item)),
+    }
+  })
+}

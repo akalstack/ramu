@@ -1,5 +1,5 @@
 import type { AgentEvent } from '../types'
-import { isTurnFooter } from './compaction'
+import { turnShown } from './turnResult'
 export type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
 export type ToolResult = Extract<AgentEvent, { kind: 'tool-result' }>
 /** `repeats` counts an event shown once for a run of the same notice back to back (see `foldRepeats`). */
@@ -13,54 +13,38 @@ export function toolNeedsAttention(result: ToolResult | undefined) {
 /** A background command that ended well is a routine step; one that failed stays in view. */
 const commandFinished = (event: AgentEvent) => event.kind === 'background-command-end' && !event.failed
 
-/** What can follow the answer without being part of the work before it: a command may end long after the reply. */
-const followsAnswer = (event: AgentEvent) =>
-  isTurnFooter(event) || event.kind === 'background-command-end' || event.kind === 'background-terminal-stop'
+/** The agent's words to the person: the last run of them is the turn's answer. */
+const reply = (block: ChatBlock) => block.kind === 'event' && ['text', 'content'].includes(block.event.kind)
 
-export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, results: Map<string, ToolResult>) {
-  // The reply is what the agent wrote before its result. Whatever came after the result (a goal it picked up again when
-  // an answer arrived, a command ending) follows the reply and never pulls it into the work above.
-  const result = items.findLastIndex(
-    (block) => block.kind === 'event' && block.event.kind === 'result' && !block.event.isError,
-  )
-  let end = result < 0 ? items.length : result
-  while (end > 0 && items[end - 1]!.kind === 'event' && followsAnswer((items[end - 1] as { event: AgentEvent }).event))
-    end--
-  let start = end
-  while (
-    start > 0 &&
-    items[start - 1]!.kind === 'event' &&
-    ['text', 'content'].includes((items[start - 1] as { event: AgentEvent }).event.kind)
-  )
-    start--
-  const folded: ChatBlock[] = [],
-    kept: ChatBlock[] = []
-  const body = items.slice(0, start)
+/**
+ * Each finished part of a turn (see `turnShown`): its routine work folds into "Worked for", failures, open prompts and
+ * cards stay beside it, and the answer stays visible with what arrived after it for the person.
+ */
+export function foldChatParts(
+  parts: readonly (readonly ChatBlock[])[],
+  outcomes: Map<string, string>,
+  results: Map<string, ToolResult>,
+) {
   const helper = (block: ChatBlock) => (block.kind === 'event' && block.event.kind === 'agent' ? block.event : null)
   // Sub-agents side by side are shown as one group, so the group stays together until every one of them is done.
   const openGroup = new Set<ChatBlock>()
-  for (let i = 0; i < body.length; i++) {
-    if (!helper(body[i]!)) continue
-    let end = i
-    while (end + 1 < body.length && helper(body[end + 1]!)) end++
-    const run = body.slice(i, end + 1)
-    if (run.length > 1 && run.some((block) => helper(block)!.status !== 'completed'))
-      run.forEach((block) => openGroup.add(block))
-    i = end
-  }
-  for (const block of body) {
-    if (block.kind === 'tools') {
-      const routine = block.tools.filter((tool) => !toolNeedsAttention(results.get(tool.toolUseId)))
-      const attention = block.tools.filter((tool) => toolNeedsAttention(results.get(tool.toolUseId)))
-      if (routine.length) folded.push(routine.length === block.tools.length ? block : { kind: 'tools', tools: routine })
-      if (attention.length)
-        kept.push(attention.length === block.tools.length ? block : { kind: 'tools', tools: attention })
-      continue
+  for (const items of parts)
+    for (let i = 0; i < items.length; i++) {
+      if (!helper(items[i]!)) continue
+      let end = i
+      while (end + 1 < items.length && helper(items[end + 1]!)) end++
+      const run = items.slice(i, end + 1)
+      if (run.length > 1 && run.some((block) => helper(block)!.status !== 'completed'))
+        run.forEach((block) => openGroup.add(block))
+      i = end
     }
+  const routine = (tool: ToolUse) => !toolNeedsAttention(results.get(tool.toolUseId))
+  const foldable = (block: ChatBlock) => {
+    if (block.kind === 'tools') return block.tools.every(routine)
     const event = block.event
     const outcome =
       'requestId' in event && typeof event.requestId === 'string' ? (outcomes.get(event.requestId) ?? '') : ''
-    const foldable =
+    return (
       event.kind === 'text' ||
       event.kind === 'content' ||
       event.kind === 'thinking' ||
@@ -70,7 +54,24 @@ export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, 
       (event.kind === 'agent' && event.status === 'completed' && !openGroup.has(block)) ||
       ((event.kind === 'permission-request' || event.kind === 'elicitation' || event.kind === 'secret-request') &&
         ['approved', 'accepted', 'answered', 'allow', 'allowed', 'saved'].some((val) => outcome.startsWith(val)))
-    ;(foldable ? folded : kept).push(block)
+    )
   }
-  return { folded, kept, answer: items.slice(start) }
+  return turnShown(parts, { reply, folds: foldable }).map(({ work, answer, after }) => {
+    const folded: ChatBlock[] = [],
+      kept: ChatBlock[] = []
+    for (const block of work) {
+      if (block.kind === 'tools') {
+        const done = block.tools.filter(routine)
+        const attention = block.tools.filter((tool) => !routine(tool))
+        if (done.length) folded.push(done.length === block.tools.length ? block : { kind: 'tools', tools: done })
+        if (attention.length)
+          kept.push(attention.length === block.tools.length ? block : { kind: 'tools', tools: attention })
+      } else (foldable(block) ? folded : kept).push(block)
+    }
+    return { folded, kept, answer, after }
+  })
 }
+
+/** One finished turn with no steer in it, folded as `foldChatParts` does. */
+export const foldChatTurn = (items: ChatBlock[], outcomes: Map<string, string>, results: Map<string, ToolResult>) =>
+  foldChatParts([items], outcomes, results)[0]!

@@ -27,11 +27,6 @@ export function isCompacting(events: AgentEvent[]): boolean {
   return last?.kind === 'compaction' && last.state === 'started'
 }
 
-/** Idle compaction must not push the preceding answer into collapsed work. */
-export function isTurnFooter(event: AgentEvent): boolean {
-  return event.kind === 'compaction' || (event.kind === 'result' && !event.isError)
-}
-
 /** `970K → 23K`: both sizes, short enough for one line on a phone. Null unless the provider reported both. */
 export function compactionSizes(event: Compaction): { before: string; after: string } | null {
   const size = (value?: number) =>
