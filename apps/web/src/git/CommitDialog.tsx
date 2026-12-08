@@ -309,7 +309,7 @@ function CommitForm({ request, onDone }: { request: Request; onDone: (plan: Comm
   }
 
   const SEGMENTS =
-    'inline-flex flex-none gap-0.5 p-0.5 rounded-full bg-fill [&_button]:h-6 [&_button]:px-2.5 [&_button]:text-caption [&_button]:rounded-full [&_button]:bg-transparent [&_button]:text-muted-foreground [&_button:hover:not(:disabled)]:text-foreground [&_[aria-pressed=true]]:bg-hover [&_[aria-pressed=true]]:text-foreground [&_button:disabled]:opacity-40'
+    'inline-flex flex-none gap-0.5 p-0.5 rounded-(--radius-row) bg-fill [&_button]:h-6 [&_button]:px-2.5 [&_button]:text-caption [&_button]:rounded-[calc(var(--radius-row)-2px)] [&_button]:bg-transparent [&_button]:text-muted-foreground [&_button:hover:not(:disabled)]:text-foreground [&_[aria-pressed=true]]:bg-hover [&_[aria-pressed=true]]:text-foreground [&_button:disabled]:opacity-40'
   const LABEL = 'text-caption font-medium text-muted-foreground'
   const branchToggle = (
     <label className="flex cursor-pointer items-center gap-2 text-control text-muted-foreground">
