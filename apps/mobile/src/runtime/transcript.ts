@@ -659,11 +659,16 @@ export function holdsQueue(item: OutboxItem, now = Date.now()): boolean {
 }
 
 /**
- * Drops acknowledged messages once their thread shows them or once the hold has passed. Keeping one forever would
- * stop every later message to that host.
+ * Drops acknowledged messages once their thread shows them or once the hold has passed, and a message in doubt once its
+ * thread shows it: the host has it. Keeping one forever would stop every later message to that thread, each saying
+ * "Sending…" while the one holding them is no longer drawn.
  */
 export function reconcileDelivered(outbox: OutboxItem[], chats: Chat[], now = Date.now()): OutboxItem[] {
   const kept = outbox.filter((item) => {
+    if (item.state === 'uncertain') {
+      const chat = chats.find((chat) => chat.id === item.chatId)
+      return !chat || !deliveryVisible(item, chat)
+    }
     if (item.state !== 'accepted') return true
     if (!holdsQueue(item, now)) return false
     // A refresh can briefly leave the thread out; the hold above still bounds how long that keeps it.

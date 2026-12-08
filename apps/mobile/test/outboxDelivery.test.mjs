@@ -54,10 +54,16 @@ test('persisted acknowledgements reconcile after restart without resending', () 
   assert.deepEqual(reconcileDelivered([saved], [chat()]), [saved])
 })
 
-test('uncertain delivery remains reviewable and host-added context does not block a confirmed queue handoff', () => {
+test('uncertain delivery stays to review until the thread shows it, then stops holding the thread', () => {
   const item = outgoing(chat(), 'uncertain')
-  assert.deepEqual(reconcileDelivered([item], [chat([user('Go')])]), [item])
-  const accepted = { ...item, state: 'accepted' }
+  assert.deepEqual(reconcileDelivered([item], [chat()]), [item])
+  // A busy host took it after the phone gave up waiting: once it shows, nothing is left in doubt to hold later sends.
+  const next = { ...outgoing(chat(), 'waiting'), id: 'next', text: 'Again' }
+  assert.deepEqual(reconcileDelivered([item, next], [chat([user('Go')])]), [next])
+})
+
+test('host-added context does not block a confirmed queue handoff', () => {
+  const accepted = { ...outgoing(chat()), state: 'accepted' }
   assert.equal(
     deliveryVisible(accepted, chat([], [{ id: 'q', text: 'Go\n\n<ramu-context>files</ramu-context>' }])),
     true,

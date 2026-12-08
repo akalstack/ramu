@@ -1525,6 +1525,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
           await withDeadline(deliver(item), DELIVERY_DEADLINE_MS, () => new HostError(UNANSWERED_SEND, 0, true))
         } catch (error) {
+          // The host already took it and only the reading back ran late (a busy host): it is delivered, not in doubt,
+          // and must not hold the thread's next messages.
+          if (ref.current.outbox.find((o) => o.id === item.id)?.state === 'accepted') {
+            report(error)
+            continue
+          }
           // Only a confirmed pre-allocation rejection can approve new bases. An unknown outcome
           // keeps its original request and plan until delivery is reconciled.
           const review =
