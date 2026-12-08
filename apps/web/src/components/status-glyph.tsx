@@ -34,7 +34,16 @@ export function StatusGlyph({
       style={{ width: size, height: size }}
       {...(name ? { role: 'img', 'aria-label': name, title: name } : { 'aria-hidden': true })}
     >
-      <svg viewBox="0 0 14 14" width={size} height={size} aria-hidden="true" focusable="false">
+      {/* Its size inline: rows' and buttons' icon rules would otherwise size every svg to 16px, which overflows the box and
+          draws the glyph below the centre of its row. */}
+      <svg
+        viewBox="0 0 14 14"
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+        focusable="false"
+      >
         {status === 'running' ? (
           <>
             {/* A steady violet dot that breathes, not a spinner: a thread at work is alive, not loading. */}
