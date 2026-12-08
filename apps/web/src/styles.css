@@ -99,8 +99,9 @@
   --action-compact: 24px;
   --shadow-1: 0 0 0 1px rgb(var(--ink) / 0.07);
   --shadow-float: 0 20px 48px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(var(--ink) / 0.09);
-  /* A floating surface's edge is a soft ring and shadow, never a hard border; in the dark a faint top light lifts it. */
-  --float-highlight: inset 0 1px 0 rgb(var(--ink) / 0.06);
+  /* A floating surface's edge is one soft ring and a shadow, never a hard border. A top light inside the ring read as a
+     second border, so there is none. */
+  --float-highlight: 0 0 #0000;
   --shadow-tip: 0 6px 16px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(var(--ink) / 0.09);
   /* The chosen segment of a segmented control: the selected fill in the dark, a raised chip with the pane's ring in light. */
   --segment-on: var(--selected);
