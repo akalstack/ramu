@@ -1796,6 +1796,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search threads across projects': 'Cari thread di semua proyek',
   'Search repositories': 'Cari repositori',
   'Offline · last known': 'Offline · terakhir diketahui',
+  'Ramu on {0}': 'Ramu di {0}',
   'Settings → Git': 'Pengaturan → Git',
   'Long press for more actions': 'Tekan lama untuk tindakan lain',
   'Search files and commands': 'Cari file dan perintah',

@@ -88,7 +88,7 @@ import { UsageSection } from './usage/UsageSection'
 import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
 import { RamuChatTools } from './ramu/RamuChatTools'
 import type { WorkspaceTool } from './workspace/WorkspaceTools'
-import { RamuHostSwitcher, RamuList } from './ramu/RamuList'
+import { RamuList } from './ramu/RamuList'
 import { TopicHeader } from './ramu/TopicHeader'
 import { TopicInspector } from './ramu/TopicSettings'
 import { ListColumnProvider, SectionMount } from './navigation/SectionLayout'
@@ -863,7 +863,12 @@ function Shell() {
     ? computers.computers.reduce((sum, computer) => sum + (computer.status === 'connected' ? computer.running : 0), 0)
     : ws.tasks.filter((task) => task.status === 'running').length
   // The place marked in the sidebar: Ramu only while its main chat is on screen, since a topic marks its own row.
-  const currentPlace: Section | null = ramuPage ? (openTopic || threadShown || drafting ? null : 'ramu') : section
+  // The Ramu place is this host's main chat; another host's main chat is a row of its own in the merged chat list.
+  const currentPlace: Section | null = ramuPage
+    ? openTopic || threadShown || drafting || shownHost !== ownHostId()
+      ? null
+      : 'ramu'
+    : section
   const openSettings = () => {
     setSettingsSection('appearance')
     setSettingsOpen(true)
@@ -876,14 +881,16 @@ function Shell() {
       onPlace={(place) => {
         closeResources()
         if (place === 'ramu') {
-          selectTopic(shownHost, null)
-          if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
+          // Always this host's main chat: other hosts' chats are rows in the list under it.
+          const own = ownHostId()
+          selectTopic(own, null)
+          if (shownHost !== own) select(own, { kind: 'ramu' })
+          else if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
         } else showSection(place)
       }}
       onSearch={() => setPalette('all')}
       onNewThread={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
       chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage && !drafting ? (openTopic ?? null) : null} />}
-      ramuHost={<RamuHostSwitcher />}
       footer={
         <HostsFooter collapsed={sidebarCollapsed} onUsage={() => showSection('usage')} onSettings={openSettings} />
       }

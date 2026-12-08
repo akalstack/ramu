@@ -26,10 +26,9 @@ import { Button } from '@/components/desktop-button'
 import { ChevronRight, Ellipsis, Folder, Hash, MessagesSquare, Plus } from '@/icons'
 import { TopicIcon } from './TopicSettings'
 import { t, useLanguage } from '../i18n'
-import { HostPicker } from '@/components/host-picker'
+import { RamuMark } from '../navigation/AppSidebar'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
-import { formatKeys } from '../commands'
 import { queryInvokerFor } from '../git/hostQuery'
 import { ListGroup, ListRow } from '../navigation/SectionLayout'
 import { Row } from '@/components/list-row'
@@ -46,7 +45,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { ownHostId } from '../hosts'
 import { TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
-import { selectTopic, useTopicFolders } from './topics'
+import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
 import { ramuHosts } from './hostGroups'
 import { dropFolder, dropTopic } from './topicLayout'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
@@ -63,18 +62,36 @@ function useChannelKinds(hostId: string, enabled: boolean): Map<string, ChannelK
 }
 
 /**
- * The sidebar's Topics and the threads Ramu looks after for the host on screen: the person's own topics with their
- * folders, then Channels (the topics chat-app groups talk to), then the threads the chat on screen looks after. The
- * main chat is the sidebar's Ramu place, so it has no row here. With several hosts paired, a switcher above them brings
- * another host's chat on screen; each host's topics live on that host and its chat agent works on that host's files.
+ * The sidebar's Topics and the threads Ramu looks after: one list across every paired host, in a fixed host order (this
+ * host first). The host on screen shows its topics with their folders and Channels; each other host follows with its
+ * main chat and topics, every row ending with its host's name, so nothing waits behind a switch. The threads listed
+ * under them are the chat on screen's. Each host's topics live on that host and its chat agent works on its files.
  */
 export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTopic | null }) {
   useLanguage()
   const host = useHost()
+  const own = ownHostId()
+  const hosts = ramuHosts(useComputers()?.computers ?? [], own)
+  const many = hosts.length > 1
   const { model } = useNeedsYouModel({ everyHost: true })
+  const at = Math.max(
+    0,
+    hosts.findIndex((entry) => entry.id === host.id),
+  )
+  const other = (entry: Computer) => (
+    <OtherHostChats key={entry.id} host={entry} counts={topicNeedsYou(model, entry.id)} />
+  )
   return (
     <div className="flex flex-col gap-0.5" aria-label={t('Topics')} role="group">
-      <HostChats topics={topics} topic={topic} counts={topicNeedsYou(model, host.id)} />
+      <HostChats
+        topics={topics}
+        topic={topic}
+        counts={topicNeedsYou(model, host.id)}
+        hostName={many ? hosts[at]?.name : undefined}
+        mainRow={host.id !== own}
+        before={many ? hosts.slice(0, at).map(other) : null}
+        after={many ? hosts.slice(at + 1).map(other) : null}
+      />
       <ChatThreads topic={topic} topics={topics} />
     </div>
   )
@@ -82,106 +99,79 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
 
 type HostCounts = ReturnType<typeof topicNeedsYou>
 
-// ⌘1–9 and Ctrl+1–9 open the sidebar's places, so hosts take ⌃ on a Mac and Alt elsewhere.
-const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent)
-
-const hostWaiting = (counts: HostCounts) =>
-  counts.main + Object.values(counts.topics).reduce((sum, count) => sum + count, 0)
-
 /**
- * The hosts Ramu's chat switches between, one chip each with its online dot and how much waits on the person there.
- * ⌃1–9 (Alt+1–9 off a Mac) picks a host from anywhere. An offline host stays, so its chat shows what it last knew.
+ * Another host's chats in the merged list: its main chat (Ramu's mark and the host's name), then its topics, each
+ * ending with the host's name or what waits there. Choosing one brings that host's chat on screen.
  */
-/**
- * The host whose Ramu is on screen, at the end of the sidebar's Ramu row: shown only with more than one host paired.
- */
-export function RamuHostSwitcher() {
-  const host = useHost()
-  const computers = useComputers()?.computers ?? []
-  const hosts = ramuHosts(computers, ownHostId())
-  const { model } = useNeedsYouModel({ everyHost: true })
-  if (hosts.length < 2) return null
-  return <HostSwitcher hosts={hosts} shown={host.id} model={model} />
-}
-
-function HostSwitcher({
-  hosts,
-  shown,
-  model,
-}: {
-  hosts: Computer[]
-  shown: string
-  model: Parameters<typeof topicNeedsYou>[0]
-}) {
+function OtherHostChats({ host, counts }: { host: Computer; counts: HostCounts }) {
   useLanguage()
-  const ws = useWorkspace()
   const { select } = useHostSelection()
-  const choose = (id: string) => {
-    if (id === shown) {
-      if (sectionOf(ws.ui.sidebar) !== 'ramu' || ws.ui.activeTaskId) ws.showSection('ramu', null)
-      return
-    }
-    select(id, { kind: 'ramu' })
+  const online = host.status === 'connected'
+  const topics = useRamuTopics(host.id, host.status !== 'offline').data ?? []
+  const open = (topicId: string | null) => {
+    selectTopic(host.id, topicId)
+    select(host.id, { kind: 'ramu' })
   }
-  const latest = useRef(choose)
-  latest.current = choose
-  const ids = hosts.map((computer) => computer.id).join(' ')
-  useEffect(() => {
-    const list = ids.split(' ')
-    const onKey = (event: KeyboardEvent) => {
-      const held = MAC ? event.ctrlKey && !event.altKey : event.altKey && !event.ctrlKey
-      if (!held || event.metaKey || event.shiftKey) return
-      const index = Number(event.key) - 1
-      if (!Number.isInteger(index) || index < 0 || index > 8 || !list[index]) return
-      event.preventDefault()
-      latest.current(list[index])
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [ids])
-  // One row however many hosts there are: the chosen one, and a quiet amber note when others wait on the person. The
-  // menu lists every host, offline ones too, with what waits there and its ⌃1–9; the phone's Chat title does the same.
-  const current = hosts.find((computer) => computer.id === shown) ?? hosts[0]
-  const elsewhere = hosts
-    .filter((computer) => computer.id !== current?.id)
-    .map((computer) => ({ computer, waiting: hostWaiting(topicNeedsYou(model, computer.id)) }))
-    .filter((entry) => entry.waiting > 0)
-  const elsewhereTotal = elsewhere.reduce((sum, entry) => sum + entry.waiting, 0)
-  const note =
-    elsewhere.length === 1
-      ? t('{0} on {1}', { 0: elsewhereTotal, 1: elsewhere[0]!.computer.name })
-      : elsewhere.length > 1
-        ? t('{0} on {1} hosts', { 0: elsewhereTotal, 1: elsewhere.length })
-        : null
-  if (!current) return null
+  const end = (waiting: boolean) =>
+    waiting ? (
+      <StatusGlyph status="needs-you" size={12} />
+    ) : (
+      <span className="truncate">{online ? host.name : t('{0} · offline', { 0: host.name })}</span>
+    )
   return (
-    <HostPicker
-      label={t('Switch host')}
-      value={current.id}
-      onChange={choose}
-      className="max-w-[150px]"
-      mark={
-        note && (
-          // A plain amber dot, as an unread mark is: the menu says how many and where.
-          <span className="size-1.5 flex-none rounded-full bg-need" title={note}>
-            <span className="sr-only">{note}</span>
-          </span>
-        )
-      }
-      hosts={hosts.map((computer, index) => ({
-        id: computer.id,
-        name: computer.name,
-        status: computer.status,
-        count: hostWaiting(topicNeedsYou(model, computer.id)),
-        countTone: 'need' as const,
-        keys: index < 9 ? formatKeys(`${MAC ? 'ctrl' : 'alt'}+${index + 1}`) : undefined,
-      }))}
-    />
+    <>
+      <Row
+        height="nav"
+        lead={<RamuMark size={14} />}
+        title={host.name}
+        tooltip={t('Ramu on {0}', { 0: host.name })}
+        meta={counts.main > 0 ? <StatusGlyph status="needs-you" size={12} /> : online ? undefined : t('Offline')}
+        className={cn('hover:bg-(--row-hover)', !online && '[&_.row-title]:text-muted-foreground')}
+        onClick={() => open(null)}
+      />
+      {topics
+        .filter((entry) => !isChannelTopic(entry))
+        .map((entry) => (
+          <Row
+            key={entry.id}
+            height="nav"
+            lead={
+              <TopicIcon goal={false}>
+                {entry.icon ? <span className="text-[13px] leading-none">{entry.icon}</span> : <Hash />}
+              </TopicIcon>
+            }
+            title={entry.title}
+            tooltip={`${entry.title} · ${host.name}`}
+            meta={end((counts.topics[entry.id] ?? 0) > 0)}
+            className="hover:bg-(--row-hover)"
+            onClick={() => open(entry.id)}
+          />
+        ))}
+    </>
   )
 }
 
 /** The host on screen's topics, folders, New topic and Channels. */
-function HostChats({ topics, topic, counts }: { topics: RamuTopic[]; topic: RamuTopic | null; counts: HostCounts }) {
+function HostChats({
+  topics,
+  topic,
+  counts,
+  hostName,
+  mainRow,
+  before,
+  after,
+}: {
+  topics: RamuTopic[]
+  topic: RamuTopic | null
+  counts: HostCounts
+  /** With several hosts, the name each row ends with. */
+  hostName?: string
+  /** The host on screen is not this one, so its main chat needs a row of its own (the Ramu place is this host's). */
+  mainRow: boolean
+  /** Other hosts' chats, before and after this host's in the fixed host order. */
+  before: ReactNode
+  after: ReactNode
+}) {
   useLanguage()
   const host = useHost()
   const ws = useWorkspace()
@@ -262,6 +252,7 @@ function HostChats({ topics, topic, counts }: { topics: RamuTopic[]; topic: Ramu
         active={ws.task(entry.taskId)?.lastActiveAt}
         attention={(counts.topics[entry.id] ?? 0) > 0}
         unread={unread(entry)}
+        place={hostName}
         selected={onRamu && topic?.id === entry.id && !threadOpen}
         onOpen={() => {
           if (!dragged.current) openChat(entry.id)
@@ -280,13 +271,31 @@ function HostChats({ topics, topic, counts }: { topics: RamuTopic[]; topic: Ramu
       >
         {/* One Topics block: topics in no folder first, then folders with their topics indented under them. With
           nothing in it yet, one quiet New topic row stands in for the whole block. */}
-        {layout.top.length || layout.folders.length ? (
+        {layout.top.length || layout.folders.length || hostName ? (
           <ListGroup
             id="ramu-topics"
             title={t('Topics')}
-            count={layout.top.length + layout.folders.reduce((sum, entry) => sum + entry.topicIds.length, 0)}
+            // Across several hosts the group holds other hosts' chats too, so this host's count alone would mislead.
+            count={
+              hostName
+                ? undefined
+                : layout.top.length + layout.folders.reduce((sum, entry) => sum + entry.topicIds.length, 0)
+            }
             actions={!viewOnly && <NewTopicButton label={t('New topic')} onClick={() => newTopic()} />}
           >
+            {before}
+            {mainRow && (
+              <Row
+                height="nav"
+                lead={<RamuMark size={14} />}
+                title={hostName ?? ''}
+                tooltip={t('Ramu on {0}', { 0: hostName ?? '' })}
+                meta={counts.main > 0 ? <StatusGlyph status="needs-you" size={12} /> : undefined}
+                selected={onRamu && !topic && !threadOpen}
+                className="hover:bg-(--row-hover)"
+                onClick={() => openChat(null)}
+              />
+            )}
             <DropArea id="top">
               <SortableContext items={layout.top.map(topicKey)} strategy={verticalListSortingStrategy}>
                 {layout.top.map((id) => row(id))}
@@ -315,6 +324,7 @@ function HostChats({ topics, topic, counts }: { topics: RamuTopic[]; topic: Ramu
                 </FolderGroup>
               ))}
             </SortableContext>
+            {after}
           </ListGroup>
         ) : (
           <>
@@ -561,6 +571,7 @@ function TopicRow({
   active,
   attention,
   unread,
+  place,
   selected,
   onOpen,
 }: {
@@ -575,6 +586,8 @@ function TopicRow({
   active: number | undefined
   attention: boolean
   unread: boolean
+  /** With several hosts paired, the host it lives on, in place of when it was active. */
+  place?: string
   selected: boolean
   onOpen: () => void
 }) {
@@ -603,6 +616,8 @@ function TopicRow({
             <span className="block size-1.5 rounded-full bg-muted-foreground">
               <span className="sr-only">{t('Unread')}</span>
             </span>
+          ) : place ? (
+            <span className="truncate">{place}</span>
           ) : active ? (
             timeAgo(active)
           ) : undefined
