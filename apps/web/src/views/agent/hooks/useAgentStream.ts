@@ -252,6 +252,8 @@ export function useAgentStream(sessionId: string, visible = true) {
       for (const key of [...stored.keys()]) if (key >= seq) stored.delete(key)
       live = null
       refreshEvents()
+      // A cleared chat's Undo puts its conversation back under the same numbers, so it is read again.
+      void hydrate().catch(() => {})
     })
     const off = on('agent:event', ({ sessionId: eventSessionId, event: received, seq }) => {
       if (eventSessionId !== sessionId) return

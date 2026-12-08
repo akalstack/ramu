@@ -2466,6 +2466,8 @@ const threadCheckpoints = new ThreadCheckpoints(
   changed,
 )
 const ramuChat = new RamuChat(workspace, agents)
+agents.chatCommand = (sessionId, text) =>
+  ramuChat.command(sessionId, text, (error) => console.error('Clearing Ramu’s chat:', error))
 // A topic is a chat of its own, so the thread list hears of it as of any new thread.
 const ramuTopics = new RamuTopics(db, workspace, agents, ramuChat, () => {
   changed()

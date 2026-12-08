@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react'
 import { TextInput, View } from 'react-native'
 import { MAIN_CHAT_LINK } from '@ramu/shared/chatLinks'
-import { CheckCheck, Link2, Pencil, RotateCcw } from '../icons'
+import { CheckCheck, Link2, MessageSquarePlus, Pencil, RotateCcw } from '../icons'
 import { useSay } from '../i18n'
 import { copyText, failed } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Sheet } from './ui'
+import { confirmClearChat } from './clearChat'
 
 /**
  * The main chat's long-press actions, as the desktop's row menu has them: rename it (the name every device shows, as
- * chat_update sets it) or give it back "Main chat", mark it read, and copy a link that opens it.
+ * chat_update sets it) or give it back "Main chat", mark it read, clear it, and copy a link that opens it.
  */
 export function MainChatSheet({
   chat,
@@ -91,6 +92,23 @@ export function MainChatSheet({
           )}
           {viewOnly ? null : (
             <SheetOption icon={CheckCheck} title={say('Mark read')} onPress={() => void markRead().catch(failed)} />
+          )}
+          {viewOnly ? null : (
+            <SheetOption
+              icon={MessageSquarePlus}
+              title={say('Clear…')}
+              onPress={() => {
+                const status = store.chats.find(
+                  (entry) => entry.id === store.resolveChat(chat.computerId, chat.taskId),
+                )?.status
+                onClose()
+                confirmClearChat(store, say, {
+                  computerId: chat.computerId,
+                  taskId: chat.taskId,
+                  working: status === 'running' || status === 'needs-input',
+                })
+              }}
+            />
           )}
           <SheetOption
             icon={Link2}

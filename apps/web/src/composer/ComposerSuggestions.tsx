@@ -34,7 +34,7 @@ interface Choice {
 export interface ComposerHelpers {
   /** The thread's provider summarizes its own context when sent `/compact`. */
   compact?: boolean
-  /** Ramu's chat, where `/new` starts a new session in the same chat instead of a new thread. */
+  /** Ramu's chat, where `/new` starts a new session in the same chat instead of a new thread and `/clear` clears it. */
   newSession?: boolean
 }
 
@@ -257,7 +257,16 @@ export function useComposerSuggestions(
             },
           ]
         : []),
-      { id: 'clear', label: '/clear', description: t('Clear this draft'), kind: 'Command', insertion: '' },
+      // In Ramu's chat it clears the conversation, asked first; elsewhere it empties the draft.
+      helpers?.newSession
+        ? {
+            id: 'clear',
+            label: '/clear',
+            description: t('Clear this conversation; Undo brings it back'),
+            kind: 'Command',
+            insertion: '/clear',
+          }
+        : { id: 'clear', label: '/clear', description: t('Clear this draft'), kind: 'Command', insertion: '' },
       // A chat's composer only: the question goes to an aside, never to the agent.
       ...(chat
         ? [

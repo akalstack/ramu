@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { ChoreStep, RamuChatInfo, RamuTopic } from '@ramu/shared/types'
-import { Archive, Settings2, Trash2, Undo2 } from '../icons'
+import { Archive, Ellipsis, Settings2, Trash2, Undo2 } from '../icons'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -17,6 +17,7 @@ import { EVERYTHING } from '../runtime/ramuTopics'
 import { ramuChatRoute } from '../runtime/ramuHosts'
 import { OpenTopic } from './Transcript'
 import { closeTopic, TopicSettingsSheet } from './TopicSheets'
+import { MainChatSheet } from './MainChatSheet'
 import { RamuThreads } from './RamuThreads'
 import { RamuFollowUps } from './RamuFollowUps'
 import { ConversationState } from './ConversationState'
@@ -110,6 +111,7 @@ export function RamuChat({
     router.back()
   })
   const [detailsShown, setDetailsShown] = useState(false)
+  const [mainMenu, setMainMenu] = useState(false)
   useEffect(() => {
     if (!openDetails || detailsShown || !topic) return
     setDetailsShown(true)
@@ -123,6 +125,15 @@ export function RamuChat({
         label={say('Topic details')}
         systemIcon="slider.horizontal.3"
         onPress={() => setEditingId(topic.id)}
+      />
+    ) : !topicId && info ? (
+      // The main chat's own menu, as its long-press in the list has it: Rename, Mark read, Clear, Copy link.
+      <HeaderButton
+        actionId="ramu-main-chat-menu"
+        icon={Ellipsis}
+        label={say('Main chat options')}
+        systemIcon="ellipsis.circle"
+        onPress={() => setMainMenu(true)}
       />
     ) : null
   // A "Moved to the topic" line opens that topic, once the host still lists it.
@@ -209,6 +220,16 @@ export function RamuChat({
           )}
         </Screen>
       )}
+      <MainChatSheet
+        chat={mainMenu && info ? { computerId, taskId: info.taskId, ...(info.name ? { name: info.name } : {}) } : null}
+        onClose={() => setMainMenu(false)}
+        onSaved={() =>
+          void runtime.current
+            .invoke(computerId, 'ramuChat.get')
+            .then(take)
+            .catch(() => {})
+        }
+      />
       <TopicSettingsSheet
         topic={editing}
         computerId={computerId}

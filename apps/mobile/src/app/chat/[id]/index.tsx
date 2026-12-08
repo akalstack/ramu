@@ -140,6 +140,8 @@ import { ContextMeter } from '../../../components/ContextMeter'
 import { useCompactOffer, useContextUsage } from '../../../runtime/useContextUsage'
 import { Presence, PressGrow, SentArrive, useReducedMotion } from '../../../components/Motion'
 import { ChatActionsSheet, confirmChatDeletion, offerThreadUndo } from '../../../components/ChatActions'
+import { confirmClearChat } from '../../../components/clearChat'
+import { isMainChat } from '@ramu/shared/workThreads'
 import { runChatAction } from '../../../runtime/threadActions'
 import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
 import { moveQueued } from '../../../runtime/queueOrder'
@@ -2078,6 +2080,17 @@ export function ChatView({
                                 .catch((reason: unknown) =>
                                   showError(reason instanceof Error ? reason.message : String(reason)),
                                 )
+                            return
+                          }
+                          // "/clear" in Ramu's chat asks to clear its conversation, as on the desktop.
+                          if (ramu && /^\/clear$/i.test(text.trim()) && !attachments?.length) {
+                            if (chat.sessionId)
+                              confirmClearChat(store, tr, {
+                                computerId: chat.computerId,
+                                taskId: chat.taskId,
+                                topic: !isMainChat(chat),
+                                working: chat.status === 'running' || chat.status === 'needs-input',
+                              })
                             return
                           }
                           // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.

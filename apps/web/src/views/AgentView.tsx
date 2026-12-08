@@ -46,6 +46,7 @@ import { GoalLimitNote } from '../chat/GoalBar'
 import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
+import { useClearChat } from '../ramu/clearChat'
 import { goalChanges, waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
@@ -631,6 +632,7 @@ export const AgentView = memo(function AgentView({
     if (working) setInterrupted(false)
   }, [working])
   const ws = useWorkspaceActions()
+  const clearing = useClearChat()
   // A goal blocked only on the threads it started has nothing for the person to answer, so its bar says so quietly.
   const goalWaitsOnThreads = useMemo(
     () =>
@@ -861,6 +863,14 @@ export const AgentView = memo(function AgentView({
       // Without a session yet the next message starts a new one anyway.
       if (session)
         void host.invoke('ramuChat.startFresh', session.taskId).catch((error) => notifyError(errorText(error), 'Ramu'))
+      return
+    }
+    // In Ramu's chat, "/clear" asks to clear the conversation; elsewhere it only empties the draft as it is chosen.
+    if (ramuChat && session && !session.parentId && /^\/clear$/i.test(submitted.trim())) {
+      const consumed = consume()
+      if (!consumed.persisted) notifyError(translate('The local draft could not be cleared.'), 'Draft')
+      if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
+      clearing.ask({ taskId: session.taskId })
       return
     }
     const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(submitted.trim())
@@ -1343,6 +1353,7 @@ export const AgentView = memo(function AgentView({
           />
           <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
             <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
+              {clearing.dialog}
               {mcpOpen && (
                 <McpStatusDialog
                   key={`${host.id}:${view.sessionId}:${session?.provider}`}
