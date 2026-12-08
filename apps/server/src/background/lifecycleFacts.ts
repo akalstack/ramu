@@ -69,6 +69,12 @@ export class LifecycleFactsService {
     })
   }
 
+  /** The thread's checkout changed outside its agent (a commit or push from Source Control): the next list reads it again. */
+  expire(taskId: string): void {
+    const known = this.facts.get(taskId)
+    if (known) known.key = ''
+  }
+
   forget(taskId: string): void {
     this.facts.delete(taskId)
   }
@@ -81,7 +87,12 @@ export class LifecycleFactsService {
   async observe(task: Pick<Task, 'id'>, mains: readonly AgentSessionInfo[]): Promise<LifecycleFacts> {
     const verified = this.verified(mains)
     const delivered = landedDelivery(this.host.landed?.(task.id)) ?? (await this.pushed(task.id))
-    return { ...(verified ? { verified } : {}), ...(delivered ? { delivered } : {}) }
+    const undelivered = delivered?.via === 'merged' ? undefined : await this.undelivered(task.id)
+    return {
+      ...(verified ? { verified } : {}),
+      ...(delivered ? { delivered } : {}),
+      ...(undelivered ? { undelivered } : {}),
+    }
   }
 
   /**
@@ -101,6 +112,35 @@ export class LifecycleFactsService {
     if (blocking && !goalCheck.length) return undefined
     const all = [...new Set([...goalCheck, ...(blocking ? [] : passed)])]
     return all.length ? { checks: all.slice(0, 5) } : undefined
+  }
+
+  /**
+   * Commits on the thread's own branch that the remote branch its base tracks does not hold, read with no fetch: what
+   * Deliver would take. None while the branch has no commits of its own, or once its head is on the base.
+   */
+  private async undelivered(taskId: string): Promise<LifecycleFacts['undelivered']> {
+    for (const binding of this.host.workspace.listBindings(taskId)) {
+      if (!binding.taskBranch || !binding.baseRef || !existsSync(binding.cwd)) continue
+      try {
+        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', binding.taskBranch]))
+          .trim()
+          .split('\n')
+          .at(-1)
+        const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
+        if (!start || !head || start === head) continue
+        const base = binding.baseRef
+        const upstream = base.startsWith('refs/remotes/')
+          ? base
+          : `refs/remotes/${(
+              await git(binding.cwd, ['rev-parse', '--abbrev-ref', `${base}@{upstream}`]).catch(() => `origin/${base}`)
+            ).trim()}`
+        const commits = Number((await git(binding.cwd, ['rev-list', '--count', `${upstream}..HEAD`])).trim())
+        if (commits > 0) return { commits }
+      } catch {
+        // Not readable now: Deliver is not offered until it is.
+      }
+    }
+    return undefined
   }
 
   /** New commits on the thread's own branch, with its head on a remote branch (its own, or the one it was pushed to). */

@@ -22,9 +22,7 @@ import { openThread } from '../navigation/openThread'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
-
-/** Whether the thread has work of its own to review or deliver: its own branch, or checks Ramu saw pass. */
-const hasOwnWork = (task: Task) => !!task.branch || !!task.lifecycle?.verified || !!task.pullRequest
+import { deliverThread, hasOwnWork } from './deliverThread'
 
 /** Brings the question or approval the thread waits on into view, else the message box. */
 function focusAnswer() {
@@ -50,7 +48,11 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   const lifecycle = threadLifecycle(task, task.goalState, task.lifecycle)
   const current = progressStep(lifecycle)
   if (!current) return null
-  const action = readOnly ? null : nextAction(lifecycle, hasOwnWork(task))
+  // Deliver is the main part of the header's Commit & Push control, so it is not offered twice.
+  const next = readOnly ? null : nextAction(lifecycle, hasOwnWork(task))
+  const action = next === 'deliver' ? null : next
+  const delivered = lifecycle.delivered
+  const landed = delivered?.via === 'merged' && !delivered.url && delivered.commit ? delivered : null
   const run = (label: string, work: () => Promise<unknown>) => {
     setBusy(true)
     void work()
@@ -66,7 +68,7 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
       if (url) showPullRequest(ws, url, false)
       return
     }
-    if (next === 'deliver') return run(label, () => invoke('threads.deliver', task.id))
+    if (next === 'deliver') return run(label, () => deliverThread(invoke, task.id))
     run(label, async () => {
       await invoke('tasks.archive', task.id, true)
       ws.forgetTask(task.id)
@@ -76,6 +78,15 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   return (
     <span className="flex flex-none items-center gap-2 no-drag [-webkit-app-region:no-drag]">
       {task.delivery && <DeliveryLine task={task} />}
+      {!task.delivery && landed && (
+        <span
+          className="inline-flex flex-none items-center gap-1 text-caption text-ok"
+          title={t('Commit {0}', { 0: landed.commit! })}
+        >
+          <GitMerge size={12} aria-hidden="true" />
+          {t('Landed on {0} as {1}', { 0: landed.branch ?? 'main', 1: landed.commit!.slice(0, 7) })}
+        </span>
+      )}
       {action && (
         <Button
           size="xs"

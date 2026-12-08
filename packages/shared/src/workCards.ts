@@ -42,6 +42,12 @@ export interface WorkCheck {
   /** The command as it ran, one line. */
   command: string
   verdict: WorkCheckVerdict
+  /** A short English name for it ("typecheck", "web tests", "desktop smoke"); absent from older hosts. */
+  label?: string
+  /** The exit code the host saw of the check's own, when it saw one. */
+  exitCode?: number
+  /** How long the run took, in milliseconds, when its start and end were both timed. */
+  durationMs?: number
 }
 
 export interface WorkCardFile {
@@ -602,7 +608,7 @@ const oneLine = (command: string) => command.replace(/\s+/g, ' ').trim()
  * thread's sessions' events in order; edits by its helpers count, since they change the same files.
  */
 export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
-  const calls = new Map<string, { command: string; at: number }>()
+  const calls = new Map<string, { command: string; at: number; startedAt?: number }>()
   const results = new Map<string, { index: number; event: Extract<AgentEvent, { kind: 'tool-result' }> }>()
   let lastEdit = -1
   events.forEach((event, index) => {
@@ -611,7 +617,8 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
       if (kind === 'edit' || kind === 'delete' || kind === 'move') lastEdit = index
       else if (kind === 'execute') {
         const command = toolCommand(event.input)
-        if (command && runsCheck(command)) calls.set(event.toolUseId, { command, at: index })
+        if (command && runsCheck(command))
+          calls.set(event.toolUseId, { command, at: index, ...(event.at ? { startedAt: event.at } : {}) })
       }
     } else if (event.kind === 'tool-result') {
       if (calls.has(event.toolUseId)) results.set(event.toolUseId, { index, event })
@@ -621,22 +628,41 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
   const latest = new Map<string, WorkCheck & { at: number }>()
   for (const [toolUseId, call] of calls) {
     const result = results.get(toolUseId)
+    const output = result ? resultText(result.event) : ''
+    const masked = !!result && !result.event.running && !result.event.isError && masksStatus(call.command)
+    // A hidden exit status is read from what the run printed, where its tool says so plainly; otherwise it stays unknown.
+    const printed = masked ? printedOutcome(output) : null
     const verdict: WorkCheckVerdict =
       !result || result.event.running
         ? 'running'
-        : result.event.isError
+        : result.event.isError || printed === 'failed'
           ? 'failed'
-          : masksStatus(call.command)
+          : masked && !printed
             ? 'masked'
-            : ranNoTests(resultText(result.event))
+            : ranNoTests(output)
               ? 'no-tests'
               : call.at < lastEdit
                 ? 'stale'
                 : 'passed'
+    const exitCode =
+      verdict === 'failed' && result?.event.isError
+        ? exitCodeOf(output)
+        : verdict === 'passed' && !masked
+          ? 0
+          : undefined
+    const endedAt = result && !result.event.running ? result.event.at : undefined
+    const durationMs = call.startedAt && endedAt && endedAt >= call.startedAt ? endedAt - call.startedAt : undefined
     // A run is named by its checks, so the same check run again in another command line replaces it.
     const command = oneLine(checkName(call.command))
     latest.delete(command)
-    latest.set(command, { command, verdict, at: call.at })
+    latest.set(command, {
+      command,
+      verdict,
+      label: checkShortLabel(command),
+      ...(exitCode !== undefined ? { exitCode } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {}),
+      at: call.at,
+    })
   }
   // A run whose status was hidden, that collected no tests or ran before the last edit says nothing once the same check
   // later passed on its own: `pnpm test | tail` followed by a plain `pnpm test` that passed is one passing check.
@@ -647,7 +673,110 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
         !DOUBTFUL.has(run.verdict) ||
         !runs.some((later) => later.at > run.at && later.verdict === 'passed' && later.command === run.command),
     )
-    .map(({ command, verdict }) => ({ command, verdict }))
+    .map(({ at: _at, ...check }) => check)
+}
+
+/** The exit code a failed shell call's result names on its first lines ("Exit code 1"), when it names one. */
+function exitCodeOf(output: string): number | undefined {
+  const match = /\b(?:exit code|exited with code|exit status)[:\s]+(\d{1,3})\b/i.exec(output.slice(0, 400))
+  return match ? Number(match[1]) : undefined
+}
+
+/** Lines a test runner, compiler or package manager prints only when a check failed. */
+const PRINTED_FAILURE = [
+  /\bTests?:?\s+[1-9]\d* failed\b/i,
+  /\bTest Files\s+[1-9]\d* failed\b/i,
+  /^\s*FAIL\s/m,
+  /\b[1-9]\d* failing\b/,
+  /\berror TS\d+:/,
+  /\bFound [1-9]\d* errors?\b/,
+  /\bERR_PNPM_[A-Z_]+/,
+  /\bELIFECYCLE\b/,
+  /\bnpm ERR!/,
+  /\bCommand failed with exit code [1-9]/,
+  /\b[1-9]\d* problems? \([1-9]\d* errors?/,
+  /^error(?:\[E\d+\])?:/m,
+  /^=+ .*\b[1-9]\d* failed\b/m,
+  /\btest result: FAILED\b/,
+  /^--- FAIL:/m,
+  /\bBuild failed\b/i,
+]
+/** Lines a test runner, compiler or package manager prints when every check it ran passed. */
+const PRINTED_SUCCESS = [
+  /\bTests?\s+\d+ passed\b/,
+  /\bTest Files\s+\d+ passed\b/,
+  /\bTests:\s+\d+ passed, \d+ total\b/,
+  /\b\d+ passing\b/,
+  /^=+ \d+ passed\b/m,
+  /\btest result: ok\./,
+  /^ok\s+\S+\s+[\d.]+s$/m,
+  /\bAll checks passed\b/i,
+  /\bbuilt in [\d.]+m?s\b/,
+  /^\S+ [\w:-]+: Done$/m,
+]
+
+/**
+ * What a run with a hidden exit status printed about itself: `failed` when its output carries a failure line its tool
+ * prints, `passed` when it carries the tool's success summary and no failure, null when it says neither.
+ */
+export function printedOutcome(output: string): 'passed' | 'failed' | null {
+  if (PRINTED_FAILURE.some((pattern) => pattern.test(output))) return 'failed'
+  return PRINTED_SUCCESS.some((pattern) => pattern.test(output)) ? 'passed' : null
+}
+
+/** What kind of check a word runs, as the English name a short label uses. */
+function checkKind(word: string): string | null {
+  const base = word.toLowerCase().split(':')[0]!
+  if (/^(test|tests|vitest|jest|pytest|spec|rspec|mocha|phpunit|ctest)$/.test(base)) return 'tests'
+  if (base === 'e2e' || base === 'playwright') return 'e2e tests'
+  if (/^(typecheck|type-check|tsc|mypy|pyright)$/.test(base)) return 'typecheck'
+  if (/^(lint|eslint|ruff|clippy|vet|knip)$/.test(base)) return 'lint'
+  if (base === 'build' || base === 'xcodebuild') return 'build'
+  if (base === 'check' || base === 'verify') return base
+  return null
+}
+
+/** Flags that name the package a check runs in. */
+const PACKAGE_FLAGS = new Set(['--filter', '-F', '--workspace', '-w', '-p', '--package'])
+
+/**
+ * A check's short name, from its command: what it runs and, for one package of a workspace, which ("web tests",
+ * "server typecheck"), or a script's own name after its colon ("desktop smoke" for `test:desktop-smoke`). The full
+ * command stays beside it; null when nothing in it names a check.
+ */
+export function checkLabelParts(command: string): { kind: string; scope?: string; script?: string }[] {
+  return parseShell(command)
+    .filter(isCheck)
+    .flatMap((segment) => {
+      const words = commandWords(segment)
+      const name = words[0]!.text.replace(/^.*\//, '')
+      let scope: string | undefined
+      let found: string | null = null
+      let script: string | undefined
+      words.slice(1).forEach((word, at, rest) => {
+        const text = word.text
+        const flag = /^(--filter|--workspace|--package)=(.+)$/.exec(text)
+        const value = flag ? flag[2] : PACKAGE_FLAGS.has(text) ? rest[at + 1]?.text : undefined
+        // A filter naming one package names it; a glob or a changed-since filter names a set, which the label leaves out.
+        if (value && /^@?[\w.-]+(?:\/[\w.-]+)?$/.test(value)) scope = value.replace(/^@[\w.-]+\//, '').replace(/^@/, '')
+        if (found || word.quoted || text.startsWith('-')) return
+        const kind = checkKind(text)
+        if (!kind) return
+        found = kind
+        const suffix = text.split(':').slice(1).join(':')
+        if (suffix) script = suffix.replace(/[-_:]+/g, ' ').trim()
+      })
+      const kind = found ?? checkKind(name)
+      if (!kind) return []
+      return [{ kind, ...(scope ? { scope } : {}), ...(script ? { script } : {}) }]
+    })
+}
+
+/** A check's short name in English, as `WorkCheck.label` keeps it; the full command when nothing shorter names it. */
+export function checkShortLabel(command: string): string {
+  const parts = checkLabelParts(command)
+  if (!parts.length) return command
+  return parts.map((part) => [part.scope, part.script ?? part.kind].filter(Boolean).join(' ')).join(' + ')
 }
 
 const DOUBTFUL = new Set<WorkCheckVerdict>(['masked', 'no-tests', 'stale'])

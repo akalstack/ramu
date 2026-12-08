@@ -3,13 +3,20 @@ import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import {
-  reportFacts,
+  REPORT_STATES,
+  reportCheckSummary,
+  reportChecks,
+  reportDelivery,
   reportPictures,
   reportShow,
+  reportState,
+  reportWords,
   shortReport,
-  type ReportFact,
+  type ReportCheck,
+  type ReportLive,
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
+import { nextAction, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
@@ -98,6 +105,8 @@ import {
   CirclePause,
   CircleAlert,
   CircleX,
+  CircleHelp,
+  Clock,
   AppWindow,
   FolderOpen,
   ListTree,
@@ -150,7 +159,7 @@ import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/share
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { fileLinkChecksFor, useOpenFile } from '../runtime/openFile'
-import { Button, Card, Chip, ClampedText, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
+import { Button, Card, Chip, ClampedText, Pill, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure, Shimmer } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
@@ -1190,19 +1199,12 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
 /** A message longer than this starts folded. */
 const LONG_MESSAGE = 600
 
-const REPORT_TONE: Record<ReportTone, 'ok' | 'need' | 'bad' | 'text2'> = {
+const REPORT_TONE: Record<ReportTone, 'ok' | 'need' | 'bad' | 'text2' | 'accent'> = {
   good: 'ok',
   warn: 'need',
   bad: 'bad',
   muted: 'text2',
-}
-
-/** The tint behind a result that needs the person, from the theme's tone washes. */
-const REPORT_WASH: Record<ReportTone, (c: ReturnType<typeof useTheme>['c']) => string> = {
-  good: (c) => c.okWash,
-  warn: (c) => c.needWash,
-  bad: (c) => c.badWash,
-  muted: (c) => c.fill,
+  accent: 'accent',
 }
 
 const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, string> = {
@@ -1240,31 +1242,9 @@ function ThreadMessageCards({
   )
 }
 
-/** Facts on wrapping lines, each in its tone, with its full name for a screen reader. */
-function ReportFacts({ facts }: { facts: ReportFact[] }) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s, rowGap: 2 }}>
-      {facts.map((fact, index) => (
-        <T
-          key={`${fact.text}:${index}`}
-          size={font.caption}
-          tone={fact.tone ? REPORT_TONE[fact.tone] : 'text2'}
-          mono={fact.code}
-          numberOfLines={1}
-          accessibilityLabel={fact.label}
-        >
-          {fact.text}
-        </T>
-      ))}
-    </View>
-  )
-}
-
 /**
- * A report or note another thread sent this one, as on the desktop: who sent it and a way there. How much of a report
- * shows follows `reportShow`: one that needs the person opens with the thread's words and a way to act; routine success
- * shows the pull request or commit and at most three points; a batched routine report, or one already answered, is its
- * result line. Screenshots it links show as thumbnails; its full facts and words are behind Show more.
+ * A note another thread sent this one, or a message from Ramu's chat or a linked chat app: who sent it and a way
+ * there, with its words open unless long. A thread's report is a card of its own.
  */
 function ThreadMessageCard({
   from,
@@ -1277,29 +1257,30 @@ function ThreadMessageCard({
   answered: boolean
   grouped?: boolean
 }) {
+  if (from.kind === 'thread-report')
+    return <ThreadReportCard report={from} chat={chat} answered={answered} grouped={grouped} />
+  return <MessageCard from={from} chat={chat} />
+}
+
+function MessageCard({
+  from,
+  chat,
+}: {
+  from: Exclude<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' | 'thread-report' }>
+  chat: Chat
+}) {
   const say = useSay()
   const { c } = useTheme()
-  const [notesOpen, setNotesOpen] = useState(false)
   const latestStore = useLatestStore()
   const router = useRouter()
-  const report = from.kind === 'thread-report'
-  const show = report ? reportShow(from, { answered, grouped }) : null
-  // A message opens unless it is long; a report's words open only when it needs the person, as on the desktop.
-  const [open, setOpen] = useState(show ? show === 'open' : (from.detail?.length ?? 0) <= LONG_MESSAGE)
+  const [open, setOpen] = useState((from.detail?.length ?? 0) <= LONG_MESSAGE)
   const thread = from.kind === 'channel-message' ? null : from
-  const short = report ? shortReport(from, say) : null
-  const link = short?.link
-  const facts = report ? reportFacts(from, say) : []
-  const pictures = report && show !== 'line' ? reportPictures(from) : []
-  const line = show === 'line'
   const title =
     from.kind === 'channel-message'
       ? channelOriginTitle(from, say)
-      : report
-        ? say(from.midWork ? '{0} stopped mid-work' : REPORT_TITLES[from.outcome], { '0': from.title })
-        : from.kind === 'thread-message' && from.ramuChat
-          ? say('Message from Ramu’s chat')
-          : say('Message from {0}', { '0': from.title })
+      : from.ramuChat
+        ? say('Message from Ramu’s chat')
+        : say('Message from {0}', { '0': from.title })
   const taskId = thread?.taskId
   const go =
     taskId && !thread.host
@@ -1311,13 +1292,7 @@ function ThreadMessageCard({
         }
       : undefined
   return (
-    <Card
-      style={{
-        marginVertical: grouped ? 0 : space.s,
-        padding: space.m,
-        gap: space.s,
-      }}
-    >
+    <Card style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
       <Pressable
         onPress={go}
         disabled={!go}
@@ -1336,103 +1311,9 @@ function ThreadMessageCard({
             </T>
           ) : null}
         </View>
-        {short ? (
-          // A report that needs the person says so in a tinted pill, as on the desktop.
-          <T
-            size={font.caption}
-            weight={show === 'open' ? '600' : undefined}
-            tone={REPORT_TONE[short.result.tone]}
-            style={
-              show === 'open'
-                ? {
-                    paddingHorizontal: space.s,
-                    paddingVertical: 2,
-                    borderRadius: radius.full,
-                    overflow: 'hidden',
-                    backgroundColor: REPORT_WASH[short.result.tone](c),
-                  }
-                : undefined
-            }
-          >
-            {short.result.text}
-          </T>
-        ) : null}
         {go ? <ChevronRight size={16} color={c.text2} /> : null}
       </Pressable>
-      {link?.kind === 'url' && !line ? (
-        <Pressable
-          onPress={() => void openLink(link.url)}
-          accessibilityRole="link"
-          style={{ minHeight: 28, justifyContent: 'center' }}
-        >
-          <T size={font.caption} tone="accent">
-            {link.text}
-          </T>
-        </Pressable>
-      ) : link?.kind === 'commit' && !line ? (
-        <T size={font.caption} tone="text2" mono accessibilityLabel={link.label}>
-          {link.text}
-        </T>
-      ) : null}
-      {short?.points.length && !line ? <ReportFacts facts={short.points} /> : null}
-      {pictures.length ? (
-        <View accessibilityLabel={say('Screenshots')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-          {pictures.map((picture) => (
-            <MarkdownThumbnail key={picture.src} src={picture.src} alt={picture.alt} />
-          ))}
-        </View>
-      ) : null}
-      {show === 'open' && go ? (
-        <Pressable
-          onPress={go}
-          accessibilityRole="button"
-          style={{
-            alignSelf: 'flex-start',
-            minHeight: 36,
-            justifyContent: 'center',
-            paddingHorizontal: space.m,
-            borderRadius: radius.s,
-            backgroundColor: c.fill,
-          }}
-        >
-          <T size={font.control} weight="600">
-            {from.kind === 'thread-report' && from.outcome === 'needs-input' ? say('Answer') : say('Open thread')}
-          </T>
-        </Pressable>
-      ) : null}
-      {short?.notes.length && !line ? (
-        <View>
-          <Pressable
-            onPress={() => {
-              tap()
-              setNotesOpen((value) => !value)
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: notesOpen }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
-          >
-            <T size={font.caption} tone="need">
-              {short.notes.length === 1 ? say('1 note') : say('{0} notes', { '0': short.notes.length })}
-            </T>
-            <Disclosure open={notesOpen} size={12} color={c.need} />
-          </Pressable>
-          <Collapse open={notesOpen}>
-            {short.notes.map((note) => (
-              <T key={note} size={font.caption} tone="text2">
-                {note}
-              </T>
-            ))}
-          </Collapse>
-        </View>
-      ) : null}
-      {report
-        ? from.followUps?.map((note, index) => (
-            <T key={index} size={font.caption} tone="text2">
-              {say('Follow-up due: {0}', { '0': note })}
-            </T>
-          ))
-        : null}
-      {from.detail || facts.length > (line ? 0 : (short?.points.length ?? 0)) || (line && short?.notes.length) ? (
+      {from.detail ? (
         <View>
           <Pressable
             onPress={() => {
@@ -1444,21 +1325,283 @@ function ThreadMessageCard({
             style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }}
           >
             <T size={font.caption} tone="text2">
-              {report ? say(open ? 'Show less' : 'Show more') : say('Message')}
+              {say('Message')}
             </T>
             <Disclosure open={open} size={12} color={c.text2} />
           </Pressable>
           <Collapse open={open}>
-            {facts.length ? <ReportFacts facts={facts} /> : null}
-            {line
-              ? short?.notes.map((note) => (
-                  <T key={note} size={font.caption} tone="need">
-                    {note}
-                  </T>
-                ))
-              : null}
-            {from.detail ? <Markdown text={from.detail} density="compact" /> : null}
+            <Markdown text={from.detail} density="compact" />
           </Collapse>
+        </View>
+      ) : null}
+    </Card>
+  )
+}
+
+const CHECK_ICONS: Record<ReportCheck['verdict'], LucideIcon> = {
+  passed: CircleCheck,
+  failed: CircleX,
+  running: Clock,
+  stale: CircleAlert,
+  masked: CircleHelp,
+  'no-tests': CircleAlert,
+}
+
+/** The thread's words longer than this, or on more lines, show clamped until Show more. */
+const LONG_REPORT_WORDS = 240
+
+/**
+ * A thread's report, as on the desktop: its title, one state chip and its short commit; its branch and where the work
+ * stands; how its checks went; why it stopped, once; and its words, clamped. One Show more opens the words in full and
+ * each check with its time (a long press copies its command). Deliver, Answer and the notes sit in one row.
+ */
+function ThreadReportCard({
+  report,
+  chat,
+  answered,
+  grouped,
+}: {
+  report: import('@ramu/shared/types').ThreadReportOrigin
+  chat: Chat
+  answered: boolean
+  grouped: boolean
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const latestStore = useLatestStore()
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [delivering, setDelivering] = useState(false)
+  const show = reportShow(report, { answered, grouped })
+  const thread = report.host
+    ? undefined
+    : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === report.taskId)
+  const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
+  const lifecycle = thread
+    ? threadLifecycle(
+        thread,
+        thread.goal ? { ...thread.goal, verifying: !!thread.goal.claim } : thread.goalState,
+        thread.lifecycle,
+      )
+    : null
+  const live: ReportLive | null = lifecycle && thread ? { lifecycle, delivery: thread.delivery } : null
+  const state = REPORT_STATES[reportState(report, live)]
+  const where = reportDelivery(report, say, live)
+  const checks = reportChecks(report, say)
+  const summary = reportCheckSummary(report, say)
+  const words = reportWords(report)
+  const short = shortReport(report, say)
+  const notes = report.unobserved?.length ? short.notes.slice(-report.unobserved.length) : []
+  const pullRequest = short.link?.kind === 'url' ? short.link : null
+  const folded = show === 'line' && !open
+  const pictures = folded ? [] : reportPictures(report)
+  const message = words.message ?? ''
+  const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
+  const expandable = folded || longMessage || checks.length > 0 || notes.length > 0
+  const deliverable =
+    !!lifecycle &&
+    !!thread &&
+    writable &&
+    nextAction(lifecycle, !!thread.branch || !!thread.lifecycle?.verified || !!thread.pullRequest) === 'deliver'
+  const answer = report.outcome === 'needs-input' || lifecycle?.waiting?.on === 'person'
+  const title = say(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
+  const go = thread
+    ? () => {
+        router.push({
+          pathname: '/chat/[id]',
+          params: { id: latestStore().resolveChat(chat.computerId, report.taskId) },
+        })
+      }
+    : undefined
+  const deliver = () => {
+    tap()
+    setDelivering(true)
+    void store
+      .invoke(chat.computerId, 'threads.deliver', report.taskId)
+      .catch((error: unknown) => showError(error as string, { again: true }))
+      .finally(() => setDelivering(false))
+  }
+  const action = (label: string, onPress: () => void, tone: 'accent' | 'need' | 'text2', busy = false) => (
+    <Pressable
+      key={label}
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: space.s, opacity: busy ? 0.5 : 1 }}
+    >
+      <T size={font.control} weight="600" tone={tone}>
+        {label}
+      </T>
+    </Pressable>
+  )
+  return (
+    <Card style={{ marginVertical: grouped ? 0 : space.s, padding: space.m, gap: space.xs }}>
+      <Pressable
+        onPress={go}
+        disabled={!go}
+        accessibilityRole={go ? 'button' : undefined}
+        accessibilityHint={go ? say('Open thread') : undefined}
+        accessibilityLabel={title}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
+      >
+        <GitFork size={16} color={c.text2} />
+        <T size={font.rowTitle} weight="600" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+          {report.title}
+        </T>
+        <Pill tone={REPORT_TONE[state.tone]}>{say(state.label)}</Pill>
+        {report.commit && where?.state !== 'none' ? (
+          <T size={font.caption} tone="text2" mono accessibilityLabel={say('Commit {0}', { 0: report.commit })}>
+            {report.commit.slice(0, 7)}
+          </T>
+        ) : null}
+      </Pressable>
+      {report.host ? (
+        <T size={font.caption} tone="text2">
+          {say('on {0}', { '0': report.host })}
+        </T>
+      ) : null}
+      {!folded && (report.branch || where) ? (
+        <T size={font.caption} tone="text2" numberOfLines={1}>
+          {report.branch ? (
+            <T size={font.caption} tone="text2" mono>
+              {report.branch}
+            </T>
+          ) : null}
+          {report.branch && where ? ' · ' : ''}
+          {where ? (
+            <T size={font.caption} tone={REPORT_TONE[where.tone]}>
+              {where.text}
+            </T>
+          ) : null}
+        </T>
+      ) : null}
+      {!folded && pullRequest ? (
+        <Pressable
+          onPress={() => void openLink(pullRequest.url)}
+          accessibilityRole="link"
+          style={{ minHeight: 28, justifyContent: 'center' }}
+        >
+          <T size={font.caption} tone="accent">
+            {pullRequest.text}
+          </T>
+        </Pressable>
+      ) : null}
+      {!folded && summary ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          {summary.tone === 'bad' ? (
+            <CircleX size={14} color={c.bad} />
+          ) : summary.tone === 'good' ? (
+            <CircleCheck size={14} color={c.ok} />
+          ) : (
+            <CircleHelp size={14} color={c.text2} />
+          )}
+          <T size={font.caption} tone={REPORT_TONE[summary.tone]} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {summary.text}
+          </T>
+        </View>
+      ) : null}
+      {!folded && words.reason ? (
+        <View
+          accessibilityRole="alert"
+          style={{
+            flexDirection: 'row',
+            gap: space.s,
+            padding: space.s,
+            borderRadius: radius.s,
+            backgroundColor: report.outcome === 'failed' ? c.badWash : c.needWash,
+          }}
+        >
+          <CircleAlert size={14} color={report.outcome === 'failed' ? c.bad : c.need} />
+          <T size={font.caption} tone={report.outcome === 'failed' ? 'bad' : 'need'} style={{ flex: 1 }}>
+            {words.reason}
+          </T>
+        </View>
+      ) : null}
+      {!folded && message ? (
+        <View style={longMessage && !open ? { maxHeight: 72, overflow: 'hidden' } : undefined}>
+          <Markdown text={message} density="compact" />
+        </View>
+      ) : null}
+      {pictures.length ? (
+        <View accessibilityLabel={say('Screenshots')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+          {pictures.map((picture) => (
+            <MarkdownThumbnail key={picture.src} src={picture.src} alt={picture.alt} />
+          ))}
+        </View>
+      ) : null}
+      {report.followUps?.map((note, index) => (
+        <T key={index} size={font.caption} tone="text2">
+          {say('Follow-up due: {0}', { '0': note })}
+        </T>
+      ))}
+      <Collapse open={open}>
+        <View style={{ gap: 2 }}>
+          {checks.map((check) => {
+            const Icon = CHECK_ICONS[check.verdict]
+            return (
+              <Pressable
+                key={check.command}
+                onLongPress={() => void copyText(check.command)}
+                accessibilityLabel={`${check.label}: ${check.status}`}
+                accessibilityHint={say('Long press to copy the command')}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 28 }}
+              >
+                <Icon size={14} color={c[REPORT_TONE[check.tone]]} />
+                <T size={font.caption} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                  {check.label}
+                </T>
+                {check.verdict !== 'passed' && check.verdict !== 'failed' ? (
+                  <T size={font.caption} tone="text2">
+                    {check.status}
+                  </T>
+                ) : null}
+                {check.duration ? (
+                  <T size={font.caption} tone="text2">
+                    {check.duration}
+                  </T>
+                ) : null}
+              </Pressable>
+            )
+          })}
+          {notes.map((note) => (
+            <T key={note} size={font.caption} tone="need">
+              {note}
+            </T>
+          ))}
+        </View>
+      </Collapse>
+      {deliverable || (answer && go) || expandable ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginHorizontal: -space.s }}>
+          {deliverable ? action(say('Deliver'), deliver, 'accent', delivering) : null}
+          {answer && go ? action(say('Answer'), go, 'need') : null}
+          {expandable ? (
+            <Pressable
+              onPress={() => {
+                tap()
+                setOpen((value) => !value)
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                minHeight: 36,
+                paddingHorizontal: space.s,
+                marginLeft: 'auto',
+              }}
+            >
+              <T size={font.caption} tone="text2">
+                {open
+                  ? say('Show less')
+                  : notes.length
+                    ? say('Show more · {0} notes', { 0: notes.length })
+                    : say('Show more')}
+              </T>
+              <Disclosure open={open} size={12} color={c.text2} />
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
     </Card>

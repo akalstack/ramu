@@ -409,7 +409,7 @@ export class ShipService implements ShipRounds {
         (line === 'main'
           ? ': its lander commits what is left, merges the branch onto main with the other threads waiting, runs the full suite once for them and lands it.'
           : ': it tells you the steps to its finish line.'),
-      'So the person does not need to ask you to commit or ship. Still never merge, push to the default branch or open a pull request by hand unless Ramu’s delivery steps say so. If a conflict or a failing check comes back, fix it on your branch, commit and end your turn; Ramu tries again.',
+      'So the person does not need to ask you to commit or ship; they can also press Deliver in this thread’s header, or on its report card in the chat that started it. Still never merge, push to the default branch or open a pull request by hand unless Ramu’s delivery steps say so. If a conflict or a failing check comes back, fix it on your branch, commit and end your turn; Ramu tries again.',
       ...(line === 'main' ? [AFTER_UPDATE] : []),
     ].join(' ')
   }
@@ -634,7 +634,9 @@ export class ShipService implements ShipRounds {
       .at(-1)
     if (!main) throw new Error('This thread has no agent yet, so it has nothing to deliver.')
     if (main.state === 'starting' || main.state === 'running')
-      throw new Error('The thread is still working. Deliver it once its turn has ended.')
+      throw new Error(
+        'The thread is still working. Deliver it once its turn has ended: Deliver in its header, or on its report card.',
+      )
     const checkouts = this.checkouts(main.id)
     if (!checkouts.length) throw new Error('This thread has no Git checkout to deliver.')
     const roots = checkouts.map((binding) => this.workspace.getRepository(binding.repoId).root)

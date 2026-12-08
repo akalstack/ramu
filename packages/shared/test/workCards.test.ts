@@ -6,11 +6,13 @@ import {
   checkName,
   cardChangeable,
   changedFiles,
+  checkShortLabel,
   deployState,
   inspectorChecks,
   masksStatus,
   mergeOrder,
   observedChecks,
+  printedOutcome,
   ranNoTests,
   runsCheck,
   sharedFiles,
@@ -137,6 +139,9 @@ describe('a hidden exit status', () => {
   })
 })
 
+/** The checks with only their command and verdict, for tests about which verdict each got. */
+const verdicts = (events: AgentEvent[]) => observedChecks(events).map(({ command, verdict }) => ({ command, verdict }))
+
 describe('checks from exit codes', () => {
   it('passes a check only after the last edit, with its own status and some tests', () => {
     const events = [
@@ -148,7 +153,7 @@ describe('checks from exit codes', () => {
       ...run('pnpm test'),
       ...run('pnpm build', { running: true }),
     ]
-    expect(observedChecks(events)).toEqual([
+    expect(verdicts(events)).toEqual([
       { command: 'pnpm lint', verdict: 'stale' },
       { command: 'pnpm typecheck', verdict: 'masked' },
       { command: 'pnpm test:unit', verdict: 'no-tests' },
@@ -159,7 +164,7 @@ describe('checks from exit codes', () => {
 
   it('drops a hidden, empty or stale run once the same check later passed on its own', () => {
     const events = [...run('pnpm test 2>&1 | tail -20'), ...run('pnpm lint || true'), ...run('CI=1 pnpm test')]
-    expect(observedChecks(events)).toEqual([
+    expect(verdicts(events)).toEqual([
       { command: 'pnpm lint', verdict: 'masked' },
       { command: 'pnpm test', verdict: 'passed' },
     ])
@@ -167,7 +172,7 @@ describe('checks from exit codes', () => {
 
   it('drops a masked run once the same check runs again with its own status', () => {
     const events = [...run('cd web && pnpm test | tail -5'), ...run('pnpm test')]
-    expect(observedChecks(events)).toEqual([{ command: 'pnpm test', verdict: 'passed' }])
+    expect(verdicts(events)).toEqual([{ command: 'pnpm test', verdict: 'passed' }])
   })
 
   it('leaves edits and shell chores off the card', () => {
@@ -176,6 +181,56 @@ describe('checks from exit codes', () => {
       ...run('export PATH="$HOME/.local/bin:$PATH"; cd /tmp && grep -n lint package.json | head'),
     ]
     expect(observedChecks(events)).toEqual([])
+  })
+
+  it('keeps each check’s short name, its own exit code and how long it ran', () => {
+    const timed = (
+      command: string,
+      start: number,
+      end: number,
+      result: { isError?: boolean; output?: string } = {},
+    ) => {
+      const [use, done] = run(command, result)
+      return [
+        { ...use, at: start },
+        { ...done, at: end },
+      ] as AgentEvent[]
+    }
+    const events = [
+      ...timed('pnpm --filter @ramu/web test', 1_000, 43_000),
+      ...timed('pnpm typecheck', 50_000, 52_500, { isError: true, output: 'Exit code 2\nerror TS2322: nope' }),
+      ...run('pnpm test:desktop-smoke'),
+    ]
+    expect(observedChecks(events)).toEqual([
+      {
+        command: 'pnpm --filter @ramu/web test',
+        verdict: 'passed',
+        label: 'web tests',
+        exitCode: 0,
+        durationMs: 42_000,
+      },
+      { command: 'pnpm typecheck', verdict: 'failed', label: 'typecheck', exitCode: 2, durationMs: 2_500 },
+      { command: 'pnpm test:desktop-smoke', verdict: 'passed', label: 'desktop smoke', exitCode: 0 },
+    ])
+  })
+
+  it('reads a piped check’s result from what its tool printed, and leaves it unknown when it printed neither', () => {
+    const events = [
+      ...run('pnpm --filter @ramu/web test 2>&1 | tail -5', {
+        output: ' Test Files  12 passed (12)\n      Tests  80 passed (80)',
+      }),
+      ...run('pnpm typecheck | tail -3', {
+        output: "src/a.ts(1,1): error TS2322: Type 'x'\n ELIFECYCLE  Command failed.",
+      }),
+      ...run('pnpm lint | tail -3', { output: '' }),
+    ]
+    expect(verdicts(events)).toEqual([
+      { command: 'pnpm --filter @ramu/web test', verdict: 'passed' },
+      { command: 'pnpm typecheck', verdict: 'failed' },
+      { command: 'pnpm lint', verdict: 'masked' },
+    ])
+    // A hidden exit status has no exit code of its own, whatever the run printed.
+    expect(observedChecks(events).every((check) => check.exitCode === undefined)).toBe(true)
   })
 
   it('counts a file written through a diff as an edit', () => {
@@ -189,7 +244,7 @@ describe('checks from exit codes', () => {
         content: [{ type: 'diff', path: 'a.ts', oldText: '', newText: 'x' }],
       } as AgentEvent,
     ]
-    expect(observedChecks(events)).toEqual([{ command: 'pnpm test', verdict: 'stale' }])
+    expect(verdicts(events)).toEqual([{ command: 'pnpm test', verdict: 'stale' }])
   })
 })
 
@@ -393,5 +448,41 @@ describe('the live strip', () => {
     ).toBe(0.5)
     expect(cardProgress({ state: 'running', checks: [], goal: null })).toBeNull()
     expect(cardProgress({ state: 'ready-for-review', checks: [], goal: null })).toBe(1)
+  })
+})
+
+describe('a check’s short name', () => {
+  it('names what it runs and the one package it runs in', () => {
+    expect(checkShortLabel('pnpm --filter @ramu/web test')).toBe('web tests')
+    expect(checkShortLabel('pnpm --filter=@ramu/server typecheck')).toBe('server typecheck')
+    expect(checkShortLabel('pnpm test:desktop-smoke')).toBe('desktop smoke')
+    expect(checkShortLabel('pnpm build')).toBe('build')
+    expect(checkShortLabel('vitest run test/a.test.ts')).toBe('tests')
+    expect(checkShortLabel('pnpm --filter @ramu/server exec vitest run test/threads.test.ts')).toBe('server tests')
+  })
+
+  it('leaves out a filter that names a set of packages', () => {
+    expect(
+      checkShortLabel(
+        'pnpm --filter "{apps/**}[origin/main]" --filter "{packages/**}[origin/main]" --workspace-concurrency=1 typecheck',
+      ),
+    ).toBe('typecheck')
+  })
+
+  it('joins the checks of one command line', () => {
+    expect(checkShortLabel('pnpm lint && pnpm --filter @ramu/web test')).toBe('lint + web tests')
+  })
+})
+
+describe('what a run with a hidden status printed', () => {
+  it('reads failures and success summaries of common tools, and nothing from silence', () => {
+    expect(printedOutcome('Tests  3 failed | 10 passed (13)')).toBe('failed')
+    expect(printedOutcome('ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL')).toBe('failed')
+    expect(printedOutcome('Found 2 errors in 1 file.')).toBe('failed')
+    expect(printedOutcome('Tests  80 passed (80)')).toBe('passed')
+    expect(printedOutcome('apps/web typecheck: Done')).toBe('passed')
+    expect(printedOutcome('test result: ok. 4 passed; 0 failed')).toBe('passed')
+    expect(printedOutcome('')).toBeNull()
+    expect(printedOutcome('Found 0 errors.')).toBeNull()
   })
 })

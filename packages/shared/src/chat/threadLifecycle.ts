@@ -55,6 +55,8 @@ export interface ThreadLifecycle {
    */
   verified?: { checks: string[] }
   delivered?: LifecycleDelivery
+  /** Commits on its own branch that its base branch on the remote does not hold yet, so Deliver has work to take. */
+  undelivered?: { commits: number }
 }
 
 /** The parts of a task the state is read from. */
@@ -80,7 +82,7 @@ export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> &
   }
 
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
-export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered'>
+export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered' | 'undelivered'>
 
 /** An open or merged pull request delivers the work; a closed one does not. */
 function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDelivery | undefined {
@@ -101,9 +103,12 @@ export function threadLifecycle(
   facts?: LifecycleFacts | null,
 ): ThreadLifecycle {
   const delivered = pullRequestDelivery(task.pullRequest) ?? facts?.delivered
-  const known: Pick<ThreadLifecycle, 'verified' | 'delivered'> = {
+  // A merged pull request or work on the base branch leaves nothing to deliver, whatever an older reading said.
+  const landed = delivered?.via === 'merged'
+  const known: Pick<ThreadLifecycle, 'verified' | 'delivered' | 'undelivered'> = {
     ...(facts?.verified ? { verified: facts.verified } : {}),
     ...(delivered ? { delivered } : {}),
+    ...(facts?.undelivered && !landed ? { undelivered: facts.undelivered } : {}),
   }
   const with_ = (state: LifecycleState, more: Partial<ThreadLifecycle> = {}): ThreadLifecycle => ({
     state,
@@ -292,14 +297,22 @@ export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
 export type NextAction = 'answer' | 'review' | 'deliver' | 'open-pr' | 'archive'
 
 /**
- * What the person does next: answer what the thread asks, review a finished change, deliver verified work, open the
- * pull request it delivered to, or archive work that landed. Null while it works or waits on something else.
- * `hasChanges` says whether the thread has work of its own to review or deliver.
+ * What the person does next: answer what the thread asks, deliver committed work its base branch does not hold yet,
+ * review a finished change, open the pull request it delivered to, or archive work that landed. Null while it works,
+ * waits in the line to deliver or waits on something else. `hasChanges` says whether the thread has work of its own to
+ * review or deliver.
  */
 export function nextAction(lifecycle: ThreadLifecycle, hasChanges: boolean): NextAction | null {
   if (lifecycle.waiting?.on === 'person' && lifecycle.waiting.why !== 'turn-limit') return 'answer'
-  if (lifecycle.state === 'delivered')
-    return lifecycle.delivered?.via === 'pull-request' && lifecycle.delivered.url ? 'open-pr' : 'archive'
+  if (lifecycle.waiting?.on === 'delivery') return null
+  const openPullRequest = lifecycle.delivered?.via === 'pull-request' && !!lifecycle.delivered.url
+  const resting =
+    lifecycle.state === 'verified' ||
+    lifecycle.state === 'delivered' ||
+    (lifecycle.state === 'running' && !!lifecycle.outcome && lifecycle.outcome !== 'failed')
+  // Pushed to its own branch is not delivered: Deliver takes it along the project's deliver mode.
+  if (resting && lifecycle.undelivered && !openPullRequest) return 'deliver'
+  if (lifecycle.state === 'delivered') return openPullRequest ? 'open-pr' : 'archive'
   if (!hasChanges) return null
   if (lifecycle.state === 'verified') return 'deliver'
   if (lifecycle.state === 'running' && lifecycle.outcome === 'finished') return 'review'

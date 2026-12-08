@@ -57,6 +57,7 @@ import {
   type StartRouting,
   type Task,
   type ThreadReportOutcome,
+  type ReportDelivery,
 } from '@ramu/shared/types'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -5595,6 +5596,7 @@ ${ORCHESTRATOR_DECISIONS}`,
         .join('\n\n')
       const status = outcome.status as ThreadReportOutcome
       const detail = [said, latest ?? ''].filter(Boolean).join('\n\n')
+      const reason = outcome.error && outcome.error !== MID_WORK && outcome.error !== NOT_STARTED ? outcome.error : ''
       const from: MessageOrigin = {
         kind: 'thread-report',
         taskId: row.targetTaskId,
@@ -5602,7 +5604,9 @@ ${ORCHESTRATOR_DECISIONS}`,
         outcome: status,
         ...(outcome.error === MID_WORK ? { midWork: true as const } : {}),
         ...(detail ? { detail: clipText(detail, 4000) } : {}),
+        ...(reason ? { reason: clipText(reason, 1000) } : {}),
         ...delivery,
+        ...withLine(delivery.delivery, summary.lifecycle),
         ...(due.length ? { followUps: due.map((followUp) => followUp.note) } : {}),
         ...summary,
       }
@@ -5801,7 +5805,10 @@ ${ORCHESTRATOR_DECISIONS}`,
     }
   }
 
-  /** What a report says the thread delivered: its branch, head commit, whether that is pushed, and its checks. */
+  /**
+   * What a report says the thread delivered: its branch, its head commit and where that stands against its base on the
+   * remote, and its checks. A branch with no commits of its own reports nothing committed, never its base's commit.
+   */
   private async delivery(taskId: string): Promise<Delivery> {
     const place = this.threadPlace(taskId)
     const facts = await this.checkoutFacts(taskId)
@@ -5810,19 +5817,54 @@ ${ORCHESTRATOR_DECISIONS}`,
       .filter((session) => !session.parentId)
       .flatMap((session) => this.agents.events(session.id))
     const checks = observedChecks(events)
-    const landed = facts.head ? await this.landedOn(taskId) : null
+    const own = facts.head ? await this.ownCommits(taskId) : null
+    const landed = facts.head && own !== 0 ? await this.landedOn(taskId) : null
+    const ramuLanded = facts.head && own !== 0 ? this.deliveries?.landedOn(taskId) : null
+    const delivery: ReportDelivery | undefined =
+      own === 0
+        ? 'none'
+        : landed || ramuLanded
+          ? 'landed'
+          : facts.pushed === undefined
+            ? undefined
+            : facts.pushed
+              ? 'pushed'
+              : 'local'
     return {
       ...('branch' in place && place.branch ? { branch: place.branch } : {}),
-      ...(facts.head ? { commit: facts.head } : {}),
-      ...(facts.pushed !== undefined ? { pushed: facts.pushed } : {}),
-      ...(landed ? { landed } : {}),
+      ...(facts.head && own !== 0 ? { commit: facts.head } : {}),
+      ...(facts.pushed !== undefined && own !== 0 ? { pushed: facts.pushed } : {}),
+      ...(landed ? { landed } : ramuLanded ? { landed: `origin/${ramuLanded.branch}` } : {}),
+      ...(delivery ? { delivery } : {}),
       ...(checks.length ? { checks } : {}),
     }
   }
 
   /**
+   * How many commits the thread's own branch has made since it was created, from the branch's reflog, whose first entry
+   * is the commit it was made on; null for a shared checkout, or a branch whose start Git no longer knows.
+   */
+  private async ownCommits(taskId: string): Promise<number | null> {
+    const binding = this.workspace
+      .listBindings(taskId)
+      .find((entry) => entry.taskBranch && !entry.notGit && existsSync(entry.cwd))
+    if (!binding) return null
+    try {
+      const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', `refs/heads/${binding.taskBranch}`]))
+        .trim()
+        .split('\n')
+        .at(-1)
+      if (!start) return null
+      return Number((await git(binding.cwd, ['rev-list', '--count', `${start}..HEAD`])).trim()) || 0
+    } catch {
+      return null
+    }
+  }
+
+  /**
    * The remote branch the thread's base tracks (such as `origin/main`) when it already holds the thread's head commit,
-   * read from the remote-tracking ref a push updates, with no fetch. Saves Ramu's chat checking for itself on every report.
+   * read from the remote-tracking ref a push updates, with no fetch. Saves Ramu's chat checking for itself on every
+   * report. Only meaningful once the branch has commits of its own: before that its head is the base's own commit.
    */
   private async landedOn(taskId: string): Promise<string | null> {
     const binding = this.workspace
@@ -5961,8 +6003,20 @@ function sameReport(saved: string, next: string): boolean {
 
 type Delivery = Pick<
   Extract<MessageOrigin, { kind: 'thread-report' }>,
-  'branch' | 'commit' | 'pushed' | 'landed' | 'checks'
+  'branch' | 'commit' | 'pushed' | 'landed' | 'checks' | 'delivery'
 >
+
+/**
+ * The delivery state with what the thread's lifecycle adds to Git's reading: its place in the line to land, or its pull
+ * request. Work already on the base branch, or nothing committed, stays as Git read it.
+ */
+function withLine(delivery: ReportDelivery | undefined, lifecycle: ThreadLifecycle | undefined): Delivery {
+  if (!delivery || delivery === 'none' || delivery === 'landed') return {}
+  if (lifecycle?.waiting?.on === 'delivery') return { delivery: 'queued' }
+  if (lifecycle?.delivered?.via === 'merged') return { delivery: 'landed' }
+  if (lifecycle?.delivered?.via === 'pull-request') return { delivery: 'pull-request' }
+  return {}
+}
 
 /** Reports reaching Ramu's chat this close together go out as one update. */
 const REPORT_WINDOW_MS = 2 * 60_000
@@ -6001,15 +6055,19 @@ function lifecycleLine(lifecycle: ThreadLifecycle | undefined): string {
 }
 
 /** The report line an agent reads about what the thread delivered. */
-function deliveryLine({ branch, commit, pushed, landed, checks }: Delivery): string {
+function deliveryLine({ branch, commit, pushed, landed, checks, delivery }: Delivery): string {
   const parts = [
     branch ? `Branch ${branch}` : '',
-    commit
-      ? landed
-        ? `landed on ${landed.replace(/^[^/]+\//, '')} as ${commit.slice(0, 7)}`
-        : `commit ${commit}${pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}`
+    delivery === 'none'
+      ? 'nothing committed on its branch'
+      : commit
+        ? landed
+          ? `landed on ${landed.replace(/^[^/]+\//, '')} as ${commit.slice(0, 7)}`
+          : `commit ${commit}${pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}`
+        : '',
+    checks?.length
+      ? `checks: ${checks.map((check) => `${check.command} ${check.verdict === 'masked' ? 'status unknown' : check.verdict}`).join('; ')}`
       : '',
-    checks?.length ? `checks: ${checks.map((check) => `${check.command} ${check.verdict}`).join('; ')}` : '',
   ].filter(Boolean)
   return parts.length ? `${parts.join(' · ')}.` : ''
 }

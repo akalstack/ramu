@@ -1490,8 +1490,73 @@ describe('related threads', () => {
       // Where its work stands: the checkout's head commit, not yet on the remote.
       commit: expect.stringMatching(/^[0-9a-f]{12}$/),
       pushed: false,
+      delivery: 'local',
     })
     expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{12}, not pushed/)
+  })
+
+  it('reports each check with its result, short name, exit code and time', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    const record = [
+      {
+        kind: 'tool-use',
+        toolUseId: 'a',
+        name: 'Bash',
+        summary: '',
+        input: '{"command":"pnpm --filter @ramu/web test"}',
+        at: 1_000,
+      },
+      {
+        kind: 'tool-result',
+        toolUseId: 'a',
+        isError: false,
+        summary: '',
+        content: [{ type: 'text', text: 'Tests  4 passed (4)' }],
+        at: 13_000,
+      },
+      {
+        kind: 'tool-use',
+        toolUseId: 'b',
+        name: 'Bash',
+        summary: '',
+        input: '{"command":"pnpm typecheck | tail -3"}',
+        at: 14_000,
+      },
+      {
+        kind: 'tool-result',
+        toolUseId: 'b',
+        isError: false,
+        summary: '',
+        content: [{ type: 'text', text: 'error TS2322: nope' }],
+        at: 15_000,
+      },
+      { kind: 'text', text: 'Done.' },
+    ] as AgentEvent[]
+    // The report's last message is read from the record; its checks from the agent's events.
+    record.forEach((event, index) =>
+      db
+        .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+        .run(child.id, index + 1, JSON.stringify(event)),
+    )
+    events.set(child.id, record)
+    await service.tick()
+    await service.tick()
+    expect(submitted[0]!.from).toMatchObject({
+      checks: [
+        {
+          command: 'pnpm --filter @ramu/web test',
+          verdict: 'passed',
+          label: 'web tests',
+          exitCode: 0,
+          durationMs: 12_000,
+        },
+        { command: 'pnpm typecheck', verdict: 'failed', label: 'typecheck', durationMs: 1_000 },
+      ],
+    })
   })
 
   /** The thread's agent finishes with `text` as its last message, as the host records it. */
@@ -1526,7 +1591,7 @@ describe('related threads', () => {
     await service.tick()
     expect(submitted).toHaveLength(1)
     // The report says the commit is on the remote's main already, so the chat need not check it with Git.
-    expect(submitted[0]!.from).toMatchObject({ landed: 'origin/main' })
+    expect(submitted[0]!.from).toMatchObject({ landed: 'origin/main', delivery: 'landed' })
     expect(submitted[0]!.text).toMatch(/landed on main as [0-9a-f]{7}/)
     // A structured completion: what it changed, against the scope it declared.
     expect(submitted[0]!.text).toContain('Outside its declared scope (db/**): migration.ts.')
@@ -1545,6 +1610,11 @@ describe('related threads', () => {
     await service.tick()
     await service.tick()
     expect(submitted).toHaveLength(1)
+    // A branch with no commits of its own says nothing was committed: never its base's commit, nor that it is on main.
+    expect(submitted[0]!.from).toMatchObject({ delivery: 'none' })
+    expect(submitted[0]!.from).not.toHaveProperty('commit')
+    expect(submitted[0]!.from).not.toHaveProperty('landed')
+    expect(submitted[0]!.text).toContain('nothing committed on its branch')
     expect(ws.getTask(out.started[0].threadId).doneAt ?? null).toBeNull()
     expect(doneCards).toEqual([])
   })

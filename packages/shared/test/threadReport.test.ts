@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { reportNeedsYou, reportPictures, reportShow, shortReport } from '../src/chat/threadReport'
+import {
+  REPORT_STATES,
+  reportCheckSummary,
+  reportChecks,
+  reportDelivery,
+  reportNeedsYou,
+  reportPictures,
+  reportShow,
+  reportState,
+  reportWords,
+  shortReport,
+} from '../src/chat/threadReport'
 import type { ThreadReportOrigin } from '../src/types'
 import type { TranslationValues } from '../src/i18n'
 
@@ -158,5 +169,90 @@ describe('how much of a report shows', () => {
       { src: 'https://example.test/b.webp', alt: 'web' },
     ])
     expect(reportPictures({})).toEqual([])
+  })
+})
+
+describe('the report card', () => {
+  it('says every state with one chip, from the live thread where known', () => {
+    expect(reportState(base)).toBe('done')
+    expect(reportState({ ...base, outcome: 'needs-input' })).toBe('needs-you')
+    expect(reportState({ ...base, outcome: 'failed' })).toBe('failed')
+    expect(reportState({ ...base, checks: [{ command: 'pnpm test', verdict: 'failed' }] })).toBe('failed')
+    expect(reportState({ ...base, outcome: 'interrupted' })).toBe('waiting')
+    expect(reportState(base, { lifecycle: { state: 'running' } })).toBe('working')
+    expect(reportState(base, { lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'input' } } })).toBe(
+      'needs-you',
+    )
+    expect(Object.values(REPORT_STATES).map((state) => state.label)).toEqual([
+      'Needs you',
+      'Working',
+      'Done',
+      'Failed',
+      'Waiting',
+    ])
+  })
+
+  it('says where the work stands, live first, then as the report read it', () => {
+    expect(reportDelivery({ ...base, delivery: 'none' }, say)).toMatchObject({
+      state: 'none',
+      text: 'Nothing committed',
+    })
+    expect(reportDelivery({ ...base, delivery: 'local', pushed: false }, say)?.text).toBe('Not pushed')
+    expect(reportDelivery({ ...base, landed: 'origin/main', delivery: 'landed' }, say)?.text).toBe('On main')
+    // An older report has only pushed and landed.
+    expect(reportDelivery({ ...base, pushed: true }, say)?.state).toBe('pushed')
+    expect(reportDelivery(base, say)).toBeNull()
+    expect(
+      reportDelivery({ ...base, delivery: 'local' }, say, {
+        lifecycle: { state: 'waiting', waiting: { on: 'delivery', position: 2 } },
+        delivery: { position: 2, state: 'queued' },
+      })?.text,
+    ).toMatch(/^In line to land · /)
+    expect(
+      reportDelivery({ ...base, delivery: 'pushed' }, say, {
+        lifecycle: { state: 'delivered', delivered: { via: 'merged', commit: 'abc1234', branch: 'main' } },
+      })?.state,
+    ).toBe('landed')
+  })
+
+  it('sums the checks up in a few words and lists each with its short name and time', () => {
+    const checks = [
+      { command: 'pnpm --filter @ramu/web test', verdict: 'passed' as const, durationMs: 42_000 },
+      { command: 'pnpm typecheck', verdict: 'passed' as const, durationMs: 500 },
+    ]
+    expect(reportCheckSummary({ ...base, checks }, say)).toEqual({ text: '2 checks passed', tone: 'good' })
+    expect(
+      reportCheckSummary({ ...base, checks: [...checks, { command: 'pnpm build', verdict: 'failed' }] }, say),
+    ).toEqual({ text: 'build failed', tone: 'bad' })
+    expect(reportCheckSummary(base, say)).toBeNull()
+    const rows = reportChecks({ ...base, checks: [...checks, { command: 'pnpm build', verdict: 'failed' }] }, say)
+    expect(rows.map((row) => [row.label, row.verdict, row.duration])).toEqual([
+      ['build', 'failed', undefined],
+      ['web tests', 'passed', '42s'],
+      ['typecheck', 'passed', '<1s'],
+    ])
+    expect(rows[1]!.command).toBe('pnpm --filter @ramu/web test')
+  })
+
+  it('says why it stopped once, without the Error: line its detail carries for older clients', () => {
+    expect(
+      reportWords({
+        ...base,
+        outcome: 'failed',
+        reason: 'Out of disk',
+        detail: 'Error: Out of disk\n\nI ran out of room.',
+      }),
+    ).toEqual({ reason: 'Out of disk', message: 'I ran out of room.' })
+    // An older report has only the detail.
+    expect(reportWords({ ...base, detail: 'Error: Out of disk\n\nI ran out of room.' })).toEqual({
+      reason: 'Out of disk',
+      message: 'I ran out of room.',
+    })
+    // Words that already say the reason in full show it there alone.
+    expect(
+      reportWords({ ...base, reason: 'Needs a token', detail: 'Error: Needs a token\n\nIt Needs a token to go on.' }),
+    ).toEqual({
+      message: 'It Needs a token to go on.',
+    })
   })
 })

@@ -15,6 +15,7 @@ import type { RamuBridge } from '@ramu/shared/api'
 import type { WorkspaceUiState } from '@ramu/shared/types'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
+import { deliverThread, threadDeliverable } from './workspace/deliverThread'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
 import type { PaletteMode } from './palette/sources'
@@ -589,6 +590,17 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+shift+f',
       run: shell.showSearch,
+    },
+    {
+      id: 'thread.deliver',
+      title: t('Deliver this thread'),
+      category: t('Thread'),
+      run: () =>
+        taskId && void deliverThread(hostInvoke, taskId).catch((e: unknown) => notifyError(errorText(e), t('Deliver'))),
+      when: () => {
+        const task = taskId ? ws.tasks.find((entry) => entry.id === taskId) : undefined
+        return !!task && threadDeliverable(task)
+      },
     },
     {
       id: 'git.commit-push',
