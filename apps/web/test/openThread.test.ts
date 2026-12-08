@@ -40,13 +40,15 @@ vi.mock('@/components/desktop-button', () => ({
 }))
 
 const thread = { id: 't1', title: 'Fix login', kind: 'thread' } as unknown as Task
+/** A thread no topic looks after: the main chat's. */
+const mainThread = { id: 't2', title: 'Tidy docs', kind: 'thread' } as unknown as Task
 const topicChat = { id: 'topic-chat', title: 'Launch', kind: 'ramu-chat', topic: { id: 'topic' } } as unknown as Task
 
 beforeEach(() => {
   state.buttons = []
   state.topic = null
   vi.clearAllMocks()
-  const tasks = [thread, topicChat]
+  const tasks = [thread, mainThread, topicChat]
   state.ws.task = (id) => tasks.find((task) => task.id === id)
 })
 
@@ -86,8 +88,13 @@ it('returns from a thread opened in a topic to that topic, by its breadcrumb and
   expect(history.back()).toEqual({ host: 'h', sidebar: 'ramu', taskId: null, topicId: 'topic' })
 })
 
-it("names Ramu for a thread opened from its chat, and nothing in a thread's own list", () => {
-  expect(render('ramu', thread)).toContain('>Ramu<')
+it("names the chat that looks after a thread, and nothing in a thread's own list", () => {
+  // A thread no topic holds is the main chat's.
+  expect(render('ramu', mainThread)).toContain('>Main chat<')
+  // A topic's thread names its topic, even opened while the main chat was chosen.
+  expect(render('ramu', thread)).toContain('>Launch<')
+  click('Back to Launch')
+  expect(state.selectTopic).toHaveBeenCalledWith('h', 'topic')
   expect(render('projects', thread)).toBe('<div></div>')
 })
 
