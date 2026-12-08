@@ -14,14 +14,60 @@ export type FinishLine = (typeof FINISH_LINES)[number]
 /** Finish lines carried by a pull request; `main` is the one Ramu lands itself. */
 export const viaPullRequest = (line: FinishLine): boolean => line !== 'main'
 
-/** English copy keys for each finish line, translated where they are shown. */
+/**
+ * English copy keys for each finish line, translated where they are shown. Each names what happens, so two lines that
+ * both end on main read apart; the stored values stay as they were.
+ */
 export const FINISH_LINE_LABEL: Record<FinishLine, string> = {
-  'pull-request': 'Pull request',
-  review: 'Ready for review',
-  merged: 'Merged',
-  main: 'Merged to main (no PR)',
-  preview: 'Preview deploy',
+  'pull-request': 'Pull request (you merge)',
+  review: 'Approved pull request (you merge)',
+  merged: 'Merge pull request after checks',
+  main: 'Land on main (no PR)',
+  preview: 'Merge and deploy a preview',
   live: 'Live in production',
+}
+
+/**
+ * What Ramu does once a thread finishes with this finish line, and what is left for the person, in one or two plain
+ * sentences. The options it depends on (merging by itself, pushing main) change the second sentence.
+ */
+export function finishLineHelp(
+  finishLine: FinishLine,
+  options: Pick<ShipOptions, 'autoMerge' | 'push'>,
+  t: (key: string, values?: Record<string, string | number>) => string,
+): string {
+  switch (finishLine) {
+    case 'pull-request':
+      return t('Ramu opens a pull request and fixes failing checks until they pass. You review and merge it.')
+    case 'review':
+      return t(
+        'Ramu opens a pull request, fixes failing checks and answers review comments until it is approved. You merge it.',
+      )
+    case 'merged':
+      return options.autoMerge
+        ? t(
+            'Ramu opens a pull request, fixes failing checks and answers reviews, then merges it once it is approved and its checks pass. You only approve it.',
+          )
+        : t(
+            'Ramu opens a pull request, fixes failing checks and answers reviews. Once it is approved and its checks pass, Ramu asks you to merge it.',
+          )
+    case 'main':
+      return options.push
+        ? t(
+            'Ramu merges the work into main itself, with no pull request, after the project’s checks pass, then pushes main. A conflict or a failing check goes back to the thread.',
+          )
+        : t(
+            'Ramu merges the work into main itself, with no pull request, after the project’s checks pass. You push main when you want to.',
+          )
+    case 'preview':
+      return t(
+        'Ramu takes the pull request through checks and review to a merge, then deploys a preview or staging build and checks it. Production stays yours.',
+      )
+    case 'live':
+      return t(
+        'Ramu takes the pull request through checks and review to a merge, then deploys to production and checks the live address. The first production deploy asks you.',
+      )
+  }
 }
 
 /** The earlier of two finish lines; a missing one sets no limit. */
@@ -299,29 +345,18 @@ export const reachableFinishLines = (status: Pick<ShipProjectStatus, 'repository
     (line) => !status.repositoryLimit || FINISH_LINES.indexOf(line) <= FINISH_LINES.indexOf(status.repositoryLimit),
   )
 
-/** What shipping does for this project, in the person's language, worded the same on every device. */
+/**
+ * What shipping does for this project with its finish line as it stands, in the person's language, worded the same on
+ * every device.
+ */
 export function shipExplanation(
-  status: ShipProjectStatus,
+  status: Pick<ShipProjectStatus, 'finishLine' | 'options' | 'repositoryLimit'>,
   t: (key: string, values?: Record<string, string | number>) => string,
+  /** The finish line being picked, so the text follows it before the host answers. */
+  shown: FinishLine = status.finishLine,
 ): string[] {
-  if (status.finishLine === 'main')
-    return [
-      t(
-        'Shipping commits the thread’s work, updates it from main, runs the project’s checks, then merges it into main. A conflict or a failing check goes back to the thread to fix.',
-      ),
-      ...(status.repositoryLimit
-        ? [t('This repository’s ramu.json stops shipping at {0}.', { 0: t(FINISH_LINE_LABEL[status.repositoryLimit]) })]
-        : []),
-    ]
   return [
-    t(
-      'Ask an agent to ship and it fixes failing checks and handles review rounds on its own, up to {0} and {1} rounds, then stops at {2}. Approving always asks you; merging and production deploys ask unless turned on below.',
-      {
-        0: status.limits.maxCiFixes,
-        1: status.limits.maxReviewRounds,
-        2: t(FINISH_LINE_LABEL[status.finishLine]),
-      },
-    ),
+    finishLineHelp(shown, status.options, t),
     ...(status.repositoryLimit
       ? [t('This repository’s ramu.json stops shipping at {0}.', { 0: t(FINISH_LINE_LABEL[status.repositoryLimit]) })]
       : []),
@@ -378,48 +413,88 @@ export interface DeliveryChoice {
   options: ShipOptions
   label: string
   description: string
+  /** Ramu's recommendation, which comes first. */
+  recommended?: boolean
+  /** The heading of the kind of finish line it is, in the person's language. */
+  group?: string
+  /** A less likely choice, kept under "More options" until the person opens them. */
+  more?: boolean
+}
+
+/** Finish lines by what they lead to, as a choice of them groups them; English copy keys. */
+export const FINISH_LINE_GROUPS: readonly { title: string; lines: readonly FinishLine[] }[] = [
+  { title: 'Review first', lines: ['pull-request', 'review', 'merged'] },
+  { title: 'Straight to main', lines: ['main'] },
+  { title: 'Deploy', lines: ['preview', 'live'] },
+]
+
+/** Ramu's recommended finish line, or the latest one the repository allows when it rules the recommendation out. */
+export function recommendedFinishLine(status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit'>): FinishLine {
+  const allowed = reachableFinishLines(status)
+  return allowed.includes(status.recommended.finishLine) ? status.recommended.finishLine : allowed.at(-1)!
 }
 
 /**
- * The setups offered when a project is added: Ramu's recommendation first, the same without shipping by itself, then
- * each other finish line the repository allows, set up the way the recommendation would set it up.
+ * The options a project just added starts with for a finish line, set up the way Ramu's recommendation would set it up:
+ * pushing main only when landing there, archiving where Ramu sees the end, and nothing the repository keeps with a
+ * person.
+ */
+export function deliverySetup(
+  status: Pick<ShipProjectStatus, 'recommended' | 'forbidden'>,
+  finishLine: FinishLine,
+  autoShip: boolean,
+): ShipOptions {
+  return shipOptions(
+    {
+      ...status.recommended.options,
+      autoShip,
+      push: finishLine === 'main',
+      archive: ARCHIVABLE.includes(finishLine),
+    },
+    Object.fromEntries(status.forbidden.map((key) => [key, true])),
+  )
+}
+
+/**
+ * The setups offered when a project is added, named and described as the Delivery settings name them: Ramu's
+ * recommendation first with why, the same shipped only when asked, then the other finish lines the repository allows
+ * by group. The recommendation's own group stays in view; the rest are less likely and wait under "More options".
  */
 export function deliveryChoices(
   status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit' | 'forbidden'>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): DeliveryChoice[] {
   const allowed = reachableFinishLines(status)
-  const forbidden = Object.fromEntries(status.forbidden.map((key) => [key, true]))
-  const setup = (finishLine: FinishLine, autoShip: boolean): ShipOptions =>
-    shipOptions(
-      {
-        ...status.recommended.options,
-        autoShip,
-        push: finishLine === 'main',
-        archive: ARCHIVABLE.includes(finishLine),
-      },
-      forbidden,
-    )
-  const recommended = allowed.includes(status.recommended.finishLine) ? status.recommended.finishLine : allowed.at(-1)!
-  const describe = (finishLine: FinishLine, options: ShipOptions) =>
-    [
-      options.autoShip ? t('Ships when a thread finishes') : t('Ships when you ask'),
-      ...(shipOptionsFor(finishLine).includes('push') && options.push ? [t('pushes main')] : []),
-      ...(shipOptionsFor(finishLine).includes('archive') && options.archive ? [t('archives the thread')] : []),
-    ].join(', ')
-  const choice = (finishLine: FinishLine, autoShip: boolean, label: string, why?: string): DeliveryChoice => {
-    const options = setup(finishLine, autoShip)
-    const what = describe(finishLine, options)
-    return { finishLine, options, label, description: why ? `${t(why)} ${what}.` : `${what}.` }
+  const recommended = recommendedFinishLine(status)
+  const choice = (finishLine: FinishLine, autoShip: boolean, extra: Partial<DeliveryChoice> = {}): DeliveryChoice => {
+    const options = deliverySetup(status, finishLine, autoShip)
+    return {
+      finishLine,
+      options,
+      label: t(FINISH_LINE_LABEL[finishLine]),
+      description: finishLineHelp(finishLine, options, t),
+      ...extra,
+    }
   }
+  const home = FINISH_LINE_GROUPS.find((group) => group.lines.includes(recommended))
+  const groups = [...(home ? [home] : []), ...FINISH_LINE_GROUPS.filter((group) => group !== home)]
   return [
-    choice(
-      recommended,
-      true,
-      t('{0} (Recommended)', { 0: t(FINISH_LINE_LABEL[recommended]) }),
-      recommended === status.recommended.finishLine ? status.recommended.reason : undefined,
+    choice(recommended, true, {
+      recommended: true,
+      ...(recommended === status.recommended.finishLine
+        ? {
+            description: `${finishLineHelp(recommended, deliverySetup(status, recommended, true), t)} ${t(status.recommended.reason)}`,
+          }
+        : {}),
+    }),
+    choice(recommended, false, {
+      label: t('{0}, only when I ask', { 0: t(FINISH_LINE_LABEL[recommended]) }),
+      description: t('The same, but Ramu ships only when you ask it to.'),
+    }),
+    ...groups.flatMap((group) =>
+      group.lines
+        .filter((line) => line !== recommended && allowed.includes(line))
+        .map((line) => choice(line, true, { group: t(group.title), ...(group === home ? {} : { more: true }) })),
     ),
-    choice(recommended, false, t('{0}, only when I ask', { 0: t(FINISH_LINE_LABEL[recommended]) })),
-    ...allowed.filter((line) => line !== recommended).map((line) => choice(line, true, t(FINISH_LINE_LABEL[line]))),
   ]
 }

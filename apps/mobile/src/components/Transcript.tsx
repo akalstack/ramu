@@ -38,6 +38,7 @@ import { translate, type Language } from '@ramu/shared/i18n'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
 import { queuedCall } from '@ramu/shared/chat/threadStatus'
 import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
+import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { DiffLines } from './DiffLines'
 import { changedFile } from '../runtime/diff'
 import { Helpers, ReportCard } from './Helpers'
@@ -2834,6 +2835,52 @@ function QuestionInline({ item, chatId }: { item: QuestionItem; chatId: string }
   )
 }
 
+/**
+ * A question's options in the card: under each group's heading, the recommended one tagged, and the ones it keeps for
+ * later behind "More options" until opened or picked.
+ */
+function QuestionOptions({
+  q,
+  picked,
+  onPick,
+}: {
+  q: AgentQuestion
+  picked: readonly string[]
+  onPick: (label: string) => void
+}) {
+  const say = useSay()
+  const [expanded, setExpanded] = useState(false)
+  const { rows, hidden } = questionOptionRows(q.options, { expanded, picked: new Set(picked) })
+  return (
+    <>
+      {rows.map(({ option, heading }) => (
+        <Fragment key={option.label}>
+          {heading ? (
+            <T size={font.caption} weight="600" tone="text2" style={{ marginTop: space.xs }}>
+              {heading}
+            </T>
+          ) : null}
+          <Option
+            label={q.open ? actionAnswerLabel(option.label, say) : option.label}
+            {...(q.recommended === option.label ? { tag: say('Recommended') } : {})}
+            description={option.description}
+            multi={q.multiSelect}
+            selected={picked.includes(option.label)}
+            onPress={() => onPick(option.label)}
+          />
+        </Fragment>
+      ))}
+      {hidden > 0 || expanded ? (
+        <Button
+          kind="ghost"
+          title={hidden > 0 ? say('More options') : say('Show less')}
+          onPress={() => setExpanded(!expanded)}
+        />
+      ) : null}
+    </>
+  )
+}
+
 function QuestionForm({ item, state, headers }: { item: QuestionItem; state: QuestionAnswer; headers: boolean }) {
   const say = useSay()
   const { c } = useTheme()
@@ -2873,16 +2920,7 @@ function QuestionForm({ item, state, headers }: { item: QuestionItem; state: Que
               </ScrollView>
             ) : null}
             {q.open ? <ActionPlaceButton place={q.open} /> : null}
-            {q.options.map((o) => (
-              <Option
-                key={o.label}
-                label={q.open ? actionAnswerLabel(o.label, say) : o.label}
-                description={o.description}
-                multi={q.multiSelect}
-                selected={state.picked[key]?.includes(o.label) ?? false}
-                onPress={() => state.pick(q, o.label)}
-              />
-            ))}
+            <QuestionOptions q={q} picked={state.picked[key] ?? []} onPick={(label) => state.pick(q, label)} />
             <TextInput
               placeholder={say(q.options.length ? 'Other answer…' : 'Your answer…')}
               placeholderTextColor={c.text3}

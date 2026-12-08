@@ -108,3 +108,18 @@ test('has no Live app entry in the project menu, but keeps every project’s Del
   assert.doesNotMatch(menu, /Live app|ProjectDeploy/)
   assert.match(menu, /key: 'finish-line'[\s\S]*say\('Delivery…'\)[\s\S]*<ProjectFinishLine/)
 })
+
+test('picks the finish line with one picker, in the Delivery sheet and when a project is added', () => {
+  const read = (name) => readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8')
+  for (const sheet of ['ProjectFinishLine.tsx', 'DeliveryChoice.tsx']) assert.match(read(sheet), /<FinishLinePicker/)
+  // The suggestion is a tag on its own row, never a second row of the same line.
+  assert.doesNotMatch(read('ProjectFinishLine.tsx'), /Suggested: \{0\}/)
+  assert.match(read('FinishLinePicker.tsx'), /line === marked \?/)
+})
+
+test('lists a question’s options by group, tags the recommended one and folds the rest under More options', () => {
+  const transcript = readFileSync(new URL('../src/components/Transcript.tsx', import.meta.url), 'utf8')
+  assert.match(transcript, /questionOptionRows\(q\.options/)
+  assert.match(transcript, /q\.recommended === option\.label \? \{ tag: say\('Recommended'\) \}/)
+  assert.match(transcript, /say\('More options'\)/)
+})

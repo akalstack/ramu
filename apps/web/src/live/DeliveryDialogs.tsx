@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
 import { ordinal } from '@ramu/shared/i18n'
-import { deliveryChoices, type DeliveryChoice, type DeliveryPlace } from '@ramu/shared/ship'
+import {
+  SHIP_OPTION_LABEL,
+  deliverySetup,
+  finishLineHelp,
+  reachableFinishLines,
+  recommendedFinishLine,
+  type DeliveryPlace,
+  type FinishLine,
+} from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
+import { Switch } from '@/components/ui/switch'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { invokerFor } from '../ipc'
 import { errorText } from '../lib/errors'
+import { FinishLineField } from './FinishLineField'
 import { ShipSection } from './ShipSection'
 
 /** What a delivery dialog is open for: choosing once for a project just added, or the full settings. */
@@ -70,14 +80,16 @@ function DeliverySettingsDialog({
 }
 
 /**
- * How a project just added should deliver its threads' work, chosen once. Ramu's recommendation comes first and is
- * picked, with why; closing without confirming leaves the project shipping only when asked, as before.
+ * How a project just added should deliver its threads' work, chosen once with the same Finish line field as its Delivery
+ * settings. Ramu's recommendation comes picked and says why; closing without confirming leaves the project shipping
+ * only when asked, as before.
  */
 function DeliveryChoiceDialog({ host, projectId, onClose }: { host: string; projectId: string; onClose: () => void }) {
   useLanguage()
   const call = invokerFor(host)
   const [status, setStatus] = useState<ShipProjectStatus | null>(null)
-  const [chosen, setChosen] = useState(0)
+  const [line, setLine] = useState<FinishLine | null>(null)
+  const [autoShip, setAutoShip] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -96,14 +108,14 @@ function DeliveryChoiceDialog({ host, projectId, onClose }: { host: string; proj
     }
   }, [call, projectId, onClose])
   if (!status) return null
-  const choices: DeliveryChoice[] = deliveryChoices(status, t)
+  const recommended = recommendedFinishLine(status)
+  const finishLine = line ?? recommended
+  const options = deliverySetup(status, finishLine, autoShip)
   const confirm = async () => {
-    const choice = choices[chosen]
-    if (!choice) return
     setBusy(true)
     setError(null)
     try {
-      await call('ship.setDelivery', projectId, { finishLine: choice.finishLine, options: choice.options })
+      await call('ship.setDelivery', projectId, { finishLine, options })
       onClose()
     } catch (reason) {
       setError(errorText(reason))
@@ -111,6 +123,7 @@ function DeliveryChoiceDialog({ host, projectId, onClose }: { host: string; proj
       setBusy(false)
     }
   }
+  const autoShipLabel = t(SHIP_OPTION_LABEL.autoShip.title)
   return (
     <Dialog
       title={t('How should finished work be delivered?')}
@@ -120,26 +133,35 @@ function DeliveryChoiceDialog({ host, projectId, onClose }: { host: string; proj
       onConfirm={() => void confirm()}
       onCancel={onClose}
     >
-      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0" aria-label={t('Delivery')}>
-        {choices.map((choice, index) => (
-          <label key={choice.label} className="flex items-start gap-2">
-            <input
-              type="radio"
-              name="delivery"
-              className="mt-1"
-              checked={chosen === index}
-              onChange={() => setChosen(index)}
-            />
-            <span className="flex min-w-0 flex-col">
-              <span className="text-control">{choice.label}</span>
-              <span className="text-caption text-muted-foreground">{choice.description}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <p className="m-0 mt-2 text-caption text-muted-foreground">
-        {t('You can change this later from the project’s Delivery… menu.')}
-      </p>
+      <div className="flex flex-col gap-3">
+        <FinishLineField
+          value={finishLine}
+          marked={recommended}
+          markLabel={t('Recommended')}
+          allowed={reachableFinishLines(status)}
+          description={[
+            finishLineHelp(finishLine, options, t),
+            ...(finishLine === status.recommended.finishLine ? [t(status.recommended.reason)] : []),
+          ]}
+          disabled={busy}
+          onChange={setLine}
+        />
+        <label className="flex items-start gap-3">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-control">{autoShipLabel}</span>
+            <span className="text-caption text-muted-foreground">{t(SHIP_OPTION_LABEL.autoShip.help)}</span>
+          </span>
+          <Switch
+            aria-label={autoShipLabel}
+            checked={options.autoShip}
+            disabled={busy || status.forbidden.includes('autoShip')}
+            onCheckedChange={setAutoShip}
+          />
+        </label>
+        <p className="m-0 text-caption text-muted-foreground">
+          {t('You can change this later from the project’s Delivery… menu.')}
+        </p>
+      </div>
     </Dialog>
   )
 }

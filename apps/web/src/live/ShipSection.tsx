@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  FINISH_LINES,
   FINISH_LINE_LABEL,
   reachableFinishLines,
   shipExplanation,
@@ -13,12 +12,10 @@ import { fullSuiteChoices, type FullSuitePlace } from '@ramu/shared/landing'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
-import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
-
-const SUGGESTED = 'suggested'
+import { ChoiceField, FinishLineField } from './FinishLineField'
 
 /**
  * A project's delivery, on its Live card and its project menu: where shipping stops, whether Ramu ships each finished
@@ -32,6 +29,8 @@ export function ShipSection({ projectId }: { projectId: string }) {
   const [status, setStatus] = useState<ShipProjectStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // What the person just picked, shown with its description until the host answers.
+  const [picked, setPicked] = useState<{ finishLine?: FinishLine; fullSuite?: FullSuitePlace }>({})
   useEffect(() => {
     let current = true
     host.invoke('ship.project', projectId).then(
@@ -42,14 +41,17 @@ export function ShipSection({ projectId }: { projectId: string }) {
       current = false
     }
   }, [host, projectId])
-  const choose = async (value: string) => {
+  // Picking the suggested line follows the suggestion again, so it moves with the repository.
+  const choose = async (line: FinishLine, suggested: FinishLine) => {
+    setPicked({ finishLine: line })
     setBusy(true)
     setError(null)
     try {
-      setStatus(await host.invoke('ship.setFinishLine', projectId, value === SUGGESTED ? null : (value as FinishLine)))
+      setStatus(await host.invoke('ship.setFinishLine', projectId, line === suggested ? null : line))
     } catch (reason) {
       setError(errorText(reason))
     } finally {
+      setPicked({})
       setBusy(false)
     }
   }
@@ -75,22 +77,24 @@ export function ShipSection({ projectId }: { projectId: string }) {
       setBusy(false)
     }
   }
-  const setFullSuite = async (place: FullSuitePlace | null) => {
+  const setFullSuite = async (place: FullSuitePlace, value: FullSuitePlace | null) => {
+    setPicked({ fullSuite: place })
     setBusy(true)
     setError(null)
     try {
-      setStatus(await host.invoke('ship.setFullSuite', projectId, place))
+      setStatus(await host.invoke('ship.setFullSuite', projectId, value))
     } catch (reason) {
       setError(errorText(reason))
     } finally {
+      setPicked({})
       setBusy(false)
     }
   }
   if (!status && !error) return null
   const reachable = status ? reachableFinishLines(status) : []
-  const suite = status ? fullSuiteChoices(status, t) : null
+  const suite = status ? fullSuiteChoices(status, t, picked.fullSuite) : null
   return (
-    <section aria-label={t('Ship')} className="flex flex-col gap-2">
+    <section aria-label={t('Ship')} className="flex flex-col gap-3">
       {status && (
         <>
           {!status.decided && (
@@ -118,31 +122,15 @@ export function ShipSection({ projectId }: { projectId: string }) {
               </div>
             </div>
           )}
-          <div className="flex items-center gap-2">
-            <span className="flex-1 text-caption text-muted-foreground">{t('Finish line')}</span>
-            <Dropdown
-              label={t('Finish line')}
-              disabled={busy}
-              value={status.chosen ?? SUGGESTED}
-              onChange={(value) => void choose(value)}
-              options={[
-                {
-                  value: SUGGESTED,
-                  label: t('Suggested: {0}', { 0: t(FINISH_LINE_LABEL[status.suggested]) }),
-                },
-                ...FINISH_LINES.map((line) => ({
-                  value: line,
-                  label: t(FINISH_LINE_LABEL[line]),
-                  disabled: !reachable.includes(line),
-                })),
-              ]}
-            />
-          </div>
-          {shipExplanation(status, t).map((line) => (
-            <p key={line} className="m-0 text-caption text-muted-foreground">
-              {line}
-            </p>
-          ))}
+          <FinishLineField
+            value={picked.finishLine ?? status.finishLine}
+            marked={status.suggested}
+            markLabel={t('Suggested')}
+            allowed={reachable}
+            description={shipExplanation(status, t, picked.finishLine)}
+            disabled={busy}
+            onChange={(line) => void choose(line, status.suggested)}
+          />
           {/* Only the choices this finish line reaches are offered. */}
           {shipOptionsFor(status.finishLine).map((option) => {
             const row = shipOptionRow(status, option, t)
@@ -163,19 +151,22 @@ export function ShipSection({ projectId }: { projectId: string }) {
           })}
           {/* The lander's full suite matters only where Ramu lands work on main itself. */}
           {status.finishLine === 'main' && suite && (
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <span className="flex-1 text-caption text-muted-foreground">{t('Full suite before main')}</span>
-                <Dropdown
-                  label={t('Full suite before main')}
-                  disabled={busy}
-                  value={status.fullSuite.chosen ?? SUGGESTED}
-                  onChange={(value) => void setFullSuite(value === SUGGESTED ? null : (value as FullSuitePlace))}
-                  options={suite.choices.map((choice) => ({ value: choice.value ?? SUGGESTED, label: choice.label }))}
-                />
-              </div>
-              <p className="m-0 text-caption text-muted-foreground">{suite.help}</p>
-            </div>
+            <ChoiceField
+              label={t('Full suite before main')}
+              value={suite.choices.find((choice) => choice.selected)?.place ?? ''}
+              disabled={busy}
+              onChange={(place) => {
+                const choice = suite.choices.find((each) => each.place === place)
+                if (choice) void setFullSuite(choice.place, choice.value)
+              }}
+              options={suite.choices.map((choice) => ({
+                value: choice.place,
+                label: choice.label,
+                ...(choice.tag ? { tag: choice.tag } : {}),
+              }))}
+            >
+              <p className="m-0">{suite.help}</p>
+            </ChoiceField>
           )}
         </>
       )}

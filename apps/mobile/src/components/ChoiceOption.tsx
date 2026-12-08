@@ -3,15 +3,20 @@ import { Check } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 
-/** One choice in a question or a card: a radio or a checkbox row with an optional description. */
+/**
+ * One choice in a question or a card: a radio or a checkbox row with an optional description, and a small `tag` after
+ * the label such as "Recommended".
+ */
 export function Option({
   label,
+  tag,
   description,
   selected,
   multi,
   onPress,
 }: {
   label: string
+  tag?: string
   description?: string
   selected: boolean
   multi: boolean
@@ -53,6 +58,11 @@ export function Option({
       <View style={{ flex: 1, gap: 2 }}>
         <T size={font.body} weight="500">
           {label}
+          {tag ? (
+            <T size={font.caption} tone="text2" weight="400">
+              {`  ${tag}`}
+            </T>
+          ) : null}
         </T>
         {description ? (
           <T size={font.control} tone="text2" style={{ lineHeight: 18 }}>

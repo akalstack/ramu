@@ -54,26 +54,28 @@ describe('bisecting a failing batch', () => {
 })
 
 describe('the full-suite choice in Settings', () => {
-  it('follows the repository first, then offers each place, in the person’s language', () => {
+  it('lists each place once, marks the one that applies by default, and explains the shown one', () => {
     const status = { fullSuite: { chosen: null, repository: 'auto' as const, place: 'auto' as const } }
     const en = fullSuiteChoices(status, (key, values) => translate('en', key, values))
-    expect(en.choices.map((choice) => choice.label)).toEqual([
-      'From ramu.json: Automatic',
-      'On this host',
-      'On CI',
-      'Automatic',
+    expect(en.choices.map((choice) => [choice.label, choice.tag ?? null, choice.value])).toEqual([
+      ['On this host', null, 'local'],
+      ['On CI', null, 'ci'],
+      ['Automatic', 'From ramu.json', null],
     ])
-    expect(en.choices[0]!.selected).toBe(true)
+    expect(en.choices.find((choice) => choice.selected)?.place).toBe('auto')
     expect(en.help).toBe('On CI while this host is busy, here otherwise.')
+    // The description follows the place being picked, before the host answers.
+    expect(fullSuiteChoices(status, (key, values) => translate('en', key, values), 'ci').help).toBe(
+      'Ramu pushes the batch to a temporary branch and waits for its CI checks.',
+    )
     const id = fullSuiteChoices({ fullSuite: { chosen: 'ci', repository: null, place: 'ci' } }, (key, values) =>
       translate('id', key, values),
     )
-    expect(id.choices.map((choice) => choice.label)).toEqual([
-      'Bawaan: Di host ini',
-      'Di host ini',
-      'Di CI',
-      'Otomatis',
+    expect(id.choices.map((choice) => [choice.label, choice.tag ?? null])).toEqual([
+      ['Di host ini', 'Bawaan'],
+      ['Di CI', null],
+      ['Otomatis', null],
     ])
-    expect(id.choices[2]!.selected).toBe(true)
+    expect(id.choices[1]!.selected).toBe(true)
   })
 })

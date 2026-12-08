@@ -179,3 +179,47 @@ it('keeps an approval to one line and shows what it is about as rendered Markdow
   expect(html).toContain('New step.')
   expect(html).not.toContain('```')
 })
+
+it('tags the recommended option, heads each group and keeps the rest under More options with their number keys', () => {
+  const delivery: QuestionRequest = {
+    ...request,
+    responseMode: 'ramu',
+    questions: [
+      {
+        id: 'delivery',
+        header: 'Delivery',
+        question: 'How should finished work in shop be delivered?',
+        options: [
+          { label: 'Merge pull request after checks', description: 'Asks you to merge.' },
+          { label: 'Merge pull request after checks, only when I ask', description: 'The same, when you ask.' },
+          { label: 'Pull request (you merge)', description: 'You merge it.', group: 'Review first' },
+          { label: 'Land on main (no PR)', description: 'No pull request.', group: 'Straight to main', more: true },
+        ],
+        recommended: 'Merge pull request after checks',
+        multiSelect: false,
+      },
+    ],
+  }
+  const dock = (drafts: Record<string, string>) =>
+    renderToStaticMarkup(
+      createElement(QuestionDock, {
+        sessionId: 'session',
+        requests: [delivery],
+        states: new Map([[delivery.requestId, { answers: {}, drafts, waiting: true }]]),
+        open: true,
+        onOpenChange() {},
+        focus: null,
+      }),
+    )
+  const html = dock({})
+  expect(html).toMatch(/>Merge pull request after checks<span[^>]*>Recommended<\/span>/)
+  expect(html).not.toContain('(Recommended)')
+  expect(html).toMatch(/question-option-group[^>]*>Review first</)
+  expect(html).not.toContain('Land on main (no PR)')
+  expect(html).toContain('More options')
+  // A folded option that is picked, such as with its number key, shows, and keeps its number.
+  const picked = dock({ delivery: 'Land on main (no PR)' })
+  expect(picked).toMatch(/question-option-group[^>]*>Straight to main</)
+  expect(picked).toMatch(/>4<\/kbd><span>Land on main \(no PR\)/)
+  expect(picked).not.toContain('More options')
+})

@@ -1,7 +1,9 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { t, useLanguage } from '../i18n'
 import { Kbd } from '@/components/ui/kbd'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { questionOptionRows } from '@ramu/shared/questionOptions'
+import { InlineAction } from '@/components/inline-action'
 import { ChevronLeft, ChevronRight, ShieldQuestion } from '@/icons'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { Button } from '@/components/desktop-button'
@@ -152,6 +154,8 @@ function QuestionForm({
     }, 250)
     return () => clearTimeout(timer)
   }, [drafts, sessionId, request.requestId, invoke])
+  // Options a question keeps under "More options" stay folded until the person opens them.
+  const [showMore, setShowMore] = useState(false)
   const q = questions[Math.min(page, questions.length - 1)]!
   const key = questionKey(q)
   const answered = questionAnswer(status.answers, key)
@@ -162,6 +166,7 @@ function QuestionForm({
   const pickedOnly = picked.length > 0 && picked.length === (q.multiSelect ? value.split(', ').length : 1)
   const selected = new Set(pickedOnly ? picked : [])
   const typed = pickedOnly ? '' : value
+  const optionRows = questionOptionRows(q.options, { expanded: showMore, picked: selected })
   const unanswered = questions.filter((entry) => !questionAnswer(status.answers, questionKey(entry)))
   const filled = (entry: typeof q) => !!questionAnswer(drafts, questionKey(entry))?.trim()
   const last = page >= questions.length - 1
@@ -288,36 +293,51 @@ function QuestionForm({
           )}
           {q.options.length > 0 && (
             <div className="question-options grid gap-2">
-              {q.options.map((option, index) => (
-                <label
-                  key={option.label}
-                  className={`option [.question-card_&]:items-center [.question-card_&_input]:w-4 [.question-card_&_input]:h-4 [.question-card_&_input]:flex-none [.question-card_&_input]:p-0 [.question-card_&_input]:m-0 [.question-card_&_>_span]:min-w-0 [.elicitation-card_&]:flex [.elicitation-card_&]:items-center [.elicitation-card_&]:gap-2 [.elicitation-card_&]:m-[8px_0] p-[4px_0] ${selected.has(option.label) ? ' selected' : ''}`}
-                >
-                  <input
-                    type={q.multiSelect ? 'checkbox' : 'radio'}
-                    name={`${request.requestId}:${key}`}
-                    checked={selected.has(option.label)}
-                    onChange={() => choose(option.label)}
-                  />
-                  {index < 9 && (
-                    <Kbd
-                      className="question-option-key flex-none min-w-5 h-5 inline-grid place-items-center [border:1px_solid_transparent] rounded-(--radius-xs) [font:500_11px_var(--mono)] text-muted-foreground bg-fill"
-                      aria-hidden="true"
-                    >
-                      {index + 1}
-                    </Kbd>
+              {optionRows.rows.map(({ option, index, heading }) => (
+                <Fragment key={option.label}>
+                  {heading && (
+                    <span className="question-option-group text-caption font-medium text-muted-foreground pt-1">
+                      {heading}
+                    </span>
                   )}
-                  <span>
-                    {q.open ? actionAnswerLabel(option.label) : option.label}
-                    {q.recommended === option.label && (
-                      <span className="muted text-muted-foreground small text-caption"> · {t('Recommended')}</span>
+                  <label
+                    className={`option [.question-card_&]:items-center [.question-card_&_input]:w-4 [.question-card_&_input]:h-4 [.question-card_&_input]:flex-none [.question-card_&_input]:p-0 [.question-card_&_input]:m-0 [.question-card_&_>_span]:min-w-0 [.elicitation-card_&]:flex [.elicitation-card_&]:items-center [.elicitation-card_&]:gap-2 [.elicitation-card_&]:m-[8px_0] p-[4px_0] ${selected.has(option.label) ? ' selected' : ''}`}
+                  >
+                    <input
+                      type={q.multiSelect ? 'checkbox' : 'radio'}
+                      name={`${request.requestId}:${key}`}
+                      checked={selected.has(option.label)}
+                      onChange={() => choose(option.label)}
+                    />
+                    {index < 9 && (
+                      <Kbd
+                        className="question-option-key flex-none min-w-5 h-5 inline-grid place-items-center [border:1px_solid_transparent] rounded-(--radius-xs) [font:500_11px_var(--mono)] text-muted-foreground bg-fill"
+                        aria-hidden="true"
+                      >
+                        {index + 1}
+                      </Kbd>
                     )}
-                    {option.description && (
-                      <span className="muted text-muted-foreground block small text-caption">{option.description}</span>
-                    )}
-                  </span>
-                </label>
+                    <span>
+                      {q.open ? actionAnswerLabel(option.label) : option.label}
+                      {q.recommended === option.label && (
+                        <span className="ml-1.5 rounded-(--radius-xs) bg-fill px-1 align-[1px] text-[11px] leading-4 text-muted-foreground">
+                          {t('Recommended')}
+                        </span>
+                      )}
+                      {option.description && (
+                        <span className="muted text-muted-foreground block small text-caption">
+                          {option.description}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                </Fragment>
               ))}
+              {(optionRows.hidden > 0 || showMore) && (
+                <InlineAction className="justify-self-start" onClick={() => setShowMore(!showMore)}>
+                  {optionRows.hidden > 0 ? t('More options') : t('Show less')}
+                </InlineAction>
+              )}
             </div>
           )}
           <Textarea
