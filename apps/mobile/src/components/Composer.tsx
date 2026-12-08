@@ -80,7 +80,7 @@ import {
   Minimize2,
 } from '../icons'
 import type { AgentProvider, AgentSettings, ChatGoal, FileContext, QueuedMessage, SkillInfo } from '@ramu/shared/types'
-import { font, radius, space, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
 import { useLatestStore, useStore } from '../runtime/store'
 import { registerBox, returnUnsent, withUnsent, type UnsentDraft } from '../runtime/unsentDraft'
@@ -433,6 +433,7 @@ export function ModelChip({
         >
           <ProviderIcon provider={value.provider} size={14} />
           <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
             size={font.control}
             weight="500"
             // The tray above the composer says "Limit reached" and when it lifts; the chip only marks it.
@@ -2768,7 +2769,13 @@ function AccessChip({
       })}
     >
       <I size={14} color={color} strokeWidth={1.8} />
-      <T size={font.control} weight="500" numberOfLines={1} style={{ color, maxWidth: 120 }}>
+      <T
+        maxFontSizeMultiplier={ROW_FONT_LIMIT}
+        size={font.control}
+        weight="500"
+        numberOfLines={1}
+        style={{ color, maxWidth: 120 }}
+      >
         {label}
       </T>
     </NativePressable>

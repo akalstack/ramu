@@ -25,7 +25,7 @@ import { PHONE_TYPE, RADIUS, SPACE, TYPE_SCALE } from '@ramu/shared/tokens'
 import { pageLayer, readableBackdrop, type ThemeBackdrop } from '@ramu/shared/themeBackdrop'
 import { subscribeThemePictures, themePicture, themePicturesVersion } from './pictures'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Appearance, Platform, useColorScheme } from 'react-native'
+import { Appearance, Platform, useColorScheme, useWindowDimensions } from 'react-native'
 
 // The redesign's colour roles (packages/shared/src/tokens.ts), tuned for the phone: rows sit on the window colour,
 // cards a step above it. Violet is kept for running work and the primary action; amber only for what needs you.
@@ -145,6 +145,19 @@ export type Appearance = 'system' | 'light' | 'dark'
 export type { TextSize }
 /** Multiplies the app's own sizes on top of the OS text size, which RN already applies. */
 export const TEXT_SCALE: Record<TextSize, number> = { default: 1, large: 1.12, larger: 1.25 }
+
+/**
+ * The most the OS text size enlarges text in a fixed-height row or chip. Past it the row would clip its lines, so text
+ * there stops at this and the row grows with it.
+ */
+export const ROW_FONT_LIMIT = 1.3
+
+/** A fixed row's height at the in-app text size and the OS text size, up to `ROW_FONT_LIMIT`. */
+export function useRowHeight(base: number) {
+  const { textSize } = useTheme()
+  const { fontScale } = useWindowDimensions()
+  return base * TEXT_SCALE[textSize] * Math.min(Math.max(fontScale, 1), ROW_FONT_LIMIT)
+}
 
 /** Themes kept on this phone. Each document is validated again on load, so damaged text never reaches the palette. */
 const MAX_THEMES = 20

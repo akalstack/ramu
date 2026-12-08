@@ -12,7 +12,7 @@
  *     onPress={open}
  *   />
  *
- * A 60pt row (scaled with the in-app text size) that never grows: the title is 15.5pt and the reason 13.5pt, each one
+ * A 60pt row (scaled with the in-app text size, and the OS text size up to 1.3) that never grows: the title is 15.5pt and the reason 13.5pt, each one
  * line with an ellipsis, and the meta sits right-aligned in tabular numbers. A state change swaps the badge in place,
  * so the row never moves.
  */
@@ -20,7 +20,7 @@ import { FONT_WEIGHTS, ROW_HEIGHT, type StatusKind } from '@ramu/shared/tokens'
 import type { ReactNode } from 'react'
 import { Pressable, View, type PressableProps } from 'react-native'
 import { ChevronRight, type LucideIcon } from '../icons'
-import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, font, radius, space, useRowHeight, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
 import { T, type Tone } from './ui'
 
@@ -49,15 +49,15 @@ export function ListRow({
   /** The row open beside the list on a wide window. */
   selected?: boolean
 }) {
-  const { c, textSize } = useTheme()
-  const scale = TEXT_SCALE[textSize]
+  const { c } = useTheme()
+  const height = useRowHeight(ROW_HEIGHT.phone)
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       {...rest}
       onPress={onPress}
       style={({ pressed }) => ({
-        height: ROW_HEIGHT.phone * scale,
+        height,
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.m,
@@ -77,7 +77,13 @@ export function ListRow({
           justifyContent: 'center',
         }}
       >
-        {typeof lead === 'string' ? <T size={18}>{lead}</T> : lead}
+        {typeof lead === 'string' ? (
+          <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={18}>
+            {lead}
+          </T>
+        ) : (
+          lead
+        )}
         {badge ? (
           <View
             style={{
@@ -97,11 +103,23 @@ export function ListRow({
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <T size={font.rowTitle} weight={FONT_WEIGHTS.medium} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+          <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+            size={font.rowTitle}
+            weight={FONT_WEIGHTS.medium}
+            numberOfLines={1}
+            style={{ flex: 1, minWidth: 0 }}
+          >
             {title}
           </T>
           {typeof meta === 'string' ? (
-            <T size={font.control} tone="text3" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+            <T
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+              size={font.control}
+              tone="text3"
+              numberOfLines={1}
+              style={{ fontVariant: ['tabular-nums'] }}
+            >
               {meta}
             </T>
           ) : (
@@ -109,8 +127,14 @@ export function ListRow({
           )}
         </View>
         {/* Always drawn, so a row keeps its height while its state is loading or says nothing. */}
-        <T size={font.rowSecondary} tone="text2" numberOfLines={1}>
-          {word ? <T size={font.rowSecondary} tone={wordTone ?? 'text2'}>{`${word}${reason ? ' ' : ''}`}</T> : null}
+        <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.rowSecondary} tone="text2" numberOfLines={1}>
+          {word ? (
+            <T
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+              size={font.rowSecondary}
+              tone={wordTone ?? 'text2'}
+            >{`${word}${reason ? ' ' : ''}`}</T>
+          ) : null}
           {reason ?? ''}
         </T>
       </View>
@@ -147,8 +171,8 @@ export function GroupRow({
   meta?: ReactNode
   action?: ReactNode
 }) {
-  const { c, textSize } = useTheme()
-  const height = ROW_HEIGHT.phone * TEXT_SCALE[textSize]
+  const { c } = useTheme()
+  const height = useRowHeight(ROW_HEIGHT.phone)
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: height }}>
       <Pressable
@@ -180,13 +204,19 @@ export function GroupRow({
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <T size={font.rowTitle} weight={FONT_WEIGHTS.medium} numberOfLines={1} style={{ flexShrink: 1 }}>
+            <T
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+              size={font.rowTitle}
+              weight={FONT_WEIGHTS.medium}
+              numberOfLines={1}
+              style={{ flexShrink: 1 }}
+            >
               {title}
             </T>
             {tag}
           </View>
           {detail ? (
-            <T size={font.rowSecondary} tone="text2" numberOfLines={1}>
+            <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.rowSecondary} tone="text2" numberOfLines={1}>
               {detail}
             </T>
           ) : null}

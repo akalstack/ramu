@@ -12,7 +12,7 @@ const TEXT_SCALE = { default: 1, large: 1.12, larger: 1.25 }
 const font = { control: 13, rowTitle: tokens.PHONE_TYPE.title, rowSecondary: tokens.PHONE_TYPE.secondary }
 
 // Loads ListRow with the theme and its children stubbed, so the row's sizes and parts can be read.
-function load(textSize = 'default') {
+function load(textSize = 'default', fontScale = 1) {
   const module = { exports: {} }
   const code = ts.transpileModule(readFileSync(new URL('../src/components/ListRow.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
@@ -24,7 +24,9 @@ function load(textSize = 'default') {
         '@ramu/shared/tokens': tokens,
         'react-native': { Pressable: 'Pressable', View: 'View' },
         '../theme': {
-          TEXT_SCALE,
+          ROW_FONT_LIMIT: 1.3,
+          // The theme's own rule: the in-app size, then the OS text size up to 1.3.
+          useRowHeight: (base) => base * TEXT_SCALE[textSize] * Math.min(Math.max(fontScale, 1), 1.3),
           font,
           radius: { row: 8, full: 999 },
           space: { s: 8, m: 12, l: 16 },
@@ -53,8 +55,11 @@ const row = {
   onPress() {},
 }
 
-test('the row keeps one fixed height, scaled only by the text size setting', () => {
+test('the row keeps one fixed height, scaled by the text sizes, and its text stops growing at 1.3x', () => {
   assert.equal(rowStyle(load()(row)).height, tokens.ROW_HEIGHT.phone)
+  assert.equal(rowStyle(load('default', 2)(row)).height, tokens.ROW_HEIGHT.phone * 1.3)
+  const texts = flat(load()(row)).filter((node) => node.type === 'T')
+  assert.ok(texts.length && texts.every((node) => node.props.maxFontSizeMultiplier === 1.3))
   assert.equal(rowStyle(load()({ ...row, reason: undefined, meta: undefined })).height, tokens.ROW_HEIGHT.phone)
   assert.equal(rowStyle(load('larger')(row)).height, tokens.ROW_HEIGHT.phone * TEXT_SCALE.larger)
   assert.equal(rowStyle(load()(row), true).backgroundColor, 'pressed')

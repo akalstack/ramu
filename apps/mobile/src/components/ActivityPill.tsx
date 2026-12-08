@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
-import { font, radius, space, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { T, type Icon } from './ui'
 
 /** The composer's chips: 28pt drawn, as phone-2-thread.html's. */
@@ -72,6 +72,7 @@ export function ActivityPill({
         {lead ?? <I size={14} color={color} />}
         {iconOnly ? null : (
           <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
             size={font.caption}
             weight={emphasis ? '600' : '500'}
             tone={tone === 'off' ? 'text2' : 'text'}
