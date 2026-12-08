@@ -18,10 +18,13 @@ export interface BackgroundStatus {
    */
   keepRunning?: boolean
   /**
-   * Whether Restart brings this service back by itself: the system's service manager (launchd or systemd) started it
-   * and starts it again. Another device offers Restart service only then, since a restart would otherwise leave it off.
+   * Whether Restart brings this service back by itself: the system's service manager (launchd or systemd) starts it
+   * again, or the service starts its replacement as it exits, from the newest Ramu app installed on that host. Another
+   * device offers Restart service only then, since a restart would otherwise leave it off.
    */
   restartable?: boolean
+  /** The version of the Ramu app installed on the host, which its service runs once restarted. Absent when unknown. */
+  installedVersion?: string
   version?: string
   build?: string
   bundledVersion?: string

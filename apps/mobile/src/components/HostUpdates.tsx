@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import type { AgentProvider, HostUpdateResult } from '@ramu/shared/types'
-import { hostUpdateSummary, hoursUntil, type HostUpdateSummary, type WaitingUpdate } from '@ramu/shared/updates'
+import type { AgentProvider, BackgroundStatus, HostUpdateResult } from '@ramu/shared/types'
+import {
+  hostUpdateSummary,
+  hoursUntil,
+  serviceBehindInstalledApp,
+  type HostUpdateSummary,
+  type WaitingUpdate,
+} from '@ramu/shared/updates'
+import { restartAndWait, workingThreadTitles } from '@ramu/shared/hostRestart'
 import { providerName } from '@ramu/shared/providers/providers'
 import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
@@ -22,7 +29,8 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
   const { c } = useTheme()
   const [summary, setSummary] = useState<HostUpdateSummary | null>(null)
   // What is updating: Ramu, every provider, or one provider by name.
-  const [busy, setBusy] = useState<'ramu' | 'providers' | AgentProvider | null>(null)
+  const [busy, setBusy] = useState<'ramu' | 'providers' | 'service' | AgentProvider | null>(null)
+  const [service, setService] = useState<BackgroundStatus | null>(null)
   const outdated = store.computers.find((computer) => computer.id === hostId)?.status === 'hostOutdated'
   const online = store.isOnline(hostId) || outdated
   const load = useCallback(() => {
@@ -31,6 +39,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
       store.invoke(hostId, 'updates.status').catch(() => null),
       store.invoke(hostId, 'providers.updates').catch(() => []),
     ]).then(([app, providers]) => setSummary(app || outdated ? hostUpdateSummary(app, providers) : null))
+    if (!outdated) void store.invoke(hostId, 'background.status').then(setService, () => setService(null))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [hostId, online, outdated]; the store is current as of that run
   }, [hostId, online, outdated])
   useEffect(load, [load])
@@ -76,6 +85,53 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
         },
       ],
     )
+  // The host brings its own service back, on the newest Ramu installed there; the phone confirms and watches.
+  const restartService = async () => {
+    const working = workingThreadTitles(await store.invoke(hostId, 'agent.all').catch(() => []), say('Untitled thread'))
+    Alert.alert(
+      say('Restart the service on {0}?', { 0: name }),
+      [
+        working.length
+          ? say('This stops the agents working in {0} there. Unfinished threads resume after the restart.', {
+              0: working.join(', '),
+            })
+          : say('No agents are working there. Unfinished threads resume after the restart.'),
+        say('The service comes back on the newest Ramu installed on that host.'),
+      ].join('\n\n'),
+      [
+        { text: say('Cancel'), style: 'cancel' },
+        {
+          text: say('Restart service'),
+          onPress: () => {
+            setBusy('service')
+            restartAndWait(
+              {
+                status: () => store.invoke(hostId, 'background.status'),
+                restart: () => store.invoke(hostId, 'background.restart'),
+              },
+              say('The host has not answered since it restarted.'),
+            )
+              .then(
+                (next) => {
+                  setService(next)
+                  Alert.alert(
+                    name,
+                    next.version
+                      ? say('The service restarted on Ramu {0}.', { 0: next.version })
+                      : say('The service restarted.'),
+                  )
+                },
+                (error) => Alert.alert(name, error instanceof Error ? error.message : String(error)),
+              )
+              .finally(() => {
+                setBusy(null)
+                load()
+              })
+          },
+        },
+      ],
+    )
+  }
   const updateProviders = async (only?: AgentProvider) => {
     setBusy(only ?? 'providers')
     const failed: string[] = []
@@ -117,17 +173,24 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
       </T>
     </Pressable>
   )
-  const row = (key: string, label: string, detail: string, updating: boolean, onPress: () => void) => (
+  const row = (
+    key: string,
+    label: string,
+    detail: string,
+    updating: boolean,
+    onPress: () => void,
+    labels: [string, string] = [say('Update'), say('Updating…')],
+  ) => (
     <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 34 }}>
       <View style={{ flex: 1 }}>
         <T size={font.control} numberOfLines={1}>
           {label}
         </T>
-        <T size={font.caption} tone="text2" numberOfLines={1}>
+        <T size={font.caption} tone="text2" numberOfLines={2}>
           {detail}
         </T>
       </View>
-      {action(updating ? say('Updating…') : say('Update'), onPress)}
+      {action(updating ? labels[1] : labels[0], onPress)}
     </View>
   )
   // A release out less than a day: installing it now is a choice, asked once.
@@ -175,6 +238,21 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
             say('Restarts {0}', { 0: name }),
             busy === 'ramu',
             updateRamu,
+          )
+        : null}
+      {service?.restartable
+        ? row(
+            'service',
+            say('Background service'),
+            serviceBehindInstalledApp(service)
+              ? say('Its service still runs Ramu {0}; Ramu {1} is installed.', {
+                  0: service.version ?? '',
+                  1: service.installedVersion ?? '',
+                })
+              : say('Stops running agents. Unfinished threads resume if restart recovery is enabled.'),
+            busy === 'service',
+            () => void restartService(),
+            [say('Restart'), say('Restarting…')],
           )
         : null}
       {summary.providers.map((entry) =>

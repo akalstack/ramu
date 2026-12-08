@@ -18,6 +18,7 @@ import { SettingsEmpty } from '../cards'
 import { HostAccess } from '../DevicePermissions'
 import { HostUpdateLine, UpdateAllHosts } from '../HostUpdates'
 import { RenameDialog } from '../RenameDialog'
+import { RestartServiceDialog } from '../RestartHostService'
 import { AccessSection } from './AccessSection'
 import { AddHostDialog } from './AddHostDialog'
 import { HostConnectionDialog } from './HostConnectionDialog'
@@ -51,6 +52,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
     [editing, setEditing] = useState<string | null>(null)
   const [forgetting, setForgetting] = useState<string | null>(null)
   const [inviting, setInviting] = useState<Computer | null>(null)
+  const [restarting, setRestarting] = useState<Computer | null>(null)
   const [renaming, setRenaming] = useState<{ computer: Computer; name: string; original: string | null } | null>(null)
   // What this host calls itself, read again after a rename, to suggest a name when nobody chose one.
   const [ownName, setOwnName] = useState<HostNameInfo | null>(null)
@@ -216,6 +218,11 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                               label: t('Let {0} connect here…', { 0: computer.name }),
                               onSelect: () => setInviting(computer),
                             },
+                            {
+                              key: 'restart',
+                              label: t('Restart service…'),
+                              onSelect: () => setRestarting(computer),
+                            },
                           ]
                         : []),
                       ...(computer.status === 'paused' || computer.status === 'rejected'
@@ -237,7 +244,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
             </div>
             {/* Under the name: Ramu's version and updates, then what this device may do there, set apart by a rule. */}
             <div className="ml-[44px] flex flex-col gap-1 empty:hidden">
-              <HostUpdateLine computer={computer} />
+              <HostUpdateLine computer={computer} onRestart={() => setRestarting(computer)} />
               {computer.local && ownName && !ownName.custom && looksAutoNamed(ownName.name) && (
                 <p role="status" className="m-[6px_0_0] text-caption text-muted-foreground">
                   {t('Your other devices and your Ramu account see this host as {0}, a name its system made up.', {
@@ -278,6 +285,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
           onClose={() => setInviting(null)}
         />
       )}
+      {restarting && <RestartServiceDialog computer={restarting} onClose={() => setRestarting(null)} />}
       {selected && <HostConnectionDialog key={selected.id} computer={selected} onClose={() => setEditing(null)} />}
       {renaming && (
         <RenameDialog

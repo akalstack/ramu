@@ -1,60 +1,15 @@
 // Starts, pins and supervises the workspace server that ships inside the desktop app.
 import { spawn, execFileSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  openSync,
-  closeSync,
-  unlinkSync,
-  writeFileSync,
-  readFileSync,
-  cpSync,
-  renameSync,
-  rmSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, openSync, closeSync, unlinkSync, writeFileSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, dirname, relative } from 'node:path'
+import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { runtimeBuild, runtimeVersion, startFailurePath } from '@ramu/server/build'
+import { runtimeVersion, startFailurePath } from '@ramu/server/build'
+import { pinnedRuntime } from '@ramu/server/pinnedRuntime'
 import { runtimeInvoke, runtimeSocket, forgetHostSocket } from '@ramu/client-runtime'
 import { installedLauncher, loginCommand, setWindowsLogin, windowsLogin } from './windowsLogin'
 
-/** A packaged daemon must not lazy-load code from an app bundle being updated. */
-export function pinnedRuntime(
-  userData: string,
-  daemonPath: string,
-  executable = process.execPath,
-  platform: NodeJS.Platform = process.platform,
-) {
-  // A Linux package is the folder holding its executable: /usr/lib/ramu for the .deb, a temporary mount for an AppImage.
-  const bundle =
-    platform === 'darwin' && executable.includes('.app/Contents/MacOS/')
-      ? executable.slice(0, executable.indexOf('.app/Contents/MacOS/') + 4)
-      : platform === 'linux'
-        ? dirname(executable)
-        : null
-  // Development runs a bare Electron too, but its daemon lives in the repository.
-  if (!bundle || !daemonPath.startsWith(`${bundle}/`)) return { daemonPath, executable }
-  const destination = join(
-    userData,
-    'background-runtimes',
-    runtimeBuild(daemonPath),
-    platform === 'darwin' ? 'Ramu.app' : 'Ramu',
-  )
-  if (!existsSync(destination)) {
-    const temporary = `${destination}.partial`
-    mkdirSync(dirname(destination), { recursive: true, mode: 0o700 })
-    rmSync(temporary, { recursive: true, force: true })
-    // Without verbatimSymlinks Node rewrites a framework's relative links to absolute ones into the original bundle,
-    // which breaks the macOS code signature ("Ramu is damaged") and dangles once an AppImage or DMG unmounts.
-    cpSync(bundle, temporary, { recursive: true, dereference: false, verbatimSymlinks: true })
-    renameSync(temporary, destination)
-  }
-  return {
-    daemonPath: join(destination, relative(bundle, daemonPath)),
-    executable: join(destination, relative(bundle, executable)),
-  }
-}
+export { pinnedRuntime }
 export async function ensureRuntime(
   userData: string,
   daemonPath: string,

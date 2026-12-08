@@ -10871,4 +10871,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu opened this topic': 'Ramu membuka topik ini',
   'Ramu is ready': 'Ramu sudah siap',
   'Ramu set up this host': 'Ramu menyiapkan host ini',
+  'Restart service…': 'Mulai ulang layanan…',
+  'Restart the service on {0}?': 'Mulai ulang layanan di {0}?',
+  'This stops the agents working in {0} there. Unfinished threads resume after the restart.': 'Ini menghentikan agen yang sedang bekerja di {0} di sana. Thread yang belum selesai berlanjut setelah dimulai ulang.',
+  'No agents are working there. Unfinished threads resume after the restart.': 'Tidak ada agen yang sedang bekerja di sana. Thread yang belum selesai berlanjut setelah dimulai ulang.',
+  'The service comes back on the newest Ramu installed on that host.': 'Layanan kembali berjalan dengan Ramu terbaru yang terpasang di host itu.',
+  'The service restarted on Ramu {0}.': 'Layanan dimulai ulang dengan Ramu {0}.',
+  'The service restarted.': 'Layanan dimulai ulang.',
+  'Its service still runs Ramu {0}; Ramu {1} is installed.': 'Layanannya masih menjalankan Ramu {0}; Ramu {1} sudah terpasang.',
+  'Restart': 'Mulai ulang',
 }

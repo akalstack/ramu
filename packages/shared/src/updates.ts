@@ -228,3 +228,10 @@ export const serviceReportsOlderVersion = (
   !!service.version &&
   !!service.bundledVersion &&
   service.version !== service.bundledVersion
+
+/**
+ * Another host's service still runs an older release than the Ramu app installed on that host, as one started before
+ * an update keeps its own copy of the old release; restarting the service brings it up to date.
+ */
+export const serviceBehindInstalledApp = (service: { version?: string; installedVersion?: string } | null) =>
+  !!service?.version && !!service.installedVersion && newerVersion(service.installedVersion, service.version)

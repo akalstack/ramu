@@ -1818,13 +1818,7 @@ async function main() {
     }
     if (
       remote &&
-      [
-        'background.start',
-        'background.login',
-        'background.restart',
-        'background.keepRunning',
-        'background.restartService',
-      ].includes(method)
+      ['background.start', 'background.login', 'background.keepRunning', 'background.restartService'].includes(method)
     )
       throw new Error(t('Not available while connected to another host'))
     if (method === 'background.start') {
@@ -1869,12 +1863,19 @@ async function main() {
         ...status,
         loginEnabled: !remote && loginEnabled(userData),
         loginSupported: !remote && canStartAtLogin,
-        ...(remote ? {} : { keepRunning: keepRunningPreferred(userData) }),
-        bundledVersion: app.getVersion(),
-        bundledBuild: runtimeBuild(daemonPath),
-        updateAvailable: !remote && status.build !== runtimeBuild(daemonPath),
+        // This app's own release says nothing about another host's: that host reports its installed version.
+        ...(remote
+          ? {}
+          : {
+              keepRunning: keepRunningPreferred(userData),
+              bundledVersion: app.getVersion(),
+              bundledBuild: runtimeBuild(daemonPath),
+              updateAvailable: status.build !== runtimeBuild(daemonPath),
+            }),
       }
     }
+    // Another host's service restarts itself; the person confirmed on this device first.
+    if (method === 'background.restart' && remote) return await runtimeInvoke(target, method)
     if (method === 'background.restart') {
       const choice = await dialog.showMessageBox(win, {
         type: 'question',

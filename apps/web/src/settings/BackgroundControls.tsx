@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { type BackgroundStatus } from '@ramu/shared/types'
+import { restartAndWait } from '@ramu/shared/hostRestart'
 import { Button } from '@/components/desktop-button'
 import { SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
@@ -78,20 +79,14 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
   // Another host restarts under its own service manager; this waits until it answers again with a new process.
   const [restartingThere, setRestartingThere] = useState(false)
   const restartThere = async () => {
-    const before = status?.pid
     setRestartingThere(true)
     try {
-      await invoke('background.restart')
-      for (let tries = 0; tries < 45; tries++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000))
-        const next = await invoke('background.status').catch(() => null)
-        if (next && next.pid !== before) {
-          setStatus(next)
-          setConnected(true)
-          return
-        }
-      }
-      notifyError(t('The host has not answered since it restarted.'), t('Restart service'))
+      const next = await restartAndWait(
+        { status: () => invoke('background.status'), restart: () => invoke('background.restart') },
+        t('The host has not answered since it restarted.'),
+      )
+      setStatus(next)
+      setConnected(true)
     } catch (e) {
       notifyError(errorText(e), t('Restart service'))
     } finally {
