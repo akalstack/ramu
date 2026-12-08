@@ -26,7 +26,7 @@ export function TurnSummary({
       onOpenChange={setOpen}
       className={open ? 'turn-summary flex flex-col open' : 'turn-summary flex flex-col'}
     >
-      <CollapsibleTrigger render={<Marker render={<SummaryDisclosureButton />} />}>
+      <CollapsibleTrigger render={<Marker className="w-fit max-w-full" render={<SummaryDisclosureButton />} />}>
         <MarkerContent className="flex-none text-muted-foreground">{label}</MarkerContent>
         <MarkerIcon>
           {open ? (
@@ -52,7 +52,10 @@ export function TurnRunning({ label }: { label: string }) {
   useLanguage()
   return (
     <div className="turn-summary flex flex-col" role="status">
-      <Marker render={<SummaryDisclosureButton tabIndex={-1} className="pointer-events-none" />}>
+      <Marker
+        className="w-fit max-w-full"
+        render={<SummaryDisclosureButton tabIndex={-1} className="pointer-events-none" />}
+      >
         <MarkerContent className="flex-none text-muted-foreground tabular-nums">{label}</MarkerContent>
       </Marker>
     </div>
