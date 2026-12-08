@@ -115,7 +115,8 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
   const list = places.data ?? []
   const place = [
     worktree ? t('Worktree') : t('Current checkout'),
-    worktree ? workspaceName : '',
+    // A worktree is usually named after its thread, whose title heads the card already.
+    worktree && workspaceName !== task.title ? workspaceName : '',
     worktree && sharedWorkspace ? t('Shared workspace') : '',
   ]
     .filter(Boolean)
@@ -146,7 +147,8 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         >
           {task.title}
         </strong>
-        <LifecycleChip task={task} size="caption" />
+        {/* The state as a coloured word, as the rows say it, not a filled pill. */}
+        <LifecycleChip task={task} size="caption" className="mt-px bg-transparent px-0 py-0" />
       </div>
       {(since !== null || facts.length > 0) && (
         <div className="text-caption text-muted-foreground tabular-nums">
@@ -190,12 +192,14 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
       {task.goalState && <GoalLine goal={task.goalState} working={working} taskId={task.id} />}
       {hostName && <div className="text-caption text-muted-foreground">{hostName}</div>}
       {/* What the row leaves out to stay short: who started the thread, and which agents worked in it. */}
-      {task.startedFrom && (
-        <div className="text-caption text-muted-foreground">{threadOriginLabel(task.startedFrom, t)}</div>
-      )}
-      {!!task.providers?.length && (
+      {(task.startedFrom || !!task.providers?.length) && (
         <div className="text-caption text-muted-foreground">
-          {task.providers.map((provider) => providerName(provider)).join(', ')}
+          {[
+            task.startedFrom ? threadOriginLabel(task.startedFrom, t) : '',
+            (task.providers ?? []).map((provider) => providerName(provider)).join(', '),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </div>
       )}
       {offline && <div className="text-caption text-need">{t('Offline · last-known activity')}</div>}
@@ -215,15 +219,15 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         </div>
       )}
       {offline ? (
-        <PlaceLine place={place}>{t('Branch unavailable while offline')}</PlaceLine>
+        <PlaceLine note={place}>{t('Branch unavailable while offline')}</PlaceLine>
       ) : places.isPending ? (
-        <PlaceLine place={place}>{t('Loading…')}</PlaceLine>
+        <PlaceLine note={place}>{t('Loading…')}</PlaceLine>
       ) : places.isError ? (
-        <PlaceLine place={place}>{t('Location unavailable')}</PlaceLine>
+        <PlaceLine note={place}>{t('Location unavailable')}</PlaceLine>
       ) : (
         list.slice(0, MAX_REPOSITORIES).map(({ binding, branch, detached, loading }, index) => (
           <div key={binding.repoId} className="flex flex-col gap-0.5">
-            <PlaceLine place={index === 0 ? place : ''}>
+            <PlaceLine>
               {list.length > 1 && <span className="text-muted-foreground">{binding.repoName} · </span>}
               {binding.folderOnly
                 ? t('Plain folder')
@@ -235,12 +239,12 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
                       ? t('Detached HEAD')
                       : (branch ?? t('No commits yet'))}
             </PlaceLine>
-            {/* The end of a path says which folder it is, so a long one loses its start. */}
-            <div
-              className="truncate pl-[22px] text-left text-caption text-muted-foreground [direction:rtl]"
-              title={binding.cwd}
-            >
-              <bdi>{binding.cwd}</bdi>
+            {/* Where it works, then the folder; the end of a path says which folder it is, so a long one loses its start. */}
+            <div className="flex min-w-0 gap-1 pl-[22px] text-caption text-muted-foreground">
+              {index === 0 && place && <span className="flex-none">{place} ·</span>}
+              <span className="min-w-0 truncate text-left [direction:rtl]" title={binding.cwd}>
+                <bdi>{binding.cwd}</bdi>
+              </span>
             </div>
             {binding.setupState === 'failed' && (
               <div className="pl-[22px] text-caption text-bad">{binding.setupError || t('Workspace setup failed')}</div>
@@ -272,15 +276,15 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
   )
 }
 
-/** A repository's branch, and where the thread works at the end of the first one. */
-function PlaceLine({ place, children }: { place: string; children: ReactNode }) {
+/** A repository's branch on a line of its own, so it shows whole; `note` says where it works while the folder is unknown. */
+function PlaceLine({ note, children }: { note?: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2 text-caption text-muted-foreground">
       <GitBranch size={14} className="flex-none text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {place && (
-        <span className="max-w-[60%] flex-none truncate text-muted-foreground" title={place}>
-          {place}
+      {note && (
+        <span className="max-w-[50%] flex-none truncate" title={note}>
+          {note}
         </span>
       )}
     </div>
@@ -318,7 +322,7 @@ function GoalLine({
           variant="ghost"
           size="sm"
           title={goal.objective}
-          className="-mx-1 h-auto min-h-0 items-start justify-start gap-2 whitespace-normal px-1 py-0.5 text-caption font-normal text-muted-foreground"
+          className="h-auto min-h-0 items-start justify-start gap-2 whitespace-normal bg-transparent! px-0 py-0 text-caption font-normal text-muted-foreground hover:text-foreground"
           onClick={(event) => {
             event.stopPropagation()
             ws.openTask(taskId)
