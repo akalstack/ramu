@@ -40,6 +40,15 @@ it('selects relevant bottlenecks without mixing model scopes', () => {
   expect(usageWindow(reading({ window: 'quota' }))).toBe('Quota')
   expect(usageWindow(reading({ window: 'weekly', scope: 'opus' }))).toBe('opus · Weekly')
 })
+it('applies each Antigravity model group’s windows only to that group’s models', () => {
+  const rows = [
+    reading({ provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 27 }),
+    reading({ provider: 'antigravity', window: 'weekly', scope: 'Claude and GPT', usedPercent: 100 }),
+  ]
+  expect(relevantUsage(rows, { provider: 'antigravity', model: 'gemini-4-neon' })?.usedPercent).toBe(27)
+  expect(relevantUsage(rows, { provider: 'antigravity', model: 'claude-opus-5-5' })?.usedPercent).toBe(100)
+  expect(relevantUsage(rows, { provider: 'antigravity', model: 'gpt-6' })?.usedPercent).toBe(100)
+})
 it('keeps past resets stale, and ranks fresh online hosts before offline or stale data', () => {
   expect(usageStale(reading({ resetsAt: 2000 }), 2001)).toBe(true)
   const hosts = [
@@ -83,8 +92,8 @@ it('localizes allowance windows without translating provider model identities', 
 })
 
 it('names the providers whose plan usage is known only at a limit', () => {
-  expect(['opencode', 'cursor', 'antigravity'].every((p) => usageOnlyAtLimit(p as never))).toBe(true)
-  expect(usageOnlyAtLimit('claude-code') || usageOnlyAtLimit('codex')).toBe(false)
+  expect(['opencode', 'cursor'].every((p) => usageOnlyAtLimit(p as never))).toBe(true)
+  expect(['claude-code', 'codex', 'antigravity'].some((p) => usageOnlyAtLimit(p as never))).toBe(false)
 })
 
 it('picks a login’s headline windows: five-hour then weekly, without model scopes or notices', () => {

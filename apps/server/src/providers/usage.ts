@@ -52,7 +52,13 @@ export class UsageService {
     const login = (r: UsageReading) => `${r.provider}:${r.accountId ?? 'default'}`
     // A login on a new plan starts over: windows only the old plan had (a Max-only Opus limit) would keep its name.
     const plans = new Map(next.filter((r) => r.plan).map((r) => [login(r), r.plan]))
-    const current = this.readings.filter((r) => !r.plan || !plans.has(login(r)) || plans.get(login(r)) === r.plan)
+    // A login's quota read stands in for a limit notice it printed earlier; the notice remains only while no read works.
+    const measured = new Set(next.filter((r) => r.source !== 'notice').map(login))
+    const current = this.readings.filter(
+      (r) =>
+        (!r.plan || !plans.has(login(r)) || plans.get(login(r)) === r.plan) &&
+        !(r.source === 'notice' && measured.has(login(r))),
+    )
     const merged = new Map(
       current.filter((r) => this.known(r.provider, r.accountId ?? 'default')).map((r) => [key(r), r]),
     )

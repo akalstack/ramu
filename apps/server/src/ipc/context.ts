@@ -28,6 +28,7 @@ import { configureForgeAccounts } from '../workspace/forge'
 import { ACCOUNT_USAGE_INTERVAL_MS, AccountUsage } from '../providers/accountUsage'
 import { onAcpPlanChange } from '../providers/acp'
 import { codexUsage } from '../providers/codex'
+import { antigravityUsage } from '../providers/antigravityUsage'
 import type { Workspace } from '../workspace/workspace'
 import { KeyedLock } from './keyedLock'
 import { FileWatchers } from './watchers'
@@ -173,8 +174,9 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     {
       'claude-code': (account) => (agents ? agents.claudeAccountUsage(account) : Promise.resolve([])),
       codex: (account) => codexUsage(account),
+      antigravity: (account) => antigravityUsage(account),
     },
-    ['codex', 'claude-code'],
+    ['codex', 'claude-code', 'antigravity'],
   )
   const usageConfigurationChanged = () => {
     accountUsage.forgetAll()
