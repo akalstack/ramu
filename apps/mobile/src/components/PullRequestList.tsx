@@ -44,7 +44,7 @@ import {
   type HeaderMenuAction,
 } from './Screen'
 import { Nothing } from './NeedsYouParts'
-import { Button, Chip, Divider, GroupLabel, Sheet, T, tap } from './ui'
+import { Button, Chip, Divider, GroupLabel, Sheet, T } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { PullRequestListNotices } from './PullRequestListNotices'
@@ -225,7 +225,6 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // Every pull request opens in full here, as on the desktop; one from a repository in no project is read and acted
   // on through the service, as the account that found it.
   const open = (row: MergedPullRequestRow) => {
-    tap()
     const target = { computer: row.host, project: row.projectId, repoId: row.repoId, url: row.pr.url }
     if (pane) pane.open(target)
     else router.push({ pathname: '/pull-request', params: target })
@@ -369,7 +368,6 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             selected={pane?.openUrl === row.pr.url}
             onOpen={() => open(row)}
             onMenu={() => {
-              tap()
               setMenu(row)
             }}
           />

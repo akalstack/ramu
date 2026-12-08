@@ -224,10 +224,7 @@ export function HeaderButton({ icon: I, label, onPress, disabled }: HeaderButton
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       hitSlop={4}
-      onPress={() => {
-        tap()
-        onPress?.()
-      }}
+      onPress={onPress}
       style={{ width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
     >
       <I size={21} color={c.text} strokeWidth={1.9} />
@@ -443,10 +440,7 @@ export function Header({
           accessibilityLabel={props.label}
           disabled={props.disabled}
           tintColor={c.text}
-          onPress={() => {
-            tap()
-            props.onPress?.()
-          }}
+          onPress={() => props.onPress?.()}
         >
           {props.label}
         </Stack.Toolbar.Button>,
@@ -503,16 +497,7 @@ export function Header({
             <Pressable
               accessibilityRole={onTitlePress || typeof title === 'string' ? 'button' : undefined}
               accessibilityLabel={typeof title === 'string' ? title : undefined}
-              onPress={
-                onTitlePress
-                  ? () => {
-                      tap()
-                      onTitlePress()
-                    }
-                  : typeof title === 'string'
-                    ? () => Alert.alert(title)
-                    : undefined
-              }
+              onPress={onTitlePress ? onTitlePress : typeof title === 'string' ? () => Alert.alert(title) : undefined}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, width: available }}
             >
               {left}
@@ -832,10 +817,7 @@ export function GlassButton({
       accessibilityLabel={title}
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
-      onPress={() => {
-        tap()
-        onPress?.()
-      }}
+      onPress={onPress}
       style={[{ opacity: disabled ? 0.45 : 1 }, style]}
     >
       <Glass

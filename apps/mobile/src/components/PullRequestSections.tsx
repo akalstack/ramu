@@ -14,7 +14,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { Button, Card, Sheet, T, tap } from './ui'
+import { Button, Card, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { CreatePullRequest } from './CreatePullRequest'
 import { ChecksLine, PullRequestGlyph, StageText } from './PullRequestParts'
@@ -37,7 +37,6 @@ function rolledChecks(checks: PullRequestInfo['checks']): PullRequestSummary['ch
 }
 
 function openPullRequest(router: ReturnType<typeof useRouter>, chatId: string, repoId: string, url: string) {
-  tap()
   router.push({ pathname: '/chat/[id]/pull-request', params: { id: chatId, repoId, url } })
 }
 
@@ -325,7 +324,6 @@ export function CurrentPullRequest({
             accessibilityState={{ disabled: !canPick }}
             disabled={!canPick}
             onPress={() => {
-              tap()
               setPicking(true)
             }}
             style={({ pressed }) => ({

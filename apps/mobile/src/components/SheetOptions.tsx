@@ -75,7 +75,8 @@ export function SheetOption({
       onPress={
         onPress
           ? () => {
-              tap()
+              // Picking another choice is felt; an action, or the choice already made, is not.
+              if (selected === false) tap()
               onPress()
             }
           : undefined

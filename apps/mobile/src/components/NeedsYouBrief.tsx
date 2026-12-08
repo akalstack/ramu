@@ -33,7 +33,7 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { useOpenThread } from './paneContext'
 import { quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
-import { Button, Divider, ROW_INSET, T, paletteTone, tap } from './ui'
+import { Button, Divider, ROW_INSET, T, paletteTone } from './ui'
 import { showError } from '../runtime/toast'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
@@ -267,7 +267,6 @@ export function BriefRowView({
         accessibilityState={{ disabled: !chat }}
         disabled={!chat}
         onPress={() => {
-          tap()
           go()
         }}
         style={({ pressed }) => ({
@@ -308,7 +307,6 @@ export function BriefRowView({
         accessibilityState={{ disabled: !chat }}
         disabled={!chat}
         onPress={() => {
-          tap()
           go()
         }}
         style={({ pressed }) => ({
@@ -394,7 +392,6 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
     : null
   const gone = quiet ? quietWhy(quiet, say, store.language) : ''
   const open = () => {
-    tap()
     acted()
     go()
   }

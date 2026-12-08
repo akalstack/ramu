@@ -45,7 +45,7 @@ import { LearnedRules, QuietActions, quietWhy } from './GoneQuiet'
 import { LaterChoices, LaterList } from './NeedsYouLater'
 import { ListRow } from './ListRow'
 import { useTabActions } from './Overlays'
-import { Divider, ROW_INSET, Segmented, Sheet, T, tap, type Tone } from './ui'
+import { Divider, ROW_INSET, Segmented, Sheet, T, type Tone } from './ui'
 import { ListPane } from './ListPane'
 import { ThreadOrigin } from './paneContext'
 
@@ -320,7 +320,6 @@ function ThreadTriageRow({
       reason={withHost(detail, hostName(host))}
       meta={at ? ago(at) : undefined}
       onPress={() => {
-        tap()
         onPress()
       }}
     />
@@ -351,7 +350,6 @@ function OtherTriageRow({
       reason={withHost(look.detail, item.kind === 'stranded' ? undefined : hostName(item.host))}
       meta={item.at ? ago(item.at) : undefined}
       onPress={() => {
-        tap()
         onPress()
       }}
     />
@@ -542,7 +540,6 @@ function OfflineRow({ row }: { row: BriefRow }) {
       {...(chat
         ? {
             onPress: () => {
-              tap()
               go()
             },
           }

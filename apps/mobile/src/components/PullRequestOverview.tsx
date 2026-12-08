@@ -25,7 +25,7 @@ import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
 import { copyText } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
-import { Card, Divider, T, paletteTone, tap } from './ui'
+import { Card, Divider, T, paletteTone } from './ui'
 import { PullRequestGlyph, StageText } from './PullRequestParts'
 import { Glass } from './Glass'
 import { GlassButton } from './Screen'
@@ -43,7 +43,6 @@ function BranchName({ name }: { name: string }) {
       accessibilityLabel={say('Copy branch {0}', { 0: name })}
       hitSlop={8}
       onPress={() => {
-        tap()
         void copyText(name)
       }}
       style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
@@ -247,7 +246,6 @@ export function PullRequestWorkRow({
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={() => {
-        tap()
         onPress()
       }}
       style={({ pressed }) => ({
@@ -357,7 +355,6 @@ export function PullRequestActionBar({
             accessibilityLabel={shortcut.label}
             hitSlop={4}
             onPress={() => {
-              tap()
               shortcut.onPress()
             }}
           >

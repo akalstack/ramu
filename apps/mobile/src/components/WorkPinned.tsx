@@ -6,7 +6,7 @@ import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { ago, useSay } from '../i18n'
-import { T, tap } from './ui'
+import { T } from './ui'
 
 const TONE: Record<NonNullable<ArtifactStat['tone']>, 'accent' | 'ok' | 'need' | 'bad'> = {
   primary: 'accent',
@@ -67,7 +67,6 @@ export function WorkPinned() {
               accessibilityRole="button"
               accessibilityLabel={say('Open {title}', { title: page.title })}
               onPress={() => {
-                tap()
                 router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: host.id, id: page.id } })
               }}
               style={({ pressed }) => ({

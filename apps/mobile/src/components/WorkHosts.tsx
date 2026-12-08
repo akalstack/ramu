@@ -13,7 +13,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
-import { T, tap } from './ui'
+import { T } from './ui'
 
 /** Hosts reads its disk less often than the Resources sheet, since the tab can stay open all day. */
 const POLL_MS = 15_000
@@ -131,7 +131,6 @@ export function HostStorage({ hostId }: { hostId: string }) {
               disabled={freeing}
               hitSlop={8}
               onPress={() => {
-                tap()
                 free()
               }}
               style={({ pressed }) => ({

@@ -11,7 +11,7 @@ import { ChatView } from '../app/chat/[id]/index'
 import { HomeDecision } from './HomeDecision'
 import { MorningBriefChip } from './MorningBrief'
 import { Header, HeaderButton, Screen } from './Screen'
-import { T, tap } from './ui'
+import { T } from './ui'
 import { EVERYTHING } from '../runtime/ramuTopics'
 import { ramuChatRoute } from '../runtime/ramuHosts'
 import { OpenTopic } from './Transcript'
@@ -251,7 +251,6 @@ function ChoreSteps({ computerId, taskId }: { computerId: string; taskId: string
   const recent = steps.filter((step) => !step.undone).slice(0, RECENT_STEPS)
   if (!recent.length) return null
   const undo = (step: ChoreStep) => {
-    tap()
     setUndoing(step.id)
     void store
       .invoke(computerId, 'chores.undo', step.id)

@@ -25,7 +25,7 @@ import { briefAccountMeta, briefItemDetail, cleanupLine } from '../runtime/brief
 import { font, radius, space, useTheme } from '../theme'
 import { useOpenThread } from './paneContext'
 import { BriefReplySheet } from './BriefReplySheet'
-import { Card, Divider, IconButton, ROW_INSET, Row, Sheet, T, ToneMark, tap, toneColor, type Icon } from './ui'
+import { Card, Divider, IconButton, ROW_INSET, Row, Sheet, T, ToneMark, toneColor, type Icon } from './ui'
 import { ActivityPill } from './ActivityPill'
 import { ShipActivityList } from './ShipActivity'
 
@@ -113,7 +113,6 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
       .finally(() => setBusy(false))
   }
   const open = (host: string, taskId: string) => {
-    tap()
     openThread(store.resolveChat(host, taskId))
   }
   // Fix it starts or asks a thread on the host, which then opens.
@@ -123,7 +122,6 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
       if (taskId) openThread(store.resolveChat(host, taskId))
     })
   const openAlert = (host: string, alert: BriefAlert) => {
-    tap()
     if (alert.kind === 'usage') router.push('/usage')
     else if (alert.taskId) openThread(store.resolveChat(host, alert.taskId))
     else if (alert.url) void Linking.openURL(alert.url).catch(showError)
@@ -145,7 +143,6 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
         }
   // The lists themselves are in Work's threads, filtered, rather than repeated here.
   const showThreads = (filter: 'done' | 'running') => {
-    tap()
     router.navigate({ pathname: '/work', params: { tab: 'work', filter } })
   }
   const line = briefLine(card, say)
@@ -297,7 +294,6 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
               title={routine.name}
               meta={hostName(host)}
               onPress={() => {
-                tap()
                 router.push({ pathname: '/routines/[id]', params: { id: routine.routineId, computer: host } })
               }}
               trailing={
@@ -426,7 +422,6 @@ function BriefAccountsSection({
             title={item.title}
             meta={`${time(item.start)} · ${meta}`}
             onPress={() => {
-              tap()
               join?.()
             }}
             trailing={

@@ -44,7 +44,7 @@ import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
-import { Chip, Row, SectionLabel, Sheet, T, tap } from './ui'
+import { Chip, Row, SectionLabel, Sheet, T } from './ui'
 import { TopFade } from './Glass'
 import { useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
@@ -163,7 +163,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   }
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (set: typeof setCollapsed, key: string) => {
-    tap()
     // A group opens at once: this list is toggled many times a day, and the rows are virtualised.
     set((current) => {
       const next = new Set(current)
@@ -636,7 +635,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                 accessibilityRole="button"
                 accessibilityHint={t.pair}
                 onPress={() => {
-                  tap()
                   router.push('/pair')
                 }}
                 style={{
@@ -724,7 +722,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                   <T tone="text2">{t.homeNoMatch}</T>
                   <Pressable
                     onPress={() => {
-                      tap()
                       setFilter('all')
                     }}
                   >

@@ -173,10 +173,7 @@ export function ClampedText({
           accessibilityState={{ expanded: open }}
           hitSlop={8}
           style={{ alignSelf: 'flex-start', paddingTop: space.xs }}
-          onPress={() => {
-            tap()
-            setOpen((value) => !value)
-          }}
+          onPress={() => setOpen((value) => !value)}
         >
           <T size={font.caption} weight="600" tone="accent">
             {toggle === 'less' ? say('Show less') : say('Show more')}
@@ -226,10 +223,7 @@ export function IconButton({
       disabled={disabled}
       accessibilityState={{ disabled: !!disabled }}
       hitSlop={6}
-      onPress={() => {
-        tap()
-        onPress?.()
-      }}
+      onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => [
         {
@@ -281,7 +275,6 @@ export function Button({
       disabled={disabled}
       onPress={() => {
         if (decision) committed(decision)
-        else tap()
         onPress?.()
       }}
       style={({ pressed }) => [
@@ -385,7 +378,8 @@ export function Chip({
       accessibilityState={{ selected: Boolean(selected) }}
       accessibilityHint={accessibilityHint}
       onPress={() => {
-        tap()
+        // A filter changing is felt; a chip that opens a sheet or a page is not.
+        if (selected !== undefined) tap()
         onPress()
       }}
       onLongPress={
@@ -574,10 +568,7 @@ export function RowAction({ label, onPress }: { label: string; onPress: () => vo
     <Pressable
       accessibilityRole="button"
       hitSlop={7}
-      onPress={() => {
-        tap()
-        onPress()
-      }}
+      onPress={onPress}
       style={({ pressed }) => ({
         height: 30,
         paddingHorizontal: space.m,
