@@ -10071,10 +10071,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next turn waits for room on this computer': 'Giliran berikutnya menunggu tempat di komputer ini',
   'It continues by itself when there is room, or choose Continue now.':
     'Ini lanjut sendiri saat ada tempat, atau pilih Lanjutkan sekarang.',
-  'This Mac is low on memory': 'Memori Mac ini hampir habis',
-  'This computer is low on memory': 'Memori komputer ini hampir habis',
-  'This Mac is busy': 'Mac ini sedang sibuk',
-  'This computer is busy': 'Komputer ini sedang sibuk',
   'Stop {0} idle agents': 'Hentikan {0} agen yang menganggur',
   'Agents running at once': 'Agen yang berjalan sekaligus',
   'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.':
@@ -10124,15 +10120,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu made it into the {0} plugin in your Ramu Plugins folder. It has only a theme and runs no code, so its review is light.':
     'Ramu menjadikannya plugin {0} di folder Ramu Plugins kamu. Isinya hanya tema dan tidak menjalankan kode, jadi tinjauannya ringan.',
   'Published as the {0} plugin': 'Dipublikasikan sebagai plugin {0}',
-  'Mac busy': 'Mac sibuk',
-  'Computer busy': 'Komputer sibuk',
-  '{0} free of {1}.': '{0} tersisa dari {1}.',
-  'CPU load {0} on {1} cores, across every app on it.': 'Beban CPU {0} pada {1} core, dari semua aplikasi di dalamnya.',
-  'Its processors have been near full for a few minutes, across every app on it.':
     'Prosesornya hampir penuh selama beberapa menit, dari semua aplikasi di dalamnya.',
-  'Threads may run slower, and turns nobody started just now wait for room.':
     'Thread bisa berjalan lebih lambat, dan giliran yang tidak baru saja dimulai seseorang menunggu ruang.',
-  'Using the most': 'Paling banyak memakai',
   'Adding {0}…': 'Menambahkan {0}…',
   'Not attached': 'Tidak terlampir',
   'Retry adding {0}': 'Coba tambahkan {0} lagi',

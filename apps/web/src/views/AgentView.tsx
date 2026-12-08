@@ -143,7 +143,7 @@ import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
-import { HostNotes, HostPressureChip } from '../chat/HostNotes'
+import { HostNotes } from '../chat/HostNotes'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
@@ -1733,14 +1733,7 @@ export const AgentView = memo(function AgentView({
                               onChange={changeSettings}
                               disabled={viewOnly}
                               running={working}
-                              trailing={
-                                <>
-                                  <ContextMeter context={context} />
-                                  {thread && (
-                                    <HostPressureChip taskId={thread.id} working={working} readOnly={viewOnly} />
-                                  )}
-                                </>
-                              }
+                              trailing={<ContextMeter context={context} />}
                             />
                           )
                         }
