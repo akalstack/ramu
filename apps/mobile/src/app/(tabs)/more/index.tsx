@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { pullRequestCounts } from '@ramu/shared/countBadges'
-import { FileText, CalendarClock, GitPullRequest, SlidersHorizontal } from '../../../icons'
+import { AppWindow, CalendarClock, GitPullRequest, SlidersHorizontal } from '../../../icons'
 import { useSay } from '../../../i18n'
 import { MORE_PAGES } from '../../../runtime/places'
 import { useOpenPullRequestRows } from '../../../runtime/pullRequestsWaiting'
@@ -10,10 +10,10 @@ import { GroupRow } from '../../../components/ListRow'
 import { useSettingsAttention } from '../../../components/SettingsChrome'
 import { space } from '../../../theme'
 
-const ICONS = { settings: SlidersHorizontal, pulls: GitPullRequest, routines: CalendarClock, docs: FileText } as const
+const ICONS = { settings: SlidersHorizontal, pulls: GitPullRequest, routines: CalendarClock, docs: AppWindow } as const
 
 /**
- * The places that do not need a tab of their own: Settings, Pull requests, Routines and Docs, as one inset group of
+ * The places that do not need a tab of their own: Settings, Pull requests, Routines and Artifacts, as one inset group of
  * one-line rows. A row counts only what waits under it: what Settings needs set up on the selected host, and the pull
  * requests waiting on the person.
  */

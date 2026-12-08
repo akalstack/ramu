@@ -15,7 +15,7 @@ test('Work keeps Threads and Hosts, and Issues once a tracker is connected; the 
       ['Settings', '/more/settings'],
       ['Pull requests', '/more/pulls'],
       ['Routines', '/more/routines'],
-      ['Docs', '/more/docs'],
+      ['Artifacts', '/more/docs'],
     ],
   )
 })

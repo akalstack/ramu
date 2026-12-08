@@ -1,5 +1,6 @@
 import { WorkArtifacts } from '../../../components/WorkArtifacts'
 
-export default function DocsScreen() {
+/** More → Artifacts; the route keeps its older name so links to /more/docs still land here. */
+export default function ArtifactsScreen() {
   return <WorkArtifacts />
 }

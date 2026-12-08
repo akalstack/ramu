@@ -1,5 +1,5 @@
 // The phone's places: Chat, Work (threads, hosts, and issues once a tracker is connected), Needs you, and More, which
-// holds Settings, Pull requests, Routines and Docs. No React Native in here, so it is unit tested.
+// holds Settings, Pull requests, Routines and Artifacts. No React Native in here, so it is unit tested.
 import { isWorkTab, type WorkTab } from '@ramu/shared/types/ui'
 
 export type { WorkTab }
@@ -34,12 +34,12 @@ export const MORE_PAGES = [
   { key: 'settings', label: 'Settings', pathname: '/more/settings' },
   { key: 'pulls', label: 'Pull requests', pathname: '/more/pulls' },
   { key: 'routines', label: 'Routines', pathname: '/more/routines' },
-  { key: 'docs', label: 'Docs', pathname: '/more/docs' },
+  { key: 'docs', label: 'Artifacts', pathname: '/more/docs' },
 ] as const
 
 /**
  * The route of one of the desktop's Work pages. Threads and Issues are Work's own; Pull requests, Routines and
- * Artifacts (the phone's Docs) open under More, so a link or notification naming them lands there.
+ * Artifacts open under More (at /more/docs, the route's older name), so a link or notification naming them lands there.
  */
 export function workHref(tab: WorkTab, params: Readonly<Record<string, string>> = {}) {
   if (tab === 'pulls') return { pathname: '/more/pulls' as const, params: { ...params } }

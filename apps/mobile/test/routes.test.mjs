@@ -31,7 +31,7 @@ test('the places 2.0 folds into Work and Ramu have no tabs or routes of their ow
   assert.ok(!has('settings/index.tsx') && !has('settings/_layout.tsx'), 'the settings menu is under More')
 })
 
-test('More holds Settings, Pull requests, Routines and Docs on its own stack', () => {
+test('More holds Settings, Pull requests, Routines and Artifacts on its own stack', () => {
   for (const page of ['index', 'settings', 'pulls', 'routines', 'docs']) assert.ok(has(`(tabs)/more/${page}.tsx`), page)
   assert.ok(!has('(tabs)/settings'), 'Settings is no longer a tab')
 })

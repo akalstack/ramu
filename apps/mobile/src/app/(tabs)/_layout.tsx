@@ -17,7 +17,7 @@ import chatMark from '../../../assets/tabs/chat.png'
 import chatMarkSelected from '../../../assets/tabs/chat-selected.png'
 
 // The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Chat, Work, Needs you and More, which
-// holds Settings, Pull requests, Routines and Docs. Each tab holds its own stack, so a thread, Ramu's main chat or a
+// holds Settings, Pull requests, Routines and Artifacts. Each tab holds its own stack, so a thread, Ramu's main chat or a
 // topic opened from any of them pushes on the root stack above the bar, full screen.
 export default function TabsLayout() {
   // A chat, a thread, a sheet or Settings over the tabs: everything under it, the bar's counts included, keeps the store

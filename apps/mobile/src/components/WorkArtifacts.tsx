@@ -33,7 +33,7 @@ interface HostArtifacts {
 const byListOrder = (a: ArtifactInfo, b: ArtifactInfo) =>
   Number(b.pinned) - Number(a.pinned) || b.changedAt - a.changedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-/** More → Docs: every artifact on the paired hosts, newest first with pinned ones on top, as on the desktop. */
+/** More → Artifacts: every artifact on the paired hosts, newest first with pinned ones on top, as on the desktop. */
 export function WorkArtifacts() {
   const { c } = useTheme()
   const say = useSay()
@@ -145,7 +145,7 @@ export function WorkArtifacts() {
   return (
     <Screen>
       {/* Artifacts come from threads, so the page has no New; its search is the field above the list. */}
-      <Header large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Docs')} />
+      <Header large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Artifacts')} />
       <PageLegendList
         fullWidth
         data={rows}
@@ -209,7 +209,7 @@ export function WorkArtifacts() {
         }
         ListHeaderComponent={
           <>
-            <LargeTitle>{say('Docs')}</LargeTitle>
+            <LargeTitle>{say('Artifacts')}</LargeTitle>
             {/* Search first, then what narrows the list, in the order Pull requests keeps them: the host chip once
                 there is a host to choose, the kind once there is more than one kind (or a pinned one). */}
             <ListSearch value={query} onChangeText={setQuery} label={say('Search artifacts')} />
