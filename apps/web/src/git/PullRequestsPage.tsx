@@ -5,6 +5,7 @@ import { keptPullRequestRead } from './keptPullRequests'
 import { useQueries } from '@tanstack/react-query'
 import { Clock, Eye, GitPullRequest, MessageSquare, RefreshCw, User, type LucideIcon } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { ListDetail } from '@/components/list-detail'
 import { SearchField } from '@/components/search-field'
 import { Row } from '@/components/list-row'
 import { PageHeader } from '@/components/page-header'
@@ -48,7 +49,6 @@ import { queryInvokerFor } from './hostQuery'
 import { errorText } from '../lib/errors'
 import { PullRequestIcon, StageWord } from './PullRequestIcon'
 import { PullRequestView } from './PullRequestView'
-import { SectionEmpty } from '../navigation/SectionLayout'
 
 const ALL = ''
 const SERVICE = 'service:'
@@ -523,106 +523,95 @@ export function PullRequestsPage() {
           </>
         }
       />
-      <div className="flex min-h-0 flex-1">
-        <section
-          aria-label={t('Pull requests')}
-          className="flex min-h-0 w-[min(620px,50%)] min-w-[360px] flex-none flex-col border-r border-(--line)"
-        >
-          <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
-            <div ref={searchRef} className="min-w-0 flex-1">
-              <SearchField
-                value={search}
-                onChange={setSearch}
-                label={t('Search pull requests')}
-                placeholder={t('Search title, author, branch or repository')}
-                size="sm"
-              />
-            </div>
-            {uniqueRepos.length > 1 && (
-              <Combobox
-                bare
-                label={t('Repository')}
-                searchPlaceholder={t('Search repositories')}
-                value={repoKey}
-                options={repoOptions}
-                className={cn(CHIP_CLASS, 'max-w-44')}
-                onChange={(value) => {
-                  setRepoKey(value)
-                  setSelected(null)
-                }}
-              />
+      <ListDetail
+        label={t('Pull requests')}
+        onClose={() => setSelected(null)}
+        list={
+          <>
+            {/* Nothing to search until a repository has a hosting service. */}
+            {(reachable.length > 0 || attention.length > 0) && (
+              <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
+                <div ref={searchRef} className="min-w-0 flex-1">
+                  <SearchField
+                    value={search}
+                    onChange={setSearch}
+                    label={t('Search pull requests')}
+                    placeholder={t('Search title, author, branch or repository')}
+                    size="sm"
+                  />
+                </div>
+                {uniqueRepos.length > 1 && (
+                  <Combobox
+                    bare
+                    label={t('Repository')}
+                    searchPlaceholder={t('Search repositories')}
+                    value={repoKey}
+                    options={repoOptions}
+                    className={cn(CHIP_CLASS, 'max-w-44')}
+                    onChange={(value) => {
+                      setRepoKey(value)
+                      setSelected(null)
+                    }}
+                  />
+                )}
+                <ChipMenu
+                  label={t('Sort')}
+                  value={sort}
+                  options={[
+                    { value: 'updated', label: t('Recently updated') },
+                    { value: 'readiness', label: t('Closest to merging') },
+                  ]}
+                  onChange={(value) => {
+                    const next = value === 'readiness' ? 'readiness' : 'updated'
+                    setSort(next)
+                    try {
+                      localStorage.setItem(SORT_KEY, next)
+                    } catch {
+                      // The choice still applies until the page closes.
+                    }
+                  }}
+                />
+              </div>
             )}
-            <ChipMenu
-              label={t('Sort')}
-              value={sort}
-              options={[
-                { value: 'updated', label: t('Recently updated') },
-                { value: 'readiness', label: t('Closest to merging') },
-              ]}
-              onChange={(value) => {
-                const next = value === 'readiness' ? 'readiness' : 'updated'
-                setSort(next)
-                try {
-                  localStorage.setItem(SORT_KEY, next)
-                } catch {
-                  // The choice still applies until the page closes.
-                }
-              }}
-            />
-          </div>
-          <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
-            <div className="flex flex-col gap-1 pt-2">
-              <RepositoryAccessNotices
-                repos={attention}
-                hosts={unreachable.map(({ host, query }) => ({
-                  host,
-                  error: host.status === 'connected' ? errorText(query.error) : null,
-                  onRetry: () => void query.refetch(),
-                }))}
-                hostName={hostName}
-                manyHosts={manyHosts}
-                onRetry={() => void refresh()}
-                retrying={refreshing}
-              />
+            <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
+              <div className="flex flex-col gap-1 pt-2">
+                <RepositoryAccessNotices
+                  repos={attention}
+                  hosts={unreachable.map(({ host, query }) => ({
+                    host,
+                    error: host.status === 'connected' ? errorText(query.error) : null,
+                    onRetry: () => void query.refetch(),
+                  }))}
+                  hostName={hostName}
+                  manyHosts={manyHosts}
+                  onRetry={() => void refresh()}
+                  retrying={refreshing}
+                />
+              </div>
+              {loading && !rows.length && <ContentSkeleton />}
+              {state === 'closed' ? (
+                <div className="flex flex-col pt-2">{rows.map(row)}</div>
+              ) : (
+                groups.map(({ group, rows: grouped }) => {
+                  const Icon = GROUP_ICONS[group]
+                  return (
+                    <section key={group} aria-label={t(PULL_REQUEST_GROUP_LABEL[group])} className="flex flex-col">
+                      <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
+                        <Icon size={13} className="text-(--text-3)" aria-hidden="true" />
+                        {t(PULL_REQUEST_GROUP_LABEL[group])}
+                        <span className="font-normal text-(--text-3) tabular-nums">{grouped.length}</span>
+                      </h2>
+                      {grouped.map(row)}
+                    </section>
+                  )
+                })
+              )}
+              {empty}
             </div>
-            {loading && !rows.length && <ContentSkeleton />}
-            {state === 'closed' ? (
-              <div className="flex flex-col pt-2">{rows.map(row)}</div>
-            ) : (
-              groups.map(({ group, rows: grouped }) => {
-                const Icon = GROUP_ICONS[group]
-                return (
-                  <section key={group} aria-label={t(PULL_REQUEST_GROUP_LABEL[group])} className="flex flex-col">
-                    <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
-                      <Icon size={13} className="text-(--text-3)" aria-hidden="true" />
-                      {t(PULL_REQUEST_GROUP_LABEL[group])}
-                      <span className="font-normal text-(--text-3) tabular-nums">{grouped.length}</span>
-                    </h2>
-                    {grouped.map(row)}
-                  </section>
-                )
-              })
-            )}
-            {empty}
-          </div>
-          <footer className="flex h-9 flex-none items-center gap-3.5 border-t border-(--line) px-5 text-caption text-(--text-3)">
-            <span className="flex items-center gap-1.5">
-              <kbd>↑</kbd>
-              <kbd>↓</kbd>
-              {t('move')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <kbd>/</kbd>
-              {t('search')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <kbd>↵</kbd>
-              {t('open thread')}
-            </span>
-          </footer>
-        </section>
-        <section aria-label={t('Pull request')} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {selected ? (
+          </>
+        }
+        detail={
+          selected ? (
             <HostContent
               key={`${selected.host}\n${selected.pr.url}`}
               host={selected.host}
@@ -655,15 +644,9 @@ export function PullRequestsPage() {
                 }}
               />
             </HostContent>
-          ) : (
-            <SectionEmpty
-              icon={<GitPullRequest />}
-              title={t('Choose a pull request')}
-              detail={t('It opens here with its checks, review threads and merge.')}
-            />
-          )}
-        </section>
-      </div>
+          ) : null
+        }
+      />
     </div>
   )
 }

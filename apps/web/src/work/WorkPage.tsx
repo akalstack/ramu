@@ -20,7 +20,8 @@ import { ThreadFilterBar } from '../sidebar/ThreadFilterBar'
 import { useThreadFilters } from '../sidebar/threadFilters'
 import { projectToOpen } from './projectHost'
 import { WorkList } from './WorkList'
-import { HostsRail, StopIdleAgents, useHostFigures } from './HostsRail'
+import { StopIdleAgents, useHostFigures } from './hostFigures'
+import { WorkLive } from '../live/WorkLive'
 
 const EDITING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor, .xterm'
 
@@ -138,9 +139,9 @@ export function WorkPage({ shown }: { shown: boolean }) {
               <PendingThreadsSection key={source.host} hostId={source.host} />
             ))}
             <WorkList query={query} pullRequests={pullRequests} />
+            <WorkLive sources={sources} project={null} />
           </div>
         </div>
-        <HostsRail figures={figures} sources={sources} />
       </div>
     </div>
   )

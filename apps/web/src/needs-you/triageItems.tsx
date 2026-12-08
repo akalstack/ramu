@@ -266,5 +266,5 @@ export function useTriageItems() {
     items: placesOf(group).flatMap((place) => byPlace[place]),
   })).filter((entry) => entry.items.length)
   const offline = brief.lastSeen.map((row) => threadItem(row, 'offline'))
-  return { items, groups, offline, finished: brief.finished }
+  return { items, groups, offline }
 }

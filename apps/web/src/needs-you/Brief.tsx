@@ -5,7 +5,6 @@ import {
   briefRowHost,
   briefRowLook,
   briefRows,
-  finishedSince,
   isHostRow,
   type BriefRow,
   type NeedsYouBlocker,
@@ -234,10 +233,9 @@ function BriefRowView({
 
 /** The rows that answer "what needs me?", most urgent first, with what each row says and where it lives. */
 export function useBriefRows() {
-  const { model, hosts, computers, visit } = useNeedsYouModel({ everyHost: true })
+  const { model, hosts, computers } = useNeedsYouModel({ everyHost: true })
   const rows = useMemo(() => briefRows(model), [model])
   const lastSeen = useMemo(() => briefRows(model.offline), [model])
-  const finished = finishedSince(model, visit)
   const pc = (id: string) => computers?.computers.find((computer) => computer.id === id)
   const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
   const task = (hostId: string, taskId: string) => data(hostId)?.tasks.find((entry) => entry.id === taskId)
@@ -319,7 +317,7 @@ export function useBriefRows() {
     item.taskId
       ? where(hostId, item.taskId)
       : [item.mailbox, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : ''].filter(Boolean).join(' · ')
-  return { model, rows, lastSeen, finished, view, quietWhere, content, where, keyOf }
+  return { model, rows, lastSeen, view, quietWhere, content, where, keyOf }
 }
 
 /** One thread row's step for Needs you's detail pane, found by `useBriefRows().keyOf`; nothing once it is dealt with. */

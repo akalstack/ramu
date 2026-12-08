@@ -1,3 +1,4 @@
+import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { ContentSkeleton } from '@/components/content-skeleton'
@@ -32,7 +33,6 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { PageHeader } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
-import { KeyHints, type KeyHint } from '@/components/key-hints'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { runGlyph, runTone } from '@ramu/shared/routineRuns'
 import { runStepText } from '@ramu/shared/routineSteps'
@@ -63,7 +63,6 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { notifyError } from '../chat/Notifications'
 import { useHostSelection } from '../workspace/HostSelection'
 import { formatKeys } from '../commands'
-import { SectionEmpty } from '../navigation/SectionLayout'
 import {
   byNextRun,
   describeRule,
@@ -137,14 +136,6 @@ interface HostRoutines {
 type RoutinePick = { host: string; id: string }
 /** What the editor holds: a routine to change, a new one, or a new one sending into a thread. */
 type RoutineEditing = { host: string; target: Routine | 'new' | RoutineThread }
-
-/** The keys the list answers to while it or the open routine has focus. */
-const ROUTINE_KEYS: KeyHint[] = [
-  [['↑', '↓'], 'move'],
-  [['R'], 'run now'],
-  [['E'], 'edit'],
-  [[formatKeys('mod+n')], 'new routine'],
-]
 
 /** Whether a key press belongs to a field being typed in, which the list's own keys leave alone. */
 const typing = (target: EventTarget) =>
@@ -297,20 +288,23 @@ export function RoutinesPage({
           </>
         }
         actions={
-          <Button
-            size="sm"
-            title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
-            disabled={viewOnly}
-            onClick={() => setEditing({ host: newHost, target: 'new' })}
-          >
-            <Plus size={13} />
-            {t('New routine')}
-            <kbd>{formatKeys('mod+n')}</kbd>
-          </Button>
+          !none && (
+            <Button
+              size="sm"
+              title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
+              disabled={viewOnly}
+              onClick={() => setEditing({ host: newHost, target: 'new' })}
+            >
+              <Plus size={13} />
+              {t('New routine')}
+              <kbd>{formatKeys('mod+n')}</kbd>
+            </Button>
+          )
         }
       />
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 w-[min(560px,48%)] min-w-[320px] flex-none flex-col border-r border-(--line)">
+      <ListDetail
+        onClose={editing ? () => setEditing(null) : undefined}
+        list={
           <div
             ref={list}
             role="list"
@@ -345,69 +339,61 @@ export function RoutinesPage({
                 </RowSection>
               ))}
             {copies.length > 0 && <StandbyCopies copies={copies} />}
+            {none && !editing && (
+              <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
+            )}
             {!loading && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
               <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
                 {t('No reminders. Say "remind me…" in a chat, or give a routine a message for you.')}
               </p>
             )}
           </div>
-          {!viewOnly && order.length > 0 && (
-            <KeyHints hints={ROUTINE_KEYS} className="h-9 flex-none border-t border-(--line) px-5" />
-          )}
-        </div>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
-          <div className="flex w-full max-w-[820px] flex-col gap-4 px-7 pt-5 pb-10">
-            {editing ? (
-              <HostProvider hostId={editing.host}>
-                <RoutineEditor
-                  key={editing.target === 'new' ? 'new' : editing.target.id}
-                  routine={editing.target === 'new' || !('rule' in editing.target) ? undefined : editing.target}
-                  thread={editing.target !== 'new' && !('rule' in editing.target) ? editing.target : undefined}
-                  onClose={() => setEditing(null)}
-                  onSaved={() => {
-                    const host = editing.host
-                    setEditing(null)
-                    void data[host]?.reload().catch(() => {})
-                  }}
-                />
-              </HostProvider>
-            ) : shownRoutine && shown && shownData ? (
-              <HostProvider hostId={shown.host}>
-                <RoutineDetail
-                  key={`${shown.host}:${shownRoutine.id}`}
-                  routine={shownRoutine}
-                  runs={shownData.runs.filter((run) => run.routineId === shownRoutine.id)}
-                  failover={shownData.failover}
-                  offline={!!shownHost?.offline}
-                  hostName={shownHost?.name ?? ''}
-                  busy={blocked}
-                  onAct={(work) => act(shown.host, work)}
-                  onRunNow={() => runNow(shown.host, shownRoutine)}
-                  onEdit={() => setEditing({ host: shown.host, target: shownRoutine })}
-                  onOpenRun={(run) => {
-                    if (run.taskId)
-                      select(shown.host, {
-                        kind: 'task',
-                        taskId: run.taskId,
-                        ...(run.sessionId ? { sessionId: run.sessionId } : {}),
-                      })
-                  }}
-                />
-              </HostProvider>
-            ) : none ? (
-              <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
-            ) : (
-              !loading && (
-                <SectionEmpty
-                  icon={<CalendarClock />}
-                  title={t('Choose a routine')}
-                  detail={t('It opens here with its next run, its recent runs and its actions.')}
-                />
-              )
-            )}
-          </div>
-        </div>
-      </div>
+        }
+        detail={
+          editing || (shownRoutine && shown && shownData) ? (
+            <div className="flex w-full max-w-[820px] flex-col gap-4 px-7 pt-5 pb-10">
+              {editing ? (
+                <HostProvider hostId={editing.host}>
+                  <RoutineEditor
+                    key={editing.target === 'new' ? 'new' : editing.target.id}
+                    routine={editing.target === 'new' || !('rule' in editing.target) ? undefined : editing.target}
+                    thread={editing.target !== 'new' && !('rule' in editing.target) ? editing.target : undefined}
+                    onClose={() => setEditing(null)}
+                    onSaved={() => {
+                      const host = editing.host
+                      setEditing(null)
+                      void data[host]?.reload().catch(() => {})
+                    }}
+                  />
+                </HostProvider>
+              ) : shownRoutine && shown && shownData ? (
+                <HostProvider hostId={shown.host}>
+                  <RoutineDetail
+                    key={`${shown.host}:${shownRoutine.id}`}
+                    routine={shownRoutine}
+                    runs={shownData.runs.filter((run) => run.routineId === shownRoutine.id)}
+                    failover={shownData.failover}
+                    offline={!!shownHost?.offline}
+                    hostName={shownHost?.name ?? ''}
+                    busy={blocked}
+                    onAct={(work) => act(shown.host, work)}
+                    onRunNow={() => runNow(shown.host, shownRoutine)}
+                    onEdit={() => setEditing({ host: shown.host, target: shownRoutine })}
+                    onOpenRun={(run) => {
+                      if (run.taskId)
+                        select(shown.host, {
+                          kind: 'task',
+                          taskId: run.taskId,
+                          ...(run.sessionId ? { sessionId: run.sessionId } : {}),
+                        })
+                    }}
+                  />
+                </HostProvider>
+              ) : null}
+            </div>
+          ) : null
+        }
+      />
     </div>
   )
 }
@@ -923,7 +909,7 @@ const ROUTINE_IDEAS = [
 /** No routine on any host: what routines are for, a few ideas, and the way to make the first one. */
 function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () => void }) {
   return (
-    <Empty className="routines-empty mt-6 border border-dashed border-line">
+    <Empty className="routines-empty mt-10">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <CalendarClock />

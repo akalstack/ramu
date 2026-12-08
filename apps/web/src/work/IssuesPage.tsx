@@ -1,3 +1,4 @@
+import { ListDetail } from '@/components/list-detail'
 import { useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
@@ -26,7 +27,6 @@ import { DeviceIcon } from '@/components/device-icon'
 import { Combobox } from '@/components/combobox'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
-import { SectionEmpty } from '../navigation/SectionLayout'
 import { t, useLanguage } from '../i18n'
 import { timeAgo, type MenuEntry } from '../Menu'
 import { useComputers } from '../workspace/computers'
@@ -192,14 +192,11 @@ export function IssuesPage() {
         }
         actions={
           <>
-            <span className="truncate text-caption text-(--text-3)">
-              {t('Assigned to you, mentioning you or in your projects')}
-            </span>
             <Button
               variant="ghost"
               size="icon-sm"
               aria-label={t('Refresh issues')}
-              title={t('Refresh')}
+              title={t('Assigned to you, mentioning you or in your projects')}
               disabled={refreshing}
               onClick={() => void refresh()}
             >
@@ -208,77 +205,73 @@ export function IssuesPage() {
           </>
         }
       />
-      <div className="flex min-h-0 flex-1">
-        <section
-          aria-label={t('Issues')}
-          className="flex min-h-0 w-[min(620px,50%)] min-w-[360px] flex-none flex-col border-r border-(--line)"
-        >
-          <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
-            {trackers.length > 0 && (
-              <ChipMenu
-                label={t('Tracker')}
-                value={tracker}
-                onChange={setTracker}
-                options={[
-                  { value: ALL, label: t('All trackers') },
-                  ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
-                ]}
-              />
+      <ListDetail
+        label={t('Issues')}
+        onClose={() => setSelected(null)}
+        list={
+          <>
+            {(trackers.length > 0 || projects.length > 0) && (
+              <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
+                {trackers.length > 0 && (
+                  <ChipMenu
+                    label={t('Tracker')}
+                    value={tracker}
+                    onChange={setTracker}
+                    options={[
+                      { value: ALL, label: t('All trackers') },
+                      ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
+                    ]}
+                  />
+                )}
+                {projects.length > 0 && (
+                  <Combobox
+                    bare
+                    label={t('Project')}
+                    searchPlaceholder={t('Search projects')}
+                    value={project}
+                    onChange={setProject}
+                    className={cn(CHIP_CLASS, 'max-w-44')}
+                    options={[
+                      { value: ALL, label: t('All projects') },
+                      ...projects.map((name) => ({ value: name, label: name })),
+                    ]}
+                  />
+                )}
+              </div>
             )}
-            {projects.length > 0 && (
-              <Combobox
-                bare
-                label={t('Project')}
-                searchPlaceholder={t('Search projects')}
-                value={project}
-                onChange={setProject}
-                className={cn(CHIP_CLASS, 'max-w-44')}
-                options={[
-                  { value: ALL, label: t('All projects') },
-                  ...projects.map((name) => ({ value: name, label: name })),
-                ]}
-              />
-            )}
-            <span className="ml-auto flex-none text-caption text-(--text-3) tabular-nums">
-              {state === 'open'
-                ? t('{0} open', { '0': shown.length })
-                : state === 'closed'
-                  ? t('{0} closed', { '0': shown.length })
-                  : t('{0} issues', { '0': shown.length })}
-            </span>
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3">
-            {errors.map((error) => (
-              <p
-                key={error.key}
-                role="status"
-                className="m-0 mt-2 flex min-h-8 items-center gap-2 rounded-(--radius-s) bg-(--sunken) px-2.5 py-1.5 text-caption text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)]"
-              >
-                <StatusGlyph status="failed" size={12} label={null} />
-                <span className="min-w-0 flex-1">{error.text}</span>
-              </p>
-            ))}
-            {loading && !shown.length && <ContentSkeleton />}
-            {groups.map((group) => (
-              <section key={group.tracker} aria-label={trackerName(group.tracker)} className="flex flex-col">
-                <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
-                  <TrackerMark tracker={group.tracker} />
-                  {trackerName(group.tracker)}
-                  <span className="font-normal text-(--text-3) tabular-nums">{group.rows.length}</span>
-                </h2>
-                {group.rows.map(row)}
-              </section>
-            ))}
-            {!loading && !shown.length && (
-              <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
-                {state === 'open' ? t('No open issues') : state === 'closed' ? t('No closed issues') : t('No issues')}
-              </p>
-            )}
-            {noTracker && <ConnectTrackers />}
-          </div>
-        </section>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
-          {open ? (
+            <div className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3">
+              {errors.map((error) => (
+                <p
+                  key={error.key}
+                  role="status"
+                  className="m-0 mt-2 flex min-h-8 items-center gap-2 rounded-(--radius-s) bg-(--sunken) px-2.5 py-1.5 text-caption text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)]"
+                >
+                  <StatusGlyph status="failed" size={12} label={null} />
+                  <span className="min-w-0 flex-1">{error.text}</span>
+                </p>
+              ))}
+              {loading && !shown.length && <ContentSkeleton />}
+              {groups.map((group) => (
+                <section key={group.tracker} aria-label={trackerName(group.tracker)} className="flex flex-col">
+                  <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
+                    <TrackerMark tracker={group.tracker} />
+                    {trackerName(group.tracker)}
+                    <span className="font-normal text-(--text-3) tabular-nums">{group.rows.length}</span>
+                  </h2>
+                  {group.rows.map(row)}
+                </section>
+              ))}
+              {!loading && !shown.length && (
+                <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
+                  {state === 'open' ? t('No open issues') : state === 'closed' ? t('No closed issues') : t('No issues')}
+                </p>
+              )}
+              {noTracker && <ConnectTrackers />}
+            </div>
+          </>
+        }
+        detail={
+          open ? (
             <IssueView
               key={open.issue.url}
               row={open}
@@ -286,15 +279,9 @@ export function IssuesPage() {
               hostName={hostName(open.host)}
               source={sourceOf(open.host)}
             />
-          ) : (
-            <SectionEmpty
-              icon={<CircleDot />}
-              title={shown.length ? t('Choose an issue') : t('No issues here')}
-              detail={t('Issues assigned to you, mentioning you or in your projects are listed here.')}
-            />
-          )}
-        </div>
-      </div>
+          ) : null
+        }
+      />
     </div>
   )
 }

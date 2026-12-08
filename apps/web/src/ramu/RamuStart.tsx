@@ -1,3 +1,4 @@
+import { MorningBriefCard } from './MorningBriefCard'
 import { cn } from 'cn'
 import { StartMark } from '@/components/start-mark'
 import { startMark } from '@ramu/shared/startMark'
@@ -123,6 +124,7 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
         <p className="m-0 text-control text-muted-foreground">{intro(topic, threads.length)}</p>
       </div>
       {!topic && <ChatFacts topic={null} />}
+      {!topic && <MorningBriefCard hosts={[host.id]} />}
       <div className="flex flex-wrap gap-1.5" aria-label={t('Things to ask')}>
         {prompts.map((prompt) => (
           <Button
@@ -136,6 +138,21 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
           </Button>
         ))}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Today's morning brief at the top of Ramu's main chat, the one place it shows; a topic's chat has none. Absent before
+ * the brief goes out and once it is put away.
+ */
+export function MainChatBrief({ taskId }: { taskId: string }) {
+  const host = useHost()
+  const topics = useRamuTopics(host.id)
+  if (!topics.data || topics.data.some((entry) => entry.taskId === taskId)) return null
+  return (
+    <div className="mx-auto w-full max-w-[640px] px-6 pt-4 pb-2">
+      <MorningBriefCard hosts={[host.id]} />
     </div>
   )
 }

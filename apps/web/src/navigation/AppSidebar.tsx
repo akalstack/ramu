@@ -30,7 +30,7 @@ const PLACES: Record<Place, { label: string; Icon: ComponentType<{ size?: number
   pulls: { label: 'Pull requests', Icon: GitPullRequest },
   issues: { label: 'Issues', Icon: CircleDot },
   routines: { label: 'Routines', Icon: CalendarClock },
-  artifacts: { label: 'Docs', Icon: FileText },
+  artifacts: { label: 'Artifacts', Icon: FileText },
 }
 
 /** What the places say beside their names: threads at work, what waits on the person, pull requests waiting. */

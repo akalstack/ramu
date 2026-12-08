@@ -190,14 +190,3 @@ export function ListRow({
     </RowButton>
   )
 }
-
-/** The center when nothing in a section's list is chosen yet. */
-export function SectionEmpty({ icon, title, detail }: { icon: ReactNode; title: string; detail?: string }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-muted-foreground">
-      <span className="[&_svg]:size-6">{icon}</span>
-      <p className="m-0 text-control font-medium text-foreground">{title}</p>
-      {detail && <p className="m-0 max-w-[360px] text-caption">{detail}</p>}
-    </div>
-  )
-}

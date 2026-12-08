@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { KeyHints, type KeyHint } from '@/components/key-hints'
+import { ListDetail } from '@/components/list-detail'
 import { TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
 import { laterUntil, type LaterChoice } from '@ramu/shared/needsYouLater'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -9,7 +9,7 @@ import { ContentSkeleton } from '@/components/content-skeleton'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { CircleCheck, Clock, Inbox, Sparkles, Sunrise } from '@/icons'
+import { CircleCheck, Clock, Inbox, Sparkles } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
@@ -18,7 +18,6 @@ import { timeAgo } from '../Menu'
 import { HostProvider } from '../workspace/HostProvider'
 import { useComputers } from '../workspace/computers'
 import { useLearningReviews } from '../learning/learningQueries'
-import { MorningBriefCard, briefLine, useCombinedBrief } from '../ramu/MorningBriefCard'
 import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
 import { HostNotice, NeedsYouDetail, NeedsYouEmpty, NeedsYouTabsList } from './NeedsYouParts'
 import { LearningReviewList } from './LearningReviews'
@@ -30,14 +29,12 @@ import { useTriageItems, type TriageItem } from './triageItems'
 import { PaneApproval } from './PendingInput'
 import { NEEDS_YOU_TAB_EVENT } from './NeedsYouList'
 
-const BRIEF_ID = 'brief'
-
 /**
- * Needs you's center: a triage inbox across every host. **Waiting** opens on one row for the morning brief, then what
- * waits on the person in Decide → Failed → Ready for review → Gone quiet, as plain rows; the selected one's details and
- * actions are in the pane beside them. J and K move, A allows or answers, D denies or dismisses, L puts it in Later
- * until tomorrow and Enter opens its thread. **Later** lists what was put away and when it comes back; **Learned**
- * holds learning reviews, the rules learned from a repeated Later, and what Ship did on its own is in the brief.
+ * Needs you's center: a triage inbox across every host. **Waiting** lists what waits on the person in Decide → Failed →
+ * Ready for review → Gone quiet, as plain rows; the selected one's details and actions are in the pane beside them. J
+ * and K move, A allows or answers, D denies or dismisses, L puts it in Later until tomorrow and Enter opens its thread.
+ * **Later** lists what was put away and when it comes back; **Learned** holds learning reviews, the rules learned from
+ * a repeated Later and what Ship did on its own. The morning brief lives in Ramu's chat only.
  */
 export function NeedsYouPage() {
   useLanguage()
@@ -98,7 +95,7 @@ export function NeedsYouPage() {
         tabs={<NeedsYouTabsList tabs={tabs} />}
       />
       <TabsContent value="waiting" className="flex min-h-0 flex-1">
-        <Waiting triage={triage} hosts={connected} pending={pending} notices={notices} />
+        <Waiting triage={triage} pending={pending} notices={notices} />
       </TabsContent>
       <TabsContent value="later" className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-6 pt-5 pb-10">
@@ -129,6 +126,7 @@ export function NeedsYouPage() {
             learned={people}
             {...(many ? { where: (computerId: string) => pc(computerId)?.name ?? '' } : {})}
           />
+          <ShipActivityList />
           {!pending &&
             !model.learningReviews.length &&
             !people.length &&
@@ -149,31 +147,12 @@ export function NeedsYouPage() {
 
 type Triage = ReturnType<typeof useTriageItems>
 
-/** Waiting: the brief row, the groups and the detail pane, with the keys. */
-function Waiting({
-  triage,
-  hosts,
-  pending,
-  notices,
-}: {
-  triage: Triage
-  hosts: string[]
-  pending: boolean
-  notices: ReactNode
-}) {
+/** Waiting: the groups and, once a row is chosen, its detail pane. */
+function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolean; notices: ReactNode }) {
   useLanguage()
   const viewOnly = useViewOnly()
-  const card = useCombinedBrief(hosts)
-  const finished = triage.finished
-  const briefReason = [
-    card ? briefLine(card) : '',
-    finished ? t('{0} finished since your last visit', { 0: finished }) : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const hasBrief = !!card || finished > 0
   const ordered = [...triage.groups.flatMap((entry) => entry.items), ...triage.offline]
-  const ids = [...(hasBrief ? [BRIEF_ID] : []), ...ordered.map((item) => item.id)]
+  const ids = ordered.map((item) => item.id)
   const [chosen, setChosen] = useState<string | null>(null)
   const lastIndex = useRef(0)
   // The chosen row, or the one that moved into its place once it was dealt with.
@@ -274,85 +253,56 @@ function Waiting({
   const empty = !pending && !triage.items.count && !triage.offline.length
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1">
-      <div
-        className="flex min-h-0 w-[min(560px,48%)] min-w-[320px] flex-none flex-col gap-1 overflow-auto border-r border-(--line) px-3 pt-3 pb-8"
-        aria-label={t('Waiting')}
-        role="list"
-      >
-        {notices}
-        {/* Nothing is drawn above the rows while hosts answer: a line there would push the row under the pointer down. */}
-        {pending && !triage.groups.length && <ContentSkeleton rows={3} label={t('Loading…')} />}
-        {hasBrief && (
-          <Row
-            data-triage-id={BRIEF_ID}
-            lead={<Sunrise size={16} />}
-            title={t('Morning brief')}
-            reason={briefReason}
-            selected={selected === BRIEF_ID}
-            onClick={() => setChosen(BRIEF_ID)}
-            className="mb-2 border border-(--line)"
-          />
-        )}
-        {triage.groups.map(({ group, items }) => (
-          <section key={group} aria-label={t(TRIAGE_TITLES[group])} className="flex flex-col">
-            <h2 className="m-0 px-2 pt-3 pb-1 text-caption font-medium text-muted-foreground">
-              {t(TRIAGE_TITLES[group])}
-            </h2>
-            {items.map(row)}
-          </section>
-        ))}
-        {pending && triage.groups.length > 0 && (
-          <p role="status" className="m-0 px-2 pt-3 text-caption text-muted-foreground">
-            {t('Loading…')}
-          </p>
-        )}
-        {triage.offline.length > 0 && (
-          // What this window last saw on hosts it cannot reach: listed apart and left out of the count.
-          <section aria-label={t('Last seen on offline hosts')} className="flex flex-col">
-            <h2 className="m-0 px-2 pt-3 pb-1 text-caption font-medium text-muted-foreground">
-              {t('Last seen on offline hosts')}
-            </h2>
-            {triage.offline.map(row)}
-          </section>
-        )}
-        {empty && (
-          <NeedsYouEmpty
-            icon={<CircleCheck />}
-            title={t('Nothing waits on you')}
-            detail={t('Questions, approvals and anything else that needs you show up here.')}
-          />
-        )}
-      </div>
-      <div ref={pane} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-        <div className="flex w-full max-w-[720px] flex-1 flex-col gap-5 px-8 pt-6 pb-6">
-          {selected === BRIEF_ID ? (
-            <BriefPane hosts={hosts} />
-          ) : item ? (
-            <ItemPane key={item.id} item={item} viewOnly={viewOnly} onLater={(choice) => later(item, choice)} />
-          ) : (
-            !empty && (
+      <ListDetail
+        onClose={() => setChosen(null)}
+        list={
+          <div
+            className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-3 pt-3 pb-8"
+            aria-label={t('Waiting')}
+            role="list"
+          >
+            {notices}
+            {/* Nothing is drawn above the rows while hosts answer: a line there would push the row under the pointer down. */}
+            {pending && !triage.groups.length && <ContentSkeleton rows={3} label={t('Loading…')} />}
+            {triage.groups.map(({ group, items }) => (
+              <section key={group} aria-label={t(TRIAGE_TITLES[group])} className="flex flex-col">
+                <h2 className="m-0 px-2 pt-3 pb-1 text-caption font-medium text-muted-foreground">
+                  {t(TRIAGE_TITLES[group])}
+                </h2>
+                {items.map(row)}
+              </section>
+            ))}
+            {pending && triage.groups.length > 0 && (
+              <p role="status" className="m-0 px-2 pt-3 text-caption text-muted-foreground">
+                {t('Loading…')}
+              </p>
+            )}
+            {triage.offline.length > 0 && (
+              // What this window last saw on hosts it cannot reach: listed apart and left out of the count.
+              <section aria-label={t('Last seen on offline hosts')} className="flex flex-col">
+                <h2 className="m-0 px-2 pt-3 pb-1 text-caption font-medium text-muted-foreground">
+                  {t('Last seen on offline hosts')}
+                </h2>
+                {triage.offline.map(row)}
+              </section>
+            )}
+            {empty && (
               <NeedsYouEmpty
-                icon={<Inbox />}
-                title={t('Nothing selected')}
-                detail={t('Choose a row to see it here.')}
+                icon={<CircleCheck />}
+                title={t('Nothing waits on you')}
+                detail={t('Questions, approvals and anything else that needs you show up here.')}
               />
-            )
-          )}
-          {!viewOnly && ids.length > 0 && <KeyHints hints={HINTS} className="mt-auto border-t border-(--line) pt-3" />}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** The brief in full: the morning brief card and what Ship did on its own. */
-function BriefPane({ hosts }: { hosts: string[] }) {
-  useLanguage()
-  return (
-    <div className="flex flex-col gap-5">
-      <h1 className="m-0 text-[length:var(--font-heading)] font-semibold">{t('Morning brief')}</h1>
-      <MorningBriefCard hosts={hosts} />
-      <ShipActivityList />
+            )}
+          </div>
+        }
+        detail={
+          item ? (
+            <div ref={pane} className="flex w-full max-w-[720px] flex-1 flex-col gap-5 px-8 pt-6 pb-6">
+              <ItemPane key={item.id} item={item} viewOnly={viewOnly} onLater={(choice) => later(item, choice)} />
+            </div>
+          ) : null
+        }
+      />
     </div>
   )
 }
@@ -454,11 +404,3 @@ function LaterChoices({ disabled, onLater }: { disabled: boolean; onLater: (choi
     </span>
   )
 }
-
-const HINTS: KeyHint[] = [
-  [['J', 'K'], 'move'],
-  [['A'], 'allow or answer'],
-  [['D'], 'deny or dismiss'],
-  [['L'], 'later'],
-  [['↵'], 'open thread'],
-]
