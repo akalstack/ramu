@@ -1,3 +1,4 @@
+import { forgeBrand } from '@ramu/shared/brands'
 import {
   FORGE_NAMES,
   PULL_REQUEST_STAGE_LABEL,
@@ -9,16 +10,18 @@ import { font, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { T } from './ui'
 import { ListRow } from './ListRow'
+import { BrandIcon } from './Logos'
 import { PullRequestGlyph } from './PullRequestParts'
-import { pullRequestRepoLabel, pullRequestRowWord } from '../runtime/pullRequestList'
+import { checksAside, diffCount, pullRequestRepoLabel, pullRequestRowWord } from '../runtime/pullRequestList'
 
 /** Where the row's text starts after its 36pt glyph tile, so dividers start at the text as the other lists do. */
 export const PULL_REQUEST_ROW_TEXT_INSET = 16 + 36 + 12
 
 /**
  * One pull request in the list, in the phone's 60pt row: its shape tinted by its stage, the title with when it last
- * changed, then the stage in its colour (or the review asked of you), the repository and number, on whom it waits, its
- * host when there are several and its size. A tap opens it; a long press opens its detail sheet with the rest.
+ * changed, then the stage in its colour (or the review asked of you), failing or running checks in words when the stage
+ * is about something else, the service's mark before the repository and number, its host when there are several and its
+ * size, a big one in thousands. A tap opens it; a long press opens its detail sheet with the rest.
  */
 export function PullRequestListRow({
   row,
@@ -53,6 +56,7 @@ export function PullRequestListRow({
     .filter(Boolean)
     .join(' · ')
   const sized = pr.additions !== undefined && pr.deletions !== undefined
+  const checks = checksAside(row) ? (pr.checks === 'failure' ? 'failure' : 'pending') : null
   return (
     <ListRow
       lead={<PullRequestGlyph pr={pr} stage={row.stage} size={18} color={c[lead.tone]} />}
@@ -61,12 +65,19 @@ export function PullRequestListRow({
       wordTone={lead.tone}
       reason={
         <>
-          {`· ${where}`}
+          {checks ? (
+            <T size={font.rowSecondary} tone={checks === 'failure' ? 'bad' : 'run'}>
+              {`· ${say(checks === 'failure' ? 'Checks failing' : 'Checks running')} `}
+            </T>
+          ) : null}
+          {'· '}
+          <BrandIcon brand={forgeBrand(row.service)} size={12} />
+          {` ${where}`}
           {sized ? (
             <>
               {' · '}
-              <T size={font.rowSecondary} tone="ok">{`+${pr.additions}`}</T>{' '}
-              <T size={font.rowSecondary} tone="bad">{`−${pr.deletions}`}</T>
+              <T size={font.rowSecondary} tone="ok">{`+${diffCount(pr.additions!)}`}</T>{' '}
+              <T size={font.rowSecondary} tone="bad">{`−${diffCount(pr.deletions!)}`}</T>
             </>
           ) : null}
         </>
@@ -78,6 +89,7 @@ export function PullRequestListRow({
         pullRequestRepoLabel(row),
         FORGE_NAMES[row.service],
         waiting ?? say(PULL_REQUEST_STAGE_LABEL[row.stage]),
+        checks ? say(checks === 'failure' ? 'Checks failing' : 'Checks running') : null,
         hostName ? say('On {0}', { 0: hostName }) : null,
         thread ? say('In {0}', { 0: thread.title }) : null,
       ]

@@ -33,6 +33,9 @@ export const checksAside = (row: Pick<MergedPullRequestRow, 'stage' | 'pr'>) =>
   row.stage !== 'checks-pending' &&
   (row.pr.checks === 'failure' || row.pr.checks === 'pending')
 
+/** A diff's line count as a row shows it: whole below ten thousand, then in thousands (42k), as the desktop's list does. */
+export const diffCount = (lines: number) => (lines < 10_000 ? String(lines) : `${Math.round(lines / 1000)}k`)
+
 /** The phone's filter chips: All open first, since it lists every open one grouped by whose move it is. */
 export const PHONE_PULL_REQUEST_FILTERS: PullRequestFilter[] = [
   'open',

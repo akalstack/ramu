@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   PHONE_PULL_REQUEST_FILTERS,
   checksAside,
+  diffCount,
   hiddenAccess,
   offlineHosts,
   pullRequestRepoLabel,
@@ -61,4 +62,11 @@ test('a row leads with a review asked of you, else its stage in the stage colour
   assert.deepEqual(pullRequestRowWord(row(1, 'mine', 'checks-failing')), { word: 'Checks failing', tone: 'bad' })
   assert.deepEqual(pullRequestRowWord(row(1, 'mine', 'changes-requested')), { word: 'Changes requested', tone: 'need' })
   assert.deepEqual(pullRequestRowWord(row(1, 'other', 'draft')), { word: 'Draft', tone: 'text2' })
+})
+
+test('a big diff reads in thousands, a small one in full', () => {
+  assert.equal(diffCount(0), '0')
+  assert.equal(diffCount(9999), '9999')
+  assert.equal(diffCount(10_000), '10k')
+  assert.equal(diffCount(41_600), '42k')
 })
