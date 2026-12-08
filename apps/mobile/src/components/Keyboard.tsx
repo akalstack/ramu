@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Dimensions,
   Keyboard,
-  LayoutAnimation,
   Platform,
   StyleSheet,
   UIManager,
@@ -78,41 +77,6 @@ export function useKeyboardHeight(onWillMove?: (to: number) => void) {
     }
   }, [])
   return { height }
-}
-
-/**
- * Bottom padding that keeps in-flow content (not floating chrome) snug above the keyboard, laid out with the keyboard's
- * own animation, the way KeyboardAvoidingView does it. Measured from the screen's bottom edge, so it is right inside
- * page sheets too, where KeyboardAvoidingView needs a guessed offset. The home-indicator padding is taken back out.
- */
-export function useKeyboardInset() {
-  const insets = useSafeAreaInsets()
-  const [height, setHeight] = useState(0)
-  useEffect(() => {
-    const move = (to: number, duration: number) => {
-      if (duration)
-        LayoutAnimation.configureNext({ duration, update: { duration, type: LayoutAnimation.Types.keyboard } })
-      setHeight(to)
-    }
-    if (Platform.OS === 'android') {
-      const show = Keyboard.addListener('keyboardDidShow', (e) => move(e.endCoordinates.height, 220))
-      const hide = Keyboard.addListener('keyboardDidHide', () => move(0, 220))
-      return () => {
-        show.remove()
-        hide.remove()
-      }
-    }
-    if (Platform.OS !== 'ios') return
-    const frame = Keyboard.addListener('keyboardWillChangeFrame', (e) =>
-      move(Math.max(0, Dimensions.get('screen').height - e.endCoordinates.screenY), e.duration),
-    )
-    const hide = Keyboard.addListener('keyboardWillHide', (e) => move(0, e.duration))
-    return () => {
-      frame.remove()
-      hide.remove()
-    }
-  }, [])
-  return height ? Math.max(0, height - Math.max(0, insets.bottom - space.s)) : 0
 }
 
 /**
@@ -194,7 +158,7 @@ function NativeLift({
 /**
  * In-flow content kept snug above the keyboard. Its bottom padding follows the keyboard's own frame on the UI thread,
  * every frame, so the content and anything centred in it move with the keys and never run ahead or snap back. The
- * home-indicator padding the content carries is taken back out, as useKeyboardInset does. `gap` is the space kept
+ * home-indicator padding the content carries is taken back out. `gap` is the space kept
  * below the content while the keyboard is down; the rising keyboard takes it over instead of the two adding up.
  */
 export function KeyboardPadding({
@@ -220,7 +184,8 @@ export function KeyboardPadding({
 }
 
 function WebPadding({ style, gap, children }: { style?: StyleProp<ViewStyle>; gap: number; children: ReactNode }) {
-  return <View style={[style, { paddingBottom: Math.max(gap, useKeyboardInset()) }]}>{children}</View>
+  // A browser lays the page out around its own keyboard, so only the resting gap is kept.
+  return <View style={[style, { paddingBottom: gap }]}>{children}</View>
 }
 
 function NativePadding({

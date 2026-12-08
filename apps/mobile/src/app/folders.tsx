@@ -37,7 +37,7 @@ import { useClone } from '../components/useClone'
 import { childPath, repositoryCloneUrl } from '../runtime/cloneRepository'
 import { Header, Screen, GlassButton, PageLegendList, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
-import { useKeyboardInset } from '../components/Keyboard'
+import { KeyboardPadding } from '../components/Keyboard'
 import { Button, Chip, Divider, IconButton, ROW_INSET, Row, SectionLabel, T, tap } from '../components/ui'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
@@ -62,7 +62,6 @@ export default function HostFolders() {
   const router = useRouter()
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
-  const keyboard = useKeyboardInset()
   const params = useLocalSearchParams<{
     clone?: string
     forge?: string
@@ -510,15 +509,12 @@ export default function HostFolders() {
       />
       {/* The one thing this screen is for, always in reach: add, choose or clone into the folder in view. */}
       {listing ? (
-        <View
-          style={{
-            borderTopWidth: 0.5,
-            borderTopColor: c.line2,
-            paddingTop: space.s,
-            paddingBottom: keyboard ? keyboard + space.s : Math.max(insets.bottom, space.s),
-          }}
+        // Follows the keyboard on the UI thread; the column keeps space.s between the bar and the keys.
+        <KeyboardPadding
+          style={{ borderTopWidth: 0.5, borderTopColor: c.line2, paddingTop: space.s }}
+          gap={Math.max(insets.bottom, space.s) - space.s}
         >
-          <ReadableColumn style={{ paddingHorizontal: space.l, gap: 6 }}>
+          <ReadableColumn style={{ paddingHorizontal: space.l, gap: 6, paddingBottom: space.s }}>
             {cloning ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48 }}>
                 <ActivityIndicator size="small" color={c.accent} />
@@ -573,7 +569,7 @@ export default function HostFolders() {
                     : listing.path}
             </T>
           </ReadableColumn>
-        </View>
+        </KeyboardPadding>
       ) : null}
       {deliverySheet}
     </Screen>

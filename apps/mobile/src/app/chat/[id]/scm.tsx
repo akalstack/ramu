@@ -6,7 +6,7 @@ import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { workHref } from '../../../runtime/places'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Pressable, TextInput, View } from 'react-native'
-import { useKeyboardInset } from '../../../components/Keyboard'
+import { KeyboardPadding } from '../../../components/Keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -346,7 +346,6 @@ export default function SourceControl() {
   const router = useRouter()
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
-  const keyboard = useKeyboardInset()
   const { id } = useLocalSearchParams<{ id: string }>()
   const chat = useChat(id)
   const store = useStore()
@@ -1090,7 +1089,7 @@ export default function SourceControl() {
         }
         right={<HeaderButton icon={Ellipsis} label={tr('Source control actions')} onPress={() => setSheet('menu')} />}
       />
-      {/* The commit box rides the keyboard like the thread composer: padding measured from the screen's bottom edge. */}
+      {/* The commit box rides the keyboard like the thread composer: padding that follows the keyboard on the UI thread. */}
       <View style={{ flex: 1 }}>
         <PageLegendList
           data={changeRows}
@@ -1441,16 +1440,12 @@ export default function SourceControl() {
           }
         />
         {tab === 'changes' && binding && !binding.notGit && !gates.operation ? (
-          <View
-            style={{
-              backgroundColor: c.surface,
-              borderTopWidth: 0.5,
-              borderTopColor: c.line2,
-              paddingTop: space.s,
-              paddingBottom: keyboard ? keyboard + space.s : Math.max(insets.bottom, space.s),
-            }}
+          // Follows the keyboard on the UI thread; the column keeps space.s between the box and the keys.
+          <KeyboardPadding
+            style={{ backgroundColor: c.surface, borderTopWidth: 0.5, borderTopColor: c.line2, paddingTop: space.s }}
+            gap={Math.max(insets.bottom, space.s) - space.s}
           >
-            <ReadableColumn style={{ gap: space.s, paddingHorizontal: space.l }}>
+            <ReadableColumn style={{ gap: space.s, paddingHorizontal: space.l, paddingBottom: space.s }}>
               {/* The draft button stays on the last line as the message grows, centred on a single line. */}
               <View
                 style={{
@@ -1575,7 +1570,7 @@ export default function SourceControl() {
                           )}
               </T>
             </ReadableColumn>
-          </View>
+          </KeyboardPadding>
         ) : null}
       </View>
 
