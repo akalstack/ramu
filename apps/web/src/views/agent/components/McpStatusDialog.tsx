@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { mcpStatusLabel } from '@ramu/shared/mcp'
+import { mcpSignInOutcome, mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { Dialog } from '../../../Menu'
 import { Button } from '@/components/desktop-button'
@@ -7,6 +7,7 @@ import { Input } from '@/components/desktop-input'
 import { ramu } from '../../../ipc'
 import { RefreshCw, Settings } from '@/icons'
 import { useHost } from '../../../workspace/HostProvider'
+import { useHostRuntime } from '../../../workspace/workspace'
 import { openToolSettings } from '../../../connectors/openToolSettings'
 import { t, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
@@ -29,17 +30,19 @@ const dot = (status: string) =>
 export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   useLanguage()
   const { invoke, isLocal } = useHost()
+  const { on } = useHostRuntime()
   const [status, setStatus] = useState<AgentMcpStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const revision = useRef(0)
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<AgentMcpStatus | undefined> => {
     const request = ++revision.current
     setBusy(true)
     setError(null)
     try {
       const next = await invoke('agent.mcpStatus', sessionId)
       if (revision.current === request) setStatus(next)
+      return next
     } catch (reason) {
       if (revision.current === request) setError(errorText(reason))
     } finally {
@@ -53,6 +56,14 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
     void load()
     return invalidate
   }, [load, invalidate])
+  // The host says when this thread's connections change, such as a sign-in finishing from another device.
+  useEffect(
+    () =>
+      on('agent:mcp', (change) => {
+        if (change.sessionId === sessionId) void load()
+      }),
+    [on, sessionId, load],
+  )
   const reconnect = async (name?: string) => {
     const request = ++revision.current
     setBusy(true)
@@ -69,7 +80,7 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
   }
   // A sign-in under way: its page is open in the browser. From another device the page cannot return to the host,
   // so the address it ended on is pasted here instead.
-  const [signingIn, setSigningIn] = useState<{ name: string; paste: boolean } | null>(null)
+  const [signingIn, setSigningIn] = useState<{ name: string; paste: boolean; finishing?: boolean } | null>(null)
   const [returned, setReturned] = useState('')
   const signIn = async (name: string) => {
     setBusy(true)
@@ -88,13 +99,18 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
   }
   const finishSignIn = async () => {
     if (!signingIn) return
+    const { name } = signingIn
     setBusy(true)
     setError(null)
+    setSigningIn({ name, paste: false, finishing: true })
     try {
-      await invoke('agent.finishMcpSignIn', sessionId, signingIn.name, returned.trim())
-      setSigningIn(null)
-      await load()
+      await invoke('agent.finishMcpSignIn', sessionId, name, returned.trim())
+      const next = await load()
+      const outcome = mcpSignInOutcome(next, name)
+      if (outcome !== 'connecting') setSigningIn(null)
+      if (outcome === 'needs-auth') setError(t('Signing in did not finish. Try again.'))
     } catch (reason) {
+      setSigningIn({ name, paste: true })
       setError(errorText(reason))
     } finally {
       setBusy(false)
@@ -112,8 +128,7 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
     }
   }, [signingName, load])
   useEffect(() => {
-    if (signingName && status?.servers.some((server) => server.name === signingName && server.status === 'connected'))
-      setSigningIn(null)
+    if (signingName && mcpSignInOutcome(status, signingName) === 'done') setSigningIn(null)
   }, [signingName, status])
   const label = (value: string) => t(mcpStatusLabel(value))
   // What the status can and cannot tell, said once in a quiet line instead of a paragraph per caveat.
@@ -220,10 +235,12 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
                     )}
                     {signingIn?.name === server.name && (
                       <div className="flex flex-col gap-1.5 pl-[18px]">
-                        <p className="m-0 text-caption text-muted-foreground">
-                          {signingIn.paste
-                            ? t('After you allow access, copy the address your browser ended on and paste it here.')
-                            : t('Finish signing in in your browser. This updates when it is done.')}
+                        <p role="status" className="m-0 text-caption text-muted-foreground">
+                          {signingIn.finishing
+                            ? t('Signing in…')
+                            : signingIn.paste
+                              ? t('After you allow access, copy the address your browser ended on and paste it here.')
+                              : t('Finish signing in in your browser. This updates when it is done.')}
                         </p>
                         {signingIn.paste && (
                           <form

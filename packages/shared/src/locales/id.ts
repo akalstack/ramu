@@ -1475,6 +1475,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Finish signing in in your browser. This updates when it is done.':
     'Selesaikan masuk di browser kamu. Ini diperbarui setelah selesai.',
   'Address your browser ended on': 'Alamat terakhir di browser kamu',
+  'Signing in did not finish. Try again.': 'Proses masuk belum selesai. Coba lagi.',
   '{0} of {1} websites selected': '{0} dari {1} situs dipilih',
   'Search websites': 'Cari situs',
   'Select shown': 'Pilih yang tampil',

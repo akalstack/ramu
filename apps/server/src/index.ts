@@ -1062,6 +1062,7 @@ threadTitles.titleSettings = (thread) =>
   )
 agents.providerTitle = (sessionId, title) => void threadTitles.acceptProviderTitle(sessionId, title)
 agents.onProviderTitle = agents.providerTitle
+agents.onMcpChanged = (sessionId) => send('agent:mcp', { sessionId })
 // Live Activities update while Ramu is closed through this host's own Apple key when it has one, else through Ramu Link
 // with the host's Ramu account; signed out with no key, the phone updates them only while Ramu is open.
 const ownApnsKey = !!liveActivityApnsConfig()
