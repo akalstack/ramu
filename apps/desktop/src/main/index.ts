@@ -43,6 +43,7 @@ import {
   activityChannel,
 } from './hostInvoke'
 import { DeviceState } from './deviceState'
+import { STARTUP_COLORS_KEY, parseStartupColors } from '@ramu/shared/startupColors'
 import { ThemeImages } from './themeImages'
 import { DesktopVoice } from './voice'
 import { voiceErrorMessage } from '@ramu/shared/voice/bridge'
@@ -250,6 +251,13 @@ app.on('second-instance', (_event, argv) => {
 for (const arg of process.argv) receivePairLink(arg)
 if (app.isPackaged && !serviceOnly) app.setAsDefaultProtocolClient('ramu')
 
+/** Follows the saved appearance in native chrome, and returns the saved theme's window color for it. */
+function savedWindowColor(state: Record<string, string>) {
+  const choice = state.appearance
+  nativeTheme.themeSource = choice === 'system' || choice === 'light' ? choice : 'dark'
+  return parseStartupColors(state[STARTUP_COLORS_KEY])[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'].window
+}
+
 async function startServiceOnly() {
   const userData = app.getPath('userData')
   // With this off the service runs only while the app is open.
@@ -284,12 +292,16 @@ async function main() {
   app.on('window-all-closed', () => {
     if (shellWindowMade) app.quit()
   })
+  // The "Starting Ramu" window opens on the saved appearance and theme too. Read once here; the main window's own copy
+  // of the device state owns writes.
+  const loaderBackground = savedWindowColor(new DeviceState(join(userData, 'device-state.json')).snapshot())
   const runtime =
     e2eHeadless || launchedForPairing
       ? await ensureRuntime(userData, daemonPath)
       : await whileStarting(() => ensureRuntime(userData, daemonPath), {
           title: t('Starting Ramu…'),
           detail: t('The first start after installing or updating can take up to a minute.'),
+          background: loaderBackground,
         })
   const serviceIdle = () =>
     serviceIsIdle({
@@ -339,6 +351,7 @@ async function main() {
       await whileStarting(restartRuntime, {
         title: t('Updating Ramu…'),
         detail: t('The background service is restarting with the new version.'),
+        background: loaderBackground,
       })
     } else {
       const waiting = setInterval(() => {
@@ -443,7 +456,11 @@ async function main() {
             () => true,
             () => false,
           ),
-        { title: t('Updating Ramu…'), detail: t('Installing the update downloaded while Ramu was closed.') },
+        {
+          title: t('Updating Ramu…'),
+          detail: t('Installing the update downloaded while Ramu was closed.'),
+          background: loaderBackground,
+        },
       )
       // A build that fails to prepare starts as it is; the update stays offered in the status bar and Settings.
       if (prepared) {
@@ -632,6 +649,11 @@ async function main() {
     ) ?? ''
   // macOS takes the dock icon from the bundle, packaged or patched for development (scripts/dev-icon.mjs), so the glass icon is not replaced by a flat PNG.
 
+  // Device-wide UI state is shared by every window and is never buffered: it is tiny and idempotent.
+  const deviceState = new DeviceState(join(userData, 'device-state.json'))
+  // The appearance and the saved theme's window color are known before the window exists, so its first frame is
+  // already the color the page draws.
+  const windowColor = () => savedWindowColor(deviceState.snapshot())
   const windowFile = join(userData, 'main-window.json')
   const lastBounds = e2eHeadless ? null : savedBounds(windowFile)
   shellWindowMade = true
@@ -645,7 +667,7 @@ async function main() {
     title: 'Ramu',
     // Opened by an installed artifact's launcher, only that artifact's window shows; the Dock or Ramu brings this one.
     show: !e2eHeadless && !launchedForPairing && queuedArtifacts.length === 0,
-    backgroundColor: '#09090b',
+    backgroundColor: windowColor(),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 16, y: 16 } } : {}),
     webPreferences: {
@@ -698,7 +720,7 @@ async function main() {
   const artifactWindows = new ArtifactWindows({
     userData,
     preload: join(import.meta.dirname, '../preload/index.cjs'),
-    backgroundColor: () => (nativeTheme.shouldUseDarkColors ? '#09090b' : '#f3f3f5'),
+    backgroundColor: windowColor,
     load: async (window, query) => {
       // This window has the system's own title bar, so the page keeps no room for the macOS window buttons.
       window.webContents.on('dom-ready', () => window.webContents.send('ramu:window-chrome', { controlsInset: 0 }))
@@ -850,15 +872,12 @@ async function main() {
     // An artifact's own window follows the same hosts, and keeps only the events its artifact view listens to.
     for (const window of artifactWindows.all()) window.webContents.send(channel, payload, id)
   }
-  // Device-wide UI state is shared by every window and is never buffered: it is tiny and idempotent.
-  const deviceState = new DeviceState(join(userData, 'device-state.json'))
   // Native chrome (menus, dialogs, scrollbars, the pre-paint window color) follows the page's appearance choice.
   // While the desktop shows through, the page draws the window color itself over the system material.
   let seeThrough = false
   const applyAppearance = () => {
-    const choice = deviceState.snapshot().appearance
-    nativeTheme.themeSource = choice === 'system' || choice === 'light' ? choice : 'dark'
-    if (!seeThrough) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#09090b' : '#f3f3f5')
+    const color = windowColor()
+    if (!seeThrough) win.setBackgroundColor(color)
   }
   // A theme can let the desktop show through the window. macOS and Windows 11 blur it with a system material; elsewhere
   // the page keeps its solid colors and never asks.
@@ -2020,7 +2039,7 @@ async function main() {
     } catch {
       return
     }
-    if (key === 'appearance') applyAppearance()
+    if (key === 'appearance' || key === STARTUP_COLORS_KEY) applyAppearance()
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {
