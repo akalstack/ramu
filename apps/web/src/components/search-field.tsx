@@ -11,7 +11,7 @@ import { t } from '../i18n'
  * outside a layer, so these win with `!`.
  */
 const SMALL_INPUT =
-  'h-7! min-h-7! rounded-(--radius-chip)! border-transparent bg-hover! py-0! text-[length:var(--font-control)]! shadow-none! hover:bg-fill-hover! focus:bg-fill-hover!'
+  'h-7! min-h-7! rounded-(--radius-chip)! border-transparent bg-hover! py-0! text-[length:var(--font-control)]! shadow-none! hover:bg-fill-hover! focus:bg-fill-hover! focus-visible:ring-0!'
 
 /**
  * A filter field with its search mark, a clear button once it has text, and Escape to clear it. `size="sm"` is the
