@@ -19,7 +19,7 @@ export function ChatBreadcrumb({ task }: { task: Task }) {
   const topics = useRamuTopics(host.id, !!topicId && host.status !== 'offline').data ?? []
   const header = headerOf(ws, host.id, task)
   if (header.kind !== 'breadcrumb') return null
-  const name = topicId ? (topics.find((topic) => topic.id === topicId)?.title ?? t('Topic')) : t('Main chat')
+  const name = topicId ? (topics.find((topic) => topic.id === topicId)?.title ?? t('Topic')) : t('Ramu')
   return (
     <nav
       aria-label={t('Breadcrumb')}
