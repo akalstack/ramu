@@ -11,6 +11,7 @@ import {
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
 import { Button } from '@/components/desktop-button'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { StatusGlyph } from '@/components/status-glyph'
 import { CircleCheck, FileDiff, Target, X } from '@/icons'
 import { GoalPanel } from '../../../chat/GoalBar'
@@ -38,53 +39,57 @@ const GOAL_ROW_TONE: Record<GoalRowView['tone'], string> = {
   idle: 'text-muted-foreground',
 }
 
-const GOAL_ROW_BAR: Record<GoalRowView['tone'], string> = {
-  run: 'bg-(--run)',
-  need: 'bg-need',
-  ok: 'bg-ok',
-  idle: 'bg-(--text-3)',
-}
-
-/** The goal pinned under the thread's header: what it works toward, its state and turn progress, opening the inspector. */
-export function GoalRow({
+/**
+ * The thread's goal as a chip in its header: the target tinted by state, "Goal", and a short state or the turns run,
+ * with the objective on hover. It opens the inspector, where the goal reads in full with its controls.
+ */
+export function GoalChip({
   goal,
   limit,
+  open,
   onOpen,
 }: {
   goal: ChatGoal
   /** The goal's turn limit, from the goal or Settings; null is no limit. */
   limit: number | null
+  /** Whether the inspector holding the full goal is open. */
+  open: boolean
   onOpen: () => void
 }) {
   useLanguage()
   const row = goalRowStatus(goal, limit)
+  // Running goals show their turns as "3/10"; every other state names itself.
+  const short =
+    row.tone === 'run'
+      ? goal.turns > 0
+        ? limit
+          ? `${goal.turns}/${limit}`
+          : t('turn {0}', { 0: goal.turns })
+        : null
+      : t(row.label, row.values)
   return (
     <Button
       variant="ghost"
-      className="goal-row relative flex h-9 w-full min-w-0 flex-none cursor-default items-center justify-start gap-2 rounded-none border-0 border-b border-(--line) bg-(--fill) px-4 text-left text-control font-normal hover:bg-hover"
+      className={cn(
+        CHIP_CLASS,
+        'goal-chip max-w-[220px] flex-none gap-1.5 aria-pressed:bg-hover aria-pressed:text-foreground',
+      )}
+      aria-pressed={open}
+      aria-label={t('Goal: {0}', { 0: goal.objective })}
       title={goal.objective}
       onClick={onOpen}
     >
-      <Target size={14} className={cn('flex-none', GOAL_ROW_TONE[row.tone])} aria-hidden="true" />
-      <span className="flex-none font-semibold text-foreground">{t('Goal')}</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{goal.objective}</span>
-      <span className="flex flex-none items-center gap-1.5 text-caption tabular-nums text-muted-foreground">
-        <span className={row.tone === 'need' || row.tone === 'ok' ? GOAL_ROW_TONE[row.tone] : undefined}>
-          {t(row.label, row.values)}
-        </span>
-        {row.turns && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>{t(row.turns.label, row.turns.values)}</span>
-          </>
-        )}
-      </span>
-      {row.progress !== null && (
+      <Target size={13} className={cn('flex-none', GOAL_ROW_TONE[row.tone])} aria-hidden="true" />
+      <span className="text-foreground">{t('Goal')}</span>
+      {short && (
         <span
-          aria-hidden="true"
-          className={cn('pointer-events-none absolute bottom-0 left-0 h-[2px]', GOAL_ROW_BAR[row.tone])}
-          style={{ width: `${Math.round(row.progress * 100)}%` }}
-        />
+          className={cn(
+            'truncate tabular-nums',
+            row.tone === 'need' || row.tone === 'ok' ? GOAL_ROW_TONE[row.tone] : undefined,
+          )}
+        >
+          {short}
+        </span>
       )}
     </Button>
   )

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   DELIVERY_STEP_LABELS,
   NEXT_ACTION_LABELS,
-  PROGRESS_STEPS,
   nextAction,
   progressStep,
   threadLifecycle,
@@ -25,8 +24,6 @@ import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
 
-const STEP_LABELS = { running: 'Running', verified: 'Verified', delivered: 'Delivered' } as const
-
 /** Whether the thread has work of its own to review or deliver: its own branch, or checks Ramu saw pass. */
 const hasOwnWork = (task: Task) => !!task.branch || !!task.lifecycle?.verified || !!task.pullRequest
 
@@ -42,9 +39,9 @@ function focusAnswer() {
 }
 
 /**
- * The header's progress line, **Running → Verified → Delivered** with the current step bold, and the one next action:
- * **Answer**, **Review changes**, **Deliver**, **Open PR** or **Archive**. While it waits in a line to deliver, the line's
- * place opens the line itself.
+ * The header's one next action beside the lifecycle chip, which already names the step: **Answer**, **Review
+ * changes**, **Deliver**, **Open PR** or **Archive**. While it waits in a line to deliver, the line's place opens the
+ * line itself.
  */
 export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boolean }) {
   useLanguage()
@@ -79,17 +76,6 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   }
   return (
     <span className="flex flex-none items-center gap-2 no-drag [-webkit-app-region:no-drag]">
-      <span
-        className="hidden items-center gap-1 text-caption text-muted-foreground xl:flex"
-        aria-label={t('Progress: {0}', { 0: t(STEP_LABELS[current]) })}
-      >
-        {PROGRESS_STEPS.map((step, index) => (
-          <span key={step} className="flex items-center gap-1" aria-hidden="true">
-            {index > 0 && <span>→</span>}
-            <span className={cn(step === current && 'font-medium text-foreground')}>{t(STEP_LABELS[step])}</span>
-          </span>
-        ))}
-      </span>
       {task.delivery && <DeliveryLine task={task} />}
       {action && (
         <Button

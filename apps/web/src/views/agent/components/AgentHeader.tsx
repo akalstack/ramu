@@ -1,21 +1,14 @@
 import { rankHosts } from '@ramu/shared/continuation'
 import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
-import { useHost, useHostConnection } from '../../../workspace/HostProvider'
-import { useWorkspace, useWorkspaceTask } from '../../../workspace/workspace'
-import { useGitChanges } from '../../../git/useGitChangeCount'
-import { StatusGlyph } from '@/components/status-glyph'
-import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import {
   AppWindow,
   Bot,
   ArrowUpRight,
-  ChevronRight,
-  GitBranch,
   GitFork,
-  Laptop,
   LoaderCircle,
   MessageCircle,
   MoreHorizontal,
@@ -64,6 +57,7 @@ export function AgentHeader({
   bare = false,
   inspectorOpen,
   onToggleInspector,
+  goal,
 }: {
   history?: React.ReactNode
   sessionId: string
@@ -98,6 +92,8 @@ export function AgentHeader({
   /** The inspector on the right (Goal, Checks, Changes); absent where the view has none. */
   inspectorOpen?: boolean
   onToggleInspector?: () => void
+  /** The thread's goal chip, beside its title. */
+  goal?: React.ReactNode
 }) {
   useLanguage()
   const host = useHost()
@@ -154,7 +150,7 @@ export function AgentHeader({
   return (
     <div className={AGENT_HEADER_CLASS}>
       {history}
-      {!bare && taskId && <ThreadTitle taskId={taskId} />}
+      {goal}
       <SessionChangesButton sessionId={sessionId} taskId={taskId} />
       {taskId && !readOnly && <CommitPushButton taskId={taskId} />}
       {!bare && <SessionCheckpointButton sessionId={sessionId} />}
@@ -283,51 +279,6 @@ export function AgentHeader({
               : []),
           ]}
         />
-      )}
-    </div>
-  )
-}
-
-/**
- * Where the thread is, leading its header: the topic it works in › its title, its status as the one glyph and words,
- * the host it runs on and its branch. The diff total follows as the Changes button.
- */
-function ThreadTitle({ taskId }: { taskId: string }) {
-  useLanguage()
-  const ws = useWorkspace()
-  const host = useHost()
-  const { name: hostName } = useHostConnection()
-  const task = useWorkspaceTask(host.id, taskId) ?? ws.task(taskId)
-  const { branch } = useGitChanges(taskId, ws.bindings[taskId] ?? [])
-  if (!task) return null
-  const status = threadStatus(task, false, task.goalState)
-  const kind = status ? statusKind(status) : task.doneAt ? 'done' : 'idle'
-  return (
-    <div className="thread-title mr-auto flex min-w-0 flex-[1_1_0]! items-center gap-1.5 overflow-hidden">
-      {task.topic && (
-        <>
-          <span className="min-w-0 max-w-[160px] truncate text-muted-foreground">{task.topic.title}</span>
-          <ChevronRight size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
-        </>
-      )}
-      <strong className="min-w-0 truncate font-semibold text-foreground" title={task.title}>
-        {task.title}
-      </strong>
-      <span
-        className={`inline-flex flex-none items-center gap-1.5 rounded-(--radius-chip) px-2 py-0.5 text-caption ${kind === 'needs-you' ? 'bg-(--need-wash) text-need' : kind === 'failed' ? 'text-bad' : 'text-muted-foreground'}`}
-      >
-        <StatusGlyph status={kind} size={12} label={null} />
-        {status ? translate(status.short, status.values) : translate(task.doneAt ? 'Done' : 'Idle')}
-      </span>
-      <span className="inline-flex flex-none items-center gap-1 text-caption text-muted-foreground">
-        <Laptop size={13} aria-hidden="true" />
-        {hostName}
-      </span>
-      {branch && (
-        <span className="inline-flex min-w-0 items-center gap-1 text-caption text-muted-foreground" title={branch}>
-          <GitBranch size={13} className="flex-none" aria-hidden="true" />
-          <span className="min-w-0 truncate font-mono">{branch}</span>
-        </span>
       )}
     </div>
   )

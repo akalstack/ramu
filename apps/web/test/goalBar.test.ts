@@ -34,7 +34,7 @@ let threadCard: unknown = null
 vi.mock('../src/ramu/WorkCard', () => ({ CHECK_TONE: {}, useThreadCard: () => ({ data: threadCard }) }))
 
 const { GoalFacts, GoalVerifyEditor, GoalPanel } = await import('../src/chat/GoalBar')
-const { GoalRow, ThreadInspector } = await import('../src/views/agent/components/ThreadInspector')
+const { GoalChip, ThreadInspector } = await import('../src/views/agent/components/ThreadInspector')
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   id: 'g1',
@@ -160,26 +160,23 @@ it('shows a long objective and reason whole but clamped, with line breaks kept, 
   expect(html).toContain('continuation turns')
 })
 
-it('shows the pinned goal row with limit or state instead of pips and turn 0, and draws progress once turns run', () => {
+it('shows the goal as a chip with its turns while it runs and its state otherwise', () => {
   const initial = renderToStaticMarkup(
-    createElement(GoalRow, { goal: goal({ turns: 0, status: 'active' }), limit: 10, onOpen: vi.fn() }),
+    createElement(GoalChip, { goal: goal({ turns: 0, status: 'active' }), limit: 10, open: false, onOpen: vi.fn() }),
   )
-  expect(initial).toContain('Limit 10')
-  expect(initial).not.toContain('turn 0')
-  expect(initial).not.toContain('w-3.5 rounded-full')
-  expect(initial).not.toContain('h-[2px]')
+  expect(initial).toContain('Goal')
+  expect(initial).not.toContain('0/10')
 
   const running = renderToStaticMarkup(
-    createElement(GoalRow, { goal: goal({ turns: 3, status: 'active' }), limit: 10, onOpen: vi.fn() }),
+    createElement(GoalChip, { goal: goal({ turns: 3, status: 'active' }), limit: 10, open: true, onOpen: vi.fn() }),
   )
-  expect(running).toContain('turn 3 of 10')
-  expect(running).toContain('width:30%')
+  expect(running).toContain('3/10')
+  expect(running).toContain('aria-pressed="true"')
 
   const blocked = renderToStaticMarkup(
-    createElement(GoalRow, { goal: goal({ turns: 2, status: 'blocked' }), limit: 10, onOpen: vi.fn() }),
+    createElement(GoalChip, { goal: goal({ turns: 2, status: 'blocked' }), limit: 10, open: false, onOpen: vi.fn() }),
   )
   expect(blocked).toContain('Needs input')
-  expect(blocked).toContain('turn 2 of 10')
 })
 
 it('caps checks and changed files in the desktop thread inspector, cleaning non-checks and putting failures first', () => {

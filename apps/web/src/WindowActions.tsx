@@ -141,14 +141,16 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
   if (!actions.length)
     return (
       <>
+        {/* No saved actions yet: one quiet icon, so the bar carries no filled button the person has never used. */}
         <Button
-          variant="secondary"
-          className="bg-fill hover:bg-fill-hover window-action"
+          variant="ghost"
+          size="icon-sm"
+          className="window-action bg-transparent! p-0! text-muted-foreground"
+          aria-label={t('Add action')}
           title={t('Save a command you run often, like a dev server or tests')}
           onClick={() => setEditing('new')}
         >
-          <Plus size={14} />
-          <span>{t('Add action')}</span>
+          <Play size={14} />
         </Button>
         <Button variant="ghost" size="icon-xs" aria-label={t('Manage actions')} onClick={() => setManaging(true)}>
           <Settings2 />

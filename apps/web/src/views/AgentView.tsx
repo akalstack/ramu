@@ -22,7 +22,7 @@ import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT, goalTurnLimit } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
 import { DeliveryReturnNotice } from '../workspace/ThreadProgress'
-import { RamuStart } from '../ramu/RamuStart'
+import { MainChatBrief, RamuStart } from '../ramu/RamuStart'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { revealFound, revealQuote } from '../lib/revealFound'
 import { quoteRange } from '../lib/quoteRange'
@@ -43,7 +43,7 @@ import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { GoalLimitNote } from '../chat/GoalBar'
-import { GoalRow, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
+import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
 import { goalChanges, waitsOnThreads } from '@ramu/shared/chat/goalHistory'
@@ -417,8 +417,8 @@ export const AgentView = memo(function AgentView({
   // thread that waits on threads it started shows its follow-ups the same way.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt && !ramuChat ? goal : null
   const followUps = thread?.followUps ?? []
-  // The inspector (Goal, Checks, Changes) stays as the person left it, on this device, for every thread.
-  const [inspectorOpen, setInspectorOpen] = useState(() => localStorage.getItem(INSPECTOR_KEY) !== 'closed')
+  // The inspector (Goal, Checks, Changes) starts closed and then stays as the person left it, on this device.
+  const [inspectorOpen, setInspectorOpen] = useState(() => localStorage.getItem(INSPECTOR_KEY) === 'open')
   const toggleInspector = useCallback((open?: boolean) => {
     setInspectorOpen((current) => {
       const next = open ?? !current
@@ -1327,6 +1327,17 @@ export const AgentView = memo(function AgentView({
             bare={ramuChat}
             inspectorOpen={inspectorOpen}
             onToggleInspector={ramuChat ? undefined : () => toggleInspector()}
+            goal={
+              liveGoal &&
+              !ramuChat && (
+                <GoalChip
+                  goal={liveGoal}
+                  limit={goalTurnLimit(liveGoal, preferences.goals)}
+                  open={inspectorOpen}
+                  onOpen={() => toggleInspector()}
+                />
+              )
+            }
             onMakePage={() =>
               void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))
             }
@@ -1337,13 +1348,6 @@ export const AgentView = memo(function AgentView({
               )?.text
             }
           />
-          {liveGoal && (
-            <GoalRow
-              goal={liveGoal}
-              limit={goalTurnLimit(liveGoal, preferences.goals)}
-              onOpen={() => toggleInspector(true)}
-            />
-          )}
           <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
             <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
               {mcpOpen && (
@@ -1403,19 +1407,23 @@ export const AgentView = memo(function AgentView({
                           key={chatKey}
                           rows={transcriptRows}
                           header={
-                            hiddenTurns > 0 && (
-                              <div className="pb-2">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="mx-auto flex text-muted-foreground"
-                                  onClick={showEarlierTurns}
-                                >
-                                  {hiddenTurns === 1
-                                    ? translate('Show 1 earlier turn')
-                                    : translate('Show {0} earlier turns', { '0': hiddenTurns })}
-                                </Button>
-                              </div>
+                            ramuChat && session && hiddenTurns === 0 ? (
+                              <MainChatBrief taskId={session.taskId} />
+                            ) : (
+                              hiddenTurns > 0 && (
+                                <div className="pb-2">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="mx-auto flex text-muted-foreground"
+                                    onClick={showEarlierTurns}
+                                  >
+                                    {hiddenTurns === 1
+                                      ? translate('Show 1 earlier turn')
+                                      : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                  </Button>
+                                </div>
+                              )
                             )
                           }
                           initial={

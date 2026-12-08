@@ -10859,4 +10859,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close details': 'Tutup detail',
   'Ask asks before each call, Allow runs without asking, Off hides it.':
     'Tanya dulu meminta izin sebelum tiap panggilan, Izinkan berjalan tanpa bertanya, Mati menyembunyikannya.',
+  'Goal: {0}': 'Goal: {0}',
+  'Close · Undo stays in Changes': 'Tutup · Undo tetap ada di Perubahan',
 }
