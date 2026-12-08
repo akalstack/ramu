@@ -35,6 +35,11 @@ import { AdmissionQueue, agentsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
 import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
+import {
+  installedRuntime as installedAppRuntime,
+  prepareRestart,
+  type PreparedRestart,
+} from './background/serviceRestart'
 import { ServerService } from './background/servers'
 import { automaticAgentLimit, roomInUse, type ProcessRoot, type RoomCounts } from '@ramu/shared/resources'
 import { isRamuChat } from '@ramu/shared/workThreads'
@@ -503,6 +508,8 @@ const stoppedPath = join(userData, 'background.stopped')
 const serviceBuild = runtimeBuild(daemonPath)
 const serviceVersion = runtimeVersion(daemonPath)
 const serviceManaged = managedByServiceManager(process.env)
+/** The service in the Ramu app installed here, which may be newer than this one after an update. */
+const installedService = () => installedAppRuntime(process.env, process.execPath, daemonPath, process.platform)
 if (process.env.RAMU_SUPERVISOR === '1') {
   try {
     unlinkSync(stoppedPath)
@@ -2978,7 +2985,7 @@ const dispatcher = createDispatcher(
 channels.start()
 const startedAt = Date.now()
 let stopping = false
-async function stop(intentional = false, exitCode = 0) {
+async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart) {
   if (intentional) writeFileSync(stoppedPath, String(Date.now()))
   if (stopping) return
   stopping = true
@@ -3045,6 +3052,14 @@ async function stop(intentional = false, exitCode = 0) {
   try {
     unlinkSync(socketPath)
   } catch {}
+  // The replacement starts only now, once the socket and database are free for it.
+  try {
+    restart?.beforeExit?.()
+  } catch (error) {
+    console.error('[ramu] could not start the restarted service', error)
+    // A failure exit at least lets a service manager, if any, start it again.
+    exitCode = RESTART_EXIT_CODE
+  }
   process.exit(exitCode)
 }
 async function rawBody(req: import('node:http').IncomingMessage, limit = MAX_REQUEST_BYTES): Promise<string> {
@@ -3347,7 +3362,12 @@ async function performInvoke(
       startedAt,
       build: serviceBuild,
       version: serviceVersion,
-      restartable: serviceManaged,
+      // A service restarted from another device starts its replacement itself when no service manager does.
+      restartable: serviceManaged || Boolean(daemonPath),
+      installedVersion: (() => {
+        const installed = installedService()
+        return installed ? runtimeVersion(installed.daemonPath) : undefined
+      })(),
       protocol: PROTOCOL_VERSION,
       capabilities: capabilities(),
       access: accessOf(device),
@@ -3368,12 +3388,34 @@ async function performInvoke(
   } else if (method === 'background.stop') {
     return { value: undefined, after: () => void stop(true) }
   } else if (method === 'background.restart') {
-    // From another device nothing here starts it again, so it exits as a failure for its service manager to restart.
-    if (remote && !serviceManaged)
-      throw new Error(
-        'This host’s service would not start again on its own. Restart it on that computer, or run `ramu up` there.',
-      )
-    return { value: undefined, after: () => void stop(false, remote ? RESTART_EXIT_CODE : 0) }
+    // The desktop app on this computer starts the service again itself; from another device the service does.
+    if (!remote) return { value: undefined, after: () => void stop(false, 0) }
+    const restart = await prepareRestart(
+      {
+        userData,
+        env: process.env,
+        current: { executable: process.execPath, daemonPath },
+        home: homedir(),
+        platform: process.platform,
+        facts: () => {
+          const installed = installedService()
+          return {
+            managed: serviceManaged,
+            build: serviceBuild,
+            installed: installed
+              ? {
+                  ...installed,
+                  build: runtimeBuild(installed.daemonPath),
+                  version: runtimeVersion(installed.daemonPath),
+                }
+              : null,
+            self: { executable: process.execPath, execArgv: process.execArgv, argv: process.argv.slice(1) },
+          }
+        },
+      },
+      RESTART_EXIT_CODE,
+    )
+    return { value: undefined, after: () => void stop(false, restart.exitCode, restart) }
   } else {
     const encrypted = remote ? encryptedConnection(req?.socket as { encrypted?: boolean } | undefined) : true
     const dispatch = async () =>

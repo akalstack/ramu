@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Download } from '@/icons'
-import type { Computer, HostUpdateResult } from '@ramu/shared/types'
-import { hostNeedsUpdate, hostUpdateSummary, type HostUpdateSummary } from '@ramu/shared/updates'
+import type { BackgroundStatus, Computer, HostUpdateResult } from '@ramu/shared/types'
+import {
+  hostNeedsUpdate,
+  hostUpdateSummary,
+  serviceBehindInstalledApp,
+  type HostUpdateSummary,
+} from '@ramu/shared/updates'
 import { providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Dialog as ConfirmDialog } from '../Menu'
@@ -59,16 +64,30 @@ const confirmText = (computer: Computer, version: string | null) =>
  * an older Ramu can do nothing else, so it offers Update this host whatever its release check says, and installs a
  * release still in its first day too.
  */
-export function HostUpdateLine({ computer, onChanged }: { computer: Computer; onChanged?: () => void }) {
+export function HostUpdateLine({
+  computer,
+  onChanged,
+  onRestart,
+}: {
+  computer: Computer
+  onChanged?: () => void
+  /** Offers Restart service when another host's service runs an older release than the app installed there. */
+  onRestart?: () => void
+}) {
   useLanguage()
   const [summary, setSummary] = useState<HostUpdateSummary | null>(null)
+  const [service, setService] = useState<BackgroundStatus | null>(null)
   const [busy, setBusy] = useState<'ramu' | 'providers' | null>(null)
   const [confirming, setConfirming] = useState(false)
   const outdated = computer.status === 'hostOutdated'
   const reachable = computer.local || computer.status === 'connected' || outdated
   const load = useCallback(() => {
-    if (reachable) void readSummary(computer.id).then(setSummary)
-  }, [computer.id, reachable])
+    if (!reachable) return
+    void readSummary(computer.id).then(setSummary)
+    // This computer's own service is restarted from Ramu updates, where the desktop app does it.
+    if (!computer.local && computer.status === 'connected')
+      void invokeUncachedOn(computer.id, 'background.status').then(setService, () => setService(null))
+  }, [computer.id, computer.local, computer.status, reachable])
   useEffect(load, [load])
   if (!reachable || !summary) return null
   const nextVersion =
@@ -103,6 +122,19 @@ export function HostUpdateLine({ computer, onChanged }: { computer: Computer; on
           <Download size={12} />
           {busy === 'ramu' ? t('Updating…') : outdated ? t('Update this host') : t('Update Ramu')}
         </Button>
+      )}
+      {onRestart && service && serviceBehindInstalledApp(service) && (
+        <span className="flex min-w-0 flex-wrap items-center gap-2" role="status">
+          <span className="text-need">
+            {t('Its service still runs Ramu {0}; Ramu {1} is installed.', {
+              0: service.version ?? '',
+              1: service.installedVersion ?? '',
+            })}
+          </span>
+          <Button variant="secondary" size="xs" disabled={!!busy} onClick={onRestart}>
+            {t('Restart service')}
+          </Button>
+        </span>
       )}
       {summary.providers.length > 0 && (
         <Button variant="secondary" size="xs" disabled={!!busy} onClick={() => void run('providers')}>

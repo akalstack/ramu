@@ -21,6 +21,7 @@
   },
   "exports": {
     "./build": "./src/build.ts",
+    "./pinnedRuntime": "./src/background/pinnedRuntime.ts",
     "./hostName": "./src/remote/hostName.ts",
     "./attachments": "./src/attachments.ts",
     "./browserFrames": "./src/browser/browserFrames.ts",
