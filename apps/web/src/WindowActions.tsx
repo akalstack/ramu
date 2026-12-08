@@ -112,6 +112,7 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
   useLanguage()
   const ws = useWorkspace()
   const actions = useProjectActions(projectId)
+  const settings = useProjectActionSettings(projectId)
   const [editing, setEditing] = useState<ProjectAction | 'new' | null>(null)
   const [managing, setManaging] = useState(false)
   const hostStorage = hostStorageFor(useHost().id)
@@ -152,7 +153,13 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
         >
           <Play size={14} />
         </Button>
-        {/* Nothing saved yet means nothing to manage: Manage actions waits in the actions menu until there is one. */}
+        {/* Nothing saved means nothing to manage. Saved actions that are all hidden, or a host that refuses them, keep
+            Manage actions here, since it is the only way back to them. */}
+        {(settings.actions.length > 0 || !settings.supported || !!settings.error) && (
+          <Button variant="ghost" size="icon-xs" aria-label={t('Manage actions')} onClick={() => setManaging(true)}>
+            <Settings2 />
+          </Button>
+        )}
         {dialog}
       </>
     )
