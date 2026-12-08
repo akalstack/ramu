@@ -313,6 +313,7 @@ export function PullRequestsPage() {
     const waiting = pullRequestWaitingDetail(entry.stage, pr.waiting, t)
     const stageWord = (
       <StageWord
+        badge
         stage={entry.stage}
         reviewed={reviewedByYou(pr, entry.stage)}
         asked={pr.group === 'review'}

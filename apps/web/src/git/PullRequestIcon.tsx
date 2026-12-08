@@ -147,6 +147,7 @@ export function StageWord({
   reviewed = false,
   asked = false,
   yours = true,
+  badge = false,
   title,
   className,
 }: {
@@ -157,13 +158,24 @@ export function StageWord({
   asked?: boolean
   /** Whether its next step is the person's; otherwise it reads quietly whatever the stage. */
   yours?: boolean
+  /**
+   * In a list: a stage that is the person's move (review asked of them, changes to make, conflicts, failing checks)
+   * gets a soft badge in its colour, so their next step stands out from the ones waiting on others, which stay words.
+   */
+  badge?: boolean
   title?: string
   className?: string
 }) {
   const word = pullRequestStageWord(stage, { reviewed, asked, yours })
+  const marked = badge && (word.tone === 'warn' || word.tone === 'bad')
   return (
     <span
-      className={cn('inline-flex flex-none items-center gap-1 whitespace-nowrap', WORD_TONE[word.tone], className)}
+      className={cn(
+        'inline-flex flex-none items-center gap-1 whitespace-nowrap',
+        WORD_TONE[word.tone],
+        marked && 'rounded-(--radius-chip) bg-[color-mix(in_srgb,currentColor_14%,transparent)] px-1.5 leading-5',
+        className,
+      )}
       title={title}
     >
       {word.running && <StatusGlyph status="running" size={12} label={null} />}
