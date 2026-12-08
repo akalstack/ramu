@@ -102,8 +102,9 @@ it('converts a profile from the last 1.x release once, with its work intact and 
   expect(existsSync(starts)).toBe(false)
   const fresh = openDb(':memory:')
   expect(shape(db)).toEqual(shape(fresh))
+  // Every migration since the 2.0 baseline ran, as on a new profile.
+  expect(db.prepare('PRAGMA user_version').get()).toEqual(fresh.prepare('PRAGMA user_version').get())
   fresh.close()
-  expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2008 })
   expect(read(db, 'SELECT id, name, root FROM projects ORDER BY id')).toEqual([
     { id: 'no-project', name: 'No project', root: null },
     { id: 'p', name: 'api', root: '/code/api' },
