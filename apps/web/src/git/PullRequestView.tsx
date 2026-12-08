@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
-import { PullRequestFiles, usePullRequestFiles } from './PullRequestFiles'
+import { FinishReview, PullRequestFiles, usePullRequestFiles, type PendingComment } from './PullRequestFiles'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery } from '@tanstack/react-query'
@@ -105,6 +105,8 @@ export function PullRequestView({
   const [closing, setClosing] = useState(false)
   const [people, setPeople] = useState<PullRequestPickerKind | null>(askReviewers ? 'reviewers' : null)
   const [tab, setTab] = useState<'overview' | 'files'>('overview')
+  // Line comments gathered for one review, kept here so they outlive a switch to Overview and back.
+  const [pending, setPending] = useState<PendingComment[]>([])
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
   const [threadSearch, setThreadSearch] = useState('')
@@ -603,7 +605,7 @@ export function PullRequestView({
         {/* As on the services: the conversation and the changed files, one tab each. */}
         <Tabs value={tab} onValueChange={(value) => setTab(value as 'overview' | 'files')} className="gap-4">
           {/* Pinned while scrolling, so either tab is one click away from anywhere in a long pull request. */}
-          <div className="sticky top-0 z-20 border-b border-(--line) bg-surface pb-2.5">
+          <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
             <TabsList className={cn(SEGMENT_TRACK_CLASS, 'h-auto! justify-start')}>
               <TabsTrigger value="overview" className={cn(SEGMENT_TAB, 'h-[22px] min-h-[22px] px-2 text-caption')}>
                 <LayoutList size={13} />
@@ -620,6 +622,22 @@ export function PullRequestView({
                 )}
               </TabsTrigger>
             </TabsList>
+            {open && (
+              <div className="ml-auto">
+                <FinishReview
+                  taskId={taskId}
+                  repoId={view.repoId}
+                  url={view.url}
+                  own={mine}
+                  service={service}
+                  pending={pending}
+                  onSubmitted={() => {
+                    setPending([])
+                    void refresh()
+                  }}
+                />
+              </div>
+            )}
           </div>
           <TabsContent value="overview" className="flex flex-col gap-5">
             <PullRequestReadiness
@@ -766,8 +784,8 @@ export function PullRequestView({
                 url={view.url}
                 threads={threads.data ?? []}
                 canReview={open}
-                own={mine}
-                service={service}
+                pending={pending}
+                setPending={setPending}
                 onReviewed={() => void refresh()}
               />
             )}

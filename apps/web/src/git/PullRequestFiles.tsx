@@ -4,6 +4,7 @@ import { ChevronRight, ChevronsDownUp, ChevronsUpDown, MessageSquare, Plus, Tras
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
 import { Textarea } from '@/components/ui/textarea'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type {
   ForgeService,
   PullRequestFile,
@@ -55,7 +56,7 @@ const VERDICTS: { value: ReviewVerdict; label: string; help: string }[] = [
   },
 ]
 
-interface Pending {
+export interface PendingComment {
   id: string
   path: string
   line: number
@@ -128,7 +129,7 @@ export function FileDiff({
   /** The Files search, whose words mark the lines that hold them. */
   highlight: string
   threads: PullRequestThread[]
-  pending: Pending[]
+  pending: PendingComment[]
   canComment: boolean
   wrap: boolean
   /** Posts a reply or a thread's status on the pull request now, outside the pending review. */
@@ -432,8 +433,8 @@ export function PullRequestFiles({
   url,
   threads,
   canReview,
-  own,
-  service,
+  pending,
+  setPending,
   onReviewed,
 }: {
   taskId: string
@@ -441,19 +442,14 @@ export function PullRequestFiles({
   url: string
   threads: PullRequestThread[]
   canReview: boolean
-  /** The person's own pull request: services take a comment on it, never an approval or a request for changes. */
-  own: boolean
-  service: ForgeService
+  /** Line comments waiting for Finish review, kept by the pull request view so they outlive switching tabs. */
+  pending: PendingComment[]
+  setPending: React.Dispatch<React.SetStateAction<PendingComment[]>>
   onReviewed: () => void
 }) {
   const { invoke } = useHost()
   const files = usePullRequestFiles(taskId, repoId, url)
   const [closed, setClosed] = useState<Set<string> | null>(null)
-  const [pending, setPending] = useState<Pending[]>([])
-  const [finishing, setFinishing] = useState(false)
-  const [verdict, setVerdict] = useState<ReviewVerdict>('comment')
-  const [body, setBody] = useState('')
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [wrap, setWrap] = useState(savedWrap)
   // A large pull request is read one file at a time, as the Changes tab reads a large run.
@@ -466,7 +462,6 @@ export function PullRequestFiles({
   // Files ticked as read, kept on this device as the Changes tab keeps its own; a file that changed is unticked.
   const { viewedFiles, markViewed } = useViewedFiles(`pull-request:${url}`)
   const data = files.data
-  const wordless = reviewNeedsWords(service, verdict) && !body.trim() && !pending.length
   if (files.isPending) return <p className="m-0 text-caption text-muted-foreground">{t('Loading files…')}</p>
   if (files.isError) return <p className="m-0 text-caption text-bad">{errorText(files.error)}</p>
   if (!data?.files.length)
@@ -512,30 +507,6 @@ export function PullRequestFiles({
   for (const thread of threads)
     if (thread.path && !thread.outdated && thread.line) counts.set(thread.path, (counts.get(thread.path) ?? 0) + 1)
   for (const comment of pending) counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1)
-  const submit = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await invoke('forge.submitReview', taskId, repoId, url, {
-        verdict,
-        body: body.trim(),
-        comments: pending.map(({ path, line, startLine, body: text }) => ({
-          path,
-          line,
-          ...(startLine ? { startLine } : {}),
-          body: text,
-        })),
-      })
-      setPending([])
-      setBody('')
-      setFinishing(false)
-      onReviewed()
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
   // Replies and resolving go to the pull request at once, unlike line comments, which wait for Finish review.
   const writeNow = async (change: PullRequestWrite) => {
     setError(null)
@@ -600,75 +571,12 @@ export function PullRequestFiles({
               {allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
             </Button>
           </div>
-          {canReview && (
-            <Button
-              size="sm"
-              variant={pending.length ? 'default' : 'secondary'}
-              onClick={() => setFinishing((v) => !v)}
-            >
-              <MessageSquare size={13} />
-              {t('Finish review')}
-              {pending.length ? <span className="tabular-nums">· {pending.length}</span> : null}
-            </Button>
-          )}
         </div>
       </div>
-      {error && !finishing && (
+      {error && (
         <p role="alert" className="m-0 text-caption text-bad">
           {error}
         </p>
-      )}
-      {finishing && (
-        <div className="flex flex-col gap-2.5 rounded-(--radius-m) bg-card p-3">
-          <Textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            placeholder={t('Leave a comment')}
-            className="min-h-20 text-control"
-          />
-          <div role="radiogroup" aria-label={t('Review')} className="flex flex-col gap-1">
-            {VERDICTS.filter((entry) => reviewVerdicts(service, own).includes(entry.value)).map((entry) => (
-              <Button
-                key={entry.value}
-                variant="ghost"
-                role="radio"
-                aria-checked={verdict === entry.value}
-                className={cn(
-                  'h-auto justify-start gap-2 px-2 py-1.5 text-left font-normal',
-                  verdict === entry.value && 'bg-accent',
-                )}
-                onClick={() => setVerdict(entry.value)}
-              >
-                <span
-                  className={cn(
-                    'mt-0.5 size-3 flex-none self-start rounded-full border',
-                    verdict === entry.value ? 'border-(--primary) bg-(--primary)' : 'border-line',
-                  )}
-                />
-                <span className="flex flex-col">
-                  <span className="text-control text-foreground">{t(entry.label)}</span>
-                  <span className="text-caption text-muted-foreground">{t(entry.help)}</span>
-                </span>
-              </Button>
-            ))}
-          </div>
-          {error && <p className="m-0 text-caption text-bad">{error}</p>}
-          <div className="flex items-center justify-end gap-1.5">
-            {wordless && (
-              <p className="m-0 mr-auto text-caption text-muted-foreground">
-                {t(
-                  verdict === 'request-changes' ? 'GitHub needs a comment to request changes.' : 'Add a comment first.',
-                )}
-              </p>
-            )}
-            <Button variant="ghost" size="sm" onClick={() => setFinishing(false)}>
-              {t('Cancel')}
-            </Button>
-            <Button size="sm" disabled={busy || wordless} onClick={() => void submit()}>
-              {busy ? t('Submitting…') : t('Submit review')}
-            </Button>
-          </div>
-        </div>
       )}
       {/* The file list sits beside the diffs once a pull request is large and the pane is wide enough for both. */}
       <div className="@container">
@@ -812,5 +720,125 @@ export function PullRequestFiles({
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * Finish review, as the services offer it from every tab: one button beside the tabs opens the comment, the verdict
+ * and Submit, and the line comments gathered in Files changed go with it.
+ */
+export function FinishReview({
+  taskId,
+  repoId,
+  url,
+  own,
+  service,
+  pending,
+  onSubmitted,
+}: {
+  taskId: string
+  repoId: string
+  url: string
+  /** The person's own pull request: services take a comment on it, never an approval or a request for changes. */
+  own: boolean
+  service: ForgeService
+  pending: PendingComment[]
+  onSubmitted: () => void
+}) {
+  const { invoke } = useHost()
+  const [open, setOpen] = useState(false)
+  const [verdict, setVerdict] = useState<ReviewVerdict>('comment')
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const wordless = reviewNeedsWords(service, verdict) && !body.trim() && !pending.length
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await invoke('forge.submitReview', taskId, repoId, url, {
+        verdict,
+        body: body.trim(),
+        comments: pending.map(({ path, line, startLine, body: text }) => ({
+          path,
+          line,
+          ...(startLine ? { startLine } : {}),
+          body: text,
+        })),
+      })
+      setBody('')
+      setOpen(false)
+      onSubmitted()
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button size="sm" variant={pending.length ? 'default' : 'secondary'} className="h-[26px]">
+            <MessageSquare size={13} />
+            {t('Finish review')}
+            {pending.length ? <span className="tabular-nums">· {pending.length}</span> : null}
+          </Button>
+        }
+      />
+      <PopoverContent align="end" sideOffset={6} className="w-[min(420px,calc(100vw-16px))] gap-2.5 p-3">
+        <Textarea
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          placeholder={t('Leave a comment')}
+          className="min-h-20 text-control"
+          autoFocus
+        />
+        <div role="radiogroup" aria-label={t('Review')} className="flex flex-col gap-1">
+          {VERDICTS.filter((entry) => reviewVerdicts(service, own).includes(entry.value)).map((entry) => (
+            <Button
+              key={entry.value}
+              variant="ghost"
+              role="radio"
+              aria-checked={verdict === entry.value}
+              className={cn(
+                'h-auto justify-start gap-2 px-2 py-1.5 text-left font-normal',
+                verdict === entry.value && 'bg-accent',
+              )}
+              onClick={() => setVerdict(entry.value)}
+            >
+              <span
+                className={cn(
+                  'mt-0.5 size-3 flex-none self-start rounded-full border',
+                  verdict === entry.value ? 'border-(--primary) bg-(--primary)' : 'border-line',
+                )}
+              />
+              <span className="flex flex-col">
+                <span className="text-control text-foreground">{t(entry.label)}</span>
+                <span className="text-caption text-muted-foreground">{t(entry.help)}</span>
+              </span>
+            </Button>
+          ))}
+        </div>
+        {error && (
+          <p role="alert" className="m-0 text-caption text-bad">
+            {error}
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-1.5">
+          {wordless && (
+            <p className="m-0 mr-auto text-caption text-muted-foreground">
+              {t(verdict === 'request-changes' ? 'GitHub needs a comment to request changes.' : 'Add a comment first.')}
+            </p>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            {t('Cancel')}
+          </Button>
+          <Button size="sm" disabled={busy || wordless} onClick={() => void submit()}>
+            {busy ? t('Submitting…') : t('Submit review')}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
