@@ -601,28 +601,30 @@ export function TaskRow({
   const reason = wide ? wideReason(task, status, request, line, branch) : null
   const wideContent = (
     <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly idleMark>
-      {/* Two lines, as every page list reads: the title and its time on the first (the time is TaskEnd's, at the row's
-          end), what it is doing and its columns on the second. */}
+      {/* Two lines, as every page list reads. The first: the title, then where it stands as a coloured word at the end,
+          just before its time (TaskEnd's), so a list scans down one column of states. The second: what it is on (a
+          question, a command, a branch), then its project and host. */}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {title('task-title min-w-0 overflow-hidden whitespace-nowrap text-foreground')}
+        <span className="flex min-w-0 items-baseline gap-2">
+          {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap text-foreground')}
+          {reason?.word && (
+            <span
+              className={cn(
+                'task-state-word flex-none text-caption font-medium text-muted-foreground',
+                reason.tone === 'need' && 'text-need',
+                reason.tone === 'bad' && 'text-bad',
+                reason.tone === 'run' && 'text-(--run)',
+              )}
+            >
+              {reason.word}
+            </span>
+          )}
+        </span>
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             className="task-reason min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground"
             title={reason?.title}
           >
-            {reason?.word && (
-              <span
-                className={cn(
-                  'font-medium',
-                  reason.tone === 'need' && 'text-need',
-                  reason.tone === 'bad' && 'text-bad',
-                  reason.tone === 'run' && 'text-(--run)',
-                )}
-              >
-                {reason.word}
-              </span>
-            )}
-            {reason?.word && reason.detail && ' '}
             {reason?.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason?.detail}
           </span>
           {(projectName || hostName) && (
@@ -632,7 +634,7 @@ export function TaskRow({
                   {wide.icon}
                 </span>
               )}
-              {reason && <span aria-hidden="true">·</span>}
+              {reason?.detail && <span aria-hidden="true">·</span>}
               <span className="truncate">{[projectName, hostName].filter(Boolean).join(' · ')}</span>
             </span>
           )}
