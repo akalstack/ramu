@@ -80,8 +80,9 @@
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-chip);
+  /* No edge of its own: the tray around the chips is the outlined surface, and a ring on each chip doubled it. The fill
+     comes on hover or while its card is open, as the new-thread chips do. */
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
   font-size: var(--font-caption);
   font-weight: 400;
   color: var(--text-2);
@@ -93,7 +94,6 @@
 .composer-tray-chip-trigger[data-panel-open],
 .composer-tray-chip-trigger.on {
   background: var(--hover);
-  box-shadow: none;
   color: var(--text);
 }
 .composer-tray-chip-trigger > svg {

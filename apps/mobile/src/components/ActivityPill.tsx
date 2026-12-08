@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { T, type Icon } from './ui'
 
@@ -8,8 +8,10 @@ const CHIP_HEIGHT = 28
 
 /**
  * One chip in the row above the composer: computer, browser, terminal, the goal and every activity look and behave
- * alike, as the desktop's tray chips: 28pt pills drawn with a hairline and no fill, caption words and a 44pt target. The icon carries the state (`attention` for
- * something the person or the agent is doing right now), the label stays short, and a tap opens the detail.
+ * alike, as the desktop's tray chips: 28pt pills with a quiet fill and no edge (a phone has no hover to show they can be
+ * pressed, and an edge on each chip read heavier than the box under them), caption words and a 44pt target. The icon
+ * carries the state (`attention` for something the person or the agent is doing right now), the label stays short, and
+ * a tap opens the detail.
  */
 export function ActivityPill({
   icon: I,
@@ -47,8 +49,7 @@ export function ActivityPill({
         flexShrink: 0,
         height: CHIP_HEIGHT,
         borderRadius: radius.chip,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: c.line2,
+        backgroundColor: c.fill,
         overflow: 'hidden',
       }}
     >
