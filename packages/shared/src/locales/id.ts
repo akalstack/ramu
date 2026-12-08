@@ -2798,6 +2798,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restart Ramu': 'Mulai ulang Ramu',
   'Restart Ramu and the background service': 'Mulai ulang Ramu dan layanan latar belakang',
   'Restart service': 'Mulai ulang layanan',
+  'This host runs an older Ramu that can’t do this yet. Update it, or restart its service.':
+    'Host ini menjalankan Ramu versi lama yang belum bisa melakukan ini. Perbarui, atau mulai ulang layanannya.',
+  'Restart Ramu’s service to finish updating': 'Mulai ulang layanan Ramu untuk menyelesaikan pembaruan',
+  'Ramu updated, but its background service still runs the earlier version, so some views can’t load yet. It restarts by itself once nothing is running.':
+    'Ramu sudah diperbarui, tapi layanan latarnya masih menjalankan versi sebelumnya, jadi beberapa tampilan belum bisa dimuat. Layanan ini mulai ulang sendiri begitu tidak ada yang berjalan.',
   'The host has not answered since it restarted.': 'Host belum menjawab sejak dimulai ulang.',
   'This host’s service would not start again on its own. Restart it on that computer, or run `ramu up` there.':
     'Layanan host ini tidak akan berjalan lagi dengan sendirinya. Mulai ulang di komputer itu, atau jalankan `ramu up` di sana.',

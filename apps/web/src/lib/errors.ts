@@ -6,9 +6,23 @@ export function errorText(e: unknown): string {
   const text = msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/^Error: /, '')
   // The call left and no answer came back, so nobody knows whether the host ran it. Saying only that the connection
   // was lost invites a second try of something already done.
-  return UNKNOWN_OUTCOME.test(text)
-    ? t('The connection dropped before the host answered. It may have done this already, so check before trying again.')
-    : text
+  if (UNKNOWN_OUTCOME.test(text))
+    return t(
+      'The connection dropped before the host answered. It may have done this already, so check before trying again.',
+    )
+  return OLDER_SERVICE.test(text) ? t(OLDER_RAMU) : text
+}
+
+/** What a host answers for a method its Ramu does not have yet: it runs an older release than this app. */
+const OLDER_SERVICE = /\bUnknown method [\w.]+/
+
+/** What the person reads instead of "Unknown method …", which says nothing they can act on. */
+export const OLDER_RAMU = 'This host runs an older Ramu that can’t do this yet. Update it, or restart its service.'
+
+/** Whether a call failed because the host runs an older Ramu than this app, so the view can offer to bring it up to date. */
+export function isOlderServiceError(e: unknown): boolean {
+  const message = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
+  return OLDER_SERVICE.test(message)
 }
 
 const UNKNOWN_OUTCOME = /^(Connection lost before the host answered|Background service request timed out)$/

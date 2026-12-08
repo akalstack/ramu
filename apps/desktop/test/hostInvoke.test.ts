@@ -91,6 +91,19 @@ describe('routeInvoke', () => {
 })
 
 describe('isHostInvokeAllowed', () => {
+  it('reads and frees another host’s storage and resources from its Resources page', () => {
+    for (const method of [
+      'storage.snapshot',
+      'storage.measure',
+      'storage.free',
+      'resources.snapshot',
+      'resources.host',
+      'servers.list',
+      'servers.stop',
+    ])
+      expect(isHostInvokeAllowed(method), method).toBe(true)
+  })
+
   it("opens and works in another connected host's Ramu chat and topics, for the Ramu list's host groups", () => {
     for (const method of [
       'ramuChat.get',

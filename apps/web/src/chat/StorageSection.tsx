@@ -27,7 +27,8 @@ import { Pill, type Tone } from '@/components/tone'
 import { notifyError } from './Notifications'
 import { t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
-import { errorText } from '../lib/errors'
+import { errorText, isOlderServiceError } from '../lib/errors'
+import { OlderRamuNote } from '@/components/older-ramu-note'
 import { cn } from 'cn'
 
 /**
@@ -385,7 +386,13 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
       )}
       {!data?.measuredAt ? (
         query.isError ? (
-          <p className="m-0 text-caption text-muted-foreground">{t('This host cannot measure its disk use.')}</p>
+          isOlderServiceError(query.error) ? (
+            <OlderRamuNote hostId={hostId} />
+          ) : (
+            <p className="m-0 text-caption text-muted-foreground">
+              {errorText(query.error) || t('This host cannot measure its disk use.')}
+            </p>
+          )
         ) : (
           // Held at about the size of the result, so the totals and the list don't push the page down on arrival.
           <ContentSkeleton rows={5} label={t('Measuring what Ramu holds on disk…')} />

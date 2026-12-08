@@ -36,6 +36,9 @@ const REMINDER_TOAST_WINDOW_MS = 10 * 60_000
 
 const pending: Omit<Notification, 'id'>[] = []
 let listening = false
+
+/** How often this window asks whether its background service still runs an earlier release. */
+const SERVICE_UPDATE_CHECK_MS = 5 * 60_000
 export function notifyError(message: string, source = 'Ramu') {
   // A rejected call's value is untyped; an Error reaching the toast as its title would crash the whole view.
   message = errorText(message)
@@ -199,6 +202,46 @@ export function Notifications() {
     }
     void check()
     const timer = setInterval(() => void check(), 60 * 60_000)
+    return () => {
+      active = false
+      clearInterval(timer)
+      hide()
+    }
+  }, [])
+  useEffect(() => {
+    // An app update leaves the background service on the release it started under until nothing is running, and a
+    // view that needs something new fails meanwhile: one notice says so and restarts it at the person's choice.
+    let active = true
+    let shown = false
+    const id = 'service-update'
+    const hide = () => {
+      shown = false
+      notices.remove(id)
+    }
+    const restart = () =>
+      void ramu.invoke('background.restartService', 'keep').then(
+        () => void check(),
+        (reason: unknown) => notifyError(errorText(reason)),
+      )
+    const check = async () => {
+      const status = await ramu.invoke('background.status').catch(() => null)
+      if (!active) return
+      if (!status?.updateAvailable) return hide()
+      if (shown) return
+      shown = true
+      notices.add({
+        id,
+        type: 'info',
+        title: t('Restart Ramu’s service to finish updating'),
+        description: t(
+          'Ramu updated, but its background service still runs the earlier version, so some views can’t load yet. It restarts by itself once nothing is running.',
+        ),
+        actionLabel: t('Restart service'),
+        onAction: restart,
+      })
+    }
+    void check()
+    const timer = setInterval(() => void check(), SERVICE_UPDATE_CHECK_MS)
     return () => {
       active = false
       clearInterval(timer)

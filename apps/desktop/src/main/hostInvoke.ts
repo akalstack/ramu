@@ -60,6 +60,8 @@ const DOMAINS = new Set([
   // thread there shows its Servers and the Resources panel covers it.
   'servers',
   'resources',
+  // That host's disk and what Ramu holds on it; Free up space removes only what the person confirmed there.
+  'storage',
   // That host's own Ramu chat, its topics and folders, and the chat-app channels its topics talk to: Ramu's list
   // shows and opens every connected host's chats, whose agent works on that host.
   'ramuChat',
