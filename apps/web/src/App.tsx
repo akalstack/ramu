@@ -917,7 +917,17 @@ function Shell() {
         else showSection(place)
       }}
       chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage && !drafting ? (openTopic ?? null) : null} />}
-      footer={<HostsFooter collapsed onUsage={() => showSection('usage')} onSettings={openSettings} />}
+      footer={
+        <HostsFooter
+          collapsed
+          usageOpen={currentPlace === 'usage'}
+          onUsage={() => {
+            closeResources()
+            showSection('usage')
+          }}
+          onSettings={openSettings}
+        />
+      }
     />
   )
 

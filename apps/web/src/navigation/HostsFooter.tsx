@@ -8,7 +8,7 @@ import { Button } from '@/components/desktop-button'
 import { DeviceIcon } from '@/components/device-icon'
 import { MeterTrack, USAGE_FILL } from '@/components/meter'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ChartColumn, QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
+import { ChartColumn, Gauge, QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { invoke } from '../ipc'
@@ -28,14 +28,18 @@ const openSettings = (section: string) =>
 /**
  * The sidebar's foot: where the work runs. Its pill says how many hosts are online and opens one popover with each
  * host's status and plan usage, the paired phones and Connect a phone, Usage and limits, managing hosts, and Settings
- * (with the account signed in). Settings also keeps its own gear beside the pill, since it is opened often.
+ * (with the account signed in). Settings also keeps its own gear beside the pill, since it is opened often. In the rail,
+ * Usage and limits gets its own gauge above the pill too, so a limit coming up is one click and one glance away.
  */
 export function HostsFooter({
   collapsed,
+  usageOpen = false,
   onUsage,
   onSettings,
 }: {
   collapsed: boolean
+  /** Usage and limits is on screen, so its rail icon is filled like the rail's places. */
+  usageOpen?: boolean
   onUsage: () => void
   onSettings: () => void
 }) {
@@ -69,6 +73,7 @@ export function HostsFooter({
         collapsed && 'flex-col border-t-0',
       )}
     >
+      {collapsed && <UsageShortcut open={usageOpen} onClick={onUsage} />}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -160,6 +165,35 @@ export function HostsFooter({
         <Settings size={16} strokeWidth={1.6} />
       </Button>
     </div>
+  )
+}
+
+/** The rail's gauge for Usage and limits, with a warning dot while any provider is close to or at its limit. */
+function UsageShortcut({ open, onClick }: { open: boolean; onClick: () => void }) {
+  const nearLimit = providerPeaks(useVisibleUsage()).some(({ peak }) => usageTone(peak) !== 'ok')
+  const label = t('Usage and limits')
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className={cn(
+        'hosts-usage relative size-9 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
+        open && 'bg-(--selected) text-foreground hover:bg-(--selected)',
+      )}
+      aria-label={label}
+      title={label}
+      aria-pressed={open}
+      aria-description={nearLimit ? t('A provider is close to or at its limit') : undefined}
+      onClick={onClick}
+    >
+      <Gauge size={16} strokeWidth={1.6} />
+      {nearLimit && (
+        <span
+          className="usage-warning pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-need [box-shadow:0_0_0_2px_var(--window)]"
+          aria-hidden="true"
+        />
+      )}
+    </Button>
   )
 }
 

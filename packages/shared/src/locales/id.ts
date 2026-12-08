@@ -1088,6 +1088,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What Ramu can do': 'Yang bisa dilakukan Ramu',
   'Rules and environment': 'Aturan dan lingkungan',
   'Usage and limits': 'Pemakaian dan batas',
+  'A provider is close to or at its limit': 'Ada provider yang hampir atau sudah mencapai batasnya',
   'Accounts and providers': 'Akun dan provider',
   'Memory and learning': 'Memori dan pembelajaran',
   'Hosts and phones': 'Host dan ponsel',
