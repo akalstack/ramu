@@ -12,7 +12,6 @@ import type { Task } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { GitMerge } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { Notice } from '@/components/notice'
 import { RowButton } from '@/components/row-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { notifyError } from '../chat/Notifications'
@@ -156,51 +155,5 @@ function DeliveryLine({ task }: { task: Task }) {
         )}
       </PopoverContent>
     </Popover>
-  )
-}
-
-/**
- * A delivery that went back to the thread: the conflicting files and the thread whose landed work is on the other side,
- * or the check that failed. The thread already has it; it joins the line again by itself once its fixing turn ends.
- */
-export function DeliveryReturnNotice({ task }: { task: Task | undefined }) {
-  useLanguage()
-  const ws = useWorkspace()
-  const { id: host } = useHost()
-  const returned = task?.deliveryReturn
-  if (!task || !returned || task.delivery) return null
-  const files = returned.files.slice(0, 5).join(', ')
-  const more = returned.files.length > 5 ? ` ${t('and {0} more', { 0: returned.files.length - 5 })}` : ''
-  return (
-    <div className="mx-auto mb-2 w-full max-w-(--chat-column-width) px-4">
-      <Notice
-        tone="warn"
-        role="status"
-        title={
-          returned.reason === 'conflict'
-            ? returned.owner
-              ? t('Delivering conflicts with "{0}"', { 0: returned.owner.title })
-              : t('Delivering conflicts with main')
-            : t('A check failed while delivering')
-        }
-        actions={
-          returned.owner ? (
-            <Button size="xs" variant="secondary" onClick={() => openThread(ws, host, returned.owner!.taskId)}>
-              {t('Open thread')}
-            </Button>
-          ) : undefined
-        }
-      >
-        {returned.reason === 'conflict'
-          ? t('In {0}: {1}. The thread is fixing it and joins the line again by itself.', {
-              0: returned.repo,
-              1: `${files}${more}`,
-            })
-          : t('{0} failed in {1}. The thread is fixing it and joins the line again by itself.', {
-              0: returned.command ?? '',
-              1: returned.repo,
-            })}
-      </Notice>
-    </div>
   )
 }

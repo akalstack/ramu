@@ -42,7 +42,6 @@ import {
   Monitor,
   Search,
   Copy,
-  Ellipsis,
 } from '@/icons'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
@@ -1319,15 +1318,6 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
               {task.title}
             </span>
           ))}
-        {/* Right after the title, so the path reads "chat › title ⋯"; the title truncates first and the menu stays shown. */}
-        {task && !renaming && (
-          <Menu
-            label={t('Thread actions')}
-            icon={<Ellipsis size={14} />}
-            items={threadActions}
-            className="thread-actions ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-6 flex-none justify-center -ml-1 [-webkit-app-region:no-drag]"
-          />
-        )}
         {/* No branch here: the message box under the thread shows it, with its switcher. */}
         {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
           title and branch keep the room. */}
