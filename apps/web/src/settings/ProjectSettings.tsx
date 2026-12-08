@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ProjectIcon } from '../components/project-icon'
 import { STACKS, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
@@ -274,7 +275,12 @@ function ProjectCardView({ row, actions, className }: { row: ProjectRow; actions
   return (
     <SettingsCard
       className={className}
-      title={project.name}
+      title={
+        <span className="inline-flex min-w-0 items-center gap-2 align-middle">
+          <ProjectIcon project={project} size={20} />
+          <span className="truncate">{project.name}</span>
+        </span>
+      }
       badges={row.missing && <Badge variant="destructive">{t('Folder missing')}</Badge>}
       meta={<span title={row.folder ?? undefined}>{row.folder ?? t('No folder')}</span>}
       actions={actions}

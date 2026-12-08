@@ -1,4 +1,5 @@
 import { useDesktopPresence } from './views/agent/lib/threadViewing'
+import { ProjectIcon } from './components/project-icon'
 import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
 import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
@@ -1265,6 +1266,11 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
     >
       <div className="header-center">
         {task && <ChatBreadcrumb task={task} />}
+        {project && !starting && (
+          <span className="flex flex-none" title={project.name}>
+            <ProjectIcon project={project} size={18} />
+          </span>
+        )}
         {starting && (
           <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
             {t('New thread')}
@@ -1470,7 +1476,8 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
           }
         />
       ) : (
-        <span className="strong font-semibold status-project" title={project?.name}>
+        <span className="strong inline-flex items-center gap-1.5 font-semibold status-project" title={project?.name}>
+          {project && <ProjectIcon project={project} size={14} />}
           {project && project.name !== binding.repoName ? `${project.name} / ${binding.repoName}` : binding.repoName}
         </span>
       )}

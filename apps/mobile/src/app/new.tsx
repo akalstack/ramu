@@ -1,4 +1,5 @@
 import { Spinner } from '../components/Spinner'
+import { ProjectIcon } from '../components/ProjectIcon'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import { goBackOrHome, type ThreadArrival } from '../runtime/navigation'
 import { ReadableColumn } from '../components/ReadableColumn'
@@ -682,7 +683,7 @@ export default function NewChat() {
             setPicker(null)
           }}
         >
-          {p.kind === 'workspace' ? <Folder size={17} color={c.text2} /> : <FolderGit2 size={17} color={c.text2} />}
+          <ProjectIcon project={p} size={28} />
           <View style={{ flex: 1 }}>
             <T weight="500">{p.name}</T>
             <T size={font.caption} tone="text2">
@@ -838,7 +839,11 @@ export default function NewChat() {
                 keyboard up or down: only its place moves, with the space the keyboard leaves, so nothing flickers. */}
             <View style={{ alignItems: 'center', gap: space.s }}>
               <View style={{ marginBottom: space.s }}>
-                <StartMark mark={startMark({ kind: 'thread', project: startingNew ? null : (project ?? null) })} />
+                {!startingNew && project ? (
+                  <ProjectIcon project={project} size={48} />
+                ) : (
+                  <StartMark mark={startMark({ kind: 'thread', project: startingNew ? null : (project ?? null) })} />
+                )}
               </View>
               <T size={font.hero} weight="600" style={{ letterSpacing: -0.5, textAlign: 'center' }}>
                 {startingNew

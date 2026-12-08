@@ -1491,6 +1491,17 @@ export interface RamuMethods extends ArtifactMethods {
   'projects.rename'(projectId: string, name: string): Project
   'projects.setRouting'(projectId: string, aliases: string[], description: string): Project
   'projects.reorder'(projectIds: string[]): Project[]
+  /** Each project's icon by project id: which kind shows and a key that changes with the image. */
+  'projects.icons'(): Record<string, import('./projectIcon').ProjectIconInfo>
+  /** A project's icon image, read once per key; null while it shows a monogram. */
+  'projects.icon'(projectId: string): import('./projectIcon').ProjectIconImage | null
+  /** Images in the project's folder that could be its icon, best first, for **Change icon…**. */
+  'projects.iconCandidates'(projectId: string): import('./projectIcon').ProjectIconCandidate[]
+  /** **Change icon…**, **Use detected icon** and **Use initials**: saved on the host, so every device shows it. */
+  'projects.setIcon'(
+    projectId: string,
+    choice: import('./projectIcon').ProjectIconChoice,
+  ): import('./projectIcon').ProjectIconInfo
   /** With `deleteThreads`, deletes the project's threads too, archived ones included; folders on disk always stay. */
   'projects.remove'(projectId: string, options?: { deleteThreads: true }): void
   'projects.reveal'(projectId: string): void

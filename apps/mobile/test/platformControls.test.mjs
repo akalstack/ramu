@@ -1736,8 +1736,8 @@ test('new thread switches projects and composer in one flow without losing the d
   composer = find(tree, 'Composer')
   assert.equal(composer.props.draftKey, draftKey)
   assert.equal(store.drafts[draftKey], 'Keep this task')
-  // With the keyboard up the same mark and question stay at one size; only their place moves.
-  assert.ok(nodes(tree).some((node) => node.type === 'StartMark' && node.props.mark.kind === 'initial'))
+  // With the keyboard up the project's icon and question stay at one size; only their place moves.
+  assert.ok(nodes(tree).some((node) => node.type === 'ProjectIcon' && node.props.size === 48 && node.props.project))
   assert.ok(
     !nodes(tree).some((node) => typeof node.props?.children === 'string' && node.props.children.startsWith('Runs on ')),
   )

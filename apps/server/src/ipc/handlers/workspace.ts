@@ -5,6 +5,9 @@ import { currentBranch } from '../../workspace/git'
 import { projectActionSchema } from '../../workspace/projectConfig'
 import { ProjectActions } from '../../workspace/projectActions'
 import { ProjectRepositories } from '../../workspace/projectRepositories'
+import { ProjectIcons } from '../../workspace/projectIcons'
+import { join } from 'node:path'
+import { PROJECT_ICON_MAX_BYTES, PROJECT_ICON_MIMES, type ProjectIconChoice } from '@ramu/shared/projectIcon'
 import { projectAgentDefaults } from '../../workspace/projectAgentDefaults'
 import { createProjectFolder, runCommand } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
@@ -69,6 +72,23 @@ const planSchema = z.array(
 
 /** Projects, folders, repositories and chats (tasks). */
 /** A project on another of the client's hosts, as the router sees it: names and short descriptions only. */
+const iconChoice = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('detected') }).strict(),
+  z.object({ kind: z.literal('initials') }).strict(),
+  z
+    .object({
+      kind: z.literal('upload'),
+      mime: z.enum(PROJECT_ICON_MIMES),
+      // Base64 of at most PROJECT_ICON_MAX_BYTES bytes.
+      data: z
+        .string()
+        .min(1)
+        .max(Math.ceil(PROJECT_ICON_MAX_BYTES / 3) * 4),
+    })
+    .strict(),
+  z.object({ kind: z.literal('file'), path: z.string().min(1).max(4096) }).strict(),
+])
+
 const routingCandidate = z.object({
   id: z.string().min(1).max(300),
   name: z.string().min(1).max(200),
@@ -126,6 +146,21 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     }
   }
   const projectActions = new ProjectActions(workspace, projectConfiguration)
+  const projectIcons = new ProjectIcons(
+    () => join(host.userData, 'project-icons'),
+    (projectId) => {
+      const project = workspace.listProjects().find((entry) => entry.id === projectId)
+      return project ? workspace.projectFolder(project) : null
+    },
+    {
+      get: (key, fallback) => workspace.getAppState(key, fallback),
+      set: (key, value) => workspace.setAppState(key, value),
+    },
+  )
+  const knownProject = (projectId: string) => {
+    if (!workspace.listProjects().some((project) => project.id === projectId)) throw new Error('Unknown project')
+    return projectId
+  }
   const projectRepositories = new ProjectRepositories((projectId) => workspace.listRepositories(projectId))
   /** `thread`: the model and login the thread being started will run on, which Same as thread names its branch with. */
   const generate = (title: string, intent: BranchNamingIntent, signal?: AbortSignal, thread?: WorkModel) => {
@@ -621,6 +656,17 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       ]),
       run: (projectId: string, actions: ProjectAction[]) => projectActions.save(projectId, actions),
     },
+    'projects.icons': {
+      args: z.tuple([]),
+      run: () =>
+        Object.fromEntries(workspace.listProjects().map((project) => [project.id, projectIcons.info(project.id)])),
+    },
+    'projects.icon': { args: z.tuple([id]), run: (p: string) => projectIcons.image(knownProject(p)) },
+    'projects.iconCandidates': { args: z.tuple([id]), run: (p: string) => projectIcons.candidates(knownProject(p)) },
+    'projects.setIcon': {
+      args: z.tuple([id, iconChoice]),
+      run: (p: string, choice: ProjectIconChoice) => projectIcons.set(knownProject(p), choice),
+    },
     'projects.reorder': {
       args: z.tuple([z.array(id).max(500)]),
       run: (ids: string[]) => workspace.reorderProjects(ids),
@@ -646,6 +692,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
               forgetUnknown: true,
             })
         workspace.removeProject(p)
+        projectIcons.forget(p)
         rules?.removeForProject(p)
         ruleFiles?.sync(roots)
         learning?.removeProject(p)

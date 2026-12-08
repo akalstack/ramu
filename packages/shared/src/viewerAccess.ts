@@ -63,6 +63,9 @@ const viewerMethods = new Set([
   'routines.runsPage',
   'routines.failover',
   'projects.list',
+  // A project's icon is shown beside its name wherever a viewer can already see the project.
+  'projects.icons',
+  'projects.icon',
   'repos.list',
   'tasks.list',
   'tasks.olderDone',
