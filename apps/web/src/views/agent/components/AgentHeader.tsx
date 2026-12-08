@@ -223,18 +223,6 @@ export function AgentHeader({
           {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
         </Button>
       )}
-      {!bare && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-label={translate('Find in conversation')}
-          title={translate('Find in conversation ({0})', { '0': formatKeys('mod+f') })}
-          onClick={onFind}
-        >
-          <Search size={14} />
-        </Button>
-      )}
       {onToggleInspector && (
         <Button
           variant="ghost"
@@ -251,7 +239,6 @@ export function AgentHeader({
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
       {!bare && (
         <Menu
-          disabled={!canContinue}
           label={translate('More actions')}
           icon={
             continuing ? (
@@ -263,7 +250,18 @@ export function AgentHeader({
           className={ICON_BUTTON_CLASS}
           align="end"
           items={[
-            ...(canContinue ? continueItems : []),
+            // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
+            {
+              key: 'find',
+              label: (
+                <>
+                  <Search size={13} /> {translate('Find in conversation')}
+                </>
+              ),
+              keys: formatKeys('mod+f'),
+              onSelect: onFind,
+            },
+            ...(canContinue ? [{ key: 'sep-continue', separator: true as const }, ...continueItems] : []),
             ...(canContinue && onMakePage && !readOnly
               ? [
                   {
@@ -285,7 +283,7 @@ export function AgentHeader({
 }
 
 /**
- * The toolbar of a thread that is still being started: the same row, with Aside, Find and More waiting for the thread, so the
+ * The toolbar of a thread that is still being started: the same row, with Aside and More waiting for the thread, so the
  * conversation under it is already where the thread will show it.
  */
 export function StartingAgentHeader() {
@@ -295,15 +293,6 @@ export function StartingAgentHeader() {
       <span className="grow flex-1 min-w-0 text-left" />
       <Button variant="ghost" size="icon-xs" className={ICON_BUTTON_CLASS} aria-label={translate('Aside')} disabled>
         <MessageCircle size={14} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        aria-label={translate('Find in conversation')}
-        disabled
-      >
-        <Search size={14} />
       </Button>
       <Button
         variant="ghost"

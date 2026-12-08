@@ -3407,7 +3407,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Dismiss {0} update': 'Tutup pembaruan {0}',
   'Drag step {0} to reorder': 'Geser langkah {0} untuk mengurutkan',
   'Drag fallback {0} to reorder': 'Geser fallback {0} untuk mengurutkan',
-  'Find in conversation ({0})': 'Cari di percakapan ({0})',
   'Go back to {0} for the next message': 'Kembali ke {0} untuk pesan berikutnya',
   'Highest usage window for {0}': 'Periode pemakaian tertinggi untuk {0}',
   'Installing {0}': 'Memasang {0}',
