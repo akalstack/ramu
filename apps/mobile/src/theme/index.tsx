@@ -41,6 +41,8 @@ const dark = {
   hover: 'rgba(255,255,255,0.045)',
   selected: 'rgba(255,255,255,0.075)',
   pressed: 'rgba(255,255,255,0.1)',
+  /** The desktop's `rgb(var(--ink) / 0.08)`: a control at rest that cannot act yet, such as Send with nothing to send. */
+  idle: 'rgba(255,255,255,0.08)',
   line: 'rgba(255,255,255,0.07)',
   line2: 'rgba(255,255,255,0.12)',
   text: '#ededf0',
@@ -83,6 +85,7 @@ const light: Palette = {
   hover: 'rgba(17,17,24,0.04)',
   selected: 'rgba(17,17,24,0.06)',
   pressed: 'rgba(17,17,24,0.1)',
+  idle: 'rgba(17,17,24,0.08)',
   line: 'rgba(17,17,24,0.08)',
   line2: 'rgba(17,17,24,0.13)',
   text: '#111118',

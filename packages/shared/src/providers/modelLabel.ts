@@ -94,3 +94,9 @@ export function modelSearchText(model: Pick<AgentModel, 'provider' | 'id' | 'nam
   const label = modelLabel(model)
   return [label.name, label.route ?? '', providerName(model.provider), model.name, model.id].join(' ')
 }
+
+/**
+ * A model's name where its provider's mark already stands beside it, as the phone's model chip: "Claude Opus 4.5" reads
+ * "Opus 4.5". A name that is only the family ("Claude") stays whole.
+ */
+export const shortModelName = (name: string) => name.replace(/^Claude\s+(?=[a-z0-9])/i, '')

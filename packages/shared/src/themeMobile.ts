@@ -13,6 +13,8 @@ export interface MobilePalette {
   hover: string
   selected: string
   pressed: string
+  /** A control at rest that cannot act yet, such as Send with nothing to send (the desktop's `rgb(var(--ink) / 0.08)`). */
+  idle: string
   line: string
   line2: string
   text: string
@@ -66,6 +68,7 @@ export function mobilePalette(variant: ThemeVariant): MobilePalette {
     hover: overlay(dark ? 0.045 : 0.04),
     selected: overlay(dark ? 0.075 : 0.06),
     pressed: overlay(0.1),
+    idle: overlay(0.08),
     line: overlay(dark ? 0.07 : 0.08),
     line2: overlay(dark ? 0.12 : 0.13),
     text: c.text,

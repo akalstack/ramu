@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { modelDisplayName, modelLabel, modelSearchText } from '../src/providers/modelLabel'
+import { modelDisplayName, modelLabel, modelSearchText, shortModelName } from '../src/providers/modelLabel'
 import { matchesWords } from '../src/search/matchWords'
 
 const opencode = (id: string, name: string) => ({ provider: 'opencode' as const, id, name })
@@ -65,4 +65,11 @@ it('matches words regardless of case, accents and joining punctuation', () => {
   expect(matchesWords('main', '  ')).toBe(true)
   expect(matchesWords('feature/login-form', 'form login')).toBe(true)
   expect(matchesWords('feature/login-form', 'logout')).toBe(false)
+})
+
+it('shortens a model name beside its provider mark without losing the model', () => {
+  expect(shortModelName('Claude Opus 4.5')).toBe('Opus 4.5')
+  expect(shortModelName('Claude')).toBe('Claude')
+  expect(shortModelName('Claude (test)')).toBe('Claude (test)')
+  expect(shortModelName('GPT-5.2 Codex')).toBe('GPT-5.2 Codex')
 })

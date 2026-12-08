@@ -261,8 +261,8 @@ export function MicButton({ active, disabled, onPress }: { active: boolean; disa
         onPress()
       }}
       style={{
-        width: 34,
-        height: 34,
+        width: 32,
+        height: 32,
         borderRadius: radius.full,
         alignItems: 'center',
         justifyContent: 'center',
@@ -270,7 +270,7 @@ export function MicButton({ active, disabled, onPress }: { active: boolean; disa
         opacity: disabled ? 0.45 : 1,
       }}
     >
-      <Mic size={17} color={active ? c.bad : c.text2} strokeWidth={1.8} />
+      <Mic size={16} color={active ? c.bad : c.text2} strokeWidth={1.8} />
     </GesturePressable>
   )
 }

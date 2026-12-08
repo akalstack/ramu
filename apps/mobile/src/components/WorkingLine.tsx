@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
-import { ChevronRight } from '../icons'
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
@@ -114,14 +113,15 @@ export function WorkingLine({
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: space.s,
-        minHeight: 32,
+        gap: 6,
+        height: 28,
         paddingHorizontal: space.s + 2,
         borderRadius: radius.full,
-        backgroundColor: c.fill,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: c.line2,
+        backgroundColor: pressed ? c.pressed : 'transparent',
         flexShrink: 0,
         maxWidth: 320,
-        opacity: pressed ? 0.7 : 1,
       })}
     >
       <StatusGlyph status="running" size={12} label={null} />
@@ -138,7 +138,6 @@ export function WorkingLine({
           {elapsedText(now - since)}
         </T>
       ) : null}
-      {onPress ? <ChevronRight size={12} color={c.text2} /> : null}
     </Pressable>
   )
 }

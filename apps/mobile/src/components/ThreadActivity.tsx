@@ -172,7 +172,7 @@ export function ThreadActivity({
         accessibilityLabel={say('Thread activity')}
         style={{ flexGrow: 0, marginTop: space.xs }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {inlineStatus ? null : <WorkingLine chat={chat} onPress={() => setOpened('working')} />}
           {kinds.filter((kind) => kind !== 'queue' && kind !== 'more').map(pill)}
           {leading}

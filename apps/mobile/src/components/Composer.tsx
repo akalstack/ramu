@@ -106,7 +106,7 @@ import {
 } from './ui'
 import type { QueuedEdit } from './queuedEdit'
 import { modelTags } from '@ramu/shared/providers/modelTags'
-import { modelLabel as pickerLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
+import { modelLabel as pickerLabel, modelSearchText, shortModelName } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
@@ -192,11 +192,11 @@ type ModelStep = {
 }
 
 /**
- * The composer's chips (model, access): 34pt drawn, the height of the footer's round buttons (Attach, the microphone,
- * Send) so the row lines up, and 44pt to touch.
+ * The composer's controls, as the desktop's message box: the model and access are quiet pills, and Attach, the
+ * microphone and Send are circles, all 32pt drawn so the row lines up, and 44pt to touch.
  */
-const COMPOSER_CHIP = 34
-const COMPOSER_CHIP_SLOP = { top: 5, bottom: 5, left: 2, right: 2 }
+const COMPOSER_CHIP = 32
+const COMPOSER_CHIP_SLOP = { top: 6, bottom: 6, left: 2, right: 2 }
 
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
@@ -418,39 +418,45 @@ export function ModelChip({
             showing.current = true
             setOpen(true)
           }}
-          // 34pt drawn, as the footer's round buttons, 44pt to touch.
           hitSlop={COMPOSER_CHIP_SLOP}
-          // It gives way first, so Compact and Send keep their room on a narrow phone: the model's name truncates.
+          // A quiet pill, filled only while pressed. It gives way first, so Send keeps its room on a narrow phone; inside
+          // it the effort goes before the model's name does.
           style={({ pressed }) => ({
             flexDirection: 'row',
             alignItems: 'center',
             flexShrink: 1,
             minWidth: 0,
-            gap: 4,
+            overflow: 'hidden',
+            gap: 5,
             height: COMPOSER_CHIP,
-            paddingHorizontal: space.s + 2,
+            paddingHorizontal: space.s,
             borderRadius: radius.chip,
-            backgroundColor: pressed ? c.pressed : c.fill,
+            backgroundColor: pressed ? c.pressed : 'transparent',
           })}
         >
           <ProviderIcon provider={value.provider} size={14} />
           <T
             maxFontSizeMultiplier={ROW_FONT_LIMIT}
             size={font.control}
-            weight="500"
             // The tray above the composer says "Limit reached" and when it lifts; the chip only marks it.
             tone={limited ? 'need' : 'text2'}
             numberOfLines={1}
-            style={{ marginLeft: 2, maxWidth: 140, flexShrink: 1 }}
+            style={{ maxWidth: 150, flexShrink: 0 }}
           >
-            {label}
+            {shortModelName(label)}
           </T>
           {effort ? (
-            <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
+            <T
+              size={font.control}
+              tone="text3"
+              numberOfLines={1}
+              ellipsizeMode="clip"
+              style={{ flexShrink: 1, minWidth: 0 }}
+            >
               {say(effortName(effort))}
             </T>
           ) : null}
-          <ChevronDown size={13} color={c.text2} />
+          <ChevronDown size={12} color={c.text3} style={{ flexShrink: 0 }} />
         </NativePressable>
       )}
       <Sheet
@@ -1713,7 +1719,7 @@ export function Composer({
           )}
         </T>
       ) : null}
-      <View style={{ paddingTop: space.xs }}>
+      <View style={{ paddingTop: 6 }}>
         <View style={{ paddingHorizontal: space.s }}>
           <DictationStatus
             state={dictation.snapshot.state}
@@ -1758,7 +1764,9 @@ export function Composer({
               lineHeight: 21,
               maxHeight: 140,
               minHeight: 36,
-              paddingHorizontal: space.m + 2,
+              // With the field's own 6pt and the 6pt above it, the words sit 12pt from the top and 14pt from the side.
+              paddingLeft: 14,
+              paddingRight: 10,
               paddingTop: 6,
               paddingBottom: 6,
               // The web preview draws a browser focus ring on the field; the caret is the field's focus.
@@ -1795,8 +1803,10 @@ export function Composer({
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            paddingHorizontal: space.s - 2,
-            paddingBottom: space.s,
+            // Attach's mark lines up with the words above it; the circle around it reaches past them, as on the desktop.
+            paddingLeft: 6,
+            paddingRight: 10,
+            paddingBottom: 8,
             gap: 2,
           }}
         >
@@ -1806,7 +1816,7 @@ export function Composer({
                 native
                 icon={Plus}
                 label={say('Attach')}
-                size={34}
+                size={COMPOSER_CHIP}
                 tone="text2"
                 style={{ borderRadius: radius.full }}
                 onPress={() => setMenu('actions')}
@@ -1816,7 +1826,6 @@ export function Composer({
               <AccessChip
                 icon={access.icon}
                 label={say(access.label)}
-                full={access.key === 'full'}
                 spoken={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
                 hint={say('Choose what agents may do in this thread without asking.')}
                 onPress={() => setMenu('access')}
@@ -1831,7 +1840,7 @@ export function Composer({
               icon={Pencil}
               label={say('Edit suggested message')}
               hint={say('Puts it in the message box to change before sending.')}
-              size={34}
+              size={COMPOSER_CHIP}
               tone="text2"
               style={{ borderRadius: radius.full }}
               onPress={() => {
@@ -1856,7 +1865,7 @@ export function Composer({
             <IconButton
               native
               icon={compaction.compact ? Minimize2 : History}
-              size={34}
+              size={COMPOSER_CHIP}
               tone={compaction.compact ? 'accent' : 'text2'}
               filled={compaction.compact}
               style={{ borderRadius: radius.full }}
@@ -1886,8 +1895,8 @@ export function Composer({
                 onStop?.()
               }}
               style={{
-                width: 34,
-                height: 34,
+                width: COMPOSER_CHIP,
+                height: COMPOSER_CHIP,
                 borderRadius: radius.full,
                 backgroundColor: c.text,
                 alignItems: 'center',
@@ -1906,8 +1915,8 @@ export function Composer({
                 onResume()
               }}
               style={{
-                width: 34,
-                height: 34,
+                width: COMPOSER_CHIP,
+                height: COMPOSER_CHIP,
                 borderRadius: radius.full,
                 backgroundColor: c.fill,
                 alignItems: 'center',
@@ -1939,7 +1948,7 @@ export function Composer({
                           : say('Send suggested message')
               }
               disabled={!ready || viewOnly || busy || uploading || dictating}
-              // A 34-point button beside the keyboard is easy to miss; the touch area reaches past it.
+              // A 32-point button beside the keyboard is easy to miss; the touch area reaches past it.
               hitSlop={10}
               onPress={() => {
                 tap()
@@ -1949,20 +1958,18 @@ export function Composer({
               }}
               onLongPress={holdToChoose}
               style={{
-                width: 34,
-                height: 34,
+                width: COMPOSER_CHIP,
+                height: COMPOSER_CHIP,
                 borderRadius: radius.full,
-                backgroundColor: ready ? c.primary : c.fill,
+                backgroundColor: ready ? c.primary : c.idle,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
               {offline ? (
-                <Clock size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
-              ) : running ? (
-                <CornerDownRight size={18} color={ready ? c.primaryInk : c.text3} />
+                <Clock size={15} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
               ) : (
-                <ArrowUp size={18} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+                <ArrowUp size={17} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
               )}
             </NativePressable>
           )}
@@ -2746,20 +2753,17 @@ function MarkdownText({ source }: { source: string }) {
 function AccessChip({
   icon: I,
   label,
-  full,
   spoken,
   hint,
   onPress,
 }: {
   icon: typeof Pencil
   label: string
-  full: boolean
   spoken: string
   hint: string
   onPress: () => void
 }) {
   const { c } = useTheme()
-  const color = full ? c.accent : c.text2
   return (
     <NativePressable
       accessibilityRole="button"
@@ -2767,29 +2771,30 @@ function AccessChip({
       accessibilityHint={hint}
       onPress={onPress}
       hitSlop={COMPOSER_CHIP_SLOP}
-      // The model's name gives way first, so the access stays readable; past 120pt it truncates too.
+      // Plain muted words and their mark, as the desktop's access menu, filled only while pressed. The model's effort
+      // gives way first, so the access stays readable; past 120pt it truncates too.
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
         flexShrink: 0,
         gap: 5,
         height: COMPOSER_CHIP,
-        marginLeft: space.xs + 2,
-        paddingHorizontal: space.s + 2,
+        paddingHorizontal: space.s,
         borderRadius: radius.chip,
-        backgroundColor: pressed ? c.pressed : c.fill,
+        backgroundColor: pressed ? c.pressed : 'transparent',
       })}
     >
-      <I size={14} color={color} strokeWidth={1.8} />
+      <I size={14} color={c.text2} strokeWidth={1.8} />
       <T
         maxFontSizeMultiplier={ROW_FONT_LIMIT}
         size={font.control}
-        weight="500"
+        tone="text2"
         numberOfLines={1}
-        style={{ color, maxWidth: 120 }}
+        style={{ maxWidth: 120 }}
       >
         {label}
       </T>
+      <ChevronDown size={12} color={c.text3} />
     </NativePressable>
   )
 }

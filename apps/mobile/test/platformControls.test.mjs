@@ -2977,6 +2977,7 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/providers/modelLabel': {
         modelLabel: ({ name }) => ({ name, route: null }),
         modelSearchText: ({ name }) => name,
+        shortModelName: (name) => name,
       },
       '@ramu/shared/providers/routing': { choosesSpeed: () => speeds },
       '@ramu/shared/providers/providers': { effortName: (effort) => effort },
@@ -6750,32 +6751,32 @@ test("above Ramu's message box, Needs you is one chip about other threads; the c
   assert.equal(HomeDecision({ computerId: 'mac', taskId: 'ramu' }), null)
 })
 
-test('a row of pills wider than the phone shows an arrow at each end that has more', () => {
+test('a row of pills wider than the phone fades out at each end that has more, with no button over the pills', () => {
   const hooks = hookHarness()
   const { OverflowRow } = load('components/OverflowRow.tsx', 'ios', { react: hooks.react })
   const draw = () => hooks.render(() => OverflowRow({ accessibilityLabel: 'Thread activity', children: 'pills' }))
-  const hints = (tree) =>
-    nodes(tree).filter((node) => /activity$/.test(node.props?.accessibilityLabel ?? '') && node.type === 'Pressable')
+  const fades = (tree) =>
+    nodes(tree)
+      .filter((node) => /^row-fade-/.test(node.props?.testID ?? ''))
+      .map((node) => {
+        assert.equal(node.props.pointerEvents, 'none')
+        return node.props.testID
+      })
   let tree = draw()
   const row = find(tree, 'ScrollView')
   assert.equal(row.props.horizontal, true)
   row.props.onLayout({ nativeEvent: { layout: { width: 320 } } })
   row.props.onContentSizeChange(300)
   tree = draw()
-  // Everything fits: no arrow.
-  assert.deepEqual(hints(tree), [])
+  // Everything fits: no fade.
+  assert.deepEqual(fades(tree), [])
+  assert.equal(nodes(tree).filter((node) => node.type === 'Pressable').length, 0)
   find(tree, 'ScrollView').props.onContentSizeChange(700)
   tree = draw()
-  assert.deepEqual(
-    hints(tree).map((node) => node.props.accessibilityLabel),
-    ['Show more activity'],
-  )
+  assert.deepEqual(fades(tree), ['row-fade-after'])
   find(tree, 'ScrollView').props.onScroll({ nativeEvent: { contentOffset: { x: 380 } } })
   tree = draw()
-  assert.deepEqual(
-    hints(tree).map((node) => node.props.accessibilityLabel),
-    ['Show earlier activity'],
-  )
+  assert.deepEqual(fades(tree), ['row-fade-before'])
   hooks.dispose()
 })
 

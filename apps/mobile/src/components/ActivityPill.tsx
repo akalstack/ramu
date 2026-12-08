@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { T, type Icon } from './ui'
 
@@ -8,7 +8,7 @@ const CHIP_HEIGHT = 28
 
 /**
  * One chip in the row above the composer: computer, browser, terminal, the goal and every activity look and behave
- * alike, 28pt tall with a 6pt radius (ramu.css `.chip`) and a 44pt target. The icon carries the state (`attention` for
+ * alike, as the desktop's tray chips: 28pt pills drawn with a hairline and no fill, caption words and a 44pt target. The icon carries the state (`attention` for
  * something the person or the agent is doing right now), the label stays short, and a tap opens the detail.
  */
 export function ActivityPill({
@@ -47,7 +47,9 @@ export function ActivityPill({
         flexShrink: 0,
         height: CHIP_HEIGHT,
         borderRadius: radius.chip,
-        backgroundColor: c.fill,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: c.line2,
+        overflow: 'hidden',
       }}
     >
       <Pressable
@@ -64,12 +66,12 @@ export function ActivityPill({
           height: CHIP_HEIGHT,
           minWidth: CHIP_HEIGHT,
           justifyContent: 'center',
-          paddingLeft: iconOnly ? 7 : space.s,
-          paddingRight: trailing ? 0 : iconOnly ? 7 : space.s,
-          opacity: pressed ? 0.6 : 1,
+          paddingLeft: iconOnly ? 7 : space.s + 2,
+          paddingRight: trailing ? 0 : iconOnly ? 7 : space.s + 2,
+          backgroundColor: pressed ? c.pressed : 'transparent',
         })}
       >
-        {lead ?? <I size={14} color={color} />}
+        {lead ?? <I size={13} color={color} />}
         {iconOnly ? null : (
           <T
             maxFontSizeMultiplier={ROW_FONT_LIMIT}
