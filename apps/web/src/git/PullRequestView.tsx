@@ -53,7 +53,7 @@ import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import type { ForgeService, PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
-import { SEGMENT_ITEM_CLASS } from '@/components/choice-group'
+import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK_CLASS } from '@/components/choice-group'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -604,7 +604,7 @@ export function PullRequestView({
         <Tabs value={tab} onValueChange={(value) => setTab(value as 'overview' | 'files')} className="gap-4">
           {/* Pinned while scrolling, so either tab is one click away from anywhere in a long pull request. */}
           <div className="sticky top-0 z-20 border-b border-(--line) bg-surface pb-2.5">
-            <TabsList className="h-auto! justify-start gap-0 rounded-(--radius-s) bg-hover p-0.5">
+            <TabsList className={cn(SEGMENT_TRACK_CLASS, 'h-auto! justify-start')}>
               <TabsTrigger value="overview" className={cn(SEGMENT_TAB, 'h-[22px] min-h-[22px] px-2 text-caption')}>
                 <LayoutList size={13} />
                 {t('Overview')}

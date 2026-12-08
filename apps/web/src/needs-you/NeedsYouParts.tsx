@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react'
 import { cn } from 'cn'
+import { SEGMENT_TRACK_CLASS } from '@/components/choice-group'
 import {
   CircleAlert,
   GitMerge,
@@ -29,12 +30,12 @@ import { StatusDot, statusText } from '../workspace/computers'
  * counts what waits on the person, in amber; `count` is a plain number for the rest.
  */
 const TAB_CLASS =
-  'h-6 flex-none gap-1.5 rounded-full border-0 px-2.5 text-control font-medium text-muted-foreground shadow-none hover:text-foreground data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)'
+  'h-6 flex-none gap-1.5 rounded-(--radius-s) border-0 px-2.5 text-control font-medium text-muted-foreground shadow-none hover:text-foreground data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)'
 
 export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number; badge?: number }[] }) {
   useLanguage()
   return (
-    <TabsList className="h-auto! justify-start gap-0 rounded-full bg-hover p-0.5">
+    <TabsList className={cn(SEGMENT_TRACK_CLASS, 'h-auto! justify-start')}>
       {tabs.map((entry) => (
         <TabsTrigger key={entry.id} value={entry.id} className={TAB_CLASS}>
           {entry.label}

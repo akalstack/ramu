@@ -1116,7 +1116,8 @@ export function Segmented<K extends string>({
   small?: boolean
 }) {
   const { c, scheme } = useTheme()
-  // Quiet capsule track with a pill thumb: raised with a hairline ring in light, selected fill in dark.
+  // Quiet track with a rounded-rectangle thumb (the mockup's 8-point corner, the track's concentric around it): raised
+  // with a hairline ring in light, selected fill in dark.
   const track = c.hover
   const thumb = scheme === 'light' ? c.raised2 : c.selected
   return (
@@ -1126,7 +1127,7 @@ export function Segmented<K extends string>({
         {
           flexDirection: 'row',
           backgroundColor: track,
-          borderRadius: radius.full,
+          borderRadius: radius.row + 3,
           padding: 3,
         },
         style,
@@ -1153,7 +1154,7 @@ export function Segmented<K extends string>({
               minHeight: small ? 28 : 44,
               paddingVertical: 3,
               paddingHorizontal: space.s,
-              borderRadius: radius.full,
+              borderRadius: radius.row,
               alignItems: 'center',
               justifyContent: 'center',
               flexDirection: 'row',

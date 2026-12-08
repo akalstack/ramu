@@ -59,7 +59,7 @@ export function TerminalTabs({
               flexDirection: 'row',
               alignItems: 'center',
               height: 34,
-              borderRadius: radius.full,
+              borderRadius: radius.row,
               backgroundColor: selected ? c.accentSoft : c.fill,
             }}
           >
@@ -111,7 +111,7 @@ export function TerminalTabs({
         style={{
           width: 34,
           height: 34,
-          borderRadius: radius.full,
+          borderRadius: radius.row,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: c.fill,
