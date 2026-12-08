@@ -109,10 +109,60 @@ export interface HostRoom extends RoomCounts {
   waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
 }
 
-/** Load average per core above this, twice in a row, counts as a saturated processor. */
+/** CPU in use across all cores above this share, twice in a row, counts as a saturated processor. */
 export const CPU_SATURATED = 0.9
-/** Once saturated, the processor counts as free again only below this, twice in a row, so a load near the line does not flicker. */
+/** Once saturated, the processor counts as free again only below this share, twice in a row, so use near the line does not flicker. */
 export const CPU_CALM = 0.75
+/**
+ * Load average per core above this counts towards a saturated processor, but only while CPU use is above
+ * {@link CPU_CALM} too: the load counts processes waiting on disk, so on its own it reads an idle Mac as busy.
+ */
+export const LOAD_BUSY = 1.5
+
+/** What one check reads of the processor: the share of all cores in use over the last short window, and the load. */
+export interface CpuReading {
+  /** 0 to 1: the share of every core's time spent working, averaged over the last half minute or so. */
+  used: number
+  /** The last minute's load average per core, or null where the platform reports none. */
+  loadPerCore: number | null
+}
+
+/** Busy CPU, or CPU nearly busy with more runnable work queued than the cores take. */
+const cpuHigh = ({ used, loadPerCore }: CpuReading) =>
+  used > CPU_SATURATED || (used > CPU_CALM && (loadPerCore ?? 0) > LOAD_BUSY)
+
+/**
+ * The load average per core as a sign of strain, or null while the CPU itself is not busy: processes waiting on disk
+ * raise the load without using the processor, and must not shrink the room for agents.
+ */
+export const strainedLoad = (reading: CpuReading | null): number | null =>
+  reading && reading.used >= CPU_CALM ? reading.loadPerCore : null
+
+/** Every core's busy and total time added up, as `os.cpus()` reports them, for working out use between two readings. */
+export interface CpuTimes {
+  busy: number
+  total: number
+}
+
+export function cpuTimes(
+  cpus: readonly { times: Record<'user' | 'nice' | 'sys' | 'idle' | 'irq', number> }[],
+): CpuTimes {
+  let busy = 0
+  let total = 0
+  for (const { times } of cpus) {
+    const all = times.user + times.nice + times.sys + times.idle + times.irq
+    busy += all - times.idle
+    total += all
+  }
+  return { busy, total }
+}
+
+/** The share of all cores in use between two readings, or null when no time passed between them. */
+export function cpuUsedBetween(earlier: CpuTimes, later: CpuTimes): number | null {
+  const total = later.total - earlier.total
+  if (total <= 0) return null
+  return Math.min(1, Math.max(0, (later.busy - earlier.busy) / total))
+}
 
 /** Whether the processor counts as saturated, and how many checks in a row have pointed the other way. */
 export interface CpuLoadState {
@@ -120,9 +170,12 @@ export interface CpuLoadState {
   streak: number
 }
 
-/** The next state after one reading of load per core: busy after two readings above saturated, free after two below calm. */
-export function nextCpuLoad(state: CpuLoadState, perCore: number): CpuLoadState {
-  const leaving = state.busy ? perCore < CPU_CALM : perCore > CPU_SATURATED
+/**
+ * The next state after one reading: busy after two readings of high CPU use (or nearly high with a heavy load), free
+ * after two with use below calm, whatever the load says.
+ */
+export function nextCpuLoad(state: CpuLoadState, reading: CpuReading): CpuLoadState {
+  const leaving = state.busy ? reading.used < CPU_CALM : cpuHigh(reading)
   if (!leaving) return { busy: state.busy, streak: 0 }
   return state.streak + 1 >= 2 ? { busy: !state.busy, streak: 0 } : { busy: state.busy, streak: state.streak + 1 }
 }
@@ -147,6 +200,8 @@ export interface HostResources {
   pressure?: HostPressure | null
   /** The last minute's load average and the logical cores it is shared by; absent where the platform reports none. */
   load?: { average: number; cores: number }
+  /** The share of all cores in use (0 to 1) over the last half minute, as the Resources page's CPU meter shows it. */
+  cpu?: { used: number; cores: number }
   /** `process.platform` and `process.arch`, reported as facts; Ramu detects no other capability. */
   platform?: string
   arch?: string
@@ -469,16 +524,17 @@ export function agentSafeName(name: string): string {
   return redactSecrets(words.join(' ')).slice(0, 80) || 'process'
 }
 
-/** The processor counts as calm again below this load, so a start held by it needs the load under this many cores' worth. */
-const calmLoad = (cores: number) => Math.round(CPU_CALM * cores * 10) / 10
-
 /**
  * How much room a start waiting in line needs before it goes, in the words agents read: agent slots for a full host,
  * free memory for a low one, a lower load for a busy processor, free disk space for a nearly full disk. `running` and `limit` are the line's own figures.
  */
 export function roomNeeded(
   wait: { why: 'agents' | 'memory' | 'processor' | 'disk'; position: number; running: number; limit: number },
-  host: { memory?: HostMemory | null; load?: { average: number; cores: number } },
+  host: {
+    memory?: HostMemory | null
+    load?: { average: number; cores: number }
+    cpu?: { used: number; cores: number }
+  },
 ): string {
   if (wait.why === 'agents') {
     const slots = Math.max(1, Math.ceil(wait.running - wait.limit + wait.position))
@@ -492,8 +548,11 @@ export function roomNeeded(
   }
   if (wait.why === 'disk')
     return 'more free disk space: storage_status lists what Ramu holds and storage_free removes what is safe'
-  if (!host.load) return 'the processor to calm down; a start held only by it goes after waiting 20 minutes'
-  return `the processor to calm down: load ${host.load.average} on ${host.load.cores} cores, under ${calmLoad(host.load.cores)} counts as calm; a start held only by it goes after waiting 20 minutes`
+  const after = 'a start held only by it goes after waiting 20 minutes'
+  if (!host.cpu) return `the processor to calm down; ${after}`
+  // The same figure as the Resources page's CPU meter, so what the agent reads matches what the person sees.
+  const load = host.load ? `, load ${host.load.average}` : ''
+  return `the processor to calm down: CPU ${Math.round(host.cpu.used * 100)}% of ${host.cpu.cores} cores in use${load}, under ${Math.round(CPU_CALM * 100)}% counts as calm; ${after}`
 }
 
 /** What a caller may see of one thread: its title and project, or null to count it only among the others. */
@@ -615,7 +674,11 @@ export function resourceReport(input: ResourceReportInput) {
               why: entry.why,
               needs: roomNeeded(
                 { why: entry.why, position: entry.position, running, limit: room.limit },
-                { memory, ...(input.load ? { load: input.load } : {}) },
+                {
+                  memory,
+                  ...(input.load ? { load: input.load } : {}),
+                  cpu: { used: cpuShare(cpu.used, cores), cores },
+                },
               ),
             })),
             ...(room.waiting.length > waiting.length ? { otherWaiting: room.waiting.length - waiting.length } : {}),

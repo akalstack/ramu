@@ -12,7 +12,10 @@ export interface AdmissionSources {
   running(): number
   /** "Agents running at once": the number the person chose, or this host's automatic one. */
   limit(): number
-  /** The last minute's load average per core, or null where the platform reports none. */
+  /**
+   * The last minute's load average per core while the CPU is busy too, or null: a load from processes waiting on disk
+   * does not space out starts.
+   */
   loadPerCore?(): number | null
 }
 

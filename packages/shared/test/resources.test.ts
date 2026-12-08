@@ -4,6 +4,9 @@ import {
   roomNeeded,
   heaviestThreads,
   nextCpuLoad,
+  cpuTimes,
+  cpuUsedBetween,
+  strainedLoad,
   cpuBreakdown,
   cpuPercent,
   resourceThreadName,
@@ -277,23 +280,80 @@ it('stops every item a thread holds through its own call, and stops at the first
   expect(calls).toHaveLength(1)
 })
 
-it('calls the processor busy after two saturated readings and free after two calm ones, ignoring single spikes', () => {
-  const run = (loads: number[]) =>
-    loads.reduce<{ busy: boolean; streak: number }[]>(
-      (states, load) => [...states, nextCpuLoad(states.at(-1) ?? { busy: false, streak: 0 }, load)],
+it('calls the processor busy after two readings of high CPU use and free after two calm ones, ignoring single spikes', () => {
+  const run = (readings: [number, number | null][]) =>
+    readings.reduce<{ busy: boolean; streak: number }[]>(
+      (states, [used, loadPerCore]) => [
+        ...states,
+        nextCpuLoad(states.at(-1) ?? { busy: false, streak: 0 }, { used, loadPerCore }),
+      ],
       [],
     )
-  expect(run([1.2, 0.3, 1.2, 0.3]).map((state) => state.busy)).toEqual([false, false, false, false])
-  expect(run([1.2, 1.2, 0.3, 1.2, 0.8, 0.8, 0.5, 0.5]).map((state) => state.busy)).toEqual([
-    false,
-    true,
-    true,
-    true,
-    true,
-    true,
-    true,
-    false,
-  ])
+  const busy = (readings: [number, number | null][]) => run(readings).map((state) => state.busy)
+  expect(
+    busy([
+      [0.95, 1],
+      [0.3, 1],
+      [0.95, 1],
+      [0.3, 1],
+    ]),
+  ).toEqual([false, false, false, false])
+  expect(
+    busy([
+      [0.95, 1],
+      [0.95, 1],
+      [0.3, 1],
+      [0.95, 1],
+      [0.8, 1],
+      [0.8, 1],
+      [0.5, 1],
+      [0.5, 1],
+    ]),
+  ).toEqual([false, true, true, true, true, true, true, false])
+  // A heavy load with little CPU in use is processes waiting on disk, not a busy processor.
+  expect(
+    busy([
+      [0.29, 2.03],
+      [0.29, 2.03],
+      [0.29, 2.03],
+    ]),
+  ).toEqual([false, false, false])
+  // The load tips nearly busy cores over; it never keeps calm cores busy.
+  expect(
+    busy([
+      [0.8, 2],
+      [0.8, 2],
+    ]),
+  ).toEqual([false, true])
+  expect(
+    busy([
+      [0.8, 1],
+      [0.8, 1],
+    ]),
+  ).toEqual([false, false])
+  expect(
+    busy([
+      [0.8, 2],
+      [0.8, 2],
+      [0.5, 3],
+      [0.5, 3],
+    ]),
+  ).toEqual([false, true, true, false])
+})
+
+it('measures CPU use from the cores’ times, and counts the load as strain only while the CPU is busy too', () => {
+  const at = (user: number, idle: number) => cpuTimes([{ times: { user, nice: 0, sys: 0, idle, irq: 0 } }])
+  expect(
+    cpuTimes([
+      { times: { user: 10, nice: 1, sys: 4, idle: 80, irq: 5 } },
+      { times: { user: 20, nice: 0, sys: 0, idle: 80, irq: 0 } },
+    ]),
+  ).toEqual({ busy: 40, total: 200 })
+  expect(cpuUsedBetween(at(100, 900), at(400, 1600))).toBe(0.3)
+  expect(cpuUsedBetween(at(100, 900), at(100, 900))).toBeNull()
+  expect(strainedLoad({ used: 0.29, loadPerCore: 2.03 })).toBeNull()
+  expect(strainedLoad({ used: 0.9, loadPerCore: 2.03 })).toBe(2.03)
+  expect(strainedLoad(null)).toBeNull()
 })
 
 it('lists the heaviest threads by CPU or memory, leaving out ones that use none', () => {
@@ -327,6 +387,12 @@ it('says how much room a waiting start needs, by why it waits', () => {
     ),
   ).toMatch(/^about 512 MB more free memory \(1\.5 GB is free, under 2\.0 GB counts as low\)/)
   expect(
-    roomNeeded({ why: 'processor', position: 1, running: 2, limit: 6 }, { load: { average: 12, cores: 8 } }),
-  ).toMatch(/load 12 on 8 cores, under 6 counts as calm/)
+    roomNeeded(
+      { why: 'processor', position: 1, running: 2, limit: 6 },
+      { load: { average: 12, cores: 8 }, cpu: { used: 0.934, cores: 8 } },
+    ),
+  ).toMatch(/CPU 93% of 8 cores in use, load 12, under 75% counts as calm/)
+  expect(roomNeeded({ why: 'processor', position: 1, running: 2, limit: 6 }, {})).toMatch(
+    /^the processor to calm down; a start held only by it goes after waiting 20 minutes$/,
+  )
 })

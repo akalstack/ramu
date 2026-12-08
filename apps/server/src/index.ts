@@ -1264,7 +1264,7 @@ const roomCounts = (): RoomCounts => ({
 })
 const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
 const agentLimit = () =>
-  chosenAgentLimit() ?? automaticAgentLimit(totalmem(), availableParallelism(), resources.loadPerCore())
+  chosenAgentLimit() ?? automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
 /** Removes a worktree whose changes are already kept in Git, keeping its branch and the commits on it. */
 const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
   await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
@@ -1331,7 +1331,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     },
     running: () => roomInUse(roomCounts()),
     limit: agentLimit,
-    loadPerCore: () => resources.loadPerCore(),
+    loadPerCore: () => resources.busyLoadPerCore(),
   },
   () => send('workspace:changed', {}),
 )

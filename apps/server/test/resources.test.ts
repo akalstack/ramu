@@ -1,7 +1,15 @@
-import { expect, it, vi } from 'vitest'
+import { totalmem } from 'node:os'
+import { describe, expect, it, vi } from 'vitest'
 import { ResourceService } from '../src/background/resources'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
-import { automaticAgentLimit, idleAgents, lowMemoryDetail, roomInUse } from '@ramu/shared/resources'
+import {
+  automaticAgentLimit,
+  cpuPercent,
+  idleAgents,
+  lowMemoryDetail,
+  roomInUse,
+  roomNeeded,
+} from '@ramu/shared/resources'
 import { deviceMayInvoke, HOST_METHODS } from '../src/remote/access'
 
 const gb = 1024 ** 3
@@ -33,17 +41,36 @@ it('calls a host low only after two checks, and clears on recovery', async () =>
   expect(service.host().low).toBeNull()
 })
 
+/** Cores in use at whatever share `use.now` says, read half a minute apart, so each check sees the last interval only. */
+const measured = (use: { now: number }) => {
+  const times = { busy: 0, total: 0 }
+  let at = 0
+  return {
+    readCpu: () => {
+      times.total += 30_000
+      times.busy += 30_000 * use.now
+      return { ...times }
+    },
+    now: () => (at += 30_000),
+  }
+}
+
 it('reads pressure from low memory or a saturated processor, each over two checks in a row', async () => {
   let availableBytes = 8 * gb
-  let load = 0.95
+  const use = { now: 0.95 }
+  const cpu = measured(use)
   const checked = vi.fn()
   const service = new ResourceService(
     sources(),
     async () => ({ totalBytes: 16 * gb, availableBytes }),
     async () => [],
     () => '',
-    () => load,
+    () => 0.95,
+    () => 8,
+    cpu.readCpu,
+    cpu.now,
   )
+  service.sampleCpu()
   service.checked = checked
   await service.check()
   expect(service.pressure()).toBeNull()
@@ -51,7 +78,7 @@ it('reads pressure from low memory or a saturated processor, each over two check
   expect(service.pressure()).toEqual({ memory: false, cpu: true })
   expect(service.host().pressure).toEqual({ memory: false, cpu: true })
   expect(checked).toHaveBeenCalledTimes(2)
-  load = 0.2
+  use.now = 0.2
   availableBytes = 0.5 * gb
   // A saturated processor clears only after two calm checks in a row.
   await service.check()
@@ -65,6 +92,8 @@ it('reads pressure from low memory or a saturated processor, each over two check
 
 it('reports the load average with the cores it is shared by, and keeps a busy processor busy until it calms', async () => {
   let load = 1.1
+  const use = { now: 0.95 }
+  const cpu = measured(use)
   const service = new ResourceService(
     sources(),
     async () => null,
@@ -72,16 +101,23 @@ it('reports the load average with the cores it is shared by, and keeps a busy pr
     () => '',
     () => load,
     () => 10,
+    cpu.readCpu,
+    cpu.now,
   )
+  service.sampleCpu()
   await service.check()
   await service.check()
-  expect(service.host()).toMatchObject({ pressure: { cpu: true }, load: { average: 11, cores: 10 } })
+  expect(service.host()).toMatchObject({
+    pressure: { cpu: true },
+    load: { average: 11, cores: 10 },
+    cpu: { used: 0.95, cores: 10 },
+  })
   // Just under saturated is not calm: the processor stays busy rather than flickering.
-  load = 0.85
+  use.now = 0.85
   await service.check()
   await service.check()
   expect(service.pressure()?.cpu).toBe(true)
-  load = 0.5
+  use.now = 0.5
   await service.check()
   expect(service.pressure()?.cpu).toBe(true)
   await service.check()
@@ -229,7 +265,10 @@ it('stops the dev servers of threads idle half an hour that keep a saturated pro
       Object.values(commands).map((cpu, index) => ({ pid: 10 + index, ppid: process.pid, rssBytes: gb, cpu })),
     () => '',
     () => 3,
+    () => 8,
+    cores(0.97),
   )
+  service.sampleCpu()
   await service.check()
   expect(stopServers).not.toHaveBeenCalled()
   await service.check()
@@ -253,4 +292,58 @@ it('reports the room for agents and the line waiting for it with each reading', 
     async () => [],
   )
   expect((await service.snapshot()).room).toEqual(room)
+})
+
+/** Cores whose time is this share busy, 10 seconds of 8 cores between each reading. */
+const cores = (busy: number) => {
+  let elapsed = 0
+  return () => {
+    elapsed += 80_000
+    return { busy: elapsed * busy, total: elapsed }
+  }
+}
+
+describe('when the processor counts as busy', () => {
+  const service = (load: number, busy: number) => {
+    const clock = { at: 0 }
+    const resources = new ResourceService(
+      sources(),
+      async () => ({ totalBytes: 64 * gb, availableBytes: 32 * gb }),
+      async () => [{ pid: 10, ppid: process.pid, rssBytes: gb, cpu: 40 }],
+      () => '',
+      () => load / 8,
+      () => 8,
+      cores(busy),
+      () => (clock.at += 10_000),
+    )
+    resources.sampleCpu()
+    return resources
+  }
+
+  it('reads a Mac waiting on disk as calm: load 16.2 on 8 cores with 29% CPU in use', async () => {
+    const resources = service(16.2, 0.29)
+    await resources.check()
+    await resources.check()
+    expect(resources.pressure()).toBeNull()
+    // A load from waiting on disk neither spaces out starts nor takes slots away.
+    expect(resources.busyLoadPerCore()).toBeNull()
+    expect(resources.host()).toMatchObject({ load: { average: 16.2, cores: 8 }, cpu: { used: 0.29, cores: 8 } })
+    expect(resources.host().automaticAgents).toBe(automaticAgentLimit(totalmem(), 8, null))
+    // The Resources page's CPU meter shows the same measured use.
+    const snapshot = await resources.snapshot()
+    expect(cpuPercent(snapshot.hostCpu!, snapshot.cores)).toBe('29%')
+  })
+
+  it('reads busy cores as busy after two checks, and says so with the meter’s figure', async () => {
+    const resources = service(9.6, 0.96)
+    await resources.check()
+    expect(resources.pressure()).toBeNull()
+    await resources.check()
+    expect(resources.pressure()).toEqual({ memory: false, cpu: true })
+    expect(resources.busyLoadPerCore()).toBeCloseTo(1.2)
+    const host = resources.host()
+    expect(roomNeeded({ why: 'processor', position: 1, running: 2, limit: 6 }, host)).toMatch(
+      /CPU 96% of 8 cores in use, load 9\.6, under 75% counts as calm/,
+    )
+  })
 })

@@ -1,12 +1,14 @@
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
-import { availableParallelism, freemem, loadavg, totalmem } from 'node:os'
+import { availableParallelism, cpus, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
 import type { LowDisk } from '@ramu/shared/storage'
 import {
   attributeProcesses,
   automaticAgentLimit,
+  cpuTimes,
+  cpuUsedBetween,
   idleAgents,
   isLowMemory,
   nextCpuLoad,
@@ -16,16 +18,23 @@ import {
   type HostMemory,
   type HostPressure,
   type CpuLoadState,
+  type CpuReading,
+  type CpuTimes,
   type HostResources,
   type HostRoom,
   type LowMemory,
   type ProcessRoot,
   type ResourceSnapshot,
+  strainedLoad,
 } from '@ramu/shared/resources'
 
 const run = promisify(execFile)
 const FRESH_MS = 2000
 const LOW_CHECK_MS = 60_000
+/** How often the cores' times are read; reading them costs nothing, unlike `ps`. */
+const CPU_SAMPLE_MS = 10_000
+/** CPU use is averaged over about this long, so one busy moment neither raises nor clears pressure. */
+const CPU_WINDOW_MS = 30_000
 
 export async function readHostMemory(platform = process.platform): Promise<HostMemory | null> {
   try {
@@ -94,6 +103,9 @@ export class ResourceService {
   private lowChecks = 0
   private cpu: CpuLoadState = { busy: false, streak: 0 }
   private load: HostResources['load']
+  private cpuSamples: { at: number; times: CpuTimes }[] = []
+  private cpuReading: CpuReading | null = null
+  private cpuTimer?: NodeJS.Timeout
   private latest: HostResources = { memory: null, low: null, platform: process.platform, arch: process.arch }
   private stopped: LowMemory['stopped']
   private timer?: NodeJS.Timeout
@@ -109,14 +121,36 @@ export class ResourceService {
      */
     private readonly readLoad: () => number = () => loadavg()[0]! / Math.max(1, availableParallelism()),
     private readonly cores: () => number = availableParallelism,
+    /** Every core's busy and total time so far; use between two readings is real CPU use, unlike the load. */
+    private readonly readCpu: () => CpuTimes = () => cpuTimes(cpus()),
+    private readonly now: () => number = Date.now,
   ) {}
 
   /** Called after each check, so waiting starts and the browser's tabs follow the host's pressure. */
   checked: () => void = () => {}
 
-  /** The last minute's load average per core, or null before the first check or where the platform reports none. */
-  loadPerCore(): number | null {
-    return this.load ? this.load.average / Math.max(1, this.load.cores) : null
+  /**
+   * The last minute's load average per core while the CPU is busy too, or null: the load counts processes waiting on
+   * disk, so it only tightens the room for agents when the processor is really in use.
+   */
+  busyLoadPerCore(): number | null {
+    return strainedLoad(this.cpuReading)
+  }
+
+  /** Reads the cores' times and keeps the window CPU use is averaged over. */
+  sampleCpu(): void {
+    const at = this.now()
+    this.cpuSamples = [
+      ...this.cpuSamples.filter((sample) => at - sample.at <= CPU_WINDOW_MS),
+      { at, times: this.readCpu() },
+    ]
+  }
+
+  /** The share of all cores in use from the oldest sample in the window to now; null until there are two. */
+  private cpuUsed(): number | null {
+    const first = this.cpuSamples[0]
+    const last = this.cpuSamples.at(-1)
+    return first && last && first !== last ? cpuUsedBetween(first.times, last.times) : null
   }
 
   /**
@@ -131,6 +165,9 @@ export class ResourceService {
   }
 
   start() {
+    this.sampleCpu()
+    this.cpuTimer = setInterval(() => this.sampleCpu(), CPU_SAMPLE_MS)
+    this.cpuTimer.unref?.()
     void this.check()
     this.timer = setInterval(() => void this.check(), LOW_CHECK_MS)
     this.timer.unref?.()
@@ -138,6 +175,7 @@ export class ResourceService {
 
   stop() {
     clearInterval(this.timer)
+    clearInterval(this.cpuTimer)
   }
 
   /**
@@ -175,10 +213,11 @@ export class ResourceService {
       ...this.latest,
       ...(pressure ? { pressure } : {}),
       ...(this.load ? { load: this.load } : {}),
+      ...(this.cpuReading ? { cpu: { used: this.cpuReading.used, cores: this.cores() } } : {}),
       ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
-      automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.loadPerCore()),
+      automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),
       automaticHeavyCommands: automaticHeavyLimit(availableParallelism()),
     }
   }
@@ -188,10 +227,14 @@ export class ResourceService {
     const memory = await this.readMemory()
     this.lowChecks = memory && isLowMemory(memory) ? this.lowChecks + 1 : 0
     const perCore = this.readLoad()
-    this.cpu = nextCpuLoad(this.cpu, perCore)
     const cores = this.cores()
     // Windows reports no load average; a zero there would read as an idle processor.
     this.load = perCore > 0 ? { average: Math.round(perCore * cores * 10) / 10, cores } : undefined
+    this.sampleCpu()
+    const used = this.cpuUsed()
+    // Without two readings of the cores yet there is nothing to judge by; the state stays as it was.
+    this.cpuReading = used === null ? null : { used, loadPerCore: perCore > 0 ? perCore : null }
+    if (this.cpuReading) this.cpu = nextCpuLoad(this.cpu, this.cpuReading)
     if (this.cpu.busy && this.sources.stopServers) {
       const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
       const idle = this.sources.idleThreads()
@@ -239,10 +282,15 @@ export class ResourceService {
 
   private async read(): Promise<ResourceSnapshot> {
     const [memory, rows] = await Promise.all([this.readMemory(), this.readTable()])
+    const cores = availableParallelism()
+    const attributed = attributeProcesses(rows, process.pid, this.sources.roots())
+    const used = this.cpuUsed()
     const value = {
       memory,
-      cores: availableParallelism(),
-      ...attributeProcesses(rows, process.pid, this.sources.roots()),
+      cores,
+      ...attributed,
+      // The meter shows the cores' measured use, the figure pressure is judged by, rather than `ps`'s own estimate.
+      ...(used === null ? {} : { hostCpu: used * 100 * cores }),
     }
     this.cached = { at: Date.now(), value }
     return value
