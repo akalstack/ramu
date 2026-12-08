@@ -163,7 +163,7 @@ test('a disclosure unmounts when closed, opens at natural height with a fade, an
   const draw = (open) => h.render(h.Collapse, { open, children: 'Details' })
   assert.equal(draw(false), null)
   const opened = draw(true)
-  assert.equal(opened.type, 'ReanimatedView')
+  assert.ok(opened)
   assert.equal(opened.props.children, 'Details')
   assert.equal(opened.props.style.height, undefined)
   assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 120))

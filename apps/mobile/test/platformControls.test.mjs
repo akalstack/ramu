@@ -5543,6 +5543,11 @@ function chatView() {
   const componentStates = new Map()
   let cursor = 0
   const store = { language: 'en', drafts: {}, chats: [], setDraft() {} }
+  const openMemory = new Map()
+  const openContext = Object.assign(() => {}, {
+    get: (key) => openMemory.get(key),
+    set: (key, value) => openMemory.set(key, value),
+  })
   const component = load('components/Transcript.tsx', 'ios', {
     react: {
       memo: (component) => component,
@@ -5565,9 +5570,8 @@ function chatView() {
       useEffect() {},
       useMemo: (make) => make(),
       useCallback: (callback) => callback,
-      // Every context reads as a callback that does nothing; the open rows' memory also answers get and set, and
-      // remembers nothing, so each row starts closed.
-      useContext: () => Object.assign(() => {}, { get() {}, set() {} }),
+      // Stable context reference per view; open rows remember by key just like OpenRows in the real app.
+      useContext: () => openContext,
     },
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/i18n': { translate: (_language, text) => text },
