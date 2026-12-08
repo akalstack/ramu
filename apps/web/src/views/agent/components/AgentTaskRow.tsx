@@ -48,26 +48,26 @@ export function HelperAvatar({
   const threadProvider = useContext(ThreadProvider)
   const provider = task.provider ?? threadProvider
   return (
-    // No ring painted in a guessed colour: the fill is see-through, so the status dot gets a circle cut out under it
-    // (its radius plus a 1.5px gap) and the gap shows whatever is behind the row, a hover included.
+    // The mark stands on its own at the tool rows' icon size, with no backdrop to clip it. The status dot gets a circle
+    // cut out of the mark under it (its radius plus a 1px gap) instead of a ring painted in a guessed colour.
     <span
       className={cn(
-        'relative grid size-5 flex-none place-items-center rounded-full bg-accent text-muted-foreground',
-        status && '[mask-image:radial-gradient(circle_at_18px_18px,transparent_5.5px,#000_6px)]',
+        'relative grid size-4 flex-none place-items-center text-muted-foreground',
+        status && '[mask-image:radial-gradient(circle_at_15px_15px,transparent_4px,#000_4.5px)]',
         className,
       )}
       aria-hidden="true"
     >
       {task.taskType === 'local_bash' ? (
-        <SquareTerminal size={11} />
+        <SquareTerminal size={14} />
       ) : provider ? (
-        <ProviderIcon provider={provider} size={11} />
+        <ProviderIcon provider={provider} size={14} />
       ) : (
-        <Bot size={11} />
+        <Bot size={14} />
       )}
       {status && (
         <span
-          className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ${STATUS_DOT[status === 'running' && task.waitingFor === 'input' ? 'waiting' : status]}`}
+          className={`absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ${STATUS_DOT[status === 'running' && task.waitingFor === 'input' ? 'waiting' : status]}`}
         />
       )}
     </span>
