@@ -1,7 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+// The disk is read as roomy, so what reclaim frees does not depend on how full the machine running the tests is.
+vi.mock('node:fs/promises', async (original) => ({
+  ...(await original<typeof import('node:fs/promises')>()),
+  statfs: async () => ({ bavail: 400_000_000, bsize: 4096, blocks: 500_000_000 }),
+}))
 import { StorageService, type StorageHost, type StorageThread } from '../src/background/storage'
 import { git } from '../src/workspace/git'
 
