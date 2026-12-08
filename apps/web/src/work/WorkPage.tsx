@@ -113,8 +113,8 @@ export function WorkPage({ shown }: { shown: boolean }) {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) px-5">
-            <ThreadFilterBar />
-            <div ref={field} className="relative ml-auto w-[200px] flex-none">
+            {/* Search leads the bar, as on Pull requests and Artifacts; the filters follow it. */}
+            <div ref={field} className="relative w-[200px] flex-none">
               <SearchField
                 value={query}
                 onChange={setQuery}
@@ -127,6 +127,7 @@ export function WorkPage({ shown }: { shown: boolean }) {
                 </kbd>
               )}
             </div>
+            <ThreadFilterBar />
           </div>
           <div
             ref={scroller}
