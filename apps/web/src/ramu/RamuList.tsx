@@ -23,9 +23,10 @@ import { originOfSection } from '@ramu/shared/navigation'
 import { sectionOf } from '@ramu/shared/sections'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, ChevronRight, Ellipsis, Folder, Hash, MessagesSquare, Plus } from '@/icons'
+import { ChevronRight, Ellipsis, Folder, Hash, MessagesSquare, Plus } from '@/icons'
 import { TopicIcon } from './TopicSettings'
 import { t, useLanguage } from '../i18n'
+import { HostPicker } from '@/components/host-picker'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { formatKeys } from '../commands'
@@ -39,7 +40,7 @@ import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
 import { topicUnread } from './channelTopics'
-import { StatusDot, useComputers } from '../workspace/computers'
+import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
@@ -153,47 +154,28 @@ function HostSwitcher({
         ? t('{0} on {1} hosts', { 0: elsewhereTotal, 1: elsewhere.length })
         : null
   if (!current) return null
-  const items: MenuEntry[] = hosts.map((computer, index) => {
-    const waiting = hostWaiting(topicNeedsYou(model, computer.id))
-    const offline = computer.status !== 'connected'
-    return {
-      key: computer.id,
-      selected: computer.id === current.id,
-      keys: index < 9 ? formatKeys(`${MAC ? 'ctrl' : 'alt'}+${index + 1}`) : undefined,
-      onSelect: () => choose(computer.id),
-      label: (
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <StatusDot status={computer.status} />
-          <span className={cn('min-w-0 truncate', offline && 'text-muted-foreground')}>{computer.name}</span>
-          {offline && <span className="flex-none text-caption text-(--text-3)">{t('Offline')}</span>}
-          {waiting > 0 && (
-            <span className="ml-auto flex-none text-caption font-medium text-need tabular-nums">{waiting}</span>
-          )}
-        </span>
-      ),
-    }
-  })
   return (
-    <Menu
-      standard
+    <HostPicker
       label={t('Switch host')}
-      align="end"
-      items={items}
-      menuClassName="min-w-[240px] max-h-[60vh] overflow-auto"
-      className="flex h-6 min-h-6 max-w-[150px] min-w-0 items-center gap-1.5 rounded-(--radius-chip) bg-transparent px-1.5 text-[length:var(--font-caption)] font-normal text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
-      icon={
-        <>
-          <StatusDot status={current.status} />
-          <span className="min-w-0 truncate">{current.name}</span>
-          {note && (
-            // A plain amber dot, as an unread mark is: the menu says how many and where.
-            <span className="size-1.5 flex-none rounded-full bg-need" title={note}>
-              <span className="sr-only">{note}</span>
-            </span>
-          )}
-          <ChevronDown size={12} className="flex-none" aria-hidden />
-        </>
+      value={current.id}
+      onChange={choose}
+      className="max-w-[150px]"
+      mark={
+        note && (
+          // A plain amber dot, as an unread mark is: the menu says how many and where.
+          <span className="size-1.5 flex-none rounded-full bg-need" title={note}>
+            <span className="sr-only">{note}</span>
+          </span>
+        )
       }
+      hosts={hosts.map((computer, index) => ({
+        id: computer.id,
+        name: computer.name,
+        status: computer.status,
+        count: hostWaiting(topicNeedsYou(model, computer.id)),
+        countTone: 'need' as const,
+        keys: index < 9 ? formatKeys(`${MAC ? 'ctrl' : 'alt'}+${index + 1}`) : undefined,
+      }))}
     />
   )
 }

@@ -37,7 +37,7 @@ import { roomAction } from '@ramu/shared/chat/threadStatus'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { HostPicker } from '@/components/host-picker'
 import { MeterLegend, MeterTrack, type LegendEntry } from '@/components/meter'
 import { PageHeader } from '@/components/page-header'
 import { RowButton } from '@/components/row-button'
@@ -690,25 +690,19 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
           </Button>
           <ChevronRight size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
           <h1 className="m-0 text-control font-semibold text-foreground">{t('Resources')}</h1>
-          {resources.snapshots.length > 1 && (
-            <SegmentedControl
-              aria-label={t('Hosts')}
-              className="ml-3 min-w-0 overflow-x-auto"
-              value={active ? [active.id] : []}
-              onValueChange={(values) => {
-                if (values[0]) setSelected(values[0])
-              }}
-            >
-              {resources.snapshots.map((entry) => (
-                <SegmentedItem key={entry.id} value={entry.id} className="flex-none">
-                  <span className="size-1.5 flex-none rounded-full bg-(--ok)" aria-hidden="true" />
-                  {name(entry.id)}
-                  <span className="text-caption font-normal tabular-nums text-(--text-3)">
-                    {entry.data.threads.length}
-                  </span>
-                </SegmentedItem>
-              ))}
-            </SegmentedControl>
+          {resources.snapshots.length > 1 && active && (
+            <HostPicker
+              label={t('Hosts')}
+              className="ml-2"
+              value={active.id}
+              onChange={setSelected}
+              hosts={resources.snapshots.map((entry) => ({
+                id: entry.id,
+                name: name(entry.id),
+                status: computers?.computers.find((computer) => computer.id === entry.id)?.status ?? 'connected',
+                count: entry.data.threads.length,
+              }))}
+            />
           )}
         </>
       }
