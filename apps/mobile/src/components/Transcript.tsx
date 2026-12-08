@@ -2329,7 +2329,8 @@ function ToolRow({
         ) : (
           <I size={14} color={failed ? c.bad : c.text2} strokeWidth={1.8} />
         )}
-        {/* One line: the verb in grey, then what it ran or touched in mono, cut in the middle so both ends stay. */}
+        {/* One line in the chat's own sans and one quiet colour, as the desktop's tool rows read: the verb, then what it
+            ran or touched, cut in the middle so both ends stay. Only code and output blocks are monospace. */}
         <T
           size={font.control}
           tone="text2"
@@ -2338,8 +2339,7 @@ function ToolRow({
           accessibilityLabel={title}
           style={{ flex: 1, minWidth: 0 }}
         >
-          {words.verb}
-          {words.subject ? <T size={font.caption + 0.5} mono tone="text">{` ${words.subject}`}</T> : null}
+          {words.subject ? `${words.verb} ${words.subject}` : words.verb}
         </T>
         {item.file?.added || item.file?.removed ? (
           <T size={font.caption} mono>
@@ -3387,7 +3387,7 @@ function CommandNote({
         <T size={font.control} tone={command.state === 'failed' ? 'bad' : 'text2'}>
           {title}
         </T>
-        <T size={font.control} tone="text2" mono numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
           {commandLine(command.text)}
         </T>
         {repeats && repeats > 1 ? (
