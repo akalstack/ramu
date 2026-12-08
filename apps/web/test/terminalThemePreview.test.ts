@@ -98,6 +98,6 @@ it('shares the production custom-theme mapping and keeps default terminal colors
   const custom = { ...DEFAULT_THEME, id: 'custom' }
   for (const appearance of ['light', 'dark'] as const)
     expect(terminalThemeForVariant(custom[appearance], appearance)).toEqual(terminalTheme(appearance, custom))
-  expect(terminalTheme('dark', DEFAULT_THEME).background).toBe('#141416')
-  expect(terminalTheme('light', DEFAULT_THEME).background).toBe('#f4f4f6')
+  expect(terminalTheme('dark', DEFAULT_THEME).background).toBe('#0c0c0f')
+  expect(terminalTheme('light', DEFAULT_THEME).background).toBe('#f4f4f7')
 })
