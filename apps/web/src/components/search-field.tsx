@@ -1,6 +1,7 @@
 import { Search, X } from '@/icons'
 import { cn } from 'cn'
 import { Button } from './desktop-button'
+import { Kbd } from './ui/kbd'
 import { Input } from './desktop-input'
 import { t } from '../i18n'
 
@@ -14,7 +15,8 @@ const SMALL_INPUT =
 
 /**
  * A filter field with its search mark, a clear button once it has text, and Escape to clear it. `size="sm"` is the
- * chip-height field that sits in a row of filter chips.
+ * chip-height field that sits in a row of filter chips. `shortcut` shows the key that focuses it while it is empty, at
+ * the same inset on the right as the search mark on the left; the key's corner follows the field's (see styles.css).
  */
 export function SearchField({
   value,
@@ -24,6 +26,7 @@ export function SearchField({
   size = 'default',
   className,
   inputClassName,
+  shortcut,
 }: {
   value: string
   onChange: (value: string) => void
@@ -32,9 +35,11 @@ export function SearchField({
   size?: 'default' | 'sm'
   className?: string
   inputClassName?: string
+  /** The key that focuses the field, already formatted ("/", "⌘K"). */
+  shortcut?: string
 }) {
   return (
-    <div data-search-field className={cn('relative min-w-0', className)}>
+    <div data-search-field={size} className={cn('relative min-w-0', className)}>
       <Search
         size={13}
         className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -53,8 +58,13 @@ export function SearchField({
         placeholder={placeholder}
         aria-label={label}
         // A long placeholder or query ends in an ellipsis instead of being cut mid-letter at the field's edge.
-        className={cn('truncate pl-8', value && 'pr-7', size === 'sm' && SMALL_INPUT, inputClassName)}
+        className={cn('truncate pl-8', (value || shortcut) && 'pr-9', size === 'sm' && SMALL_INPUT, inputClassName)}
       />
+      {shortcut && !value && (
+        <Kbd className="absolute top-1/2 right-2.5 -translate-y-1/2" aria-hidden>
+          {shortcut}
+        </Kbd>
+      )}
       {value && (
         <Button
           variant="ghost"

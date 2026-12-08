@@ -114,12 +114,7 @@ export function WorkPage({ shown }: { shown: boolean }) {
           <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) px-5">
             {/* Search leads the bar, as on Pull requests and Artifacts; the filters follow it. */}
             <div ref={field} className="relative w-[200px] flex-none">
-              <SearchField value={query} onChange={setQuery} label={t('Filter threads')} size="sm" />
-              {!query && (
-                <kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2" aria-hidden>
-                  /
-                </kbd>
-              )}
+              <SearchField value={query} onChange={setQuery} label={t('Filter threads')} size="sm" shortcut="/" />
             </div>
             <ThreadFilterBar />
           </div>

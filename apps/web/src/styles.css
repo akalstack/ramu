@@ -329,19 +329,25 @@ label input {
   }
 }
 /* The sidebar sits on the window material with no edge of its own; only the work area is raised. */
-/* A key: 18px, a 4px corner, a quiet fill and no edge, in the third text colour. */
+/* A key: 18px, a quiet fill and no edge, in the third text colour. Its corner nests in what holds it: the holder sets
+   --kbd-radius to its own radius less the key's inset (a pill key in a pill field); elsewhere a 4px corner. */
 kbd,
 [data-slot='kbd'] {
   @apply [font:500_calc(var(--font-micro)_-_0.5px)/1_var(--sans)];
   @apply [color:var(--text-3)];
   @apply [background:var(--hover)];
-  @apply rounded-(--radius-xs);
+  @apply rounded-[var(--kbd-radius,var(--radius-xs))];
+  @apply tabular-nums;
   @apply h-[18px];
   @apply min-w-[18px];
   @apply inline-grid;
   @apply place-items-center;
   @apply p-[0_4px];
   @apply tracking-normal;
+}
+/* A pill field holds a pill key: the field's radius less the 5px inset is still a full round end. */
+[data-search-field='sm'] {
+  --kbd-radius: 999px;
 }
 /* On the filled primary action the key takes the button's ink. */
 .primary :is(kbd, [data-slot='kbd']) {
