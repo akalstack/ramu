@@ -88,7 +88,7 @@ import { UsageSection } from './usage/UsageSection'
 import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
 import { RamuChatTools } from './ramu/RamuChatTools'
 import type { WorkspaceTool } from './workspace/WorkspaceTools'
-import { RamuList } from './ramu/RamuList'
+import { RamuHostSwitcher, RamuList } from './ramu/RamuList'
 import { TopicHeader } from './ramu/TopicHeader'
 import { TopicInspector } from './ramu/TopicSettings'
 import { ListColumnProvider, SectionMount } from './navigation/SectionLayout'
@@ -872,6 +872,7 @@ function Shell() {
       onSearch={() => setPalette('all')}
       onNewThread={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
       chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage ? (openTopic ?? null) : null} />}
+      ramuHost={<RamuHostSwitcher />}
       footer={
         <HostsFooter collapsed={sidebarCollapsed} onUsage={() => showSection('usage')} onSettings={openSettings} />
       }

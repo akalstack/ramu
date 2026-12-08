@@ -53,6 +53,7 @@ export function AppSidebar({
   onSearch,
   onNewThread,
   chats,
+  ramuHost,
   footer,
 }: {
   collapsed: boolean
@@ -64,6 +65,8 @@ export function AppSidebar({
   onNewThread: () => void
   /** Topics and the threads Ramu looks after. */
   chats: ReactNode
+  /** The host whose Ramu is on screen, chosen at the end of the Ramu row; nothing with one host. */
+  ramuHost?: ReactNode
   footer: ReactNode
 }) {
   useLanguage()
@@ -159,7 +162,7 @@ export function AppSidebar({
             {RAIL_SECTIONS.map((place, index) => {
               const { label, Icon } = PLACES[place]
               return (
-                <div role="listitem" key={place}>
+                <div role="listitem" key={place} className="relative">
                   <Row
                     height="nav"
                     data-place={place}
@@ -171,6 +174,10 @@ export function AppSidebar({
                     className={cn('sidebar-place hover:bg-(--row-hover)', current === place && 'hover:bg-(--selected)')}
                     onClick={() => onPlace(place)}
                   />
+                  {/* Beside the row, not inside it, so the switcher is its own button rather than one nested in it. */}
+                  {place === 'ramu' && ramuHost && (
+                    <div className="absolute inset-y-0 right-1 flex items-center">{ramuHost}</div>
+                  )}
                 </div>
               )
             })}

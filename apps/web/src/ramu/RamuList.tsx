@@ -70,12 +70,9 @@ function useChannelKinds(hostId: string, enabled: boolean): Map<string, ChannelK
 export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTopic | null }) {
   useLanguage()
   const host = useHost()
-  const computers = useComputers()?.computers ?? []
-  const hosts = ramuHosts(computers, ownHostId())
   const { model } = useNeedsYouModel({ everyHost: true })
   return (
     <div className="flex flex-col gap-0.5" aria-label={t('Topics')} role="group">
-      {hosts.length > 1 && <HostSwitcher hosts={hosts} shown={host.id} model={model} />}
       <HostChats topics={topics} topic={topic} counts={topicNeedsYou(model, host.id)} />
       <ChatThreads topic={topic} topics={topics} />
     </div>
@@ -94,6 +91,18 @@ const hostWaiting = (counts: HostCounts) =>
  * The hosts Ramu's chat switches between, one chip each with its online dot and how much waits on the person there.
  * ⌃1–9 (Alt+1–9 off a Mac) picks a host from anywhere. An offline host stays, so its chat shows what it last knew.
  */
+/**
+ * The host whose Ramu is on screen, at the end of the sidebar's Ramu row: shown only with more than one host paired.
+ */
+export function RamuHostSwitcher() {
+  const host = useHost()
+  const computers = useComputers()?.computers ?? []
+  const hosts = ramuHosts(computers, ownHostId())
+  const { model } = useNeedsYouModel({ everyHost: true })
+  if (hosts.length < 2) return null
+  return <HostSwitcher hosts={hosts} shown={host.id} model={model} />
+}
+
 function HostSwitcher({
   hosts,
   shown,
@@ -165,27 +174,27 @@ function HostSwitcher({
     }
   })
   return (
-    <div className="flex min-w-0 items-center gap-1 px-1 pt-1 pb-2">
-      <Menu
-        standard
-        label={t('Switch host')}
-        items={items}
-        menuClassName="min-w-[240px] max-h-[60vh] overflow-auto"
-        className="flex h-7 min-h-7 max-w-full min-w-0 items-center gap-1.5 rounded-(--radius-row) bg-transparent px-2 text-[length:var(--font-control)] font-medium text-foreground hover:bg-(--row-hover) aria-expanded:bg-(--row-hover)"
-        icon={
-          <>
-            <StatusDot status={current.status} />
-            <span className="min-w-0 truncate">{current.name}</span>
-            <ChevronDown size={13} className="flex-none text-muted-foreground" aria-hidden />
-          </>
-        }
-      />
-      {note && (
-        <span className="min-w-0 truncate text-caption text-need" title={note}>
-          · {note}
-        </span>
-      )}
-    </div>
+    <Menu
+      standard
+      label={t('Switch host')}
+      align="end"
+      items={items}
+      menuClassName="min-w-[240px] max-h-[60vh] overflow-auto"
+      className="flex h-6 min-h-6 max-w-[150px] min-w-0 items-center gap-1.5 rounded-(--radius-chip) bg-transparent px-1.5 text-[length:var(--font-caption)] font-normal text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
+      icon={
+        <>
+          <StatusDot status={current.status} />
+          <span className="min-w-0 truncate">{current.name}</span>
+          {note && (
+            // A plain amber dot, as an unread mark is: the menu says how many and where.
+            <span className="size-1.5 flex-none rounded-full bg-need" title={note}>
+              <span className="sr-only">{note}</span>
+            </span>
+          )}
+          <ChevronDown size={12} className="flex-none" aria-hidden />
+        </>
+      }
+    />
   )
 }
 
