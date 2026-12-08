@@ -342,7 +342,7 @@ function FilterMenu<V extends string | null>({
     <Menu
       label={label}
       align="end"
-      className="ghost flex h-7 max-w-[220px] flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+      className="ghost flex h-7 max-w-[220px] flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-[length:var(--font-caption)] text-muted-foreground hover:bg-fill-hover hover:text-foreground"
       icon={
         <>
           {chosen.icon}
@@ -380,7 +380,7 @@ function CurrencyMenu({ currency }: { currency: Currency }) {
     <Menu
       label={t('Also show cost in')}
       align="end"
-      className="ghost flex h-7 flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+      className="ghost flex h-7 flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-[length:var(--font-caption)] text-muted-foreground hover:bg-fill-hover hover:text-foreground"
       icon={
         <>
           <span>{label}</span>

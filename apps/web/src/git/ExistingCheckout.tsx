@@ -153,7 +153,7 @@ export function ExistingCheckout({
       <Menu
         label={t('Use an existing clone')}
         disabled={busy}
-        className="ghost h-7 gap-1 px-2 text-control text-muted-foreground"
+        className="ghost h-7 gap-1 px-2 text-[length:var(--font-control)] text-muted-foreground"
         icon={
           <>
             <span>{first ? t('Another clone') : t('Already cloned?')}</span>
