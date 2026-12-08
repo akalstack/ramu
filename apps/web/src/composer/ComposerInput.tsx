@@ -365,6 +365,13 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
       }
     }
     nodes.push(document.createTextNode(''))
+    // A final line break has no line of its own until something follows it, so the caret after it would sit back at the
+    // end of the line before and the next keys land there. A break that reads as no text gives that line its box.
+    if (value.endsWith('\n')) {
+      const line = document.createElement('br')
+      line.dataset.source = ''
+      nodes.push(line)
+    }
     element.replaceChildren(...nodes)
     setPortals(chips)
     // Autofocus also covers a box that mounts with a draft already in it.
