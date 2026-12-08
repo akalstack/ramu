@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { translate } from '@ramu/shared/i18n'
-import { Platform, TextInput, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Archive, CircleAlert, Search } from '../../../icons'
+import { Archive, CircleAlert } from '../../../icons'
 import { font, space, useTheme } from '../../../theme'
+import { ListSearch } from '../../../components/ListSearch'
 import { useStore } from '../../../runtime/store'
 import {
   HOST_ONLY_LABELS,
@@ -70,31 +71,12 @@ export default function SettingsMenu() {
         />
       ) : null}
       {Platform.OS === 'web' ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.s,
-            marginHorizontal: space.l,
-            marginTop: space.xs,
-            paddingHorizontal: 10,
-            height: 38,
-            borderRadius: 11,
-            backgroundColor: c.hover,
-          }}
-        >
-          <Search size={18} color={c.text3} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={say('Search settings')}
-            placeholderTextColor={c.text3}
-            accessibilityLabel={say('Search settings')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={{ flex: 1, color: c.text, fontSize: font.body + 1 }}
-          />
-        </View>
+        <ListSearch
+          value={query}
+          onChangeText={setQuery}
+          label={say('Search settings')}
+          style={{ marginTop: space.xs }}
+        />
       ) : null}
       <ScrollView
         onScroll={edge.onScroll}

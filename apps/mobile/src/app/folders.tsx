@@ -16,7 +16,6 @@ import {
   Lock,
   Monitor,
   PencilLine,
-  Search,
   X,
 } from '../icons'
 import type { ForgeRepositorySummary } from '@ramu/shared/types'
@@ -41,6 +40,7 @@ import { KeyboardPadding } from '../components/Keyboard'
 import { Button, Chip, Divider, IconButton, ROW_INSET, Row, SectionLabel, T, tap } from '../components/ui'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
+import { ListSearch } from '../components/ListSearch'
 import { useSay } from '../i18n'
 import { PageLoader } from '../components/PageLoader'
 import { DeliveryChoice } from '../components/DeliveryChoice'
@@ -666,32 +666,14 @@ function CloneRepository({
       >
         {say('Clone into {0}', { 0: parent })}
       </T>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          marginHorizontal: space.l,
-          paddingHorizontal: space.m,
-          borderRadius: radius.m,
-          backgroundColor: c.fill,
-        }}
-      >
-        <Search size={15} color={c.text2} />
-        <TextInput
-          autoFocus
-          value={query}
-          onChangeText={setQuery}
-          returnKeyType="search"
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder={say('Search GitHub repositories')}
-          placeholderTextColor={c.text3}
-          accessibilityLabel={say('Search GitHub repositories')}
-          style={field}
-        />
-        {searching ? <ActivityIndicator size="small" color={c.text2} /> : null}
-      </View>
+      <ListSearch
+        autoFocus
+        value={query}
+        onChangeText={setQuery}
+        label={say('Search GitHub repositories')}
+        trailing={searching ? <ActivityIndicator size="small" color={c.text2} /> : null}
+        style={{ marginTop: 0 }}
+      />
       {error ? (
         <T tone="bad" size={font.control} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {error}

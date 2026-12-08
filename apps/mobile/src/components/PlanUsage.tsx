@@ -304,7 +304,6 @@ export function PlanLimits({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
           <Chip
             small
-            fill
             icon={reveal ? EyeOff : Eye}
             label={reveal ? say('Hide accounts') : say('Show accounts')}
             accessibilityLabel={reveal ? say('Hide account names and emails') : say('Show account names and emails')}
@@ -313,7 +312,6 @@ export function PlanLimits({
           {canRefresh ? (
             <Chip
               small
-              fill
               icon={RefreshCw}
               label={busy ? say('Refreshing…') : say('Refresh usage')}
               onPress={() => void refresh()}

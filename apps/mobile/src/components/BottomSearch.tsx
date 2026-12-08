@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { Platform, TextInput, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { Stack } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
-import { Search } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { space, useTheme } from '../theme'
+import { ListSearch } from './ListSearch'
 import type { SheetSearchProps } from './NativeSheet'
 
 /**
@@ -53,37 +53,18 @@ export function BottomSearch({
         ) : null}
       </>
     )
-  // Inside a sheet there is no navigation bar to hold the native bar, so this draws its look: a filled capsule with the
-  // system's small magnifier. A plain view, not glass: the glass view did not lay its children out as a row, and the
-  // field collapsed to the icon as soon as it held text.
+  // Inside a sheet (or on the web) there is no navigation bar to hold the native bar, so this draws the app's search
+  // field in its place.
   return (
     <View style={{ paddingHorizontal: space.l, paddingVertical: space.s }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          paddingHorizontal: space.m,
-          minHeight: 44,
-          borderRadius: radius.full,
-          backgroundColor: c.fill,
-        }}
-      >
-        <Search size={16} color={c.text2} strokeWidth={2.2} />
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          accessibilityLabel={label}
-          placeholderTextColor={c.text3}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          onSubmitEditing={onSubmit}
-          clearButtonMode="while-editing"
-          style={{ flex: 1, minWidth: 0, minHeight: 44, color: c.text, fontSize: font.body }}
-        />
-      </View>
+      <ListSearch
+        value={value}
+        onChangeText={onChangeText}
+        label={label}
+        placeholder={placeholder}
+        onSubmit={onSubmit}
+        style={{ marginHorizontal: 0, marginTop: 0 }}
+      />
     </View>
   )
 }

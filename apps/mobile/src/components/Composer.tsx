@@ -2498,7 +2498,7 @@ function StepRows({
           }}
         >
           {sets.map((set) => (
-            <Chip key={set.id} label={set.name} small fill selected={set.id === setId} onPress={() => onSet(set.id)} />
+            <Chip key={set.id} label={set.name} small selected={set.id === setId} onPress={() => onSet(set.id)} />
           ))}
         </View>
       ) : null}

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, TextInput, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
 import type { ChatSearchHit } from '@ramu/shared/types'
 import { Search } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
+import { ListSearch } from '../components/ListSearch'
 import { useStore } from '../runtime/store'
 import { homeRoute } from '../runtime/ramuHosts'
 import { EVERYTHING } from '../runtime/ramuTopics'
@@ -229,27 +230,7 @@ export default function SearchScreen() {
         contentContainerStyle={{ paddingBottom: space.xl * 2 }}
         ListHeaderComponent={
           Platform.OS === 'web' ? (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.s,
-                margin: space.l,
-                paddingHorizontal: space.l,
-                height: 44,
-                borderRadius: radius.full,
-                backgroundColor: c.raised,
-              }}
-            >
-              <Search size={16} color={c.text2} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder={t.search}
-                placeholderTextColor={c.text3}
-                style={{ flex: 1, color: c.text, fontSize: font.body }}
-              />
-            </View>
+            <ListSearch value={query} onChangeText={setQuery} label={t.search} style={{ marginBottom: space.m }} />
           ) : null
         }
         ListEmptyComponent={

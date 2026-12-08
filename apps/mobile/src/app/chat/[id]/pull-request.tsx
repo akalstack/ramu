@@ -995,7 +995,6 @@ export default function PullRequestScreen() {
                       supportsPullRequest(service, 'rerun-checks') ? (
                         <Chip
                           small
-                          fill
                           icon={RefreshCcw}
                           label={busy === 'rerun' ? say('Working…') : say('Re-run')}
                           onPress={() => void write('rerun', { kind: 'rerun-checks' })}

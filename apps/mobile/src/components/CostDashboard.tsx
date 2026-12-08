@@ -180,7 +180,6 @@ export function CostDashboard() {
         <View style={{ flexDirection: 'row', marginTop: space.s }}>
           <Chip
             small
-            fill
             icon={reveal ? EyeOff : Eye}
             label={reveal ? say('Hide accounts') : say('Show accounts')}
             accessibilityLabel={reveal ? say('Hide account names and emails') : say('Show account names and emails')}

@@ -326,9 +326,9 @@ export function Toggle({
 }
 
 /**
- * The app's one chip: filters, scopes, set pickers. As on the desktop (DIRECTION.md), unselected it is outlined with a
- * hairline and a 6pt corner; selected it takes the quiet selected fill, with the same weight so its width never
- * changes. `fill` is for chips that sit on a card or sheet instead of the page: filled, without the hairline.
+ * The app's one chip: filters, scopes, set pickers, dropdowns. Like the search field it sits beside, a filled pill with
+ * no border: 32pt tall with 15pt words and a 16pt mark (`small`, inside cards and rows: 28pt, 13pt words, 14pt mark).
+ * Selected it takes the quiet violet fill, with the same weight so its width never changes.
  */
 export function Chip({
   label,
@@ -337,7 +337,6 @@ export function Chip({
   onPress,
   icon: I,
   chevron,
-  fill,
   small,
   maxLabelWidth,
   accessibilityLabel,
@@ -364,13 +363,13 @@ export function Chip({
   accessibilityHint?: string
   icon?: Icon
   chevron?: boolean
-  fill?: boolean
   small?: boolean
   maxLabelWidth?: number
   accessibilityLabel?: string
 }) {
   const { c } = useTheme()
-  const tone = selected ? 'text' : (mark ?? 'text2')
+  const tone = selected ? 'accent' : (mark ?? 'text2')
+  const markSize = small ? 14 : 16
   return (
     <Pressable
       accessibilityRole="button"
@@ -394,21 +393,18 @@ export function Chip({
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 5,
-        minHeight: small ? 28 : 34,
-        paddingVertical: space.xs,
-        paddingHorizontal: space.m,
+        gap: small ? 5 : 6,
+        minHeight: small ? 28 : 32,
+        paddingHorizontal: small ? 10 : space.m,
         borderRadius: radius.full,
-        borderWidth: 1,
-        borderColor: selected || fill ? 'transparent' : c.line,
-        backgroundColor: selected ? c.selected : fill ? c.hover : 'transparent',
-        opacity: pressed ? 0.8 : 1,
+        backgroundColor: selected ? c.accentSoft : pressed ? c.pressed : c.fill,
+        opacity: selected && pressed ? 0.8 : 1,
       })}
     >
-      {I ? <I size={14} color={selected ? c.text : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
+      {I ? <I size={markSize} color={selected ? c.accent : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
       {status ? <ConnectionDot status={status} size={7} /> : null}
       <T
-        size={small ? font.caption : font.control}
+        size={small ? font.caption : font.body}
         weight="500"
         tone={tone}
         numberOfLines={1}
@@ -427,7 +423,7 @@ export function Chip({
           {badgeText(count)}
         </T>
       ) : null}
-      {chevron ? <ChevronDown size={13} color={c.text2} /> : null}
+      {chevron ? <ChevronDown size={small ? 13 : 14} color={selected ? c.accent : c.text2} /> : null}
     </Pressable>
   )
 }
