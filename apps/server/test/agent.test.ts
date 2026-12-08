@@ -927,7 +927,7 @@ describe('AgentService', () => {
     await expect(svc.backgroundTool(s.id, 'toolu_1')).rejects.toThrow('Only a running Claude thread')
   })
 
-  it('leaves long commands to a provider that handles them itself', async () => {
+  it('leaves long commands to the provider', async () => {
     const seen: string[] = []
     const capture = ((args: Parameters<QueryFn>[0]) => {
       const prompt = args.options?.systemPrompt

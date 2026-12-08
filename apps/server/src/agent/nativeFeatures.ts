@@ -30,9 +30,6 @@ export function usesRamuToolSearch(preference: boolean, s: AgentSessionInfo): bo
   return preference && !nativeToolSearch(s)
 }
 
-/** Whether the provider keeps long shell commands from holding the turn by itself, so agents need no advice on them. */
-export const handlesLongCommands = (s: AgentSessionInfo): boolean => !!providerAdapter(s.provider).native?.longCommands
-
 /** Whether the provider's own background commands reach Ramu as tasks, so the agent can say which it is waiting on. */
 export const tracksBackgroundCommands = (s: AgentSessionInfo): boolean =>
   !!providerAdapter(s.provider).native?.backgroundCommands

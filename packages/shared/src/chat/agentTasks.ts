@@ -225,7 +225,3 @@ export function parseTaskReport(text: string): { name: string; verb: string; bod
   const match = REPORT.exec(text)
   return match ? { name: match[1]!, verb: match[2]!, body: match[3]!.replace(ANSWER_HINT, '') } : null
 }
-
-/** Appended to the agent's instructions when long commands may run in the background. */
-export const BACKGROUND_PREAMBLE =
-  "Long-running commands: when a command may take more than about 30 seconds (dev servers, watchers, full builds, large test suites, installs) and you have other work to do, start it in the background with your shell tool's background option instead of waiting for it. Carry on with the other work, then read its output or wait for it to finish before you rely on its result. Run short commands in the foreground. Before you run a command again, stop its earlier run with your shell tool's stop, since ending one of its processes leaves the rest of it running."

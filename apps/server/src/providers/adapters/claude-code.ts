@@ -125,7 +125,6 @@ export const claudeCodeAdapter = defineAdapter({
     toolSearch: true,
     blockingQuestions: true,
     backgroundCommands: true,
-    longCommands: true,
     abilities: [
       { ability: 'web_search', via: { tool: 'WebSearch' } },
       { ability: 'long_context', via: { contextWindow: LONG_CONTEXT_TOKENS } },
