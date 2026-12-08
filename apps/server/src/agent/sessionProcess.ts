@@ -758,8 +758,9 @@ export class SessionProcess {
       this.host.transitioning.has(id) ||
       this.host.hasRunningTasks(id)
     if (!this.host.shutdown()) this.host.clearProviderWait(id)
-    if (!this.host.shutdown() && this.host.getGoal(id) && this.host.getGoal(id)?.status !== 'completed')
-      this.host.controlGoal(id, 'pause')
+    const goal = this.host.shutdown() ? null : this.host.getGoal(id)
+    // A goal closed with its done thread stays as it was closed.
+    if (goal && goal.status !== 'completed' && !goal.closed) this.host.controlGoal(id, 'pause')
     if (!this.host.shutdown() && this.host.isRecoveryPending(id)) {
       this.db.prepare('DELETE FROM agent_recovery WHERE session_id = ?').run(id)
       this.host.setState(id, 'stopped')
@@ -788,7 +789,7 @@ export class SessionProcess {
     // the next message starts the brief again rather than meeting a goal only Resume reopens.
     if (goal?.status === 'active' && !startedWork(this.db, id))
       this.host.saveGoal(id, { ...goal, status: 'blocked', reason: NOT_STARTED, updatedAt: Date.now() })
-    else if (goal && goal.status !== 'completed') this.host.controlGoal(id, 'pause')
+    else if (goal && goal.status !== 'completed' && !goal.closed) this.host.controlGoal(id, 'pause')
     this.host.pauseQueue(id)
     this.host.stopAwaiting(id)
     if (this.host.runners.has(id)) await this.host.runners.get(id)!.interrupt()

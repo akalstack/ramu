@@ -33,10 +33,10 @@ function promptGoal(goal: ChatGoal) {
 
 /**
  * The goal an agent still has to act on. A completed goal is history: repeating it in every prompt reads as an
- * invitation to start the next one, so it counts as none.
+ * invitation to start the next one, so it counts as none; so does one closed with its done thread.
  */
 export function openGoal(goal: ChatGoal | null): ChatGoal | null {
-  return goal && goal.status !== 'completed' ? goal : null
+  return goal && goal.status !== 'completed' && !goal.closed ? goal : null
 }
 
 /** Per-turn goal state for a session whose system instructions already carry the goal policy. */

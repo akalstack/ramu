@@ -56,3 +56,12 @@ it('says how long a working turn has run instead of a "now" that never moves, an
   expect(end(task({ status: 'running', turnStartedAt: Date.now() }))).toMatch(/task-time[^>]*>&lt;1m</)
   expect(end(task({ lastActiveAt: Date.now() - 2 * 3600_000 }))).toMatch(/task-time[^>]*>\{count\}h</)
 })
+
+it('shows a done thread checked, with no goal mark or Needs-you dot, even when its host still reports the goal', () => {
+  for (const status of ['paused', 'blocked', 'turn-limit', 'active'] as const) {
+    const html = end(task({ doneAt: 1, goalState: { status, objective: 'Ship' } }), { done: true })
+    expect(html).toContain('data-status="done"')
+    expect(html).not.toContain('needs-you')
+    expect(html).not.toContain('text-need')
+  }
+})

@@ -32,7 +32,7 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
     )
     const running = stillRunning(agents.eventsOfKinds(sessionId, ['agent']))
     return {
-      ...(goal && goal.status !== 'completed' ? { goal: goal.objective.slice(0, 500) } : {}),
+      ...(goal && goal.status !== 'completed' && !goal.closed ? { goal: goal.objective.slice(0, 500) } : {}),
       ...(changed ? { uncommittedFiles: changed } : {}),
       ...(running.length ? { stillRunning: running } : {}),
     }

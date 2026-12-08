@@ -1,7 +1,7 @@
 import type { ChatGoal, LearningJob, TaskTopic, TaskPullRequest, TaskStatus, ThreadInputSummary } from './types'
 import { waitingReviews } from '@ramu/shared/learningReviews'
 import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
-import { goalContinues } from '@ramu/shared/chat/goalHold'
+import { goalClosed, goalContinues } from '@ramu/shared/chat/goalHold'
 import type { LowMemory } from './resources'
 import type { LowDisk } from './storage'
 import type { GoneQuietItem, NotUrgentClass, NotUrgentTarget } from './goneQuiet'
@@ -95,7 +95,9 @@ export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
     }
     return { kind: 'question', count: input.count }
   }
-  const goal = chat.goal === undefined ? chat.goalState : chat.goal
+  const shown = chat.goal === undefined ? chat.goalState : chat.goal
+  // A goal closed with its done thread asks nothing of the person.
+  const goal = goalClosed(shown) ? null : shown
   const detail = chat.goalState?.reason ? { reason: chat.goalState.reason } : {}
   if (chat.goalState?.verificationFailed && goal && goal.status !== 'completed')
     return { kind: 'verification-failed', ...detail }
@@ -224,6 +226,7 @@ export function buildNeedsYou(input: {
   const goalOf = (chat: NeedsYouChat) => (chat.goal === undefined ? chat.goalState : chat.goal)
   const unfinished = (chat: NeedsYouChat) => {
     const goal = goalOf(chat)
+    if (goalClosed(goal)) return false
     return !!goal && goal.status !== 'completed'
   }
   const needsInput = (chat: NeedsYouChat) => {

@@ -209,7 +209,8 @@ export function threadOps({
       // Landing is known the moment it happens; Git facts catch up on the next refresh.
       const landed = landedDelivery(ship?.landedWork(task.id))
       const facts = landed ? { ...read, delivered: landed } : read
-      if (!goal || goal.status === 'completed')
+      // A done thread's goal is closed with it: no goal mark, and nothing asked of the person.
+      if (!goal || goal.status === 'completed' || goal.closed || task.doneAt)
         return { ...base, goalState: null, lifecycle: threadLifecycle(base, null, facts) }
       return {
         ...base,
@@ -234,7 +235,10 @@ export function threadOps({
   const setDone = (taskId: string, done: boolean, stopTurn = false) => {
     const task = workspace.setDone(taskId, done)
     // A parked thread leaves the line at once, so those behind it move up; Undo puts it back in its place.
-    if (!done) threads?.rejoin(taskId)
+    if (!done) {
+      threads?.rejoin(taskId)
+      agents.reopenThread(taskId)
+    }
     if (done) {
       admission?.leave(taskId)
       notices?.settleTask(taskId)

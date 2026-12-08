@@ -217,3 +217,14 @@ it('keeps "needs input" for a goal blocked on a question, even with threads runn
   expect(waitsOnThreads(blocked, [started], () => false)).toBe(false)
   expect(waitsOnThreads(goal(), [started])).toBe(false)
 })
+
+it('leaves a line for a goal closed without verification with its done thread, and none for a verified close', () => {
+  const closed = [
+    event(goal()),
+    work,
+    event(goal({ status: 'paused', pausedBy: 'user', closed: { at: 2, verified: false } })),
+  ]
+  expect([...goalChanges(closed).values()].map((change) => change.type)).toEqual(['set', 'closed'])
+  const verified = [event(goal()), work, event(goal({ status: 'completed', closed: { at: 2, verified: true } }))]
+  expect([...goalChanges(verified).values()].map((change) => change.type)).toEqual(['set'])
+})

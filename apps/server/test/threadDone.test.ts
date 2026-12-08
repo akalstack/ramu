@@ -49,6 +49,7 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
       { id: 'finished-helper', parentId: 'main', state: 'idle' },
     ]),
     holdThread: vi.fn(),
+    reopenThread: vi.fn(),
     stopAndWait: vi.fn(async () => {}),
   }
   const computer = { revoke: vi.fn(), session: vi.fn(() => null) }
@@ -131,6 +132,8 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
   // Reopening gives nothing back by itself: the work starts what it needs again.
   agents.stopAndWait.mockClear()
   done.run(...done.args.parse([task.id, false]))
+  // Its goal, closed with the thread, comes back paused.
+  expect(agents.reopenThread).toHaveBeenCalledWith(task.id)
   await afterAnswer()
   expect(agents.stopAndWait).not.toHaveBeenCalled()
 

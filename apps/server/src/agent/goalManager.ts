@@ -11,7 +11,7 @@ import {
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
-import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalChecksPassed, goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalContinuation } from './goals'
 import { changedSince, evidenceProblem, fingerprintOf, turnActivity, unlistedChanges } from './goalEvidence'
 import type { GoalProbes, WorkspaceSnapshot } from './goalProbes'
@@ -460,7 +460,47 @@ export class GoalManager {
       retryAt: undefined,
       retryDelay: undefined,
       // A resume, or a user message that unblocks a goal, starts stall counting and any pending claim over.
-      ...(action === 'resume' ? { stall: undefined, claim: undefined } : {}),
+      ...(action === 'resume' ? { stall: undefined, claim: undefined, closed: undefined } : {}),
+      updatedAt: Date.now(),
+    })
+  }
+
+  /**
+   * The thread was marked done, so its goal ends with it: its timer, quick check and verification stop, and it is
+   * recorded completed only when the checks Ramu ran passed; otherwise closed without verification, held as the
+   * person's pause so it never continues or claims unchecked work. A goal already completed is left as it is.
+   */
+  closeForDone(id: string): ChatGoal | null {
+    const goal = this.getGoal(id)
+    if (!goal || goal.status === 'completed' || goal.closed) return goal
+    this.verifying.get(id)?.abort()
+    this.cancelQuickCheck(id)
+    const verified = goalChecksPassed(goal)
+    return this.saveGoal(id, {
+      ...goal,
+      status: verified ? 'completed' : 'paused',
+      pausedBy: verified ? undefined : 'user',
+      retryAt: undefined,
+      retryDelay: undefined,
+      claim: undefined,
+      closed: { at: Date.now(), verified },
+      reason: verified
+        ? 'Closed when the thread was marked done; the last check Ramu ran passed.'
+        : 'Closed without verification when the thread was marked done.',
+      updatedAt: Date.now(),
+    })
+  }
+
+  /** The thread was reopened: a goal closed with it comes back paused, for the person to resume. */
+  reopenAfterDone(id: string): ChatGoal | null {
+    const goal = this.getGoal(id)
+    if (!goal?.closed) return goal
+    return this.saveGoal(id, {
+      ...goal,
+      status: 'paused',
+      pausedBy: 'user',
+      closed: undefined,
+      reason: 'The thread was reopened. Resume the goal to continue.',
       updatedAt: Date.now(),
     })
   }
