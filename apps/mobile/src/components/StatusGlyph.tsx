@@ -4,14 +4,15 @@
  *   <StatusGlyph status="running" />  // status: 'running' | 'needs-you' | 'failed' | 'done' | 'idle'
  *   <StatusGlyph status={statusKind(thread)} size={12} label={say('Waiting on you')} />
  *
- * - running: a violet open ring, the app's only looping animation; Reduce Motion leaves it a still ring.
- * - needs-you: an amber dot with a halo, the only state with a halo.
+ * - running: a steady violet dot in a soft halo that breathes, the app's only looping mark; Reduce Motion holds the
+ *   halo still. No spinner: a thread at work is not loading.
+ * - needs-you: an amber dot with a still halo.
  * - failed: a red dot. done: a green check. idle: a hollow grey circle.
  * Every state draws in the same `size` box, so swapping a row's state never moves anything. Colour always comes with
  * a shape, so the states read without colour too. `label` replaces the state's spoken name; pass `label={null}` when
  * the words beside the glyph already say it.
  */
-import { MOTION, statusColor, type StatusKind } from '@ramu/shared/tokens'
+import { statusColor, type StatusKind } from '@ramu/shared/tokens'
 import { View } from 'react-native'
 import Reanimated, { Easing, useAnimatedStyle, withRepeat, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Path } from 'react-native-svg'
@@ -28,26 +29,36 @@ const NAMES: Record<StatusKind, string> = {
   idle: 'Idle',
 }
 
-/** One turn every MOTION.spinMs, on one clock for every running ring on screen. */
-const spin = sharedLoop((value) => {
-  value.value = withRepeat(withTiming(1, { duration: MOTION.spinMs, easing: Easing.linear }), -1)
+/** One breath of the running halo, out and back, as the desktop's. */
+const BREATH_MS = 1800
+
+/** The running halo's breath, 0 to 1 and back, on one clock for every running mark on screen. */
+const breath = sharedLoop((value) => {
+  value.value = withRepeat(withTiming(1, { duration: BREATH_MS, easing: Easing.inOut(Easing.ease) }), -1, true)
 })
 
-function RunningRing({ size, color }: { size: number; color: string }) {
+/** A steady dot (r 3.6 of 14) in a halo (r 6) whose opacity and scale breathe, on the UI thread. */
+function RunningDot({ size, color }: { size: number; color: string }) {
   const reduced = useReducedMotion()
   const covered = useScreenCovered()
-  spin.useRunning(!reduced && !covered)
-  const turning = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${reduced ? 0 : spin.value.value * 360}deg` }],
-  }))
+  breath.useRunning(!reduced && !covered)
+  const halo = (size * 12) / 14
+  const breathing = useAnimatedStyle(() => {
+    const t = reduced ? 1 : breath.value.value
+    return { opacity: reduced ? 0.16 : 0.08 + 0.18 * t, transform: [{ scale: reduced ? 1 : 0.62 + 0.38 * t }] }
+  })
   return (
-    <Reanimated.View style={[{ width: size, height: size }, turning]}>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Reanimated.View
+        style={[
+          { position: 'absolute', width: halo, height: halo, borderRadius: halo / 2, backgroundColor: color },
+          breathing,
+        ]}
+      />
       <Svg width={size} height={size} viewBox="0 0 14 14">
-        <Circle cx={7} cy={7} r={4.6} stroke={color} strokeOpacity={0.25} strokeWidth={1.75} fill="none" />
-        {/* The two solid quarters, top and right, as the desktop draws them. */}
-        <Path d="M7 2.4 A4.6 4.6 0 0 1 11.6 7" stroke={color} strokeWidth={1.75} strokeLinecap="round" fill="none" />
+        <Circle cx={7} cy={7} r={3.6} fill={color} />
       </Svg>
-    </Reanimated.View>
+    </View>
   )
 }
 
@@ -72,7 +83,7 @@ export function StatusGlyph({
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
     >
       {status === 'running' ? (
-        <RunningRing size={size} color={color} />
+        <RunningDot size={size} color={color} />
       ) : (
         <Svg width={size} height={size} viewBox="0 0 14 14">
           {status === 'needs-you' ? (

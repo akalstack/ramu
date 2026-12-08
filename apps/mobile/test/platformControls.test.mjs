@@ -6493,7 +6493,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'bad' && node.props.children === 'now'))
     tree = ChatRow({ chat: placed })
     assert.equal(inset(), undefined)
-    // A goal at work has the same running ring as any other work: one status language.
+    // A goal at work has the same running dot as any other work: one status language.
     const marked = (extra) => {
       tree = ChatRow({ chat: { ...placed, status: 'running', ...extra } })
       return nodes(tree).find((node) => node.type === 'StatusGlyph')?.props.status

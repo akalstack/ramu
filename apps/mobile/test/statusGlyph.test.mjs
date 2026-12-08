@@ -26,7 +26,7 @@ function load({ reduced = false } = {}) {
         'react-native-reanimated': {
           __esModule: true,
           default: { View: 'ReanimatedView' },
-          Easing: { linear: 'linear' },
+          Easing: { linear: 'linear', ease: 'ease', inOut: (curve) => curve },
           useAnimatedStyle: (style) => style(),
           withRepeat: (value) => value,
           withTiming: (value) => value,
@@ -69,7 +69,7 @@ test('every state draws in the same box, so a row that changes state never moves
   }
 })
 
-test('each state has its own shape and colour, and only needs-you has a halo', () => {
+test('each state has its own shape and colour', () => {
   const { StatusGlyph } = load()
   const shapes = (status) =>
     flat(expand(StatusGlyph({ status }))).filter((n) => n.type === 'Circle' || n.type === 'Path')
@@ -85,16 +85,23 @@ test('each state has its own shape and colour, and only needs-you has a halo', (
   assert.equal(shapes('done')[0].props.stroke, 'ok')
   assert.equal(shapes('idle')[0].props.fill, 'none')
   assert.equal(shapes('idle')[0].props.stroke, 'text3')
-  assert.ok(shapes('running').every((n) => n.props.stroke === 'run'))
+  assert.deepEqual(
+    shapes('running').map((n) => n.props.fill),
+    ['run'],
+  )
 })
 
-test('the running ring turns, and stands still under Reduce Motion', () => {
+test('the running halo breathes around a steady dot, and holds still under Reduce Motion', () => {
   const moving = load()
-  const ring = (h) => flat(expand(h.StatusGlyph({ status: 'running' }))).find((n) => n.type === 'ReanimatedView')
-  assert.match(ring(moving).props.style[1].transform[0].rotate, /^90deg$/)
+  const halo = (h) => flat(expand(h.StatusGlyph({ status: 'running' }))).find((n) => n.type === 'ReanimatedView')
+  // A quarter of the way through its breath: between 0.08 and 0.26 opacity, between 0.62 and 1 scale.
+  const [ring, breathing] = halo(moving).props.style
+  assert.equal(Math.round(breathing.opacity * 1000), 125)
+  assert.equal(Math.round(breathing.transform[0].scale * 1000), 715)
+  assert.equal(ring.backgroundColor, 'run')
   assert.equal(moving.loops.length, 1)
   const still = load({ reduced: true })
-  assert.equal(ring(still).props.style[1].transform[0].rotate, '0deg')
+  assert.equal(JSON.stringify(halo(still).props.style[1]), JSON.stringify({ opacity: 0.16, transform: [{ scale: 1 }] }))
   assert.equal(still.loops.length, 0)
 })
 

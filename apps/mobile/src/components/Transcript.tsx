@@ -2342,7 +2342,7 @@ function ToolRow({
           ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
         }}
       >
-        {/* A running step wears the running ring, the one looping mark, instead of its tool's icon. */}
+        {/* A running step wears the running dot, the one looping mark, instead of its tool's icon. */}
         {running && !item.ramu ? (
           <StatusGlyph status="running" size={14} label={null} />
         ) : item.ramu ? (
