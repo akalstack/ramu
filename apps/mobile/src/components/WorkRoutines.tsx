@@ -88,7 +88,7 @@ export function WorkRoutines() {
       <PageScrollView
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />}
@@ -137,7 +137,7 @@ export function WorkRoutines() {
             ))}
           </View>
         ) : loaded || !anyOnline ? (
-          <View>
+          <View style={{ flexGrow: 1 }}>
             {/* New routine is the header's (Android's floating) button; the empty list only says what routines do. */}
             <Nothing
               icon={CalendarClock}

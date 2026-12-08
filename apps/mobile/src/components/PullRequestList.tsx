@@ -43,7 +43,7 @@ import {
   useScrolledUnderBar,
   type HeaderMenuAction,
 } from './Screen'
-import { Nothing } from './NeedsYouParts'
+import { ListEmpty } from './NeedsYouParts'
 import { Button, Chip, Divider, GroupLabel, Sheet, T } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -321,7 +321,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const empty = waiting ? (
     <PageLoader style={{ marginVertical: space.xl }} />
   ) : (
-    <Nothing
+    <ListEmpty
       icon={GitPullRequest}
       title={
         !anyReachable && !attention.length
@@ -509,7 +509,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       <ListPane title={say('Pull requests')}>
         <LegendList
           {...list}
-          contentContainerStyle={{ paddingBottom: insets.bottom + space.l }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + space.l }}
           ListHeaderComponent={header}
         />
         {sheets}
@@ -522,7 +522,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         {...list}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         ListHeaderComponent={

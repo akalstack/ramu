@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
 import { font, radius, space, useTheme } from '../theme'
 import { useT } from '../i18n'
 import { Chip, SectionLabel, T } from './ui'
@@ -79,6 +79,19 @@ export function Section({
 }
 
 /** Rows stacked inside one rounded group on the raised surface. */
+/**
+ * A virtualised list's empty state: `Nothing`, given a floor of most of the screen's height, since a virtualised list's
+ * content does not always grow to the screen (on the web it never does) to let it sit in the middle.
+ */
+export function ListEmpty(props: Parameters<typeof Nothing>[0]) {
+  const { height } = useWindowDimensions()
+  return (
+    <View style={{ flexGrow: 1, minHeight: Math.round(height * 0.6) }}>
+      <Nothing {...props} />
+    </View>
+  )
+}
+
 /** `flush` drops the side margin, for a group that already sits inside padded content. */
 export function Group({ children, flush }: { children: ReactNode; flush?: boolean }) {
   const { c } = useTheme()
@@ -107,7 +120,18 @@ export function Nothing({
 }) {
   const { c } = useTheme()
   return (
-    <View style={{ alignItems: 'center', paddingVertical: space.xl * 2, paddingHorizontal: space.xl, gap: space.s }}>
+    // Fills what is left of its list and sits in its middle, so every page's empty state is at the same height; its list's
+    // content grows to the screen (flexGrow: 1) for that.
+    <View
+      style={{
+        flexGrow: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingVertical: space.xl * 2,
+        paddingHorizontal: space.xl,
+        gap: space.s,
+      }}
+    >
       <I size={28} color={c.text3} />
       <T weight="600" style={{ textAlign: 'center' }}>
         {title}

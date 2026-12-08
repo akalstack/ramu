@@ -251,7 +251,10 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   if (pane)
     return (
       <ListPane title={t.needsYou}>
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space.l }} refreshControl={refreshControl}>
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + space.l }}
+          refreshControl={refreshControl}
+        >
           {content}
         </ScrollView>
       </ListPane>
@@ -264,7 +267,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         <PageScrollView
           fullWidth
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}
           onScroll={edge.onScroll}
           scrollEventThrottle={16}
           refreshControl={refreshControl}

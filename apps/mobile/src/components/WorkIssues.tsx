@@ -94,7 +94,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
       <PageScrollView
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         refreshControl={

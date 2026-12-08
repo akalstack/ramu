@@ -15,6 +15,7 @@ import {
   ScrollView as HScroll,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -83,6 +84,8 @@ const IDENTITY_VIEW_KEY = 'pref-device:identityView'
  */
 export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }) {
   const { c } = useTheme()
+  // The empty list's note sits in the middle of the screen, as every page's empty state does.
+  const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
   const t = useT()
   const router = useRouter()
   const edge = useScrolledUnderBar(40)
@@ -732,11 +735,26 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                 </View>
               ) : null}
               {filtering || mine.length ? null : sync === 'loading' ? (
-                <View style={{ alignItems: 'center', padding: space.xl * 2 }}>
+                <View
+                  style={{
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: space.xl * 2,
+                    minHeight: emptyHeight,
+                  }}
+                >
                   <SyncLine what="threads" />
                 </View>
               ) : (
-                <View style={{ alignItems: 'center', padding: space.xl * 2, gap: space.m }}>
+                <View
+                  style={{
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: space.xl * 2,
+                    gap: space.m,
+                    minHeight: emptyHeight,
+                  }}
+                >
                   {sync === 'offline' ? (
                     <WifiOff size={28} color={c.text3} />
                   ) : (

@@ -9,7 +9,7 @@ import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { ago, useSay } from '../i18n'
 import { Header, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from './Screen'
-import { Nothing } from './NeedsYouParts'
+import { ListEmpty } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { Chip, Divider, Row, Sheet, T } from './ui'
 import { ListSearch } from './ListSearch'
@@ -191,7 +191,7 @@ export function WorkArtifacts() {
         // The host names on each row follow how many hosts are paired, which no row's data carries.
         extraData={multi}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}
         onScroll={scrolledEdge.onScroll}
         scrollEventThrottle={16}
         // About a screen before the end, the next page is already on its way.
@@ -232,9 +232,9 @@ export function WorkArtifacts() {
         ListEmptyComponent={
           hosts.some((host) => pages[host.id]?.items.length) || filterKey !== '{}' ? (
             // Kept artifacts that the search or kind leaves out are not "none yet".
-            <Nothing icon={Search} title={say('No matches')} detail={say('Try other words, or another kind.')} />
+            <ListEmpty icon={Search} title={say('No matches')} detail={say('Try other words, or another kind.')} />
           ) : (
-            <Nothing
+            <ListEmpty
               icon={AppWindow}
               title={say('No artifacts yet')}
               detail={say(
