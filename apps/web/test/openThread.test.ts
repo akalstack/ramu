@@ -86,8 +86,8 @@ it('returns from a thread opened in a topic to that topic, by its breadcrumb and
   expect(history.back()).toEqual({ host: 'h', sidebar: 'ramu', taskId: null, topicId: 'topic' })
 })
 
-it("names the main chat for a thread opened from it, and nothing in a thread's own list", () => {
-  expect(render('ramu', thread)).toContain('Main chat')
+it("names Ramu for a thread opened from its chat, and nothing in a thread's own list", () => {
+  expect(render('ramu', thread)).toContain('>Ramu<')
   expect(render('projects', thread)).toBe('<div></div>')
 })
 
