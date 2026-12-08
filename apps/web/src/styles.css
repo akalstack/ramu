@@ -14,8 +14,9 @@
   --sunken: #0c0c0e;
   --raised: #18181b;
   --raised-2: #151517;
-  /* The person's own message: the phone's grey, a step up from the pane so it reads without a heavy outline. */
-  --bubble: #1c1c20;
+  /* The person's own message: the phone's grey, a step up from raised so it reads without a heavy outline. Derived, so
+     an installed theme's bubble follows its raised surface as it does on the phone. */
+  --bubble: color-mix(in srgb, var(--raised), rgb(var(--ink)) 2%);
   /* Filled-but-quiet surfaces (secondary buttons, muted blocks): raised on dark, tinted on light. */
   --subtle: var(--raised);
   --code-bg: #0c0c0f;
@@ -125,7 +126,7 @@
   --sunken: #f6f6f8;
   --raised: #ffffff;
   --raised-2: #f8f8f9;
-  --bubble: #e8e8ec;
+  --bubble: color-mix(in srgb, var(--raised), rgb(var(--ink)) 9%);
   --subtle: #f3f3f5;
   --code-bg: #f4f4f7;
   --ink: 17 17 24;
