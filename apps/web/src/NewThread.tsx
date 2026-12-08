@@ -166,8 +166,8 @@ function useProjectIssues(repos: Repository[]) {
   return query.data ?? []
 }
 
-// The tray's chips carry no outline of their own: the tray's edge is the one line around them.
-const CHIP = `chip-btn ${CHIP_CLASS} shadow-none [&.on]:bg-hover [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
+// The tray's chips are quiet like the message box's own controls: no outline and no fill until pointed at or open.
+const CHIP = `chip-btn ${CHIP_CLASS} bg-transparent! shadow-none hover:bg-hover! aria-expanded:bg-hover! [&.on]:bg-hover! [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
 
 const MODES: { id: CheckoutMode; label: string; hint: string; Icon: typeof Laptop }[] = [
   {
