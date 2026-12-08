@@ -70,10 +70,14 @@ export type LifecycleTask = Pick<
   | 'followUps'
   | 'delivery'
   | 'waitsOn'
+  | 'doneAt'
 >
 
 /** The part of a goal that decides the state; a `ChatGoal` and a list summary both fit. */
-export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> & { verifying?: boolean }
+export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> &
+  Partial<Pick<ChatGoal, 'closed'>> & {
+    verifying?: boolean
+  }
 
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
 export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered'>
@@ -108,7 +112,8 @@ export function threadLifecycle(
   })
   const waiting = (wait: LifecycleWait) => with_('waiting', { waiting: wait })
   if (task.status === 'archived') return with_('archived')
-  const unfinished = goal && goal.status !== 'completed' ? goal : null
+  // A done thread's goal is closed: it neither runs nor waits on the person, even as a host that closed none reports it.
+  const unfinished = goal && goal.status !== 'completed' && !goal.closed && !task.doneAt ? goal : null
   const limitHold = goalHold(unfinished) === 'provider-limit'
   const limit = () => waiting({ on: 'limit', ...(task.waitingUntil ? { until: task.waitingUntil } : {}) })
   if (task.inputSummary?.count)

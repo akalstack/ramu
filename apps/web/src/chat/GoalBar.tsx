@@ -368,6 +368,7 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
   stalled: { Icon: CircleAlert, tone: 'text-need' },
   'verify-failed': { Icon: CircleAlert, tone: 'text-need' },
   'turn-limit': { Icon: CircleAlert, tone: 'text-need' },
+  closed: { Icon: CirclePause, tone: 'text-muted-foreground' },
   cleared: { Icon: X, tone: 'text-muted-foreground' },
 }
 

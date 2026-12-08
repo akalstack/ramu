@@ -17,6 +17,8 @@ export type GoalChangeType =
   | 'stalled'
   | 'verify-failed'
   | 'turn-limit'
+  /** Closed without verification when its thread was marked done; a verified close reads as its completion. */
+  | 'closed'
   | 'cleared'
 export type GoalChange = { type: GoalChangeType; goal: ChatGoal }
 
@@ -34,6 +36,7 @@ export const GOAL_NOTE_LABELS: Record<GoalChangeType, string> = {
   stalled: 'No progress',
   'verify-failed': 'Verification failed',
   'turn-limit': 'Goal turn limit reached',
+  closed: 'Goal closed without verification',
   cleared: 'Goal cleared',
 }
 
@@ -229,6 +232,8 @@ export function goalChanges(events: readonly AgentEvent[]): Map<AgentEvent, Goal
       if (goal.status !== 'completed') add('set', goal)
     } else if (previous.status === 'completed') {
       /* a finished goal is closed; its row is the completion */
+    } else if (goal.closed && !previous.closed) {
+      if (goal.status !== 'completed') add('closed', goal)
     } else if (goal.objective !== previous.objective) add('edited', goal)
     else if (goal.check && !goal.check.ok && goal.check.at !== previous.check?.at) add('verify-failed', goal)
     else if (goalState(goal) !== goalState(previous)) {

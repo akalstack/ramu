@@ -94,4 +94,10 @@ export interface ChatGoal {
   quick?: GoalCheck
   /** Stall detection: what the last continuation left behind, and how many continuations in a row left the same. */
   stall?: { fingerprint: string; unchanged: number; seq: number }
+  /**
+   * Ramu closed the goal because its thread was marked done. `verified`: its last check passed, so it is `completed`;
+   * otherwise it is closed without verification and kept `paused` by the user, so it never claims unchecked work and
+   * never continues by itself. Reopening the thread drops this and leaves the goal paused, for Resume.
+   */
+  closed?: { at: number; verified: boolean }
 }

@@ -30,7 +30,8 @@ export function mobileThreadActivity(chat: Chat, connected: boolean) {
     .slice(waitIndex + 1)
     .some((item) => item.kind === 'user' || item.kind === 'text' || item.kind === 'tool' || item.kind === 'error')
   const goal =
-    !chat.goal || chat.goal.status === 'completed'
+    // A done thread's goal is closed with it, whatever an older host recorded.
+    !chat.goal || chat.goal.status === 'completed' || chat.goal.closed || chat.doneAt
       ? null
       : isLimitHold(chat.goal)
         ? 'provider'

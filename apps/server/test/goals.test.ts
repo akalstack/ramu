@@ -346,6 +346,62 @@ describe('Ramu goals', () => {
     expect(prompt).toContain('the next continuation starts from that reason')
   })
 
+  it('closes the goal without verification when the thread is marked done, and takes no continuation after', async () => {
+    service.setGoal(id, 'Implement login')
+    db.prepare("UPDATE tasks SET done_at = 1 WHERE id = 't'").run()
+    service.holdThread('t')
+    expect(service.getGoal(id)).toMatchObject({
+      status: 'paused',
+      pausedBy: 'user',
+      objective: 'Implement login',
+      closed: { verified: false },
+    })
+    done()
+    await tick(10_000)
+    expect(prompts).toHaveLength(1)
+    // The agent cannot bring it back, and the history keeps the goal and its closing.
+    await expect(service.updateGoal(id, 'active', 'keep going')).rejects.toThrow()
+    const goals = service.events(id).filter((e) => e.kind === 'goal')
+    expect(goals.map((e) => e.kind === 'goal' && e.goal?.objective)).toContain('Implement login')
+  })
+
+  it('records the goal completed when the thread is marked done after its verification passed', async () => {
+    service.setGoal(id, 'Implement login')
+    // Its verification passed, as a goal record left by a run that was then given new work.
+    const goal = {
+      ...service.getGoal(id)!,
+      verify: 'pnpm test',
+      check: { command: 'pnpm test', ok: true, output: '', at: 1 },
+    }
+    const { seq } = db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(id) as {
+      seq: number
+    }
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
+      id,
+      seq + 1,
+      JSON.stringify({ kind: 'goal', goal }),
+    )
+    service.holdThread('t')
+    expect(service.getGoal(id)).toMatchObject({ status: 'completed', closed: { verified: true } })
+  })
+
+  it('brings a goal closed with its thread back paused on reopen, and never restarts it by itself', async () => {
+    service.setGoal(id, 'Implement login')
+    db.prepare("UPDATE tasks SET done_at = 1 WHERE id = 't'").run()
+    service.holdThread('t')
+    db.prepare("UPDATE tasks SET done_at = NULL WHERE id = 't'").run()
+    service.reopenThread('t')
+    const reopened = service.getGoal(id)!
+    expect(reopened).toMatchObject({ status: 'paused', pausedBy: 'user', objective: 'Implement login' })
+    expect(reopened.closed).toBeUndefined()
+    done()
+    await tick(10_000)
+    expect(prompts).toHaveLength(1)
+    service.controlGoal(id, 'resume')
+    await tick()
+    expect(prompts).toHaveLength(2)
+  })
+
   it('Stop cancels pending continuation and only the user can resume', async () => {
     service.setGoal(id, 'Implement login')
     done()

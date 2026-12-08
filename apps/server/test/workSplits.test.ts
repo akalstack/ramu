@@ -534,6 +534,10 @@ describe('requests across projects', () => {
     ])
     await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No project named/)
 
+    // A thread still at work delivers once its turn ends; one that has stopped joins the line now.
+    expect(await tools('chat')('thread_deliver', { threadId: header })).toMatchObject({ queued: true })
+    expect(deliver).not.toHaveBeenCalled()
+    sessions.get('started-1')!.state = 'idle'
     expect(await tools('chat')('thread_deliver', { threadId: header })).toMatchObject({ mode: 'merge', position: 1 })
     expect(deliver).toHaveBeenCalledWith(header, undefined)
   })

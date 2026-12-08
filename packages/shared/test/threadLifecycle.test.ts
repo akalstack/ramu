@@ -262,3 +262,12 @@ describe('threadStatus as a view of the lifecycle', () => {
     expect(threadStatus({ ...idle, pullRequest: pr('open') }, false)).toBeNull()
   })
 })
+
+it('reads a done thread without its goal: no goal at work, and nothing asked of the person', () => {
+  for (const status of ['active', 'paused', 'blocked', 'turn-limit'] as const) {
+    const lifecycle = threadLifecycle({ ...idle, doneAt: 1 }, { status })
+    expect(lifecycle.goal).toBeUndefined()
+    expect(lifecycle.waiting).toBeUndefined()
+  }
+  expect(threadLifecycle(idle, { status: 'paused', closed: { at: 1, verified: false } }).waiting).toBeUndefined()
+})

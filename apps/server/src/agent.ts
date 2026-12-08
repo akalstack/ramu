@@ -985,16 +985,22 @@ export class AgentService {
   }
 
   /**
-   * A thread marked done takes no automatic next turn: its queued messages and an active goal pause, and wait for the
-   * person to continue it.
+   * A thread marked done takes no automatic next turn: its queued messages pause, and its goal is closed with it
+   * (completed only when its checks passed), so nothing continues until the person reopens the thread.
    */
   holdThread(taskId: string): void {
     for (const session of this.listByTask().get(taskId) ?? []) {
       // A done thread waits on nothing: a usage-limit wait would resume it at the reset, and keeps its tray showing.
       this.parts.providerWaits.clearProviderWait(session.id)
       this.parts.dispatcher.pauseQueue(session.id)
-      if (this.getGoal(session.id)?.status === 'active') this.controlGoal(session.id, 'pause')
+      if (!session.parentId) this.parts.goals.closeForDone(session.id)
     }
+  }
+
+  /** A reopened thread gets the goal closed with it back, paused: it never restarts by itself. */
+  reopenThread(taskId: string): void {
+    for (const session of this.listByTask().get(taskId) ?? [])
+      if (!session.parentId) this.parts.goals.reopenAfterDone(session.id)
   }
 
   changes(...args: Parameters<SessionStore['changes']>) {

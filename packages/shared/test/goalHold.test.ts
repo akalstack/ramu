@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest'
-import { goalContinues, goalHold, goalReason, goalRowStatus, goalState, isLimitHold } from '../src/chat/goalHold'
+import {
+  goalChecksPassed,
+  goalClosed,
+  goalContinues,
+  goalHold,
+  goalReason,
+  goalRowStatus,
+  goalState,
+  isLimitHold,
+} from '../src/chat/goalHold'
 import type { ChatGoal } from '../src/types'
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
@@ -56,4 +65,17 @@ it('shows a goal chip by its state alone, with a turn-limit stop waiting on the 
   expect(goalRowStatus({ status: 'blocked' })).toEqual({ tone: 'need', label: 'Needs you' })
   expect(goalRowStatus({ status: 'turn-limit' })).toEqual({ tone: 'need', label: 'Needs you' })
   expect(goalRowStatus({ status: 'completed' })).toEqual({ tone: 'ok', label: 'Done' })
+})
+
+it('counts a goal checked only when the checks Ramu ran passed, and knows one closed with its thread', () => {
+  const check = { command: 'pnpm test', output: '', at: 1 }
+  expect(goalChecksPassed(goal())).toBe(false)
+  expect(goalChecksPassed(goal({ verify: 'pnpm test', check: { ...check, ok: true } }))).toBe(true)
+  expect(goalChecksPassed(goal({ verify: 'pnpm test', check: { ...check, ok: false } }))).toBe(false)
+  // With a verification command, only that command counts, not the quick check.
+  expect(goalChecksPassed(goal({ verify: 'pnpm test', quick: { ...check, ok: true } }))).toBe(false)
+  expect(goalChecksPassed(goal({ quick: { ...check, ok: true } }))).toBe(true)
+  expect(goalChecksPassed(goal({ quick: { ...check, ok: false, skipped: true } }))).toBe(false)
+  expect(goalClosed(goal({ status: 'paused', closed: { at: 1, verified: false } }))).toBe(true)
+  expect(goalContinues(goal({ status: 'paused', pausedBy: 'user', closed: { at: 1, verified: false } }))).toBe(false)
 })
