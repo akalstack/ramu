@@ -20,6 +20,7 @@ import { isRamuChat } from '@ramu/shared/workThreads'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import {
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   FileDiff,
@@ -529,17 +530,39 @@ function AskRow({
       </span>
       {ask.choices ? (
         <>
-          {ask.choices.options.map((option) => (
+          {/* Two answers fit beside the question; the rest wait under More, so Reply stays in view. */}
+          {ask.choices.options.slice(0, 2).map((option) => (
             <Button
               key={option}
               variant="secondary"
               size="xs"
+              className="max-w-40 min-w-0 flex-none"
+              title={option}
               disabled={busy}
               onClick={() => onAnswer(ask.choices!.key, option)}
             >
-              {option}
+              <span className="truncate">{option}</span>
             </Button>
           ))}
+          {ask.choices.options.length > 2 && (
+            <Menu
+              label={t('More answers')}
+              disabled={busy}
+              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
+              align="end"
+              icon={
+                <>
+                  <span>{t('More')}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </>
+              }
+              items={ask.choices.options.slice(2).map((option) => ({
+                key: option,
+                label: option,
+                onSelect: () => onAnswer(ask.choices!.key, option),
+              }))}
+            />
+          )}
           <Button variant="ghost" size="xs" onClick={onReply}>
             {t('Reply')}
           </Button>

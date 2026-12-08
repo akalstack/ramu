@@ -10848,4 +10848,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close · Undo stays in Changes': 'Tutup · Undo tetap ada di Perubahan',
   'Goal needs you': 'Goal perlu tindakanmu',
   'It stopped at its turn limit before it was finished': 'Goal berhenti di batas giliran sebelum selesai',
+  'More answers': 'Jawaban lainnya',
 }

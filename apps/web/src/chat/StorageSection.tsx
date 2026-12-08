@@ -279,7 +279,11 @@ export function FreeUpSpace({
           disabled={!chosen.length || freeing || (unsaved.length > 0 && !confirmed)}
           onClick={() => void free()}
         >
-          {freeing ? t('Removing…') : t('Remove {0}', { 0: memorySize(bytes) })}
+          {/* Both labels hold the cell, so the button keeps its width while it works. */}
+          <span className="grid *:col-start-1 *:row-start-1">
+            <span className={cn(freeing && 'invisible')}>{t('Remove {0}', { 0: memorySize(bytes) })}</span>
+            <span className={cn(!freeing && 'invisible')}>{t('Removing…')}</span>
+          </span>
         </Button>
       </div>
     </div>
