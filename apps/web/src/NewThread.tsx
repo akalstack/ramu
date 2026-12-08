@@ -166,7 +166,8 @@ function useProjectIssues(repos: Repository[]) {
   return query.data ?? []
 }
 
-const CHIP = `chip-btn ${CHIP_CLASS} [&.on]:bg-hover [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
+// The tray's chips carry no outline of their own: the tray's edge is the one line around them.
+const CHIP = `chip-btn ${CHIP_CLASS} shadow-none [&.on]:bg-hover [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
 
 const MODES: { id: CheckoutMode; label: string; hint: string; Icon: typeof Laptop }[] = [
   {
@@ -1460,7 +1461,7 @@ export function NewThread({
         className={
           pending
             ? 'flex flex-col flex-1 min-h-0 w-full'
-            : 'start-box [&_.start-view]:min-h-[min(560px,_72vh)] [&_.start-view]:pt-2 [&_.start-hero]:mb-[22px] [&_.start-hero_h1]:text-hero [&_.start-mark]:block [&_.start-dock]:pl-0 [&_.start-dock]:pr-0 [&_.start-dock]:max-w-[none] w-full max-w-[760px] m-[0_auto] [border:0]'
+            : 'start-box [&_.start-view]:min-h-[min(560px,_72vh)] [&_.start-view]:pt-2 [&_.start-hero]:mb-[22px] [&_.start-hero_h1]:text-hero [&_svg.start-mark]:block [&_.start-dock]:pl-0 [&_.start-dock]:pr-0 [&_.start-dock]:max-w-[none] w-full max-w-[760px] m-[0_auto] [border:0]'
         }
       >
         {start}

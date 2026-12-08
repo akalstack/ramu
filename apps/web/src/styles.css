@@ -161,9 +161,10 @@
   --segment-on-shadow: var(--shadow-1);
   @apply [color-scheme:light];
 }
-/* On a white canvas the composer lifts with the pane's ring and a soft drop (DIRECTION.md); in the dark a ring alone. */
+/* On a white canvas the composer lifts with the pane's ring and a soft drop (DIRECTION.md); in the dark a ring alone, the
+   same quiet line as the tray above it, so the two read as one box. */
 .composer {
-  --composer-shadow: inset 0 0 0 1px var(--line-2);
+  --composer-shadow: inset 0 0 0 1px var(--line);
 }
 :root[data-appearance='light'] .composer {
   --composer-shadow: var(--shadow-1), 0 8px 24px rgb(0 0 0 / 0.04);

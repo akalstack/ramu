@@ -1,7 +1,8 @@
 /* Chat surfaces retain the original reading layout and quiet controls. */
 .composer-stack {
-  /* The tray, its open card and the message box share both edges, so the three read as one stack. */
-  --composer-tray-inset: 0px;
+  /* The tray sits a little in from the message box's edges, a tab on top of it, so the two never read as one doubled
+     frame; its open card keeps the tray's width. */
+  --composer-tray-inset: clamp(12px, 3%, 20px);
   --composer-tray-overlap: 12px;
   display: flex;
   flex-direction: column;
@@ -423,12 +424,8 @@
   cursor: default;
   opacity: 0.5;
 }
-/* Focus keeps the box's own fill (a grey wash read as disabled in light) and firms its edge to line-2. */
-.composer:focus-within {
-  box-shadow:
-    var(--composer-shadow),
-    inset 0 0 0 1px rgb(var(--ink) / 0.18);
-}
+/* Focus changes neither the fill (a grey wash read as disabled in light) nor the edge: the caret says where typing goes,
+   and a brighter ring on the box stood out against the tray's quiet line. */
 .composer.dragging {
   background: color-mix(in srgb, var(--raised) 88%, var(--accent));
 }
