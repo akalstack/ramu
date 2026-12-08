@@ -90,7 +90,9 @@ export function shortReport(report: Report, say: Say): ShortReport {
   const result =
     chip && (lifecycle?.state === 'delivered' || lifecycle?.state === 'verified')
       ? { text: say(chip.label, chip.values), tone: 'good' as const }
-      : { text: say(REPORT_STATUS[report.outcome].label), tone: REPORT_STATUS[report.outcome].tone }
+      : report.midWork
+        ? { text: say('Stopped mid-work'), tone: 'warn' as const }
+        : { text: say(REPORT_STATUS[report.outcome].label), tone: REPORT_STATUS[report.outcome].tone }
   const delivered = lifecycle?.delivered
   // Work already on the base branch, whether its commit reached it or Ramu's line landed it, says so with its commit in
   // one point, so the commit needs no link of its own.

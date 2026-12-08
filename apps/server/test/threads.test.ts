@@ -18,6 +18,8 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { ThreadService, briefOf, MAX_DEPTH } from '../src/background/threads'
+import { messageMode } from '../src/background/messageMode'
+import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
@@ -66,6 +68,8 @@ let doneImpact: {
 }
 let calls: string[]
 let goals: { id: string; objective: string; verify?: string }[]
+/** Goals the agent service holds, by session. */
+let sessionGoals: Map<string, unknown>
 let api: Project, web: Project, apiRoot: string
 let remote: RemoteThreads
 let hostCalls: { id: string; method: string; args: unknown[]; key?: string }[]
@@ -167,6 +171,7 @@ beforeEach(async () => {
   doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
   goals = []
+  sessionGoals = new Map()
   advisorStep = null
   personTurn = null
   startedLater = []
@@ -231,6 +236,8 @@ beforeEach(async () => {
         from?: MessageOrigin,
       ) => {
         submitted.push({ id, text, mode, from })
+        // As the dispatcher answers: an idle thread starts a turn, a running one takes a steer or queues it.
+        return sessions.get(id)?.state !== 'running' ? 'started' : mode === 'steer' ? 'steered' : 'queued'
       },
     ),
     analyze: vi.fn(async () => ({ message: '{"projectIds":[],"reason":""}' })),
@@ -240,7 +247,7 @@ beforeEach(async () => {
     isRecoveryPending: (id: string) => recovering.has(id),
     providerWait: () => null,
     autoResumeOf: () => true,
-    getGoal: () => null,
+    getGoal: (id: string) => sessionGoals.get(id) ?? null,
     queued: () => [],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
@@ -1675,12 +1682,13 @@ describe('Ramu’s chat and threads it did not start', () => {
     expect(submitted[1]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
     expect(submitted[1]!.text).toContain('Brief applied.')
     // A second message neither links it twice nor says it follows anew.
-    expect(
-      await tools('chat').call('thread_message', { threadId: other.id, text: 'One more thing.', mode: 'queue' }),
-    ).toEqual({
-      sent: true,
+    const again = await tools('chat').call('thread_message', {
       threadId: other.id,
+      text: 'One more thing.',
+      mode: 'queue',
     })
+    expect(again).toMatchObject({ sent: true, threadId: other.id, mode: 'queue' })
+    expect(again).not.toHaveProperty('following')
   })
 
   it('still reports to Ramu’s chat after a restart left it restored, but not to a stopped one', async () => {
@@ -2973,5 +2981,143 @@ describe('thread_start parts', () => {
     await expect(call('thread_start', { threads: [{ prompt: 'A', project: 'api', host: 'other' }] })).rejects.toThrow(
       /only for parts with ids/,
     )
+  })
+})
+
+describe('thread_message picks how a message reaches a busy thread', () => {
+  const step = (sessionId: string, summary: string) => {
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      sessionId,
+      JSON.stringify({ kind: 'tool-use', toolUseId: 't1', name: 'Bash', summary }),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+
+  it('reads auto as steer from the starter and Ramu’s chat, and queue from a peer; an override wins', () => {
+    expect(messageMode('auto', { chat: false, relation: 'started' })).toBe('steer')
+    expect(messageMode('auto', { chat: true, relation: 'following' })).toBe('steer')
+    expect(messageMode('auto', { chat: true })).toBe('steer')
+    expect(messageMode('auto', { chat: false })).toBe('queue')
+    expect(messageMode('auto', { chat: false, relation: 'starter' })).toBe('queue')
+    expect(messageMode('queue', { chat: true })).toBe('queue')
+    expect(messageMode('steer', { chat: false })).toBe('steer')
+  })
+
+  it('steers a correction from the starting thread into the running turn and says so, with its state and step', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    step('started-1', 'pnpm install')
+    const sent = await tools('caller').call('thread_message', {
+      threadId: out.started[0].threadId,
+      text: 'Change of direction: do not push, wait for me.',
+    })
+    expect(submitted.at(-1)).toMatchObject({ id: 'started-1', mode: 'steer' })
+    expect(sent).toMatchObject({
+      sent: true,
+      mode: 'steer',
+      delivery: 'steered',
+      state: 'running',
+      step: 'pnpm install',
+      note: expect.stringContaining('reached the turn'),
+    })
+  })
+
+  it('queues a peer’s note behind the running turn, unless the peer asks to steer', async () => {
+    await callerIn(api)
+    const peer = await ws.createTask({ projectId: api.id, title: 'Orders API', mode: 'current' })
+    session('peer', peer.id)
+    const queued = await tools('caller').call('thread_message', { threadId: peer.id, text: 'The contract changed.' })
+    expect(submitted.at(-1)).toMatchObject({ id: 'peer', mode: 'queue' })
+    expect(queued).toMatchObject({ mode: 'queue', delivery: 'queued', state: 'running' })
+    const urgent = await tools('caller').call('thread_message', {
+      threadId: peer.id,
+      text: 'Stop: that migration drops a column.',
+      mode: 'steer',
+    })
+    expect(urgent).toMatchObject({ mode: 'steer', delivery: 'steered' })
+  })
+
+  it('steers Ramu’s chat into any running thread, and starts a turn on an idle one', async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id)
+    const busy = await ws.createTask({ projectId: web.id, title: 'Sidebar', mode: 'current' })
+    session('busy', busy.id)
+    expect(
+      await tools('chat').call('thread_message', { threadId: busy.id, text: 'Work in the main checkout.' }),
+    ).toMatchObject({ mode: 'steer', delivery: 'steered', following: true })
+    const idle = await ws.createTask({ projectId: web.id, title: 'Footer', mode: 'current' })
+    session('idle', idle.id).state = 'idle'
+    expect(
+      await tools('chat').call('thread_message', { threadId: idle.id, text: 'Please also fix the footer.' }),
+    ).toMatchObject({ delivery: 'started', state: 'idle', note: expect.stringContaining('started a new turn') })
+  })
+})
+
+describe('a thread with a goal that ends its turn mid-work', () => {
+  const said = (sessionId: string, text: string) => {
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      sessionId,
+      JSON.stringify({ kind: 'text', text }),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+  const ended = async (text: string, { goal = true, startedAt = Date.now() + 2000 } = {}) => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Upgrade the router' }] })
+    const child = sessions.get('started-1')!
+    // Its agent started after the checkout's last commit, unless a test says otherwise.
+    child.createdAt = startedAt
+    if (goal) sessionGoals.set(child.id, { status: 'completed', objective: 'Upgrade the router' })
+    said(child.id, text)
+    child.state = 'idle'
+    await service.tick()
+    return out.started[0].threadId as string
+  }
+
+  it('reads a message about work still underway, and not one that reports a result', () => {
+    for (const text of [
+      'Installing dependencies now…',
+      'Running the full test suite...',
+      'Installing dependencies now.',
+      'Started `pnpm install` in the background. I will wait for it and report back.',
+      'The build is still running',
+      'Kicked off the migration; I will continue once it finishes.',
+    ])
+      expect(soundsMidWork(text), text).toBe(true)
+    for (const text of [
+      'Done. All 42 tests pass and the fix is committed as abc1234.',
+      'I waited for the install, then ran the tests: all pass.',
+      'Merged into main. Nothing left to do now.',
+      'Installing dependencies now…\n\nInstalled, built and tested; committed as abc1234.',
+      '',
+    ])
+      expect(soundsMidWork(text), text).toBe(false)
+  })
+
+  it('reports it as stopped mid-work when it committed nothing, never as finished', async () => {
+    const threadId = await ended('Installing dependencies now…')
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.text).toContain(`(threadId ${threadId}): it stopped mid-work and has not finished.`)
+    expect(submitted[0]!.text).toContain(MID_WORK)
+    expect(submitted[0]!.text).not.toContain('it finished')
+    expect(submitted[0]!.text).not.toContain('Error:')
+    expect(submitted[0]!.from).toMatchObject({ outcome: 'interrupted', midWork: true })
+  })
+
+  it('reports it as finished once it committed since it started, or when it had no goal', async () => {
+    const startedAt = Date.now() - 5000
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'wip'], {
+      cwd: apiRoot,
+    })
+    await ended('Pushed the branch. Running the full test suite...', { startedAt })
+    expect(submitted.at(-1)!.text).toContain('it finished')
+  })
+
+  it('leaves a thread without a goal as it was', async () => {
+    await ended('Installing dependencies now…', { goal: false })
+    expect(submitted.at(-1)!.text).toContain('it finished')
   })
 })

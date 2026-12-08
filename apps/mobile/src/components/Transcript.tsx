@@ -1276,7 +1276,7 @@ function ThreadMessageCard({
     from.kind === 'channel-message'
       ? channelOriginTitle(from, say)
       : report
-        ? say(REPORT_TITLES[from.outcome], { '0': from.title })
+        ? say(from.midWork ? '{0} stopped mid-work' : REPORT_TITLES[from.outcome], { '0': from.title })
         : from.kind === 'thread-message' && from.ramuChat
           ? say('Message from Ramu’s chat')
           : say('Message from {0}', { '0': from.title })

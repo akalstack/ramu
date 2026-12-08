@@ -118,6 +118,13 @@ describe('shortReport', () => {
   it('reads a finished report from before lifecycles as finished, with no link or points', () => {
     expect(shortReport(base, say)).toEqual({ result: { text: 'Finished', tone: 'good' }, points: [], notes: [] })
   })
+
+  it('reads a thread that ended its turn mid-work as stopped mid-work, not as interrupted', () => {
+    expect(shortReport({ ...base, outcome: 'interrupted', midWork: true }, say).result).toEqual({
+      text: 'Stopped mid-work',
+      tone: 'warn',
+    })
+  })
 })
 
 describe('how much of a report shows', () => {

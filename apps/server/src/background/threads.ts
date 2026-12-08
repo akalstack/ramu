@@ -59,6 +59,8 @@ import {
 } from '@ramu/shared/types'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
+import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
+import { messageMode } from './messageMode'
 import type { Workspace } from '../workspace/workspace'
 import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
 import type { LifecycleFactsService } from './lifecycleFacts'
@@ -72,7 +74,7 @@ import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
-import { NOT_STARTED, threadOutcome, type ThreadOutcome } from './threadOutcome'
+import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
 import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
@@ -498,6 +500,20 @@ const DONE_ACTION: ThreadAction = {
 }
 
 const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue and goal pause, and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running or waits for the person is refused, and so is one that still runs background commands, servers, helpers, browser tabs or computer use, unless force is true; pass force only when the person asked.`
+
+const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. Ramu’s chat manages this host, so it may message any thread here by threadId (from thread_list); it then follows that thread, whose reports come back to it, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person.
+
+mode is how it reaches a thread that is working. Leave it at auto: a thread that is idle or finished starts a new turn with the message; a running thread gets it in the turn it is working on now (steer) when the message comes from the thread that started it or from Ramu’s chat, since that is almost always a correction or an addition to its task, and after its current turn (queue) when it comes from another thread, so a note from a peer does not derail the step it is on. Override only when auto would be wrong: queue for a note that is not urgent to a busy thread, steer for an urgent stop or change of direction, even from a peer. A steer waits for the tool call running now to end; if the turn ends first, or the thread cannot take a message mid-turn, it starts the next turn instead. Nothing is lost or sent twice.
+
+The reply says what happened, so there is no need to check on it: delivery is steered (it reached the running turn), steering (it goes into the running turn when the current tool call ends, or starts the next turn if that ends first), queued (it waits for the current turn) or started (it started a new turn); with the thread's state and its last step. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. In Ramu’s chat, a part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.`
+
+const DELIVERY_NOTES: Record<MessageDelivery, string> = {
+  steered: 'It reached the turn the thread is working on now.',
+  steering:
+    'It goes into the running turn when its current tool call ends, or starts the next turn if that turn ends first.',
+  queued: 'It waits for the thread’s current turn to end, then starts the next one.',
+  started: 'It started a new turn.',
+}
 
 const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or in Ramu's chat any thread here): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads; thread_archive stays for when they ask. Changing a running thread's work is a message (thread_message), not an update.`
 
@@ -1776,16 +1792,15 @@ ${ORCHESTRATOR_DECISIONS}`,
     server.registerTool(
       'thread_message',
       {
-        description:
-          'Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. Ramu’s chat manages this host, so it may message any thread here by threadId (from thread_list); it then follows that thread, whose reports come back to it, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. queue waits for its current turn; steer adds to it. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. In Ramu’s chat, a part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.',
+        description: MESSAGE_DESCRIPTION,
         inputSchema: {
           threadId: z.string().max(100),
           text: z.string().min(1).max(20_000),
-          mode: z.enum(['queue', 'steer']).default('queue'),
+          mode: z.enum(['auto', 'queue', 'steer']).default('auto'),
           after: z.string().max(100).optional(),
         },
       },
-      ({ threadId, text, mode, after }) =>
+      ({ threadId, text, mode: asked, after }) =>
         result(async () => {
           const caller = this.agents.get(sessionId)
           const remote = this.remote?.ownedBy(caller.taskId, threadId)
@@ -1807,13 +1822,17 @@ ${ORCHESTRATOR_DECISIONS}`,
               return { sent: false, message: 'The person chose not to send it. Do not send it another way.' }
             this.countMessage(sessionId, text, threadId)
             const from = this.workspace.getTask(caller.taskId).title
+            // This thread started the remote one, so auto steers it.
+            const mode = messageMode(asked, { chat: false, relation: 'started' })
             await this.remote!.message(remote, `Message from the thread "${from}" on another host:\n\n${text}`, mode)
-            return { sent: true, threadId }
+            return { sent: true, threadId, mode }
           }
-          const related = this.related(caller.taskId).some((entry) => entry.taskId === threadId)
+          const relation = this.related(caller.taskId).find((entry) => entry.taskId === threadId)?.relation
+          const related = !!relation
           const callerTask = this.workspace.getTask(caller.taskId)
           // Ramu's chat manages the host: it may message any thread here, and follows the ones it did not start.
           const chat = isRamuChat(callerTask)
+          const mode = messageMode(asked, { chat, relation })
           const part = CARD_PART.exec(threadId)
           if (part) {
             await this.cardSplits(sessionId).addToBrief(caller.taskId, part[1]!, part[2]!, text)
@@ -1919,7 +1938,7 @@ ${ORCHESTRATOR_DECISIONS}`,
           if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('That thread has more access than this one, so only the person can message it.')
           this.countMessage(sessionId, text, threadId)
-          await this.agents.submit(target.id, message, mode, [], undefined, false, {
+          const delivery = await this.agents.submit(target.id, message, mode, [], undefined, false, {
             kind: 'thread-message',
             taskId: caller.taskId,
             title: from,
@@ -1927,10 +1946,18 @@ ${ORCHESTRATOR_DECISIONS}`,
             detail: clipText(text, 4000),
           })
           if (!related && chat) this.follow(caller.taskId, threadId, target)
+          const following = !related && chat
           return {
             sent: true,
             threadId,
-            ...(related || !chat ? {} : { following: true, note: 'Its reports now come back here; do not poll.' }),
+            mode,
+            delivery,
+            state: this.agents.get(target.id).state,
+            ...this.progress(target.id),
+            note: [DELIVERY_NOTES[delivery], following ? 'Its reports now come back here; do not poll.' : '']
+              .filter(Boolean)
+              .join(' '),
+            ...(following ? { following: true } : {}),
           }
         }),
     )
@@ -4746,6 +4773,27 @@ ${ORCHESTRATOR_DECISIONS}`,
     }
   }
 
+  /**
+   * Whether the thread's checkout has a commit made since its agent first started. Without a Git checkout to read
+   * there is no telling, so it counts as committed and the report says what the thread said.
+   */
+  private async committedSince(taskId: string): Promise<boolean> {
+    const binding = this.ownCheckout(taskId)
+    const started = Math.min(
+      ...this.agents
+        .list(taskId)
+        .filter((session) => !session.parentId)
+        .map((session) => session.createdAt),
+    )
+    if (!binding || !Number.isFinite(started)) return true
+    try {
+      const at = Number((await git(binding.cwd, ['log', '-1', '--format=%ct', 'HEAD'])).trim())
+      return !Number.isFinite(at) || at * 1000 >= started
+    } catch {
+      return true
+    }
+  }
+
   private ownCheckout(taskId: string): RepositoryBinding | undefined {
     return this.workspace
       .listBindings(taskId)
@@ -5002,6 +5050,14 @@ ${ORCHESTRATOR_DECISIONS}`,
       const latest = this.lastReply(target.id)
       // A thread that ended without a word has not told anyone it finished.
       if (outcome.status === 'completed' && !latest) outcome = { status: 'interrupted', error: NO_MESSAGE }
+      // A thread with a goal that ended on "installing now…" and committed nothing did not finish.
+      else if (
+        outcome.status === 'completed' &&
+        this.agents.getGoal(target.id) &&
+        soundsMidWork(latest) &&
+        !(await this.committedSince(row.targetTaskId))
+      )
+        outcome = { status: 'interrupted', error: MID_WORK }
       const signature = this.reportSignature(target.id, outcome, latest)
       if (row.reported && sameReport(row.reported, signature)) continue
       let source: AgentSessionInfo
@@ -5038,13 +5094,16 @@ ${ORCHESTRATOR_DECISIONS}`,
       const due = FINAL.has(outcome.status)
         ? this.followUps.reported(source.taskId, row.targetTaskId, (id) => this.gone(id))
         : []
+      const said = outcome.error && outcome.error !== MID_WORK ? `Error: ${outcome.error}` : (outcome.error ?? '')
       const text = [
         `Report from the thread "${title}" (threadId ${row.targetTaskId}): ${
           outcome.error === NOT_STARTED
             ? 'it was interrupted before it started and did nothing. Start it again: send it its brief with thread_message'
-            : REPORTS[outcome.status as ThreadReportOutcome]
+            : outcome.error === MID_WORK
+              ? 'it stopped mid-work and has not finished'
+              : REPORTS[outcome.status as ThreadReportOutcome]
         }.`,
-        outcome.error && outcome.error !== NOT_STARTED ? `Error: ${outcome.error}` : '',
+        outcome.error && outcome.error !== NOT_STARTED ? said : '',
         deliveryLine(delivery),
         completion,
         latest ? `Its latest message:\n${latest}` : '',
@@ -5059,12 +5118,13 @@ ${ORCHESTRATOR_DECISIONS}`,
         .filter(Boolean)
         .join('\n\n')
       const status = outcome.status as ThreadReportOutcome
-      const detail = [outcome.error ? `Error: ${outcome.error}` : '', latest ?? ''].filter(Boolean).join('\n\n')
+      const detail = [said, latest ?? ''].filter(Boolean).join('\n\n')
       const from: MessageOrigin = {
         kind: 'thread-report',
         taskId: row.targetTaskId,
         title,
         outcome: status,
+        ...(outcome.error === MID_WORK ? { midWork: true as const } : {}),
         ...(detail ? { detail: clipText(detail, 4000) } : {}),
         ...delivery,
         ...(due.length ? { followUps: due.map((followUp) => followUp.note) } : {}),

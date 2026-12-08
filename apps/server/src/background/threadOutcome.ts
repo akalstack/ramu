@@ -65,6 +65,43 @@ export function threadOutcome(
   return error ? { status: 'failed', error } : { status: 'completed', error: null }
 }
 
+/**
+ * What a report says of a thread with a goal whose turn ended on a message saying work is still underway, with nothing
+ * committed since it started: it stopped mid-work, so whoever started it does not take it as finished.
+ */
+export const MID_WORK =
+  'It stopped mid-work: its last message says work is still underway (such as an install or a command it waits on) and it committed nothing. Send it a message with thread_message to continue.'
+
+/** Phrases that end a message about work still underway, read from its last few sentences only. */
+const UNDERWAY = [
+  // "Installing dependencies now…", "Running the tests..."
+  /(?:…|\.\.\.)\W*$/,
+  // "Installing dependencies now.", but not "Nothing left to do now."
+  /(?:^|[.!?]\s+)(?:i'm\s+|i am\s+)?(?!(?:no|some|every|any)thing\b)[a-z]+ing\b[^.!?]*\bnow\W*$/i,
+  /\b(?:still running|in progress|underway|under way)\W*$/i,
+  /\b(?:i'm|i am|now|still)\s+waiting\b/i,
+  /\bwaiting (?:for|on) [^.!?]{0,60}\bto (?:finish|complete|end)\b/i,
+  /\b(?:i'll|i will|let me|going to)\s+(?:now\s+)?(?:wait|check back|continue|report back|let you know|keep going)\b/i,
+  /\bonce (?:it|this|that|they|the [\w-]+) (?:finish(?:es)?|complete[sd]?|(?:is|are) done)\b/i,
+]
+
+/**
+ * Whether a thread's final message reads as work still in progress rather than a result: an ellipsis or "now" at its
+ * end, or a promise to wait or continue in its closing lines. Only the tail counts, so a report that mentions waiting
+ * earlier on and ends with its result is not caught.
+ */
+export function soundsMidWork(message: string): boolean {
+  const tail = message
+    .trim()
+    .replace(/[`*_]+/g, '')
+    .split(/\n+/)
+    .filter((line) => line.trim())
+    .slice(-2)
+    .join(' ')
+    .slice(-240)
+  return !!tail && UNDERWAY.some((pattern) => pattern.test(tail))
+}
+
 /** What a thread that ended before it did anything says, so whoever started it sends its brief again. */
 export const NOT_STARTED = 'It was interrupted before it started and did nothing. Send it a message to start it again.'
 

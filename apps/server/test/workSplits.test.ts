@@ -37,6 +37,8 @@ let comments: { host: 'a' | 'b'; taskId: string; url: string; body: string }[]
 let sessions: Map<string, AgentSessionInfo>
 let events: Map<string, AgentEvent[]>
 let submitted: { id: string; text: string; from?: unknown }[]
+/** How each submitted message was to reach its thread, in order. */
+let modes: string[]
 let shown: { id: string; splitId: string }[]
 let interrupted: string[]
 let analyzed: number
@@ -134,6 +136,7 @@ beforeEach(async () => {
   sessions = new Map()
   events = new Map()
   submitted = []
+  modes = []
   shown = []
   interrupted = []
   analyzed = 0
@@ -169,6 +172,7 @@ beforeEach(async () => {
     }),
     submit: vi.fn(async (id: string, text: string, ...rest: unknown[]) => {
       const from = rest[4]
+      modes.push(rest[0] as string)
       submitted.push({ id, text, ...(from ? { from } : {}) })
     }),
     analyze: vi.fn(async () => {
@@ -955,6 +959,8 @@ describe('requests across projects', () => {
         }),
       },
     ])
+    // Reply follows thread_message's auto rule from Ramu's chat: it reaches the running thread's current turn.
+    expect(modes).toEqual(['steer'])
     expect(splits.read(splitId)).toMatchObject({ state: 'done', parts: [{ state: 'replied' }] })
     expect(starts).toBe(0)
 

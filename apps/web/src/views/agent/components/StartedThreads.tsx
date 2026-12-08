@@ -360,7 +360,7 @@ function ThreadReportRow({
   const pictures = show === 'line' ? [] : reportPictures(report)
   const review = local ? reviews.findLast((entry) => entry.taskId === report.taskId) : undefined
   const openable = local && ws.tasks.some((task) => task.id === report.taskId)
-  const title = t(REPORT_TITLES[report.outcome], { '0': report.title })
+  const title = t(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
   const [reasonOpen, setReasonOpen] = useState(false)
   // Shown open, the thread's words are the reason; folded, they wait behind Show more with the full facts.
   const reason = show === 'open' ? report.detail : undefined

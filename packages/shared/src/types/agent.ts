@@ -357,6 +357,11 @@ export interface ThreadReportOrigin {
   taskId: string
   title: string
   outcome: ThreadReportOutcome
+  /**
+   * Set on an interrupted report when the thread ended its turn on a message saying work is still underway (an install,
+   * a command it waits on) and committed nothing: it stopped mid-work rather than finished.
+   */
+  midWork?: true
   host?: string
   /** The thread's error and its latest reply, for the person to read without opening it. */
   detail?: string
