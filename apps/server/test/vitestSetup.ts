@@ -12,3 +12,10 @@ beforeEach(() => launchCompatibility.useProbe(async () => null))
 const ramu = mkdtempSync(join(tmpdir(), 'ramu-folder-'))
 process.env.RAMU_FOLDER = ramu
 afterAll(() => rmSync(ramu, { recursive: true, force: true }))
+
+// Terminals start the person's login shell with this environment, and tests type fake secrets into them. An empty
+// ZDOTDIR keeps their ~/.zshrc from pointing HISTFILE back at ~/.zsh_history; HISTFILE covers bash and /etc/zshrc.
+const shellHome = mkdtempSync(join(tmpdir(), 'ramu-shell-'))
+process.env.ZDOTDIR = shellHome
+process.env.HISTFILE = join(shellHome, 'history')
+afterAll(() => rmSync(shellHome, { recursive: true, force: true }))
