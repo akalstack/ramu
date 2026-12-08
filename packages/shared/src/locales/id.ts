@@ -10849,4 +10849,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal needs you': 'Goal perlu tindakanmu',
   'It stopped at its turn limit before it was finished': 'Goal berhenti di batas giliran sebelum selesai',
   'More answers': 'Jawaban lainnya',
+  'Its host is offline; act on it once it reconnects': 'Host-nya sedang offline; tindak lanjuti setelah tersambung lagi',
 }

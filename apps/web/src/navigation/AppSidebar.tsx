@@ -107,14 +107,20 @@ export function AppSidebar({
               onClick={() => onPlace(place)}
             >
               <Icon size={16} strokeWidth={1.6} />
-              {waiting > 0 && (
+              {/* A count up to 9; above that a plain dot, since a wider badge would cover the icon. */}
+              {waiting > 9 ? (
+                <span
+                  className="activity-badge pointer-events-none absolute top-1 right-1 size-2 rounded-full [background:var(--need)] [box-shadow:0_0_0_2px_var(--window)]"
+                  aria-hidden="true"
+                />
+              ) : waiting > 0 ? (
                 <span
                   className="activity-badge pointer-events-none absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full px-1 text-[length:9px] leading-[1] font-semibold tabular-nums [background:var(--need)] [color:var(--window)] [box-shadow:0_0_0_2px_var(--window)]"
                   aria-hidden="true"
                 >
-                  {badgeText(waiting)}
+                  {waiting}
                 </span>
-              )}
+              ) : null}
             </RailButton>
           )
         })}

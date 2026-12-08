@@ -85,12 +85,15 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
 
 type HostCounts = ReturnType<typeof topicNeedsYou>
 
+// ⌘1–9 and Ctrl+1–9 open the sidebar's places, so hosts take ⌃ on a Mac and Alt elsewhere.
+const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent)
+
 const hostWaiting = (counts: HostCounts) =>
   counts.main + Object.values(counts.topics).reduce((sum, count) => sum + count, 0)
 
 /**
  * The hosts Ramu's chat switches between, one chip each with its online dot and how much waits on the person there.
- * ⌃1–9 picks a host from anywhere. An offline host stays, so its chat shows what it last knew.
+ * ⌃1–9 (Alt+1–9 off a Mac) picks a host from anywhere. An offline host stays, so its chat shows what it last knew.
  */
 function HostSwitcher({
   hosts,
@@ -117,7 +120,8 @@ function HostSwitcher({
   useEffect(() => {
     const list = ids.split(' ')
     const onKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      const held = MAC ? event.ctrlKey && !event.altKey : event.altKey && !event.ctrlKey
+      if (!held || event.metaKey || event.shiftKey) return
       const index = Number(event.key) - 1
       if (!Number.isInteger(index) || index < 0 || index > 8 || !list[index]) return
       event.preventDefault()
@@ -142,7 +146,7 @@ function HostSwitcher({
               computer.name,
               offline ? t('Offline') : null,
               waiting ? t('{0} waiting on you', { 0: waiting }) : null,
-              index < 9 ? formatKeys(`ctrl+${index + 1}`) : null,
+              index < 9 ? formatKeys(`${MAC ? 'ctrl' : 'alt'}+${index + 1}`) : null,
             ]
               .filter(Boolean)
               .join(' · ')}

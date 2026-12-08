@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ListDetail } from '@/components/list-detail'
 import { TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
@@ -245,7 +246,9 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
       }
       meta={[entry.where, entry.at ? timeAgo(entry.at) : ''].filter(Boolean).join(' · ')}
       selected={entry.id === selected}
-      disabled={!entry.online}
+      // Selectable while its host is away, so its detail reads with the actions waiting for the host.
+      tooltip={entry.online ? undefined : t('Its host is offline; act on it once it reconnects')}
+      className={cn(!entry.online && '[&_.row-title]:text-muted-foreground')}
       onClick={() => setChosen(entry.id)}
       onDoubleClick={entry.open}
     />
