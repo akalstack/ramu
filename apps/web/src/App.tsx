@@ -42,6 +42,7 @@ import {
   Monitor,
   Search,
   Copy,
+  Ellipsis,
 } from '@/icons'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
@@ -52,7 +53,7 @@ import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
 import { copyText, invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
-import { Menu, useContextMenu } from './Menu'
+import { Menu, useContextMenu, type MenuEntry } from './Menu'
 import { RepositoryPicker } from './git/RepositoryPicker'
 import { syncRepositories } from './git/syncRepositories'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
@@ -139,6 +140,7 @@ import { HostSelectionProvider, useHostSelection } from './workspace/HostSelecti
 import { useNavHistory } from './navigation/useNavHistory'
 import { useEscapeLeavesThread } from './navigation/leaveThread'
 import { ChatBreadcrumb, ShowInLink } from './navigation/NavHeader'
+import { reselectShowsThreadList } from './navigation/railReselect'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
@@ -285,9 +287,8 @@ function Shell() {
     if (section === 'threads' || section === 'needs-you' || section === 'ramu')
       memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
     if (next === section) {
-      // Work in the sidebar while one of its threads fills the pane goes back to the list, which kept its filters and scroll.
-      if (threadFillsPane) ws.showSection('projects', null)
-      else if (next === 'threads' && ui.sidebar !== 'projects' && ui.activeTaskId) ws.setSidebar('projects')
+      // Pressing Threads again goes back to its list, which kept its filters and scroll, never to the thread left last.
+      if (next === 'threads' && reselectShowsThreadList(ui, !!ws.composing)) ws.showSection('projects', null)
       return
     }
     const known = (id: string | null | undefined) => (id && ws.tasks.some((task) => task.id === id) ? id : null)
@@ -1168,96 +1169,94 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
     }
   }
 
-  const contextMenu = useContextMenu(
-    'Thread actions',
-    task
-      ? [
-          {
-            key: 'copy-id',
-            label: (
-              <>
-                <Copy size={14} /> {t('Copy thread ID')}
-              </>
-            ),
-            onSelect: () => void copyText(task.id).catch((reason) => setError(errorText(reason))),
-          },
-          ...(!viewOnly
-            ? [
-                {
-                  key: 'rename',
-                  label: (
-                    <>
-                      <Pencil size={14} />
-                      {t('Rename')}
-                    </>
-                  ),
-                  onSelect: () => {
-                    if (canWrite()) setRenaming(true)
-                  },
+  const threadActions: MenuEntry[] = task
+    ? [
+        {
+          key: 'copy-id',
+          label: (
+            <>
+              <Copy size={14} /> {t('Copy thread ID')}
+            </>
+          ),
+          onSelect: () => void copyText(task.id).catch((reason) => setError(errorText(reason))),
+        },
+        ...(!viewOnly
+          ? [
+              {
+                key: 'rename',
+                label: (
+                  <>
+                    <Pencil size={14} />
+                    {t('Rename')}
+                  </>
+                ),
+                onSelect: () => {
+                  if (canWrite()) setRenaming(true)
                 },
-                {
-                  key: 'routine',
-                  label: (
-                    <>
-                      <CalendarClock size={14} />
-                      {t('Schedule a message…')}
-                    </>
-                  ),
-                  onSelect: () => {
-                    if (!canWrite()) return
-                    const thread: RoutineThread = {
-                      id: task.id,
-                      title: task.title,
-                      projectId: task.projectId,
-                      workspaceId: task.workspaceId,
-                    }
-                    ws.setSidebar('routines')
-                    // The page mounts first; it then opens its editor for this thread.
-                    setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
-                  },
+              },
+              {
+                key: 'routine',
+                label: (
+                  <>
+                    <CalendarClock size={14} />
+                    {t('Schedule a message…')}
+                  </>
+                ),
+                onSelect: () => {
+                  if (!canWrite()) return
+                  const thread: RoutineThread = {
+                    id: task.id,
+                    title: task.title,
+                    projectId: task.projectId,
+                    workspaceId: task.workspaceId,
+                  }
+                  ws.setSidebar('routines')
+                  // The page mounts first; it then opens its editor for this thread.
+                  setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
                 },
-                {
-                  key: 'archive',
-                  label: (
-                    <>
-                      <Archive size={14} />
-                      {t('Archive')}
-                    </>
-                  ),
-                  onSelect: async () => {
-                    if (!canWrite()) return
-                    const archived = await animateThreadListChange(() =>
-                      runThreadAction(
-                        ws,
-                        task.id,
-                        { status: 'archived' },
-                        async () => {
-                          await invoke('tasks.archive', task.id, true)
-                          ws.forgetTask(task.id)
-                        },
-                        `${task.id}:archive`,
-                      ),
+              },
+              {
+                key: 'archive',
+                label: (
+                  <>
+                    <Archive size={14} />
+                    {t('Archive')}
+                  </>
+                ),
+                onSelect: async () => {
+                  if (!canWrite()) return
+                  const archived = await animateThreadListChange(() =>
+                    runThreadAction(
+                      ws,
+                      task.id,
+                      { status: 'archived' },
+                      async () => {
+                        await invoke('tasks.archive', task.id, true)
+                        ws.forgetTask(task.id)
+                      },
+                      `${task.id}:archive`,
+                    ),
+                  )
+                  if (archived)
+                    offerThreadUndo('archived', 1, () =>
+                      animateThreadListChange(async () => {
+                        if (!canWrite()) return
+                        await runThreadAction(
+                          ws,
+                          task.id,
+                          { status: 'idle' },
+                          () => invoke('tasks.archive', task.id, false),
+                          `${task.id}:archive`,
+                        )
+                      }),
                     )
-                    if (archived)
-                      offerThreadUndo('archived', 1, () =>
-                        animateThreadListChange(async () => {
-                          if (!canWrite()) return
-                          await runThreadAction(
-                            ws,
-                            task.id,
-                            { status: 'idle' },
-                            () => invoke('tasks.archive', task.id, false),
-                            `${task.id}:archive`,
-                          )
-                        }),
-                      )
-                  },
                 },
-              ]
-            : []),
-        ]
-      : [],
-  )
+              },
+            ]
+          : []),
+      ]
+    : []
+  const contextMenu = useContextMenu(t('Thread actions'), threadActions)
 
   return (
     <header
@@ -1301,7 +1300,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
             />
           ) : (
             <span
-              className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default no-drag [-webkit-app-region:no-drag]"
+              className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0 max-w-full cursor-default no-drag [-webkit-app-region:no-drag]"
               title={`${task.title} (${t('Double-click to rename')})`}
               onDoubleClick={() => {
                 if (canWrite()) setRenaming(true)
@@ -1310,6 +1309,15 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
               {task.title}
             </span>
           ))}
+        {/* Right after the title, so the path reads "chat › title ⋯"; the title truncates first and the menu stays shown. */}
+        {task && !renaming && (
+          <Menu
+            label={t('Thread actions')}
+            icon={<Ellipsis size={14} />}
+            items={threadActions}
+            className="thread-actions ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-6 flex-none justify-center -ml-1 [-webkit-app-region:no-drag]"
+          />
+        )}
         {/* No branch here: the message box under the thread shows it, with its switcher. */}
         {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
           title and branch keep the room. */}
