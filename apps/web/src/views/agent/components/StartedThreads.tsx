@@ -2,16 +2,39 @@ import { useState } from 'react'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
-import { ChevronRight, ExternalLink, Eye, GitFork, Hourglass, MessageCircle, MessageSquareShare, X } from '@/icons'
+import {
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  Copy,
+  ExternalLink,
+  Eye,
+  GitFork,
+  GitMerge,
+  Hourglass,
+  LoaderCircle,
+  MessageCircle,
+  MessageSquareShare,
+  X,
+} from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import {
-  reportFacts,
+  REPORT_STATES,
+  reportCheckSummary,
+  reportChecks,
+  reportDelivery,
   reportPictures,
   reportShow,
+  reportState,
+  reportWords,
   shortReport,
-  type ReportFact,
+  type ReportCheck,
+  type ReportLive,
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import type {
   MessageOrigin,
   StartedThread,
@@ -21,7 +44,7 @@ import type {
 } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { InlineAction } from '@/components/inline-action'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Pill, type Tone } from '@/components/tone'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { formatLocale, t, useLanguage } from '../../../i18n'
@@ -31,10 +54,11 @@ import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
-import { CARET_CLASS, GHOST_TEXT_BUTTON_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
+import { GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { MessageTime } from './MessageTime'
 import { openReview, useReviews } from '../../../git/reviews'
-import { invoke as openOnThisComputer } from '../../../ipc'
+import { copyText, invoke as openOnThisComputer } from '../../../ipc'
+import { deliverThread, threadDeliverable } from '../../../workspace/deliverThread'
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
 export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
@@ -275,13 +299,16 @@ const TONE: Record<ReportTone, string> = {
   warn: 'text-need',
   bad: 'text-bad',
   muted: 'text-muted-foreground',
+  accent: 'text-[color:light-dark(var(--primary),var(--accent))]',
 }
 
-const WASH: Record<ReportTone, string> = {
-  good: 'bg-(--ok-wash)',
-  warn: 'bg-(--need-wash)',
-  bad: 'bg-(--bad-wash)',
-  muted: 'bg-hover',
+/** The card's state chip in the app's pill tones, so every state reads in the same component. */
+const PILL_TONE: Record<ReportTone, Tone> = {
+  good: 'ok',
+  warn: 'warn',
+  bad: 'bad',
+  muted: 'neutral',
+  accent: 'accent',
 }
 
 /** The sending thread's title, as a link to it where it is a thread on this host. */
@@ -329,15 +356,26 @@ function ThreadReports({
   )
 }
 
-/** The thread's own words under a report that needs the person: a few lines, the rest one click away. */
-const REASON_CLASS = 'max-h-24 overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]'
+/** The thread's own words, clamped to a few lines until Show more. */
+const CLAMP_CLASS = 'max-h-[4.5rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]'
+/** Words longer than this, or on more lines, are clamped. */
+const LONG_WORDS = 240
+
+const CHECK_ICON: Record<ReportCheck['verdict'], typeof CircleCheck> = {
+  passed: CircleCheck,
+  failed: CircleX,
+  running: LoaderCircle,
+  stale: CircleAlert,
+  masked: CircleHelp,
+  'no-tests': CircleAlert,
+}
 
 /**
- * A thread's report. Its title opens the thread; the result line says how it ended (delivered, verified, finished,
- * failed, stopped, waiting on you) with the pull request or commit. How much follows depends on `reportShow`: a report
- * that needs the person opens with why and what to do; routine success shows where the work went and at most three
- * points; a batched routine report, or one the chat already answered, is its result line. Screenshots it links show as
- * thumbnails, and the full facts and the thread's words are behind Show more.
+ * A thread's report as a card. Folded: its title, one state chip, its short commit and time; a line with its branch and
+ * where the work stands; how its checks went in a few words; why it stopped, once, with what to do; and its own words
+ * as Markdown, clamped. One Show more opens the words in full, each check as a row (its full command on hover and
+ * behind a copy button) and its notes. Deliver, Answer and Open diff sit in one row of ghost buttons. A report the chat
+ * already answered, or one of a batch, folds to its first line until opened.
  */
 function ThreadReportRow({
   report,
@@ -351,52 +389,61 @@ function ThreadReportRow({
   grouped?: boolean
 }) {
   const ws = useWorkspace()
+  const { invoke } = useHost()
+  const { canWrite, viewOnly } = useHostWriteAccess()
   const { reviews } = useReviews()
+  const [open, setOpen] = useState(false)
+  const [delivering, setDelivering] = useState(false)
   const show = reportShow(report, { answered, grouped })
-  const short = shortReport(report, t)
-  const link = short.link
-  const facts = reportFacts(report, t)
   const local = !report.host && !!report.taskId
-  const pictures = show === 'line' ? [] : reportPictures(report)
+  const task = local ? ws.tasks.find((entry) => entry.id === report.taskId) : undefined
+  const live: ReportLive | null = task
+    ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle), delivery: task.delivery }
+    : null
+  const state = REPORT_STATES[reportState(report, live)]
+  const where = reportDelivery(report, t, live)
+  const checks = reportChecks(report, t)
+  const summary = reportCheckSummary(report, t)
+  const words = reportWords(report)
+  const short = shortReport(report, t)
+  const notes = report.unobserved?.length ? short.notes.slice(-report.unobserved.length) : []
+  const pullRequest = short.link?.kind === 'url' ? short.link : null
+  const pictures = show === 'line' && !open ? [] : reportPictures(report)
   const review = local ? reviews.findLast((entry) => entry.taskId === report.taskId) : undefined
-  const openable = local && ws.tasks.some((task) => task.id === report.taskId)
+  const deliverable = !!task && !viewOnly && threadDeliverable(task)
+  const folded = show === 'line' && !open
+  const message = words.message ?? ''
+  const longMessage = message.length > LONG_WORDS || message.split('\n').length > 3
+  const expandable = folded || longMessage || checks.length > 0 || notes.length > 0
   const title = t(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
-  const [reasonOpen, setReasonOpen] = useState(false)
-  // Shown open, the thread's words are the reason; folded, they wait behind Show more with the full facts.
-  const reason = show === 'open' ? report.detail : undefined
-  const longReason = !!reason && (reason.length > 280 || reason.split('\n').length > 4)
-  const more = (!!report.detail && !reason) || facts.length > (show === 'line' ? 0 : short.points.length)
+  const deliver = () => {
+    if (!canWrite()) return
+    setDelivering(true)
+    void deliverThread(invoke, report.taskId)
+      .catch((error: unknown) => notifyError(errorText(error), t('Deliver')))
+      .finally(() => setDelivering(false))
+  }
+  const answer = report.outcome === 'needs-input' || live?.lifecycle.waiting?.on === 'person'
   return (
     <div
       className={`${grouped ? '' : 'm-[8px_0] '}flex min-w-0 items-start gap-2.5 rounded-(--radius-m) bg-fill p-[8px_12px] text-control`}
       role="note"
       aria-label={title}
-      data-thread-report={show}
+      data-thread-report={open ? 'open' : show}
     >
       <GitFork size={14} className="mt-1 flex-none text-muted-foreground" aria-hidden="true" />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-h-6 min-w-0 items-center gap-2">
           <ThreadLink taskId={report.taskId} host={report.host} title={report.title} />
-          {/* A report that needs the person says so in a tinted pill; the rest read their result as plain text. */}
-          <span
-            className={`flex-none text-caption ${TONE[short.result.tone]}${show === 'open' ? ` rounded-(--radius-chip) px-2 py-px font-medium ${WASH[short.result.tone]}` : ''}`}
-          >
-            {short.result.text}
-          </span>
-          {link?.kind === 'url' && (
-            <Button
-              variant="link"
-              size="sm"
-              className="h-auto flex-none p-0 text-caption"
-              onClick={() => void openOnThisComputer('app.openExternal', link.url)}
+          <Pill tone={PILL_TONE[state.tone]} data-report-state="">
+            {t(state.label)}
+          </Pill>
+          {report.commit && where?.state !== 'none' && (
+            <span
+              className="flex-none font-mono text-caption text-muted-foreground"
+              title={t('Commit {0}', { 0: report.commit })}
             >
-              {link.text}
-              <ExternalLink data-icon="inline-end" />
-            </Button>
-          )}
-          {link?.kind === 'commit' && (
-            <span className="flex-none font-mono text-caption text-muted-foreground" title={link.label}>
-              {link.text}
+              {report.commit.slice(0, 7)}
             </span>
           )}
           {report.host && (
@@ -406,29 +453,61 @@ function ThreadReportRow({
             <MessageTime at={at} />
           </span>
         </div>
-        {show !== 'line' && short.points.length > 0 && <FactList facts={short.points} />}
-        {reason && (
-          <div className="mt-1 flex min-w-0 flex-col">
-            <div className={longReason && !reasonOpen ? REASON_CLASS : undefined}>
-              <MarkdownText density="compact" className="msg assistant text-muted-foreground">
-                {reason}
-              </MarkdownText>
-            </div>
-            {longReason && (
+        {!folded && (report.branch || where) && (
+          <div className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground" data-report-delivery="">
+            {report.branch && (
+              <span className="min-w-0 truncate font-mono" title={t('Branch {0}', { 0: report.branch })}>
+                {report.branch}
+              </span>
+            )}
+            {report.branch && where && <span aria-hidden="true">·</span>}
+            {where && <span className={`flex-none ${TONE[where.tone]}`}>{where.text}</span>}
+            {pullRequest && (
               <Button
-                variant="ghost"
-                size="xs"
-                className="-ml-2 self-start text-caption font-normal text-muted-foreground"
-                aria-expanded={reasonOpen}
-                onClick={() => setReasonOpen(!reasonOpen)}
+                variant="link"
+                size="sm"
+                className="h-auto flex-none p-0 text-caption"
+                onClick={() => void openOnThisComputer('app.openExternal', pullRequest.url)}
               >
-                {reasonOpen ? t('Show less') : t('Show more')}
+                {pullRequest.text}
+                <ExternalLink data-icon="inline-end" />
               </Button>
             )}
           </div>
         )}
+        {!folded && summary && (
+          <div className={`flex min-w-0 items-center gap-1.5 text-caption ${TONE[summary.tone]}`} data-report-checks="">
+            {summary.tone === 'bad' ? (
+              <CircleX size={13} aria-hidden="true" className="flex-none" />
+            ) : summary.tone === 'good' ? (
+              <CircleCheck size={13} aria-hidden="true" className="flex-none" />
+            ) : (
+              <CircleHelp size={13} aria-hidden="true" className="flex-none" />
+            )}
+            <span className="min-w-0 truncate">{summary.text}</span>
+          </div>
+        )}
+        {!folded && words.reason && (
+          <div
+            className={`flex min-w-0 items-start gap-2 rounded-(--radius-s) p-[6px_8px] text-caption ${
+              report.outcome === 'failed' ? 'bg-(--bad-wash) text-bad' : 'bg-(--need-wash) text-need'
+            }`}
+            role="status"
+            data-report-reason=""
+          >
+            <CircleAlert size={13} className="mt-px flex-none" aria-hidden="true" />
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{words.reason}</span>
+          </div>
+        )}
+        {!folded && message && (
+          <div className={longMessage && !open ? CLAMP_CLASS : 'max-h-[360px] overflow-y-auto'} data-report-message="">
+            <MarkdownText density="compact" className="msg assistant text-muted-foreground">
+              {message}
+            </MarkdownText>
+          </div>
+        )}
         {pictures.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1.5" aria-label={t('Screenshots')}>
+          <div className="flex flex-wrap gap-1.5" aria-label={t('Screenshots')}>
             {pictures.map((picture) => (
               <ChatMarkdownImage
                 key={picture.src}
@@ -446,67 +525,76 @@ function ThreadReportRow({
             <span className="min-w-0">{t('Follow-up due: {0}', { '0': note })}</span>
           </div>
         ))}
-        {(review || more || short.notes.length > 0 || (show === 'open' && openable)) && (
-          <div className={`flex flex-wrap items-start gap-1 ${show === 'open' ? 'mt-1' : '-ml-2'}`}>
-            {show === 'open' && openable && (
-              <Button variant="secondary" size="xs" onClick={() => ws.openTask(report.taskId)}>
-                {report.outcome === 'needs-input' ? t('Answer') : t('Open thread')}
+        {open && checks.length > 0 && (
+          <ul className="m-0 flex list-none flex-col p-0" aria-label={t('Checks')} data-report-check-rows="">
+            {checks.map((check) => (
+              <CheckRow key={check.command} check={check} />
+            ))}
+          </ul>
+        )}
+        {open && notes.length > 0 && (
+          <ul className="m-0 list-none p-0 text-caption text-need" aria-label={t('Notes')}>
+            {notes.map((note) => (
+              <li key={note} className="[overflow-wrap:anywhere]">
+                {note}
+              </li>
+            ))}
+          </ul>
+        )}
+        {(deliverable || (answer && task) || (!answer && show === 'open' && task) || review || expandable) && (
+          <div className="-ml-2 flex min-w-0 flex-wrap items-center gap-1" data-report-actions="">
+            {deliverable && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="gap-1 text-caption font-medium text-foreground"
+                disabled={delivering}
+                onClick={deliver}
+                data-report-deliver=""
+              >
+                {delivering ? (
+                  <LoaderCircle size={12} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden="true" />
+                ) : (
+                  <GitMerge size={12} aria-hidden="true" />
+                )}
+                {t('Deliver')}
+              </Button>
+            )}
+            {task && (answer || show === 'open') && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className={`text-caption ${answer ? 'font-medium text-need' : 'font-normal text-muted-foreground'}`}
+                onClick={() => ws.openTask(report.taskId)}
+              >
+                {answer ? t('Answer') : t('Open thread')}
               </Button>
             )}
             {review && (
               <Button
-                variant={show === 'open' ? 'secondary' : 'ghost'}
+                variant="ghost"
                 size="xs"
-                className={show === 'open' ? undefined : 'text-caption font-normal text-muted-foreground'}
+                className="text-caption font-normal text-muted-foreground"
                 onClick={() => openReview(ws, { id: review.id, taskId: review.taskId })}
               >
                 {t('Open diff')}
               </Button>
             )}
-            {short.notes.length > 0 && show !== 'line' && (
-              <Collapsible className="contents">
-                <CollapsibleTrigger
-                  render={<Button variant="ghost" size="xs" />}
-                  className="group gap-1 text-caption font-normal text-need"
-                >
-                  {short.notes.length === 1 ? t('1 note') : t('{0} notes', { '0': short.notes.length })}
-                  <ChevronRight size={12} className={`${CARET_CLASS} group-data-[panel-open]:rotate-90`} />
-                </CollapsibleTrigger>
-                <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} w-full`}>
-                  <ul className="m-0 list-none p-0 text-caption text-muted-foreground">
-                    {short.notes.map((note) => (
-                      <li key={note} className="[overflow-wrap:anywhere]">
-                        {note}
-                      </li>
-                    ))}
-                  </ul>
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-            {(more || (show === 'line' && short.notes.length > 0)) && (
-              <Collapsible className="contents">
-                <CollapsibleTrigger
-                  render={<Button variant="ghost" size="xs" />}
-                  className="group gap-1 text-caption font-normal text-muted-foreground"
-                >
-                  {t('Show more')}
-                  <ChevronRight size={12} className={`${CARET_CLASS} group-data-[panel-open]:rotate-90`} />
-                </CollapsibleTrigger>
-                <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} flex w-full flex-col gap-1`}>
-                  {facts.length > 0 && <FactList facts={facts} />}
-                  {show === 'line' &&
-                    short.notes.map((note) => (
-                      <span key={note} className="text-caption text-need [overflow-wrap:anywhere]">
-                        {note}
-                      </span>
-                    ))}
-                  {report.detail && !reason && (
-                    <MarkdownText density="compact" className="msg assistant mt-1 max-h-[360px] overflow-y-auto">
-                      {report.detail}
-                    </MarkdownText>
-                  )}
-                </CollapsibleContent>
-              </Collapsible>
+            {expandable && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="ml-auto gap-1 text-caption font-normal text-muted-foreground"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+              >
+                {open
+                  ? t('Show less')
+                  : notes.length
+                    ? t('Show more · {0} notes', { 0: notes.length })
+                    : t('Show more')}
+                <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+              </Button>
             )}
           </div>
         )}
@@ -515,26 +603,34 @@ function ThreadReportRow({
   )
 }
 
-/** Facts on one line, separated by dots, each in its tone and with its full name on hover. */
-function FactList({ facts }: { facts: ReportFact[] }) {
+/** One check when the card is open: its mark, short name and time, the full command on hover and copied with a click. */
+function CheckRow({ check }: { check: ReportCheck }) {
+  const Icon = CHECK_ICON[check.verdict]
   return (
-    <ul className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-2 gap-y-0.5 p-0 text-caption text-muted-foreground">
-      {facts.map((fact, index) => (
-        <li
-          key={`${fact.text}:${index}`}
-          className={`flex max-w-full min-w-0 items-center gap-2 ${fact.tone ? TONE[fact.tone] : ''}`}
-          title={fact.label}
-          aria-label={fact.label}
-        >
-          {index > 0 && (
-            <span className="flex-none text-muted-foreground" aria-hidden="true">
-              ·
-            </span>
-          )}
-          <span className={`min-w-0 truncate ${fact.code ? 'font-mono' : ''}`}>{fact.text}</span>
-        </li>
-      ))}
-    </ul>
+    <li className="group/check flex min-h-6 min-w-0 items-center gap-2 text-caption" data-check-verdict={check.verdict}>
+      <Icon
+        size={13}
+        className={`flex-none ${TONE[check.tone]}${check.verdict === 'running' ? ' spin [animation:spin_0.9s_linear_infinite]' : ''}`}
+        aria-label={check.status}
+      />
+      <span className="min-w-0 truncate text-foreground" title={check.command}>
+        {check.label}
+      </span>
+      {check.verdict !== 'passed' && check.verdict !== 'failed' && (
+        <span className="flex-none text-muted-foreground">{check.status}</span>
+      )}
+      {check.duration && <span className="ml-auto flex-none text-muted-foreground tabular-nums">{check.duration}</span>}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className={`${check.duration ? '' : 'ml-auto '}flex-none text-muted-foreground opacity-0 group-hover/check:opacity-100 focus-visible:opacity-100`}
+        aria-label={t('Copy command: {0}', { 0: check.command })}
+        title={check.command}
+        onClick={() => void copyText(check.command)}
+      >
+        <Copy size={12} />
+      </Button>
+    </li>
   )
 }
 

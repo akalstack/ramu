@@ -1,10 +1,19 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
-import type { MessageOrigin } from '@ramu/shared/types'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { MessageOrigin, Task } from '@ramu/shared/types'
 import { ThreadMessageCard } from '../src/views/agent/components/StartedThreads'
 
-vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn() }))
+/** The card's own open state: false renders it folded, true as after Show more. */
+const ui = vi.hoisted(() => ({ open: false, tasks: [] as unknown[] }))
+vi.mock('react', async (original) => {
+  const React = await original<typeof import('react')>()
+  return {
+    ...React,
+    useState: <S>(initial: S) => React.useState(ui.open && (initial as unknown) === false ? (true as S) : initial),
+  }
+})
+vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('p', null, children),
 }))
@@ -14,7 +23,11 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ tasks: [{ id: 'sidebar', title: 'Group the sidebar' }], openTask: vi.fn() }),
+  useWorkspace: () => ({ tasks: ui.tasks, openTask: vi.fn() }),
+}))
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
+vi.mock('../src/composer/useHostWriteAccess', () => ({
+  useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
 }))
 vi.mock('../src/git/reviews', () => ({
   useReviews: () => ({ reviews: [{ id: 'review-1', taskId: 'sidebar' }] }),
@@ -28,110 +41,149 @@ vi.mock('../src/chat/ChatImage', () => ({
 const render = (from: Exclude<MessageOrigin, { kind: 'ramu' }>, answered = false) =>
   renderToStaticMarkup(createElement(ThreadMessageCard, { from, at: 1, answered }))
 
-it('opens a report whose check failed: title link, result, commit, push, failed checks first, its words and actions', () => {
-  const html = render({
-    kind: 'thread-report',
-    taskId: 'sidebar',
+/** The sidebar thread as the workspace lists it: resting, with committed work its base does not hold. */
+const sidebar = (more: Partial<Task> = {}) =>
+  ({
+    id: 'sidebar',
     title: 'Group the sidebar',
-    outcome: 'completed',
-    detail: 'Grouped by project.',
+    status: 'idle',
+    executionState: 'idle',
     branch: 'ramu/group-the-sidebar',
-    commit: '4d7899f03abc',
-    pushed: true,
-    checks: [
-      { command: 'pnpm test', verdict: 'passed' },
-      { command: 'pnpm lint', verdict: 'failed' },
-    ],
-  })
+    lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 2 } },
+    ...more,
+  }) as unknown as Task
+
+const finished: Extract<MessageOrigin, { kind: 'thread-report' }> = {
+  kind: 'thread-report',
+  taskId: 'sidebar',
+  title: 'Group the sidebar',
+  outcome: 'completed',
+  detail: 'Grouped by project.',
+  branch: 'ramu/group-the-sidebar',
+  commit: '4d7899f03abc',
+  pushed: false,
+  delivery: 'local',
+  checks: [
+    { command: 'pnpm --filter @ramu/web test', verdict: 'passed', label: 'web tests', durationMs: 42_000 },
+    { command: 'pnpm typecheck', verdict: 'passed', label: 'typecheck', durationMs: 9_000 },
+  ],
+}
+
+beforeEach(() => {
+  ui.open = false
+  ui.tasks = [sidebar()]
+})
+
+it('folds a report to its title, one state chip, short commit, branch with where it stands, and a checks summary', () => {
+  const html = render(finished)
   expect(html).toContain('aria-label="Group the sidebar finished"')
-  expect(html).toContain('title="Open thread"')
-  // It needs the person, so its result reads as a tinted pill rather than a stripe down the card.
-  expect(html).toMatch(/text-ok rounded-\(--radius-chip\)[^"]*bg-\(--ok-wash\)">Finished/)
-  expect(html).not.toContain('inset_2px')
+  expect(html).toMatch(/data-report-state=""><span[^>]*>Done</)
   expect(html).toContain('>4d7899f<')
-  expect(html).toContain('Pushed from ramu/group-the-sidebar')
-  expect(html).toMatch(/text-bad"[^>]*aria-label="pnpm lint: Failed"/)
-  expect(html.indexOf('Failed: pnpm lint')).toBeLessThan(html.indexOf('Passed: pnpm test'))
-  expect(html).toContain('Open diff')
-  // A failed check needs the person, so what the thread said shows at once, with a way into it.
-  expect(html).toContain('data-thread-report="open"')
+  expect(html).toMatch(/data-report-delivery="">.*ramu\/group-the-sidebar.*Not pushed/)
+  expect(html).toMatch(/data-report-checks="">.*2 checks passed/)
   expect(html).toContain('Grouped by project.')
-  expect(html).toContain('>Open thread<')
+  // Folded, the checks are summed up rather than listed, and no command shows.
+  expect(html).not.toContain('data-report-check-rows')
+  expect(html).not.toContain('pnpm --filter')
+  // One expand control.
+  expect(html.match(/Show more/g)).toHaveLength(1)
 })
 
-it('keeps routine success short, with where it landed and its screenshots, and its words behind Show more', () => {
+it('opens to each check as a row with its short name and time, its full command only on hover and copy', () => {
+  ui.open = true
   const html = render({
-    kind: 'thread-report',
-    taskId: 'sidebar',
-    title: 'Group the sidebar',
-    outcome: 'completed',
-    detail: 'Grouped by project. ![Sidebar](/tmp/shots/sidebar.png)',
-    branch: 'ramu/group-the-sidebar',
-    commit: '4d7899f03abc',
-    pushed: true,
-    landed: 'origin/main',
-    checks: [{ command: 'pnpm test', verdict: 'passed' }],
+    ...finished,
+    checks: [...finished.checks!, { command: 'pnpm lint | tail -3', verdict: 'masked' }],
   })
-  expect(html).toContain('data-thread-report="short"')
-  expect(html).toContain('Landed on origin/main as 4d7899f')
-  expect(html).toContain('<img src="/tmp/shots/sidebar.png" alt="Sidebar"')
-  expect(html).toContain('Show more')
-  expect(html).not.toContain('Grouped by project.')
-  expect(html).not.toContain('>Open thread<')
+  expect(html).toContain('data-report-check-rows')
+  expect(html).toMatch(/title="pnpm --filter @ramu\/web test">web tests</)
+  expect(html).toContain('>42s<')
+  expect(html).toMatch(/title="pnpm lint \| tail -3">lint</)
+  expect(html).toContain('Status unknown')
+  expect(html).toContain('aria-label="Copy command: pnpm typecheck"')
+  expect(html).toContain('Show less')
 })
 
-it('folds a report the chat already answered to its result line, even a failure', () => {
-  const html = render(
-    {
-      kind: 'thread-report',
-      taskId: 'sidebar',
-      title: 'Group the sidebar',
-      outcome: 'failed',
-      detail: 'Tests failed. ![Error](/tmp/shots/error.png)',
-      checks: [{ command: 'pnpm test', verdict: 'failed' }],
-    },
-    true,
-  )
+it('says every state with the same chip, never as plain text or a second line', () => {
+  const states = [
+    render({ ...finished, outcome: 'needs-input', detail: 'Which endpoint?' }),
+    render({ ...finished, outcome: 'failed' }),
+    render({ ...finished, outcome: 'interrupted' }),
+    render(finished),
+  ]
+  const chips = states.map((html) => /<span class="([^"]*)" data-report-state=""><span[^>]*>([^<]*)</.exec(html))
+  expect(chips.map((chip) => chip?.[2])).toEqual(['Needs you', 'Failed', 'Waiting', 'Done'])
+  // The same pill every time; only its tone changes.
+  const shape = (classes: string) => classes.replace(/bg-\S+|text-\S+/g, '').trim()
+  expect(new Set(chips.map((chip) => shape(chip![1]!))).size).toBe(1)
+  expect(states.every((html) => !html.includes('Not pushed yet'))).toBe(true)
+  ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
+  expect(render(finished)).toMatch(/data-report-state=""><span[^>]*>Working</)
+})
+
+it('says why it stopped once, as a callout, without an Error: line', () => {
+  const html = render({
+    ...finished,
+    outcome: 'failed',
+    reason: 'Out of disk space',
+    detail: 'Error: Out of disk space\n\nI could not write the build.',
+  })
+  expect(html).toMatch(/data-report-reason="">.*Out of disk space/)
+  expect(html).not.toContain('Error:')
+  expect(html.match(/Out of disk space/g)).toHaveLength(1)
+  expect(html).toContain('I could not write the build.')
+})
+
+it('offers Deliver while the thread has committed work to deliver, and hides it once in line or landed', () => {
+  expect(render(finished)).toContain('data-report-deliver=""')
+  ui.tasks = [
+    sidebar({
+      delivery: { position: 2, state: 'queued' },
+      lifecycle: { state: 'waiting', waiting: { on: 'delivery', position: 2 }, undelivered: { commits: 2 } } as never,
+    }),
+  ]
+  const queued = render(finished)
+  expect(queued).not.toContain('data-report-deliver=""')
+  expect(queued).toMatch(/data-report-delivery="">.*In line to land · /)
+  ui.tasks = [
+    sidebar({
+      lifecycle: { state: 'delivered', delivered: { via: 'merged', commit: '4d7899f', branch: 'main' } } as never,
+    }),
+  ]
+  const landed = render(finished)
+  expect(landed).not.toContain('data-report-deliver=""')
+  expect(landed).toMatch(/data-report-delivery="">.*On main/)
+  // Nothing committed: nothing to deliver.
+  ui.tasks = [sidebar({ lifecycle: { state: 'running', outcome: 'finished' } as never })]
+  expect(render({ ...finished, delivery: 'none', commit: undefined })).not.toContain('data-report-deliver=""')
+})
+
+it('folds a report the chat already answered to its first line, with one Show more', () => {
+  const html = render({ ...finished, outcome: 'failed', detail: 'Tests failed. ![Error](/tmp/shots/error.png)' }, true)
   expect(html).toContain('data-thread-report="line"')
-  expect(html).toContain('text-bad">Failed')
+  expect(html).toMatch(/data-report-state=""><span[^>]*>Failed</)
   expect(html).not.toContain('Tests failed.')
   expect(html).not.toContain('<img')
-  expect(html).not.toContain('Failed: pnpm test')
-  expect(html).toContain('Show more')
+  expect(html.match(/Show more/g)).toHaveLength(1)
 })
 
-it('shows a batch as a line per routine thread, and opens the one that needs the person', () => {
+it('shows a batch as a card per thread', () => {
   const html = render({
-    kind: 'thread-report',
-    taskId: 'sidebar',
-    title: 'Group the sidebar',
-    outcome: 'completed',
-    detail: 'Grouped by project.',
-    commit: '4d7899f03abc',
-    pushed: true,
-    branch: 'ramu/group',
+    ...finished,
     also: [
-      {
-        kind: 'thread-report',
-        taskId: 'api',
-        title: 'Fix the API',
-        outcome: 'needs-input',
-        detail: 'Which endpoint should stay?',
-      },
+      { kind: 'thread-report', taskId: 'api', title: 'Fix the API', outcome: 'needs-input', detail: 'Which one?' },
     ],
   })
   expect(html).toContain('Updates from 2 threads')
-  expect(html).toContain('data-thread-report="line"')
-  expect(html).not.toContain('Pushed from ramu/group')
-  expect(html).toContain('data-thread-report="open"')
-  expect(html).toContain('Which endpoint should stay?')
+  expect(html).toContain('Which one?')
 })
 
-it('shows a failed report from before its facts were recorded with only its title and status', () => {
+it('shows a report from before its facts were recorded with only its title and state', () => {
+  ui.tasks = []
   const html = render({ kind: 'thread-report', taskId: 'gone', title: 'Old thread', outcome: 'failed' })
-  expect(html).toMatch(/text-bad rounded-\(--radius-chip\)[^"]*">Failed/)
+  expect(html).toMatch(/data-report-state=""><span[^>]*>Failed</)
   expect(html).not.toContain('title="Open thread"')
-  expect(html).not.toContain('<ul')
+  expect(html).not.toContain('data-report-delivery')
   expect(html).not.toContain('Open diff')
 })
 
