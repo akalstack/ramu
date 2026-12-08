@@ -657,7 +657,9 @@ export function TaskRow({
   )
   return (
     <>
-      <HoverCard open={hover && !renaming} onOpenChange={setHover}>
+      {/* The preview fills in what a narrow sidebar row leaves out; Work's wide row already shows it, so hovering down
+          that list opens nothing over it. */}
+      <HoverCard open={hover && !renaming && !wide} onOpenChange={setHover}>
         <HoverCardTrigger
           delay={400}
           closeDelay={120}
@@ -835,10 +837,11 @@ export function TaskRow({
 
 /**
  * Work's one-line row at the list's content height. Its actions cover the host and time on hover, painted as the row's
- * hover (or open) fill over the surface, since the fills are translucent.
+ * hover (or open) fill over the surface, since the fills are translucent. The time's column is as wide as Pin and Finish,
+ * so the buttons never cover the state word before it.
  */
 const WIDE_ROW_CLASS =
-  'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:w-[18px] [&_.task-mark]:justify-center [&_.task-trailing]:h-5 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:top-1.5 [&_.task-row-end]:h-5 [&_.task-row-end]:right-0 [&:hover_.task-trailing]:flex! [&:hover_.task-trailing]:invisible [&:focus-within_.task-trailing]:flex! [&:focus-within_.task-trailing]:invisible [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
+  'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:w-[18px] [&_.task-mark]:justify-center [&_.task-trailing]:h-5 text-control leading-5 [&_.task-trailing]:min-w-14 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:top-1.5 [&_.task-row-end]:h-5 [&_.task-row-end]:right-0 [&:hover_.task-trailing]:flex! [&:hover_.task-trailing]:invisible [&:focus-within_.task-trailing]:flex! [&:focus-within_.task-trailing]:invisible [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14
