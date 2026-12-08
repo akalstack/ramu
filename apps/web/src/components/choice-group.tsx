@@ -35,11 +35,11 @@ export function SegmentedControl({ className, onValueChange, disabled, ...props 
 }
 
 /** The track behind the segments; also behind tabs that read as a segmented control. */
-export const SEGMENT_TRACK_CLASS = 'gap-0 rounded-(--radius-m) bg-hover p-0.5'
+export const SEGMENT_TRACK_CLASS = 'gap-0 rounded-(--radius-row) bg-hover p-0.5'
 
-/** One segment; also used by tabs that read as a segmented control (Needs you's Waiting / Later / Learned). */
+/** One segment, its corner the track's less the 2px padding so the corners nest; also used by tabs that read as a segmented control (Needs you's Waiting / Later / Learned). */
 export const SEGMENT_ITEM_CLASS =
-  'h-6 min-h-6 gap-1.5 rounded-(--radius-s)! border-0 px-2.5 text-[length:var(--font-control)] font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground aria-pressed:bg-(--segment-on) aria-pressed:text-foreground aria-pressed:shadow-(--segment-on-shadow)'
+  'h-6 min-h-6 gap-1.5 rounded-[calc(var(--radius-row)-2px)]! border-0 bg-transparent px-2.5 text-[length:var(--font-control)] font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground aria-pressed:bg-(--segment-on) aria-pressed:text-foreground aria-pressed:shadow-(--segment-on-shadow)'
 
 export function SegmentedItem({ className, ...props }: ItemProps) {
   return <ToggleGroupItem {...props} className={cn(SEGMENT_ITEM_CLASS, className)} />

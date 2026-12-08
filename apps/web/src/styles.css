@@ -240,6 +240,11 @@ label input {
   button:hover:not(:disabled) {
     @apply [background:var(--fill-hover)];
   }
+  /* A tab is marked by the chosen one's fill, so the others carry none, and none on hover. */
+  button[role='tab'],
+  button[role='tab']:hover:not(:disabled) {
+    @apply [background:transparent];
+  }
   button:disabled {
     @apply [opacity:0.4];
     @apply cursor-default;

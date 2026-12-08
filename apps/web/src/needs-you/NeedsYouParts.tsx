@@ -30,7 +30,7 @@ import { StatusDot, statusText } from '../workspace/computers'
  * counts what waits on the person, in amber; `count` is a plain number for the rest.
  */
 const TAB_CLASS =
-  'h-6 flex-none gap-1.5 rounded-(--radius-s) border-0 px-2.5 text-control font-medium text-muted-foreground shadow-none hover:text-foreground data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)'
+  'h-6 flex-none gap-1.5 rounded-[calc(var(--radius-row)-2px)] border-0 bg-transparent px-2.5 text-control font-medium text-muted-foreground shadow-none hover:text-foreground data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)'
 
 export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number; badge?: number }[] }) {
   useLanguage()
@@ -50,17 +50,12 @@ export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; 
               <span className="sr-only">{t('{0} need you', { 0: entry.badge })}</span>
             </>
           )}
-          {/* Always drawn, hidden at zero, so the centred tabs don't slide sideways as their counts arrive. */}
-          <Pill
-            className={cn(
-              'min-w-4 justify-center leading-4 font-normal tabular-nums',
-              entry.count === 0 && 'invisible',
-            )}
-            aria-hidden={entry.count === 0 || undefined}
-          >
-            {entry.badge ? <span className="sr-only">{t('{0} more', { 0: entry.count })}</span> : null}
-            <span aria-hidden={entry.badge ? true : undefined}>{badgeText(entry.count)}</span>
-          </Pill>
+          {entry.count > 0 && (
+            <Pill className="min-w-4 justify-center leading-4 font-normal tabular-nums">
+              {entry.badge ? <span className="sr-only">{t('{0} more', { 0: entry.count })}</span> : null}
+              <span aria-hidden={entry.badge ? true : undefined}>{badgeText(entry.count)}</span>
+            </Pill>
+          )}
         </TabsTrigger>
       ))}
     </TabsList>
