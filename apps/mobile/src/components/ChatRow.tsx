@@ -337,7 +337,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 {state ? (
-                  <Fact tone={state.tone} size={font.control} grow>
+                  <Fact tone={state.tone} size={font.control} max="70%">
                     {state.text}
                   </Fact>
                 ) : null}
@@ -426,6 +426,7 @@ function Fact({
   tone = 'text2',
   size = font.caption,
   grow,
+  max,
   children,
 }: {
   icon?: ReactNode
@@ -433,13 +434,22 @@ function Fact({
   tone?: 'accent' | 'need' | 'bad' | 'text2'
   size?: number
   grow?: boolean
+  /** Keeps its words before the ones after it, up to this share of the line. */
+  max?: `${number}%`
   children: string
 }) {
   return (
     <View
       accessible={!!label}
       accessibilityLabel={label}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: grow ? 1 : 0, minWidth: 0 }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        flexShrink: grow ? 1 : 0,
+        minWidth: 0,
+        ...(max ? { maxWidth: max } : null),
+      }}
     >
       {icon}
       <T size={size} tone={tone} numberOfLines={1} style={{ flexShrink: 1 }}>
