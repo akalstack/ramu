@@ -114,8 +114,8 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
     ? TOPIC_PROMPTS.map((prompt) => t(prompt, { 0: topic.title }))
     : EVERYTHING_PROMPTS.map((prompt) => t(prompt))
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-end gap-5 px-6 pb-2">
-      <div className="flex flex-col items-start gap-1.5">
+    <div className="ramu-start mx-auto flex w-full max-w-[640px] flex-1 flex-col items-center justify-end gap-5 px-6 pb-4 text-center">
+      <div className="flex flex-col items-center gap-1.5">
         {/* Who this chat is with: Ramu's logo for the main chat, a topic's emoji or # for a topic. */}
         <StartMark mark={startMark({ kind: 'chat', topic })} size={44} />
         <h2 className="m-0 text-heading font-medium text-foreground">
@@ -125,7 +125,7 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
       </div>
       {!topic && <ChatFacts topic={null} />}
       {!topic && <MorningBriefCard hosts={[host.id]} />}
-      <div className="flex flex-wrap gap-1.5" aria-label={t('Things to ask')}>
+      <div className="flex flex-wrap justify-center gap-1.5" aria-label={t('Things to ask')}>
         {prompts.map((prompt) => (
           <Button
             key={prompt}
@@ -149,8 +149,8 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
 export function TopicDraftStart() {
   useLanguage()
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-end gap-5 px-6 pb-2">
-      <div className="flex flex-col items-start gap-1.5">
+    <div className="ramu-start mx-auto flex w-full max-w-[640px] flex-1 flex-col items-center justify-end gap-5 px-6 pb-4 text-center">
+      <div className="flex flex-col items-center gap-1.5">
         <StartMark mark={startMark({ kind: 'chat', topic: {} })} size={44} />
         <h2 className="m-0 text-heading font-medium text-foreground">{t('New topic')}</h2>
         <p className="m-0 text-control text-muted-foreground">
