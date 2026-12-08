@@ -1,6 +1,5 @@
 // Work's filters as one row of chips: state, project, identity, host and grouping. A chip set to anything but its
 // default is highlighted with a × that clears it, so the list never hides threads without saying so.
-import { PageTabs } from '@/components/page-tabs'
 import { cn } from 'cn'
 import { NO_PROJECT } from '@ramu/shared/types'
 import type { ThreadStatusFilter } from '@ramu/shared/threadList'
@@ -16,30 +15,13 @@ import { useHostsIdentities } from '../workspace/identities'
 
 const CHIP = `${CHIP_CLASS} max-w-40 min-w-0 gap-1 [-webkit-app-region:no-drag]`
 // A chip set to anything but its default is filled, as the mockup's chosen chip; violet stays for running work.
-const CHOSEN = 'bg-hover text-foreground shadow-none'
+const CHOSEN = 'bg-(--selected) text-foreground hover:bg-(--selected)'
 
 const STATUS_LABELS: Record<ThreadStatusFilter, string> = {
   active: 'Active',
   done: 'Done',
   archived: 'Archived',
-  all: 'All',
-}
-
-/** Work's state as the page's tabs, beside its title as every page's tabs sit: Active, Done, Archived or All. */
-export function ThreadStateTabs() {
-  useLanguage()
-  const filters = useThreadFilters()
-  return (
-    <PageTabs
-      label={t('State')}
-      value={filters.status}
-      onChange={(status) => setThreadFilters({ status })}
-      tabs={(Object.keys(STATUS_LABELS) as ThreadStatusFilter[]).map((status) => ({
-        value: status,
-        label: t(STATUS_LABELS[status]),
-      }))}
-    />
-  )
+  all: 'All states',
 }
 
 /** The label a project filter shows: its name, or No project. */
@@ -66,6 +48,19 @@ export function ThreadFilterBar() {
   )
   return (
     <div className="flex min-w-0 items-center gap-1.5" role="group" aria-label={t('Filters')}>
+      {/* State first, as a dropdown like the rest: Active is the default, so only another state is highlighted. */}
+      <FilterChip
+        label={t('State')}
+        value={t(STATUS_LABELS[filters.status])}
+        chosen={filters.status !== 'active'}
+        clear={() => setThreadFilters({ status: 'active' })}
+        items={(Object.keys(STATUS_LABELS) as ThreadStatusFilter[]).map((status) => ({
+          key: status,
+          label: t(STATUS_LABELS[status]),
+          selected: filters.status === status,
+          onSelect: () => setThreadFilters({ status }),
+        }))}
+      />
       <FilterChip
         label={t('Project')}
         value={projectLabel(filters.project)}

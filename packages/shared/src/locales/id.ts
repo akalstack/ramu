@@ -1798,6 +1798,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Offline · last known': 'Offline · terakhir diketahui',
   'Ramu on {0}': 'Ramu di {0}',
   'Chats': 'Obrolan',
+  'All states': 'Semua status',
   'Filter chats and threads': 'Saring obrolan dan thread',
   'New topic on {0}': 'Topik baru di {0}',
   '{0} pull requests': '{0} pull request',
