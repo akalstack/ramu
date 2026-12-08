@@ -430,7 +430,9 @@ it('lists a long agent history in the tray as the phone does: at work first, fiv
       .filter((props) => typeof props.onClick === 'function' && !props['aria-label'] && !('aria-expanded' in props))
       .map(
         (props) =>
-          nodes(props.children as ReactNode).find((child) => child.className === 'truncate text-foreground')?.children,
+          nodes(props.children as ReactNode).find((child) =>
+            String(child.className).includes('truncate text-foreground'),
+          )?.children,
       )
   expect(names(tree)).toEqual(['Working', 'Done 6', 'Done 5', 'Done 4', 'Done 3', 'Done 2'])
   const earlier = nodes(tree).find((props) => 'aria-expanded' in props)!

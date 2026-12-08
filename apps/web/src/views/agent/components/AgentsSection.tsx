@@ -33,23 +33,30 @@ export function AgentsSection({
   const [showEarlier, setShowEarlier] = useState(false)
   const threadProvider = useContext(ThreadProvider)
   const roster = helperRoster(agents)
+  // One 36px row per agent: logo, name and tag, its state as a muted word at the end, then Stop on the same line. The
+  // row's fill is drawn by the list item so Stop sits inside it instead of beside a card.
   const row = (task: AgentTask) => (
-    <li key={task.agentId} className="flex min-h-8 flex-none items-center gap-2 text-control">
-      <RowButton size="sm" stacked className="w-auto flex-1 min-w-0 px-1.5 py-1" onClick={() => onOpen(task.agentId)}>
-        <span className="flex w-full min-w-0 items-center gap-1.5">
-          <HelperLogo provider={task.provider ?? threadProvider} />
-          <span className="truncate text-foreground">{task.name}</span>
-          <RoleTag task={task} />
-        </span>
-        <span className="w-full truncate text-caption text-muted-foreground tabular-nums">
+    <li
+      key={task.agentId}
+      className="flex h-9 flex-none items-center gap-1 rounded-(--radius-row) pr-1 text-control hover:bg-(--row-hover)"
+    >
+      <RowButton
+        size="sm"
+        className="h-9 min-h-9 w-auto min-w-0 flex-1 gap-2 bg-transparent px-2 py-0 hover:bg-transparent"
+        onClick={() => onOpen(task.agentId)}
+      >
+        <HelperLogo provider={task.provider ?? threadProvider} />
+        <span className="min-w-0 flex-[0_1_auto] truncate text-foreground">{task.name}</span>
+        <RoleTag task={task} />
+        <span className="ml-auto flex-none text-caption text-muted-foreground tabular-nums">
           <ActivityText active={helperActive(task)}>{t(helperStatusLabel(task))}</ActivityText>
         </span>
       </RowButton>
       {helperActive(task) && !readOnly && (
         <Button
           variant="ghost"
-          size="sm"
-          className="min-h-6 px-2 py-0 text-caption"
+          size="xs"
+          className="flex-none text-muted-foreground hover:text-foreground"
           aria-label={t('Stop {0}', { 0: task.name })}
           onClick={() => onStop(task)}
         >
@@ -79,14 +86,14 @@ export function AgentsSection({
         )
       }
     >
-      <ul className="my-0 -mx-1.5 flex max-h-64 list-none flex-col overflow-y-auto overscroll-contain p-0">
+      <ul className="m-0 flex max-h-64 list-none flex-col overflow-y-auto overscroll-contain p-0">
         {roster.running.map(row)}
         {roster.recent.map(row)}
         {roster.earlier.length > 0 && (
           <li className="flex-none">
             <RowButton
               size="sm"
-              className="w-full px-1.5 py-1 text-caption text-muted-foreground"
+              className="h-8 min-h-8 w-full px-2 py-0 text-caption text-muted-foreground"
               aria-expanded={showEarlier}
               onClick={() => setShowEarlier((open) => !open)}
             >

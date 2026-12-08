@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChoreStep } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Undo2 } from '@/icons'
+import { Undo2, X } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { timeAgo } from '../Menu'
@@ -17,7 +17,7 @@ import { stepCount } from './choreStep'
 
 /** Undo offers the newest few steps of the last half hour; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
-const RECENT_MS = 30 * 60_000
+const RECENT_MS = 5 * 60_000
 
 /**
  * The host's own Ramu chat: the host makes it on first ask (and again if it was deleted), so the page only needs its
@@ -66,9 +66,13 @@ export function ChoreSteps({ taskId }: { taskId: string }) {
     refetchInterval: 5_000,
   })
   const [undoing, setUndoing] = useState<string | null>(null)
-  // Undo is for a step just taken; a strip that never cleared would sit under the chat for good.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
+  // Undo here is for a step just taken: it leaves after five minutes or when closed, and every step keeps its Undo in
+  // the chat's Changes.
   const since = Date.now() - RECENT_MS
-  const recent = (steps.data ?? []).filter((step) => !step.undone && step.at >= since).slice(0, RECENT_STEPS)
+  const recent = (steps.data ?? [])
+    .filter((step) => !step.undone && step.at >= since && !closed.has(step.id))
+    .slice(0, RECENT_STEPS)
   if (!recent.length || viewOnly) return null
   const undo = (step: ChoreStep) => {
     if (!canWrite()) return
@@ -95,6 +99,15 @@ export function ChoreSteps({ taskId }: { taskId: string }) {
           <Button variant="ghost" size="xs" disabled={undoing !== null} onClick={() => undo(step)}>
             <Undo2 data-icon="inline-start" />
             {t('Undo')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('Close')}
+            title={t('Close · Undo stays in Changes')}
+            onClick={() => setClosed((ids) => new Set([...ids, step.id]))}
+          >
+            <X size={13} />
           </Button>
         </div>
       ))}
