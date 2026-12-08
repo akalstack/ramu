@@ -42,9 +42,10 @@
 .chat-tray > * + * {
   border-top: 1px solid var(--line);
 }
-/* Sections with nothing to show draw no chip. Under another row, such as a usage limit, a row without chips goes, and
-   its divider with it; alone, it keeps its place so the conversation above does not move. */
-.chat-tray > * + .composer-tray-stack:not(:has(.composer-tray-chip-trigger)) {
+/* Sections with nothing to show draw no chip. A row without chips goes, and its divider with it; a tray holding only
+   that row goes too, so no empty panel sits behind the composer. */
+.chat-tray > * + .composer-tray-stack:not(:has(.composer-tray-chip-trigger)),
+.chat-tray:has(> .composer-tray-stack:only-child):not(:has(.composer-tray-chip-trigger)) {
   display: none;
 }
 
