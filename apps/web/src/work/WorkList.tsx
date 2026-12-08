@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { Button } from '@/components/desktop-button'
-import { RowButton } from '@/components/row-button'
+import { Row } from '@/components/list-row'
 import {
   Archive,
   CheckCheck,
@@ -341,27 +341,26 @@ function PullRequestRow({
   useLanguage()
   const detail = pullRequestStageDetail({ stage: row.stage, waiting: row.pr.waiting }, t)
   return (
-    <RowButton
-      className="h-9 min-h-9 gap-2 rounded-(--radius-s) px-2 py-0 text-control leading-5 hover:bg-(--row-hover)"
-      title={`#${row.pr.number} ${row.pr.title} · ${detail}`}
+    <Row
+      lines={2}
+      tooltip={`#${row.pr.number} ${row.pr.title} · ${detail}`}
       onClick={onOpen}
-    >
-      <GitPullRequest size={14} className="flex-none text-muted-foreground" aria-hidden />
-      <span className="max-w-[300px] min-w-0 flex-[0_1_auto] truncate text-foreground">
-        #{row.pr.number} {row.pr.title}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{detail}</span>
-      <span className="w-32 flex-none truncate text-caption text-muted-foreground">{row.projectName}</span>
-      {hostName && (
-        <span className="flex w-[92px] flex-none items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
-          <Laptop size={12} className="flex-none" aria-hidden />
-          <span className="truncate">{hostName}</span>
-        </span>
-      )}
-      <span className="w-9 flex-none text-right text-caption tabular-nums text-muted-foreground">
-        {timeAgo(row.pr.updatedAt)}
-      </span>
-    </RowButton>
+      lead={<GitPullRequest size={14} aria-hidden />}
+      title={`#${row.pr.number} ${row.pr.title}`}
+      reason={detail}
+      aside={
+        <>
+          <span className="w-32 truncate">{row.projectName}</span>
+          {hostName && (
+            <span className="flex w-[92px] items-center gap-1.5 overflow-hidden">
+              <Laptop size={12} className="flex-none" aria-hidden />
+              <span className="truncate">{hostName}</span>
+            </span>
+          )}
+        </>
+      }
+      meta={timeAgo(row.pr.updatedAt)}
+    />
   )
 }
 

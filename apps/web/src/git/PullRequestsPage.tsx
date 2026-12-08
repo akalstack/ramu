@@ -8,10 +8,10 @@ import { Button } from '@/components/desktop-button'
 import { ListDetail } from '@/components/list-detail'
 import { SearchField } from '@/components/search-field'
 import { Row } from '@/components/list-row'
+import { PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
 import { CHIP_CLASS } from '@/components/button-classes'
-import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import type { ForgeService, PullRequestSummary, RepositoryPullRequests } from '@ramu/shared/types'
@@ -334,23 +334,17 @@ export function PullRequestsPage() {
           .filter(Boolean)
           .join(' · ')}
         lead={<PullRequestIcon pr={pr} size={15} />}
-        // A narrow list cannot hold the title, the reference and the stage on one line, so the row takes two: the
-        // title alone, then the reference and where it stands, with the diff and the time still at the end.
-        className="@max-[640px]/prs:h-12 @max-[640px]/prs:min-h-12"
-        title={
-          <span className="flex min-w-0 items-baseline gap-2 @max-[640px]/prs:flex-col @max-[640px]/prs:items-stretch @max-[640px]/prs:gap-0.5">
-            <span className={cn('min-w-[min(14ch,100%)] truncate', pr.draft && 'text-muted-foreground')}>
-              {pr.title}
+        lines={2}
+        title={<span className={cn(pr.draft && 'text-muted-foreground')}>{pr.title}</span>}
+        reason={
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span
+              className="min-w-0 truncate text-(--text-3)"
+              title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}
+            >
+              {entry.repoName} {pullRequestRef(entry.service, pr.number)}
             </span>
-            <span className="flex min-w-0 shrink-[4] items-baseline gap-1.5 text-caption">
-              <span
-                className="min-w-0 truncate text-(--text-3)"
-                title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}
-              >
-                {entry.repoName} {pullRequestRef(entry.service, pr.number)}
-              </span>
-              <span className="hidden flex-none @max-[640px]/prs:inline-flex">{stageWord}</span>
-            </span>
+            <span className="inline-flex flex-none">{stageWord}</span>
           </span>
         }
         aside={
@@ -363,7 +357,6 @@ export function PullRequestsPage() {
               </span>
             )}
             {/* Where it stands, always at the row's end so a list of them scans down one column. */}
-            <span className="inline-flex @max-[640px]/prs:hidden">{stageWord}</span>
             <span
               className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-[length:11.5px] tabular-nums"
               title={
@@ -380,7 +373,7 @@ export function PullRequestsPage() {
               )}
             </span>
             <span
-              className="inline-flex w-3.5 justify-center @max-[640px]/prs:hidden"
+              className="inline-flex w-3.5 justify-center"
               title={
                 elsewhere.length
                   ? t('Opens on {0}. Also on {1}', { '0': hostName(entry.host), '1': elsewhere.join(', ') })
@@ -492,24 +485,21 @@ export function PullRequestsPage() {
               <GitPullRequest size={16} className="text-muted-foreground" aria-hidden="true" />
               {t('Pull requests')}
             </h1>
-            <SegmentedControl
-              aria-label={t('Show')}
-              className="ml-2 flex-none"
-              value={[state]}
-              onValueChange={(values) => {
-                const next = values[0]
-                if (next !== 'open' && next !== 'closed') return
-                setState(next)
-                setSelected(null)
-              }}
-            >
-              <SegmentedItem value="open">
-                {t('Open')}
-                {openCount > 0 && <span className="text-micro text-(--text-3) tabular-nums">{openCount}</span>}
-              </SegmentedItem>
-              <SegmentedItem value="closed">{t('Merged and closed')}</SegmentedItem>
-            </SegmentedControl>
           </>
+        }
+        tabs={
+          <PageTabs
+            label={t('Show')}
+            value={state}
+            onChange={(next) => {
+              setState(next)
+              setSelected(null)
+            }}
+            tabs={[
+              { value: 'open', label: t('Open'), count: openCount },
+              { value: 'closed', label: t('Merged and closed') },
+            ]}
+          />
         }
         actions={
           <>
@@ -584,7 +574,7 @@ export function PullRequestsPage() {
                 />
               </div>
             )}
-            <div ref={listRef} className="@container/prs min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
+            <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
               <div className="flex flex-col gap-1 pt-2">
                 <RepositoryAccessNotices
                   repos={attention}

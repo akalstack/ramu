@@ -16,7 +16,7 @@ import { useHostThreads, type HostThreads } from './hostThreads'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { useOpenPullRequestRows } from '../git/PullRequestsPage'
-import { ThreadFilterBar } from '../sidebar/ThreadFilterBar'
+import { ThreadFilterBar, ThreadStateTabs } from '../sidebar/ThreadFilterBar'
 import { useThreadFilters } from '../sidebar/threadFilters'
 import { projectToOpen } from './projectHost'
 import { WorkList } from './WorkList'
@@ -92,6 +92,7 @@ export function WorkPage({ shown }: { shown: boolean }) {
             {summary && <span className="ml-1 min-w-0 truncate text-control text-muted-foreground">{summary}</span>}
           </>
         }
+        tabs={<ThreadStateTabs />}
         actions={
           <>
             {opening && (

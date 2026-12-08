@@ -1,6 +1,4 @@
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react'
-import { cn } from 'cn'
-import { SEGMENT_TRACK_CLASS } from '@/components/choice-group'
 import {
   CircleAlert,
   GitMerge,
@@ -13,54 +11,15 @@ import {
   Target,
 } from '@/icons'
 import type { BriefMark, BriefTone } from '@ramu/shared/needsYou'
-import { badgeText } from '@ramu/shared/countBadges'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
-import { Pill, TONE_TEXT, ToneMark, type Tone } from '@/components/tone'
+import { TONE_TEXT, ToneMark, type Tone } from '@/components/tone'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { t, useLanguage } from '../i18n'
+import { t } from '../i18n'
 import { timeAgo } from '../Menu'
 import { StatusDot, statusText } from '../workspace/computers'
-
-/**
- * A page's tabs as the mockup's segmented control (DIRECTION.md, Needs you): a quiet track, the chosen tab raised. `badge`
- * counts what waits on the person, in amber; `count` is a plain number for the rest.
- */
-const TAB_CLASS =
-  'h-6 flex-none gap-1.5 rounded-[calc(var(--radius-row)-2px)] border-0 bg-transparent px-2.5 text-control font-medium text-muted-foreground shadow-none hover:text-foreground data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)'
-
-export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number; badge?: number }[] }) {
-  useLanguage()
-  return (
-    <TabsList className={cn(SEGMENT_TRACK_CLASS, 'h-auto! justify-start')}>
-      {tabs.map((entry) => (
-        <TabsTrigger key={entry.id} value={entry.id} className={TAB_CLASS}>
-          {entry.label}
-          {!!entry.badge && (
-            <>
-              <span
-                className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-(--need-wash) px-[5px] text-micro font-semibold text-need tabular-nums"
-                aria-hidden="true"
-              >
-                {badgeText(entry.badge)}
-              </span>
-              <span className="sr-only">{t('{0} need you', { 0: entry.badge })}</span>
-            </>
-          )}
-          {entry.count > 0 && (
-            <Pill className="min-w-4 justify-center leading-4 font-normal tabular-nums">
-              {entry.badge ? <span className="sr-only">{t('{0} more', { 0: entry.count })}</span> : null}
-              <span aria-hidden={entry.badge ? true : undefined}>{badgeText(entry.count)}</span>
-            </Pill>
-          )}
-        </TabsTrigger>
-      ))}
-    </TabsList>
-  )
-}
 
 /** An empty tab: what will show up here and where it comes from. */
 export function NeedsYouEmpty({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {

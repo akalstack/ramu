@@ -25,7 +25,6 @@ import {
   Play,
   RotateCcw,
   Sparkles,
-  Laptop,
   Trash2,
   X,
 } from '@/icons'
@@ -602,42 +601,48 @@ export function TaskRow({
   const reason = wide ? wideReason(task, status, request, line, branch) : null
   const wideContent = (
     <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly idleMark>
-      {title('task-title min-w-0 max-w-[300px] flex-[0_1_auto] overflow-hidden whitespace-nowrap text-foreground')}
-      <span className="task-reason min-w-0 flex-1 truncate text-muted-foreground" title={reason?.title}>
-        {reason?.word && (
+      {/* Two lines, as every page list reads: the title and its time on the first (the time is TaskEnd's, at the row's
+          end), what it is doing and its columns on the second. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {title('task-title min-w-0 overflow-hidden whitespace-nowrap text-foreground')}
+        <span className="flex min-w-0 items-center gap-2">
           <span
-            className={cn(
-              'font-medium',
-              reason.tone === 'need' && 'text-need',
-              reason.tone === 'bad' && 'text-bad',
-              reason.tone === 'run' && 'text-(--run)',
-            )}
+            className="task-reason min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground"
+            title={reason?.title}
           >
-            {reason.word}
+            {reason?.word && (
+              <span
+                className={cn(
+                  'font-medium',
+                  reason.tone === 'need' && 'text-need',
+                  reason.tone === 'bad' && 'text-bad',
+                  reason.tone === 'run' && 'text-(--run)',
+                )}
+              >
+                {reason.word}
+              </span>
+            )}
+            {reason?.word && reason.detail && ' '}
+            {reason?.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason?.detail}
           </span>
-        )}
-        {reason?.word && reason.detail && ' '}
-        {reason?.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason?.detail}
-      </span>
-      {subthreads && <SubthreadsToggle {...subthreads} />}
-      <span className="flex flex-none items-center gap-1">
-        {markers}
-        {agents}
-      </span>
-      <span className="task-project flex w-32 flex-none items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
-        {wide?.icon && (
-          <span className="flex-none" aria-hidden="true">
-            {wide.icon}
+          {(projectName || hostName) && (
+            <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
+              {wide?.icon && (
+                <span className="flex-none" aria-hidden="true">
+                  {wide.icon}
+                </span>
+              )}
+              {reason && <span aria-hidden="true">·</span>}
+              <span className="truncate">{[projectName, hostName].filter(Boolean).join(' · ')}</span>
+            </span>
+          )}
+          {subthreads && <SubthreadsToggle {...subthreads} />}
+          <span className="ml-auto flex flex-none items-center gap-1">
+            {markers}
+            {agents}
           </span>
-        )}
-        <span className="truncate">{projectName}</span>
-      </span>
-      {hostName && (
-        <span className="task-host flex w-[92px] flex-none items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
-          <Laptop size={12} className="flex-none" aria-hidden="true" />
-          <span className="truncate">{hostName}</span>
         </span>
-      )}
+      </span>
       {/* Over the row's end, so a row's actions never push its columns out of line with the rows around it. */}
       <span className={`${ROW_ACTIONS_CLASS} task-actions task-row-end`} hidden={viewOnly}>
         <NeedsYouAction task={task} disabled={unavailable} />
@@ -664,7 +669,7 @@ export function TaskRow({
                   contextMenu.onContextMenu(e)
                 }
           }
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent [box-shadow:inset_2px_0_0_var(--primary)]' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
           tabIndex={0}
@@ -828,7 +833,7 @@ export function TaskRow({
  * hover (or open) fill over the surface, since the fills are translucent.
  */
 const WIDE_ROW_CLASS =
-  'h-9 min-h-9 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:inset-y-0 [&_.task-row-end]:right-0 [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:rounded-r-(--radius-s) [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
+  'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-trailing]:h-5 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:top-1.5 [&_.task-row-end]:h-5 [&_.task-row-end]:right-0 [&:hover_.task-trailing]:flex! [&:hover_.task-trailing]:invisible [&:focus-within_.task-trailing]:flex! [&:focus-within_.task-trailing]:invisible [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14

@@ -19,6 +19,7 @@ import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Row } from '@/components/list-row'
+import { PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
 import { SplitButton } from '@/components/split-button'
@@ -26,7 +27,6 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { DeviceIcon } from '@/components/device-icon'
 import { Combobox } from '@/components/combobox'
 import { CHIP_CLASS } from '@/components/button-classes'
-import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { t, useLanguage } from '../i18n'
 import { timeAgo, type MenuEntry } from '../Menu'
 import { useComputers } from '../workspace/computers'
@@ -133,30 +133,32 @@ export function IssuesPage() {
             aria-label={entry.issue.state === 'open' ? t('Open') : t('Closed')}
           />
         }
-        title={
-          // The key stays beside the title, which gives way first, as the mockup's rows read.
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate">{entry.issue.title}</span>
-            <span className="flex-none text-caption text-(--text-3) tabular-nums">{entry.issue.key}</span>
+        lines={2}
+        title={entry.issue.title}
+        // The second line reads left to right, the key, where it stands and its project, with only the host mark at
+        // the end under the time, so nothing floats in columns between them.
+        reason={
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex-none text-(--text-3) tabular-nums">{entry.issue.key}</span>
+            <span aria-hidden="true">·</span>
+            <ProgressRing progress={progress} />
+            <span className="flex-none">{entry.issue.status}</span>
+            {entry.projectName && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0 truncate">{entry.projectName}</span>
+              </>
+            )}
+            {entry.issue.assignedToMe && <YoursTag />}
           </span>
         }
         aside={
-          <>
-            {entry.issue.assignedToMe && <YoursTag />}
-            <span className="flex w-[84px] min-w-0 items-center gap-1.5 text-muted-foreground">
-              <ProgressRing progress={progress} />
-              <span className="min-w-0 truncate">{entry.issue.status}</span>
-            </span>
-            <span className="w-[72px] min-w-0 truncate" title={entry.projectName ?? undefined}>
-              {entry.projectName ?? ''}
-            </span>
-            <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
-              <DeviceIcon name={hostName(entry.host)} size={13} />
-            </span>
-          </>
+          <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
+            <DeviceIcon name={hostName(entry.host)} size={13} />
+          </span>
         }
         meta={
-          <span className="inline-block w-7 text-right">
+          <span className="inline-block min-w-7 text-right">
             {entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
           </span>
         }
@@ -175,20 +177,19 @@ export function IssuesPage() {
               <CircleDot size={16} className="text-muted-foreground" aria-hidden="true" />
               {t('Issues')}
             </h1>
-            <SegmentedControl
-              aria-label={t('State')}
-              className="ml-2 flex-none"
-              value={[state]}
-              onValueChange={(values) => {
-                const next = values[0]
-                if (next === 'open' || next === 'closed' || next === 'all') setState(next)
-              }}
-            >
-              <SegmentedItem value="open">{t('Open')}</SegmentedItem>
-              <SegmentedItem value="closed">{t('Closed')}</SegmentedItem>
-              <SegmentedItem value="all">{t('All')}</SegmentedItem>
-            </SegmentedControl>
           </>
+        }
+        tabs={
+          <PageTabs
+            label={t('State')}
+            value={state}
+            onChange={setState}
+            tabs={[
+              { value: 'open', label: t('Open') },
+              { value: 'closed', label: t('Closed') },
+              { value: 'all', label: t('All') },
+            ]}
+          />
         }
         actions={
           <>

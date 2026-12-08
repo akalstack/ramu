@@ -229,6 +229,7 @@ export function PagesPage() {
         key={shownKey(item)}
         lead={<span aria-hidden>{page.icon}</span>}
         title={page.title}
+        lines={2}
         reason={
           <span className="flex min-w-0 items-center gap-1.5">
             <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />

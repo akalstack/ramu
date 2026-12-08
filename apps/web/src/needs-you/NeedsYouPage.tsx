@@ -20,7 +20,8 @@ import { HostProvider } from '../workspace/HostProvider'
 import { useComputers } from '../workspace/computers'
 import { useLearningReviews } from '../learning/learningQueries'
 import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
-import { HostNotice, NeedsYouDetail, NeedsYouEmpty, NeedsYouTabsList } from './NeedsYouParts'
+import { HostNotice, NeedsYouDetail, NeedsYouEmpty } from './NeedsYouParts'
+import { PageTabsList, type PageTab } from '@/components/page-tabs'
 import { LearningReviewList } from './LearningReviews'
 import { LearnedPeopleList, useLearnedPeople } from './LearnedPeople'
 import { ShipActivityList } from './ShipActivity'
@@ -61,10 +62,10 @@ export function NeedsYouPage() {
   const where = (id: string) => (many ? (pc(id)?.name ?? '') : '')
   const pending = hosts.some((entry) => available(entry.id) && entry.isPending)
   const laterCount = quiet.reduce((total, entry) => total + (entry.snapshot.later?.length ?? 0), 0)
-  const tabs: { id: NeedsYouTab; label: string; count: number }[] = [
-    { id: 'waiting', label: t('Waiting'), count: triage.items.count },
-    { id: 'later', label: t('Later'), count: laterCount },
-    { id: 'learned', label: t('Learned'), count: model.learnedCount },
+  const tabs: PageTab<NeedsYouTab>[] = [
+    { value: 'waiting', label: t('Waiting'), count: triage.items.count },
+    { value: 'later', label: t('Later'), count: laterCount },
+    { value: 'learned', label: t('Learned'), count: model.learnedCount },
   ]
   const notices = hosts.map((entry) => {
     const computer = pc(entry.id)
@@ -93,7 +94,7 @@ export function NeedsYouPage() {
             {t('Needs you')}
           </h1>
         }
-        tabs={<NeedsYouTabsList tabs={tabs} />}
+        tabs={<PageTabsList tabs={tabs} />}
       />
       <TabsContent value="waiting" className="flex min-h-0 flex-1">
         <Waiting triage={triage} pending={pending} notices={notices} />
@@ -237,6 +238,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
       data-triage-id={entry.id}
       lead={entry.lead}
       title={entry.title}
+      lines={2}
       reason={
         entry.reason && (
           <span className={entry.tone === 'bad' ? 'text-(--bad)' : entry.tone === 'need' ? 'text-(--need)' : undefined}>

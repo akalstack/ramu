@@ -9,7 +9,6 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { Dropdown, Menu, timeAgo } from '../Menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/desktop-button'
-import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { SettingsAdvanced } from '@/components/settings-row'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
@@ -30,6 +29,7 @@ import {
   Zap,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
+import { PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
@@ -274,18 +274,18 @@ export function RoutinesPage({
               <CalendarClock size={16} className="text-muted-foreground" />
               {t('Routines')}
             </h1>
-            <SegmentedControl
-              className="ml-3"
-              aria-label={t('Show')}
-              value={[filter]}
-              onValueChange={(values) => {
-                if (values[0] === 'all' || values[0] === 'reminders') setFilter(values[0])
-              }}
-            >
-              <SegmentedItem value="all">{t('All')}</SegmentedItem>
-              <SegmentedItem value="reminders">{t('Reminders')}</SegmentedItem>
-            </SegmentedControl>
           </>
+        }
+        tabs={
+          <PageTabs
+            label={t('Show')}
+            value={filter}
+            onChange={setFilter}
+            tabs={[
+              { value: 'all', label: t('All') },
+              { value: 'reminders', label: t('Reminders') },
+            ]}
+          />
         }
         actions={
           !none && (
@@ -463,6 +463,7 @@ function RoutineRow({
         )
       }
       title={<span className={idle ? 'text-(--text-3)' : undefined}>{s.name}</span>}
+      lines={2}
       reason={reason}
       meta={routineNextLabel(s, t, formatLocale())}
       tooltip={s.nextRunAt !== null && !idle ? formatRoutineTime(s.nextRunAt, s.timezone) : undefined}
@@ -961,6 +962,7 @@ function StandbyCopies({ copies }: { copies: RoutineCopy[] }) {
           key={copy.id}
           lead={<ArrowRightLeft size={15} />}
           title={<span className="text-(--text-3)">{copy.name}</span>}
+          lines={2}
           reason={
             copy.error ? (
               <span className="text-(--bad)">{copy.error}</span>

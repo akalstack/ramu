@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
+import { PageTabsList } from '@/components/page-tabs'
 import { FinishReview, PullRequestFiles, usePullRequestFiles, type PendingComment } from './PullRequestFiles'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -53,7 +54,6 @@ import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import type { ForgeService, PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
-import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK_CLASS } from '@/components/choice-group'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -606,22 +606,24 @@ export function PullRequestView({
         <Tabs value={tab} onValueChange={(value) => setTab(value as 'overview' | 'files')} className="gap-4">
           {/* Pinned while scrolling, so either tab is one click away from anywhere in a long pull request. */}
           <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
-            <TabsList className={cn(SEGMENT_TRACK_CLASS, 'h-auto! justify-start')}>
-              <TabsTrigger value="overview" className={cn(SEGMENT_TAB, 'h-[22px] min-h-[22px] px-2 text-caption')}>
-                <LayoutList size={13} />
-                {t('Overview')}
-              </TabsTrigger>
-              <TabsTrigger value="files" className={cn(SEGMENT_TAB, 'h-[22px] min-h-[22px] px-2 text-caption')}>
-                <FileDiff size={13} />
-                {t('Files changed')}
-                {!!fileCount.data?.files.length && (
-                  <span className="text-micro text-(--text-3) tabular-nums">
-                    {fileCount.data.files.length}
-                    {fileCount.data.more ? '+' : ''}
-                  </span>
-                )}
-              </TabsTrigger>
-            </TabsList>
+            <PageTabsList
+              tabs={[
+                { value: 'overview', label: t('Overview'), icon: <LayoutList size={13} /> },
+                {
+                  value: 'files',
+                  label: (
+                    <>
+                      {t('Files changed')}
+                      {fileCount.data?.more && fileCount.data.files.length ? (
+                        <span className="font-normal text-(--text-3) tabular-nums">{fileCount.data.files.length}+</span>
+                      ) : null}
+                    </>
+                  ),
+                  icon: <FileDiff size={13} />,
+                  count: fileCount.data?.more ? undefined : fileCount.data?.files.length,
+                },
+              ]}
+            />
             {open && (
               <div className="ml-auto">
                 <FinishReview
@@ -821,7 +823,6 @@ function BranchName({ name }: { name: string }) {
 }
 
 /** A segmented control's item look for the pane's Overview and Files changed tabs. */
-const SEGMENT_TAB = `${SEGMENT_ITEM_CLASS} flex-none data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)`
 
 /** The rarer actions, offered only where the service has them. */
 function moreActions({
