@@ -339,19 +339,21 @@ export function PullRequestsPage() {
             >
               {entry.repoName} {pullRequestRef(entry.service, pr.number)}
             </span>
+            {/* Open review threads beside where it lives, as one more fact about it, not a column of their own. */}
+            {!!pr.openThreads && (
+              <span
+                className="inline-flex flex-none items-center gap-0.5 text-(--text-3) tabular-nums"
+                title={t('Open review threads')}
+              >
+                <span aria-hidden="true">·</span>
+                <MessageSquare size={12} className="ml-1" aria-hidden="true" />
+                {pr.openThreads}
+              </span>
+            )}
           </span>
         }
         aside={
           <>
-            {/* Open review threads first, in a column of their own, so the counts line up down the list. */}
-            <span className="inline-flex w-9 flex-none justify-start">
-              {!!pr.openThreads && (
-                <span className="inline-flex items-center gap-0.5 tabular-nums" title={t('Open review threads')}>
-                  <MessageSquare size={12} aria-hidden="true" />
-                  {pr.openThreads}
-                </span>
-              )}
-            </span>
             {/* Its size, in a column of its own so a list of them scans down one column. */}
             <span
               className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-[length:11.5px] tabular-nums"
