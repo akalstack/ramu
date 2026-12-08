@@ -10,7 +10,7 @@ import { t } from '../i18n'
 /** The setting a row edits, so its title can show where that setting stands on each host. */
 const RowSetting = createContext<string | undefined>(undefined)
 
-/** A native Field with the hairline row layout shared by desktop Settings. */
+/** A native Field with the card row layout shared by desktop Settings. */
 export function SettingsRow({
   className,
   setting,
@@ -33,11 +33,13 @@ export function SettingsRow({
         '[&_>_span:first-child]:min-w-0 [&_strong]:font-medium [&_>_span:first-child_.block]:leading-[1.4]',
         '[&_>_span:first-child_.block]:max-w-[560px] [&_>_span:first-child_.block]:mt-0.5 [&_.dropdown-trigger]:max-w-[230px] [&_.dropdown-trigger]:flex-none',
         "[&_[data-slot='input']]:w-[230px] [&_[data-slot='input']]:flex-none [&_input:not([type='checkbox'])]:w-[230px] [&_input:not([type='checkbox'])]:flex-none",
-        // Hairline rows on the page itself (DIRECTION.md): label and help on the left, the control on the right.
-        '[&:first-child]:border-t-0 [&:not(:has(+_.settings-row))]:mb-3',
+        // Rows next to each other form one card: label and help on the left, the control on the right, a hairline
+        // between rows and the card's radius on its first and last.
+        '[&:first-child]:rounded-t-(--radius-m) [:not(.settings-row)_+_&]:rounded-t-(--radius-m)',
+        '[&:not(:has(+_.settings-row))]:rounded-b-(--radius-m) [&:not(:has(+_.settings-row))]:border-b-transparent [&:not(:has(+_.settings-row))]:mb-4',
         '[&.settings-stack]:flex-col [&.settings-stack]:items-stretch [&.settings-stack]:gap-2',
         '[&.settings-stack_textarea]:w-full [&.settings-stack_textarea]:resize-y flex justify-between',
-        'min-h-12 gap-6 border-t border-line bg-transparent px-0 py-1.5 items-center',
+        'min-h-12 gap-6 border-b border-line bg-fill px-4 py-3 items-center',
         className,
       )}
       {...props}
