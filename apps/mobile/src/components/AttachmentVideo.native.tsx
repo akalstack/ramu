@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { Play } from '../icons'
 import { useStore } from '../runtime/store'
@@ -71,11 +72,7 @@ export default function AttachmentVideo({ file, computerId }: AttachmentVideoPro
           justifyContent: 'center',
         }}
       >
-        {state === 'opening' ? (
-          <ActivityIndicator color={c.surface} />
-        ) : (
-          <Play size={18} color={c.surface} fill={c.surface} />
-        )}
+        {state === 'opening' ? <Spinner color={c.surface} /> : <Play size={18} color={c.surface} fill={c.surface} />}
       </View>
       <T size={font.caption} tone={state === 'failed' ? 'bad' : 'text2'} numberOfLines={1}>
         {state === 'failed' ? say('Could not play this video') : file.name}

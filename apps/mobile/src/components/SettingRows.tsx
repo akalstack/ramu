@@ -1,3 +1,4 @@
+import { Spinner } from './Spinner'
 import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { RowLabel } from './SettingRowContent'
 export { RowLabel, Hint } from './SettingRowContent'
@@ -12,7 +13,7 @@ import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import type { AgentProvider, ModelPreferences, ReasoningEffort } from '@ramu/shared/types'
-import { ActivityIndicator, Alert, Pressable, TextInput, View } from 'react-native'
+import { Alert, Pressable, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { AgentSettingMark } from '@ramu/shared/settingsCompatibility'
 import { ChevronDown, ChevronsUpDown, RotateCcw } from '../icons'
@@ -550,7 +551,7 @@ export function HostNotice({ host, name, children }: { host: Host; name?: string
   if (state.status === 'ready') return <>{children}</>
   return (
     <View style={{ padding: space.xl, gap: space.m, alignItems: 'center' }}>
-      {state.status === 'loading' ? <ActivityIndicator /> : null}
+      {state.status === 'loading' ? <Spinner /> : null}
       <T tone="text2" style={{ textAlign: 'center', lineHeight: 21 }}>
         {state.status === 'loading'
           ? name

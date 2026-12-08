@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { InteractiveFrameProps } from './InteractiveFrame'
 /** Separate from the terminal renderer: this bridge accepts only document state and size. */
@@ -103,7 +104,7 @@ export default function InteractiveFrame({
             justifyContent: 'center',
           }}
         >
-          <ActivityIndicator color={theme['--muted']} />
+          <Spinner color={theme['--muted']} />
         </View>
       ) : null}
     </View>

@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
@@ -165,7 +166,7 @@ export function SyncLine({ what = 'messages' }: { what?: 'messages' | 'threads' 
           accessibilityLiveRegion="polite"
           style={{ height: 32, flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m }}
         >
-          <ActivityIndicator size="small" color={c.text2} style={{ transform: [{ scale: 0.75 }] }} />
+          <Spinner size="small" color={c.text2} style={{ transform: [{ scale: 0.75 }] }} />
           <T size={font.control} tone="text2" numberOfLines={1}>
             {label}
           </T>

@@ -1,3 +1,4 @@
+import { Spinner } from './Spinner'
 import { translate } from '@ramu/shared/i18n'
 import { useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
@@ -7,7 +8,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { isRamuChat } from '@ramu/shared/workThreads'
 import { groupByWork, workGroup } from '@ramu/shared/workGroups'
 import {
-  ActivityIndicator,
   BackHandler,
   Platform,
   Pressable,
@@ -403,7 +403,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                 accessibilityLiveRegion="polite"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
               >
-                <ActivityIndicator size="small" color={c.text2} style={{ transform: [{ scale: 0.7 }] }} />
+                <Spinner size="small" color={c.text2} style={{ transform: [{ scale: 0.7 }] }} />
                 <T size={font.caption} tone="text2">
                   {say('Syncing…')}
                 </T>

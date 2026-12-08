@@ -1,6 +1,7 @@
+import { Spinner } from '../components/Spinner'
 import { goBackOrHome } from '../runtime/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Platform, Pressable, View } from 'react-native'
+import { Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleDot, Folder, GitPullRequest, MessagesSquare } from '../icons'
@@ -629,7 +630,7 @@ export default function RoutineEdit() {
           </ReadableColumn>
         </View>
       )}
-      {busy ? <ActivityIndicator style={{ position: 'absolute', alignSelf: 'center', top: 120 }} /> : null}
+      {busy ? <Spinner style={{ position: 'absolute', alignSelf: 'center', top: 120 }} /> : null}
       <Sheet open={projectSheet} onClose={() => setProjectSheet(false)} title={t.scope}>
         <SheetGroup>
           {[

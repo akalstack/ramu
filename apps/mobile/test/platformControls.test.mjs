@@ -2765,10 +2765,10 @@ for (const os of ['ios', 'android']) {
     for (let attempt = 0; attempt < 5; attempt++) {
       await settle()
       tree = render()
-      if (!nodes(tree).some((node) => node.type === 'ActivityIndicator')) break
+      if (!nodes(tree).some((node) => node.type === 'Spinner' || node.type?.name === 'Spinner')) break
     }
     assert.equal(
-      nodes(tree).some((node) => node.type === 'ActivityIndicator'),
+      nodes(tree).some((node) => node.type === 'Spinner' || node.type?.name === 'Spinner'),
       false,
     )
     const list = find(tree, 'PageLegendList')

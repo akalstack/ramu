@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { SEARCH_RESULT_LIMIT } from '@ramu/shared/search/searchLimits'
 import type { SearchMatch } from '@ramu/shared/types'
 import { useSay } from '../i18n'
@@ -120,7 +121,7 @@ export function ExplorerContentSearch({
               {say('Showing the first {0} matches. Refine your search.', { 0: SEARCH_RESULT_LIMIT })}
             </T>
           ) : null}
-          {busy ? <ActivityIndicator color={c.accent} accessibilityLabel={say('Searching…')} /> : null}
+          {busy ? <Spinner color={c.accent} accessibilityLabel={say('Searching…')} /> : null}
         </View>
       }
       ListEmptyComponent={

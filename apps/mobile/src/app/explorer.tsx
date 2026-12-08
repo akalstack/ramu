@@ -1,10 +1,11 @@
+import { Spinner } from '../components/Spinner'
 import { copyText } from '../runtime/feedback'
 import { BottomSearch } from '../components/BottomSearch'
 import { ExplorerContentSearch } from '../components/ExplorerContentSearch'
 import { FileIcon } from '../components/FileIcon'
 import { translate } from '@ramu/shared/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, TextInput, View } from 'react-native'
+import { Alert, Pressable, TextInput, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   ChevronDown,
@@ -585,7 +586,7 @@ export default function Explorer() {
                     {t.explorerOffline}
                   </T>
                 ) : null}
-                {catalog.loading ? <ActivityIndicator color={c.accent} /> : null}
+                {catalog.loading ? <Spinner color={c.accent} /> : null}
                 {catalog.error ? (
                   <Row onPress={catalog.refresh}>
                     <T tone="text2">{t.workspacesLoadFailed}</T>
@@ -674,7 +675,7 @@ export default function Explorer() {
                     {t.explorerMoreMatches}
                   </T>
                 ) : null}
-                {loading ? <ActivityIndicator color={c.accent} /> : null}
+                {loading ? <Spinner color={c.accent} /> : null}
 
                 {/* One repository is named once up here; several get their own root rows in the tree instead. */}
                 {(multiRoot ? [] : bindings).map((binding) => (
@@ -726,7 +727,7 @@ export default function Explorer() {
                           disabled={!online || loading || page.loading}
                           onPress={() => void loadDirectory(binding, page.path, epoch.current, page.cursor)}
                         >
-                          {page.loading ? <ActivityIndicator color={c.accent} /> : null}
+                          {page.loading ? <Spinner color={c.accent} /> : null}
                           <T>{`${t.loadMoreFiles} · ${binding.repoName}${page.path ? `/${page.path}` : ''}`}</T>
                         </Row>
                       ) : null
@@ -778,7 +779,7 @@ export default function Explorer() {
                         </T>
                       ) : null}
                     </View>
-                    {loadingDirs.has(key) ? <ActivityIndicator color={c.accent} /> : null}
+                    {loadingDirs.has(key) ? <Spinner color={c.accent} /> : null}
                   </Pressable>
                 )
               }
@@ -858,7 +859,7 @@ export default function Explorer() {
                       </T>
                     ) : null}
                   </View>
-                  {row.entry.kind === 'dir' && loadingDirs.has(key) ? <ActivityIndicator color={c.accent} /> : null}
+                  {row.entry.kind === 'dir' && loadingDirs.has(key) ? <Spinner color={c.accent} /> : null}
                 </Pressable>
               )
             }}
@@ -929,7 +930,7 @@ export default function Explorer() {
                             onPress={() => setMoving({ ...moving, folder: entry.path })}
                           />
                         ))}
-                      {!listed ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
+                      {!listed ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
                     </SheetGroup>
                     <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
                       <Button

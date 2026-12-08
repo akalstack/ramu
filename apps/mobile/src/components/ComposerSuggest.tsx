@@ -1,6 +1,7 @@
+import { Spinner } from './Spinner'
 import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native'
+import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Command, FileText, MessageSquare, Sparkles } from '../icons'
 import type { SkillInfo } from '@ramu/shared/types'
@@ -404,7 +405,7 @@ export function SuggestionList({
             </T>
           </Pressable>
         ))}
-        {loading ? <ActivityIndicator style={{ padding: space.m }} color={c.accent} /> : null}
+        {loading ? <Spinner style={{ padding: space.m }} color={c.accent} /> : null}
         {error ? (
           <T size={font.caption} tone="text2" style={{ padding: space.m }}>
             {error}

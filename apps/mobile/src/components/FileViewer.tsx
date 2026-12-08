@@ -1,6 +1,7 @@
+import { Spinner } from './Spinner'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
-import { ActivityIndicator, Alert, Image, Linking, ScrollView, TextInput, View } from 'react-native'
+import { Alert, Image, Linking, ScrollView, TextInput, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { Check, Copy, FileQuestion, FolderSearch, Pencil, X } from '../icons'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -642,7 +643,7 @@ export function FileViewer({
           {online &&
           (scope.loading ||
             (state.kind === 'loading' && scope.owner === identity && binding?.setupState === 'ready')) ? (
-            <ActivityIndicator style={{ marginTop: space.xl }} color={c.accent} />
+            <Spinner style={{ marginTop: space.xl }} color={c.accent} />
           ) : null}
           {state.kind === 'error' ? <T tone="bad">{state.message}</T> : null}
           {state.kind === 'unsupported' ? (

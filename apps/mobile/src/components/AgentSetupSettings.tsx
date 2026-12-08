@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { providerName } from '@ramu/shared/providers/providers'
 import { setupFromText, setupReachText, type ProjectSetup, type McpConnectorManagement } from '@ramu/shared/mcp'
@@ -119,7 +120,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       ) : null}
       <SectionLabel>{t('MCP servers')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {setup === null && online ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
+        {setup === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
         {setup && !setup.mcp.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={t('No MCP servers found yet.')} />
@@ -150,7 +151,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       </T>
       <SectionLabel>{t('Ramu connections')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {!mcp && online && !error ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
+        {!mcp && online && !error ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
         {mcp && !mcp.connections.length && !mcp.providerManaged?.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
@@ -197,7 +198,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       </T>
       <SectionLabel>{t('Skills')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {skills === null && online ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
+        {skills === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
         {skills && !skills.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
@@ -312,7 +313,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
         <BottomSearch value={query} onChangeText={setQuery} placeholder={t('Search memories')} />
       </View>
       <Card style={{ marginHorizontal: space.l }}>
-        {memories === null && online ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
+        {memories === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
         {memories && !shown.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={archived ? t('Nothing archived') : t('No memories yet')} />

@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import type { MediaAccount } from '@ramu/shared/types/media'
 import { useStore } from '../runtime/store'
@@ -51,7 +52,7 @@ export function MediaStatus({ hostId }: { hostId: string }) {
       <Card style={{ marginHorizontal: space.l }}>
         <View style={{ padding: space.m }}>
           {online && !failed ? (
-            <ActivityIndicator color={c.accent} />
+            <Spinner color={c.accent} />
           ) : (
             <T tone="text2" accessibilityRole={failed ? 'alert' : undefined}>
               {failed ? t('Could not read the accounts on this host.') : t('Reconnect to check the accounts.')}

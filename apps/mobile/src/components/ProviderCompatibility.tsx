@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { translate } from '@ramu/shared/i18n'
 import { compatibilityPlan, incompatibleText } from '@ramu/shared/providers/compatibilityPlan'
@@ -121,7 +122,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
         {!rows.length ? (
           <View style={{ padding: space.m }}>
             {!statuses && online && !error ? (
-              <ActivityIndicator color={c.accent} />
+              <Spinner color={c.accent} />
             ) : (
               <T size={font.control} tone="text2">
                 {statuses

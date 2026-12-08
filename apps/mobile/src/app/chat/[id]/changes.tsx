@@ -1,6 +1,7 @@
+import { Spinner } from '../../../components/Spinner'
 import { translate } from '@ramu/shared/i18n'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, Platform, Pressable, TextInput, View } from 'react-native'
+import { Alert, Platform, Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { ChevronDown, ChevronRight, MessageSquarePlus, Undo2, X } from '../../../icons'
@@ -412,7 +413,7 @@ export default function Changes() {
                 accessibilityRole="progressbar"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
               >
-                <ActivityIndicator color={c.text2} />
+                <Spinner color={c.text2} />
                 <T tone="text2">{say('Loading changes…')}</T>
               </View>
             ) : !reviews.length ? (

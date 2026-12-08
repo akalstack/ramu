@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import {
   FINISH_LINE_LABEL,
   reachableFinishLines,
@@ -90,7 +91,7 @@ export function ProjectFinishLine({
       <View style={{ padding: space.m, gap: space.s }}>
         {!online ? <T tone="text2">{say('Reconnect to see this project’s deployments.')}</T> : null}
         {error ? <T tone="bad">{error}</T> : null}
-        {online && !ship && !error ? <ActivityIndicator color={c.accent} /> : null}
+        {online && !ship && !error ? <Spinner color={c.accent} /> : null}
         {ship && !ship.decided ? (
           <View style={{ gap: space.xs }}>
             <T size={font.control}>

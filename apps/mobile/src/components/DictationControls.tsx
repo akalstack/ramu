@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
+import { Linking, Pressable, View } from 'react-native'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import { Check, Mic, X } from '../icons'
 import {
@@ -170,7 +171,7 @@ export function DictationStatus({
         accessibilityRole="progressbar"
         accessibilityLabel={state.phase === 'preparing' ? t.dictatePreparing : t.dictateTranscribing}
       >
-        <ActivityIndicator size="small" color={c.text2} />
+        <Spinner size="small" color={c.text2} />
         <T size={font.control} tone="text2" style={{ flex: 1 }}>
           {state.phase === 'preparing' ? t.dictatePreparing : t.dictateTranscribing}
         </T>

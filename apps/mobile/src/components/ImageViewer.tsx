@@ -1,15 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Modal,
-  PixelRatio,
-  Pressable,
-  StatusBar,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { FlatList, Image, Modal, PixelRatio, Pressable, StatusBar, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Reanimated, {
   Easing,
@@ -483,7 +474,7 @@ function ZoomableImage({
         {state === 'shown' ? null : (
           <View pointerEvents="none" style={{ position: 'absolute', padding: space.l }}>
             {state === 'loading' ? (
-              <ActivityIndicator color="#fff" />
+              <Spinner color="#fff" />
             ) : (
               <T size={font.control} style={{ color: QUIET, textAlign: 'center' }}>
                 {say('This image could not be loaded.')}

@@ -1,5 +1,6 @@
+import { Spinner } from '../components/Spinner'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, ScrollView as HScroll, TextInput, View, type ScrollViewInstance } from 'react-native'
+import { ScrollView as HScroll, TextInput, View, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -330,7 +331,7 @@ export default function HostFolders() {
               />
             </View>
           ))}
-          {opening ? <ActivityIndicator size="small" color={c.text2} style={{ marginLeft: space.xs }} /> : null}
+          {opening ? <Spinner size="small" color={c.text2} style={{ marginLeft: space.xs }} /> : null}
         </HScroll>
       ) : null}
       {/* A folder can hold thousands of others; only the rows near the screen are mounted. */}
@@ -352,7 +353,7 @@ export default function HostFolders() {
                 {folder.name}
               </T>
               {opening === folder.path ? (
-                <ActivityIndicator size="small" color={c.accent} />
+                <Spinner size="small" color={c.accent} />
               ) : (
                 <ChevronRight size={15} color={c.text2} />
               )}
@@ -424,7 +425,7 @@ export default function HostFolders() {
                             </T>
                           </View>
                           {opening === place.path ? (
-                            <ActivityIndicator size="small" color={c.accent} />
+                            <Spinner size="small" color={c.accent} />
                           ) : (
                             <ChevronRight size={15} color={c.text2} />
                           )}
@@ -517,7 +518,7 @@ export default function HostFolders() {
           <ReadableColumn style={{ paddingHorizontal: space.l, gap: 6, paddingBottom: space.s }}>
             {cloning ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48 }}>
-                <ActivityIndicator size="small" color={c.accent} />
+                <Spinner size="small" color={c.accent} />
                 <T tone="accent" weight="500" numberOfLines={1} style={{ flex: 1 }} accessibilityLiveRegion="polite">
                   {cloneProgressText(cloneRun.progress, say)}
                 </T>
@@ -671,7 +672,7 @@ function CloneRepository({
         value={query}
         onChangeText={setQuery}
         label={say('Search GitHub repositories')}
-        trailing={searching ? <ActivityIndicator size="small" color={c.text2} /> : null}
+        trailing={searching ? <Spinner size="small" color={c.text2} /> : null}
         style={{ marginTop: 0 }}
       />
       {error ? (
@@ -714,7 +715,7 @@ function CloneRepository({
                     </T>
                   ) : null}
                 </View>
-                {mine ? <ActivityIndicator size="small" color={c.accent} /> : <Download size={15} color={c.text2} />}
+                {mine ? <Spinner size="small" color={c.accent} /> : <Download size={15} color={c.text2} />}
               </Row>
             </View>
           )

@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import {
   backgroundCommands,
@@ -403,7 +404,7 @@ export function BackgroundTerminals({
               Refresh; a read that failed offers to try again. */}
           {!online && <T tone="text2">{t('Offline · last-known activity')}</T>}
           {list.scope === scope && list.status === 'loading' && !all.length && (
-            <ActivityIndicator accessibilityLabel={t('Loading background commands…')} />
+            <Spinner accessibilityLabel={t('Loading background commands…')} />
           )}
           {list.scope === scope && list.status === 'error' && (
             <View style={{ gap: space.xs }}>

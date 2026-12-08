@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { SKILL_ACTION_LABELS, skillActions, type SkillAction } from '@ramu/shared/skillControls'
 import { font, space, useTheme } from '../theme'
@@ -100,7 +101,7 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
         {say('Managed skills')}
       </SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {skills === null ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
+        {skills === null ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
         {skills && !shown.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel

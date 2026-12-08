@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Linking, TextInput, View } from 'react-native'
+import { Linking, TextInput, View } from 'react-native'
 import { mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { useSay } from '../i18n'
@@ -80,7 +81,7 @@ export function McpStatusSheet({
   return (
     <Sheet open={open} onClose={onClose} title={say('MCP servers')}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-        {!status && busy ? <ActivityIndicator color={c.text2} /> : null}
+        {!status && busy ? <Spinner color={c.text2} /> : null}
         {error ? (
           <T size={font.caption} tone="bad">
             {error}

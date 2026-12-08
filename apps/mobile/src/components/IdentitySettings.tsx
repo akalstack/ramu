@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { IDENTITY_COLORS, parseRule, ruleText, type Identity, type IdentitySnapshot } from '@ramu/shared/identities'
 import { useStore } from '../runtime/store'
@@ -73,7 +74,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
   const [removing, setRemoving] = useState<Identity | null>(null)
   if (!snapshot)
     return online ? (
-      <ActivityIndicator color={c.accent} style={{ padding: space.l }} />
+      <Spinner color={c.accent} style={{ padding: space.l }} />
     ) : (
       <T tone="text2" style={{ padding: space.l }}>
         {t('Reconnect this host to see its identities.')}

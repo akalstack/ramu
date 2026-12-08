@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import {
   PLUGIN_KIND_FILTERS,
@@ -116,7 +117,7 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
         </T>
       ) : null}
       <Card style={{ marginHorizontal: space.l }}>
-        {packages === null && online ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
+        {packages === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
         {packages && !packages.length ? (
           <Row style={{ paddingVertical: space.m }}>
             {builtIn ? (

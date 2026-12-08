@@ -1,10 +1,10 @@
+import { Spinner } from '../components/Spinner'
 import { useEffect, useRef, useState } from 'react'
 import {
   AppState,
   KeyboardAvoidingView,
   Keyboard,
   Alert,
-  ActivityIndicator,
   Linking,
   Platform,
   Pressable,
@@ -640,7 +640,7 @@ export default function Pair() {
                     accessibilityLiveRegion="polite"
                     style={{ alignItems: 'center', gap: space.m, padding: space.xl }}
                   >
-                    <ActivityIndicator color={c.accent} />
+                    <Spinner color={c.accent} />
                     <T weight="600" style={{ textAlign: 'center' }}>
                       {fill(t.pairPairingWith, joining)}
                     </T>

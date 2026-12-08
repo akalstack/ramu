@@ -1,3 +1,4 @@
+import { Spinner } from '../components/Spinner'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import { goBackOrHome, type ThreadArrival } from '../runtime/navigation'
 import { ReadableColumn } from '../components/ReadableColumn'
@@ -34,7 +35,7 @@ import {
   routingSnapshot,
 } from '../runtime/routingDraft'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Keyboard, Platform, Pressable, ScrollView, View } from 'react-native'
+import { Alert, Keyboard, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
@@ -1005,7 +1006,7 @@ export default function NewChat() {
       <Sheet open={picker === 'issue'} onClose={() => setPicker(null)} title={say('Start from an issue')}>
         <SheetGroup>
           <SheetOption icon={X} title={say('No issue')} selected={!issue} onPress={() => void pickIssue(null)} />
-          {issues === null ? <ActivityIndicator style={{ padding: space.m }} /> : null}
+          {issues === null ? <Spinner style={{ padding: space.m }} /> : null}
           {issues?.length === 0 ? (
             <T tone="text2" style={{ padding: space.m }}>
               {say('No open issues')}

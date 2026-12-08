@@ -1,3 +1,4 @@
+import { Spinner } from './Spinner'
 import { queuedText } from '@ramu/shared/chat/queueActions'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
@@ -8,7 +9,6 @@ import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFocusEffect } from 'expo-router'
 import {
-  ActivityIndicator,
   Image,
   Alert,
   Linking,
@@ -2389,11 +2389,7 @@ function ArrivingFile({ file }: { file: PickedFile }) {
           />
         )
       ) : null}
-      <ActivityIndicator
-        size="small"
-        color={picture ? c.text : c.text2}
-        style={{ transform: [{ scale: picture ? 1 : 0.7 }] }}
-      />
+      <Spinner size="small" color={picture ? c.text : c.text2} style={{ transform: [{ scale: picture ? 1 : 0.7 }] }} />
       {picture ? null : (
         <T size={font.caption + 1} weight="500" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {file.name}

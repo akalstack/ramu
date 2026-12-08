@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { deliveryChoices } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { Check } from '../icons'
@@ -70,7 +71,7 @@ export function DeliveryChoice({
         <T size={font.caption} tone="text2">
           {say('How should finished work in this project be delivered? You can change this later in Delivery….')}
         </T>
-        {!ship ? <ActivityIndicator color={c.accent} /> : null}
+        {!ship ? <Spinner color={c.accent} /> : null}
         {choices.map((choice, index) => (
           <Row
             key={choice.label}

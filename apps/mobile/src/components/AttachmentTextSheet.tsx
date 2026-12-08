@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, ScrollView } from 'react-native'
+import { ScrollView } from 'react-native'
 import type { Attachment } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -47,7 +48,7 @@ export function AttachmentTextSheet({
     <Sheet open={!!file} onClose={onClose} title={file?.name ?? ''}>
       <Card style={{ marginHorizontal: space.l, padding: space.m, minHeight: 120 }}>
         {text === undefined ? (
-          <ActivityIndicator color={c.text2} style={{ marginTop: space.l }} />
+          <Spinner color={c.text2} style={{ marginTop: space.l }} />
         ) : text === null ? (
           <T tone="text2">{say('This file cannot be shown here.')}</T>
         ) : (

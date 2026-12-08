@@ -1,5 +1,6 @@
+import { Spinner } from '../../../components/Spinner'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { useChat, useStore } from '../../../runtime/store'
@@ -73,7 +74,7 @@ export default function ThreadPullRequests() {
             })}
           </T>
           {linked === null ? (
-            <ActivityIndicator color={c.text2} />
+            <Spinner color={c.text2} />
           ) : linked.length ? (
             <Card>
               {[...linked].reverse().map((pr, index) => (

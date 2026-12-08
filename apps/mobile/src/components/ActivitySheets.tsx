@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { Check, ChevronRight, RefreshCw, Square, WifiOff } from '../icons'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
@@ -154,7 +155,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
                     {entry.done ? (
                       <Check size={15} color={c.ok} />
                     ) : running ? (
-                      <ActivityIndicator size="small" color={c.accent} style={{ transform: [{ scale: 0.75 }] }} />
+                      <Spinner size="small" color={c.accent} style={{ transform: [{ scale: 0.75 }] }} />
                     ) : (
                       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.text2 }} />
                     )}

@@ -1,6 +1,7 @@
+import { Spinner } from './Spinner'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { forgeStatusText } from '@ramu/shared/forgeStatus'
 import { translate } from '@ramu/shared/i18n'
 import type { ForgeConnectionSummary, GitlabSummary } from '@ramu/shared/types'
@@ -100,7 +101,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
       <Card style={{ marginHorizontal: space.l }}>
         {!summary && online && !failed ? (
           <View style={{ padding: space.m }}>
-            <ActivityIndicator color={c.accent} />
+            <Spinner color={c.accent} />
           </View>
         ) : (
           <View style={{ padding: space.m, gap: space.s }}>

@@ -1,3 +1,4 @@
+import { Spinner } from '../../../components/Spinner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { ThreadReply } from '../../../components/ThreadReply'
@@ -6,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PullRequestTimeline } from '../../../components/PullRequestTimeline'
 import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
-import { ActivityIndicator, Alert, RefreshControl, View, type ScrollViewInstance } from 'react-native'
+import { Alert, RefreshControl, View, type ScrollViewInstance } from 'react-native'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
 import { ReferenceContext, type ReferenceActions } from '../../../components/Markdown'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -1187,7 +1188,7 @@ export default function PullRequestScreen() {
                         {threadsError}
                       </T>
                     ) : threads === null ? (
-                      <ActivityIndicator color={c.text2} style={{ paddingVertical: space.m }} />
+                      <Spinner color={c.text2} style={{ paddingVertical: space.m }} />
                     ) : !shownThreads.length ? (
                       <T tone="text2">
                         {search.trim()

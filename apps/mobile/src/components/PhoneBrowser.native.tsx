@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useRef, useState } from 'react'
-import { ActivityIndicator, Platform, TextInput, View } from 'react-native'
+import { Platform, TextInput, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { ChevronLeft, ExternalLink, Monitor, RotateCw } from '../icons'
 import { translate } from '@ramu/shared/i18n'
@@ -156,7 +157,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
               pointerEvents="none"
               style={{ position: 'absolute', top: space.l, left: 0, right: 0, alignItems: 'center' }}
             >
-              <ActivityIndicator color={c.text2} />
+              <Spinner color={c.text2} />
             </View>
           ) : null}
         </View>

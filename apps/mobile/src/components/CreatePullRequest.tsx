@@ -1,5 +1,6 @@
+import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, TextInput, View } from 'react-native'
+import { Alert, TextInput, View } from 'react-native'
 import type { PullRequestInput } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
@@ -133,7 +134,7 @@ export function CreatePullRequest({
       <View style={{ padding: space.l, gap: space.m }}>
         {!input && !error ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <ActivityIndicator color={c.accent} />
+            <Spinner color={c.accent} />
             <T tone="text2">{say('Writing the title and description from your commits…')}</T>
           </View>
         ) : null}

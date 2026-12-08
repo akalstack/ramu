@@ -1,5 +1,6 @@
+import { Spinner } from '../components/Spinner'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ArrowUp, ChevronRight, Copy, Folder } from '../icons'
 import type { DirEntry } from '@ramu/shared/types'
@@ -81,7 +82,7 @@ export default function HostFiles() {
             ) : null}
             {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
             {error ? <T tone="bad">{error}</T> : null}
-            {online && !shown && !error ? <ActivityIndicator color={c.accent} /> : null}
+            {online && !shown && !error ? <Spinner color={c.accent} /> : null}
           </View>
         }
         ListFooterComponent={

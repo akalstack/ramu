@@ -1,6 +1,7 @@
+import { Spinner } from './Spinner'
 import { BottomSearch } from './BottomSearch'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, TextInput, View } from 'react-native'
+import { Alert, TextInput, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { RULE_BODY_LIMIT, RULE_NAME_LIMIT, type Rule, type RuleInput, type RuleRevision } from '@ramu/shared/types'
@@ -69,7 +70,7 @@ export function RulesSettings({ hostId }: { hostId: string }) {
       </T>
       {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}
       {error ? <T tone="bad">{error}</T> : null}
-      {loading ? <ActivityIndicator color={c.accent} /> : null}
+      {loading ? <Spinner color={c.accent} /> : null}
       <View style={{ flexDirection: 'row', gap: space.s }}>
         <Button
           title={t('New rule')}
