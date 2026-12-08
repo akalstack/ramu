@@ -1978,6 +1978,15 @@ export function ChatView({
                             <ThreadActivity
                               inlineStatus
                               onShowRequest={showRequest}
+                              // The goal, its checks and the changes share one sheet, as the desktop's inspector.
+                              onShowGoal={
+                                ramu
+                                  ? undefined
+                                  : () => {
+                                      setInspectorOpen(true)
+                                      return true
+                                    }
+                              }
                               // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
                               // it; it shows again when the thread is reopened. Ramu's chat and its topics use no goals,
                               // so one set there before never shows.

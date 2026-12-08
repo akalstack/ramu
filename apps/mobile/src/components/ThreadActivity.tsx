@@ -50,6 +50,7 @@ export function ThreadActivity({
   inlineStatus,
   onEditQueued,
   onShowRequest,
+  onShowGoal,
 }: {
   chat: Chat
   /**
@@ -57,6 +58,11 @@ export function ThreadActivity({
    * request is answered, so the pill points at it instead of opening a second copy; without a card it opens the sheet.
    */
   onShowRequest?: () => boolean
+  /**
+   * Opens the thread's one place for its goal, checks and changes, as the desktop's goal chip opens its inspector, and
+   * says whether it did. Without it the goal opens in this row's own sheet.
+   */
+  onShowGoal?: () => boolean
   /** Takes a queued message back into the composer to change it. */
   onEditQueued?: QueuedEdit
   children?: ReactNode
@@ -160,6 +166,7 @@ export function ThreadActivity({
       emphasis={kind === primaryKind}
       onPress={() => {
         if (kind === 'input' && onShowRequest?.()) return
+        if (kind === 'goal' && onShowGoal?.()) return
         setFromMore(false)
         setOpened(kind)
       }}
@@ -216,6 +223,12 @@ export function ThreadActivity({
                   title={label(kind)}
                   detail={detailOf(kind)}
                   onPress={() => {
+                    if (kind === 'goal' && onShowGoal) {
+                      setOpened(null)
+                      // Once this sheet has gone: iOS shows no sheet over another.
+                      setTimeout(() => onShowGoal(), 350)
+                      return
+                    }
                     setFromMore(true)
                     setOpened(kind)
                   }}

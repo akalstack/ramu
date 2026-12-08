@@ -14,10 +14,13 @@ import {
 } from '@ramu/shared/workCards'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { useSay } from '../i18n'
+import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, space } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
+import { GoalSheet } from './GoalSheet'
+import { confirmClearGoal } from './confirmClearGoal'
 import { Button, ClampedText, Sheet, T } from './ui'
 
 const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
@@ -92,8 +95,21 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
   return (
     <Sheet open={open} onClose={onClose} title={say('Goal, checks and changes')}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
-        {section(say('Goal'), goal ? say(goalRowStatus(goal).label) : undefined)}
-        {goal ? (
+        {/* The full goal below says its own state; the heading names it only for the short form shown offline. */}
+        {section(say('Goal'), goal && !online ? say(goalRowStatus(goal).label) : undefined)}
+        {goal && online ? (
+          // The goal in full with every control, the one place it shows, as in the desktop's inspector.
+          <View style={{ marginHorizontal: -space.l, marginBottom: -space.l }}>
+            <GoalSheet
+              goal={goal}
+              onToggle={() => store.toggleGoal(chat.id)}
+              onClear={() => confirmClearGoal(say, () => store.clearGoal(chat.id))}
+              onVerify={(command) => store.setGoalVerify(chat.id, command)}
+              defaultLimit={store.appPreferences[chat.computerId]?.goals?.maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
+              onLimit={(limit) => store.setGoalLimit(chat.id, limit)}
+            />
+          </View>
+        ) : goal ? (
           <View style={{ gap: space.xs }}>
             <ClampedText text={goal.objective} size={font.control} />
             <T
