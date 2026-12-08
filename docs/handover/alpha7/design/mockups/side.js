@@ -19,7 +19,12 @@ function sidebar(active, activeItem) {
     ${place('prs', 'pr', 'Pull requests', '<span class="count plain">5</span>')}
     ${place('issues', 'issue', 'Issues')}
     ${place('routines', 'routine', 'Routines')}
-    ${place('docs', 'doc', 'Docs')}
+    ${place('artifacts', 'doc', 'Artifacts')}
+    <div class="hosts" role="radiogroup" title="⌃1–9">
+      <span class="hchip on"><span class="g"></span>MacBook</span>
+      <span class="hchip"><span class="g"></span>ramu-cloud<span class="st need" style="width:10px"></span></span>
+      <span class="hchip off"><span class="g"></span>mac-mini</span>
+    </div>
     <div class="sec">Topics<span style="margin-left:auto">${icon('plus')}</span></div>
     ${topic('🚀', 'Release notes', '4m', activeItem === 'release')}
     ${topic('📱', 'Phone release', '40m')}
