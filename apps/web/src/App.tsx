@@ -979,7 +979,8 @@ function Shell() {
               />
             )}
             <ResizablePanel id="main" minSize={360}>
-              <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)]">
+              {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
+              <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] ml-px mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)]">
                 {openTopic && ramuChatId && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
                 {openTopic && ramuChatId && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
                 <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
