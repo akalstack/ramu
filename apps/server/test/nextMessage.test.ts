@@ -15,7 +15,7 @@ const turn: AgentEvent[] = [
 beforeEach(() => {
   events = [...turn]
   state = 'idle'
-  preferences = {}
+  preferences = { suggestNextMessage: true }
   analyze = vi.fn(async () => ({
     message: '{"suggestions":["Run the tests","Commit this"]}',
     provider: 'codex',
@@ -59,14 +59,20 @@ it('spends nothing while the agent works, when the setting is off, or after a fa
   state = 'idle'
   preferences = { suggestNextMessage: false }
   expect(await ask()).toEqual([])
+  // Off until the person turns it on.
   preferences = {}
+  expect(await ask()).toEqual([])
+  preferences = { suggestNextMessage: true }
   events = [turn[0]!, { kind: 'result', isError: true, text: 'Failed', costUsd: null }]
   expect(await ask()).toEqual([])
   expect(analyze).not.toHaveBeenCalled()
 })
 
 it('runs on the maintenance model at its lightest effort', async () => {
-  preferences = { intelligence: { maintenanceModel: { provider: 'claude-code', model: 'small', effort: null } } }
+  preferences = {
+    suggestNextMessage: true,
+    intelligence: { maintenanceModel: { provider: 'claude-code', model: 'small', effort: null } },
+  }
   await ask()
   expect(analyze.mock.calls[0]![1]).toMatchObject({ provider: 'claude-code', model: 'small', effort: 'low' })
 })

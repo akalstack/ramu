@@ -75,7 +75,7 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
       run: async (sessionId: string): Promise<string[]> => {
         const session = agents.get(sessionId)
         const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
-        if (preferences.suggestNextMessage === false || session.parentId) return []
+        if (preferences.suggestNextMessage !== true || session.parentId) return []
         const point = nextMessagePoint(agents.eventsOfKinds(sessionId, NEXT_MESSAGE_KINDS), session.state)
         if (!point) {
           made.delete(sessionId)

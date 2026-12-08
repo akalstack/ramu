@@ -146,7 +146,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** Resume interrupted chats when the background service starts again. */
   resumeChatsOnRestart: boolean
   asyncQuestions: boolean
-  /** Show a predicted next message in the empty composer after a turn. */
+  /** Show a predicted next message in the empty composer after a turn. Off unless the person turns it on. */
   suggestNextMessage: boolean
   /** Suggest a tool in a thread when what it does clearly matches one that isn't on. */
   suggestTools: boolean
@@ -245,7 +245,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
   resumeChatsOnRestart: true,
   asyncQuestions: true,
-  suggestNextMessage: true,
+  suggestNextMessage: false,
   suggestTools: true,
   providerBinaries: {},
   providerUpdateChecks: true,

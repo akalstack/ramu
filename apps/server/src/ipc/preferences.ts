@@ -282,7 +282,7 @@ export const appPreferences = z.object({
     .default(DEFAULT_NOTIFICATION_PREFERENCES),
   resumeChatsOnRestart: z.boolean().default(true),
   asyncQuestions: z.boolean().default(true),
-  suggestNextMessage: z.boolean().default(true),
+  suggestNextMessage: z.boolean().default(false),
   suggestTools: z.boolean().default(true),
   providerBinaries: providerBinaries.default({}),
   providerUpdateChecks: z.boolean().default(true),

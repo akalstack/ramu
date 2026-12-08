@@ -71,7 +71,7 @@ it('refuses settings only the person may change, and still finds them with the p
   expect((await changes.find('suggest next message'))[0]).toMatchObject({
     path: 'suggestNextMessage',
     change: 'agent',
-    current: true,
+    current: false,
   })
 })
 
@@ -87,13 +87,13 @@ it('applies at once outside Full access too, and marks the rows with the thread'
   const outcome = await changes.request(
     'session',
     [
-      { path: 'suggestNextMessage', value: false },
+      { path: 'suggestNextMessage', value: true },
       { path: 'editorFontSize', value: 12 },
     ],
     'You asked to stop next-message suggestions',
   )
   expect(outcome).toMatchObject({ state: 'applied' })
-  expect(saved).toMatchObject({ suggestNextMessage: false, editorFontSize: 12 })
+  expect(saved).toMatchObject({ suggestNextMessage: true, editorFontSize: 12 })
   expect(changes.marks().map((mark) => [mark.path, mark.thread])).toEqual([
     ['suggestNextMessage', 'Tidy settings'],
     ['editorFontSize', 'Tidy settings'],
@@ -114,12 +114,12 @@ it('refuses Apply for a row that changed after the agent asked', async () => {
 
 it('applies at once in Full access, and Undo restores the values from before', async () => {
   access = 'full'
-  const outcome = await changes.request('session', [{ path: 'suggestNextMessage', value: false }], 'x')
+  const outcome = await changes.request('session', [{ path: 'suggestNextMessage', value: true }], 'x')
   expect(outcome).toMatchObject({ state: 'applied' })
-  expect(saved.suggestNextMessage).toBe(false)
+  expect(saved.suggestNextMessage).toBe(true)
   const card = await changes.undo(shown[0]!)
   expect(card.state).toBe('undone')
-  expect(saved.suggestNextMessage).toBe(true)
+  expect(saved.suggestNextMessage).toBe(false)
   expect(changes.marks()).toEqual([])
 })
 
@@ -145,7 +145,7 @@ it('waits for Apply even in Full access for an agent’s own limits, its browser
     const outcome = await changes.request(
       'session',
       [
-        { path: 'suggestNextMessage', value: false },
+        { path: 'suggestNextMessage', value: true },
         { path, value },
       ],
       'x',

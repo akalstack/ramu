@@ -15,7 +15,7 @@ After a turn ends, the empty message box shows one likely next message in grey, 
 - It is a small request of its own: the **Background model** (**Settings → Models**), at its lightest effort, reads only the end of the conversation, about the last exchange, so a long thread costs no more than a short one. The request also says what Ramu knows: the thread's goal, whether there are uncommitted changes, and the background commands and helpers still running. While those run, or a goal is active, the agent carries on by itself, so the suggestion leaves out the steps it will take anyway and offer only what you might add, such as a change of plan or another task.
 - It is made only for a thread you have open, once per turn, and the desktop and the phone show the same suggestion. Coming back to the thread shows it again at once.
 - Nothing is suggested while the agent works or waits on you, after a turn that failed, was stopped or hit a usage limit, while messages are queued, or when no next step is clear.
-- **Settings → Threads → Suggest next message** turns it off.
+- It is off by default; **Settings → Threads → Suggest next message** turns it on.
 
 ## Compacting a long Claude thread
 
