@@ -322,7 +322,11 @@ export interface AgentQuestion {
   detail?: string
   header: string
   multiSelect: boolean
-  options: { label: string; description: string }[]
+  /**
+   * `group` puts an option under a small heading shared with the options next to it; `more` keeps it under "More
+   * options" until the person opens them or it is picked. Both keep the option's place, so number keys stay the same.
+   */
+  options: { label: string; description: string; group?: string; more?: boolean }[]
   /** Where the person acts before answering, such as the thread's browser tab to sign in: the card opens it. */
   open?: ActionPlace
   /** The option the agent recommends; the card marks it, and with `goAheadAt` it becomes the answer if nobody answers. */

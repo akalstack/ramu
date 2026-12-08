@@ -3416,8 +3416,8 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * A project an agent just added asks the person, on a card, how its threads end: Ramu's recommendation first, so one
-   * tap confirms it. The agent never picks; until the person answers, the project ships only when asked.
+   * A project an agent just added asks the person, on a card, how its threads end: Ramu's recommendation first and
+   * marked, so one tap confirms it, then the other finish lines by group, the less likely ones under "More options". The agent never picks; until the person answers, the project ships only when asked.
    */
   private async chooseDelivery(sessionId: string, projectId: string, signal?: AbortSignal): Promise<string | null> {
     const status = (await this.invoke('ship.project', [projectId]).catch(() => null)) as ShipProjectStatus | null
@@ -3439,7 +3439,13 @@ ${ORCHESTRATOR_DECISIONS}`,
               question: t('How should finished work in {0} be delivered?', { 0: name }),
               detail: t('You can change this later from the project’s Delivery… menu.'),
               multiSelect: false,
-              options: choices.map(({ label, description }) => ({ label, description })),
+              options: choices.map(({ label, description, group, more }) => ({
+                label,
+                description,
+                ...(group ? { group } : {}),
+                ...(more ? { more } : {}),
+              })),
+              recommended: choices.find((choice) => choice.recommended)?.label,
             },
           ],
           blocking: true,

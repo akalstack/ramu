@@ -16,6 +16,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
+import { FinishLinePicker } from './FinishLinePicker'
 import { Button, Chip, Sheet, T, Toggle } from './ui'
 
 /**
@@ -44,6 +45,8 @@ export function ProjectFinishLine({
   const [ship, setShip] = useState<ShipProjectStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // What the person just picked, shown with its description until the host answers.
+  const [picked, setPicked] = useState<{ finishLine?: FinishLine; fullSuite?: FullSuitePlace }>({})
   const online = store.isOnline(hostId)
   const viewOnly = store.computers.find((host) => host.id === hostId)?.access === 'viewer'
 
@@ -59,22 +62,33 @@ export function ProjectFinishLine({
     }
   }, [open, online, hostId, projectId])
 
+  const writable = online && !busy && !viewOnly
   const change = useCallback(
     (call: () => Promise<ShipProjectStatus>) => {
       if (busy || viewOnly || !runtime.current.isOnline(hostId)) return
       setBusy(true)
       void call()
         .then(setShip, showError)
-        .finally(() => setBusy(false))
+        .finally(() => {
+          setPicked({})
+          setBusy(false)
+        })
     },
     [busy, viewOnly, hostId],
   )
-  const setFinishLine = (line: FinishLine | null) =>
-    change(() => runtime.current.invoke(hostId, 'ship.setFinishLine', projectId, line))
+  // Picking the suggested line follows the suggestion again, so it moves with the repository.
+  const setFinishLine = (line: FinishLine, suggested: FinishLine) => {
+    if (!writable) return
+    setPicked({ finishLine: line })
+    change(() => runtime.current.invoke(hostId, 'ship.setFinishLine', projectId, line === suggested ? null : line))
+  }
   const setOption = (option: keyof ShipOptions, on: boolean) =>
     change(() => runtime.current.invoke(hostId, 'ship.setOptions', projectId, { [option]: on }))
-  const setFullSuite = (place: FullSuitePlace | null) =>
-    change(() => runtime.current.invoke(hostId, 'ship.setFullSuite', projectId, place))
+  const setFullSuite = (place: FullSuitePlace, value: FullSuitePlace | null) => {
+    if (!writable) return
+    setPicked({ fullSuite: place })
+    change(() => runtime.current.invoke(hostId, 'ship.setFullSuite', projectId, value))
+  }
   const chooseRecommended = (keep: boolean) =>
     change(() =>
       runtime.current.invoke(
@@ -84,7 +98,6 @@ export function ProjectFinishLine({
         keep || !ship ? null : { finishLine: ship.recommended.finishLine, options: ship.recommended.options },
       ),
     )
-  const writable = online && !busy && !viewOnly
 
   return (
     <Sheet open={open} onClose={onClose} title={say('Delivery · {0}', { 0: projectName })}>
@@ -113,35 +126,15 @@ export function ProjectFinishLine({
         ) : null}
         {ship ? (
           <>
-            <T size={font.caption} tone="text2">
-              {say('Finish line')}
-            </T>
-            <View
-              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}
-              accessibilityLabel={say('Finish line')}
-              pointerEvents={writable ? 'auto' : 'none'}
-            >
-              <Chip
-                small
-                label={say('Suggested: {0}', { 0: say(FINISH_LINE_LABEL[ship.suggested]) })}
-                selected={ship.chosen === null}
-                onPress={() => setFinishLine(null)}
-              />
-              {reachableFinishLines(ship).map((line) => (
-                <Chip
-                  key={line}
-                  small
-                  label={say(FINISH_LINE_LABEL[line])}
-                  selected={ship.chosen === line}
-                  onPress={() => setFinishLine(line)}
-                />
-              ))}
-            </View>
-            {shipExplanation(ship, say).map((line) => (
-              <T key={line} size={font.caption} tone="text2">
-                {line}
-              </T>
-            ))}
+            <FinishLinePicker
+              value={picked.finishLine ?? ship.finishLine}
+              marked={ship.suggested}
+              markLabel={say('Suggested')}
+              allowed={reachableFinishLines(ship)}
+              description={shipExplanation(ship, say, picked.finishLine)}
+              disabled={!writable}
+              onChange={(line) => setFinishLine(line, ship.suggested)}
+            />
             {shipOptionsFor(ship.finishLine).map((option) => {
               const row = shipOptionRow(ship, option, say)
               return (
@@ -171,18 +164,18 @@ export function ProjectFinishLine({
                   accessibilityLabel={say('Full suite before main')}
                   pointerEvents={writable ? 'auto' : 'none'}
                 >
-                  {fullSuiteChoices(ship, say).choices.map((choice) => (
+                  {fullSuiteChoices(ship, say, picked.fullSuite).choices.map((choice) => (
                     <Chip
-                      key={choice.value ?? 'repository'}
+                      key={choice.place}
                       small
-                      label={choice.label}
+                      label={choice.tag ? `${choice.label} · ${choice.tag}` : choice.label}
                       selected={choice.selected}
-                      onPress={() => setFullSuite(choice.value)}
+                      onPress={() => setFullSuite(choice.place, choice.value)}
                     />
                   ))}
                 </View>
                 <T size={font.caption} tone="text2">
-                  {fullSuiteChoices(ship, say).help}
+                  {fullSuiteChoices(ship, say, picked.fullSuite).help}
                 </T>
               </>
             ) : null}

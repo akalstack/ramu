@@ -64,29 +64,29 @@ export async function bisectBatch(
 }
 
 /**
- * The full-suite choice as a project's delivery settings show it, the same on every device: following the repository
- * (or this host's default when it says nothing), then each place, and the line under it for the place that applies.
+ * The full-suite choice as a project's delivery settings show it, the same on every device: each place once, the one
+ * that applies when nobody chose marked with where that comes from (the repository's `ramu.json`, else this host's
+ * default), and the line under it for the place that applies now. Picking the marked place follows it again, so a
+ * later change to `ramu.json` still counts.
  */
 export function fullSuiteChoices(
   status: { fullSuite: { chosen: FullSuitePlace | null; repository: FullSuitePlace | null; place: FullSuitePlace } },
   t: (key: string, values?: Record<string, string | number>) => string,
-): { choices: { value: FullSuitePlace | null; label: string; selected: boolean }[]; help: string } {
-  const { chosen, repository, place } = status.fullSuite
+  shown: FullSuitePlace = status.fullSuite.place,
+): {
+  choices: { place: FullSuitePlace; value: FullSuitePlace | null; label: string; tag?: string; selected: boolean }[]
+  help: string
+} {
+  const { repository } = status.fullSuite
+  const fallback = repository ?? 'local'
   return {
-    choices: [
-      {
-        value: null,
-        label: repository
-          ? t('From ramu.json: {0}', { 0: t(FULL_SUITE_LABEL[repository].title) })
-          : t('Default: {0}', { 0: t(FULL_SUITE_LABEL.local.title) }),
-        selected: chosen === null,
-      },
-      ...FULL_SUITE_PLACES.map((value) => ({
-        value,
-        label: t(FULL_SUITE_LABEL[value].title),
-        selected: chosen === value,
-      })),
-    ],
-    help: t(FULL_SUITE_LABEL[place].help),
+    choices: FULL_SUITE_PLACES.map((place) => ({
+      place,
+      value: place === fallback ? null : place,
+      label: t(FULL_SUITE_LABEL[place].title),
+      ...(place === fallback ? { tag: repository ? t('From ramu.json') : t('Default') } : {}),
+      selected: place === shown,
+    })),
+    help: t(FULL_SUITE_LABEL[shown].help),
   }
 }

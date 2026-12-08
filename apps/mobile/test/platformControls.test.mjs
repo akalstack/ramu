@@ -5,6 +5,7 @@ import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
+import * as questionOptions from '../../../packages/shared/src/questionOptions.ts'
 import * as rowSharing from '../src/runtime/shareRows.ts'
 import * as threadCopyStorage from '../src/storage/threadCopies.ts'
 import * as recentThreads from '../src/runtime/recentThreads.ts'
@@ -159,6 +160,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
     '@ramu/shared/chat/questions': questions,
+    '@ramu/shared/questionOptions': questionOptions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
     '../../../runtime/sentRow': sentRow,
@@ -5801,7 +5803,9 @@ test('questions the agent marked as separate each send their own answer from the
   const form = () => view.invoke(nodes(find(tree, 'Sheet')).find((node) => node.type?.name === 'QuestionForm'))
   const sendButtons = () => nodes(form()).filter((node) => node.props?.title === 'Send answer')
   assert.equal(sendButtons().length, 0)
-  find(form(), 'Option').props.onPress()
+  // The options are listed by their own component, under group headings and "More options".
+  const options = view.invoke(nodes(form()).find((node) => node.type?.name === 'QuestionOptions'))
+  find(options, 'Option').props.onPress()
   tree = view.invoke(prompt)
   assert.equal(sendButtons().length, 1)
   sendButtons()[0].props.onPress()

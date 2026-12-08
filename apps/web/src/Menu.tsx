@@ -541,6 +541,15 @@ export function timeAgo(ts: number): string {
 }
 
 /** Every value picker uses the same compact menu, selection mark and trigger. */
+/** A small inline mark after an option's label, such as "Suggested". */
+function OptionTag({ children }: { children: ReactNode }) {
+  return (
+    <span className="shrink-0 rounded-(--radius-xs) bg-hover px-1 text-[11px] leading-4 text-muted-foreground">
+      {children}
+    </span>
+  )
+}
+
 export function Dropdown({
   label,
   value,
@@ -559,7 +568,8 @@ export function Dropdown({
   keepOptions?: boolean
   label: string
   value: string
-  options: { value: string; label: string; disabled?: boolean }[]
+  /** `tag` marks one option inline, such as the one Ramu suggests, instead of listing it twice. */
+  options: { value: string; label: string; disabled?: boolean; tag?: string }[]
   onChange: (value: string) => void
   icon?: ReactNode
   placeholder?: string
@@ -615,7 +625,15 @@ export function Dropdown({
         <SelectValue placeholder={placeholder}>
           {(selected: unknown) => {
             const hit = options.find((o) => (o.value || emptyValue) === selected)
-            return hit ? hit.label : selected ? String(selected) : placeholder
+            if (!hit) return selected ? String(selected) : placeholder
+            return hit.tag ? (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{hit.label}</span>
+                <OptionTag>{hit.tag}</OptionTag>
+              </span>
+            ) : (
+              hit.label
+            )
           }}
         </SelectValue>
       </SelectTrigger>
@@ -624,6 +642,7 @@ export function Dropdown({
           {options.map((option) => (
             <SelectItem key={option.value || emptyValue} value={option.value || emptyValue} disabled={option.disabled}>
               {option.label}
+              {option.tag && <OptionTag>{option.tag}</OptionTag>}
             </SelectItem>
           ))}
         </SelectGroup>
