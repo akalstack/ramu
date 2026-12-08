@@ -76,14 +76,29 @@ export function HostsFooter({
               variant="ghost"
               className={cn(
                 'hosts-pill h-8 min-w-0 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) aria-expanded:bg-(--selected)',
-                collapsed ? 'size-9 justify-center p-0' : 'flex-1',
+                collapsed ? 'size-9 justify-center p-0 text-muted-foreground hover:text-foreground' : 'flex-1',
               )}
               aria-label={t('Hosts: {0}, {1}', { 0: summary, 1: state })}
               title={t('Hosts, usage and phones')}
             />
           }
         >
-          {dot}
+          {collapsed ? (
+            // In the rail: the computer, as the rail's other places show their icon, with whether the hosts are online
+            // as a small dot on its corner, the way the rail marks what waits.
+            <span className="relative flex">
+              <DeviceIcon name={total === 1 ? summary : ''} size={16} />
+              <span
+                className={cn(
+                  'absolute -right-1 -bottom-0.5 size-2 rounded-full [box-shadow:0_0_0_2px_var(--window)]',
+                  allOnline ? 'bg-(--ok)' : online ? 'bg-need' : 'bg-muted-foreground',
+                )}
+                aria-hidden="true"
+              />
+            </span>
+          ) : (
+            dot
+          )}
           {!collapsed && (
             <>
               <span className="min-w-0 truncate">{summary}</span>
