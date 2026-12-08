@@ -13,6 +13,11 @@ export function errorText(e: unknown): string {
   return OLDER_SERVICE.test(text) ? t(OLDER_RAMU) : text
 }
 
+/** Whether the person stopped the work themselves, such as declining a confirmation: their choice, not a failure to report. */
+export function isCancelled(e: unknown): boolean {
+  return (e as { name?: unknown } | null)?.name === 'AbortError'
+}
+
 /** What a host answers for a method its Ramu does not have yet: it runs an older release than this app. */
 const OLDER_SERVICE = /\bUnknown method [\w.]+/
 

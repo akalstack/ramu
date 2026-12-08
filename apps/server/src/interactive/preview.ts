@@ -11,6 +11,12 @@ export { interactiveBrowserPath } from './browser'
 let running = 0
 
 /**
+ * A screenshot waits for the page to paint, which on a busy host (a build, a test run, several previews) takes well over
+ * the few seconds an idle one needs; too short a limit failed a working page's preview.
+ */
+const SCREENSHOT_TIMEOUT_MS = 10_000
+
+/**
  * Runs before the page: a WebGL canvas keeps its last frame so it can be read back, and the page notes each canvas
  * that asked for WebGL and whether it got it.
  */
@@ -209,10 +215,10 @@ export async function previewInteractive(
         `The page is ${layouts[0]!.scrollWidth} pixels wide on a ${layouts[0]!.width}-pixel phone, so it scrolls sideways. Let it wrap or shrink to fit, or scroll a wide table or diagram inside its own box.`,
       )
     const height = await page.evaluate<number>('Math.min(2000, Math.max(120, document.documentElement.scrollHeight))')
-    const screenshot = `data:image/png;base64,${(await page.screenshot({ timeout: 3000 })).toString('base64')}`
+    const screenshot = `data:image/png;base64,${(await page.screenshot({ timeout: SCREENSHOT_TIMEOUT_MS })).toString('base64')}`
     // Report actual overflow at both widths; this is browser evidence, not native-device validation.
     await page.setViewportSize({ width: 900, height: 740 })
-    const wideScreenshot = `data:image/png;base64,${(await page.screenshot({ timeout: 3000 })).toString('base64')}`
+    const wideScreenshot = `data:image/png;base64,${(await page.screenshot({ timeout: SCREENSHOT_TIMEOUT_MS })).toString('base64')}`
     await measure()
     // Boxes marked data-ramu-fit (a deck's text) size their type to their own width, so text that spills out here
     // spills out at every size, in print and in the exported file.
@@ -233,7 +239,7 @@ export async function previewInteractive(
     await page.emulateMedia({ colorScheme: 'light' })
     await page.setViewportSize({ width: 390, height: 740 })
     await measure()
-    const lightScreenshot = `data:image/png;base64,${(await page.screenshot({ timeout: 3000 })).toString('base64')}`
+    const lightScreenshot = `data:image/png;base64,${(await page.screenshot({ timeout: SCREENSHOT_TIMEOUT_MS })).toString('base64')}`
     return {
       screenshot,
       wideScreenshot,

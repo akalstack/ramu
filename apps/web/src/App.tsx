@@ -18,7 +18,7 @@ import { offerPairLink } from './pairLink'
 import { BackgroundActivity } from './chat/BackgroundActivity'
 import { AppUpdateButton } from './settings/AppUpdates'
 import { animatePanelChange, cancelPanelMotion } from './workspace/panelMotion'
-import { errorText } from './lib/errors'
+import { errorText, isCancelled } from './lib/errors'
 import { useSidebarWidth } from './workspace/panelLayout'
 import { t, useLanguage } from './i18n'
 import { Kbd } from '@/components/ui/kbd'
@@ -1463,7 +1463,7 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
         throw new Error(t('Save or close unsaved editor buffers before switching branches or pulling.'))
       await withGitBusy(taskId, repository.repoId, action)
     } catch (e) {
-      notifyError(errorText(e), `Git · ${repository.repoName}`)
+      if (!isCancelled(e)) notifyError(errorText(e), `Git · ${repository.repoName}`)
     } finally {
       window.dispatchEvent(new Event('ramu:git-updated'))
     }

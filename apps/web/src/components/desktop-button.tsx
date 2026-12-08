@@ -58,6 +58,17 @@ const EXPLAINED_DISABLED: Record<string, string> = {
 }
 
 /**
+ * The press keeps a button where it is. Resetting the press's vertical shift to zero would also drop a centring shift
+ * (`-translate-y-1/2`) that an overlay button such as a viewer's previous and next arrows uses for its place, so on
+ * press it dropped half its height and sprang back. A centred button keeps its centring shift while pressed instead.
+ */
+function stillOnPress(className: unknown) {
+  return typeof className === 'string' && /(^|\s)-translate-y-1\/2(\s|$)/.test(className)
+    ? 'active:not-aria-[haspopup]:-translate-y-1/2'
+    : 'active:not-aria-[haspopup]:translate-y-0'
+}
+
+/**
  * Keep desktop density and the user's font size while composing the registry Button. A press neither moves nor shrinks
  * a button: the registry nudges every button but a menu trigger down a pixel, and a scaled press made wide controls such
  * as the goal bar visibly shrink under the pointer. A full-width row takes the pressed fill instead (`RowButton`).
@@ -80,7 +91,8 @@ export function Button({
       variant={variant}
       size={size}
       className={cn(
-        'text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40 active:not-aria-[haspopup]:translate-y-0',
+        'text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40',
+        stillOnPress(className),
         variant === 'tree' ? 'font-normal' : 'font-medium',
         variant !== 'tree' &&
           variant !== 'link' &&
