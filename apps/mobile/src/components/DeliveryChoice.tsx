@@ -71,7 +71,7 @@ export function DeliveryChoice({
         <T size={font.caption} tone="text2">
           {say('How should finished work in this project be delivered? You can change this later in Delivery….')}
         </T>
-        {!ship ? <Spinner color={c.accent} /> : null}
+        {!ship ? <Spinner /> : null}
         {choices.map((choice, index) => (
           <Row
             key={choice.label}

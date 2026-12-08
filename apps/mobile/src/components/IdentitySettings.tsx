@@ -5,7 +5,7 @@ import { translate } from '@ramu/shared/i18n'
 import { IDENTITY_COLORS, parseRule, ruleText, type Identity, type IdentitySnapshot } from '@ramu/shared/identities'
 import { useStore } from '../runtime/store'
 import { showToast } from '../runtime/toast'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { ChoiceRow, RowLabel, TextRow } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, SectionLabel, Sheet, T } from './ui'
@@ -41,7 +41,6 @@ const COLOR_HEX: Record<Identity['color'], string> = {
  */
 export function IdentitySettings({ hostId, locked }: { hostId: string; locked: boolean }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const online = store.isOnline(hostId)
   const [snapshot, setSnapshot] = useState<IdentitySnapshot | null>(null)
@@ -74,7 +73,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
   const [removing, setRemoving] = useState<Identity | null>(null)
   if (!snapshot)
     return online ? (
-      <Spinner color={c.accent} style={{ padding: space.l }} />
+      <Spinner style={{ padding: space.l }} />
     ) : (
       <T tone="text2" style={{ padding: space.l }}>
         {t('Reconnect this host to see its identities.')}

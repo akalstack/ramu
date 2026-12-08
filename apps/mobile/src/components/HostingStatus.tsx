@@ -7,7 +7,7 @@ import { translate } from '@ramu/shared/i18n'
 import type { ForgeConnectionSummary, GitlabSummary } from '@ramu/shared/types'
 import { useSetupCommand } from '../runtime/setupCommand'
 import { useStore } from '../runtime/store'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { Button, Card, Divider, SectionLabel, T } from './ui'
 import { BrandIcon } from './Logos'
 
@@ -27,7 +27,6 @@ const GITHUB_SIGN_IN = 'gh auth login --hostname github.com --git-protocol https
  */
 export function HostingStatus({ hostId }: { hostId: string }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (key: string, values?: Record<string, string>) => translate(store.language, key, values)
   const words = forgeStatusText(t)
   const online = store.isOnline(hostId)
@@ -101,7 +100,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
       <Card style={{ marginHorizontal: space.l }}>
         {!summary && online && !failed ? (
           <View style={{ padding: space.m }}>
-            <Spinner color={c.accent} />
+            <Spinner />
           </View>
         ) : (
           <View style={{ padding: space.m, gap: space.s }}>

@@ -17,7 +17,6 @@ const ACTIVATION_LABELS = { always: 'Always', manual: 'Manual', paths: 'When fil
 /** Uses the host rule collection; editing text never grants agent permissions or starts work. */
 export function RulesSettings({ hostId }: { hostId: string }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (key: string) => translate(store.language, key)
   const [rules, setRules] = useState<Rule[]>([])
   const [loading, setLoading] = useState(false)
@@ -70,7 +69,7 @@ export function RulesSettings({ hostId }: { hostId: string }) {
       </T>
       {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}
       {error ? <T tone="bad">{error}</T> : null}
-      {loading ? <Spinner color={c.accent} /> : null}
+      {loading ? <Spinner /> : null}
       <View style={{ flexDirection: 'row', gap: space.s }}>
         <Button
           title={t('New rule')}

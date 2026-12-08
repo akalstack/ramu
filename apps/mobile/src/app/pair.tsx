@@ -643,7 +643,7 @@ export default function Pair() {
                     accessibilityLiveRegion="polite"
                     style={{ alignItems: 'center', gap: space.m, padding: space.xl }}
                   >
-                    <Spinner color={c.accent} />
+                    <Spinner />
                     <T weight="600" style={{ textAlign: 'center' }}>
                       {fill(t.pairPairingWith, joining)}
                     </T>
