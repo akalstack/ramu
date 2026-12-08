@@ -5806,6 +5806,10 @@ test('a tool group and a single tool open with the same animation, and a group k
   assert.equal(find(view.block(single), 'Collapse').props.open, false)
   find(view.block(single), 'Pressable').props.onPress()
   assert.equal(find(view.block(single), 'Collapse').props.open, true)
+  // Reusing the same row instance for another tool (e.g. list recycling) switches to that tool's own state.
+  const other = { ...tools[0], id: 'other', detail: 'other contents' }
+  assert.equal(find(view.block(other), 'Collapse').props.open, false)
+  assert.equal(find(view.block(single), 'Collapse').props.open, true)
 })
 
 for (const os of ['ios', 'android']) {

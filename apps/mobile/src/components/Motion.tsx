@@ -245,79 +245,38 @@ export function SentArrive({ identity, start, children }: { identity: string; st
   )
 }
 
-const COLLAPSE_MS = 220
+const COLLAPSE_MS = 120
 
 /**
- * Height and opacity disclosure motion, shared by every expandable transcript block. The content's height and the motion
- * are shared values, so opening and closing run on the UI thread from the measured height without waiting on React,
- * even while a long transcript keeps JavaScript busy. Once open, the block takes its content's own height, so work that
- * arrives in it simply appears. Content is mounted on first open and kept, so opening it again starts at once.
+ * Disclosure panel shared by every expandable transcript block, matching the desktop: it opens at its full natural
+ * height and fades in, and unmounts at once on close. Animating height with Reanimated inside a virtualized list
+ * re-measured the row on every frame and could wedge Fabric's layout or nested disclosures at zero height; pure opacity
+ * on a natural-height panel avoids layout thrash and cannot stick.
  */
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
   const reduced = useReducedMotion()
-  const [mounted, setMounted] = useState(open)
-  // Open and at rest: the content's own height, so it can grow.
-  const [natural, setNatural] = useState(open)
-  const measured = useSharedValue(0)
-  const progress = useSharedValue(open ? 1 : 0)
-  // Opening waits for the first measure, so it never starts from a guess and jumps.
-  const waiting = useRef(false)
-  const run = (to: 0 | 1) => {
-    progress.value = withTiming(
-      to,
-      { duration: reduced ? 0 : COLLAPSE_MS, easing: ReEasing.out(ReEasing.cubic) },
-      (finished) => {
-        if (finished && to === 1) scheduleOnRN(setNatural, true)
-      },
-    )
-  }
-  const first = useRef(true)
+  const opacity = useSharedValue(open ? 1 : 0)
+  const wasOpen = useRef(open)
   useEffect(() => {
-    if (first.current) {
-      first.current = false
+    const opened = open && !wasOpen.current
+    wasOpen.current = open
+    if (!open) {
+      cancelAnimation(opacity)
+      opacity.value = 0
       return
     }
-    if (open) {
-      setMounted(true)
-      if (measured.value > 0) run(1)
-      else waiting.current = true
-    } else {
-      waiting.current = false
-      setNatural(false)
-      run(0)
+    if (reduced || !opened) {
+      cancelAnimation(opacity)
+      opacity.value = 1
+      return
     }
-    // `run` reads only shared values and `reduced`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-  const style = useAnimatedStyle(
-    () => ({
-      height: natural ? ('auto' as const) : measured.value * progress.value,
-      opacity: interpolate(progress.value, [0, 0.6], [0, 1], Extrapolation.CLAMP),
-    }),
-    [natural],
-  )
-  if (!mounted) return null
-  return (
-    <Reanimated.View
-      pointerEvents={open ? 'auto' : 'none'}
-      accessibilityElementsHidden={!open}
-      importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-      style={[{ overflow: 'hidden' }, style]}
-    >
-      <View
-        onLayout={(event) => {
-          measured.value = event.nativeEvent.layout.height
-          if (waiting.current && measured.value > 0) {
-            waiting.current = false
-            run(1)
-          }
-        }}
-        style={natural ? undefined : { position: 'absolute', top: 0, left: 0, right: 0 }}
-      >
-        {children}
-      </View>
-    </Reanimated.View>
-  )
+    opacity.value = 0
+    opacity.value = withTiming(1, { duration: COLLAPSE_MS, easing: ENTER_EASING })
+    return () => cancelAnimation(opacity)
+  }, [open, reduced, opacity])
+  const style = useAnimatedStyle(() => ({ opacity: reduced ? 1 : opacity.value }), [reduced])
+  if (!open) return null
+  return <Reanimated.View style={style}>{children}</Reanimated.View>
 }
 
 /**
@@ -347,11 +306,8 @@ export function Disclosure({ open, size = 14, color }: { open: boolean; size?: n
   const reduced = useReducedMotion()
   const turn = useSharedValue(open ? 1 : 0)
   useEffect(() => {
-    turn.value = reduced
-      ? open
-        ? 1
-        : 0
-      : withTiming(open ? 1 : 0, { duration: 200, easing: ReEasing.out(ReEasing.quad) })
+    turn.value = reduced ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 150, easing: ENTER_EASING })
+    return () => cancelAnimation(turn)
   }, [open, reduced, turn])
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }))
   return (

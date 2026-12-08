@@ -214,13 +214,15 @@ function openRowsOf(chatId: string) {
 
 function useRememberedOpen(key: string): [boolean, (open: boolean | ((open: boolean) => boolean)) => void] {
   const memory = useContext(OpenRows)
-  const [open, setOpenHere] = useState(() => memory?.get(key) ?? false)
+  const [state, setState] = useState(() => ({ key, memory, open: memory?.get(key) ?? false }))
+  const open = state.key === key && state.memory === memory ? state.open : (memory?.get(key) ?? false)
   const setOpen = useCallback(
     (next: boolean | ((open: boolean) => boolean)) =>
-      setOpenHere((current) => {
+      setState((previous) => {
+        const current = previous.key === key && previous.memory === memory ? previous.open : (memory?.get(key) ?? false)
         const value = typeof next === 'function' ? next(current) : next
         memory?.set(key, value)
-        return value
+        return { key, memory, open: value }
       }),
     [key, memory],
   )

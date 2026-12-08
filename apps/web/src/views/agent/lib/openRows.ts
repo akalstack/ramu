@@ -10,11 +10,14 @@ export const OpenRows = createContext<Map<string, boolean> | null>(null)
 /** A disclosure's open state, remembered for the conversation under `key`; unnamed, it lives in the row alone. */
 export function useRememberedOpen(key: string | undefined, initial = false): [boolean, (open: boolean) => void] {
   const memory = useContext(OpenRows)
-  const [open, setOpenHere] = useState(() => (key !== undefined ? memory?.get(key) : undefined) ?? initial)
+  const read = (k: string | undefined, m: Map<string, boolean> | null) =>
+    (k !== undefined ? m?.get(k) : undefined) ?? initial
+  const [state, setState] = useState(() => ({ key, memory, open: read(key, memory) }))
+  const open = state.key === key && (key === undefined || state.memory === memory) ? state.open : read(key, memory)
   const setOpen = useCallback(
     (next: boolean) => {
       if (key !== undefined) memory?.set(key, next)
-      setOpenHere(next)
+      setState({ key, memory, open: next })
     },
     [key, memory],
   )

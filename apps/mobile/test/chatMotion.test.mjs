@@ -158,46 +158,42 @@ function harness(reduced = false) {
   }
 }
 
-test('a disclosure opens from its measured height on the UI thread, settles to its own height and closes', () => {
+test('a disclosure unmounts when closed, opens at natural height with a fade, and toggles cleanly', () => {
   const h = harness()
   const draw = (open) => h.render(h.Collapse, { open, children: 'Details' })
-  const measure = (tree, height) => tree.props.children.props.onLayout({ nativeEvent: { layout: { height } } })
   assert.equal(draw(false), null)
-  draw(true)
-  const opening = draw(true)
-  // Nothing moves until the content has a height to open to.
-  assert.ok(!h.timings.some((timing) => timing.toValue === 1))
-  measure(opening, 96)
-  assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 220))
-  h.finish()
-  const open = draw(true)
-  assert.equal(open.props.style[1].height, 'auto')
-  assert.equal(open.props.children.props.style, undefined)
+  const opened = draw(true)
+  assert.equal(opened.type, 'ReanimatedView')
+  assert.equal(opened.props.children, 'Details')
+  assert.equal(opened.props.style.height, undefined)
+  assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 120))
+  // Rerendering while open does not replay the fade.
   h.timings.length = 0
-  draw(false)
-  const closing = draw(false)
-  assert.equal(closing.props.pointerEvents, 'none')
-  assert.equal(closing.props.accessibilityElementsHidden, true)
-  assert.equal(closing.props.children.props.style.position, 'absolute')
-  assert.equal(closing.props.children.props.children, 'Details')
-  assert.ok(h.timings.some((timing) => timing.toValue === 0 && timing.duration === 220))
-  h.finish()
-  // Kept mounted and measured, so opening again starts at once.
-  h.timings.length = 0
-  assert.notEqual(draw(false), null)
-  draw(true)
-  assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 220))
+  assert.equal(draw(true).props.children, 'Details')
+  assert.equal(h.timings.length, 0)
+  // Closing unmounts immediately with no lingering height animation.
+  assert.equal(draw(false), null)
+  assert.equal(h.timings.length, 0)
+  // Reopening fades in cleanly again.
+  const reopened = draw(true)
+  assert.equal(reopened.props.children, 'Details')
+  assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 120))
+})
+
+test('a disclosure that starts open renders immediately without replaying its entrance', () => {
+  const h = harness()
+  const tree = h.render(h.Collapse, { open: true, children: 'Details' })
+  assert.equal(tree.props.style.opacity, 1)
+  assert.equal(h.timings.length, 0)
 })
 
 test('reduced motion reveals disclosures immediately instead of animating', async () => {
   const h = harness(true)
   h.render(h.Collapse, { open: false, children: 'Details' })
   await Promise.resolve()
-  h.render(h.Collapse, { open: true, children: 'Details' })
   const tree = h.render(h.Collapse, { open: true, children: 'Details' })
-  tree.props.children.props.onLayout({ nativeEvent: { layout: { height: 48 } } })
-  assert.ok(h.timings.length > 0)
-  assert.ok(h.timings.every((timing) => timing.duration === 0))
+  assert.equal(tree.props.style.opacity, 1)
+  assert.equal(h.timings.length, 0)
 })
 
 test('streaming rerenders do not restart or cancel a new block’s arrival', () => {
