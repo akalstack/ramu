@@ -19,7 +19,7 @@ import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
 import { helperActive, helperGroups, holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
-import { NO_PROJECT, goalTurnLimit } from '@ramu/shared/types'
+import { NO_PROJECT } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
 import { DeliveryReturnNotice } from '../workspace/ThreadProgress'
 import { MainChatBrief, RamuStart } from '../ramu/RamuStart'
@@ -1329,14 +1329,7 @@ export const AgentView = memo(function AgentView({
             onToggleInspector={ramuChat ? undefined : () => toggleInspector()}
             goal={
               liveGoal &&
-              !ramuChat && (
-                <GoalChip
-                  goal={liveGoal}
-                  limit={goalTurnLimit(liveGoal, preferences.goals)}
-                  open={inspectorOpen}
-                  onOpen={() => toggleInspector()}
-                />
-              )
+              !ramuChat && <GoalChip goal={liveGoal} open={inspectorOpen} onOpen={() => toggleInspector()} />
             }
             onMakePage={() =>
               void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))

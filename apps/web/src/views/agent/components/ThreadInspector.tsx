@@ -40,33 +40,22 @@ const GOAL_ROW_TONE: Record<GoalRowView['tone'], string> = {
 }
 
 /**
- * The thread's goal as a chip in its header: the target tinted by state, "Goal", and a short state or the turns run,
- * with the objective on hover. It opens the inspector, where the goal reads in full with its controls.
+ * The thread's goal as a chip in its header: the target tinted by state, "Goal", and the state unless it runs, with the
+ * objective on hover. It opens the inspector, where the goal reads in full with its controls and turn limit.
  */
 export function GoalChip({
   goal,
-  limit,
   open,
   onOpen,
 }: {
   goal: ChatGoal
-  /** The goal's turn limit, from the goal or Settings; null is no limit. */
-  limit: number | null
   /** Whether the inspector holding the full goal is open. */
   open: boolean
   onOpen: () => void
 }) {
   useLanguage()
-  const row = goalRowStatus(goal, limit)
-  // Running goals show their turns as "3/10"; every other state names itself.
-  const short =
-    row.tone === 'run'
-      ? goal.turns > 0
-        ? limit
-          ? `${goal.turns}/${limit}`
-          : t('turn {0}', { 0: goal.turns })
-        : null
-      : t(row.label, row.values)
+  const row = goalRowStatus(goal)
+  const short = row.tone === 'run' ? null : t(row.label)
   return (
     <Button
       variant="ghost"
@@ -83,10 +72,7 @@ export function GoalChip({
       <span className="text-foreground">{t('Goal')}</span>
       {short && (
         <span
-          className={cn(
-            'truncate tabular-nums',
-            row.tone === 'need' || row.tone === 'ok' ? GOAL_ROW_TONE[row.tone] : undefined,
-          )}
+          className={cn('truncate', row.tone === 'need' || row.tone === 'ok' ? GOAL_ROW_TONE[row.tone] : undefined)}
         >
           {short}
         </span>

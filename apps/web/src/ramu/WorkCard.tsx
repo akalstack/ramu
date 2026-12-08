@@ -420,12 +420,8 @@ function StripLines({ card, working, waiting }: { card: WorkCard; working: boole
           <span className="min-w-0 flex-1 truncate" title={goal.objective}>
             {goal.objective}
           </span>
-          <span className="flex-none tabular-nums">
-            {goal.status === 'active'
-              ? goal.turns
-                ? t('turn {0}', { 0: goal.turns })
-                : ''
-              : t(WORK_GOAL_LABELS[goal.status])}
+          <span className="flex-none">
+            {goal.status === 'active' ? '' : t(WORK_GOAL_LABELS[goal.status])}
             {quickFailed && <span className="text-need"> · {t('Quick check failed')}</span>}
           </span>
         </p>

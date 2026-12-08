@@ -1288,7 +1288,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Continue in a new thread. The aside stays here, and nothing is sent until you send it.':
     'Lanjutkan di thread baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
   'Same as thread': 'Sama dengan thread',
-  '{0} continuation turns': '{0} giliran lanjutan',
   'Turn limit for this goal': 'Batas giliran untuk tujuan ini',
   'Settings default ({0})': 'Bawaan Pengaturan ({0})',
   'Settings default (no limit)': 'Bawaan Pengaturan (tanpa batas)',
@@ -10702,7 +10701,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No checks ran yet.': 'Belum ada pemeriksaan yang berjalan.',
   'No goal. Type /goal to give the thread one.': 'Belum ada goal. Ketik /goal untuk memberi thread ini goal.',
   'Waiting for you below': 'Menunggu kamu di bawah',
-  'turn {0} of {1}': 'giliran {0} dari {1}',
   'Nothing in Later': 'Tidak ada yang di Nanti',
   'Put something in Later from Waiting and it comes back on its own: tomorrow, once it changes, or on a day you pick.': 'Taruh sesuatu di Nanti dari Menunggu dan ia kembali sendiri: besok, saat ada perubahan, atau di hari yang kamu pilih.',
   'Nothing learned yet': 'Belum ada yang dipelajari',
@@ -10861,4 +10859,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tanya dulu meminta izin sebelum tiap panggilan, Izinkan berjalan tanpa bertanya, Mati menyembunyikannya.',
   'Goal: {0}': 'Goal: {0}',
   'Close · Undo stays in Changes': 'Tutup · Undo tetap ada di Perubahan',
+  'Goal needs you': 'Goal perlu tindakanmu',
+  'It stopped at its turn limit before it was finished': 'Goal berhenti di batas giliran sebelum selesai',
 }

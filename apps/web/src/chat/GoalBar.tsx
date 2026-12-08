@@ -20,7 +20,7 @@ import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
-import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
+import { GOAL_LIMIT_CHOICES, goalLimitNotice, type ChatGoal } from '@ramu/shared/types'
 import { type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown, Menu } from '../Menu'
@@ -55,7 +55,6 @@ function GoalDetails({
 }) {
   const { preferences } = useAppSettings()
   const fallback = preferences.goals.maxTurns
-  const limit = goalTurnLimit(goal, preferences.goals)
   const value = goal.maxTurns === undefined ? 'default' : goal.maxTurns === null ? 'none' : String(goal.maxTurns)
   const reason = goalReason(goal.reason)
   return (
@@ -66,9 +65,9 @@ function GoalDetails({
       <GoalFacts goal={goal} />
       {goal.status !== 'completed' && <GoalQuickCheck goal={goal} onToggle={onQuickCheck} />}
       <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">
-        {onLimit ? (
+        {onLimit && (
           <>
-            {t('{0} continuation turns', { '0': goal.turns })} ·
+            {t('Turn limit')}
             {/* This goal only: Settings keep the limit every other goal starts with. */}
             <Dropdown
               label={t('Turn limit for this goal')}
@@ -90,10 +89,6 @@ function GoalDetails({
               className="h-6! min-h-6! w-auto! min-w-0! text-caption"
             />
           </>
-        ) : limit === null ? (
-          t('{0} continuation turns · no limit', { '0': goal.turns })
-        ) : (
-          t('{0} continuation turns · limit {1}', { '0': goal.turns, '1': limit })
         )}
         {isLimitHold(goal) && goal.retryAt ? ` · ${t('Resumes around {0}', { '0': resumeTime(goal.retryAt) })}` : ''}
       </span>
@@ -188,12 +183,12 @@ export function GoalLimitNote({
       className="provider-wait flex flex-wrap items-center gap-2 min-h-7 px-1 text-caption"
     >
       <CircleAlert size={14} className="flex-none text-need" aria-hidden="true" />
-      <strong className="flex-none font-medium text-need">{t('Goal turn limit reached')}</strong>
+      <strong className="flex-none font-medium text-need">{t('Goal needs you')}</strong>
       <span className="min-w-48 flex-1 break-words text-muted-foreground">
-        {t('Stopped after {0} automatic turns, before the goal was finished', { '0': notice.turns })}
+        {t('It stopped at its turn limit before it was finished')}
       </span>
       <Button size="xs" className="h-6 min-h-6 flex-none px-2 py-0 text-caption" disabled={readOnly} onClick={onResume}>
-        {t('Continue for {0} more turns', { '0': notice.more })}
+        {t('Resume')}
       </Button>
       <Menu
         disabled={readOnly}

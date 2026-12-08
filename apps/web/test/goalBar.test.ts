@@ -157,26 +157,24 @@ it('shows a long objective and reason whole but clamped, with line breaks kept, 
   expect(html).toContain(reason)
   expect(html.match(/-webkit-line-clamp:6/g)).toHaveLength(2)
   expect(html.match(/whitespace-pre-wrap[^"]*select-text/g)).toHaveLength(2)
-  expect(html).toContain('continuation turns')
+  expect(html).not.toContain('continuation turns')
 })
 
-it('shows the goal as a chip with its turns while it runs and its state otherwise', () => {
-  const initial = renderToStaticMarkup(
-    createElement(GoalChip, { goal: goal({ turns: 0, status: 'active' }), limit: 10, open: false, onOpen: vi.fn() }),
-  )
-  expect(initial).toContain('Goal')
-  expect(initial).not.toContain('0/10')
-
+it('shows the goal as a chip with its state, never its turns', () => {
   const running = renderToStaticMarkup(
-    createElement(GoalChip, { goal: goal({ turns: 3, status: 'active' }), limit: 10, open: true, onOpen: vi.fn() }),
+    createElement(GoalChip, { goal: goal({ turns: 3, status: 'active' }), open: true, onOpen: vi.fn() }),
   )
-  expect(running).toContain('3/10')
+  expect(running).toContain('Goal')
+  expect(running.replace(/<[^>]*>/g, '')).toBe('Goal')
   expect(running).toContain('aria-pressed="true"')
 
-  const blocked = renderToStaticMarkup(
-    createElement(GoalChip, { goal: goal({ turns: 2, status: 'blocked' }), limit: 10, open: false, onOpen: vi.fn() }),
-  )
-  expect(blocked).toContain('Needs input')
+  for (const status of ['blocked', 'turn-limit'] as const) {
+    const waiting = renderToStaticMarkup(
+      createElement(GoalChip, { goal: goal({ turns: 20, status }), open: false, onOpen: vi.fn() }),
+    )
+    expect(waiting).toContain('Needs you')
+    expect(waiting.replace(/<[^>]*>/g, '')).toBe('GoalNeeds you')
+  }
 })
 
 it('caps checks and changed files in the desktop thread inspector, cleaning non-checks and putting failures first', () => {
