@@ -14,7 +14,6 @@ import { t, useLanguage, formatLocale } from '../i18n'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { InlineLink } from '@/components/inline-action'
-import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { cn } from 'cn'
 import { Eye, EyeOff, Gauge } from '@/icons'
@@ -410,14 +409,14 @@ function ProviderLogins({
           </span>
         )}
       </header>
-      <div className="flex flex-col overflow-hidden rounded-(--radius-m) bg-fill">
+      <div className="flex flex-col overflow-hidden rounded-(--radius-l) bg-fill">
         {rows.map((row, index) => {
           const readings = [...row.readings].sort((a, b) => windowOrder(a) - windowOrder(b))
           return (
             <div
               key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}
               className={cn(
-                'grid items-start gap-x-6 gap-y-2.5 px-3.5 py-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]',
+                'grid items-start gap-x-6 gap-y-2.5 px-4 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]',
                 index > 0 && 'border-t border-line',
               )}
             >
@@ -425,24 +424,12 @@ function ProviderLogins({
                 <span className="truncate text-control" title={row.name}>
                   {row.name}
                 </span>
+                {/* The plan and whether this host uses it, as one quiet line rather than a pair of badges. */}
                 {(row.inUse || row.plan) && (
-                  <span className="flex flex-wrap items-center gap-1">
-                    {row.inUse && (
-                      <Badge
-                        variant="secondary"
-                        className="h-auto rounded-(--radius-s) bg-brand/15 px-1.5 py-0 text-caption font-normal text-brand"
-                      >
-                        {t('In use')}
-                      </Badge>
-                    )}
-                    {row.plan && (
-                      <Badge
-                        variant="secondary"
-                        className="h-auto rounded-(--radius-s) bg-hover px-1.5 py-0 text-caption font-normal text-muted-foreground"
-                      >
-                        {capitalize(row.plan)}
-                      </Badge>
-                    )}
+                  <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+                    {row.plan && <span className="truncate">{capitalize(row.plan)}</span>}
+                    {row.plan && row.inUse && <span aria-hidden="true">·</span>}
+                    {row.inUse && <span className="flex-none text-brand">{t('In use')}</span>}
                   </span>
                 )}
                 {multiHost && <LoginHosts where={row.where} />}
@@ -453,7 +440,8 @@ function ProviderLogins({
                 )}
               </div>
               {readings.length ? (
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-x-4 gap-y-3">
+                // Two even columns whatever a login reports, so a lone weekly window lines up with the others' windows.
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3">
                   {readings.map((reading) => (
                     <WindowMeter key={`${reading.window}:${reading.scope ?? ''}`} reading={reading} />
                   ))}
