@@ -78,6 +78,7 @@ export function TaskRow({
   hideHost = false,
   onOpen,
   wide,
+  chat,
 }: {
   task: Task
   projectName?: string
@@ -105,6 +106,11 @@ export function TaskRow({
    * on hover, so the columns stay lined up down the list.
    */
   wide?: { icon?: string }
+  /**
+   * A chat's thread in Ramu's sidebar tree. The chat decides when it shows as chosen and how it opens, so Ramu's page
+   * stays around it; the row itself, its menu, renaming and actions are the same as every other sidebar thread's.
+   */
+  chat?: { selected: boolean; open: () => void }
 }) {
   useLanguage()
   const ws = useRowStore()
@@ -131,7 +137,9 @@ export function TaskRow({
   const refresh = () => ws?.refresh() ?? Promise.resolve()
   const forget = () => ws?.forgetTask(task.id)
   const open = () => {
-    if (onScreen) ws?.openTask(task.id)
+    if (chat && openable) chat.open()
+    else if (chat) return
+    else if (onScreen) ws?.openTask(task.id)
     else if (openable) select(host.id, { kind: 'task', taskId: task.id })
     else return
     onOpen?.()
@@ -160,12 +168,13 @@ export function TaskRow({
   const sharedWorktree =
     !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId)
   const [error, setError] = useState<string | null>(null)
-  const active = onScreen && ws?.ui.activeTaskId === task.id && !ws.composing
+  const active = chat ? chat.selected : onScreen && ws?.ui.activeTaskId === task.id && !ws.composing
   const archived = task.status === 'archived'
   const done = !!task.doneAt
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
-  const agents = hideAgents ? null : <AgentStack task={task} />
+  // A chat's tree is narrow: its rows keep to the title, the mark and the time, with where the work lands under them.
+  const agents = hideAgents || chat ? null : <AgentStack task={task} />
   // Small marks (origin, review, pin, pull request or worktree) sit just before the agents in one icon group at the row's
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
   const waiting = useWaitingMessages(task.id, host.id)
@@ -708,7 +717,12 @@ export function TaskRow({
               <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
-                  <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly={line !== undefined}>
+                  <TaskEnd
+                    task={task}
+                    unread={!!ws?.unread.has(task.id)}
+                    done={done}
+                    timeOnly={line !== undefined || !!chat}
+                  >
                     <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
                       {actionButtons}
                     </span>
@@ -765,7 +779,7 @@ export function TaskRow({
                   </span>
                 )}
               </span>
-              <NeedsYouAction task={task} disabled={unavailable} />
+              {!chat && <NeedsYouAction task={task} disabled={unavailable} />}
             </>
           )}
         </HoverCardTrigger>

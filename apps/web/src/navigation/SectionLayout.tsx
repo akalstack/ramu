@@ -98,6 +98,7 @@ export function ListGroup({
   count,
   children,
   actions,
+  sticky = false,
 }: {
   id: string
   title: string
@@ -105,20 +106,25 @@ export function ListGroup({
   count?: number
   children: ReactNode
   actions?: ReactNode
+  /** The title stays at the top while the group's rows scroll under it (32px tall, for rows sticking beneath it). */
+  sticky?: boolean
 }) {
   const { open, setOpen } = useSharedSidebarSection(`section:list:${id}`)
+  const head = (
+    <SectionHead
+      title={title}
+      icon={icon}
+      count={count}
+      open={open}
+      onToggle={() => setOpen(!open)}
+      controls={`list-${id}`}
+    >
+      {actions}
+    </SectionHead>
+  )
   return (
     <div>
-      <SectionHead
-        title={title}
-        icon={icon}
-        count={count}
-        open={open}
-        onToggle={() => setOpen(!open)}
-        controls={`list-${id}`}
-      >
-        {actions}
-      </SectionHead>
+      {sticky ? <div className="sticky top-0 z-[2] bg-(--sidebar)">{head}</div> : head}
       <Collapse open={open} id={`list-${id}`} className="flex flex-col gap-0.5">
         {children}
       </Collapse>

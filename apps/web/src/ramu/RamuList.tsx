@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { StatusGlyph } from '@/components/status-glyph'
 import {
   DndContext,
@@ -16,10 +16,10 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from 'cn'
 import { useQuery } from '@tanstack/react-query'
-import type { Computer, RamuTopic, Task, TopicFolder } from '@ramu/shared/types'
+import type { Computer, Project, RamuTopic, Task, TopicFolder } from '@ramu/shared/types'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
-import { chatRowStatus, statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { chatRowStatus } from '@ramu/shared/chat/threadStatus'
 import { originOfSection } from '@ramu/shared/navigation'
 import { sectionOf } from '@ramu/shared/sections'
 import { BrandIcon } from '@/components/brand-icon'
@@ -35,7 +35,7 @@ import { Row } from '@/components/list-row'
 import { SearchField } from '@/components/search-field'
 import { openThread } from '../navigation/openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
-import { chatThreadGroups, chatThreadLine } from '@ramu/shared/chat/chatThreads'
+import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
 import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
@@ -43,7 +43,11 @@ import { topicUnread } from './channelTopics'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
-import { useWorkspace, useWorkspaceOf, type WorkspaceApi } from '../workspace/workspace'
+import { HostScope, useWorkspace, type WorkspaceApi } from '../workspace/workspace'
+import { TaskRow } from '../sidebar/projects/TaskRow'
+import { useHostThreads } from '../work/hostThreads'
+import { threadProjectName } from '../sidebar/projects/threadLists'
+import { NO_PROJECT } from '@ramu/shared/types'
 import { ownHostId } from '../hosts'
 import { TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
 import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
@@ -116,17 +120,25 @@ type HostCounts = ReturnType<typeof topicNeedsYou>
 function MainChatRow({ waiting, selected, onOpen }: { waiting: boolean; selected?: boolean; onOpen: () => void }) {
   useLanguage()
   return (
-    <Row
-      height="nav"
-      lead={<MessageSquare size={15} strokeWidth={1.6} />}
-      title={t('Main chat')}
-      meta={waiting ? <StatusGlyph status="needs-you" size={12} /> : undefined}
-      selected={selected}
-      className="hover:bg-(--row-hover)"
-      onClick={onOpen}
-    />
+    <div className={CHAT_ROW_CLASS}>
+      <Row
+        height="nav"
+        lead={<MessageSquare size={15} strokeWidth={1.6} />}
+        title={t('Main chat')}
+        meta={waiting ? <StatusGlyph status="needs-you" size={12} /> : undefined}
+        selected={selected}
+        className="hover:bg-(--row-hover)"
+        onClick={onOpen}
+      />
+    </div>
   )
 }
+
+/**
+ * A chat's row stays under its host's title while its threads scroll under it, until the next chat takes its place. Its
+ * fill is the sidebar's, so the rows scrolling by don't show through; a chosen or pointed-at row paints over it.
+ */
+const CHAT_ROW_CLASS = 'sticky top-8 z-[1] bg-(--sidebar)'
 
 /** The indent of a chat's threads under its row. */
 const THREADS_UNDER_CLASS = 'flex flex-col gap-0.5 pl-4 empty:hidden'
@@ -151,7 +163,8 @@ const hostTitle = (host: Computer) => (host.status === 'offline' ? t('{0} · off
 function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostCounts; query: string }) {
   useLanguage()
   const { select } = useHostSelection()
-  const store = useWorkspaceOf(host.id)
+  // The host's threads from its store once loaded, else from its last known overview, so they list before it is opened.
+  const source = useHostThreads([host])[0]!
   const all = useRamuTopics(host.id, host.status !== 'offline').data ?? []
   const open = (topicId: string | null) => {
     selectTopic(host.id, topicId)
@@ -159,39 +172,40 @@ function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostC
   }
   const openTask = (taskId: string) => select(host.id, { kind: 'task', taskId })
   const visible = all.filter(
-    (entry) => matches(entry.title, query) || (!!store && chatThreads(store.tasks, entry, all, query).length > 0),
+    (entry) => matches(entry.title, query) || chatThreads(source.tasks, entry, all, query).length > 0,
   )
   const chat = (entry: RamuTopic) => (
-    <Fragment key={entry.id}>
-      <Row
-        height="nav"
-        lead={
-          <TopicIcon goal={false}>
-            {entry.icon ? (
-              <span className="text-[13px] leading-none">{entry.icon}</span>
-            ) : isChannelTopic(entry) ? (
-              <MessagesSquare />
-            ) : (
-              <Hash />
-            )}
-          </TopicIcon>
-        }
-        title={entry.title}
-        meta={(counts.topics[entry.id] ?? 0) > 0 ? <StatusGlyph status="needs-you" size={12} /> : undefined}
-        className="hover:bg-(--row-hover)"
-        onClick={() => open(entry.id)}
-      />
-      {store && (
-        <div className={THREADS_UNDER_CLASS}>
-          <ChatThreads store={store} chat={entry} topics={all} query={query} onOpen={openTask} />
-        </div>
-      )}
-    </Fragment>
+    <div key={entry.id}>
+      <div className={CHAT_ROW_CLASS}>
+        <Row
+          height="nav"
+          lead={
+            <TopicIcon goal={false}>
+              {entry.icon ? (
+                <span className="text-[13px] leading-none">{entry.icon}</span>
+              ) : isChannelTopic(entry) ? (
+                <MessagesSquare />
+              ) : (
+                <Hash />
+              )}
+            </TopicIcon>
+          }
+          title={entry.title}
+          meta={(counts.topics[entry.id] ?? 0) > 0 ? <StatusGlyph status="needs-you" size={12} /> : undefined}
+          className="hover:bg-(--row-hover)"
+          onClick={() => open(entry.id)}
+        />
+      </div>
+      <div className={THREADS_UNDER_CLASS}>
+        <ChatThreads source={source} host={host.id} chat={entry} topics={all} query={query} onOpen={openTask} />
+      </div>
+    </div>
   )
   const channels = visible.filter(isChannelTopic)
   return (
     <ListGroup
       id={`chats:${host.id}`}
+      sticky
       title={hostTitle(host)}
       icon={Monitor}
       actions={
@@ -206,12 +220,12 @@ function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostC
         )
       }
     >
-      <MainChatRow waiting={counts.main > 0} onOpen={() => open(null)} />
-      {store && (
+      <div>
+        <MainChatRow waiting={counts.main > 0} onOpen={() => open(null)} />
         <div className={THREADS_UNDER_CLASS}>
-          <ChatThreads store={store} chat={null} topics={all} query={query} onOpen={openTask} />
+          <ChatThreads source={source} host={host.id} chat={null} topics={all} query={query} onOpen={openTask} />
         </div>
-      )}
+      </div>
       {visible.filter((entry) => !isChannelTopic(entry)).map(chat)}
       {channels.length > 0 && (
         <>
@@ -310,36 +324,38 @@ function HostChats({
     const entry = byId.get(id)!
     const kind = entry.channels.map((binding) => kinds.get(binding.channelId)).find(Boolean)
     return (
-      <Fragment key={entry.id}>
-        <TopicRow
-          topic={entry}
-          draggable={!viewOnly}
-          depth={depth}
-          icon={
-            <TopicIcon goal={ws.task(entry.taskId)?.goalState?.status === 'active'}>
-              {kind ? (
-                <BrandIcon brand={kind} size={13} />
-              ) : entry.icon ? (
-                <span className="text-[13px] leading-none">{entry.icon}</span>
-              ) : isChannelTopic(entry) ? (
-                <MessagesSquare />
-              ) : (
-                <Hash />
-              )}
-            </TopicIcon>
-          }
-          status={topicStatus(entry)}
-          active={ws.task(entry.taskId)?.lastActiveAt}
-          attention={(counts.topics[entry.id] ?? 0) > 0}
-          unread={unread(entry)}
-          selected={onRamu && topic?.id === entry.id && !threadOpen}
-          onOpen={() => {
-            if (!dragged.current) openChat(entry.id)
-          }}
-        />
+      <div key={entry.id}>
+        <div className={CHAT_ROW_CLASS}>
+          <TopicRow
+            topic={entry}
+            draggable={!viewOnly}
+            depth={depth}
+            icon={
+              <TopicIcon goal={ws.task(entry.taskId)?.goalState?.status === 'active'}>
+                {kind ? (
+                  <BrandIcon brand={kind} size={13} />
+                ) : entry.icon ? (
+                  <span className="text-[13px] leading-none">{entry.icon}</span>
+                ) : isChannelTopic(entry) ? (
+                  <MessagesSquare />
+                ) : (
+                  <Hash />
+                )}
+              </TopicIcon>
+            }
+            status={topicStatus(entry)}
+            active={ws.task(entry.taskId)?.lastActiveAt}
+            attention={(counts.topics[entry.id] ?? 0) > 0}
+            unread={unread(entry)}
+            selected={onRamu && topic?.id === entry.id && !threadOpen}
+            onOpen={() => {
+              if (!dragged.current) openChat(entry.id)
+            }}
+          />
+        </div>
         <div className={THREADS_UNDER_CLASS} style={{ marginLeft: depth * 14 }}>
           <ChatThreads
-            store={ws}
+            source={{ store: ws, tasks: ws.tasks, projects: ws.projects }}
             chat={entry}
             topics={topics}
             query={query}
@@ -347,7 +363,7 @@ function HostChats({
             onOpen={(taskId) => openTask(taskId, entry)}
           />
         </div>
-      </Fragment>
+      </div>
     )
   }
   return (
@@ -363,24 +379,27 @@ function HostChats({
           folder first, then folders with their topics under them; then its Channels. */}
         <ListGroup
           id={`chats:${host.id}`}
+          sticky
           title={title}
           icon={many ? Monitor : undefined}
           actions={!viewOnly && <NewTopicButton label={t('New topic')} onClick={() => newTopic()} />}
         >
-          <MainChatRow
-            waiting={counts.main > 0}
-            selected={onRamu && !topic && !threadOpen}
-            onOpen={() => openChat(null)}
-          />
-          <div className={THREADS_UNDER_CLASS}>
-            <ChatThreads
-              store={ws}
-              chat={null}
-              topics={topics}
-              query={query}
-              selected={onRamu ? ws.ui.activeTaskId : null}
-              onOpen={(taskId) => openTask(taskId, null)}
+          <div>
+            <MainChatRow
+              waiting={counts.main > 0}
+              selected={onRamu && !topic && !threadOpen}
+              onOpen={() => openChat(null)}
             />
+            <div className={THREADS_UNDER_CLASS}>
+              <ChatThreads
+                source={{ store: ws, tasks: ws.tasks, projects: ws.projects }}
+                chat={null}
+                topics={topics}
+                query={query}
+                selected={onRamu ? ws.ui.activeTaskId : null}
+                onOpen={(taskId) => openTask(taskId, null)}
+              />
+            </div>
           </div>
           {/* A topic dragged out of a channel group lands here even while the host has no other topic. */}
           <DropArea id="top">
@@ -433,20 +452,27 @@ function chatThreads(tasks: Task[], chat: RamuTopic | null, topics: RamuTopic[],
 }
 
 /**
- * The threads a chat looks after, under its row: what needs the person leads, then what runs. Finished threads stay
- * out of the tree (the chat and Work list them) unless the filter asks for them, so a chat's row reads as what is live
- * there. A thread belongs to one chat, so its reports go to one place. Opening one keeps Ramu's page around it, so the
- * chat is one click back.
+ * The threads a chat looks after, under its row: what needs the person leads, then what runs, then what is finished, so
+ * every thread of the chat is one look away. Archived threads stay out (Work lists them). A thread belongs to one chat,
+ * so its reports go to one place. Opening one keeps Ramu's page around it, so the chat is one click back. Each row is
+ * the app's one thread row, with its menu, renaming and actions.
  */
+/** How many threads a chat lists before the rest wait behind Show more. */
+const CHAT_THREADS_SHOWN = 5
+
 function ChatThreads({
-  store,
+  source,
+  host,
   chat,
   topics,
   query,
   selected = null,
   onOpen,
 }: {
-  store: WorkspaceApi
+  /** The host's threads and projects, and its store once loaded (another host's lists from its overview until then). */
+  source: { store: WorkspaceApi | null; tasks: Task[]; projects: Project[] }
+  /** Another host's chat: its rows act through that host. */
+  host?: string
   chat: RamuTopic | null
   topics: RamuTopic[]
   query: string
@@ -455,29 +481,42 @@ function ChatThreads({
   onOpen: (taskId: string) => void
 }) {
   useLanguage()
-  const groups = chatThreadGroups(chatThreads(store.tasks, chat, topics, query))
-  const shown = groups.filter((group) => !!query.trim() || group.key !== 'finished').flatMap((group) => group.threads)
-  return (
+  const own = chatThreads(source.tasks, chat, topics, query).filter((task) => task.status !== 'archived')
+  const live = chatThreadGroups(own).flatMap((group) => group.threads)
+  const listed = new Set(live.map((task) => task.id))
+  const shown = [...live, ...own.filter((task) => !listed.has(task.id)).sort((a, b) => b.lastActiveAt - a.lastActiveAt)]
+  const [more, setMore] = useState(false)
+  // A chat lists its first few threads; the rest wait behind one row, so a busy chat doesn't push the others away. A
+  // filter, or the thread on screen further down, shows them all.
+  const all = more || !!query.trim() || shown.slice(CHAT_THREADS_SHOWN).some((task) => task.id === selected)
+  const hidden = all ? 0 : Math.max(0, shown.length - CHAT_THREADS_SHOWN)
+  const rows = (
     <>
-      {shown.map((task) => {
-        const state = threadStatus(task, store.unread.has(task.id), task.goalState)
-        const line = chatThreadLine(task)
-        const detail = line ? [t(line.label, line.values), line.detail].filter(Boolean).join(' ') : undefined
-        return (
-          <Row
-            key={task.id}
-            height="nav"
-            lead={<StatusGlyph status={state ? statusKind(state) : 'idle'} size={14} />}
-            title={task.title}
-            meta={timeAgo(task.lastActiveAt)}
-            tooltip={detail ? `${task.title}\n${detail}` : task.title}
-            selected={selected === task.id}
-            className={cn('hover:bg-(--row-hover)', store.unread.has(task.id) && '[&_.row-title]:font-medium')}
-            onClick={() => onOpen(task.id)}
-          />
-        )
-      })}
+      {shown.slice(0, hidden ? CHAT_THREADS_SHOWN : undefined).map((task) => (
+        <TaskRow
+          key={task.id}
+          task={task}
+          projectName={task.projectId === NO_PROJECT ? undefined : threadProjectName(source.projects, task.projectId)}
+          hideHost
+          chat={{ selected: selected === task.id, open: () => onOpen(task.id) }}
+        />
+      ))}
+      {(hidden > 0 || (more && shown.length > CHAT_THREADS_SHOWN && !query.trim())) && (
+        <Row
+          height="nav"
+          title={hidden ? t('Show {0} more', { 0: hidden }) : t('Show less')}
+          className="hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-muted-foreground"
+          onClick={() => setMore(!more)}
+        />
+      )}
     </>
+  )
+  return host ? (
+    <HostScope host={host} store={source.store}>
+      {rows}
+    </HostScope>
+  ) : (
+    <>{rows}</>
   )
 }
 
