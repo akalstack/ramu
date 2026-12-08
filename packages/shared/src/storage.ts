@@ -139,6 +139,56 @@ export function isSafeToFree(item: StorageItem): boolean {
   }
 }
 
+const HOUR = 3_600_000
+/** A finished thread's build caches go once nobody wrote in it for this long, in case the person looks at once. */
+export const RECLAIM_CACHE_MS = HOUR
+/** A finished thread's worktree, all of it pushed or merged, goes once nobody wrote in it for this long. */
+export const RECLAIM_WORKTREE_MS = 24 * HOUR
+/** With the disk low, an open thread's build caches go too once nobody wrote in it for this long. */
+export const RECLAIM_IDLE_CACHE_MS = 24 * HOUR
+
+/** What reclaim knows of a thread beyond the measurement: when someone last wrote in it, and whether it is pinned. */
+export interface ReclaimThread {
+  lastActiveAt: number
+  pinned: boolean
+}
+
+/**
+ * What Ramu frees by itself, never anything holding work not committed and pushed: the build caches of a thread that is
+ * archived, done or landed an hour after anyone last wrote in it, and its worktree a day after once every change in it
+ * is on a remote or the default branch. With the disk low, the caches of open threads idle for a day and of folders no
+ * thread uses go too. A busy, shared or pinned thread's folders stay; `threads` is read now, the items may be minutes
+ * old, and freeing checks each again.
+ */
+export function reclaimable(
+  items: readonly StorageItem[],
+  threads: ReadonlyMap<string, ReclaimThread>,
+  low: boolean,
+  now: number,
+): string[] {
+  const finished = (state: StorageThreadState | undefined) =>
+    state === 'archived' || state === 'done' || state === 'landed'
+  const chosen = items.filter((item) => {
+    if (!item.removable || item.busy) return false
+    if (item.thread === 'none') return low && item.category === 'build-cache'
+    const thread = item.taskId ? threads.get(item.taskId) : undefined
+    if (!thread || thread.pinned) return false
+    const idle = now - thread.lastActiveAt
+    if (item.category === 'build-cache')
+      return finished(item.thread) ? idle >= RECLAIM_CACHE_MS : low && idle >= RECLAIM_IDLE_CACHE_MS
+    return item.category === 'worktree' && isSafeToFree(item) && idle >= RECLAIM_WORKTREE_MS
+  })
+  // A cache inside a worktree that goes, goes with it.
+  const trees = chosen.filter((item) => item.category === 'worktree')
+  return chosen
+    .filter(
+      (item) =>
+        item.category !== 'build-cache' ||
+        !trees.some((tree) => item.path === tree.path || item.path.startsWith(`${tree.path}/`)),
+    )
+    .map((item) => item.id)
+}
+
 /** Free up space starts with the safe items checked; anything holding unsaved work is never checked for the person. */
 export const preselected = (items: readonly StorageItem[]): string[] =>
   items.filter((item) => isSafeToFree(item) && !hasUnsavedWork(item)).map((item) => item.id)

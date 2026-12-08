@@ -707,7 +707,8 @@ const db = (() => {
 })()
 const root = process.env.RAMU_WORKTREES ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
-const workspace = new Workspace(db, root)
+// A folder the person chose holds every worktree; by default a project on another volume gets them on that volume.
+const workspace = new Workspace(db, root, !process.env.RAMU_WORKTREES)
 // Finished threads whose turn was still running when they were marked done or archived left their empty folder.
 try {
   workspace.removeEmptyFinishedThreadFolders()
@@ -1292,6 +1293,7 @@ const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
 const storage = new StorageService({
   userData,
   worktreesRoot: root,
+  worktreeRoots: () => workspace.worktreeRoots(),
   trashRoot: join(ramuFolder(), '.trash'),
   otherCaches: [join(root, '..', 'landers')],
   threads: () => {
@@ -1320,6 +1322,8 @@ const storage = new StorageService({
           done: task.doneAt != null,
           busy,
           shared: tasks.some((other) => other.id !== task.id && other.workspaceId === task.workspaceId),
+          lastActiveAt: task.lastActiveAt,
+          pinned: task.pinnedAt !== null,
           worktrees,
         },
       ]

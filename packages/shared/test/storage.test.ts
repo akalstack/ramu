@@ -11,6 +11,7 @@ import {
   needsConfirmation,
   parseDu,
   preselected,
+  reclaimable,
   selectedBytes,
   storageFreeDecision,
   type StorageItem,
@@ -170,4 +171,46 @@ it('raises one low-disk row per host in Needs you, as bad once critical', () => 
   expect(rows.map((row) => row.kind)).toEqual(['low-disk'])
   expect(briefRowLook(rows[0]!)).toEqual({ mark: 'disk', tone: 'bad' })
   expect(lowDiskDetail(low).map((line) => line.text)).toEqual(['{0} free of {1}', '{0} can be freed safely'])
+})
+
+it('reclaims finished threads’ caches after an hour and saved worktrees after a day, open ones only when low', () => {
+  const HOUR = 3_600_000
+  const now = 100 * HOUR
+  const at = (hoursAgo: number, pinned = false) => ({ lastActiveAt: now - hoursAgo * HOUR, pinned })
+  const tree = (taskId: string, over: Partial<StorageItem> = {}) =>
+    worktree({ taskId, path: `/w/${taskId}`, ...over, id: `worktree:${taskId}` })
+  const cacheOf = (taskId: string, over: Partial<StorageItem> = {}) =>
+    cache({ taskId, path: `/w/${taskId}/node_modules`, id: `cache:${taskId}`, ...over })
+  const items = [
+    tree('done', { thread: 'done' }),
+    cacheOf('done', { thread: 'done' }),
+    tree('unsaved', { work: 'uncommitted' }),
+    cacheOf('unsaved'),
+    tree('recent', { thread: 'landed' }),
+    cacheOf('recent', { thread: 'landed' }),
+    tree('open', { thread: 'active', removable: false }),
+    cacheOf('open', { thread: 'active' }),
+    cacheOf('pinned'),
+    cacheOf('busy', { busy: true }),
+    cache({ id: 'cache:/w/left/dist', path: '/w/left/dist', taskId: undefined, thread: 'none' }),
+  ]
+  const threads = new Map([
+    ['done', at(30)],
+    ['unsaved', at(30)],
+    ['recent', at(2)],
+    ['open', at(30)],
+    ['pinned', at(30, true)],
+    ['busy', at(30)],
+  ])
+  // The done thread's worktree takes its cache with it; unsaved work keeps its worktree, losing only the cache.
+  expect(reclaimable(items, threads, false, now)).toEqual(['worktree:done', 'cache:unsaved', 'cache:recent'])
+  expect(reclaimable(items, threads, true, now)).toEqual([
+    'worktree:done',
+    'cache:unsaved',
+    'cache:recent',
+    'cache:open',
+    'cache:/w/left/dist',
+  ])
+  // Within the hour nothing of a finished thread goes, and a thread gone from the list keeps everything.
+  expect(reclaimable(items, new Map([['done', at(0.5)]]), true, now)).toEqual(['cache:/w/left/dist'])
 })

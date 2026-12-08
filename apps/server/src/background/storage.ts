@@ -9,6 +9,7 @@ import {
   isLowDisk,
   parseDu,
   preselected,
+  reclaimable,
   selectedBytes,
   STORAGE_CATEGORY_LABEL,
   type LowDisk,
@@ -39,12 +40,18 @@ export interface StorageThread {
   busy: boolean
   /** Another thread shares its worktrees, so removing them is that thread's loss too. */
   shared: boolean
+  /** When someone last wrote in it, so reclaim waits for a thread that just finished. */
+  lastActiveAt: number
+  pinned: boolean
   worktrees: { cwd: string }[]
 }
 
 export interface StorageHost {
   userData: string
+  /** The default worktrees folder, on the disk whose free space is watched. */
   worktreesRoot: string
+  /** Every worktrees folder, the default one and those on other volumes; the default alone when not given. */
+  worktreeRoots?(): string[]
   trashRoot: string
   /** Folders Ramu keeps beside its worktrees, such as the lander's checkouts, counted as caches. */
   otherCaches: string[]
@@ -62,6 +69,9 @@ const LOW_REMEASURE_MS = 30 * 60_000
 const DISK_FRESH_MS = 5000
 const DISK_CHECK_MS = 60_000
 const DU_TIMEOUT_MS = 5 * 60_000
+/** How often Ramu frees finished threads' caches and worktrees by itself, and how often while the disk is low. */
+const RECLAIM_EVERY_MS = 60 * 60_000
+const LOW_RECLAIM_EVERY_MS = 15 * 60_000
 /** Logs rotated away, such as `background.log.1`; the current log is open and stays. */
 const ROTATED_LOG = /\.log\.\d+$/
 const LOG = /\.log(\.\d+)?$/
@@ -191,6 +201,9 @@ export class StorageService {
   private measuring: Promise<void> | null = null
   private disk: { at: number; value: StorageDisk | null } | null = null
   private timer?: NodeJS.Timeout
+  private reclaiming: Promise<StorageFreeResult | null> | null = null
+  /** The first reclaim waits a few minutes after start, so a restart does not race threads resuming their work. */
+  private reclaimedAt: number
   /** Repositories found for leftover worktrees, by worktree folder. */
   private leftovers = new Map<string, string>()
 
@@ -198,10 +211,16 @@ export class StorageService {
     private readonly host: StorageHost,
     private readonly measureSizes: typeof sizes = sizes,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.reclaimedAt = this.now() - RECLAIM_EVERY_MS + 5 * 60_000
+  }
+
+  private worktreeRoots(): string[] {
+    return this.host.worktreeRoots?.() ?? [this.host.worktreesRoot]
+  }
 
   private roots(): string[] {
-    return [this.host.worktreesRoot, this.host.userData, this.host.trashRoot, ...this.host.otherCaches].map((root) =>
+    return [...this.worktreeRoots(), this.host.userData, this.host.trashRoot, ...this.host.otherCaches].map((root) =>
       resolve(root),
     )
   }
@@ -239,7 +258,10 @@ export class StorageService {
   private async checkDisk() {
     const before = this.lowDisk()
     const disk = await this.readDiskNow()
-    if (isLowDisk(disk) && this.now() - this.last.measuredAt >= LOW_REMEASURE_MS) void this.measure()
+    const low = isLowDisk(disk)
+    if (this.now() - this.reclaimedAt >= (low ? LOW_RECLAIM_EVERY_MS : RECLAIM_EVERY_MS))
+      void this.reclaim().catch((error: unknown) => console.error('Freeing finished threads’ disk use:', error))
+    else if (low && this.now() - this.last.measuredAt >= LOW_REMEASURE_MS) void this.measure()
     if (!!before !== isLowDisk(disk) || before?.critical !== isCriticalDisk(disk)) this.host.changed?.()
   }
 
@@ -360,7 +382,10 @@ export class StorageService {
     }
 
     // Worktrees no thread uses any more: a deleted thread's, or one a crash left.
-    for (const cwd of await worktreeFolders(this.host.worktreesRoot)) {
+    const leftoverFolders: { cwd: string; root: string }[] = []
+    for (const root of this.worktreeRoots())
+      for (const cwd of await worktreeFolders(root)) leftoverFolders.push({ cwd, root })
+    for (const { cwd, root } of leftoverFolders) {
       if (known.has(resolve(cwd))) continue
       const measured = await this.measureWorktrees([cwd])
       const work = await workOf(cwd)
@@ -369,7 +394,7 @@ export class StorageService {
       items.push({
         id: `worktree:${cwd}`,
         category: 'worktree',
-        label: relative(this.host.worktreesRoot, cwd),
+        label: relative(root, cwd),
         path: cwd,
         bytes: measured.total,
         thread: 'none',
@@ -382,7 +407,7 @@ export class StorageService {
         items.push({
           id: `cache:${cache.path}`,
           category: 'build-cache',
-          label: `${relative(this.host.worktreesRoot, cwd)} · ${relative(cwd, cache.path)}`,
+          label: `${relative(root, cwd)} · ${relative(cwd, cache.path)}`,
           path: cache.path,
           bytes: cache.bytes,
           thread: 'none',
@@ -630,6 +655,36 @@ export class StorageService {
       default:
         return 'skip:Ramu does not remove this from here.'
     }
+  }
+
+  /**
+   * Frees by itself what `reclaimable` allows, from a fresh measurement: finished threads' build caches and, once all
+   * their work is pushed or merged, their worktrees. Work not committed and pushed is never removed here; it stays for
+   * the person's Free up space, which asks. A reclaim already under way is joined.
+   */
+  reclaim(): Promise<StorageFreeResult | null> {
+    this.reclaiming ??= this.reclaimNow().finally(() => (this.reclaiming = null))
+    return this.reclaiming
+  }
+
+  private async reclaimNow(): Promise<StorageFreeResult | null> {
+    this.reclaimedAt = this.now()
+    await this.measure()
+    // Read after measuring: a thread that started working meanwhile keeps its folders.
+    const threads = new Map(
+      this.host
+        .threads()
+        .filter((thread) => !thread.busy)
+        .map((thread) => [thread.taskId, { lastActiveAt: thread.lastActiveAt, pinned: thread.pinned }]),
+    )
+    const ids = reclaimable(this.last.items, threads, isLowDisk(await this.currentDisk()), this.now())
+    if (!ids.length) return null
+    const result = await this.free(ids)
+    if (result.removed.length)
+      console.warn(
+        `Storage: freed ${Math.round(result.freedBytes / 1024 ** 2)} MB from finished threads (${result.removed.map((entry) => entry.label).join(', ')}).`,
+      )
+    return result
   }
 
   /** Waits for the measurement under way, for tests and the agent tool asking for fresh figures. */
