@@ -6335,7 +6335,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This isolated workspace is used by threads. Delete those threads to remove it.':
     'Workspace terisolasi ini dipakai thread. Hapus thread itu untuk menghapusnya.',
   'Add a folder on {0}…': 'Tambah folder di {0}…',
-  'turn {0}': 'giliran {0}',
   'Whole file': 'Seluruh file',
   'One conflict left. Changes Git merged cleanly are kept.':
     'Tersisa satu konflik. Perubahan yang digabung Git tanpa konflik tetap disimpan.',

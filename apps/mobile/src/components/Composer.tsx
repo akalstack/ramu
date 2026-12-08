@@ -134,7 +134,7 @@ import { GoalLimitTray } from './GoalLimitTray'
 import { AutoResumeRows, LimitTray } from './LimitTray'
 import { AccountRow, AccountRows } from './AccountRows'
 import { canEditVerify } from '../runtime/goalVerify'
-import { goalContinues, isUserPaused } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalRowStatus, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { GoalVerifySheet } from './GoalVerifySheet'
 import { DictationStatus, MicButton } from './DictationControls'
 import { dictationBusy } from '@ramu/shared/voice/dictation'
@@ -676,8 +676,8 @@ export function GoalQueueTray({
           <T size={font.control} tone={paused ? 'text2' : 'text2'} numberOfLines={1} style={{ flex: 1 }}>
             {goal.objective}
           </T>
-          <T size={font.caption} tone="text2">
-            {paused ? say('paused') : goal.turns > 0 ? say('turn {0}', { 0: goal.turns }) : say('Active')}
+          <T size={font.caption} tone={goalRowStatus(goal).tone === 'need' ? 'need' : 'text2'}>
+            {say(goalRowStatus(goal).label)}
           </T>
           {onVerifyGoal && verifyOffered ? (
             <IconButton

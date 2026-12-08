@@ -4,8 +4,8 @@ import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import type { QuickOutcome } from '@ramu/shared/chat/goalHistory'
 import type { AgentSettings, StartedThread, TaskStatus, ThreadInputRequest } from '@ramu/shared/types'
+import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import {
-  WORK_GOAL_LABELS,
   cardGlyph,
   cardProgress,
   checkSummary,
@@ -26,6 +26,9 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
 import { Button, Card, IconButton, Sheet, T } from './ui'
 import { StatusGlyph } from './StatusGlyph'
+
+/** A goal state's colour on the card. */
+const GOAL_TONE = { run: 'text3', need: 'need', ok: 'ok', idle: 'text3' } as const
 
 /** The strip's lines are one fixed height, so the strip never grows (DIRECTION.md change #5). */
 const STRIP_LINE = 30
@@ -303,17 +306,10 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
             {card.goal.objective}
           </T>
-          {card.goal.status !== 'active' || (card.goal.turns !== undefined && card.goal.turns > 0) ? (
-            <T
-              size={font.caption}
-              tone={card.goal.status === 'blocked' || card.goal.status === 'turn-limit' ? 'need' : 'text3'}
-              style={{ fontVariant: ['tabular-nums'] }}
-            >
-              {card.goal.status === 'active'
-                ? say('turn {0}', { 0: card.goal.turns! })
-                : say(WORK_GOAL_LABELS[card.goal.status])}
-            </T>
-          ) : null}
+          {/* Its state only; how many turns it took is not the person's concern. */}
+          <T size={font.caption} tone={GOAL_TONE[goalRowStatus(card.goal).tone]}>
+            {say(goalRowStatus(card.goal).label)}
+          </T>
         </StripLine>
       ) : null}
       {working && card.step ? (
