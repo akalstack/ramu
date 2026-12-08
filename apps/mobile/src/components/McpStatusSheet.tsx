@@ -1,7 +1,7 @@
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking, TextInput, View } from 'react-native'
-import { mcpStatusLabel } from '@ramu/shared/mcp'
+import { mcpSignInOutcome, mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -35,7 +35,7 @@ export function McpStatusSheet({
   latest.current = store
   const revision = useRef(0)
   const load = useCallback(
-    async (action?: () => Promise<unknown>) => {
+    async (action?: () => Promise<unknown>): Promise<AgentMcpStatus | undefined> => {
       const mine = ++revision.current
       setBusy(true)
       setError('')
@@ -43,6 +43,7 @@ export function McpStatusSheet({
         if (action) await action()
         const next = await latest.current.invoke(computerId, 'agent.mcpStatus', sessionId)
         if (mine === revision.current) setStatus(next)
+        return next
       } catch (reason) {
         if (mine === revision.current) setError(reason instanceof Error ? reason.message : String(reason))
       } finally {
@@ -54,9 +55,16 @@ export function McpStatusSheet({
   useEffect(() => {
     if (open) void load()
   }, [open, load])
+  // The host says when this thread's connections change, such as a sign-in finishing on another device.
+  useEffect(() => {
+    if (!open) return
+    return latest.current.subscribe(computerId, (...[channel, payload]) => {
+      if (channel === 'agent:mcp' && payload.sessionId === sessionId) void load()
+    })
+  }, [open, computerId, sessionId, load])
   // A sign-in under way. Its page opens in this phone's browser, which cannot return to the host by itself when the
   // provider waits on the host's own address, so the address it ended on is pasted here.
-  const [signingIn, setSigningIn] = useState<{ name: string; paste: boolean } | null>(null)
+  const [signingIn, setSigningIn] = useState<{ name: string; paste: boolean; finishing?: boolean } | null>(null)
   const [returned, setReturned] = useState('')
   const signIn = (name: string) =>
     load(async () => {
@@ -73,9 +81,24 @@ export function McpStatusSheet({
     return () => clearInterval(timer)
   }, [signingName, open, load])
   useEffect(() => {
-    if (signingName && status?.servers.some((server) => server.name === signingName && server.status === 'connected'))
-      setSigningIn(null)
+    if (signingName && mcpSignInOutcome(status, signingName) === 'done') setSigningIn(null)
   }, [signingName, status])
+  const finishSignIn = async (name: string) => {
+    setSigningIn({ name, paste: false, finishing: true })
+    let failed = false
+    const next = await load(async () => {
+      try {
+        await latest.current.invoke(computerId, 'agent.finishMcpSignIn', sessionId, name, returned.trim())
+      } catch (reason) {
+        failed = true
+        throw reason
+      }
+    })
+    if (failed) return setSigningIn({ name, paste: true })
+    const outcome = mcpSignInOutcome(next, name)
+    if (outcome !== 'connecting') setSigningIn(null)
+    if (outcome === 'needs-auth') setError(say('Signing in did not finish. Try again.'))
+  }
   const tone = (value: string) =>
     value === 'connected' ? c.ok : value === 'failed' || value === 'needs-auth' ? c.bad : c.text2
   return (
@@ -136,9 +159,13 @@ export function McpStatusSheet({
                       {signingIn && signingName === server.name ? (
                         <View style={{ gap: space.s }}>
                           <T size={font.caption} tone="text2">
-                            {signingIn.paste
-                              ? say('After you allow access, copy the address your browser ended on and paste it here.')
-                              : say('Finish signing in in your browser. This updates when it is done.')}
+                            {signingIn.finishing
+                              ? say('Signing in…')
+                              : signingIn.paste
+                                ? say(
+                                    'After you allow access, copy the address your browser ended on and paste it here.',
+                                  )
+                                : say('Finish signing in in your browser. This updates when it is done.')}
                           </T>
                           {signingIn.paste ? (
                             <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
@@ -163,18 +190,7 @@ export function McpStatusSheet({
                               <Button
                                 title={say('Finish')}
                                 disabled={busy || !returned.trim()}
-                                onPress={() =>
-                                  void load(async () => {
-                                    await latest.current.invoke(
-                                      computerId,
-                                      'agent.finishMcpSignIn',
-                                      sessionId,
-                                      server.name,
-                                      returned.trim(),
-                                    )
-                                    setSigningIn(null)
-                                  })
-                                }
+                                onPress={() => void finishSignIn(server.name)}
                               />
                             </View>
                           ) : null}

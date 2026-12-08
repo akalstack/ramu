@@ -2636,6 +2636,8 @@ export type PushEvents = {
   'updates:changed': AppUpdateStatus
   'providers:updates': ProviderStatus[]
   'mcp:changed': Record<string, never>
+  /** A thread's MCP connections changed, such as when a sign-in finished: its MCP status is read again. */
+  'agent:mcp': { sessionId: string }
   /** A paired device's permissions changed; each device reads its own again. */
   'device:permissions': Record<string, never>
   /** Nearby devices waiting for the person at this host to allow them. Sent only to apps on the host itself. */

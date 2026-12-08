@@ -40,6 +40,7 @@ export const HOST_PUSH_CHANNELS = [
   'activity:changed',
   'providers:updates',
   'mcp:changed',
+  'agent:mcp',
   'device:permissions',
   'pairing:requests',
   'pairing:joined',

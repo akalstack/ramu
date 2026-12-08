@@ -4241,19 +4241,33 @@ describe('MCP connection status', () => {
     await expect(svc.reconnectMcp(chat.id, 'pentools-atlassian')).rejects.toThrow('while a Claude session is active')
   })
 
-  it('starts a Claude Code sign-in for a server that needs one, and passes back where the browser ended', async () => {
-    const mcpServerStatus = vi.fn(async () => [{ name: 'linear', status: 'needs-auth' }])
-    const mcpAuthenticate = vi.fn(async () => ({
-      authUrl: 'https://mcp.linear.app/authorize?state=s1',
-      requiresUserAction: true,
-      callbackExpected: true,
-      redirectScheme: 'localhost',
-      callbackPort: 53111,
-    }))
+  const linearSignIn = () => ({
+    authUrl: 'https://mcp.linear.app/authorize?state=s1',
+    requiresUserAction: true,
+    callbackExpected: true,
+    redirectScheme: 'localhost',
+    callbackPort: 53111,
+  })
+
+  it('starts a Claude Code sign-in, passes back where the browser ended and connects the server at once', async () => {
+    // Claude Code saves the token for a handed-over address but leaves the server signed out until it is reconnected.
+    let linear = 'needs-auth'
+    const mcpServerStatus = vi.fn(async () => [{ name: 'linear', status: linear }])
+    const mcpAuthenticate = vi.fn(async () => linearSignIn())
     const mcpSubmitOAuthCallbackUrl = vi.fn(async () => ({}))
+    const reconnectMcpServer = vi.fn(async () => {
+      linear = 'connected'
+    })
     const query: QueryFn = (options) =>
-      Object.assign(fakeQuery([])(options), { mcpServerStatus, mcpAuthenticate, mcpSubmitOAuthCallbackUrl })
+      Object.assign(fakeQuery([])(options), {
+        mcpServerStatus,
+        mcpAuthenticate,
+        mcpSubmitOAuthCallbackUrl,
+        reconnectMcpServer,
+      })
     const svc = new AgentService(db, () => {}, query)
+    const changed: string[] = []
+    svc.onMcpChanged = (sessionId) => changed.push(sessionId)
     const chat = svc.start('t', scopeOf(cwd), 'hello', full)
     await until(() => svc.get(chat.id).state === 'idle')
     expect(await svc.mcpStatus(chat.id)).toMatchObject({ canAuthenticate: true })
@@ -4267,8 +4281,68 @@ describe('MCP connection status', () => {
       'linear',
       'http://localhost:53111/callback?code=c1&state=s1',
     )
+    expect(reconnectMcpServer).toHaveBeenCalledExactlyOnceWith('linear')
+    expect(mcpSubmitOAuthCallbackUrl.mock.invocationCallOrder[0]).toBeLessThan(
+      reconnectMcpServer.mock.invocationCallOrder[0]!,
+    )
+    expect((await svc.mcpStatus(chat.id)).servers).toEqual([{ name: 'linear', status: 'connected' }])
+    expect(changed).toEqual([chat.id])
     svc.stopAll()
     await expect(svc.signInMcp(chat.id, 'linear')).rejects.toThrow('while the thread is running')
+  })
+
+  it('tells clients when a sign-in whose page returned to the host by itself has connected the server', async () => {
+    let linear = 'needs-auth'
+    const query: QueryFn = (options) =>
+      Object.assign(fakeQuery([])(options), {
+        mcpServerStatus: async () => [{ name: 'linear', status: linear }],
+        mcpAuthenticate: async () => linearSignIn(),
+        mcpSubmitOAuthCallbackUrl: async () => ({}),
+      })
+    const svc = new AgentService(db, () => {}, query)
+    const changed: string[] = []
+    svc.onMcpChanged = (sessionId) => changed.push(sessionId)
+    const chat = svc.start('t', scopeOf(cwd), 'hello', full)
+    await until(() => svc.get(chat.id).state === 'idle')
+    try {
+      await svc.signInMcp(chat.id, 'linear')
+      linear = 'pending'
+      await new Promise((resolve) => setTimeout(resolve, 2_500))
+      expect(changed).toEqual([])
+      linear = 'connected'
+      await until(() => changed.length > 0, 5_000)
+      expect(changed).toEqual([chat.id])
+    } finally {
+      svc.stopAll()
+    }
+  }, 15_000)
+
+  it('reports a failed sign-in to the screen and still tells clients to read the status again', async () => {
+    const reconnectMcpServer = vi.fn(async () => {})
+    const query: QueryFn = (options) =>
+      Object.assign(fakeQuery([])(options), {
+        mcpServerStatus: async () => [{ name: 'linear', status: 'needs-auth' }],
+        mcpAuthenticate: async () => linearSignIn(),
+        mcpSubmitOAuthCallbackUrl: async () => {
+          throw new Error('Callback URL not accepted')
+        },
+        reconnectMcpServer,
+      })
+    const svc = new AgentService(db, () => {}, query)
+    const changed: string[] = []
+    svc.onMcpChanged = (sessionId) => changed.push(sessionId)
+    const chat = svc.start('t', scopeOf(cwd), 'hello', full)
+    await until(() => svc.get(chat.id).state === 'idle')
+    try {
+      await svc.signInMcp(chat.id, 'linear')
+      await expect(
+        svc.finishMcpSignIn(chat.id, 'linear', 'http://localhost:53111/callback?code=c1&state=s2'),
+      ).rejects.toThrow('Callback URL not accepted')
+      expect(reconnectMcpServer).not.toHaveBeenCalled()
+      expect(changed).toEqual([chat.id])
+    } finally {
+      svc.stopAll()
+    }
   })
 
   it('routes native runner status and recovery controls without returning raw configuration', async () => {

@@ -246,6 +246,19 @@ export function setupReachText(
 }
 
 /** How a thread's MCP connection reads in its status list, on the desktop and the phone alike. */
+/**
+ * Where a server's sign-in stands in a thread's MCP status: still signed out, connecting with what the sign-in saved, or
+ * settled (connected, failed with its error, or no longer listed), when a screen stops showing it as signing in.
+ */
+export function mcpSignInOutcome(
+  status: { servers: { name: string; status: string }[] } | null | undefined,
+  name: string,
+): 'needs-auth' | 'connecting' | 'done' {
+  const server = status?.servers.find((entry) => entry.name === name)
+  if (server?.status === 'needs-auth') return 'needs-auth'
+  return server?.status === 'pending' || server?.status === 'connecting' ? 'connecting' : 'done'
+}
+
 export function mcpStatusLabel(status: string): string {
   return (
     {

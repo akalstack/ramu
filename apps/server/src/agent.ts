@@ -96,6 +96,10 @@ const claudeSignIn = z
   })
   .passthrough()
 
+/** How long a started MCP sign-in is followed for its page to return, and how often its status is read meanwhile. */
+const MCP_SIGN_IN_WATCH_MS = 10 * 60_000
+const MCP_SIGN_IN_POLL_MS = 2_000
+
 /** How long a branch switch waits for the threads in its checkout before giving up. */
 const WRITERS_WAIT_MS = 30 * 60_000
 
@@ -106,6 +110,8 @@ export class AgentService {
   helperHistory: HelperHistoryLoader = loadHelperHistory
   /** Receives a title a provider supplied for a top-level session; set by the server once thread titles exist. */
   providerTitle: ((sessionId: string, title: string) => void) | undefined
+  /** Tells every client a thread's MCP status changed, such as when a sign-in finished; set by the server. */
+  onMcpChanged: ((sessionId: string) => void) | undefined
   /** How goals read git and run a verification command; replaceable so tests need no processes. */
   goalProbes: GoalProbes = realGoalProbes
   reviewHooks:
@@ -1177,23 +1183,79 @@ export class AgentService {
   async signInMcp(id: string, name: string): Promise<McpSignIn> {
     const session = this.get(id)
     const runner = this.parts.registry.runners.get(id)
-    if (runner?.signInMcp) return mcpRequest(runner.signInMcp(name), 70_000)
+    if (runner?.signInMcp) {
+      const started = await mcpRequest(runner.signInMcp(name), 70_000)
+      if (started.authUrl) this.watchMcpSignIn(id, name)
+      else this.onMcpChanged?.(id)
+      return started
+    }
     const query = this.parts.registry.live.get(id)?.query
     const auth = session.provider === 'claude-code' ? claudeMcpAuth(query) : null
     if (!auth) throw new Error('Signing in is available while the thread is running. Send a message to start it.')
     const answer = claudeSignIn.safeParse(await mcpRequest(auth.mcpAuthenticate(name), 70_000))
     if (!answer.success) throw new Error('The provider answered the sign-in in a shape Ramu does not know.')
     const { authUrl, callbackExpected, redirectScheme } = answer.data
+    if (authUrl) this.watchMcpSignIn(id, name)
+    else this.onMcpChanged?.(id)
     return { ...(authUrl ? { authUrl } : {}), returnsToHost: !!callbackExpected && redirectScheme === 'localhost' }
   }
 
   async finishMcpSignIn(id: string, name: string, callbackUrl: string): Promise<void> {
     const session = this.get(id)
     const runner = this.parts.registry.runners.get(id)
-    if (runner?.finishMcpSignIn) return mcpRequest(runner.finishMcpSignIn(name, callbackUrl), 30_000)
-    const auth = session.provider === 'claude-code' ? claudeMcpAuth(this.parts.registry.live.get(id)?.query) : null
-    if (!auth) throw new Error('This provider finishes the sign-in by itself.')
-    await mcpRequest(auth.mcpSubmitOAuthCallbackUrl(name, callbackUrl), 70_000)
+    try {
+      if (runner?.finishMcpSignIn) return await mcpRequest(runner.finishMcpSignIn(name, callbackUrl), 30_000)
+      const query = this.parts.registry.live.get(id)?.query
+      const auth = session.provider === 'claude-code' ? claudeMcpAuth(query) : null
+      if (!auth) throw new Error('This provider finishes the sign-in by itself.')
+      // This answers once the token is saved. For an address handed over this way Claude Code leaves connecting to the
+      // caller, so without a reconnect the server keeps saying it needs signing in until the next sign-in attempt.
+      await mcpRequest(auth.mcpSubmitOAuthCallbackUrl(name, callbackUrl), 70_000)
+      if (query?.reconnectMcpServer && this.parts.registry.live.get(id)?.query === query)
+        await mcpRequest(query.reconnectMcpServer(name), 70_000)
+    } finally {
+      this.mcpSignIns.get(`${id}\0${name}`)?.()
+      this.onMcpChanged?.(id)
+    }
+  }
+
+  /** Sign-ins under way, by thread and server, each with how to stop watching it. */
+  private readonly mcpSignIns = new Map<string, () => void>()
+
+  /**
+   * Follows a sign-in whose page returns to the host by itself: once the server stops waiting on it, every client is
+   * told to read the thread's MCP status again, so no screen keeps showing it signed out.
+   */
+  private watchMcpSignIn(id: string, name: string): void {
+    const key = `${id}\0${name}`
+    this.mcpSignIns.get(key)?.()
+    const deadline = Date.now() + MCP_SIGN_IN_WATCH_MS
+    let timer: NodeJS.Timeout | undefined
+    const stop = () => {
+      clearTimeout(timer)
+      if (this.mcpSignIns.get(key) === stop) this.mcpSignIns.delete(key)
+    }
+    const look = async () => {
+      if (this.mcpSignIns.get(key) !== stop) return
+      if (this.shutdown || Date.now() > deadline) return stop()
+      let server: { status: string } | undefined
+      try {
+        server = (await this.mcpStatus(id)).servers.find((entry) => entry.name === name)
+      } catch {
+        return stop()
+      }
+      if (this.mcpSignIns.get(key) !== stop) return
+      if (!server || (server.status !== 'needs-auth' && server.status !== 'pending')) {
+        stop()
+        this.onMcpChanged?.(id)
+        return
+      }
+      timer = setTimeout(() => void look(), MCP_SIGN_IN_POLL_MS)
+      timer.unref?.()
+    }
+    this.mcpSignIns.set(key, stop)
+    timer = setTimeout(() => void look(), MCP_SIGN_IN_POLL_MS)
+    timer.unref?.()
   }
 
   async reloadMcp(id: string): Promise<void> {
