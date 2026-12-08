@@ -41,6 +41,19 @@ export function fileChip(target: string, label?: string): ReferenceChip | null {
   }
 }
 
+/**
+ * What a file or folder link shows: its author's words, unless those words are only the path again (the link's target,
+ * or any one-word path ending in the same name) or an `@file`. Then the chip shows the name, and the full path stays in
+ * its title, so a long absolute path does not fill the line and lose its end to an ellipsis.
+ */
+export function fileChipLabel(chip: ReferenceChip, words: string | undefined): string {
+  const written = words?.trim()
+  if (!written || written.startsWith('@') || written === chip.target) return chip.label
+  const name = chip.label.replace(/:\d+$/, '')
+  const pathOnly = !/\s/.test(written) && written.includes('/') && written.replace(/\/$/, '').endsWith(name)
+  return pathOnly ? chip.label : written
+}
+
 export const skillChip = (name: string): ReferenceChip => ({ kind: 'skill', label: name, title: name })
 
 /** The chip for a reference found in a message or the composer draft. */

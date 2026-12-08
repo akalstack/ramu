@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { composerDraft } from '../src/chat/composerDraft'
-import { draftChip, fileChip, isFolderLike, skillChip } from '../src/chat/referenceChip'
+import { draftChip, fileChip, fileChipLabel, isFolderLike, skillChip } from '../src/chat/referenceChip'
 
 describe('referenceChip', () => {
   it('names a file by its last path part and keeps the line', () => {
@@ -32,5 +32,16 @@ describe('referenceChip', () => {
     const chips = composerDraft('see @src/a.ts and $review now ').chips.map(draftChip)
     expect(chips).toEqual([{ kind: 'file', label: 'a.ts', title: 'src/a.ts', target: 'src/a.ts' }, skillChip('review')])
     expect(draftChip({ kind: 'quote', label: 'one\n  two' }).label).toBe('one two')
+  })
+
+  it('shows a name, not the whole path, when a link is written as its own path', () => {
+    const folder = fileChip('/Users/me/Projects/agent-knowledge-base')!
+    expect(fileChipLabel(folder, '/Users/me/Projects/agent-knowledge-base')).toBe('agent-knowledge-base')
+    expect(fileChipLabel(folder, '~/Projects/agent-knowledge-base/')).toBe('agent-knowledge-base')
+    expect(fileChipLabel(folder, '@agent-knowledge-base')).toBe('agent-knowledge-base')
+    expect(fileChipLabel(folder, undefined)).toBe('agent-knowledge-base')
+    expect(fileChipLabel(folder, 'the knowledge base')).toBe('the knowledge base')
+    const file = fileChip('src/auth/reset.ts:42')!
+    expect(fileChipLabel(file, 'src/auth/reset.ts')).toBe('reset.ts:42')
   })
 })

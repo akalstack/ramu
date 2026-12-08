@@ -3,7 +3,7 @@ import { defaultUrlTransform, type Components } from 'react-markdown'
 import { chatMarkdownComponents } from './ChatMarkdown'
 import { MarkdownText } from './MarkdownText'
 import { ReferenceChipView } from './ReferenceChipView'
-import { draftChip, fileChip, skillChip } from '@ramu/shared/chat/referenceChip'
+import { draftChip, fileChip, fileChipLabel, skillChip } from '@ramu/shared/chat/referenceChip'
 import { parseThreadReference, SKILL_REFERENCE_PREFIX } from '@ramu/shared/chat/chatReferences'
 import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
@@ -74,8 +74,8 @@ function FileLink({
     <>
       <ReferenceChipView
         chip={chip}
-        // A reference written as `@path` shows the file's name; a Markdown link keeps the words its author chose.
-        label={typeof children === 'string' && !children.startsWith('@') ? children : undefined}
+        // A Markdown link keeps the words its author chose; an `@path`, or words that are only the path, show the name.
+        label={typeof children === 'string' ? fileChipLabel(chip, children) : undefined}
         href={href}
         title={
           look === 'choose'

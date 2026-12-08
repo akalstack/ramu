@@ -4,7 +4,7 @@ import { EnrichedMarkdownText, type LinkPillContent, type MarkdownStyle } from '
 
 type ContextMenuItem = NonNullable<ComponentProps<typeof EnrichedMarkdownText>['contextMenuItems']>[number]
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
-import { fileChip } from '@ramu/shared/chat/referenceChip'
+import { fileChip, fileChipLabel } from '@ramu/shared/chat/referenceChip'
 import { copyText } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { FILE_SCHEME, QUOTE_SCHEME, SKILL_SCHEME } from '../runtime/nativeMarkdownSource'
@@ -54,10 +54,11 @@ export function referencePills(source: string, folderTint: string): Record<strin
       continue
     }
     const chip = fileChip(target)
-    // A link's own words name it, as on the desktop; a path in backticks or an `@file` shows the file's name.
+    // A link's own words name it, as on the desktop; a path in backticks, words that are only the path or an `@file`
+    // show the file's name.
     if (chip)
       pills[url!] = {
-        label: words && words !== target && !words.startsWith('@') ? words : chip.label,
+        label: fileChipLabel(chip, words),
         ...(chip.kind === 'folder' ? { iconUri: chipIcon('folder'), iconTintColor: folderTint } : {}),
       }
   }
