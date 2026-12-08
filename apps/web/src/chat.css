@@ -304,8 +304,8 @@
   position: relative;
   background: var(--raised);
   border: 0;
-  border-radius: var(--radius-l);
-  padding: 12px 12px 8px 14px;
+  border-radius: var(--radius-xl);
+  padding: 12px 10px 8px 16px;
   box-shadow: var(--composer-shadow);
 }
 /* Question and message surfaces share an edge and a 16px content inset. */
@@ -478,23 +478,23 @@
 }
 .composer-bar .control-btn {
   max-width: 100%;
-  /* The composer's model and access controls are filled chips (DIRECTION.md): 24px, a 6px corner, caption text. */
-  height: 24px;
-  min-height: 24px;
-  padding: 0 8px;
+  /* The composer's model and access controls are quiet pills: no fill until pointed at. */
+  height: 30px;
+  min-height: 30px;
+  padding: 4px 8px;
   gap: 5px;
   border: 0;
-  border-radius: var(--radius-chip);
-  background: var(--hover);
+  border-radius: var(--radius-full);
+  background: transparent;
   box-shadow: none;
   color: var(--text-2);
-  font-size: var(--font-caption);
+  font-size: var(--font-control);
   font-weight: 400;
   white-space: nowrap;
 }
 .composer-bar .control-btn:hover:not(:disabled),
 .composer-bar .control-btn.on {
-  background: var(--fill-hover);
+  background: var(--pressed);
   color: var(--text);
 }
 /* Sized to its model name: a short one such as "Auto" must not sit centred in a wide empty button. */
@@ -539,22 +539,21 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  /* Send is ink on the surface (DIRECTION.md), not violet: violet stays for running work and a card's primary action. */
-  background: var(--text);
-  color: var(--surface);
+  background: var(--primary);
+  color: var(--primary-ink);
   box-shadow: none;
 }
 .composer-bar .send:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 86%, var(--surface));
+  background: var(--primary-hover);
 }
 .composer-bar .send:disabled {
-  background: var(--selected);
+  background: rgb(var(--ink) / 0.08);
   color: var(--text-3);
   opacity: 1;
 }
 .composer-bar .send[aria-busy='true']:disabled {
-  background: var(--text);
-  color: var(--surface);
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 .composer-bar .send.stop,
 .composer-bar .send.resume {

@@ -84,12 +84,12 @@
   --space-8: 32px;
   /* Radii: kbd 4, chip and row 8, button 10, pane, strip and approval 12, composer 16, sheet 22. */
   --radius-xs: 4px;
-  --radius-chip: 8px;
+  --radius-chip: 999px;
   --radius-s: 8px;
-  --radius-row: 8px;
+  --radius-row: 10px;
   --radius-m: 12px;
-  --radius-l: 16px;
-  --radius-xl: 22px;
+  --radius-l: 20px;
+  --radius-xl: 24px;
   --radius-full: 999px;
   /* Row heights: navigation, content lists. A row never grows; long text ends in an ellipsis. */
   --row-nav: 30px;
@@ -164,13 +164,13 @@
   --segment-on-shadow: var(--shadow-1);
   @apply [color-scheme:light];
 }
-/* On a white canvas the composer lifts with the pane's ring and a soft drop (DIRECTION.md); in the dark a ring alone, the
-   same quiet line as the tray above it, so the two read as one box. */
+/* Hybrid, as on the phone: surfaces are fills, and one that floats over the page (the composer) keeps a faint hairline.
+   On a white canvas a raised surface has no lighter tone to lift it, so there it also takes a soft drop. */
 .composer {
   --composer-shadow: inset 0 0 0 1px var(--line);
 }
 :root[data-appearance='light'] .composer {
-  --composer-shadow: var(--shadow-1), 0 8px 24px rgb(0 0 0 / 0.04);
+  --composer-shadow: 0 0 0 1px var(--line-2), 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 /* Grayscale antialiasing is the default; the Appearance setting switches back to the heavier macOS rendering. */
 :root:not([data-font-smoothing='system']) {
@@ -328,19 +328,18 @@ label input {
   }
 }
 /* The sidebar sits on the window material with no edge of its own; only the work area is raised. */
-/* A key (DIRECTION.md): 18px, a 4px corner, a hairline drawn inside and no fill, in the third text colour. */
+/* A key: 18px, a 4px corner, a quiet fill and no edge, in the third text colour. */
 kbd,
 [data-slot='kbd'] {
   @apply [font:500_calc(var(--font-micro)_-_0.5px)/1_var(--sans)];
   @apply [color:var(--text-3)];
-  @apply [background:transparent];
+  @apply [background:var(--hover)];
   @apply rounded-(--radius-xs);
   @apply h-[18px];
   @apply min-w-[18px];
   @apply inline-grid;
   @apply place-items-center;
   @apply p-[0_4px];
-  @apply [box-shadow:inset_0_0_0_1px_var(--line-2)];
   @apply tracking-normal;
 }
 /* On the filled primary action the key takes the button's ink. */
