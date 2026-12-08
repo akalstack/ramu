@@ -23,7 +23,7 @@ export const SearchInput = forwardRef<
       <InputGroupInput
         ref={ref}
         value={value}
-        className="rounded-none! border-0! bg-transparent! py-0! pr-2! pl-0! shadow-none! focus-visible:outline-none!"
+        className="truncate rounded-none! border-0! bg-transparent! py-0! pr-2! pl-0! shadow-none! focus-visible:outline-none!"
         {...props}
       />
       <InputGroupAddon className="shrink-0">

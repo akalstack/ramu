@@ -331,7 +331,7 @@ export function PullRequestsPage() {
         lines={2}
         title={<span className={cn(pr.draft && 'text-muted-foreground')}>{pr.title}</span>}
         reason={
-          <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="flex min-w-0 items-center gap-1.5">
             <BrandIcon brand={forgeBrand(entry.service)} size={12} className="flex-none" />
             <span
               className="min-w-0 truncate text-(--text-3)"

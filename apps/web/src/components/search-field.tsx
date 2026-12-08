@@ -52,7 +52,8 @@ export function SearchField({
         }}
         placeholder={placeholder}
         aria-label={label}
-        className={cn('pl-8', value && 'pr-7', size === 'sm' && SMALL_INPUT, inputClassName)}
+        // A long placeholder or query ends in an ellipsis instead of being cut mid-letter at the field's edge.
+        className={cn('truncate pl-8', value && 'pr-7', size === 'sm' && SMALL_INPUT, inputClassName)}
       />
       {value && (
         <Button
