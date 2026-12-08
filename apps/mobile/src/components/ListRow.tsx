@@ -9,6 +9,7 @@
  *     wordTone="need"
  *     reason="Allow command?"
  *     meta="now"
+ *     end="Studio"              // optional quiet word ending the second line, under the meta: the row's host
  *     onPress={open}
  *   />
  *
@@ -34,6 +35,7 @@ export function ListRow({
   wordTone,
   reason,
   meta,
+  end,
   selected,
   onPress,
   ...rest
@@ -46,6 +48,8 @@ export function ListRow({
   /** The quiet rest of the second line; parts of it may carry their own tone (a diff's added and removed lines). */
   reason?: ReactNode
   meta?: ReactNode
+  /** A quiet word that ends the second line under the meta and is never cut: the host a row belongs to. */
+  end?: string
   /** The row open beside the list on a wide window. */
   selected?: boolean
 }) {
@@ -127,16 +131,35 @@ export function ListRow({
           )}
         </View>
         {/* Always drawn, so a row keeps its height while its state is loading or says nothing. */}
-        <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.rowSecondary} tone="text2" numberOfLines={1}>
-          {word ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+            size={font.rowSecondary}
+            tone="text2"
+            numberOfLines={1}
+            style={{ flex: 1, minWidth: 0 }}
+          >
+            {word ? (
+              <T
+                maxFontSizeMultiplier={ROW_FONT_LIMIT}
+                size={font.rowSecondary}
+                tone={wordTone ?? 'text2'}
+              >{`${word}${reason ? ' ' : ''}`}</T>
+            ) : null}
+            {reason ?? ''}
+          </T>
+          {end ? (
             <T
               maxFontSizeMultiplier={ROW_FONT_LIMIT}
-              size={font.rowSecondary}
-              tone={wordTone ?? 'text2'}
-            >{`${word}${reason ? ' ' : ''}`}</T>
+              size={font.control}
+              tone="text3"
+              numberOfLines={1}
+              style={{ flexShrink: 0, maxWidth: '40%' }}
+            >
+              {end}
+            </T>
           ) : null}
-          {reason ?? ''}
-        </T>
+        </View>
       </View>
     </Pressable>
   )

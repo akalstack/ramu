@@ -1,23 +1,23 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, Pressable, View, type ScrollViewInstance } from 'react-native'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { Platform, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { RamuChatInfo, RamuTopic, TopicFolder } from '@ramu/shared/types'
 import { topicNeedsYou } from '@ramu/shared/needsYou'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import { chatRowStatus, statusKind } from '@ramu/shared/chat/threadStatus'
-import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
-import { ChevronDown, Hash, MessagesSquare, Plus } from '../icons'
+import { isChannelTopic } from '@ramu/shared/topicList'
+import { Hash, MessagesSquare, Plus } from '../icons'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ago, useSay } from '../i18n'
 import { chatRowState } from '../runtime/chatRowState'
 import { useMinute } from '../runtime/useMinute'
 import { useStore } from '../runtime/store'
-import { font, space, useTheme } from '../theme'
+import { space, useTheme } from '../theme'
 import { EVERYTHING } from '../runtime/ramuTopics'
-import { ramuChatRoute, ramuHosts, type RamuHost } from '../runtime/ramuHosts'
-import { Header, HeaderButton, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
+import { ramuChatRoute, ramuHosts, ramuListSections, type RamuListRow } from '../runtime/ramuHosts'
+import { Header, HeaderButton, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
-import { ConnectionDot, CountBadge, Divider, SectionLabel, Sheet, T, toneColor } from './ui'
-import { SheetGroup, SheetOption } from './SheetOptions'
+import { Divider, SectionLabel, toneColor } from './ui'
 import { ListRow } from './ListRow'
 import { RamuGlyph } from './AnimatedMark'
 import { closeTopic, createTopic, TopicSettingsSheet } from './TopicSheets'
@@ -28,222 +28,51 @@ const ROW_DIVIDER = space.l + 36 + space.m
 /** The host announces no new topic to the phone, so the list is read again this often while it is on screen. */
 const TOPIC_REFRESH_MS = 15_000
 
-/**
- * What each host last showed, so switching back to it, or returning to the tab, draws its chats at once while they are
- * read again rather than starting empty and growing as they load.
- */
-const hostCache = new Map<string, { main: RamuChatInfo | null; topics: RamuTopic[]; folders: TopicFolder[] }>()
-/** How far down each host's list was scrolled, so switching hosts returns to where the person was. */
-const hostScroll = new Map<string, number>()
+/** What a host's list last read, kept so returning to the tab draws every host's chats at once while they are read again. */
+interface HostList {
+  main: RamuChatInfo | null
+  topics: RamuTopic[]
+  folders: TopicFolder[]
+}
+const hostCache = new Map<string, HostList>()
+const EMPTY: HostList = { main: null, topics: [], folders: [] }
 
 /**
- * Ramu's chats on one paired host, as the desktop lists them: the main chat, the person's own topics, New topic, each
- * folder, then Channels. The bar's title is the host switcher: the selected host's name with its online dot, and a sheet
- * listing every host with what waits on the person there. Only the selected host's chats are listed below it.
+ * Ramu's chats on every paired host in one list, as the desktop lists them, with no host to switch: this host's main
+ * chat (Ramu), its topics and New topic, then each other host's main chat under its name and its topics; folders, then
+ * Channels, follow. With more than one host each row ends with its host's name, and tapping a row opens that chat on its
+ * host. What waits on the person shows on each row's mark.
  */
 export function RamuHome() {
   const say = useSay()
+  const { c } = useTheme()
   const router = useRouter()
   const store = useStore()
   const needsYou = useBackgroundWork().needsYou
   const edge = useScrolledUnderBar(40)
-  const hosts = ramuHosts({
-    computers: store.computers,
-    selected: store.selected,
-    needs: (id) => {
-      const counts = topicNeedsYou(needsYou, id)
-      return Object.values(counts.topics).reduce((sum, count) => sum + count, counts.main)
-    },
-  })
-  const [choosing, setChoosing] = useState(false)
-  const scroll = useRef<ScrollViewInstance>(null)
+  const hosts = ramuHosts({ computers: store.computers, selected: store.selected, needs: () => 0 })
+  const multi = hosts.length > 1
+  const lists = useHostLists(hosts.map((host) => host.id).join(' '))
+  const [editing, setEditing] = useState<{ host: string; id: string } | null>(null)
   const writable = (id: string) => store.isOnline(id) && store.computers.find((pc) => pc.id === id)?.access !== 'viewer'
   const lead = hosts[0]
-  const leadId = lead?.id
-  // Back to where this host's list was left, once its cached rows are drawn.
-  useLayoutEffect(() => {
-    if (leadId) scroll.current?.scrollTo({ y: hostScroll.get(leadId) ?? 0, animated: false })
-  }, [leadId])
   /** + makes a topic at once and opens it with its details on the name. */
   const newTopic = (computerId: string) =>
     void createTopic(store, computerId).then((made) => {
       if (made) router.push(ramuChatRoute(made.id, computerId, true))
     })
-  return (
-    <Screen>
-      <Header
-        back={false}
-        scrollEdge
-        scrolled={edge.scrolled}
-        left={lead ? <HostSwitcher host={lead} hosts={hosts} onPress={() => setChoosing(true)} /> : undefined}
-        title={lead ? undefined : say('Chat')}
-        right={
-          lead && writable(lead.id) ? (
-            <HeaderButton
-              actionId="ramu-new-topic"
-              icon={Plus}
-              label={say('New topic')}
-              systemIcon="plus"
-              onPress={() => newTopic(lead.id)}
-            />
-          ) : null
-        }
-      />
-      <PageScrollView
-        ref={scroll}
-        fullWidth
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: space.xl * 3 }}
-        onScroll={(event) => {
-          edge.onScroll(event)
-          if (leadId) hostScroll.set(leadId, event.nativeEvent.contentOffset.y)
-        }}
-        scrollEventThrottle={16}
-      >
-        {lead ? <HostChats key={lead.id} computerId={lead.id} onNewTopic={() => newTopic(lead.id)} /> : null}
-      </PageScrollView>
-      {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      <Sheet open={choosing} onClose={() => setChoosing(false)} title={say('Switch host')}>
-        <SheetGroup>
-          {hosts.map((host) => (
-            <SheetOption
-              key={host.id}
-              title={host.name}
-              help={host.online ? undefined : say('Offline')}
-              selected={host.id === leadId}
-              trailing={<HostMark id={host.id} needs={host.online ? host.needs : 0} />}
-              onPress={() => {
-                setChoosing(false)
-                if (host.id !== store.selected) store.select(host.id)
-              }}
-            />
-          ))}
-        </SheetGroup>
-      </Sheet>
-    </Screen>
-  )
-}
-
-/** A host's online dot, and how many chats there wait on the person. */
-function HostMark({ id, needs }: { id: string; needs: number }) {
-  const store = useStore()
-  const status = store.computers.find((pc) => pc.id === id)?.status ?? 'offline'
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-      {needs ? <CountBadge count={needs} /> : null}
-      <ConnectionDot status={status} size={7} />
-    </View>
-  )
-}
-
-/**
- * The bar's title: the selected host's online dot, its name and a chevron, then what waits on the person on the other
- * hosts. Tapping it lists every host.
- */
-function HostSwitcher({ host, hosts, onPress }: { host: RamuHost; hosts: RamuHost[]; onPress: () => void }) {
-  const say = useSay()
-  const { c } = useTheme()
-  const store = useStore()
-  const status = store.computers.find((pc) => pc.id === host.id)?.status ?? 'offline'
-  const elsewhere = hosts.filter((other) => other.id !== host.id && other.online && other.needs)
-  const waiting = elsewhere.reduce((sum, other) => sum + other.needs, 0)
-  const away =
-    elsewhere.length === 1
-      ? say('{0} on {1}', { 0: waiting, 1: elsewhere[0]!.name })
-      : waiting
-        ? say('{0} need you', { 0: waiting })
-        : ''
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[host.name, host.online ? '' : say('Offline'), away].filter(Boolean).join(', ')}
-      accessibilityHint={say('Switch host')}
-      hitSlop={{ top: 8, bottom: 8 }}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: 36,
-        maxWidth: 280,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <ConnectionDot status={status} size={7} />
-      <T size={font.heading} weight="600" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
-        {host.name}
-      </T>
-      <ChevronDown size={14} color={toneColor(c, 'text2')} strokeWidth={2.2} />
-      {away ? (
-        <T size={font.control} weight="600" tone="need" numberOfLines={1} maxFontSizeMultiplier={1.3}>
-          {'· ' + away}
-        </T>
-      ) : null}
-    </Pressable>
-  )
-}
-
-/** One host's chats: the main chat, the person's topics and New topic, each folder, then Channels. */
-function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic: () => void }) {
-  const say = useSay()
-  const { c } = useTheme()
-  const router = useRouter()
-  const store = useStore()
-  const runtime = useRef(store)
-  runtime.current = store
-  const online = store.isOnline(computerId)
-  const cached = hostCache.get(computerId)
-  const [main, setMain] = useState<RamuChatInfo | null>(cached?.main ?? null)
-  const [topics, setTopics] = useState<RamuTopic[]>(cached?.topics ?? [])
-  const [folders, setFolders] = useState<TopicFolder[]>(cached?.folders ?? [])
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const needsYou = useBackgroundWork().needsYou
-  const read = useCallback(() => {
-    const host = runtime.current
-    void host
-      .invoke(computerId, 'ramuChat.topics')
-      .then((list) => {
-        remember(computerId, { topics: list })
-        setTopics(list)
-        // Each chat's state comes with the host's threads, so the rows can say how each stands.
-        return host.refresh(computerId, new Set(list.map((topic) => topic.taskId)))
-      })
-      .catch(() => {})
-    void host
-      .invoke(computerId, 'ramuChat.topicFolders')
-      .then((list) => {
-        remember(computerId, { folders: list })
-        setFolders(list)
-      })
-      .catch(() => {})
-    void host
-      .invoke(computerId, 'ramuChat.get')
-      .then((chat) => {
-        remember(computerId, { main: chat })
-        setMain(chat)
-        return host.refresh(computerId, new Set([chat.taskId]))
-      })
-      .catch(() => {})
-  }, [computerId])
-  useFocusEffect(
-    useCallback(() => {
-      if (!online) return undefined
-      read()
-      const timer = setInterval(read, TOPIC_REFRESH_MS)
-      return () => clearInterval(timer)
-    }, [online, read]),
-  )
-  const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
-  const counts = topicNeedsYou(needsYou, computerId)
-  const open = (key: string) => {
-    router.push(ramuChatRoute(key, computerId))
-  }
   useMinute()
+  const sections = ramuListSections(
+    hosts.map((host) => ({ host: host.id, ...(lists.get(host.id) ?? EMPTY) })),
+    !!lead && writable(lead.id),
+  )
+  const hostName = (id: string) => hosts.find((host) => host.id === id)?.name ?? ''
   /**
    * How a chat stands: its status glyph, a coloured state word with what it asks or runs, else its latest reply, and
    * when it was last active. The line is always there, so rows keep their height while the host loads.
    */
-  const rowOf = (taskId: string | undefined) => {
+  const rowOf = (computerId: string, taskId: string | undefined): RowState => {
+    const online = store.isOnline(computerId)
     const id = taskId ? store.resolveChat(computerId, taskId) : null
     const chat = id ? store.chats.find((entry) => entry.id === id) : undefined
     if (!chat) return { word: online ? say('Loading…') : say('Offline') }
@@ -263,78 +92,172 @@ function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic:
       meta: ago(chat.lastActiveAt),
     }
   }
-  const layout = listLayout(topics, folders)
-  const byId = new Map(topics.map((topic) => [topic.id, topic]))
-  const editing = topics.find((entry) => entry.id === editingId) ?? null
   const mark = (Glyph: typeof Plus) => <Glyph size={18} color={toneColor(c, 'text2')} />
-  const topicRow = (id: string, index: number) => {
-    const topic = byId.get(id)!
+  const viewer = (id: string) => store.computers.find((pc) => pc.id === id)?.access === 'viewer'
+  const row = (entry: RamuListRow, index: number) => {
+    const key = entry.kind === 'topic' ? `${entry.host}:${entry.id}` : `${entry.host}:${entry.kind}`
+    const divider = index ? <Divider inset={ROW_DIVIDER} /> : null
+    const end = multi ? shortHostName(hostName(entry.host)) : undefined
+    const counts = topicNeedsYou(needsYou, entry.host)
+    if (entry.kind === 'new')
+      return (
+        <View key={key}>
+          {divider}
+          <ChatRow icon={mark(Plus)} title={say('New topic')} onPress={() => newTopic(entry.host)} />
+        </View>
+      )
+    if (entry.kind === 'main') {
+      const own = entry.host === lead?.id
+      return (
+        <View key={key}>
+          {divider}
+          <ChatRow
+            icon={<RamuGlyph size={18} color={c.text} />}
+            // Another host's Ramu goes by its host's name, which says where it is.
+            title={own ? say('Ramu') : hostName(entry.host)}
+            state={rowOf(entry.host, lists.get(entry.host)?.main?.taskId)}
+            waiting={counts.main}
+            {...(own && end ? { end } : {})}
+            onPress={() => router.push(ramuChatRoute(EVERYTHING, entry.host))}
+          />
+        </View>
+      )
+    }
+    const topic = lists.get(entry.host)?.topics.find((known) => known.id === entry.id)
+    if (!topic) return null
     return (
-      <View key={id}>
-        {index ? <Divider inset={ROW_DIVIDER} /> : null}
+      <View key={key}>
+        {divider}
         <ChatRow
           icon={topic.icon?.trim() || mark(isChannelTopic(topic) ? MessagesSquare : Hash)}
           title={topic.title}
-          state={rowOf(topic.taskId)}
+          state={rowOf(entry.host, topic.taskId)}
           waiting={counts.topics[topic.id] ?? 0}
-          onPress={() => open(topic.id)}
-          {...(viewer
+          {...(end ? { end } : {})}
+          onPress={() => router.push(ramuChatRoute(topic.id, entry.host))}
+          {...(viewer(entry.host)
             ? {}
-            : { onLongPress: () => setEditingId(topic.id), accessibilityHint: say('Touch and hold for its settings') })}
+            : {
+                onLongPress: () => setEditing({ host: entry.host, id: topic.id }),
+                accessibilityHint: say('Touch and hold for its settings'),
+              })}
         />
       </View>
     )
   }
+  const editingTopic = editing
+    ? (lists.get(editing.host)?.topics.find((topic) => topic.id === editing.id) ?? null)
+    : null
   return (
-    <View style={{ paddingTop: space.s }}>
-      <ChatRow
-        icon={<RamuGlyph size={18} color={c.text} />}
-        title={say('Ramu')}
-        state={rowOf(main?.taskId)}
-        waiting={counts.main}
-        onPress={() => open(EVERYTHING)}
+    <Screen>
+      <Header
+        back={false}
+        large
+        scrollEdge
+        collapsed={edge.scrolled}
+        title={say('Chat')}
+        right={
+          lead && writable(lead.id) ? (
+            <HeaderButton
+              actionId="ramu-new-topic"
+              icon={Plus}
+              label={say('New topic')}
+              systemIcon="plus"
+              onPress={() => newTopic(lead.id)}
+            />
+          ) : null
+        }
       />
-      {layout.top.map((id) => topicRow(id, 1))}
-      {viewer || !online ? null : (
-        <>
-          <Divider inset={ROW_DIVIDER} />
-          <ChatRow icon={mark(Plus)} title={say('New topic')} onPress={onNewTopic} />
-        </>
-      )}
-      {layout.folders
-        .filter((entry) => entry.topicIds.length)
-        .map((entry) => (
-          <View key={entry.id}>
-            <SectionLabel>{folders.find((folder) => folder.id === entry.id)?.title ?? ''}</SectionLabel>
-            {entry.topicIds.map(topicRow)}
+      <PageScrollView
+        fullWidth
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: space.xl * 3 }}
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
+      >
+        <LargeTitle>{say('Chat')}</LargeTitle>
+        <View>{sections.top.map(row)}</View>
+        {sections.folders.map((folder) => (
+          <View key={`${folder.host}:${folder.id}`}>
+            <SectionLabel>{folder.title}</SectionLabel>
+            {folder.rows.map(row)}
           </View>
         ))}
-      {layout.channels.length ? (
-        <View>
-          <SectionLabel>{say('Channels')}</SectionLabel>
-          {layout.channels.map(topicRow)}
-        </View>
-      ) : null}
+        {sections.channels.length ? (
+          <View>
+            <SectionLabel>{say('Channels')}</SectionLabel>
+            {sections.channels.map(row)}
+          </View>
+        ) : null}
+      </PageScrollView>
+      {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
       <TopicSettingsSheet
-        topic={editing}
-        computerId={computerId}
-        onClose={() => setEditingId(null)}
-        onSaved={read}
-        onCloseTopic={closeTopic(store, say, computerId, () => {
-          setEditingId(null)
-          read()
+        topic={editingTopic}
+        computerId={editing?.host ?? lead?.id ?? ''}
+        onClose={() => setEditing(null)}
+        onSaved={lists.read}
+        onCloseTopic={closeTopic(store, say, editing?.host ?? lead?.id ?? '', () => {
+          setEditing(null)
+          lists.read()
         })}
       />
-    </View>
+    </Screen>
   )
 }
 
-/** Keeps what a host last showed for its next drawing. */
-function remember(
-  computerId: string,
-  part: Partial<{ main: RamuChatInfo | null; topics: RamuTopic[]; folders: TopicFolder[] }>,
-) {
-  hostCache.set(computerId, { main: null, topics: [], folders: [], ...hostCache.get(computerId), ...part })
+/**
+ * Every paired host's main chat, topics and folders, read while the tab is on screen and again every
+ * `TOPIC_REFRESH_MS`, since a host announces no new topic to the phone. Each host starts from what it last showed.
+ * `ids` is the hosts' ids joined by spaces, so the reads restart only when the hosts change.
+ */
+function useHostLists(ids: string) {
+  const store = useStore()
+  const runtime = useRef(store)
+  runtime.current = store
+  const [, setVersion] = useState(0)
+  const read = useCallback(() => {
+    const host = runtime.current
+    for (const computerId of ids.split(' ').filter(Boolean)) {
+      if (!host.isOnline(computerId)) continue
+      const keep = (part: Partial<HostList>) => {
+        hostCache.set(computerId, { ...EMPTY, ...hostCache.get(computerId), ...part })
+        setVersion((n) => n + 1)
+      }
+      void host
+        .invoke(computerId, 'ramuChat.topics')
+        .then((topics) => {
+          keep({ topics })
+          // Each chat's state comes with the host's threads, so the rows can say how each stands.
+          return host.refresh(computerId, new Set(topics.map((topic) => topic.taskId)))
+        })
+        .catch(() => {})
+      void host
+        .invoke(computerId, 'ramuChat.topicFolders')
+        .then((folders) => keep({ folders }))
+        .catch(() => {})
+      void host
+        .invoke(computerId, 'ramuChat.get')
+        .then((main) => {
+          keep({ main })
+          return host.refresh(computerId, new Set([main.taskId]))
+        })
+        .catch(() => {})
+    }
+  }, [ids])
+  // A host coming online is read at once, not at the next refresh.
+  const online = store.computers
+    .filter((pc) => ids.split(' ').includes(pc.id) && pc.status === 'online')
+    .map((pc) => pc.id)
+    .join(' ')
+  useFocusEffect(
+    useCallback(() => {
+      if (!online) return undefined
+      read()
+      const timer = setInterval(read, TOPIC_REFRESH_MS)
+      return () => clearInterval(timer)
+    }, [online, read]),
+  )
+  return { get: (id: string) => hostCache.get(id), read }
 }
 
 /** What a chat row says after its title, from `rowOf`. */
@@ -356,6 +279,7 @@ function ChatRow({
   title,
   state,
   waiting = 0,
+  end,
   onPress,
   onLongPress,
   accessibilityHint,
@@ -364,6 +288,8 @@ function ChatRow({
   title: string
   state?: RowState
   waiting?: number
+  /** The host's name, ending the row when the list spans several hosts. */
+  end?: string
   onPress: () => void
   onLongPress?: () => void
   accessibilityHint?: string
@@ -378,6 +304,7 @@ function ChatRow({
       {...(state?.wordTone ? { wordTone: state.wordTone } : {})}
       {...(state?.reason ? { reason: state.reason } : {})}
       {...(state?.meta ? { meta: state.meta } : {})}
+      {...(end ? { end } : {})}
       onPress={onPress}
       {...(onLongPress ? { onLongPress } : {})}
       {...(accessibilityHint ? { accessibilityHint } : {})}
@@ -386,6 +313,7 @@ function ChatRow({
         [state?.word, state?.reason].filter(Boolean).join(' '),
         waiting ? say('{0} need you', { 0: waiting }) : '',
         state?.meta,
+        end ? say('On {0}', { 0: end }) : '',
       ]
         .filter(Boolean)
         .join(', ')}

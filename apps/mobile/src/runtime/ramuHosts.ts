@@ -1,5 +1,7 @@
 // Ramu's list across every paired host. No React Native in here, so it is unit tested.
 import { placeThread } from '@ramu/shared/navigation'
+import { listLayout } from '@ramu/shared/topicList'
+import type { RamuTopic, TopicFolder } from '@ramu/shared/types'
 import type { Chat, Computer } from './types'
 
 /** One host in Ramu's list. */
@@ -59,4 +61,49 @@ export function ramuChatHost(
 ): string | null {
   const id = param || selected
   return computers.some((pc) => pc.id === id) ? id : null
+}
+
+/** What Ramu's list last read of one host: its topics and folders. */
+export interface HostTopics {
+  host: string
+  topics: readonly Pick<RamuTopic, 'id' | 'folderId' | 'channels'>[]
+  folders: readonly Pick<TopicFolder, 'id' | 'title'>[]
+}
+
+/** One row of Ramu's merged list: a host's main chat, one of its topics, or New topic (on the lead host only). */
+export type RamuListRow =
+  { kind: 'main'; host: string } | { kind: 'topic'; host: string; id: string } | { kind: 'new'; host: string }
+
+/**
+ * Ramu's chats on every paired host in one list, with no host to switch: the lead host's main chat, its own topics and
+ * New topic (when `canCreate`), then each other host's main chat and own topics, in `ramuHosts` order. Folders follow,
+ * each host's in its order, then one Channels section holding every host's chat-app topics. Empty folders are left out.
+ */
+export function ramuListSections(
+  hosts: readonly HostTopics[],
+  canCreate: boolean,
+): {
+  top: RamuListRow[]
+  folders: { host: string; id: string; title: string; rows: RamuListRow[] }[]
+  channels: RamuListRow[]
+} {
+  const top: RamuListRow[] = []
+  const folders: { host: string; id: string; title: string; rows: RamuListRow[] }[] = []
+  const channels: RamuListRow[] = []
+  hosts.forEach((entry, index) => {
+    const layout = listLayout(entry.topics, entry.folders)
+    const topic = (id: string): RamuListRow => ({ kind: 'topic', host: entry.host, id })
+    top.push({ kind: 'main', host: entry.host }, ...layout.top.map(topic))
+    if (index === 0 && canCreate) top.push({ kind: 'new', host: entry.host })
+    for (const folder of layout.folders)
+      if (folder.topicIds.length)
+        folders.push({
+          host: entry.host,
+          id: folder.id,
+          title: entry.folders.find((known) => known.id === folder.id)?.title ?? '',
+          rows: folder.topicIds.map(topic),
+        })
+    channels.push(...layout.channels.map(topic))
+  })
+  return { top, folders, channels }
 }

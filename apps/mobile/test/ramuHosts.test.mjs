@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { homeRoute, ramuChatHost, ramuChatRoute, ramuHosts } from '../src/runtime/ramuHosts.ts'
+import { homeRoute, ramuChatHost, ramuChatRoute, ramuHosts, ramuListSections } from '../src/runtime/ramuHosts.ts'
 
 const host = (id, status = 'online') => ({ id, name: id.toUpperCase(), status })
 const hosts = (computers, { selected = 'a', needs = {} } = {}) =>
@@ -51,4 +51,34 @@ test('a thread from a notification or search opens as a thread, and a Ramu conve
     pathname: '/topic/[key]',
     params: { key: 'everything', host: 'h' },
   })
+})
+
+test('every host’s chats sit in one list: the lead’s main chat, topics and New topic, then each other host’s', () => {
+  const topic = (id, extra = {}) => ({ id, folderId: null, channels: [], ...extra })
+  const list = ramuListSections(
+    [
+      {
+        host: 'a',
+        topics: [topic('a1'), topic('a2', { folderId: 'f' }), topic('a3', { channels: ['slack'] })],
+        folders: [
+          { id: 'f', title: 'Work' },
+          { id: 'empty', title: 'Empty' },
+        ],
+      },
+      { host: 'b', topics: [topic('b1'), topic('b2', { channels: ['telegram'] })], folders: [] },
+    ],
+    true,
+  )
+  const key = (row) => (row.kind === 'topic' ? `${row.host}:${row.id}` : `${row.host}:${row.kind}`)
+  assert.deepEqual(list.top.map(key), ['a:main', 'a:a1', 'a:new', 'b:main', 'b:b1'])
+  assert.deepEqual(
+    list.folders.map((folder) => [folder.host, folder.title, folder.rows.map(key)]),
+    [['a', 'Work', ['a:a2']]],
+  )
+  assert.deepEqual(list.channels.map(key), ['a:a3', 'b:b2'])
+})
+
+test('a host where topics cannot be made lists no New topic', () => {
+  const list = ramuListSections([{ host: 'a', topics: [], folders: [] }], false)
+  assert.deepEqual(list.top, [{ kind: 'main', host: 'a' }])
 })
