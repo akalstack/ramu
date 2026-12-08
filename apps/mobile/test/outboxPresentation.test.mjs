@@ -32,45 +32,58 @@ function load({ online = true, setState = () => {}, native = {} } = {}) {
   )
   return module.exports
 }
-function pending(online, state = 'sending', setState) {
-  return load({ online, setState }).PendingBubble({
-    item: { id: 'a', text: 'Hello', state, createdAt: 1_700_000_000_000 },
+function footer(online, state = 'sending', setState) {
+  return load({ online, setState }).OutboxFooter({
+    item: { id: 'a', text: 'Hello', state, mode: 'send', createdAt: 1_700_000_000_000 },
     computer: 'Mac',
     onEdit() {},
-  }).props.children
+  })
 }
-const bubble = (...args) => pending(...args)[0]
+const words = (node) =>
+  !node || typeof node !== 'object' ? String(node ?? '') : [node.props?.children].flat(Infinity).map(words).join('')
 
-test('delivery shows the complete submitted text immediately without offering an ineffective cancel', () => {
-  const tree = bubble(true)
-  assert.equal(tree.props.disabled, true)
-  assert.equal(tree.props.accessibilityLabel, 'Sending: Hello')
-  // Drawn as the sent message will be, so the swap does not move the transcript.
-  assert.equal(tree.props.children[0].props.text, 'Hello')
-  assert.equal(tree.props.children[0].props.waiting, false)
-  // On its way it reads as the sent message: no status words under the bubble.
-  assert.equal(tree.props.children[1], null)
-})
-
-test('offline and uncertain messages remain available to review or cancel', () => {
-  for (const tree of [bubble(false, 'waiting'), bubble(true, 'uncertain'), bubble(true, 'refused')]) {
-    assert.equal(tree.props.disabled, false)
-    assert.equal(tree.props.accessibilityRole, 'button')
+test('a message on its way has the sent message’s own footer: its time and Copy, nothing to cancel', () => {
+  for (const tree of [footer(true), footer(false, 'accepted')]) {
+    assert.equal(tree.type, 'MessageFooter')
+    assert.equal(tree.props.end, true)
+    assert.equal(tree.props.at, 1_700_000_000_000)
+    assert.equal(tree.props.status, undefined)
   }
 })
 
-test('acknowledged delivery stays visible as sent while the phone reconnects', () => {
-  const tree = bubble(false, 'accepted')
-  assert.equal(tree.props.disabled, true)
-  assert.equal(tree.props.children[0].props.text, 'Hello')
-  assert.equal(tree.props.children[1], null)
+test('one held on the phone says why in the same footer line, which offers cancel', () => {
+  const tree = footer(false, 'waiting')
+  // The same footer row as the sent message, so its bubble's bottom stays where it is when it goes out.
+  assert.equal(tree.type, 'MessageFooter')
+  const [cancel] = tree.props.status.props.children
+  assert.equal(cancel.props.accessibilityRole, 'button')
+  assert.equal(cancel.props.accessibilityLabel, 'Waiting to send: Hello. Tap to cancel')
+  const line = cancel.props.children[1]
+  // One line: a long host name is cut short instead of growing the row.
+  assert.equal(line.props.numberOfLines, 1)
+  assert.match(words(line), /^Waiting · sends when Mac is back · Cancel$/)
 })
 
-test('a message held on the phone is marked as waiting', () => {
-  assert.equal(bubble(false, 'waiting').props.children[0].props.waiting, true)
+test('a delivery in doubt keeps its reason in view and stays cancellable', () => {
+  for (const state of ['uncertain', 'refused']) {
+    const [cancel] = footer(true, state).props.status.props.children
+    assert.equal(cancel.props.accessibilityRole, 'button')
+    assert.ok(cancel.props.children[1].props.numberOfLines > 1)
+  }
 })
 
-test('a message on its way is the sent message’s own bubble and footer, with the time it was sent', () => {
+test('only what needs the person reads as waiting', () => {
+  const { outboxDelivering } = load()
+  const item = { state: 'waiting' }
+  assert.equal(outboxDelivering(item, true, false), true)
+  assert.equal(outboxDelivering(item, false, false), false)
+  assert.equal(outboxDelivering({ ...item, held: true }, true, false), false)
+  assert.equal(outboxDelivering(item, true, true), false)
+  assert.equal(outboxDelivering({ state: 'accepted' }, false, true), true)
+  assert.equal(outboxDelivering({ state: 'uncertain' }, true, false), false)
+})
+
+test('the new thread screen draws its message as the sent message’s bubble', () => {
   const wrapped = load().SentBubble({ text: 'Hello\n<ramu-context>open files</ramu-context>' })
   // Inside the sent message's own actions, so on iOS its words are laid out as selectable text, as the host's copy is.
   assert.equal(wrapped.type, 'MessageActions')
@@ -79,16 +92,10 @@ test('a message on its way is the sent message’s own bubble and footer, with t
   // The bubble the host's copy is drawn with, given the words that copy will show, so the swap changes nothing.
   assert.equal(sent.type, 'UserBubble')
   assert.equal(sent.props.text, 'Hello')
-  // The files sent with it show at once, from this phone's own copy, as the host's copy will draw them.
   const photo = { id: 'a1', name: 'photo.jpg', mimeType: 'image/jpeg', size: 10 }
   const withFile = load().SentBubble({ text: '', files: [photo], computerId: 'host' }).props.children
   assert.deepEqual(withFile.props.attachments, [photo])
   assert.equal(withFile.props.computerId, 'host')
-  const footer = pending(true)[1]
-  assert.equal(footer.props.at, 1_700_000_000_000)
-  assert.equal(footer.props.status, undefined)
-  // Held on the phone, it says why under the bubble instead.
-  assert.equal(pending(false, 'waiting')[1], null)
 })
 
 for (const os of ['ios', 'android']) {

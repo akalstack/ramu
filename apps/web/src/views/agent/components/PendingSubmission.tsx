@@ -71,6 +71,7 @@ export function SentMessage({
   at,
   start,
   failed = false,
+  note,
   children,
 }: {
   text: string
@@ -79,6 +80,12 @@ export function SentMessage({
   at?: number
   start: boolean
   failed?: boolean
+  /** Drawn in place of the bubble when the message reads as something else once sent (answers to questions). */
+  note?: React.ReactNode
+  /**
+   * The row under the bubble while the message is not the host's yet (a steer's actions, a failed send's reason). A
+   * steer's is the same height as the time and copy row that replaces it, so the bubble's bottom does not move.
+   */
   children?: React.ReactNode
 }) {
   const rise = useSentRise<HTMLDivElement>(start)
@@ -88,6 +95,7 @@ export function SentMessage({
       <MessageContent ref={rise} className="max-w-[86%] origin-bottom-right items-end gap-2">
         <div className={`flex max-w-full min-w-0 flex-col items-end gap-2 ${failed ? 'opacity-60' : ''}`}>
           {attachments.length > 0 && <Attachments files={attachments} />}
+          {note}
           {text && (
             <UserBubble>
               <ReferenceText text={text} className={USER_MARKDOWN_CLASS} />

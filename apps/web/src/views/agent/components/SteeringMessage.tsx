@@ -1,16 +1,13 @@
-import { useSentRise } from '../../../chat/ChatMotion'
 import { Pencil, Send, Trash2 } from '@/icons'
-import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import type { QueuedMessage } from '@ramu/shared/types'
-import { Attachments } from '../../../composer/Attachments'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate } from '../../../i18n'
 import { visibleText } from '../lib/messages'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
-import { UserBubble, USER_MARKDOWN_CLASS } from './UserMessage'
-import { ReferenceText } from '../../../chat/ChatReferences'
 import { AnsweredNote } from './AnsweredNote'
+import { MessageActions } from './MessageActions'
+import { SentMessage } from './PendingSubmission'
 import { ICON_BUTTON_CLASS } from '../styles'
 
 type Act = (fn: () => Promise<unknown>) => Promise<void>
@@ -47,72 +44,66 @@ export function SteeringMessage({
   // with the agent never told.
   const answers = parseAnswerMessage(message.text)
   const text = answers ? '' : visibleText(message.text)
-  // The copy shown while sending began rising from the message box; this row takes its place a moment later and
-  // carries the rise on, instead of snapping the bubble to rest.
-  const rise = useSentRise<HTMLDivElement>(false)
   const remove = () => {
     onRemoved?.()
     void act(() => invoke('agent.removeQueued', sessionId, message.id))
   }
   return (
-    // Spaced and sized as the sent message it becomes, so the bubble stays put when the turn takes it.
-    <Message align="end" className="mt-3.5" aria-busy="true">
-      <MessageContent ref={rise} className="group max-w-[86%] origin-bottom-right items-end gap-1">
-        {message.attachments?.length ? <Attachments files={message.attachments} /> : null}
-        {answers && <AnsweredNote requestId={answers.requestId} body={answers.body} />}
-        {text && (
-          <UserBubble>
-            <ReferenceText text={text} className={USER_MARKDOWN_CLASS} />
-          </UserBubble>
+    // The sent message's own layout, its footer line included, so when the turn takes it the message drawn in its place
+    // is the same height and nothing under it moves. It carries on the rise the copy shown while sending began.
+    <SentMessage
+      text={text}
+      attachments={message.attachments ?? []}
+      start={false}
+      note={answers && <AnsweredNote requestId={answers.requestId} body={answers.body} />}
+    >
+      <MessageActions latest className="mt-0.5 mr-1 gap-1 text-caption">
+        <span className={`min-w-0 truncate ${editing ? 'text-primary' : ''}`}>
+          {editing
+            ? translate('Editing in the message box')
+            : message.held
+              ? translate('Held while editing')
+              : message.sending
+                ? translate('Sending…')
+                : translate('Steering · sends after the current tool call')}
+        </span>
+        {!readOnly && !editing && !answers && !message.sending && (
+          <>
+            {!message.held && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className={ICON_BUTTON_CLASS}
+                aria-label={translate('Send now')}
+                title={translate('Send it now, without waiting for the running tool')}
+                onClick={onSendNow}
+              >
+                <Send size={13} />
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON_BUTTON_CLASS}
+              aria-label={translate('Edit steering message')}
+              title={translate('Edit')}
+              onClick={onEdit}
+            >
+              <Pencil size={13} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON_BUTTON_CLASS}
+              aria-label={translate('Remove steering message')}
+              title={translate('Remove')}
+              onClick={remove}
+            >
+              <Trash2 size={13} />
+            </Button>
+          </>
         )}
-        <div className="flex items-center gap-1 text-caption text-muted-foreground">
-          <span className={editing ? 'text-primary' : undefined}>
-            {editing
-              ? translate('Editing in the message box')
-              : message.held
-                ? translate('Held while editing')
-                : message.sending
-                  ? translate('Sending…')
-                  : translate('Steering · sends after the current tool call')}
-          </span>
-          {!readOnly && !editing && !answers && !message.sending && (
-            <>
-              {!message.held && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className={ICON_BUTTON_CLASS}
-                  aria-label={translate('Send now')}
-                  title={translate('Send it now, without waiting for the running tool')}
-                  onClick={onSendNow}
-                >
-                  <Send size={13} />
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className={ICON_BUTTON_CLASS}
-                aria-label={translate('Edit steering message')}
-                title={translate('Edit')}
-                onClick={onEdit}
-              >
-                <Pencil size={13} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className={ICON_BUTTON_CLASS}
-                aria-label={translate('Remove steering message')}
-                title={translate('Remove')}
-                onClick={remove}
-              >
-                <Trash2 size={13} />
-              </Button>
-            </>
-          )}
-        </div>
-      </MessageContent>
-    </Message>
+      </MessageActions>
+    </SentMessage>
   )
 }

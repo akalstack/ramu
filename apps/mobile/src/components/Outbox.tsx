@@ -97,10 +97,23 @@ export function SentBubble({
 }
 
 /**
- * A message that is still on the phone. On its way it looks like the sent message that will replace it, as on the
- * desktop, and the words stay for what needs the person: it is held for a host, or its delivery is in doubt.
+ * Whether a message still on the phone reads as sent: the host has it, or it is going out now. One open in the message
+ * box waits in its place, so it reads as waiting even with the host there.
  */
-export function PendingBubble({
+export function outboxDelivering(item: OutboxItem, online: boolean, viewOnly: boolean): boolean {
+  return (
+    item.state === 'accepted' ||
+    (!viewOnly && !item.held && online && (item.state === 'sending' || item.state === 'waiting'))
+  )
+}
+
+/**
+ * The line under a message that is still on the phone. Its bubble is the sent message's own row (see the chat
+ * screen), so only this line changes when the host's copy takes its place. On its way it is the sent message's own
+ * time and Copy, as on the desktop; the words stay for what needs the person: it is held for a host, or its delivery
+ * is in doubt. Either way it is one line of the footer's height, so the bubble's bottom does not move.
+ */
+export function OutboxFooter({
   item,
   computer,
   onEdit,
@@ -114,94 +127,79 @@ export function PendingBubble({
   const store = useStore()
   const { cancelOutbox, resendOutbox } = store
   const viewOnly = store.computers?.find((host) => host.id === item.computerId)?.access === 'viewer'
-  // One open in the message box waits in its place, so it reads as waiting even with the host there.
-  const delivering =
-    item.state === 'accepted' ||
-    (!viewOnly &&
-      !item.held &&
-      store.isOnline(item.computerId) &&
-      (item.state === 'sending' || item.state === 'waiting'))
+  const delivering = outboxDelivering(item, store.isOnline(item.computerId), viewOnly)
   const t = useT()
   const say = useSay()
   const [reviewing, setReviewing] = useState(false)
+  const text = visibleText(item.text)
+  if (delivering) return <MessageFooter end at={item.createdAt} text={text} copyLabel={say('Copy message')} />
   const ModeIcon = item.mode === 'steer' ? CornerDownRight : item.mode === 'queue' ? ListPlus : Clock
+  // A delivery in doubt keeps its whole reason in view: it waits for the person, so nothing below it moves meanwhile.
+  const doubt = item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
+  const state =
+    item.state === 'review'
+      ? null
+      : item.state === 'uncertain'
+        ? say('Check delivery on host')
+        : item.state === 'refused'
+          ? say('Not sent')
+          : item.state === 'sending'
+            ? say('Sending')
+            : item.mode === 'steer'
+              ? say('Steer')
+              : item.mode === 'queue'
+                ? say('Queued')
+                : say('Waiting')
+  const why = viewOnly
+    ? VIEW_ONLY_WRITE_NOTICE[store.language]
+    : item.held
+      ? say('Editing in the message box')
+      : doubt
+        ? item.error && say(item.error)
+        : say('sends when {0} is back', { 0: computer })
   return (
-    <>
-      <Pressable
-        disabled={delivering}
-        accessibilityRole={delivering ? 'text' : 'button'}
-        accessibilityLabel={
-          delivering
-            ? say('Sending: {0}', { 0: item.text })
-            : say('Waiting to send: {0}. Tap to cancel', { 0: item.text })
-        }
-        onPress={() => {
-          tap()
-          confirmCancel(item, onEdit, cancelOutbox, say, resendOutbox)
-        }}
-        style={SENT_ROW}
-      >
-        <SentBubble text={item.text} waiting={!delivering} files={item.files} computerId={item.computerId} />
-        {delivering ? null : (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignSelf: 'flex-end',
-              alignItems: 'center',
-              gap: 5,
-              paddingRight: 4,
-              maxWidth: '86%',
+    <MessageFooter
+      end
+      text={text}
+      copyLabel={say('Copy message')}
+      status={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '86%' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={say('Waiting to send: {0}. Tap to cancel', { 0: text })}
+            hitSlop={8}
+            onPress={() => {
+              tap()
+              confirmCancel(item, onEdit, cancelOutbox, say, resendOutbox)
             }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, paddingRight: 4 }}
           >
             <ModeIcon size={12} color={c.text2} />
-            <T size={font.caption} tone="text2">
-              {item.state === 'review'
-                ? t.branchReviewBases
-                : item.state === 'uncertain'
-                  ? say('Check delivery on host')
-                  : item.state === 'refused'
-                    ? say('Not sent')
-                    : item.state === 'sending'
-                      ? say('Sending')
-                      : item.mode === 'steer'
-                        ? say('Steer')
-                        : item.mode === 'queue'
-                          ? say('Queued')
-                          : say('Waiting')}{' '}
-              ·{' '}
-              {viewOnly
-                ? VIEW_ONLY_WRITE_NOTICE[store.language]
-                : item.held
-                  ? say('Editing in the message box')
-                  : item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
-                    ? item.error && say(item.error)
-                    : say('sends when {0} is back', { 0: computer })}{' '}
-              ·{' '}
+            <T size={font.caption} tone="text2" numberOfLines={doubt ? 3 : 1} style={{ flexShrink: 1 }}>
+              {[state, why].filter(Boolean).join(' · ')} ·{' '}
               <T size={font.caption} tone="accent" weight="600">
                 {say('Cancel')}
               </T>
             </T>
-          </View>
-        )}
-      </Pressable>
-      {/* The row the sent message has, with the time it was sent, held from the start, so nothing changes as the
-          host's copy takes its place. */}
-      {delivering ? (
-        <MessageFooter end at={item.createdAt} text={visibleText(item.text)} copyLabel={say('Copy message')} />
-      ) : null}
-      {!viewOnly && item.state === 'review' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.branchReviewBases}
-          onPress={() => setReviewing(true)}
-        >
-          <T tone="accent">{t.branchReviewBases}</T>
-        </Pressable>
-      ) : null}
-      {!viewOnly && reviewing && item.state === 'review' ? (
-        <WorktreeBaseReview item={item} onClose={() => setReviewing(false)} />
-      ) : null}
-    </>
+          </Pressable>
+          {!viewOnly && item.state === 'review' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.branchReviewBases}
+              hitSlop={8}
+              onPress={() => setReviewing(true)}
+            >
+              <T size={font.caption} tone="accent" weight="600">
+                {t.branchReviewBases}
+              </T>
+            </Pressable>
+          ) : null}
+          {!viewOnly && reviewing && item.state === 'review' ? (
+            <WorktreeBaseReview item={item} onClose={() => setReviewing(false)} />
+          ) : null}
+        </View>
+      }
+    />
   )
 }
 
