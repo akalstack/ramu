@@ -71,9 +71,8 @@ export function AppSidebar({
     if (place === 'threads' && counts.running > 0) return t('{0} running', { 0: counts.running })
     if (place === 'needs-you' && counts.needsYou > 0)
       return (
-        <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-(--need-wash) px-1 text-[length:11px] font-semibold text-need tabular-nums">
-          {badgeText(counts.needsYou)}
-        </span>
+        // A plain number like the counts beside it, in amber, so the column of counts reads as one.
+        <span className="font-medium text-need">{badgeText(counts.needsYou)}</span>
       )
     if (place === 'pulls' && counts.pullRequests > 0) return badgeText(counts.pullRequests)
     return undefined

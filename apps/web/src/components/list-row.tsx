@@ -65,7 +65,12 @@ export function Row({
     <span
       className={cn(
         'row-meta text-caption text-(--text-3) tabular-nums',
-        lines === 2 ? 'flex-none whitespace-nowrap' : 'min-w-0 max-w-[40%] shrink truncate',
+        // Text truncates; a mark (a needs-you glyph, a dot) keeps its whole shape, halo included.
+        lines === 2
+          ? 'flex-none whitespace-nowrap'
+          : typeof meta === 'string' || typeof meta === 'number'
+            ? 'min-w-0 max-w-[40%] shrink truncate'
+            : 'flex flex-none items-center',
       )}
     >
       {meta}

@@ -1,7 +1,6 @@
 import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
-import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
 import { useQueries } from '@tanstack/react-query'
@@ -16,7 +15,7 @@ import { ChipMenu } from '@/components/chip-menu'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import type { ForgeService, PullRequestSummary, RepositoryPullRequests } from '@ramu/shared/types'
+import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
 import {
   PULL_REQUEST_GROUPS,
   PULL_REQUEST_GROUP_LABEL,
@@ -138,13 +137,6 @@ export function useOpenPullRequestRows(): MergedPullRequestRow[] {
     ({ host }) => host.status === 'connected' || host.status === 'connecting',
   )
   return mergedPullRequestRows(lists.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })))
-}
-
-function ChecksMark({ checks }: { checks: PullRequestSummary['checks'] }) {
-  if (checks === 'failure') return <StatusGlyph status="failed" size={12} label={t('Checks failing')} />
-  if (checks === 'pending') return <StatusGlyph status="running" size={12} label={t('Checks running')} />
-  if (checks === 'success') return <StatusGlyph status="done" size={12} label={t('Checks passed')} />
-  return null
 }
 
 const repoLabel = (row: Pick<PullRequestRow, 'projectName' | 'repoName'>) =>
@@ -348,11 +340,16 @@ export function PullRequestsPage() {
               {entry.repoName} {pullRequestRef(entry.service, pr.number)}
             </span>
             <span className="inline-flex flex-none">{stageWord}</span>
+            {/* Checks beside the stage in words, when the stage is about something else, rather than a loose dot. */}
+            {checksAside && (
+              <span className={cn('flex-none', pr.checks === 'failure' ? 'text-bad' : 'text-(--run)')}>
+                · {pr.checks === 'failure' ? t('Checks failing') : t('Checks running')}
+              </span>
+            )}
           </span>
         }
         aside={
           <>
-            {checksAside && <ChecksMark checks={pr.checks} />}
             {!!pr.openThreads && (
               <span className="inline-flex items-center gap-0.5 tabular-nums" title={t('Open review threads')}>
                 <MessageSquare size={12} aria-hidden="true" />
