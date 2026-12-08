@@ -705,6 +705,15 @@ function Shell() {
       </span>
     )
 
+  // The panel's own tabs switch between Explorer, Search and Source Control, so the top bar needs only one toggle, which reopens the tool used last.
+  const lastTool = useRef<'explorer' | 'search' | 'scm'>('explorer')
+  if (workspaceTool) lastTool.current = workspaceTool
+  const toolsSummary = [
+    gitChanges ? `${gitChanges} ${t('Changes')}` : '',
+    unsavedFiles ? `${unsavedFiles} ${t('Unsaved changes')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const rightShown = terminalShown || !!workspaceTool || (!!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId))
   const toolButtons = (
     <nav
@@ -723,33 +732,18 @@ function Shell() {
       }}
     >
       <ProjectSwitcher />
-      {(
-        [
-          { id: 'explorer', label: 'Explorer', keys: 'mod+shift+e', Icon: Files },
-          { id: 'search', label: 'Search', keys: 'mod+shift+f', Icon: Search },
-          { id: 'scm', label: 'Source Control', keys: 'ctrl+shift+g', Icon: GitBranch },
-        ] as const
-      ).map(({ id, label, keys, Icon }) => (
-        <Button
-          variant="secondary"
-          key={id}
-          className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center${workspaceTool === id ? ' active' : ''}`}
-          aria-label={t(label)}
-          aria-description={
-            id === 'scm' && gitChanges
-              ? `${gitChanges} ${t('Changes')}`
-              : id === 'explorer' && unsavedFiles
-                ? `${unsavedFiles} ${t('Unsaved changes')}`
-                : undefined
-          }
-          aria-pressed={workspaceTool === id}
-          title={`${t(label)} (${formatKeys(keys)})${id === 'scm' && gitChanges ? ` · ${gitChanges} ${t('Changes')}` : id === 'explorer' && unsavedFiles ? ` · ${unsavedFiles} ${t('Unsaved changes')}` : ''}`}
-          onClick={() => ws.setSidebar(workspaceTool === id ? 'projects' : id)}
-        >
-          <Icon size={16} />
-          {badge(id === 'scm' ? gitChanges : id === 'explorer' ? unsavedFiles : 0, true)}
-        </Button>
-      ))}
+      <Button
+        variant="secondary"
+        className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center${workspaceTool ? ' active' : ''}`}
+        aria-label={t('Files and tools')}
+        aria-description={toolsSummary || undefined}
+        aria-pressed={!!workspaceTool}
+        title={`${workspaceTool ? t('Hide files and tools') : t('Show files and tools')} (${formatKeys('mod+shift+e')})${toolsSummary ? ` · ${toolsSummary}` : ''}`}
+        onClick={() => ws.setSidebar(workspaceTool ? 'projects' : lastTool.current)}
+      >
+        <Files size={16} />
+        {badge(gitChanges + unsavedFiles, true)}
+      </Button>
       <Button
         variant="ghost"
         size="icon-sm"
