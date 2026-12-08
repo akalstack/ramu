@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { ProjectIcon } from '../components/project-icon'
 import type { RamuTopic } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown, PanelRight } from '@/icons'
@@ -54,8 +55,12 @@ export function TopicHeader({ topic }: { topic: RamuTopic }) {
         <h2 className="m-0 flex min-w-0 items-center gap-2 px-1.5">{title}</h2>
       )}
       {project && (
-        <span className="min-w-0 truncate text-control text-muted-foreground" title={t('Default project')}>
-          {project.name}
+        <span
+          className="flex min-w-0 items-center gap-1.5 text-control text-muted-foreground"
+          title={t('Default project')}
+        >
+          <ProjectIcon project={project} size={16} />
+          <span className="truncate">{project.name}</span>
         </span>
       )}
       <span className="flex-1" />

@@ -1,4 +1,5 @@
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
+import { ProjectIcon } from '../../../components/ProjectIcon'
 import { arrivedRow, handOver } from '../../../runtime/sentRow'
 import { deliveryVisible, outboxAsQueued, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
@@ -972,8 +973,8 @@ export function ChatView({
   const headerKind = headerStatus ? statusKind(headerStatus) : null
   const headerGlyph = headerKind && headerKind !== 'running' ? <StatusGlyph status={headerKind} size={11} /> : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
-  const project =
-    chat.projectId === STANDALONE ? tr('Standalone') : shown.projects.find((p) => p.id === chat.projectId)?.name
+  const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
+  const project = chat.projectId === STANDALONE ? tr('Standalone') : projectEntry?.name
   const running = chat.status === 'running'
   // As on the desktop, once the running turn has a tool row its headline says what the agent is doing, so the status
   // line under it stays quiet instead of flashing Working between one step and the next.
@@ -1424,6 +1425,7 @@ export function ChatView({
                 >
                   {headerGlyph}
                   {chat.startedFrom ? <GitFork size={11} color={c.text2} /> : null}
+                  {projectEntry ? <ProjectIcon project={projectEntry} size={14} /> : null}
                   <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {project}
                   </T>

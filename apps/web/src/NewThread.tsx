@@ -1,4 +1,5 @@
 import { pendingThreads, withRecalled, type PendingThread } from './composer/pendingThreads'
+import { ProjectIcon } from './components/project-icon'
 import { QueuedThreads } from './composer/WaitingThreads'
 import { startingThreads, type StartingThread } from './workspace/startingThreads'
 import { StartingAgentHeader } from './views/agent/components/AgentHeader'
@@ -940,7 +941,7 @@ export function NewThread({
   const projectOptions = [
     { value: AUTO_PROJECT, label: t('Auto') },
     { value: NO_PROJECT, label: t('No project') },
-    ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
+    ...ws.projects.map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} size={16} /> })),
     { value: NEW_PROJECT, label: t('New project…') },
   ]
   const choiceLabels = routingLabels([
@@ -1014,7 +1015,13 @@ export function NewThread({
         {pending && <StartingTranscript thread={pending} start />}
         {!pending && (
           <>
-            <StartMark mark={startMark({ kind: 'thread', project: general ? null : { name: project?.name ?? '' } })} />
+            {!general && !startingNew && project ? (
+              <ProjectIcon project={project} size={54} className="start-mark mb-2" />
+            ) : (
+              <StartMark
+                mark={startMark({ kind: 'thread', project: general ? null : { name: project?.name ?? '' } })}
+              />
+            )}
             <h1>
               {startingNew ? (
                 t('What should we build?')
@@ -1178,7 +1185,8 @@ export function NewThread({
                   label={t('Project')}
                   searchPlaceholder={t('Search projects…')}
                   value={startingNew ? NEW_PROJECT : auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
-                  icon={<FolderClosed size={13} />}
+                  // A chosen project shows its own icon; Auto, No project and a new one the folder.
+                  icon={!auto && !startingNew && project ? undefined : <FolderClosed size={13} />}
                   bare
                   className={`${CHIP} max-w-[220px]`}
                   options={projectOptions}

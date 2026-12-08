@@ -8,6 +8,7 @@ import {
   FolderOpen,
   FolderSearch,
   GitBranch,
+  Image,
   Link2,
   Pencil,
   Route,
@@ -42,6 +43,8 @@ import { useHost } from './HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
 import { Input } from '../components/desktop-input'
 import { removeProject, removeProjectNotice } from './removeProject'
+import { ProjectIconDialog } from './ProjectIconDialog'
+import { refreshProjectIcons, useProjectIcons } from '../components/project-icon'
 
 /** The title bar's project menu, for the thread on screen's project (or the one a new thread is being written in). */
 export function OpenProjectActions() {
@@ -100,6 +103,8 @@ export function useProjectMenu(
   )
   const [renaming, setRenaming] = useState(false)
   const [routing, setRouting] = useState(false)
+  const [changingIcon, setChangingIcon] = useState(false)
+  const icon = useProjectIcons()?.[project.id]
   const [settingUpCi, setSettingUpCi] = useState(false)
   // A project nobody chose a delivery for shows a dot on Delivery…, once a few minutes at most.
   const delivery = useQuery({
@@ -175,6 +180,37 @@ export function useProjectMenu(
       ),
       onSelect: later(() => setRenaming(true)),
     },
+    {
+      key: 'icon',
+      label: (
+        <>
+          <Image size={14} /> {t(' Icon')}
+        </>
+      ),
+      submenu: [
+        { key: 'change', label: t('Change icon…'), onSelect: later(() => setChangingIcon(true)) },
+        {
+          key: 'detected',
+          label: t('Use detected icon'),
+          disabled: icon?.source === 'detected' || icon?.source === 'none',
+          onSelect: () =>
+            void act(async () => {
+              await host.invoke('projects.setIcon', project.id, { kind: 'detected' })
+              await refreshProjectIcons(host.id)
+            }, t('Use detected icon')),
+        },
+        {
+          key: 'initials',
+          label: t('Use initials'),
+          disabled: icon?.source === 'initials',
+          onSelect: () =>
+            void act(async () => {
+              await host.invoke('projects.setIcon', project.id, { kind: 'initials' })
+              await refreshProjectIcons(host.id)
+            }, t('Use initials')),
+        },
+      ],
+    } as MenuEntry,
     {
       key: 'routing',
       label: (
@@ -381,6 +417,9 @@ export function useProjectMenu(
           }}
           onClose={() => setRouting(false)}
         />
+      )}
+      {changingIcon && (
+        <ProjectIconDialog project={project} readOnly={viewOnly} onClose={() => setChangingIcon(false)} />
       )}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
       {removing && <RemoveProjectDialog project={project} onClose={() => setRemoving(false)} />}

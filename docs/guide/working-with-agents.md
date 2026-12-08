@@ -240,6 +240,12 @@ Each host has **Add project…** (an existing folder, as from the project switch
 
 **Rename**, **Names for Auto…** (other names and a description), **Delivery…**, **Set up CI…**, the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** work as they do from the project's menu. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Rules and environment**.
 
+### Project icons
+
+Each project shows its own icon beside its name: in the project picker, the thread header, the status bar, Settings → Projects and on the phone. Ramu finds it in the project's folder: a favicon or app icon in the folder itself or in `public/`, `static/`, `app/`, `src/app/`, `assets/`, `build/` or `.github/`, an Expo `app.json` icon, a Tauri icon, or the same places in an `apps/*` or `packages/*` package of a monorepo. It prefers square SVG and PNG files and skips anything over 256 KB or reached through a link out of the folder. A new or changed icon shows within a minute. A project without one shows its initials on a colour of its own.
+
+**Icon** in the project's menu changes it. **Change icon…** offers the images found in the project and any image from your computer (on the phone, a photo or a file). **Use detected icon** goes back to the one Ramu found, and **Use initials** shows the initials instead. The host keeps a copy of the chosen image, so every device shows the same icon.
+
 **Remove project** asks first. It deletes the project's threads, archived ones included, with their agent transcripts, stops their running agents and commands, and deletes the project's rules. The folder, its worktrees and their branches stay on the host; adding the folder again brings the project back without its threads.
 
 ## Projects on other hosts

@@ -30,6 +30,7 @@ import {
   ArrowDown,
   ChevronsUp,
   CircleSlash,
+  Image,
 } from '../icons'
 import { useRouter } from 'expo-router'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
@@ -47,6 +48,7 @@ import { Button, Sheet, T, type Icon } from './ui'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { ProjectFinishLine } from './ProjectFinishLine'
+import { ProjectIconSheet } from './ProjectIconSheet'
 import { useBulkThreadActions } from './BulkThreadActions'
 
 /**
@@ -584,6 +586,7 @@ export function ProjectActionsSheet({
   const [managingActions, setManagingActions] = useState(false)
   const [routing, setRouting] = useState(false)
   const [finishLine, setFinishLine] = useState(false)
+  const [changingIcon, setChangingIcon] = useState(false)
   const bulk = useBulkThreadActions()
   // As on the desktop: the project's open threads, leaving pinned and done ones where they are. Undo is on the toast.
   const archivable = store.chats.filter(
@@ -600,6 +603,7 @@ export function ProjectActionsSheet({
     if (open) {
       setManagingActions(false)
       setRouting(false)
+      setChangingIcon(false)
       setRenaming(false)
       setName(project.name)
     }
@@ -693,6 +697,15 @@ export function ProjectActionsSheet({
       label: say('Rename'),
       onPress: () => {
         if (writable()) setRenaming(true)
+      },
+    },
+    {
+      key: 'icon',
+      group: 'edit',
+      icon: Image,
+      label: say('Change icon…'),
+      onPress: () => {
+        if (writable()) setChangingIcon(true)
       },
     },
     // The host keeps one order for its projects, the one the desktop's list is dragged into, so a move here shows there.
@@ -790,6 +803,16 @@ export function ProjectActionsSheet({
       },
     },
   ]
+  if (changingIcon)
+    return (
+      <ProjectIconSheet
+        key={`${project.computerId}:${raw}`}
+        project={project}
+        open={open}
+        readOnly={viewOnly}
+        onClose={onClose}
+      />
+    )
   if (routing)
     return <ProjectRoutingSettings key={`${project.computerId}:${raw}`} project={project} onClose={onClose} />
   if (finishLine)
