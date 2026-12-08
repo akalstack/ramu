@@ -17,3 +17,17 @@ test('the wake starts and ends at rest, so it hands over to the still mark witho
   assert.deepEqual(MARK_WAKE.dot.at(-1), { at: 1, x: 0, y: 0, scaleX: 1, scaleY: 1 })
   assert.equal(MARK_WAKE.stem.at(-1).rotate, 0)
 })
+
+test('the launch image, the root view and the startup mark share the window color in each appearance', () => {
+  const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'))
+  const splash = config.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1]
+  // The phone palette's window colors, dark first, as src/theme/index.tsx defines them.
+  const palette = readFileSync(new URL('../src/theme/index.tsx', import.meta.url), 'utf8')
+  const [dark, light] = [...palette.matchAll(/^  window: '(#[0-9a-f]{6})',$/gm)].map((match) => match[1])
+  assert.deepEqual([dark, light], ['#09090b', '#f3f3f5'])
+  assert.equal(splash.dark.backgroundColor, dark)
+  assert.equal(splash.backgroundColor, light)
+  assert.equal(config.expo.backgroundColor, dark)
+  const startup = readFileSync(new URL('../src/components/StartupScreen.tsx', import.meta.url), 'utf8')
+  assert.match(startup, /backgroundColor: c\.window/)
+})
