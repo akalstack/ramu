@@ -1,14 +1,12 @@
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
-import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
+import { maskEmail, planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
 import { ALL_COSTS, type CostFilter } from '@ramu/shared/usageCost'
-import { headlineWindows, usagePercent, usageTone } from '@ramu/shared/usage/presentation'
+import { usagePercent, usageTone } from '@ramu/shared/usage/presentation'
 import { ChartColumn } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { ListRow, SectionList } from '../navigation/SectionLayout'
 import { ProviderIcon } from '../models/ProviderIcon'
-import { peakUsage, resetText, usageStatusText, useVisibleUsage, windowLabel } from '../settings/Usage'
-import { MeterTrack, USAGE_FILL } from '@/components/meter'
-import { cn } from 'cn'
+import { peakUsage, usageStatusText, useVisibleUsage, windowLabel } from '../settings/Usage'
 import { CostPage, money, useCostView } from './CostPage'
 
 /** The providers in the order every usage view uses, the subscription providers first. */
@@ -29,7 +27,8 @@ const sameFilter = (a: CostFilter, b: CostFilter) => a.provider === b.provider &
 
 /**
  * Usage: the providers and their logins in the list, and in the center their plan limits now and what the work cost
- * over a period. Choosing a provider or login narrows the center to it.
+ * over a period. Choosing a provider or login narrows the center to it. The list says each provider's state in one line
+ * and a ring; the windows themselves are drawn once, in the center.
  */
 export function UsageSection() {
   useLanguage()
@@ -72,30 +71,27 @@ export function UsageSection() {
                 selected={sameFilter(filter, whole)}
                 onClick={() => choose(whole)}
               />
-              <WindowMeters
-                readings={limits.sections.find((section) => section.provider === provider)?.rows[0]?.readings ?? []}
-              />
               {own.length > 1 &&
-                own.map((account) => {
+                own.map((account, index) => {
                   const choice: CostFilter = { provider, accountId: account.accountId }
+                  // A login with no email to go by is numbered, as in Settings, never shown by its raw id.
+                  const name = account.name
+                    ? limits.reveal
+                      ? account.name
+                      : maskEmail(account.name)
+                    : unnamedLogin(
+                        account.accountId === 'default'
+                          ? { fallback: 'default' }
+                          : { fallback: 'numbered', number: index + 1 },
+                        t,
+                        account.billed,
+                      )
                   return (
                     <ListRow
                       key={account.accountId}
-                      depth={1}
-                      title={
-                        [
-                          account.name
-                            ? limits.reveal
-                              ? account.name
-                              : maskEmail(account.name)
-                            : account.billed
-                              ? t('API key')
-                              : null,
-                          account.plan ? planName(account.plan) : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || account.accountId
-                      }
+                      // An empty icon slot puts the login's name under its provider's name.
+                      icon={<span aria-hidden="true" />}
+                      title={[name, account.plan ? planName(account.plan) : null].filter(Boolean).join(' · ')}
                       status={costLine(choice)}
                       selected={sameFilter(filter, choice)}
                       onClick={() => choose(choice)}
@@ -108,44 +104,6 @@ export function UsageSection() {
       </SectionList>
       <CostPage usage={usage} />
     </>
-  )
-}
-
-const WINDOW_TEXT = { ok: 'text-foreground', warn: 'text-need', bad: 'text-bad' } as const
-
-/**
- * The login in use's plan windows under its provider in the list: each a 4px meter with how much is used and when it
- * resets, so the limits read from either view.
- */
-function WindowMeters({ readings }: { readings: readonly UsageReading[] }) {
-  const shown = headlineWindows(readings)
-  if (!shown.length) return null
-  return (
-    <div className="grid grid-cols-2 gap-x-3.5 pt-0.5 pr-2 pb-2 pl-8">
-      {shown.map((reading) => {
-        const percent = usagePercent(reading)
-        const tone = usageTone(reading)
-        const reset = resetText(reading.resetsAt)
-        return (
-          <div key={reading.window} className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-baseline gap-1.5 text-caption text-(--text-3)">
-              <span className="min-w-0 truncate">{windowLabel(reading)}</span>
-              <span className={cn('ml-auto flex-none font-medium tabular-nums', WINDOW_TEXT[tone])}>
-                {percent === null ? usageStatusText(reading) : `${percent}%`}
-              </span>
-            </div>
-            {percent !== null && (
-              <MeterTrack
-                total={100}
-                label={`${windowLabel(reading)} ${usageStatusText(reading)}`}
-                parts={[{ key: 'used', value: percent, className: USAGE_FILL[tone] }]}
-              />
-            )}
-            {reset && <span className="truncate text-caption text-(--text-3)">{reset}</span>}
-          </div>
-        )
-      })}
-    </div>
   )
 }
 
