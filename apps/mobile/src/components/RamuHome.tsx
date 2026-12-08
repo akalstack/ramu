@@ -289,7 +289,7 @@ function HostChats({ computerId, onNewTopic }: { computerId: string; onNewTopic:
     <View style={{ paddingTop: space.s }}>
       <ChatRow
         icon={<RamuGlyph size={18} color={c.text} />}
-        title={say('Main chat')}
+        title={say('Ramu')}
         state={rowOf(main?.taskId)}
         waiting={counts.main}
         onPress={() => open(EVERYTHING)}

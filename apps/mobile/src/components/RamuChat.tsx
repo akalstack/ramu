@@ -182,7 +182,7 @@ export function RamuChat({
                 ? topic.icon?.trim()
                   ? `${topic.icon.trim()} ${topic.title}`
                   : topic.title
-                : say('Main chat'),
+                : say('Ramu'),
               above: (
                 <>
                   {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
@@ -194,7 +194,7 @@ export function RamuChat({
         </OpenTopic.Provider>
       ) : (
         <Screen>
-          <Header align="left" title={topic?.title ?? (topicId ? '' : say('Main chat'))} right={right} />
+          <Header align="left" title={topic?.title ?? (topicId ? '' : say('Ramu'))} right={right} />
           {online && topicId && topics && !topic ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
               <T tone="text2" accessibilityRole="text" style={{ textAlign: 'center' }}>

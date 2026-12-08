@@ -870,7 +870,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               computerId: id,
               chatId: chat.id,
               title: chatLabel(chat, {
-                mainChat: translate(ref.current.language, 'Main chat'),
+                mainChat: translate(ref.current.language, 'Ramu'),
                 host:
                   ref.current.computers.length > 1
                     ? ref.current.computers.find((computer) => computer.id === id)?.name
