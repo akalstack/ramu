@@ -621,12 +621,15 @@ export function TaskRow({
           )}
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
-          <span
-            className="task-reason min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground"
-            title={reason?.title}
-          >
-            {reason?.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason?.detail}
-          </span>
+          {/* Only with something to say, so an empty reason takes no gap and the place starts at the title's edge. */}
+          {reason?.detail && (
+            <span
+              className="task-reason min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground"
+              title={reason.title}
+            >
+              {reason.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason.detail}
+            </span>
+          )}
           {(projectName || hostName) && (
             <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
               {wide?.icon && (
