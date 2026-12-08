@@ -74,7 +74,7 @@ export function HostPicker({
       items={items}
       menuClassName="min-w-[240px] max-h-[60vh] overflow-auto"
       className={cn(
-        'flex h-6 min-h-6 max-w-[200px] min-w-0 items-center gap-1.5 rounded-(--radius-chip) bg-transparent px-1.5 text-[length:var(--font-caption)] font-normal text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover',
+        'flex h-7 min-h-7 max-w-[200px] min-w-0 items-center gap-1.5 rounded-(--radius-chip) bg-hover px-2.5 text-[length:var(--font-control)] font-normal text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover',
         className,
       )}
       icon={

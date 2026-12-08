@@ -16,7 +16,7 @@ export const GHOST_ICON_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} icon p-0 size-(--a
  * small labels all use it, so they read as one family.
  */
 export const CHIP_CLASS =
-  'chip inline-flex h-6 min-h-6 flex-none items-center gap-[5px] rounded-(--radius-chip) border-transparent bg-transparent px-2 text-[length:var(--font-caption)] font-normal whitespace-nowrap text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-hover hover:text-foreground aria-pressed:bg-hover aria-pressed:text-foreground aria-pressed:shadow-none aria-expanded:bg-hover aria-expanded:shadow-none'
+  'chip inline-flex h-7 min-h-7 flex-none items-center gap-1.5 rounded-(--radius-chip) border-transparent bg-hover px-2.5 text-[length:var(--font-control)] font-normal whitespace-nowrap text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground aria-pressed:bg-(--selected) aria-pressed:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground'
 
 /** The quiet button with caption-size text, for chat toolbars and cards. */
 export const GHOST_TEXT_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} small text-caption`

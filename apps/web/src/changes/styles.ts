@@ -13,4 +13,4 @@ export const WHERE_CLASS =
   'review-note-where inline-flex h-5 items-center px-1.5 [border:0] rounded-(--radius-chip) bg-transparent text-text-2 text-micro shadow-[inset_0_0_0_1px_var(--line)] cursor-pointer [&:hover:not(:disabled)]:bg-hover [&:is(span)]:cursor-default'
 /** A `Dropdown` drawn as a chip (24px, 6px corner, hairline inside), for pickers in the review's toolbar and dock. */
 export const DROPDOWN_CHIP_CLASS =
-  'control-btn h-6! min-h-6! px-2! rounded-(--radius-chip)! shadow-[inset_0_0_0_1px_var(--line)] text-muted-foreground hover:text-foreground'
+  'control-btn h-7! min-h-7! px-2.5! rounded-(--radius-chip)! bg-hover! shadow-none! text-muted-foreground hover:bg-fill-hover! hover:text-foreground'

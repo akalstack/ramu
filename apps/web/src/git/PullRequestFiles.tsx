@@ -544,7 +544,7 @@ export function PullRequestFiles({
           onChange={setQuery}
           label={t('Search files and changes')}
           className="w-56 min-w-36 flex-initial"
-          inputClassName="h-7"
+          size="sm"
         />
         <div className="ml-auto flex items-center gap-1">
           {/* View controls are icons with their name on hover, so the one action with words is Finish review. */}

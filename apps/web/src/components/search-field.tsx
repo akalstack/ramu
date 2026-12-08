@@ -5,11 +5,12 @@ import { Input } from './desktop-input'
 import { t } from '../i18n'
 
 /**
- * The compact field (DIRECTION.md `.fsearch`): chip height, caption text and a hairline instead of a fill. The global
- * field rules in styles.css set every input's height and fill outside a layer, so these win with `!`.
+ * The toolbar field: the filter chips' height, shape and fill (28px, a pill, a quiet fill and no edge), so a search and
+ * the dropdowns beside it read as one row. The global field rules in styles.css set every input's height and fill
+ * outside a layer, so these win with `!`.
  */
 const SMALL_INPUT =
-  'h-6! min-h-6! rounded-(--radius-chip)! border-transparent bg-transparent! py-0! text-[length:var(--font-caption)]! shadow-[inset_0_0_0_1px_var(--line)] hover:bg-hover!'
+  'h-7! min-h-7! rounded-(--radius-chip)! border-transparent bg-hover! py-0! text-[length:var(--font-control)]! shadow-none! hover:bg-fill-hover! focus:bg-fill-hover!'
 
 /**
  * A filter field with its search mark, a clear button once it has text, and Escape to clear it. `size="sm"` is the
@@ -35,8 +36,8 @@ export function SearchField({
   return (
     <div data-search-field className={cn('relative min-w-0', className)}>
       <Search
-        size={size === 'sm' ? 12 : 13}
-        className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+        size={13}
+        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
       />
       <Input
@@ -51,7 +52,7 @@ export function SearchField({
         }}
         placeholder={placeholder}
         aria-label={label}
-        className={cn('pl-7', value && 'pr-7', size === 'sm' && SMALL_INPUT, inputClassName)}
+        className={cn('pl-8', value && 'pr-7', size === 'sm' && SMALL_INPUT, inputClassName)}
       />
       {value && (
         <Button
@@ -59,7 +60,7 @@ export function SearchField({
           size="icon-xs"
           className={cn(
             'absolute top-1/2 -translate-y-1/2 text-muted-foreground',
-            size === 'sm' ? 'right-0.5 size-5' : 'right-1 size-6',
+            size === 'sm' ? 'right-1 size-5' : 'right-1 size-6',
           )}
           aria-label={t('Clear search')}
           title={t('Clear search')}
