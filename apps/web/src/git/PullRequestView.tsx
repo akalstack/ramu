@@ -348,10 +348,11 @@ export function PullRequestView({
       <div className="mx-auto flex w-full max-w-[860px] flex-col gap-3.5 px-6 pt-[18px] pb-6">
         <header className="flex flex-col gap-2">
           <div className="flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
-            <BrandIcon brand={forgeBrand(service)} size={12} />
+            {/* The forge's icon and the Open on link already name it, so the line names only the repository. */}
+            <span className="flex flex-none" title={FORGE_NAMES[service]}>
+              <BrandIcon brand={forgeBrand(service)} size={12} />
+            </span>
             {repoName && <span className="min-w-0 truncate">{repoName}</span>}
-            <span aria-hidden="true">·</span>
-            <span className="flex-none">{FORGE_NAMES[service]}</span>
             <span className="flex-1" />
             {place}
             <a
