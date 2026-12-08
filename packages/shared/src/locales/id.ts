@@ -21,7 +21,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   close: 'tutup',
   'Files · this thread': 'File · thread ini',
   'Agent tools': 'Alat agent',
-  '{0} of {1} turns': '{0} dari {1} giliran',
   'Opens the goal': 'Membuka goal',
   'Goal, checks and changes': 'Goal, pemeriksaan, dan perubahan',
   'No goal set': 'Belum ada goal',

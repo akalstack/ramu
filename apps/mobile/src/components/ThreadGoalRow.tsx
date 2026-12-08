@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { DEFAULT_GOAL_PREFERENCES, goalTurnLimit } from '@ramu/shared/types'
+import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import {
   INSPECTOR_CHECKS_SHOWN,
@@ -31,8 +31,8 @@ function useDefaultLimit(chat: Chat) {
 }
 
 /**
- * The thread's goal pinned under the header (DIRECTION.md change #6): what it works toward, its state and turn
- * progress, so where the work stands shows while reading. Tapping it opens the goal's own sheet, which pauses,
+ * The thread's goal pinned under the header (DIRECTION.md change #6): what it works toward, and its state, so
+ * where the work stands shows while reading. Tapping it opens the goal's own sheet, which pauses,
  * resumes, sets its check and limit, or clears it.
  */
 export function ThreadGoalRow({ chat }: { chat: Chat }) {
@@ -44,8 +44,7 @@ export function ThreadGoalRow({ chat }: { chat: Chat }) {
   const goal = chat.goal
   if (!goal) return null
   const online = store.isOnline(chat.computerId)
-  const limit = goalTurnLimit(goal, { maxTurns: defaultLimit })
-  const row = goalRowStatus(goal, limit)
+  const row = goalRowStatus(goal)
   const toneColor = row.tone === 'ok' ? c.ok : row.tone === 'need' ? c.need : row.tone === 'run' ? c.run : c.text2
   const metaColor = row.tone === 'ok' ? c.ok : row.tone === 'need' ? c.need : c.text3
   return (
@@ -59,7 +58,6 @@ export function ThreadGoalRow({ chat }: { chat: Chat }) {
           setOpen(true)
         }}
         style={({ pressed }) => ({
-          position: 'relative',
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
@@ -77,29 +75,9 @@ export function ThreadGoalRow({ chat }: { chat: Chat }) {
         <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
           {goal.objective}
         </T>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-          <T size={font.caption} style={{ color: metaColor, fontVariant: ['tabular-nums'] }}>
-            {say(row.label, row.values)}
-          </T>
-          {row.turns ? (
-            <T size={font.caption} tone="text3" style={{ fontVariant: ['tabular-nums'] }}>
-              · {say(row.turns.label, row.turns.values)}
-            </T>
-          ) : null}
-        </View>
-        {row.progress !== null ? (
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: 0,
-              bottom: 0,
-              height: 2,
-              width: `${Math.round(row.progress * 100)}%`,
-              backgroundColor: toneColor,
-            }}
-          />
-        ) : null}
+        <T size={font.caption} style={{ color: metaColor, flexShrink: 0 }}>
+          {say(row.label)}
+        </T>
       </Pressable>
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Goal')}>
         {online ? (
@@ -141,7 +119,6 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
   const say = useSay()
   const store = useStore()
   const router = useRouter()
-  const defaultLimit = useDefaultLimit(chat)
   const [card, setCard] = useState<WorkCard | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [allChecks, setAllChecks] = useState(false)
@@ -195,16 +172,7 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
   return (
     <Sheet open={open} onClose={onClose} title={say('Goal, checks and changes')}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
-        {section(
-          say('Goal'),
-          goal
-            ? (() => {
-                const limit = goalTurnLimit(goal, { maxTurns: defaultLimit })
-                if (goal.turns === 0) return limit ? say('Limit {0}', { 0: limit }) : say('No limit')
-                return limit ? say('{0} of {1} turns', { 0: goal.turns, 1: limit }) : say('turn {0}', { 0: goal.turns })
-              })()
-            : undefined,
-        )}
+        {section(say('Goal'), goal ? say(goalRowStatus(goal).label) : undefined)}
         {goal ? (
           <View style={{ gap: space.xs }}>
             <ClampedText text={goal.objective} size={font.control} />
