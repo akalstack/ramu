@@ -143,7 +143,12 @@
 }
 .composer-tray-card > .composer-tray-header {
   flex: none;
+  /* One straight line from edge to edge under the title: the header's rounded corners curved its ends up, which read as
+     a second box inside the card. */
+  margin-inline: -6px;
+  padding-inline: 6px;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
 }
 .composer-tray-card > .composer-tray-details {
   /* The card adds 2px under its content, so the rows sit the same distance from the header's line and the card's. */
@@ -195,7 +200,7 @@
 }
 .composer-tray-section:has([data-panel-open]) > .composer-tray-header {
   border-bottom: 1px solid var(--line);
-  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  border-radius: 0;
 }
 .composer-tray-trigger {
   display: flex;
