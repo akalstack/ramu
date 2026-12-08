@@ -2106,12 +2106,17 @@ describe('thread_archive', () => {
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
   })
 
-  it('refuses marking done a thread waiting for the person, or one this thread did not start', async () => {
+  it('leaves a thread waiting for the person open until it is answered, and refuses one this thread did not start', async () => {
     const { other } = await ramuChat()
     sessions.get('other')!.state = 'needs-input'
-    await expect(tools('chat').call('thread_done', { threadId: other.id, force: true })).rejects.toThrow(
-      /waiting for the person/,
-    )
+    // Even force does not take what the person was asked away from them.
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({
+      marking: true,
+      queued: true,
+      next: 'Tell the person it waits for them, then end your turn.',
+    })
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+    service.cancelArchive(other.id)
     sessions.get('other')!.state = 'idle'
     await callerIn(web)
     await expect(tools('caller').call('thread_done', { threadId: other.id })).rejects.toThrow(
@@ -3206,5 +3211,220 @@ describe('a thread with a goal that ends its turn mid-work', () => {
   it('leaves a thread without a goal as it was', async () => {
     await ended('Installing dependencies now…', { goal: false })
     expect(submitted.at(-1)!.text).toContain('it finished')
+  })
+})
+
+describe('orchestrating threads', () => {
+  const record = (sessionId: string, seq: number, event: object) => {
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
+      sessionId,
+      seq,
+      JSON.stringify(event),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+  const startOne = async (prompt = 'Write the migration') => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt }] })
+    return out.started[0].threadId as string
+  }
+  const mainChat = async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id).state = 'idle'
+    return chat
+  }
+
+  it('finds a thread by a short id, its title or its session, and names the related ones for an id that matches none', async () => {
+    const child = await startOne()
+    const byPrefix = await tools('caller').call('thread_message', { threadId: child.slice(0, 8), text: 'hi' })
+    expect(byPrefix).toMatchObject({ sent: true, threadId: child })
+    const byTitle = await tools('caller').call('thread_status', { threadId: 'Write the migration', brief: true })
+    expect(byTitle[0]).toMatchObject({ threadId: child })
+    expect(await tools('caller').call('thread_status', { threadId: 'started-1', brief: true })).toMatchObject([
+      { threadId: child },
+    ])
+    // An id an agent garbled names the threads it may have meant, instead of calling them unrelated.
+    const garbled = `${child.slice(0, 9)}ffff-ffff-ffffffffffff`
+    await expect(tools('caller').call('thread_message', { threadId: garbled, text: 'hi' })).rejects.toThrow(
+      new RegExp(`no thread matches "${garbled}".*${child}`),
+    )
+    await expect(tools('caller').call('thread_done', { threadId: garbled })).rejects.toThrow(/no thread matches/)
+  })
+
+  it('reaches a thread started after another while it waits, by message and status', async () => {
+    checkoutDefault = 'worktree'
+    await callerIn(api)
+    const first = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Rename the field' }] })).started[0]
+      .threadId as string
+    const second = (
+      await tools('caller').call('thread_start', { threads: [{ prompt: 'Use the renamed field', after: first }] })
+    ).started[0].threadId as string
+    const status = await tools('caller').call('thread_status', { threadId: second })
+    expect(status[0]).toMatchObject({ threadId: second, state: 'not started', waiting: { reason: 'after-thread' } })
+    expect(
+      await tools('caller').call('thread_message', { threadId: second, text: 'Also update the docs.' }),
+    ).toMatchObject({ sent: true, queued: true })
+  })
+
+  it('starts after a thread that works in the project’s own checkout, on the branch that checkout has out', async () => {
+    await callerIn(api)
+    const shared = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Change the schema here' }] }))
+      .started[0].threadId as string
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Build on the schema', after: shared }],
+    })
+    expect(out.started[0].error).toBeUndefined()
+    expect(out.started[0].note).toMatch(/after|deliver|starts/i)
+    // Once the shared thread stops, its commits are on that branch, so the waiting one starts.
+    sessions.get('started-1')!.state = 'idle'
+    record('started-1', 2, { kind: 'text', text: 'Schema changed.' })
+    await service.tick()
+    await service.tick()
+    expect(sessions.has('started-2')).toBe(true)
+  })
+
+  it('shows what a thread waits for the person to approve, and who can answer it', async () => {
+    const child = await startOne()
+    sessions.get('started-1')!.state = 'needs-input'
+    record('started-1', 2, {
+      kind: 'permission-request',
+      requestId: 'r1',
+      toolName: 'Bash',
+      title: 'Install a package',
+      detail: 'pnpm add left-pad',
+    })
+    const [status] = await tools('caller').call('thread_status', { threadId: child })
+    expect(status.waitingOn).toEqual([
+      {
+        kind: 'approval',
+        requestId: 'r1',
+        asks: 'Install a package',
+        detail: 'pnpm add left-pad',
+        answeredBy: 'the person, on the approval card in that thread',
+      },
+    ])
+    expect(status.next).toMatch(/only they can give/)
+    record('started-1', 3, { kind: 'request-resolved', requestId: 'r1', outcome: 'allow' })
+    const [after] = await tools('caller').call('thread_status', { threadId: child })
+    expect(after.waitingOn).toBeUndefined()
+  })
+
+  it('marks done a thread waiting for the person once they answer and its turn ends', async () => {
+    const child = await startOne()
+    sessions.get('started-1')!.state = 'needs-input'
+    record('started-1', 2, {
+      kind: 'permission-request',
+      requestId: 'r1',
+      toolName: 'Bash',
+      title: 'Install',
+      detail: '',
+    })
+    const out = await tools('caller').call('thread_done', { threadId: child })
+    expect(out).toMatchObject({ marking: true, queued: true, waitingOn: [{ kind: 'approval', asks: 'Install' }] })
+    expect(out.next).toMatch(/Only the person can answer/)
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(child).doneAt).toBeFalsy()
+    record('started-1', 3, { kind: 'request-resolved', requestId: 'r1', outcome: 'allow' })
+    sessions.get('started-1')!.state = 'idle'
+    record('started-1', 4, { kind: 'text', text: 'Installed and done.' })
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(child).doneAt).toBeTruthy()
+  })
+
+  it('delivers a thread it started once that thread’s turn ends, instead of refusing it as still working', async () => {
+    const child = await startOne()
+    const deliver = vi.fn(async () => ({ mode: 'push' as const, place: null }))
+    service.ship = { deliver, deliveryLine: () => [] }
+    const out = await tools('caller').call('thread_deliver', { threadId: child })
+    expect(out).toMatchObject({ threadId: child, queued: true })
+    expect(out.next).toMatch(/once its current turn ends/)
+    await service.tick()
+    await service.tick()
+    expect(deliver).not.toHaveBeenCalled()
+    sessions.get('started-1')!.state = 'idle'
+    record('started-1', 2, { kind: 'text', text: 'Staged; the commit gate stopped me.' })
+    await service.tick()
+    await service.tick()
+    expect(deliver).toHaveBeenCalledWith(child, undefined)
+  })
+
+  it('passes the person’s commit and push approval to a thread it started, and only one the person gave', async () => {
+    const child = await startOne()
+    await expect(
+      tools('caller').call('thread_message', { threadId: child, text: 'Commit your work.', approval: ['commit'] }),
+    ).rejects.toThrow(/has not approved commit/)
+    record('caller', 2, { kind: 'user', text: 'Looks good, commit and push it all.' })
+    const out = await tools('caller').call('thread_message', {
+      threadId: child,
+      text: 'Finish up.',
+      approval: ['commit', 'push'],
+    })
+    expect(out).toMatchObject({ sent: true })
+    expect(submitted.at(-1)!.text).toContain("The person approved: commit and push this thread's work.")
+    // The thread it reached may pass it on to the threads it starts in turn.
+    const grandchild = (
+      await tools('started-1').call('thread_start', { threads: [{ prompt: 'Write the down migration' }] })
+    ).started[0].threadId as string
+    expect(
+      await tools('started-1').call('thread_message', { threadId: grandchild, text: 'Go.', approval: ['push'] }),
+    ).toMatchObject({ sent: true })
+    // A message another agent sent, or one that says not to, is no approval.
+    const other = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Second part' }] })).started[0]
+      .threadId as string
+    record('caller', 3, { kind: 'user', text: 'Please do not commit yet.' })
+    db.prepare("DELETE FROM agent_events WHERE session_id = 'caller' AND seq = 2").run()
+    await expect(
+      tools('caller').call('thread_message', { threadId: other, text: 'Go.', approval: ['commit'] }),
+    ).rejects.toThrow(/has not approved/)
+    // Only to a thread it started.
+    await expect(
+      tools('started-1').call('thread_message', {
+        threadId: ws.getTask(child).startedFrom!.taskId!,
+        text: 'x',
+        approval: ['commit'],
+      }),
+    ).rejects.toThrow(/Only the thread that started it/)
+  })
+
+  it('moves a thread’s reports to Ramu’s main chat, cancelling the old parent’s follow-ups on it', async () => {
+    const child = await startOne()
+    const caller = ws.getTask(child).startedFrom!.taskId!
+    await tools('caller').call('follow_up', { threadIds: [child], note: 'Check it landed.' })
+    // The thread itself cannot move its reports, nor can an unrelated one.
+    await expect(tools('started-1').call('thread_update', { reportTo: 'main' })).rejects.toThrow(
+      /does not move its own/,
+    )
+    const chat = await mainChat()
+    // A thread cannot report to one that reports, through its starters, to it.
+    await expect(tools('chat').call('thread_update', { threadId: caller, reportTo: child })).rejects.toThrow(
+      /reports, through its starters, to this one/,
+    )
+    const out = await tools('caller').call('thread_update', { threadId: child, reportTo: 'main' })
+    expect(out).toMatchObject({
+      changed: ['reportTo'],
+      reportTo: { threadId: chat.id },
+      cancelledFollowUps: [{ note: 'Check it landed.' }],
+    })
+    expect(out.note).toMatch(/A follow-up that waited on it was cancelled/)
+    expect(service.followUps.list(caller)).toEqual([])
+    const link = db.prepare('SELECT * FROM thread_links WHERE target_task_id = ?').get(child) as Record<string, unknown>
+    expect(link).toMatchObject({ source_task_id: chat.id, source_session_id: 'chat', reported: null })
+    expect(ws.getTask(child).startedFrom?.taskId).toBe(chat.id)
+    expect(service.related(chat.id)).toContainEqual({ taskId: child, relation: 'started' })
+    expect(service.related(caller).some((entry) => entry.taskId === child)).toBe(false)
+    // Its next report goes to the main chat.
+    sessions.get('started-1')!.state = 'idle'
+    record('started-1', 2, { kind: 'text', text: 'Migration written.' })
+    await service.tick()
+    await service.tick()
+    expect(submitted.some((entry) => entry.id === 'chat' && entry.text.includes(child))).toBe(true)
+    // Ramu's chat may move it on again, here back to the thread that started it.
+    expect(await tools('chat').call('thread_update', { threadId: child, reportTo: caller })).toMatchObject({
+      reportTo: { threadId: caller },
+    })
   })
 })

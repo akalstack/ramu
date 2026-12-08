@@ -334,7 +334,9 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Read the board', 'Reading the board', 'message', text(args.project))
     case 'thread_deliver':
       return data.queued
-        ? reply('Delivers this thread after this turn', 'Delivering a thread', 'message')
+        ? args.threadId
+          ? reply('Delivers a thread when its turn ends', 'Delivering a thread', 'message')
+          : reply('Delivers this thread after this turn', 'Delivering a thread', 'message')
         : reply('Delivered a thread', 'Delivering a thread', 'message', text(data.mode))
     case 'thread_archive':
       return reply(
@@ -359,7 +361,9 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     case 'thread_reopen':
       return reply('Reopened a thread', 'Reopening a thread', 'message', quote(text(data.title)))
     case 'thread_update':
-      return reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
+      return args.reportTo
+        ? reply('Moved a thread’s reports', 'Moving a thread’s reports', 'message', quote(text(data.title)))
+        : reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
     case 'thread_answer':
       return reply('Answered a thread', 'Answering a thread', 'message', quote(text(data.title)))
     case 'pull_request_view':
