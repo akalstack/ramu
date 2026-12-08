@@ -339,13 +339,6 @@ export function PullRequestsPage() {
             >
               {entry.repoName} {pullRequestRef(entry.service, pr.number)}
             </span>
-            <span className="inline-flex flex-none">{stageWord}</span>
-            {/* Checks beside the stage in words, when the stage is about something else, rather than a loose dot. */}
-            {checksAside && (
-              <span className={cn('flex-none', pr.checks === 'failure' ? 'text-bad' : 'text-(--run)')}>
-                · {pr.checks === 'failure' ? t('Checks failing') : t('Checks running')}
-              </span>
-            )}
           </span>
         }
         aside={
@@ -384,7 +377,21 @@ export function PullRequestsPage() {
             </span>
           </>
         }
-        meta={<span className="inline-block min-w-7 text-right">{timeAgo(pr.updatedAt)}</span>}
+        // Where it stands as a coloured word just before its time, as Work's rows read, so a list scans down one column
+        // of states; checks follow in words when the stage is about something else.
+        meta={
+          <span className="inline-flex items-baseline gap-2">
+            <span className="inline-flex items-baseline gap-1">
+              {stageWord}
+              {checksAside && (
+                <span className={pr.checks === 'failure' ? 'text-bad' : 'text-(--run)'}>
+                  · {pr.checks === 'failure' ? t('Checks failing') : t('Checks running')}
+                </span>
+              )}
+            </span>
+            <span className="inline-block min-w-7 text-right">{timeAgo(pr.updatedAt)}</span>
+          </span>
+        }
         selected={selected?.pr.url === pr.url}
         onClick={() => {
           setAsking(null)
