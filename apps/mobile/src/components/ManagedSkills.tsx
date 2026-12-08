@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { SKILL_ACTION_LABELS, skillActions, type SkillAction } from '@ramu/shared/skillControls'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { ago, useSay } from '../i18n'
@@ -19,7 +19,6 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 export function ManagedSkills({ hostId, locked }: { hostId: string; locked: boolean }) {
   const store = useStore()
   const say = useSay()
-  const { c } = useTheme()
   const online = store.isOnline(hostId)
   const computer = store.computers.find((entry) => entry.id === hostId)
   // A view-only device may not read the learning library at all, as with the reviews above it.
@@ -101,7 +100,7 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
         {say('Managed skills')}
       </SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {skills === null ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
+        {skills === null ? <Spinner style={{ padding: space.m }} /> : null}
         {skills && !shown.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel

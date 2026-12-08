@@ -1,5 +1,6 @@
 import { notify, type AppToastData } from '@/components/app-toaster'
 import { notices } from '../chat/notificationCenter'
+import { isCancelled } from '../lib/errors'
 
 /** Shown briefly when nothing else on screen (the Source Control panel) tells the user a shortcut commit went through. */
 const SHORTCUT_SUCCESS_MS = 3000
@@ -26,6 +27,7 @@ export function reportGitJob<T>(
       if (options.toastSuccess) notify.add({ id, title, type: 'success', timeout: SHORTCUT_SUCCESS_MS })
     },
     (reason) => {
+      if (isCancelled(reason)) return
       const title = options.failure.message(reason)
       const { description } = options.failure
       notices.add({ id, title, description, type: 'error' })

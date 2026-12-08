@@ -116,6 +116,23 @@ export class GoalManager {
    * sent none claims an explicit request that never happened; Ramu records a /goal as "Work toward this Ramu goal".
    */
   continuationProblem(id: string, reason: string): string | null {
+    // A goal given with the thread (by the thread that started it, or a /goal) stands until a message asks for a change:
+    // the agent setting its own from the same brief only replaced it with a second wording.
+    const current = this.getGoal(id)
+    if (current && current.status !== 'completed') {
+      const set = this.db
+        .prepare(
+          "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'goal'",
+        )
+        .get(id) as { seq: number | null }
+      const since = this.db
+        .prepare(
+          "SELECT 1 FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'user' LIMIT 1",
+        )
+        .get(id, set.seq ?? 0)
+      if (!since)
+        return 'This thread already has its goal. Work toward it and record progress with update_goal; call set_goal only when a later message adds, removes or changes a requirement.'
+    }
     if (!/(^|[^\w/])\/goal\b/i.test(reason)) return null
     const sent = this.db
       .prepare(

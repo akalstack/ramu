@@ -7,7 +7,7 @@
     "version": "2.0.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#131315",
+    "backgroundColor": "#09090b",
     "ios": {
       "bundleIdentifier": "com.akalstack.ramu",
       "supportsTablet": true,
@@ -90,11 +90,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#f2f2f7",
+          "backgroundColor": "#f3f3f5",
           "image": "./assets/splash-light.png",
           "imageWidth": 152,
           "dark": {
-            "backgroundColor": "#141416",
+            "backgroundColor": "#09090b",
             "image": "./assets/icon-foreground.png"
           }
         }

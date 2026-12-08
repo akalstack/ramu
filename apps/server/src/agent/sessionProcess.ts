@@ -667,6 +667,7 @@ export class SessionProcess {
       setState: (state) => this.host.setState(id, state),
       readOnly,
       cwd: s.cwd,
+      projectRoots: () => projectRoots(this.db),
     })
     const query = this.host.providerQuery({
       prompt: input,

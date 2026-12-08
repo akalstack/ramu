@@ -352,11 +352,7 @@ export default function HostFolders() {
               <T style={{ flex: 1 }} numberOfLines={1}>
                 {folder.name}
               </T>
-              {opening === folder.path ? (
-                <Spinner size="small" color={c.accent} />
-              ) : (
-                <ChevronRight size={15} color={c.text2} />
-              )}
+              {opening === folder.path ? <Spinner size="small" /> : <ChevronRight size={15} color={c.text2} />}
             </Row>
           </View>
         )}
@@ -396,7 +392,7 @@ export default function HostFolders() {
               places === null || (opening && !places.some((place) => place.path === opening)) ? (
                 error ? null : (
                   <View style={{ alignItems: 'center', gap: space.s, margin: space.xl }}>
-                    <PageLoader color={c.accent} />
+                    <PageLoader />
                     <T size={font.caption} tone="text2">
                       {say('Loading folders…')}
                     </T>
@@ -425,7 +421,7 @@ export default function HostFolders() {
                             </T>
                           </View>
                           {opening === place.path ? (
-                            <Spinner size="small" color={c.accent} />
+                            <Spinner size="small" />
                           ) : (
                             <ChevronRight size={15} color={c.text2} />
                           )}
@@ -518,7 +514,7 @@ export default function HostFolders() {
           <ReadableColumn style={{ paddingHorizontal: space.l, gap: 6, paddingBottom: space.s }}>
             {cloning ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48 }}>
-                <Spinner size="small" color={c.accent} />
+                <Spinner size="small" />
                 <T tone="accent" weight="500" numberOfLines={1} style={{ flex: 1 }} accessibilityLiveRegion="polite">
                   {cloneProgressText(cloneRun.progress, say)}
                 </T>
@@ -715,7 +711,7 @@ function CloneRepository({
                     </T>
                   ) : null}
                 </View>
-                {mine ? <Spinner size="small" color={c.accent} /> : <Download size={15} color={c.text2} />}
+                {mine ? <Spinner size="small" /> : <Download size={15} color={c.text2} />}
               </Row>
             </View>
           )

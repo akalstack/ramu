@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentSettings, type AgentSessionState } from '@ramu/shared/types'
 import {
@@ -5,6 +8,7 @@ import {
   claudeHooks,
   createCanUseTool,
   readOnlyBashHooks,
+  readsInWorkspace,
   rememberPolicyAsks,
 } from '../src/agent/permissions'
 import type { PendingRequest } from '../src/agent/types'
@@ -267,4 +271,53 @@ it('lets run_script through without a second card, since the gateway asks for ea
   expect(await call('mcp__ramu__run_script', { code: 'return 1' })).toMatchObject({ behavior: 'allow' })
   expect(pending.size).toBe(0)
   expect(events).toEqual([])
+})
+
+it('Auto lets a read-only command run in the thread folder or a project, and asks elsewhere or for changes', async () => {
+  const roots = ['/work/ramu', '/work/shop']
+  expect(readsInWorkspace('cd /work/ramu && git status --short && git log --oneline -3', '/tmp/chat', roots)).toBe(true)
+  expect(readsInWorkspace('cd apps && ls', '/work/ramu', roots)).toBe(true)
+  expect(readsInWorkspace('cd /work/shop/web && git diff', '/tmp/chat', roots)).toBe(true)
+  // Outside the thread's folder and every project, a folder's own Git configuration is not one the person added.
+  expect(readsInWorkspace('cd /tmp/download && git status', '/work/ramu', roots)).toBe(false)
+  expect(readsInWorkspace('cd .. && git log', '/work/ramu', roots)).toBe(false)
+  expect(readsInWorkspace('cd ~/elsewhere && ls', '/work/ramu', roots)).toBe(false)
+  // Changes still ask, wherever they run.
+  expect(readsInWorkspace('cd /work/ramu && git commit -m x', '/tmp/chat', roots)).toBe(false)
+  expect(readsInWorkspace('cd /work/ramu && rm -rf apps', '/tmp/chat', roots)).toBe(false)
+
+  const pending = new Map<string, PendingRequest>()
+  const events: AgentEvent[] = []
+  const canUseTool = createCanUseTool({
+    settings: { ...DEFAULT_AGENT_SETTINGS, access: 'auto' },
+    pending,
+    record: (event) => events.push(event),
+    setState: () => {},
+    cwd: '/tmp/chat',
+    projectRoots: () => roots,
+  })
+  const input = { command: 'cd /work/ramu && git status --short' }
+  const options = { signal: new AbortController().signal, toolUseID: 'bash', requestId: 'bash' }
+  expect(await canUseTool('Bash', input, options)).toEqual({ behavior: 'allow', updatedInput: input })
+  expect(events).toEqual([])
+  void canUseTool('Bash', { command: 'cd /work/ramu && git push' }, options)
+  expect(events).toEqual([expect.objectContaining({ kind: 'permission-request' })])
+})
+
+it("Auto counts a project's own Git worktrees as the project when reading", () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-worktree-')))
+  const project = join(base, 'ramu')
+  const worktree = join(base, 'worktrees', 'fix', 'ramu')
+  mkdirSync(join(project, '.git', 'worktrees', 'fix'), { recursive: true })
+  mkdirSync(join(worktree, 'apps'), { recursive: true })
+  writeFileSync(join(worktree, '.git'), `gitdir: ${join(project, '.git', 'worktrees', 'fix')}\n`)
+  const stranger = join(base, 'stranger')
+  mkdirSync(stranger)
+  writeFileSync(join(stranger, '.git'), `gitdir: ${join(base, 'other', '.git', 'worktrees', 'x')}\n`)
+  try {
+    expect(readsInWorkspace(`cd ${worktree}/apps && git status`, '/tmp/chat', [project])).toBe(true)
+    expect(readsInWorkspace(`cd ${stranger} && git status`, '/tmp/chat', [project])).toBe(false)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
 })

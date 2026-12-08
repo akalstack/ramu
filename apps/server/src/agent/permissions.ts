@@ -2,9 +2,10 @@ import { matchesCommand } from './permissionApprovals'
 import { randomUUID } from 'node:crypto'
 import type { CanUseTool, HookCallback, Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { administratorCommand, productionDeploy } from './dangerousCommands'
-import { resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { readFileSync, realpathSync } from 'node:fs'
 import { isInside, ramuFolder, realTarget } from '../workspace/ramuFolder'
-import { readsOnly } from './autoCommandRules'
+import { parseCommand, readsOnly } from './autoCommandRules'
 import type { AgentEvent, AgentQuestion, AgentSessionState, AgentSettings } from '@ramu/shared/types'
 import { summarizeInput } from './toolSummaries'
 import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
@@ -26,6 +27,45 @@ export interface PermissionHost {
   cwd?: string
   /** Tool use ids one of Ramu's policy hooks asked about; see `rememberPolicyAsks`. */
   policyAsks?: Set<string>
+  /** The roots of this host's projects, which the person already trusts as workspaces. */
+  projectRoots?: () => string[]
+}
+
+/**
+ * Whether a command only reads, and every `cd` in it stays in the session's folder or one of this host's projects.
+ * Claude's Auto reviewer asks about any `cd` before Git, since a folder's own Git configuration could run code; in a
+ * project the person added to Ramu that is their own workspace, so a read there needs no card.
+ */
+export function readsInWorkspace(command: string, cwd: string, roots: readonly string[]): boolean {
+  if (!readsOnly(command)) return false
+  const segments = parseCommand(command.trim())
+  if (!segments) return false
+  const trusted = [cwd, ...roots]
+  let at = cwd
+  for (const words of segments) {
+    if (words[0] !== 'cd') continue
+    const target = words[1]
+    if (!target || words.length > 2 || target.startsWith('~') || target === '-') return false
+    at = resolve(at, target)
+    const checkout = worktreeHome(at) ?? at
+    if (!trusted.some((root) => isInside(root, at) || isInside(root, checkout))) return false
+  }
+  return true
+}
+
+/** The main checkout a linked Git worktree belongs to, read from its `.git` file, so a project's worktrees count as it. */
+function worktreeHome(folder: string): string | undefined {
+  for (let at = folder; ; at = dirname(at)) {
+    try {
+      const pointer = /^gitdir:\s*(.+)$/m.exec(readFileSync(join(at, '.git'), 'utf8'))?.[1]
+      const home = pointer && /^(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(resolve(at, pointer.trim()))?.[1]
+      return home ? realpathSync(home) : undefined
+    } catch (error) {
+      // A `.git` folder is a main checkout; anything else but a missing file means it is no worktree.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return undefined
+    }
+    if (dirname(at) === at) return undefined
+  }
 }
 
 /**
@@ -296,6 +336,7 @@ export function createCanUseTool({
   readOnly,
   cwd,
   policyAsks,
+  projectRoots,
 }: PermissionHost): CanUseTool {
   return (
     toolName,
@@ -327,6 +368,14 @@ export function createCanUseTool({
       // Full access runs as bypassPermissions, where Claude still calls this for its own checks (a path outside the
       // working directories, a settings ask rule). Full access means no prompts, so only the asks Ramu's policy hooks
       // made reach the person; a question or a plan still goes to them as usual.
+      if (
+        settings.access === 'auto' &&
+        toolName === 'Bash' &&
+        cwd &&
+        typeof toolInput.command === 'string' &&
+        readsInWorkspace(toolInput.command, cwd, projectRoots?.() ?? [])
+      )
+        return resolve({ behavior: 'allow', updatedInput: toolInput })
       const fullAccessAsk = settings.access === 'full' && toolName !== 'AskUserQuestion' && toolName !== 'ExitPlanMode'
       if (fullAccessAsk && !policyAsks?.delete(toolUseID))
         return resolve({ behavior: 'allow', updatedInput: toolInput })

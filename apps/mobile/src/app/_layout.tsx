@@ -22,6 +22,7 @@ import {
   useRouter,
 } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import * as SystemUI from 'expo-system-ui'
 import { arrivalAnimation } from '../runtime/navigation'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -86,6 +87,11 @@ function Navigator() {
   const { c, scheme } = useTheme()
   const store = useStore()
   useEffect(() => setHapticsEnabled(store.drafts.haptics !== 'off'), [store.drafts.haptics])
+  // The root view (behind the splash's hand-over, transitions and the keyboard) is the window color the splash and
+  // the startup mark show, in either appearance, so nothing flashes a different shade.
+  useEffect(() => {
+    if (Platform.OS !== 'web') void SystemUI.setBackgroundColorAsync(c.window).catch(() => {})
+  }, [c.window])
   // The native bars (header, tab bar) read this theme, so it carries our palette instead of the stock one.
   const navigationTheme = useMemo(() => {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme

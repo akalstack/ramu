@@ -8,7 +8,7 @@ import type { Memory } from '@ramu/shared/types'
 import { isPersonal, personalMemoryPlan, type HostMemories } from '@ramu/shared/personalMemory'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
 import { useStore } from '../runtime/store'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { BottomSearch } from './BottomSearch'
 import { Button, Card, Chip, Divider, Row, SectionLabel, T } from './ui'
 import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
@@ -35,7 +35,6 @@ const hostProjectId = (id: string) => id.slice(id.indexOf(':') + 1)
  */
 export function AgentSetupSettings({ hostId }: { hostId: string }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const online = store.isOnline(hostId)
   const projects = store.projects.filter((project) => project.computerId === hostId)
@@ -120,7 +119,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       ) : null}
       <SectionLabel>{t('MCP servers')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {setup === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
+        {setup === null && online ? <Spinner style={{ padding: space.m }} /> : null}
         {setup && !setup.mcp.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={t('No MCP servers found yet.')} />
@@ -151,7 +150,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       </T>
       <SectionLabel>{t('Ramu connections')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {!mcp && online && !error ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
+        {!mcp && online && !error ? <Spinner style={{ padding: space.m }} /> : null}
         {mcp && !mcp.connections.length && !mcp.providerManaged?.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
@@ -198,7 +197,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       </T>
       <SectionLabel>{t('Skills')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {skills === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
+        {skills === null && online ? <Spinner style={{ padding: space.m }} /> : null}
         {skills && !skills.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
@@ -234,7 +233,6 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
 /** What agents remember on a host: search it, read an entry, and archive or restore it. */
 export function MemoryList({ hostId }: { hostId: string }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const online = store.isOnline(hostId)
   const owner = store.computers.find((computer) => computer.id === hostId)?.access !== 'viewer'
@@ -313,7 +311,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
         <BottomSearch value={query} onChangeText={setQuery} placeholder={t('Search memories')} />
       </View>
       <Card style={{ marginHorizontal: space.l }}>
-        {memories === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
+        {memories === null && online ? <Spinner style={{ padding: space.m }} /> : null}
         {memories && !shown.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={archived ? t('Nothing archived') : t('No memories yet')} />

@@ -8,7 +8,7 @@ import { providerName, type ProviderStatus } from '@ramu/shared/providers/provid
 import { useStore } from '../runtime/store'
 import { providerEnabledEdits, providerSwitches } from '../runtime/settingsModel'
 import { canWriteHost } from '../runtime/viewerAccess'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { Button, Card, Divider, SectionLabel, T, Toggle } from './ui'
 import { Hint } from './SettingRows'
 import { ProviderLogins } from './ProviderLogins'
@@ -45,7 +45,6 @@ export function providerRows(settings: ReturnType<typeof useHostSettings>, statu
  */
 export function ProviderCompatibility({ hostId, locked }: { hostId: string; locked: boolean }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (key: string, values?: Record<string, string>) => translate(store.language, key, values)
   const online = store.isOnline(hostId)
   const [statuses, setStatuses] = useState<ProviderStatus[] | null>(() => lastKnown.get(hostId) ?? null)
@@ -122,7 +121,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
         {!rows.length ? (
           <View style={{ padding: space.m }}>
             {!statuses && online && !error ? (
-              <Spinner color={c.accent} />
+              <Spinner />
             ) : (
               <T size={font.control} tone="text2">
                 {statuses

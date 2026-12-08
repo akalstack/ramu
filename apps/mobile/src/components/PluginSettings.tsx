@@ -15,7 +15,7 @@ import {
 } from '@ramu/shared/plugins'
 import type { WaitingTool } from '@ramu/shared/toolSync'
 import { useStore } from '../runtime/store'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
 import { RowLabel } from './SettingRows'
 import { Card, Chip, Divider, Row, SectionLabel, T } from './ui'
@@ -27,7 +27,6 @@ import { Card, Chip, Divider, Row, SectionLabel, T } from './ui'
  */
 export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn: boolean }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const online = store.isOnline(hostId)
   const [packages, setPackages] = useState<InstalledPlugin[] | null>(null)
@@ -117,7 +116,7 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
         </T>
       ) : null}
       <Card style={{ marginHorizontal: space.l }}>
-        {packages === null && online ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
+        {packages === null && online ? <Spinner style={{ padding: space.m }} /> : null}
         {packages && !packages.length ? (
           <Row style={{ paddingVertical: space.m }}>
             {builtIn ? (

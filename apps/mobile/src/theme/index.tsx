@@ -325,7 +325,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const picture = wanted?.source === 'image' && wanted.image ? themePicture(wanted.image) : null
     if (!wanted || !picture) return { palette: { ...base, page: base.window, stage: base.window }, backdrop: null }
     // Checked again here, so a background never draws less solid than this theme's colors need.
-    const drawn = readableBackdrop(wanted, theme.light, theme.dark)
+    const drawn = readableBackdrop(wanted, variant)
     const layer = pageLayer(variant, drawn)
     return {
       palette: { ...base, page: rgba(layer.color, layer.opacity), stage: 'transparent' },

@@ -414,7 +414,7 @@ export function SuggestionList({
             </T>
           </Pressable>
         ))}
-        {loading ? <Spinner style={{ padding: space.m }} color={c.accent} /> : null}
+        {loading ? <Spinner style={{ padding: space.m }} /> : null}
         {error ? (
           <T size={font.caption} tone="text2" style={{ padding: space.m }}>
             {error}

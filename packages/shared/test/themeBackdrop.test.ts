@@ -67,13 +67,24 @@ describe('theme backgrounds', () => {
 
   it('flags see-through panels that make text unreadable, and raises them to the readable limit', () => {
     const faint = { ...picture, dim: 0, panels: { sidebar: 0.2, canvas: 0.2, code: 0.2 } }
-    expect(checkTheme(withPicture(faint)).length).toBeGreaterThan(0)
+    expect(checkBackdrop(DEFAULT_THEME.dark, 'dark', faint).length).toBeGreaterThan(0)
+    // The stored choice is kept: drawing raises it, so the theme itself is not refused.
+    expect(checkTheme(withPicture(faint))).toEqual([])
     const fixed = readableBackdrop(faint, DEFAULT_THEME.light, DEFAULT_THEME.dark)
     expect(checkBackdrop(DEFAULT_THEME.light, 'light', fixed)).toEqual([])
     expect(checkBackdrop(DEFAULT_THEME.dark, 'dark', fixed)).toEqual([])
     expect(fixed.panels.canvas).toBeLessThan(1)
     // A choice that already passes is left alone.
     expect(readableBackdrop(fixed, DEFAULT_THEME.light, DEFAULT_THEME.dark)).toEqual(fixed)
+  })
+
+  it('raises panels only as far as each appearance needs', () => {
+    const dark = { ...picture, tones: ['#05070d', '#1a2238'] as [string, string], dim: 0 }
+    const inDark = readableBackdrop(dark, DEFAULT_THEME.dark)
+    const inLight = readableBackdrop(dark, DEFAULT_THEME.light)
+    expect(inDark.panels.canvas).toBe(dark.panels.canvas)
+    expect(inLight.panels.canvas).toBeGreaterThan(inDark.panels.canvas)
+    expect(readableBackdrop(dark, DEFAULT_THEME.light, DEFAULT_THEME.dark)).toEqual(inLight)
   })
 
   it('treats a picture with unknown tones as spanning black to white', () => {

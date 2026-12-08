@@ -109,9 +109,9 @@
   /* The chosen segment of a segmented control: the selected fill in the dark, a raised chip with the pane's ring in light. */
   --segment-on: var(--selected);
   --segment-on-shadow: none;
-  /* A switch that is on is ink, not violet: violet stays for running work and the primary action. */
-  --switch-on: var(--text);
-  --switch-on-thumb: var(--surface);
+  /* A switch that is on takes the theme's colour, as on the phone, so a chosen theme recolours it. */
+  --switch-on: var(--primary);
+  --switch-on-thumb: var(--primary-ink);
   --switch-off: var(--line-2);
   /* Motion: hover and press 120ms, enter and leave 180ms on one curve. Only opacity and transform animate. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);

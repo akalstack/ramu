@@ -648,7 +648,7 @@ export function FileViewer({
           {online &&
           (scope.loading ||
             (state.kind === 'loading' && scope.owner === identity && binding?.setupState === 'ready')) ? (
-            <Spinner style={{ marginTop: space.xl }} color={c.accent} />
+            <Spinner style={{ marginTop: space.xl }} />
           ) : null}
           {state.kind === 'error' ? <T tone="bad">{state.message}</T> : null}
           {state.kind === 'unsupported' ? (

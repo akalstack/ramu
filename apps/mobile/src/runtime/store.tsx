@@ -146,7 +146,6 @@ import {
 } from './transcript'
 import type { Language } from './settingsModel'
 import { replyPreview } from '@ramu/shared/chat/replyPreview'
-import { PUSH_MUTED_KEY, registerCategories, type PushCategory, withCategory } from './pushCategories'
 import { GOAL_VERIFY_METHOD } from './goalVerify'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
@@ -411,7 +410,6 @@ export interface Store extends State {
   enablePush(): Promise<void>
   disablePush(): Promise<void>
   /** Switches one kind of background alert on or off, and tells every online host. */
-  setPushCategory(category: PushCategory, on: boolean): void
   notifications: { computerId: string; chatId: string; title: string; body: string }[]
   /** Work the computer does on its own (cleanups, indexing…), per computer. */
   activity: Record<string, BackgroundActivity[]>
@@ -758,15 +756,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       throw error
     }
   }
-  /** Registers this phone's push token with a host, along with the alert categories that are on. */
-  const registerPushOn = (id: string) =>
-    invoke(
-      id,
-      'notifications.register',
-      pushToken.current!,
-      id,
-      ...registerCategories(ref.current.drafts[PUSH_MUTED_KEY]),
-    )
+  /**
+   * Registers this phone's push token with a host for every kind of alert: which kinds reach it is the host's Muted
+   * notifications, as on the desktop. Registering again clears the categories an older build of the app switched off.
+   */
+  const registerPushOn = (id: string) => invoke(id, 'notifications.register', pushToken.current!, id)
   const rebuilds = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; due: number }>())
   const rebuildCosts = useRef(new Map<string, number>())
   // Publish completed text blocks and coalesce other activity updates, leaving time for native input.
@@ -2331,12 +2325,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       pushToken.current = token
       change((s) => ({ ...s, drafts: { ...s.drafts, 'push-enabled': 'yes' } }))
       await Promise.all(ref.current.computers.filter((c) => c.status === 'online').map((c) => registerPushOn(c.id)))
-    },
-    setPushCategory: (category, on) => {
-      const muted = withCategory(ref.current.drafts[PUSH_MUTED_KEY], category, on)
-      change((s) => ({ ...s, drafts: { ...s.drafts, [PUSH_MUTED_KEY]: muted } }))
-      if (pushToken.current)
-        for (const c of ref.current.computers) if (c.status === 'online') void registerPushOn(c.id).catch(report)
     },
     disablePush: async () => {
       if (ref.current.computers.some((c) => c.status !== 'online'))

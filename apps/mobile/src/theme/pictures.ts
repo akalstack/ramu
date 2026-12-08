@@ -2,7 +2,7 @@ import { Platform } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import { fromBase64, pictureId, toBase64 } from '@ramu/shared/accountCrypto'
 import { themeAssets, type RamuTheme, type ThemeImages } from '@ramu/shared/theme'
-import { withReadableBackgrounds, type ThemeBackgrounds } from '@ramu/shared/themeBackdrop'
+import type { ThemeBackgrounds } from '@ramu/shared/themeBackdrop'
 import { readTones } from './toneSampler'
 import type { ThemeIcon, ThemeIcons, ThemeableIcon } from '@ramu/shared/themeIcons'
 
@@ -145,15 +145,13 @@ export function keepCarriedPictures(theme: RamuTheme, images: ThemeImages): Ramu
 }
 
 /**
- * The theme with its phone background's tones read from the picture on this phone, and its panels raised as far as
- * readability over those tones needs. Tones that cannot be read stay as the theme carried them.
+ * The theme with its phone background's tones read from the picture on this phone, so drawing raises its panels as far
+ * as readability over those tones needs. Tones that cannot be read stay as the theme carried them.
  */
 export async function withPhoneTones(theme: RamuTheme): Promise<RamuTheme> {
   const backdrop = theme.backgrounds?.phone
   const data = backdrop?.source === 'image' && backdrop.image ? pictureData(backdrop.image) : null
-  if (!backdrop) return withReadableBackgrounds(theme)
+  if (!backdrop) return theme
   const tones = data ? await readTones(data, backdrop.blur) : null
-  return withReadableBackgrounds(
-    tones ? { ...theme, backgrounds: { ...theme.backgrounds, phone: { ...backdrop, tones } } } : theme,
-  )
+  return tones ? { ...theme, backgrounds: { ...theme.backgrounds, phone: { ...backdrop, tones } } } : theme
 }

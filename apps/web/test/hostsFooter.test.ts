@@ -122,3 +122,34 @@ it('holds Usage and limits, phone pairing, managing hosts and Settings with who 
   for (const label of ['Usage and limits', 'Connect a phone', 'Manage hosts…', 'Settings', 'ada@example.com'])
     expect(html).toContain(label)
 })
+
+const renderRail = (usageOpen = false) =>
+  renderToStaticMarkup(createElement(HostsFooter, { collapsed: true, usageOpen, onUsage() {}, onSettings() {} }))
+const reading = (usedPercent: number, status: UsageReading['status'] = 'ok'): UsageReading => ({
+  provider: 'claude-code',
+  window: 'weekly',
+  usedPercent,
+  status,
+  updatedAt: 0,
+})
+
+it('puts a Usage and limits shortcut in the rail, filled while that view is open', () => {
+  state.computers = [computer('local', 'MacBook', 'connected')]
+  expect(render()).not.toContain('hosts-usage')
+  const html = renderRail()
+  expect(html).toMatch(/aria-label="Usage and limits" title="Usage and limits" aria-pressed="false"/)
+  expect(html.indexOf('hosts-usage')).toBeLessThan(html.indexOf('hosts-pill'))
+  expect(renderRail(true)).toContain('aria-pressed="true"')
+})
+
+it('marks the rail shortcut while a provider is close to or at its limit', () => {
+  state.computers = [computer('local', 'MacBook', 'connected')]
+  state.usage = [reading(40)]
+  expect(renderRail()).not.toContain('usage-warning')
+  for (const usage of [[reading(40), reading(75)], [reading(10, 'limited')]]) {
+    state.usage = usage
+    const html = renderRail()
+    expect(html).toContain('usage-warning')
+    expect(html).toContain('aria-description="A provider is close to or at its limit"')
+  }
+})

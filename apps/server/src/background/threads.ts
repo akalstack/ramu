@@ -4423,6 +4423,9 @@ ${ORCHESTRATOR_DECISIONS}`,
       if (current) return current
       throw new Error('Name the project for this thread.')
     }
+    // Ramu's chat and its topics have no project and name theirs by its id, so starting "in this project" from them works.
+    const bare = named.trim().toLowerCase()
+    if (bare === NO_PROJECT || bare === 'no project') return NO_PROJECT
     const exact = projects.find((p) => p.id === named || p.name.toLowerCase() === named.trim().toLowerCase())
     if (exact) return exact.id
     const candidates = projects.map((p) => ({ id: p.id, name: p.name, aliases: p.aliases, description: p.description }))
@@ -4530,7 +4533,12 @@ ${ORCHESTRATOR_DECISIONS}`,
         if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
-        const brief = briefOf(entry.prompt, options.context, carried)
+        // A thread given a goal is told so, or it reads its brief as open-ended work and sets a second goal of its own.
+        const givenGoal =
+          entry.goal?.trim() && !entry.readOnly && this.agents.goalPreferences().mode !== 'manual'
+            ? `\n\n${GIVEN_GOAL}`
+            : ''
+        const brief = briefOf(entry.prompt, options.context, carried) + givenGoal
         const from = this.startedBy(options, entry.prompt)
         const start: RoomStart = {
           args: [
@@ -6037,6 +6045,10 @@ function describe(entry: Planned): string {
 }
 
 /** The first message of a started thread: its task, then where it came from and the changes it carries. */
+/** The line a started thread's brief ends with when Ramu gives it a goal. */
+export const GIVEN_GOAL =
+  'This thread already has its Ramu goal, set from this brief: work toward it without calling set_goal, and record progress with update_goal.'
+
 export function briefOf(prompt: string, context: string | undefined, carried = ''): string {
   const about = [context ?? '', carried].filter(Boolean)
   return about.length ? `${prompt}\n\n${about.join('\n')}` : prompt

@@ -13,7 +13,7 @@ import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { FinishLinePicker } from './FinishLinePicker'
 import { Button, Sheet, T, Toggle } from './ui'
 
@@ -35,7 +35,6 @@ export function DeliveryChoice({
 }) {
   const store = useStore()
   const say = useSay()
-  const { c } = useTheme()
   const runtime = useRef(store)
   runtime.current = store
   const [ship, setShip] = useState<ShipProjectStatus | null>(null)
@@ -82,7 +81,7 @@ export function DeliveryChoice({
         <T size={font.caption} tone="text2">
           {say('How should finished work in this project be delivered? You can change this later in Delivery….')}
         </T>
-        {!ship ? <Spinner color={c.accent} /> : null}
+        {!ship ? <Spinner /> : null}
         {ship && recommended && finishLine && options ? (
           <>
             <FinishLinePicker

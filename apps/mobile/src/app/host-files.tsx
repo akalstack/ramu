@@ -82,7 +82,7 @@ export default function HostFiles() {
             ) : null}
             {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
             {error ? <T tone="bad">{error}</T> : null}
-            {online && !shown && !error ? <Spinner color={c.accent} /> : null}
+            {online && !shown && !error ? <Spinner /> : null}
           </View>
         }
         ListFooterComponent={

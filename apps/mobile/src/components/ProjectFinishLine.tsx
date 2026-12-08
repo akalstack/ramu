@@ -15,7 +15,7 @@ import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { FinishLinePicker } from './FinishLinePicker'
 import { Button, Chip, Sheet, T, Toggle } from './ui'
 
@@ -39,7 +39,6 @@ export function ProjectFinishLine({
 }) {
   const store = useStore()
   const say = useSay()
-  const { c } = useTheme()
   const runtime = useRef(store)
   runtime.current = store
   const [ship, setShip] = useState<ShipProjectStatus | null>(null)
@@ -104,7 +103,7 @@ export function ProjectFinishLine({
       <View style={{ padding: space.m, gap: space.s }}>
         {!online ? <T tone="text2">{say('Reconnect to see this project’s deployments.')}</T> : null}
         {error ? <T tone="bad">{error}</T> : null}
-        {online && !ship && !error ? <Spinner color={c.accent} /> : null}
+        {online && !ship && !error ? <Spinner /> : null}
         {ship && !ship.decided ? (
           <View style={{ gap: space.xs }}>
             <T size={font.control}>

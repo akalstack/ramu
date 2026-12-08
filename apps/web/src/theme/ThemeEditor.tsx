@@ -15,7 +15,6 @@ import {
   type RamuTheme,
   type ThemeRole,
 } from '@ramu/shared/theme'
-import { withReadableBackgrounds } from '@ramu/shared/themeBackdrop'
 import { notifyError } from '../chat/Notifications'
 import { notify } from '@/components/app-toaster'
 import { ThemePreview } from './ThemePreview'
@@ -176,9 +175,8 @@ export function ThemeEditor({
     if (imported) startTrial(imported)
   }, [imported])
 
-  const commit = (proposed: RamuTheme, record = true) => {
-    // New colors can need more solid panels over the same background; raise them rather than block the edit.
-    const next = withReadableBackgrounds(proposed)
+  // New colors can need more solid panels over the same background; drawing raises them, so nothing blocks the edit.
+  const commit = (next: RamuTheme, record = true) => {
     if (record) setHistory(({ past }) => ({ past: [...past, draft].slice(-50), future: [] }))
     setDraft(next)
     startTrial(next)

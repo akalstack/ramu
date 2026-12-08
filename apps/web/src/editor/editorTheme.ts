@@ -164,7 +164,7 @@ export const editorThemeName = (appearance: 'light' | 'dark' = resolvedAppearanc
 export function editorColorsFor(theme: RamuTheme, appearance: ResolvedAppearance): Record<string, string> {
   const colors = editorColorsForVariant(theme[appearance], appearance)
   // Over a theme background the editor lets the work area's see-through surface show instead of painting its own.
-  if (!drawnBackdrop(theme)) return colors
+  if (!drawnBackdrop(theme, appearance)) return colors
   return { ...colors, 'editor.background': '#00000000', 'editorGutter.background': '#00000000' }
 }
 

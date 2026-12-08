@@ -121,7 +121,7 @@ export function ExplorerContentSearch({
               {say('Showing the first {0} matches. Refine your search.', { 0: SEARCH_RESULT_LIMIT })}
             </T>
           ) : null}
-          {busy ? <Spinner color={c.accent} accessibilityLabel={say('Searching…')} /> : null}
+          {busy ? <Spinner accessibilityLabel={say('Searching…')} /> : null}
         </View>
       }
       ListEmptyComponent={

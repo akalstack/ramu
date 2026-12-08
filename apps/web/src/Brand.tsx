@@ -131,7 +131,7 @@ export function StartupScreen({ ready, children }: { ready: boolean; children: R
       </div>
       {!closed && (
         <div
-          className={`startup-overlay [&.startup-released]:opacity-0 [&.startup-released]:pointer-events-none fixed inset-0 z-1000 grid place-items-center bg-surface opacity-100 ${released ? ' startup-released' : ''}`}
+          className={`startup-overlay [&.startup-released]:opacity-0 [&.startup-released]:pointer-events-none fixed inset-0 z-1000 grid place-items-center bg-window opacity-100 ${released ? ' startup-released' : ''}`}
           style={{ transition: reducedMotion() ? 'none' : `opacity ${STARTUP_FADE}ms ease` }}
           role="status"
           aria-label={t('Starting Ramu')}

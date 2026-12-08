@@ -9,6 +9,7 @@ import {
 } from '@ramu/shared/theme'
 import { THEME_PRESETS, themePreset } from '@ramu/shared/themePresets'
 import { MONO_STACK, fontStack } from '@ramu/shared/themeStyle'
+import { STARTUP_COLORS_KEY, startupColorsOf } from '@ramu/shared/startupColors'
 import { deviceStorage } from '../deviceStorage'
 import { resolvedAppearance, subscribeAppearance, type ResolvedAppearance } from '../appearance'
 import { applyBackdrop, subscribeBackdropImages } from './backdrop'
@@ -265,9 +266,18 @@ export function applyTheme(root: HTMLElement, theme: RamuTheme, appearance: Reso
   else delete root.dataset.iconTint
 }
 
+/** The next start opens on the saved theme's colors (a theme only being tried is not kept). */
+function rememberStartupColors() {
+  const colors = JSON.stringify(startupColorsOf(selectedTheme()))
+  if (deviceStorage.getItem(STARTUP_COLORS_KEY) !== colors) deviceStorage.setItem(STARTUP_COLORS_KEY, colors)
+}
+
 /** Keeps the root in step with the chosen theme and appearance. */
 export function installTheme(root: HTMLElement = document.documentElement) {
-  const apply = () => applyTheme(root, effectiveTheme(), resolvedAppearance())
+  const apply = () => {
+    applyTheme(root, effectiveTheme(), resolvedAppearance())
+    rememberStartupColors()
+  }
   apply()
   const offTheme = subscribeTheme(apply)
   // A background picture loads after the theme applies; draw it once it arrives.

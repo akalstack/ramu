@@ -220,7 +220,6 @@ export function TaskRow({
       {task.pullRequest ? (
         <span
           className="mode-icon flex-none inline-flex"
-          title={`#${task.pullRequest.number} · ${pullRequestStageDetail(task.pullRequest, t)} · ${task.pullRequest.title}`}
           role="img"
           aria-label={t('Pull request #{0}: {1}', {
             '0': String(task.pullRequest.number),
@@ -232,13 +231,11 @@ export function TaskRow({
       ) : (
         task.mode === 'worktree' &&
         !branch && (
-          <span title={workspace?.name ?? t('Isolated worktrees')}>
-            <GitBranch
-              size={12}
-              className="muted text-muted-foreground mode-icon flex-none"
-              aria-label={t('Isolated worktrees')}
-            />
-          </span>
+          <GitBranch
+            size={12}
+            className="muted text-muted-foreground mode-icon flex-none"
+            aria-label={t('Isolated worktrees')}
+          />
         )
       )}
     </>
@@ -739,10 +736,7 @@ export function TaskRow({
                   <span className="task-context flex h-4 min-w-0 items-center gap-1 text-caption text-muted-foreground">
                     <span className="flex min-w-0 flex-1 items-center gap-1">
                       {request && (
-                        <span
-                          className="task-request min-w-0 flex-1 truncate text-need"
-                          title={rowRequestText(request)}
-                        >
+                        <span className="task-request min-w-0 flex-1 truncate text-need">
                           {rowRequestText(request)}
                         </span>
                       )}
@@ -751,18 +745,12 @@ export function TaskRow({
                       )}
                       {!request && place && (branch || line) && <span aria-hidden>·</span>}
                       {!request && line && (
-                        <span
-                          className={cn('task-line min-w-0 truncate', line.tone === 'bad' && 'text-bad')}
-                          title={line.text}
-                        >
+                        <span className={cn('task-line min-w-0 truncate', line.tone === 'bad' && 'text-bad')}>
                           {line.text}
                         </span>
                       )}
                       {!request && branch && (
-                        <span
-                          className="task-branch flex min-w-0 items-center gap-0.5"
-                          title={task.mode === 'worktree' ? `${branch} · ${t('Isolated worktree')}` : branch}
-                        >
+                        <span className="task-branch flex min-w-0 items-center gap-0.5">
                           <GitBranch
                             size={11}
                             className="flex-none"
