@@ -281,7 +281,16 @@ export function useComposerSuggest({
           )
         },
       },
-      { id: 'clear', label: '/clear', description: say('Clear this draft'), kind: 'Command', insertion: '' },
+      // In Ramu's chat it clears the conversation, asked first; elsewhere it empties the draft.
+      ramuMentions
+        ? {
+            id: 'clear',
+            label: '/clear',
+            description: say('Clear this conversation; Undo brings it back'),
+            kind: 'Command',
+            insertion: '/clear',
+          }
+        : { id: 'clear', label: '/clear', description: say('Clear this draft'), kind: 'Command', insertion: '' },
     ]
     const names = data?.names ?? {}
     const options: Choice[] =

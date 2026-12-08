@@ -105,6 +105,8 @@ import { discardTopicDraft, useTopicDraft } from './ramu/topicDraft'
 import { TopicDraftView } from './ramu/TopicDraftView'
 import { setShownRamuChat } from './ramu/shownChat'
 import { StaleTopicNote } from './ramu/TopicTabs'
+import { useClearChat } from './ramu/clearChat'
+import { isMainChat } from '@ramu/shared/workThreads'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
@@ -416,6 +418,8 @@ function Shell() {
   // Saved project actions join the command list, so they show in the palette and their shortcuts work everywhere.
   const actionContext = ui.activeTaskId
   const projectActions = useProjectActions(actionContext ? ws.projectOf(actionContext)?.id : undefined)
+  const clearMainChat = useClearChat()
+  const mainChatId = ws.tasks.find(isMainChat)?.id
   const commands = useMemo(
     () => [
       ...buildCommands(
@@ -474,6 +478,17 @@ function Shell() {
         run: () => setPalette('all'),
         when: () => !document.activeElement?.closest('.monaco-editor'),
       },
+      // The shown host's main chat, asked first; Undo in its toast brings the conversation back.
+      ...(mainChatId
+        ? [
+            {
+              id: 'chat.clearMain',
+              title: t('Clear main chat'),
+              category: t('Thread'),
+              run: () => clearMainChat.ask({ taskId: mainChatId }),
+            },
+          ]
+        : []),
       {
         id: 'chat.search',
         title: t('Search thread messages'),
@@ -521,6 +536,7 @@ function Shell() {
       projectActions,
       addProject.busy,
       preferences.defaultTerminalDock,
+      mainChatId,
     ],
   )
   useKeybindings(commands, palette === null && !settingsOpen && !searchingChats)
@@ -1075,6 +1091,7 @@ function Shell() {
           />
         )}
         {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
+        {clearMainChat.dialog}
         {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
         <Notifications />
         <WindowViewerLayer />

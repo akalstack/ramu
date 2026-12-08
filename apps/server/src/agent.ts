@@ -155,6 +155,8 @@ export class AgentService {
   modelNews: import('./providers/modelNews').ModelNews | undefined
   /** Told when a chat's transcript is cut back, so clients drop the events from `seq` on. */
   onRewound: ((id: string, seq: number) => void) | undefined
+  /** Handles a chat command the person sent, such as `/clear` in Ramu's chat; true when it was one. */
+  chatCommand: ((id: string, text: string) => boolean) | undefined
   /** Told whenever a chat's context window usage changes. */
   onContext: ((id: string, context: ContextUsage) => void) | undefined
   /** Called before choosing another login, so its usage is current. */
@@ -346,6 +348,7 @@ export class AgentService {
       commandQueue: () => this.commandQueue,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
       shutdown: () => this.shutdown,
+      chatCommand: (id, text) => this.chatCommand?.(id, text) ?? false,
       get startingSends() {
         return parts.dispatcher.startingSends
       },
@@ -1498,6 +1501,81 @@ export class AgentService {
       handoffInfo: { cause: 'fresh', mode: 'full', from: s.provider, fromSeq: asked.at(-exchanges) ?? asked[0] ?? 1 },
     })
     if (!paused && this.queuePaused(id)) this.resumeQueue(id)
+  }
+
+  /**
+   * Clears a long-lived chat: a running turn stops, its whole conversation moves to `archiveId` (an empty session that
+   * keeps it, so it stays findable and can come back), and the next message starts a provider session that has seen
+   * nothing. Queued messages stay with the chat.
+   */
+  async clearInto(id: string, archiveId: string): Promise<void> {
+    const s = this.get(id)
+    if (s.parentId) throw new Error('Helper threads follow their parent thread’s session.')
+    if (this.parts.store.eventCount(archiveId) !== 0)
+      throw new Error('The cleared conversation needs an empty session.')
+    const queued = this.queued(id)
+    const paused = this.queuePaused(id)
+    await this.stopAndWait(id)
+    this.db.exec('BEGIN')
+    try {
+      this.parts.store.rewinds++
+      this.db.prepare('UPDATE agent_events SET session_id = ? WHERE session_id = ?').run(archiveId, id)
+      this.db.prepare('UPDATE session_checkpoints SET session_id = ? WHERE session_id = ?').run(archiveId, id)
+      this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
+      this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    this.onRewound?.(id, 1)
+    if (queued.length) this.updateQueue(id, queued, paused)
+  }
+
+  /**
+   * Undoes `clearInto`: the conversation kept in `archiveId` comes back first and what was said since follows it. The
+   * provider session saw only the newer part, so the next message carries the whole conversation, as after a rewind.
+   */
+  async restoreFrom(id: string, archiveId: string): Promise<void> {
+    const s = this.get(id)
+    if (s.parentId) throw new Error('Helper threads follow their parent thread’s session.')
+    if (['starting', 'running', 'needs-input'].includes(s.state))
+      throw new Error('Wait for the current turn to finish before bringing the conversation back.')
+    await this.stopAndWait(id)
+    this.db.exec('BEGIN')
+    try {
+      this.parts.store.rewinds++
+      const kept = this.db
+        .prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ?')
+        .get(archiveId) as { seq: number }
+      const revs = this.db
+        .prepare('SELECT COALESCE(MAX(rev), 0) AS rev FROM agent_events WHERE session_id IN (?, ?)')
+        .get(id, archiveId) as { rev: number }
+      // Moved in two steps, so no row takes a number another still holds.
+      this.db.prepare('UPDATE agent_events SET seq = -seq WHERE session_id = ?').run(id)
+      this.db.prepare('UPDATE agent_events SET seq = ? - seq WHERE session_id = ?').run(kept.seq, id)
+      this.db.prepare('UPDATE agent_events SET session_id = ? WHERE session_id = ?').run(id, archiveId)
+      // Every row is newer than anything a client read, so a client catching up reads them all again.
+      this.db.prepare('UPDATE agent_events SET rev = ? + seq WHERE session_id = ?').run(revs.rev, id)
+      // A summary of only the newer part numbers its events from before they moved.
+      this.db.prepare('DELETE FROM session_checkpoints WHERE session_id = ?').run(id)
+      this.db.prepare('UPDATE session_checkpoints SET session_id = ? WHERE session_id = ?').run(id, archiveId)
+      this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
+      this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    this.onRewound?.(id, 1)
+    this.record(id, {
+      kind: 'settings',
+      settings: s.settings,
+      reason: 'Brought back the conversation from before Clear — the next message continues from it',
+      handoff: true,
+      previous: s.settings,
+      handoffInfo: { cause: 'rewind', mode: 'full', from: s.provider, fromSeq: 1 },
+    })
   }
 
   stopAndWait(...args: Parameters<SessionProcess['stopAndWait']>) {

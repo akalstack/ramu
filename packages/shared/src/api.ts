@@ -1896,13 +1896,20 @@ export interface RamuMethods extends ArtifactMethods {
     threadId: string,
     change: { projectId?: string; settings?: AgentSettings },
   ): import('./workCards').WorkCard
+  /** Names the main chat on every device; an empty name gives it back "Main chat". */
+  'ramuChat.rename'(name: string): void
   /**
    * Begins a new provider session for Ramu's chat, or for a topic's own chat given its thread; its next message carries
    * the last few exchanges.
    */
-  /** Names the main chat on every device; an empty name gives it back "Main chat". */
-  'ramuChat.rename'(name: string): void
   'ramuChat.startFresh'(topicTaskId?: string): import('./types/workspace').RamuChatInfo
+  /**
+   * Clears Ramu's chat, or a topic's own chat given its thread: a running turn stops, the conversation moves to an
+   * archived thread that session_search still finds, and the chat starts over. Name, settings and followed threads stay.
+   */
+  'ramuChat.clear'(topicTaskId?: string): import('./types/workspace').RamuChatCleared
+  /** Brings back the conversation the newest clear put away, with anything said since after it. */
+  'ramuChat.undoClear'(topicTaskId?: string): void
   /** The open topics of Ramu's chat on this host, in the order the person arranged them, then oldest first. */
   'ramuChat.topics'(): import('./types/workspace').RamuTopic[]
   /** Makes a topic with its own chat; threads named move into it, and their projects join it. */

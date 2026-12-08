@@ -220,6 +220,15 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id.optional()]),
       run: (taskId?: string) => chat().startFresh(taskId),
     },
+    // Clear and its Undo: for a topic's own chat given its thread, else the main chat.
+    'ramuChat.clear': {
+      args: z.tuple([id.optional()]),
+      run: (taskId?: string) => chat().clear(taskId),
+    },
+    'ramuChat.undoClear': {
+      args: z.tuple([id.optional()]),
+      run: (taskId?: string) => chat().undoClear(taskId),
+    },
     'ramuChat.topics': {
       args: z.tuple([]),
       run: () => ctx.ramuTopics?.list() ?? [],

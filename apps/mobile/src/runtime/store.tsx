@@ -904,6 +904,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ),
         )
       if (rows) rebuild(id, payload.sessionId)
+      // A cleared chat's Undo puts its conversation back under the same numbers, so it is read again.
+      const owner = ref.current.chats.find((chat) => chat.computerId === id && chat.sessionId === payload.sessionId)
+      if (owner) void reconcileThread(id, owner.taskId, payload.sessionId).catch(() => {})
     } else if (channel === 'workspace:changed') {
       // Chats and projects changed on the computer or another device: reload the lists right away instead of at the next poll.
       clearTimeout(changeTimers.current.get(id))

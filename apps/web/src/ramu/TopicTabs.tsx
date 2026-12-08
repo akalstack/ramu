@@ -12,6 +12,7 @@ import {
   Info,
   Layers,
   Link,
+  MessageSquarePlus,
   MessagesSquare,
   Pencil,
   RotateCcw,
@@ -43,6 +44,7 @@ import { isChannelTopic, listLayout, type ListLayout } from '@ramu/shared/topicL
 import { MAIN_CHAT_LINK } from '@ramu/shared/chatLinks'
 import { mainChatTitle } from '@ramu/shared/workThreads'
 import { copyText } from '../ipc'
+import { useClearChat } from './clearChat'
 
 /** Calls on the topics of the host on screen, reading the list again after each change. */
 export function useTopicCalls() {
@@ -279,7 +281,7 @@ const withIcon = (Icon: LucideIcon, label: string) => (
 
 /**
  * The main chat's actions for its row's ⋯, right-click menu: rename it (the name it keeps on every device, as
- * chat_update sets it) or give it back its default name, mark it read, and copy a link that opens it.
+ * chat_update sets it) or give it back its default name, mark it read, clear it, and copy a link that opens it.
  */
 export function useMainChatMenu(chat: { taskId: string | null; name: string | null }): {
   items: MenuEntry[]
@@ -289,6 +291,7 @@ export function useMainChatMenu(chat: { taskId: string | null; name: string | nu
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
   const [renaming, setRenaming] = useState(false)
+  const clearing = useClearChat()
   const rename = (name: string) => host.invoke('ramuChat.rename', name)
   const markRead = async (taskId: string) => {
     ws.markRead([taskId])
@@ -332,18 +335,28 @@ export function useMainChatMenu(chat: { taskId: string | null; name: string | nu
                 label: withIcon(CheckCheck, t('Mark read')),
                 onSelect: () => void markRead(taskId).catch(failed),
               },
+              {
+                key: 'clear',
+                label: withIcon(MessageSquarePlus, t('Clear…')),
+                onSelect: () => afterMenuCloses(() => clearing.ask({ taskId })),
+              },
             ]
           : []),
         copy,
       ]
-  const dialogs = renaming && (
-    <TopicNameDialog
-      title={t('Rename main chat')}
-      confirmLabel={t('Rename')}
-      name={chat.name ?? t('Main chat')}
-      onSave={rename}
-      onClose={() => setRenaming(false)}
-    />
+  const dialogs = (
+    <>
+      {renaming && (
+        <TopicNameDialog
+          title={t('Rename main chat')}
+          confirmLabel={t('Rename')}
+          name={chat.name ?? t('Main chat')}
+          onSave={rename}
+          onClose={() => setRenaming(false)}
+        />
+      )}
+      {clearing.dialog}
+    </>
   )
   return { items, dialogs }
 }
@@ -351,7 +364,7 @@ export function useMainChatMenu(chat: { taskId: string | null; name: string | nu
 /**
  * A topic's actions, one list for its row's ⋯ and right-click menu in Ramu's list and for the title menu over its chat:
  * its details (name, icon, instructions), its default project and model, then its projects, its folder, where
- * its chat-app groups go, and closing it. `dialogs` holds the dialog one of them opened.
+ * its chat-app groups go, clearing its chat, and closing it. `dialogs` holds the dialog one of them opened.
  */
 export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: ReactNode } {
   const host = useHost()
@@ -364,6 +377,7 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
   const { catalogs } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
   const [dialog, setDialog] = useState<'projects' | 'folder' | null>(null)
+  const clearing = useClearChat()
   /** Opens the topic over Ramu's chat with its details on `focus`. */
   const details = (focus: TopicSettingsField) =>
     afterMenuCloses(() => {
@@ -475,6 +489,11 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
         ]),
         { key: 'sep:close', separator: true },
         {
+          key: 'clear',
+          label: withIcon(MessageSquarePlus, t('Clear…')),
+          onSelect: () => afterMenuCloses(() => clearing.ask({ taskId: topic.taskId })),
+        },
+        {
           key: 'close',
           label: withIcon(X, t('Close topic')),
           danger: true,
@@ -493,6 +512,7 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
           onClose={() => setDialog(null)}
         />
       )}
+      {clearing.dialog}
     </>
   )
   return { items, dialogs }

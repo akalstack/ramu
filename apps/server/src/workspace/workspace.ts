@@ -730,7 +730,7 @@ export class Workspace {
   async deleteTask(
     id: string,
     removeWorktrees: boolean,
-    options: { discardChanges?: boolean; links?: string[] } = {},
+    options: { discardChanges?: boolean; links?: string[]; remember?: boolean } = {},
   ): Promise<void> {
     const chat = this.getTask(id)
     const workspaceId = chat.workspaceId
@@ -771,20 +771,22 @@ export class Workspace {
       .get(id) as { text: string | null } | undefined
     this.db.exec('BEGIN')
     try {
-      this.db
-        .prepare(
-          `INSERT OR REPLACE INTO deleted_threads (task_id, project_id, project_name, title, result, links, deleted_at)
+      // A thread that only held a conversation for a while, given back since, leaves no record of its own.
+      if (options.remember !== false)
+        this.db
+          .prepare(
+            `INSERT OR REPLACE INTO deleted_threads (task_id, project_id, project_name, title, result, links, deleted_at)
            VALUES (?, ?, (SELECT name FROM projects WHERE id = ?), ?, ?, ?, ?)`,
-        )
-        .run(
-          id,
-          chat.projectId,
-          chat.projectId,
-          chat.title,
-          result?.text ? clipText(result.text.trim(), DELETED_RESULT_CHARS) : null,
-          JSON.stringify((options.links ?? []).slice(0, 10)),
-          Date.now(),
-        )
+          )
+          .run(
+            id,
+            chat.projectId,
+            chat.projectId,
+            chat.title,
+            result?.text ? clipText(result.text.trim(), DELETED_RESULT_CHARS) : null,
+            JSON.stringify((options.links ?? []).slice(0, 10)),
+            Date.now(),
+          )
       // Only the newest records stay, so years of cleanup cannot grow the profile without end.
       this.db
         .prepare(

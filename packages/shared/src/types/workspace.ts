@@ -513,6 +513,9 @@ export interface RamuChatInfo {
   name?: string
 }
 
+/** What clearing a chat did: nothing when it had no conversation yet, else the archived thread that keeps it. */
+export type RamuChatCleared = { cleared: false } | { cleared: true; archiveTaskId: string }
+
 /** A chore step the host can undo: files moved to the trash, or originals copied before a change. */
 export interface ChoreStep {
   id: string
