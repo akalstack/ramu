@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { useRouter } from 'expo-router'
 import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import {
   INSPECTOR_CHECKS_SHOWN,
-  INSPECTOR_FILES_SHOWN,
   WORK_CHECK_LABELS,
   WORK_GOAL_LABELS,
   checkSummary,
@@ -21,7 +19,7 @@ import { font, space } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
 import { GoalSheet } from './GoalSheet'
 import { confirmClearGoal } from './confirmClearGoal'
-import { Button, ClampedText, Sheet, T } from './ui'
+import { ClampedText, Sheet, T } from './ui'
 
 const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
   passed: 'done',
@@ -32,20 +30,16 @@ const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
   'no-tests': 'needs-you',
 }
 
-const FILE_MARK: Record<WorkCard['files'][number]['status'], string> = { added: 'A', modified: 'M', deleted: 'D' }
-
 /**
- * The thread's inspector (DIRECTION.md change #6), the desktop's right pane as a sheet: its goal, every check the host
- * saw by exit code, and the files it changed, with Review changes. Read from the same card the main chat's strip reads.
+ * The thread's inspector (DIRECTION.md change #6), the desktop's right pane as a sheet: its goal and every check the host
+ * saw by exit code, read from the same card the main chat's strip reads. Changes have their own screen.
  */
 export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boolean; onClose: () => void }) {
   const say = useSay()
   const store = useStore()
-  const router = useRouter()
   const [card, setCard] = useState<WorkCard | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [allChecks, setAllChecks] = useState(false)
-  const [allFiles, setAllFiles] = useState(false)
   const online = store.isOnline(chat.computerId)
   const load = useCallback(() => {
     if (!chat.taskId || !online) return
@@ -62,16 +56,12 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
     if (open) load()
     else {
       setAllChecks(false)
-      setAllFiles(false)
     }
   }, [open, load, chat.status])
   const goal = chat.goal
   const checks = card ? inspectorChecks(card.checks) : []
   const shownChecks = allChecks ? checks : checks.slice(0, INSPECTOR_CHECKS_SHOWN)
   const hiddenChecks = checks.length - shownChecks.length
-  const files = card?.files ?? []
-  const shownFiles = allFiles ? files : files.slice(0, INSPECTOR_FILES_SHOWN)
-  const hiddenFiles = files.length - shownFiles.length
   const tone = (verdict: WorkCheckVerdict) =>
     verdict === 'passed'
       ? 'ok'
@@ -174,54 +164,6 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
             {say('No checks ran yet')}
           </T>
         )}
-        {section(say('Changes'), files.length ? String(files.length) : undefined)}
-        {files.length ? (
-          <View style={{ gap: 2 }}>
-            {shownFiles.map((file) => (
-              <View
-                key={`${file.repoName}/${file.path}`}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 26 }}
-              >
-                <T
-                  size={font.caption}
-                  mono
-                  tone={file.status === 'added' ? 'ok' : file.status === 'deleted' ? 'bad' : 'text2'}
-                >
-                  {FILE_MARK[file.status]}
-                </T>
-                <T size={font.caption} mono numberOfLines={1} ellipsizeMode="head" style={{ flex: 1 }}>
-                  {file.path}
-                </T>
-              </View>
-            ))}
-            {files.length > INSPECTOR_FILES_SHOWN ? (
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={6}
-                onPress={() => setAllFiles((shown) => !shown)}
-                style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
-              >
-                <T size={font.caption} tone="accent" weight="500">
-                  {allFiles ? say('Show less') : say('Show {0} more', { 0: hiddenFiles })}
-                </T>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : card ? (
-          <T size={font.caption} tone="text2">
-            {say('No changes yet')}
-          </T>
-        ) : null}
-        <View style={{ paddingTop: space.m, alignItems: 'flex-start' }}>
-          <Button
-            kind="secondary"
-            title={say('Review changes')}
-            onPress={() => {
-              onClose()
-              router.push({ pathname: '/chat/[id]/changes', params: { id: chat.id } })
-            }}
-          />
-        </View>
       </View>
     </Sheet>
   )

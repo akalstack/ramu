@@ -5,7 +5,6 @@ import type { StatusKind } from '@ramu/shared/tokens'
 import { goalRowStatus, type GoalRowView } from '@ramu/shared/chat/goalHold'
 import {
   INSPECTOR_CHECKS_SHOWN,
-  INSPECTOR_FILES_SHOWN,
   WORK_CHECK_LABELS,
   inspectorChecks,
   type WorkCheckVerdict,
@@ -13,12 +12,12 @@ import {
 import { Button } from '@/components/desktop-button'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { StatusGlyph } from '@/components/status-glyph'
-import { CircleCheck, FileDiff, Target, X } from '@/icons'
+import { CircleCheck, Target, X } from '@/icons'
 import { GoalPanel } from '../../../chat/GoalBar'
 import { formatKeys } from '../../../commands'
 import { openReview, useReviews } from '../../../git/reviews'
 import { useGitChanges } from '../../../git/useGitChangeCount'
-import { formatLocale, t, useLanguage } from '../../../i18n'
+import { t, useLanguage } from '../../../i18n'
 import { CHECK_TONE, useThreadCard } from '../../../ramu/WorkCard'
 import { useWorkspace } from '../../../workspace/workspace'
 import { ICON_BUTTON_CLASS } from '../styles'
@@ -82,9 +81,8 @@ export function GoalChip({
 }
 
 /**
- * The thread inspector on the right (⌘\\): its Goal with every control, the Checks the host saw by exit code, and the
- * Changes with their line totals and Review changes (⌘D). Edited files are listed once the turn ends, as the transcript
- * does.
+ * The thread inspector on the right (⌘\\): its Goal with every control and the Checks the host saw by exit code. Changes
+ * live in the header's Changes tab, with Review changes (⌘D).
  */
 export function ThreadInspector({
   sessionId,
@@ -110,24 +108,15 @@ export function ThreadInspector({
   onClose: () => void
 }) {
   useLanguage()
-  const ws = useWorkspace()
   const card = useThreadCard(taskId ?? null).data
   const read = card && 'card' in card ? card.card : null
-  const checkout = useGitChanges(taskId ?? null, taskId ? (ws.bindings[taskId] ?? []) : [], true)
-  const review = useReviewChanges(sessionId, taskId)
   const [allChecks, setAllChecks] = useState(false)
-  const [allFiles, setAllFiles] = useState(false)
   useEffect(() => {
     setAllChecks(false)
-    setAllFiles(false)
   }, [sessionId, taskId])
   const checks = read ? inspectorChecks(read.checks) : []
   const shownChecks = allChecks ? checks : checks.slice(0, INSPECTOR_CHECKS_SHOWN)
   const hiddenChecks = checks.length - shownChecks.length
-  const files = read?.files ?? []
-  const shownFiles = allFiles ? files : files.slice(0, INSPECTOR_FILES_SHOWN)
-  const hiddenFiles = files.length - shownFiles.length
-  const lines = (n: number) => n.toLocaleString(formatLocale())
   return (
     <aside
       className="thread-inspector flex w-[300px] min-w-0 flex-none flex-col overflow-y-auto border-l border-(--line) text-control"
@@ -162,7 +151,7 @@ export function ThreadInspector({
           <p className="m-0 text-muted-foreground">{t('No goal. Type /goal to give the thread one.')}</p>
         )}
       </section>
-      <section className="flex flex-col gap-1 border-b border-(--line) p-4" aria-label={t('Checks')}>
+      <section className="flex flex-col gap-1 p-4" aria-label={t('Checks')}>
         <header className="flex items-center gap-2 text-muted-foreground">
           <CircleCheck size={14} aria-hidden="true" />
           <h3 className="m-0 flex-1 text-control font-medium">{t('Checks')}</h3>
@@ -195,58 +184,6 @@ export function ThreadInspector({
           </>
         ) : (
           <p className="m-0 text-muted-foreground">{t('No checks ran yet.')}</p>
-        )}
-      </section>
-      <section className="flex flex-col gap-1 p-4" aria-label={t('Changes')}>
-        <header className="flex items-center gap-2 text-muted-foreground">
-          <FileDiff size={14} aria-hidden="true" />
-          <h3 className="m-0 flex-1 text-control font-medium">{t('Changes')}</h3>
-          {(checkout.added > 0 || checkout.removed > 0) && (
-            <span
-              className="inline-flex gap-1.5 text-caption tabular-nums"
-              aria-label={t('{0} lines added, {1} lines removed', { '0': checkout.added, '1': checkout.removed })}
-            >
-              <span className="text-ok">+{lines(checkout.added)}</span>
-              <span className="text-bad">−{lines(checkout.removed)}</span>
-            </span>
-          )}
-        </header>
-        {/* Files are the turn's outcome: listed once the thread stops, not while they are still changing. */}
-        {read?.working ? (
-          <p className="m-0 text-muted-foreground">{t('Listed when the turn ends.')}</p>
-        ) : files.length ? (
-          <>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {shownFiles.map((file) => (
-                <li
-                  key={`${file.repoName}/${file.path}`}
-                  className="flex h-7 min-w-0 items-center font-mono text-caption"
-                  title={file.path}
-                >
-                  <span className="min-w-0 truncate [direction:rtl] text-left">
-                    <bdi dir="ltr">{file.path}</bdi>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {files.length > INSPECTOR_FILES_SHOWN && (
-              <Button
-                variant="link"
-                className="mt-0.5 self-start text-caption"
-                onClick={() => setAllFiles((shown) => !shown)}
-              >
-                {allFiles ? t('Show less') : t('Show {0} more', { 0: hiddenFiles })}
-              </Button>
-            )}
-          </>
-        ) : (
-          <p className="m-0 text-muted-foreground">{t('No changes yet.')}</p>
-        )}
-        {review && (
-          <Button variant="outline" size="sm" className="review-changes mt-2 gap-1.5 self-start" onClick={review}>
-            {t('Review changes')}
-            <kbd className="font-sans text-caption text-(--text-3)">{formatKeys('mod+d')}</kbd>
-          </Button>
         )}
       </section>
     </aside>

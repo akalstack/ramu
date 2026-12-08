@@ -193,8 +193,6 @@ export function checkSummary(
 export const CHECKS_SHOWN = 4
 /** Default visible check rows in the thread inspector before expanding. */
 export const INSPECTOR_CHECKS_SHOWN = 5
-/** Default visible changed-file rows in the thread inspector before expanding. */
-export const INSPECTOR_FILES_SHOWN = 8
 
 /** A goal's state on the card, as English translation keys, the same on the desktop and the phone. */
 export const WORK_GOAL_LABELS: Record<ChatGoal['status'], string> = {

@@ -177,7 +177,7 @@ it('shows the goal as a chip with its state, never its turns', () => {
   }
 })
 
-it('caps checks and changed files in the desktop thread inspector, cleaning non-checks and putting failures first', () => {
+it('caps checks in the desktop thread inspector, cleaning non-checks and putting failures first, without Changes', () => {
   threadCard = {
     card: {
       working: false,
@@ -211,7 +211,7 @@ it('caps checks and changed files in the desktop thread inspector, cleaning non-
   expect(html).not.toContain('xcodebuild')
   expect(html).toContain('pnpm test suite-6')
   expect(html).toContain('Show 2 more')
-  expect(html).toContain('src/file-7.ts')
-  expect(html).not.toContain('src/file-8.ts')
-  expect(html).toContain('Show 4 more')
+  // Changes live in the header's Changes tab, not here.
+  expect(html).not.toContain('src/file-0.ts')
+  expect(html).not.toContain('Review changes')
 })

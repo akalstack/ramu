@@ -13714,7 +13714,7 @@ test('a thread near its usage limit warns above the message box only while the h
   assert.deepEqual(asked, [false, false, false], 'usage is not read when nothing would show it')
 })
 
-test('the phone thread inspector caps long checks and changes lists behind Show more', async () => {
+test('the phone thread inspector caps long checks behind Show more and leaves changes to their own screen', async () => {
   const sharedTypes = await import('../../../packages/shared/src/types/goal.ts')
   const hooks = hookHarness()
   const card = {
@@ -13723,11 +13723,9 @@ test('the phone thread inspector caps long checks and changes lists behind Show 
   }
   const { ThreadInspector } = load('components/ThreadInspector.tsx', 'ios', {
     react: hooks.react,
-    'expo-router': { useRouter: () => ({ push() {} }) },
     '@ramu/shared/types': { ...sharedTypes, DEFAULT_GOAL_PREFERENCES: { mode: 'auto', maxTurns: 10 } },
     '@ramu/shared/workCards': {
       INSPECTOR_CHECKS_SHOWN: 5,
-      INSPECTOR_FILES_SHOWN: 8,
       WORK_CHECK_LABELS: { passed: 'Passed' },
       WORK_GOAL_LABELS: { active: 'Working toward it' },
       checkSummary: () => [{ verdict: 'passed', count: 8, label: '{0} passed' }],
@@ -13761,6 +13759,6 @@ test('the phone thread inspector caps long checks and changes lists behind Show 
   assert.match(texts, /pnpm test s-4/)
   assert.doesNotMatch(texts, /pnpm test s-5/)
   assert.match(texts, /Show 3 more/)
-  assert.match(texts, /src\/f-7\.ts/)
-  assert.doesNotMatch(texts, /src\/f-8\.ts/)
+  assert.doesNotMatch(texts, /src\/f-0\.ts/)
+  assert.doesNotMatch(texts, /Changes/)
 })
