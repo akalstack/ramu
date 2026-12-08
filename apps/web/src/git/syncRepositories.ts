@@ -27,8 +27,11 @@ export async function syncRepositories(invoke: RamuBridge['invoke'], taskId: str
           approval.branch === approval.targetBranch ? approval.branch : `${approval.branch} → ${approval.targetBranch}`,
       })),
     )
-    if (!approved) errors.push('Sync cancelled for protected branches. Nothing was pushed to them.')
-    else {
+    if (!approved) {
+      // Declining is the person's choice, so callers report it as nothing; failures of other repositories still show.
+      if (!errors.length)
+        throw new DOMException('Sync cancelled. Nothing was pushed to protected branches.', 'AbortError')
+    } else {
       const results = await Promise.allSettled(
         guarded.map(({ repository, approval }) => invoke('git.sync', taskId, repository.repoId, approval)),
       )

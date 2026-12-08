@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { syncRepositories } from '../../git/syncRepositories'
 import type { GitStash, PullMode, RepositoryBinding } from '@ramu/shared/types'
 import { errorText } from '../../workspace/TaskPane'
+import { isCancelled } from '../../lib/errors'
 import { withGitBusy } from '../../git/gitBusy'
 import { useWorkspace } from '../../workspace/workspace'
 import type { GitRun } from './types'
@@ -30,7 +31,7 @@ export function useGitActions({
         if (canWrite()) await fn()
       })
     } catch (e) {
-      reportError(errorText(e))
+      if (!isCancelled(e)) reportError(errorText(e))
     } finally {
       void load()
       window.dispatchEvent(new Event('ramu:git-updated'))

@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react'
 import { focusKeepsKey } from './shortcutFocus'
 import { notifyError } from './chat/Notifications'
 import { errorText } from './workspace/TaskPane'
+import { isCancelled } from './lib/errors'
 import type { RamuBridge } from '@ramu/shared/api'
 import type { WorkspaceUiState } from '@ramu/shared/types'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
@@ -453,9 +454,9 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
           title: `${kind === 'stage' ? 'Stage all changes' : kind === 'unstage' ? 'Unstage all changes' : kind[0]!.toUpperCase() + kind.slice(1)} · ${binding.repoName}`,
           category: 'Git',
           run: () => {
-            void withGitBusy(taskId!, binding.repoId, () => action(kind)).catch((reason) =>
-              notifyError(errorText(reason), `Git · ${binding.repoName}`),
-            )
+            void withGitBusy(taskId!, binding.repoId, () => action(kind)).catch((reason) => {
+              if (!isCancelled(reason)) notifyError(errorText(reason), `Git · ${binding.repoName}`)
+            })
           },
         }))
       }),

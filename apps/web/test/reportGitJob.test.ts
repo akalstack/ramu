@@ -37,4 +37,10 @@ describe('reportGitJob', () => {
     expect(notices.list()).toMatchObject([{ type: 'error', description: 'Commit' }])
     expect(notices.list()).toHaveLength(1)
   })
+
+  it('shows nothing when the person cancelled the job', async () => {
+    await reportGitJob(Promise.reject(new DOMException('Sync cancelled.', 'AbortError')), options())
+    expect(add).not.toHaveBeenCalled()
+    expect(notices.list()).toEqual([])
+  })
 })
