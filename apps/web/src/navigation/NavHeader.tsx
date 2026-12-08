@@ -15,11 +15,17 @@ export function ChatBreadcrumb({ task }: { task: Task }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
-  const topicId = useSelectedTopic(host.id)
-  const topics = useRamuTopics(host.id, !!topicId && host.status !== 'offline').data ?? []
+  const selected = useSelectedTopic(host.id)
+  const topics = useRamuTopics(host.id, host.status !== 'offline').data ?? []
   const header = headerOf(ws, host.id, task)
   if (header.kind !== 'breadcrumb') return null
-  const name = topicId ? (topics.find((topic) => topic.id === topicId)?.title ?? t('Topic')) : t('Ramu')
+  // The chat that looks after the thread, as the sidebar lists it under: its topic, else the main chat. Until the topics
+  // load, the chat it was opened from.
+  const own = topics.find((topic) => topic.threadIds.includes(task.id))
+  const topicId = topics.length ? (own?.id ?? null) : selected
+  const name = topicId
+    ? (own?.title ?? topics.find((topic) => topic.id === topicId)?.title ?? t('Topic'))
+    : t('Main chat')
   return (
     <nav
       aria-label={t('Breadcrumb')}

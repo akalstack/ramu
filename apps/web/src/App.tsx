@@ -115,7 +115,8 @@ import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
 import { showThreads } from './sidebar/threadFilters'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
-import { CheckoutSwitcher, ProjectSwitcher } from './workspace/ProjectSwitcher'
+import { CheckoutSwitcher, NavigationMemory } from './workspace/ProjectSwitcher'
+import { OpenProjectActions } from './workspace/ProjectActions'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
 import { SearchChats } from './chat/SearchChats'
 import { useGitChangeCount } from './git/useGitChangeCount'
@@ -138,8 +139,6 @@ import { ChatBreadcrumb, ShowInLink } from './navigation/NavHeader'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
-import { CheckoutChip } from './workspace/CheckoutChip'
-import { LifecycleChip } from './workspace/LifecycleChip'
 import { TaskPane } from './workspace/TaskPane'
 import { FOLDED_TOOL_PAGES, openToolSettings, type ToolSettingsSection } from './connectors/openToolSettings'
 import {
@@ -732,7 +731,8 @@ function Shell() {
         next.focus()
       }}
     >
-      <ProjectSwitcher />
+      <NavigationMemory />
+      <OpenProjectActions />
       {(
         [
           { id: 'explorer', label: 'Explorer', keys: 'mod+shift+e', Icon: Files },
@@ -1274,22 +1274,9 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
               {task.title}
             </span>
           ))}
-        {task && !renaming && (
-          // The branch gives way before the title does: it shrinks three times as fast and keeps at least its icon.
-          <CheckoutChip
-            task={task}
-            bindings={ws.bindings[task.id] ?? []}
-            className="no-drag max-w-48 min-w-10 flex-[0_3_auto] [-webkit-app-region:no-drag]"
-          />
-        )}
-        {/* The state as a coloured word, as the lists say it, not a filled pill. */}
-        {task && !renaming && (
-          <LifecycleChip
-            task={task}
-            size="caption"
-            className="no-drag bg-transparent px-0 py-0 [-webkit-app-region:no-drag]"
-          />
-        )}
+        {/* No branch here: the message box under the thread shows it, with its switcher. */}
+        {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
+          title and branch keep the room. */}
         {task && !renaming && <ThreadProgress task={task} readOnly={viewOnly} />}
         {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
         {task && !renaming && <ShowInLink task={task} />}

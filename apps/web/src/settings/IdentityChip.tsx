@@ -13,20 +13,6 @@ const DOT: Record<IdentityColor, string> = {
   gray: 'bg-gray-500',
 }
 
-const TEXT: Record<IdentityColor, string> = {
-  violet: 'text-violet-500',
-  blue: 'text-blue-500',
-  green: 'text-green-500',
-  amber: 'text-amber-500',
-  red: 'text-red-500',
-  pink: 'text-pink-500',
-  teal: 'text-teal-500',
-  gray: 'text-gray-500',
-}
-
-/** The text color of an identity, for tinting an icon such as a project's folder. */
-export const identityTextColor = (color: IdentityColor) => TEXT[color]
-
 /** Why a project acts as its identity, for a tooltip. */
 export function identityReason(identity: ProjectIdentity): string {
   return identity.reason === 'pinned'

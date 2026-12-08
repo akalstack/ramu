@@ -43,9 +43,17 @@ import { refreshIdentities, useIdentities, useProjectIdentity } from './identiti
 import { Input } from '../components/desktop-input'
 import { removeProject, removeProjectNotice } from './removeProject'
 
+/** The title bar's project menu, for the thread on screen's project (or the one a new thread is being written in). */
+export function OpenProjectActions() {
+  const ws = useWorkspace()
+  const active = ws.ui.activeTaskId
+  const project = active ? ws.projectOf(active) : ws.projects.find((entry) => entry.id === ws.composing)
+  return project ? <ProjectActions project={project} /> : null
+}
+
 /**
- * The open project's menu beside its name in the title bar: open it, start a thread in it, and set it up. The sidebar
- * lists every project's threads by state, so the project's own actions live with the project switcher.
+ * The open project's menu in the title bar: open it, start a thread in it, and set it up. The sidebar lists every
+ * project's threads by state, so the project's own actions live here.
  */
 export function ProjectActions({ project }: { project: Project }) {
   useLanguage()
