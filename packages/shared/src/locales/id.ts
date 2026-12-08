@@ -1798,6 +1798,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Offline · last known': 'Offline · terakhir diketahui',
   'Ramu on {0}': 'Ramu di {0}',
   'Chats': 'Obrolan',
+  'Filter chats and threads': 'Saring obrolan dan thread',
   'New topic on {0}': 'Topik baru di {0}',
   '{0} pull requests': '{0} pull request',
   'Settings → Git': 'Pengaturan → Git',
@@ -1876,7 +1877,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Projects: 'Proyek',
   'No project': 'Tanpa proyek',
   'No threads yet': 'Belum ada thread',
-  'No threads in this topic yet': 'Belum ada thread di topik ini',
   'No open threads here': 'Tidak ada thread terbuka di sini',
   'Turn off': 'Matikan',
   'Let agents on that computer start threads here, up to the most access you allow.':
