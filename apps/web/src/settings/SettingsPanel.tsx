@@ -112,7 +112,10 @@ export function SettingsPanel({
     window.addEventListener('ramu:settings', show)
     return () => window.removeEventListener('ramu:settings', show)
   }, [])
-  const scope = useSettingsScope(page, initialHost)
+  // The host Settings edits: the one it was opened for, until the person picks another at the top of the page.
+  const [host, setHost] = useState(initialHost)
+  useEffect(() => setHost(initialHost), [initialHost])
+  const scope = useSettingsScope(page, host)
   const [appDraft, setAppDraft] = useState<AppPreferences>(() => structuredClone(scope.preferences))
   const store = useModelSets()
   const [draft, setDraft] = useState<ModelPreferences>(() => structuredClone(scope.models))
@@ -267,6 +270,7 @@ export function SettingsPanel({
                 section={page}
                 target={jump}
                 onSection={setPage}
+                onHost={setHost}
                 busy={busy || scope.saving}
                 changes={changes}
                 error={error ?? scope.error}

@@ -64,7 +64,7 @@ const SINGLE_ENVIRONMENT_SECTIONS: readonly string[] = [
  */
 const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'plugins', 'skills', 'projects']
 const isSingleEnvironmentSection = (section: string) => SINGLE_ENVIRONMENT_SECTIONS.includes(section)
-const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
+export const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
 
 /**
  * What each host and kind of page last read, for this window. A page of Settings reads from the host it edits and, on a

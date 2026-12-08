@@ -9770,8 +9770,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Matched {0} on every host': 'Disamakan dengan {0} di semua host',
   'Different on {0}': 'Berbeda di {0}',
   'Match': 'Samakan',
-  'Changes apply to {0}. To change another host, choose it in the sidebar.':
-    'Perubahan berlaku untuk {0}. Untuk mengubah host lain, pilih host itu di bilah samping.',
+  'Changes apply to {0}.': 'Perubahan berlaku untuk {0}.',
+  'Changes apply to': 'Perubahan berlaku untuk',
+  'Host these settings apply to': 'Host tempat pengaturan ini berlaku',
   'Changes apply to this host.': 'Perubahan berlaku untuk host ini.',
   'Settings saved.': 'Pengaturan tersimpan.',
   'Not supported by this host.': 'Tidak didukung oleh host ini.',

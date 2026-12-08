@@ -2,7 +2,9 @@ import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { FOLDED_TOOL_PAGES } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
-import { SettingsScopeContext } from './SettingsScope'
+import { SettingsScopeContext, isCurrentEnvironmentSection } from './SettingsScope'
+import { Menu } from '../Menu'
+import { ChevronDown } from '@/icons'
 import { SettingsAccountRow } from './AccountProfile'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -112,7 +114,10 @@ export function SettingsPage({
   onSave,
   onClose,
   navigationLocked = false,
+  onHost,
 }: {
+  /** Picks the host Settings edits, from the line under the title. */
+  onHost?: (host: string) => void
   navigationLocked?: boolean
   section: SettingsSection
   /** The row to scroll to and highlight; a new object asks again for the same row. */
@@ -184,6 +189,12 @@ export function SettingsPage({
   // What the row under the title says. With one host and nothing to report, "Changes apply to this host" says nothing
   // the person does not know, so the row is left out; a host needing permission still shows it. Projects lists every
   // host's, each under its own name, so no one host is the one changes apply to.
+  // With several hosts the line names the one changes apply to as a menu, so another is one pick away: the sidebar no
+  // longer switches hosts. Pages that always describe this window's own host keep the plain sentence.
+  const picking =
+    !!scope && !!onHost && scope.available.length > 1 && !isCurrentEnvironmentSection(section) && section !== 'projects'
+  const targetName =
+    scope?.available.find((computer) => computer.id === scope.target)?.name ?? scope?.targets[0]?.name ?? t('This host')
   const statusText =
     !scope || section === 'projects'
       ? null
@@ -197,13 +208,13 @@ export function SettingsPage({
           : scope.readOnlyHosts.length
             ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
             : (scope.message ??
-              (scope.available.length > 1
-                ? t('Changes apply to {0}. To change another host, choose it in the sidebar.', {
-                    0: scope.targets[0]?.name ?? t('This host'),
-                  })
-                : scope.permissionHosts.length
-                  ? t('Changes apply to this host.')
-                  : null))
+              (picking
+                ? t('Changes apply to')
+                : scope.available.length > 1
+                  ? t('Changes apply to {0}.', { 0: scope.targets[0]?.name ?? t('This host') })
+                  : scope.permissionHosts.length
+                    ? t('Changes apply to this host.')
+                    : null))
   // The dot beside that line: red when a host failed to load, amber when one may only be viewed, green otherwise.
   const statusTone =
     !scope || scope.loading
@@ -346,7 +357,29 @@ export function SettingsPage({
                 role="status"
               >
                 <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', statusTone)} />
-                <span className="min-w-0 grow truncate">{statusText}</span>
+                <span className={cn('min-w-0 truncate', !picking && 'grow')}>{statusText}</span>
+                {picking && !scope.message && !scope.loading && (
+                  <span className="min-w-0 grow">
+                    <Menu
+                      label={t('Host these settings apply to')}
+                      disabled={busy || changes > 0}
+                      className="-my-1 inline-flex h-6 max-w-64 min-w-0 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-medium text-foreground hover:bg-hover aria-expanded:bg-hover"
+                      icon={
+                        <>
+                          <span className="min-w-0 truncate">{targetName}</span>
+                          <ChevronDown size={12} className="flex-none text-muted-foreground" />
+                        </>
+                      }
+                      items={scope.available.map((computer) => ({
+                        key: computer.id,
+                        label: computer.name,
+                        selected: computer.id === scope.target,
+                        disabled: computer.status !== 'connected',
+                        onSelect: () => onHost?.(computer.id),
+                      }))}
+                    />
+                  </span>
+                )}
                 {scope.permissionHosts.map((host) => (
                   <PermissionNeeded key={host} host={host} permission="settings" />
                 ))}
