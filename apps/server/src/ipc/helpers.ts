@@ -42,7 +42,8 @@ export const gitExclusive = <T>(
   fn: (cwd: string) => Promise<T>,
 ) => {
   const cwd = ctx.gitCwdOf(taskId, repoId)
-  return lockCheckoutAndRepo(ctx, cwd, repoId, () => fn(cwd))
+  // A commit or push from Source Control changes what Deliver has to take, so the thread's Git facts are read again.
+  return lockCheckoutAndRepo(ctx, cwd, repoId, () => fn(cwd)).finally(() => ctx.lifecycleFacts?.expire(taskId))
 }
 
 /** Operations that would race a running agent refuse to start while one writes in this checkout. */

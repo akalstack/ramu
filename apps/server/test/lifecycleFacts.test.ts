@@ -31,10 +31,10 @@ const run = (id: string, command: string, isError = false): AgentEvent[] => [
   { kind: 'tool-result', toolUseId: id, isError, summary: 'Tests 3 passed' } as AgentEvent,
 ]
 
-function service(cwd: string, events: AgentEvent[], check?: { command: string; ok: boolean }) {
+function service(cwd: string, events: AgentEvent[], check?: { command: string; ok: boolean }, baseRef?: string) {
   const session = { id: 's1', taskId: 't1', state: 'idle', parentId: null } as unknown as AgentSessionInfo
   return new LifecycleFactsService({
-    workspace: { listBindings: () => [{ cwd, taskBranch: 'ramu/fix' } as RepositoryBinding] },
+    workspace: { listBindings: () => [{ cwd, taskBranch: 'ramu/fix', baseRef } as RepositoryBinding] },
     agents: {
       list: () => [session],
       eventsOfKinds: () => events,
@@ -79,5 +79,24 @@ describe('LifecycleFactsService', () => {
     expect(await facts.observe({ id: 't1' }, session)).toEqual({
       delivered: { via: 'pushed', commit: head.slice(0, 12), branch: 'ramu/fix' },
     })
+  })
+
+  it('counts commits its base on the remote does not hold yet, as work Deliver would take', async () => {
+    const { cwd } = worktree()
+    const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
+    const facts = service(cwd, [], undefined, 'refs/remotes/origin/main')
+    // No commits of its own: nothing to deliver, though its head is the base's own commit.
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
+    writeFileSync(join(cwd, 'b.txt'), 'b\n')
+    git(cwd, 'add', '.')
+    git(cwd, 'commit', '-qm', 'fix')
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
+    // Pushed to its own branch is still not on main.
+    git(cwd, 'push', '-q', 'origin', 'HEAD:ramu/fix')
+    git(cwd, 'fetch', '-q', 'origin')
+    expect(await facts.observe({ id: 't1' }, session)).toMatchObject({ undelivered: { commits: 1 } })
+    git(cwd, 'push', '-q', 'origin', 'HEAD:main')
+    git(cwd, 'fetch', '-q', 'origin')
+    expect(await facts.observe({ id: 't1' }, session)).not.toHaveProperty('undelivered')
   })
 })

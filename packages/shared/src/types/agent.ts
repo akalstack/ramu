@@ -351,6 +351,12 @@ export interface Attachment {
 /** How a thread an agent started ended up, as its report to the starting thread says. */
 export type ThreadReportOutcome = 'completed' | 'needs-input' | 'failed' | 'interrupted' | 'cancelled'
 
+/**
+ * Where a thread's committed work stands against its base branch on the remote: nothing committed on its own branch,
+ * committed but only here, pushed to its own branch, in a pull request, in the line to land, or on the base branch.
+ */
+export type ReportDelivery = 'none' | 'local' | 'pushed' | 'pull-request' | 'queued' | 'landed'
+
 /** A thread's report to the thread or chat that started or follows it. */
 export interface ThreadReportOrigin {
   kind: 'thread-report'
@@ -365,12 +371,19 @@ export interface ThreadReportOrigin {
   host?: string
   /** The thread's error and its latest reply, for the person to read without opening it. */
   detail?: string
+  /** Why it failed or stopped, alone; `detail` still starts with it as "Error: …" for older clients. */
+  reason?: string
   /** Its own checkout's branch and head commit when it reported, and whether that commit is on the remote. */
   branch?: string
   commit?: string
   pushed?: boolean
-  /** The remote branch its base tracks (such as `origin/main`) when that already contains its head commit. */
+  /**
+   * The remote branch its base tracks (such as `origin/main`) when that already contains its head commit and the
+   * branch has commits of its own.
+   */
   landed?: string
+  /** Where its committed work stands, read from Git when it reported; absent from older hosts. */
+  delivery?: ReportDelivery
   /** The checks it ran, newest run of each, as the host observed their exit codes. */
   checks?: WorkCheck[]
   /** The follow-up notes this report completed: every thread they waited for has now reported. */

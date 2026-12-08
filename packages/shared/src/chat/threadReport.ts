@@ -1,13 +1,14 @@
-import type { ThreadReportOrigin, ThreadReportOutcome } from '../types'
-import type { TranslationValues } from '../i18n'
-import { claimLine, WORK_CHECK_LABELS, type WorkCheck } from '../workCards'
-import { landedLine, lifecycleChip } from './threadLifecycle'
+import type { ReportDelivery, ThreadReportOrigin, ThreadReportOutcome } from '../types'
+import { ordinal, type TranslationValues } from '../i18n'
+import type { DeliveryPlace } from '../ship'
+import { checkLabelParts, claimLine, WORK_CHECK_LABELS, type WorkCheck } from '../workCards'
+import { landedLine, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
 
 type Report = ThreadReportOrigin
 type Say = (text: string, values?: TranslationValues) => string
 
 /** The tone a report's status reads in, as the app's own colour roles. */
-export type ReportTone = 'good' | 'warn' | 'bad' | 'muted'
+export type ReportTone = 'good' | 'warn' | 'bad' | 'muted' | 'accent'
 
 /** Each final outcome's one word, as English translation keys, and its tone: the same on the desktop and the phone. */
 export const REPORT_STATUS: Record<ThreadReportOutcome, { label: string; tone: ReportTone }> = {
@@ -27,7 +28,7 @@ const CHECK_TONE: Record<WorkCheck['verdict'], ReportTone> = {
   'no-tests': 'warn',
 }
 
-/** One fact on a report's row: where its work is, and each check with how it went. */
+/** One point on a report's short form: where its work is, or how its checks went. */
 export interface ReportFact {
   text: string
   /** Set on a branch or commit, which read in the code font. */
@@ -35,30 +36,6 @@ export interface ReportFact {
   tone?: ReportTone
   /** What a screen reader and a hover say, where the text alone is a command or a hash. */
   label?: string
-}
-
-/**
- * What a thread's report says it delivered, in the order the row shows it: branch, commit, whether it is pushed, then
- * each check. A report from before these were recorded has none, and the row shows only its title and status.
- */
-export function reportFacts(report: Report, say: Say): ReportFact[] {
-  const facts: ReportFact[] = []
-  if (report.branch) facts.push({ text: report.branch, code: true, label: say('Branch {0}', { 0: report.branch }) })
-  if (report.commit)
-    facts.push({ text: report.commit.slice(0, 7), code: true, label: say('Commit {0}', { 0: report.commit }) })
-  if (report.landed) facts.push({ text: say('On {0}', { 0: report.landed }), tone: 'good' })
-  else if (report.pushed !== undefined)
-    facts.push(report.pushed ? { text: say('Pushed'), tone: 'good' } : { text: say('Not pushed yet'), tone: 'warn' })
-  for (const check of report.checks ?? []) {
-    const verdict = say(WORK_CHECK_LABELS[check.verdict])
-    facts.push({
-      text: check.command,
-      code: true,
-      tone: CHECK_TONE[check.verdict],
-      label: `${check.command}: ${verdict}`,
-    })
-  }
-  return facts
 }
 
 /** A report as the chat shows it: one result line, where its work is, at most three points and its warnings folded. */
@@ -81,8 +58,7 @@ const DOUBTFUL_CHECKS: ReadonlySet<WorkCheck['verdict']> = new Set(['masked', 'n
 
 /**
  * The short form of a report: the result line from its lifecycle state, the pull request or commit, the points that
- * matter (pushed or not, checks passed or failed), and every warning folded into `notes`. `reportFacts` keeps the whole
- * list for Show more.
+ * matter (pushed or not, checks passed or failed), and every warning folded into `notes`.
  */
 export function shortReport(report: Report, say: Say): ShortReport {
   const lifecycle = report.lifecycle
@@ -190,4 +166,178 @@ export function reportPictures(report: Pick<Report, 'detail'>): { src: string; a
     .filter((entry) => !seen.has(entry.src) && seen.add(entry.src))
     .slice(0, REPORT_PICTURES_MAX)
     .map(({ src, alt }) => ({ src, alt: alt || src.split('/').at(-1)! }))
+}
+
+/** The one state a report card's chip shows, the same component and words in every card on every device. */
+export type ReportState = 'needs-you' | 'working' | 'done' | 'failed' | 'waiting'
+
+/** Each card state's word, as an English translation key, and its tone. */
+export const REPORT_STATES: Record<ReportState, { label: string; tone: ReportTone }> = {
+  'needs-you': { label: 'Needs you', tone: 'warn' },
+  working: { label: 'Working', tone: 'accent' },
+  done: { label: 'Done', tone: 'good' },
+  failed: { label: 'Failed', tone: 'bad' },
+  waiting: { label: 'Waiting', tone: 'muted' },
+}
+
+/** What the card knows of the thread now, where it runs on this host; a report from elsewhere has only its own. */
+export interface ReportLive {
+  lifecycle: ThreadLifecycle
+  /** Its place in the line to deliver, while it waits there or lands. */
+  delivery?: DeliveryPlace | null
+}
+
+/** The card's state: the thread's live state where it is known, else how its report said it ended. */
+export function reportState(report: Report, live?: ReportLive | null): ReportState {
+  const lifecycle = live?.lifecycle
+  if (lifecycle) {
+    if (lifecycle.waiting?.on === 'person') return 'needs-you'
+    if (lifecycle.state === 'running' && !lifecycle.outcome) return 'working'
+    if (lifecycle.state === 'waiting' || lifecycle.state === 'queued') return 'waiting'
+  }
+  if (report.outcome === 'failed' || (report.checks ?? []).some((check) => check.verdict === 'failed')) return 'failed'
+  if (report.outcome === 'needs-input') return 'needs-you'
+  if (report.outcome === 'completed' && !report.midWork) return 'done'
+  return 'waiting'
+}
+
+/** Each delivery state's words, as English translation keys; `landed` names the branch as `{0}`. */
+export const REPORT_DELIVERY_LABELS: Record<ReportDelivery, string> = {
+  none: 'Nothing committed',
+  local: 'Not pushed',
+  pushed: 'Pushed',
+  'pull-request': 'In a pull request',
+  queued: 'In line to land',
+  landed: 'On {0}',
+}
+
+const DELIVERY_TONE: Record<ReportDelivery, ReportTone> = {
+  none: 'muted',
+  local: 'warn',
+  pushed: 'muted',
+  'pull-request': 'accent',
+  queued: 'accent',
+  landed: 'good',
+}
+
+/**
+ * Where the work stands, as the card's second line says it: live from the thread where known (its place in the line,
+ * where it landed, its pull request), else as the report read it from Git. Older reports say it with `landed` and
+ * `pushed`; one without any of these has no line.
+ */
+export function reportDelivery(
+  report: Report,
+  say: Say,
+  live?: ReportLive | null,
+): { state: ReportDelivery; text: string; tone: ReportTone } | null {
+  const delivered = live?.lifecycle.delivered
+  const place = live?.delivery
+  const state: ReportDelivery | undefined = place
+    ? 'queued'
+    : delivered?.via === 'merged'
+      ? 'landed'
+      : delivered?.via === 'pull-request'
+        ? 'pull-request'
+        : (report.delivery ??
+          (report.landed
+            ? 'landed'
+            : report.pushed === true
+              ? 'pushed'
+              : report.pushed === false
+                ? 'local'
+                : undefined))
+  if (!state) return null
+  const base = (delivered?.via === 'merged' && delivered.branch) || report.landed?.replace(/^[^/]+\//, '') || 'main'
+  const text =
+    state === 'queued' && place
+      ? place.state === 'landing'
+        ? say('Landing on main')
+        : say('In line to land · {2}', { 2: ordinal(place.position) })
+      : state === 'landed'
+        ? say(REPORT_DELIVERY_LABELS.landed, { 0: base })
+        : say(REPORT_DELIVERY_LABELS[state])
+  return { state, text, tone: DELIVERY_TONE[state] }
+}
+
+/** A check on the card: its short name, its full command for a tooltip or copy, its verdict and how long it took. */
+export interface ReportCheck {
+  label: string
+  command: string
+  verdict: WorkCheck['verdict']
+  tone: ReportTone
+  /** Its verdict in words, for a screen reader beside the icon. */
+  status: string
+  duration?: string
+}
+
+/** How long a check ran, short: "<1s", "42s", "3m 5s". */
+export function checkDuration(ms: number, say: Say): string {
+  if (ms < 1000) return say('<1s')
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 60) return say('{0}s', { 0: seconds })
+  return say('{0}m {1}s', { 0: Math.floor(seconds / 60), 1: seconds % 60 })
+}
+
+/** A check's short name in the person's language, from its command; older hosts' checks get the same name. */
+export function checkTitle(check: Pick<WorkCheck, 'command' | 'label'>, say: Say): string {
+  const parts = checkLabelParts(check.command)
+  if (!parts.length) return check.label ?? check.command
+  return parts
+    .map((part) => {
+      const what = part.script ?? say(part.kind)
+      return part.scope ? say('{0} {1}', { 0: part.scope, 1: what }) : what
+    })
+    .join(' + ')
+}
+
+/** The report's checks as the card lists them when opened: failures first, then the rest in the order they ran. */
+export function reportChecks(report: Report, say: Say): ReportCheck[] {
+  const checks = report.checks ?? []
+  return [
+    ...checks.filter((check) => check.verdict === 'failed'),
+    ...checks.filter((check) => check.verdict !== 'failed'),
+  ].map((check) => ({
+    label: checkTitle(check, say),
+    command: check.command,
+    verdict: check.verdict,
+    tone: CHECK_TONE[check.verdict],
+    status: say(WORK_CHECK_LABELS[check.verdict]),
+    ...(check.durationMs !== undefined ? { duration: checkDuration(check.durationMs, say) } : {}),
+  }))
+}
+
+/**
+ * The card's one line about checks: a failure names the check ("typecheck failed", or how many failed), otherwise how
+ * many passed, with any whose result is not known counted after it. Null without checks.
+ */
+export function reportCheckSummary(report: Report, say: Say): { text: string; tone: ReportTone } | null {
+  const checks = report.checks ?? []
+  if (!checks.length) return null
+  const failed = checks.filter((check) => check.verdict === 'failed')
+  if (failed.length === 1) return { text: say('{0} failed', { 0: checkTitle(failed[0]!, say) }), tone: 'bad' }
+  if (failed.length) return { text: say('{0} checks failed', { 0: failed.length }), tone: 'bad' }
+  const passed = checks.filter((check) => check.verdict === 'passed').length
+  const other = checks.length - passed
+  const parts = [
+    passed ? (passed === 1 ? say('1 check passed') : say('{0} checks passed', { 0: passed })) : '',
+    other ? say('{0} not known', { 0: other }) : '',
+  ].filter(Boolean)
+  return { text: parts.join(' · '), tone: passed ? 'good' : 'muted' }
+}
+
+/**
+ * Why the thread stopped or waits, said once: the report's reason, or for an older report the "Error: …" its detail
+ * starts with. The message is the thread's own words after it, without that line, so the reason is not read twice.
+ */
+export function reportWords(report: Report): { reason?: string; message?: string } {
+  const detail = report.detail ?? ''
+  const prefix = report.reason ? `Error: ${report.reason}` : /^Error: [^\n]*(?:\n(?!\n)[^\n]*)*/.exec(detail)?.[0]
+  const reason = report.reason ?? prefix?.slice('Error: '.length)
+  const message = (prefix && detail.startsWith(prefix) ? detail.slice(prefix.length) : detail).trim()
+  // A reason the thread's own words already say in full is shown there alone.
+  const repeated = !!reason && message.includes(reason.trim())
+  return {
+    ...(reason?.trim() && !repeated ? { reason: reason.trim() } : {}),
+    ...(message ? { message } : {}),
+  }
 }

@@ -220,6 +220,27 @@ describe('progress line and next action', () => {
     expect(nextAction(threadLifecycle({ status: 'running', executionState: 'running' }), true)).toBeNull()
   })
 
+  it('offers Deliver while its branch holds commits its base does not, until it is in line or landed', () => {
+    const undelivered: LifecycleFacts = { undelivered: { commits: 2 } }
+    expect(nextAction(threadLifecycle(idle, null, undelivered), true)).toBe('deliver')
+    // Pushed to its own branch is not delivered to main.
+    expect(nextAction(threadLifecycle(idle, null, { ...pushed, ...undelivered }), true)).toBe('deliver')
+    expect(
+      nextAction(threadLifecycle({ ...idle, delivery: { position: 2, state: 'queued' } }, null, undelivered), true),
+    ).toBeNull()
+    const landed = threadLifecycle(idle, null, {
+      ...undelivered,
+      delivered: { via: 'merged', commit: 'abc1234', branch: 'main' },
+    })
+    expect(landed.undelivered).toBeUndefined()
+    expect(nextAction(landed, true)).toBe('archive')
+    expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('open') }, null, undelivered), true)).toBe('open-pr')
+    expect(
+      nextAction(threadLifecycle({ status: 'running', executionState: 'running' }, null, undelivered), true),
+    ).toBeNull()
+    expect(nextAction(threadLifecycle(idle), true)).toBe('review')
+  })
+
   it('stands on running, verified or delivered', () => {
     expect(progressStep(finished)).toBe('running')
     expect(progressStep(threadLifecycle(idle, null, verified))).toBe('verified')
