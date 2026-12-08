@@ -891,9 +891,7 @@ function Shell() {
       onSearch={() => setPalette('all')}
       onNewThread={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
       chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage && !drafting ? (openTopic ?? null) : null} />}
-      footer={
-        <HostsFooter collapsed={sidebarCollapsed} onUsage={() => showSection('usage')} onSettings={openSettings} />
-      }
+      footer={<HostsFooter collapsed onUsage={() => showSection('usage')} onSettings={openSettings} />}
     />
   )
 
@@ -925,7 +923,7 @@ function Shell() {
         onPointerDownCapture={(event) => {
           if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
         }}
-        className={`shell relative h-full bg-window [--titlebar-h:44px] [--nav-width:var(--sidebar-w,_312px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
+        className={`shell relative h-full bg-window [--titlebar-h:44px] [--nav-width:var(--sidebar-w,_340px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
         style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
       >
         <div className="app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute inset-[0_0_auto] z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] pr-[var(--island-gap)]">

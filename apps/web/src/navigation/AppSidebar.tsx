@@ -1,12 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
 import { MARK, MARK_VIEW_BOX } from '@ramu/shared/brandMark'
-import { badgeText } from '@ramu/shared/countBadges'
 import { RAIL_SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
-import { Row } from '@/components/list-row'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { Kbd } from '@/components/ui/kbd'
 import { CalendarClock, CircleDot, FileText, GitPullRequest, Inbox, Briefcase, Search, SquarePen } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
@@ -41,9 +38,9 @@ export interface PlaceCounts {
 }
 
 /**
- * The one sidebar (DIRECTION.md "Navigation"): search and New thread on top, then Ramu's places, then the person's
- * topics and the threads Ramu looks after, with the hosts footer at the foot. Nothing in it changes with the place on
- * screen; each place's own lists and filters are in its page. Folded, it is a 52px rail of the same icons.
+ * The sidebar: a rail of icons down the window's left edge (search, New thread, Ramu's places and the hosts footer),
+ * and beside it the person's chats: each host with its topics under it, then the threads Ramu looks after. Nothing in
+ * it changes with the place on screen; each place's own lists and filters are in its page. Folded, only the rail stays.
  */
 export function AppSidebar({
   collapsed,
@@ -67,26 +64,11 @@ export function AppSidebar({
   footer: ReactNode
 }) {
   useLanguage()
-  const meta = (place: Place): ReactNode => {
-    if (place === 'threads' && counts.running > 0) return t('{0} running', { 0: counts.running })
-    if (place === 'needs-you' && counts.needsYou > 0)
-      return (
-        // A plain number like the counts beside it, in amber, so the column of counts reads as one.
-        <span className="font-medium text-need">{badgeText(counts.needsYou)}</span>
-      )
-    if (place === 'pulls' && counts.pullRequests > 0) return badgeText(counts.pullRequests)
-    return undefined
-  }
-  const searchLabel = t('Search')
   const searchTitle = `${t('Search everything')} (${formatKeys('mod+k')})`
   const newTitle = `${t('New thread')} (${formatKeys('mod+n')})`
-
-  if (collapsed)
-    return (
-      <nav
-        className="app-sidebar flex h-full w-[52px] flex-col items-center gap-1 pt-0.5 pb-2"
-        aria-label={t('Sidebar')}
-      >
+  return (
+    <nav className="app-sidebar flex h-full min-h-0 min-w-0" aria-label={t('Sidebar')}>
+      <div className="flex w-[52px] flex-none flex-col items-center gap-1 pt-0.5 pb-2">
         <RailButton label={searchTitle} onClick={onSearch}>
           <Search size={16} strokeWidth={1.6} />
         </RailButton>
@@ -94,15 +76,49 @@ export function AppSidebar({
           <SquarePen size={16} strokeWidth={1.6} />
         </RailButton>
         <span className="my-1 h-px w-6 flex-none bg-(--line)" aria-hidden="true" />
-        {RAIL_SECTIONS.map((place, index) => {
-          const { label, Icon } = PLACES[place]
-          const waiting = place === 'needs-you' ? counts.needsYou : 0
-          return (
+        <PlaceIcons current={current} counts={counts} onPlace={onPlace} />
+        <span className="flex-1" />
+        {footer}
+      </div>
+      {!collapsed && (
+        <OverlayScrollArea className="min-h-0 min-w-0 flex-1">
+          <div className="flex flex-col gap-0.5 pt-0.5 pr-2.5 pb-4">{chats}</div>
+        </OverlayScrollArea>
+      )}
+    </nav>
+  )
+}
+
+/**
+ * Ramu's places as a rail of icons (⌘1–7), the one on screen filled. What waits on the person shows as an amber count
+ * on Needs you; threads at work and pull requests waiting as a quiet dot.
+ */
+function PlaceIcons({
+  current,
+  counts,
+  onPlace,
+}: {
+  current: Section | null
+  counts: PlaceCounts
+  onPlace: (place: Place) => void
+}) {
+  useLanguage()
+  return (
+    <div role="list" aria-label={t('Places')} className="flex flex-col items-center gap-1">
+      {RAIL_SECTIONS.map((place, index) => {
+        const { label, Icon } = PLACES[place]
+        const waiting = place === 'needs-you' ? counts.needsYou : 0
+        const quiet =
+          place === 'threads'
+            ? counts.running > 0 && t('{0} running', { 0: counts.running })
+            : place === 'pulls' && counts.pullRequests > 0 && t('{0} pull requests', { 0: counts.pullRequests })
+        return (
+          <div role="listitem" key={place}>
             <RailButton
-              key={place}
               label={`${t(label)} (${formatKeys(`mod+${index + 1}`)})`}
               pressed={current === place}
-              description={waiting ? t('{0} need you', { 0: waiting }) : undefined}
+              description={waiting ? t('{0} need you', { 0: waiting }) : quiet || undefined}
+              place={place}
               onClick={() => onPlace(place)}
             >
               <Icon size={16} strokeWidth={1.6} />
@@ -119,67 +135,20 @@ export function AppSidebar({
                 >
                   {waiting}
                 </span>
+              ) : quiet ? (
+                <span
+                  className={cn(
+                    'pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full [box-shadow:0_0_0_2px_var(--window)]',
+                    place === 'threads' ? '[background:var(--run)]' : 'bg-muted-foreground',
+                  )}
+                  aria-hidden="true"
+                />
               ) : null}
             </RailButton>
-          )
-        })}
-        <span className="flex-1" />
-        {footer}
-      </nav>
-    )
-
-  return (
-    <nav className="app-sidebar flex h-full min-h-0 min-w-0 flex-col" aria-label={t('Sidebar')}>
-      <div className="@container flex flex-none items-center gap-1.5 px-2.5 pt-0.5 pb-2">
-        <Button
-          variant="ghost"
-          className="sidebar-search h-[30px] min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-(--text-3) shadow-[inset_0_0_0_1px_var(--line)] hover:bg-(--row-hover) hover:text-foreground"
-          title={searchTitle}
-          aria-label={searchTitle}
-          onClick={onSearch}
-        >
-          <Search size={14} strokeWidth={1.6} className="flex-none" />
-          <span className="min-w-0 flex-1 truncate text-left">{searchLabel}</span>
-          <Kbd className="hidden @min-[200px]:inline-flex">{formatKeys('mod+k')}</Kbd>
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="sidebar-new-thread size-[30px] flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-(--row-hover) hover:text-foreground"
-          aria-label={newTitle}
-          title={newTitle}
-          onClick={onNewThread}
-        >
-          <SquarePen size={15} strokeWidth={1.6} />
-        </Button>
-      </div>
-      <OverlayScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-0.5 px-2.5 pb-4">
-          <div role="list" aria-label={t('Places')} className="flex flex-col gap-0.5">
-            {RAIL_SECTIONS.map((place, index) => {
-              const { label, Icon } = PLACES[place]
-              return (
-                <div role="listitem" key={place}>
-                  <Row
-                    height="nav"
-                    data-place={place}
-                    lead={<Icon size={16} strokeWidth={1.6} />}
-                    title={t(label)}
-                    meta={meta(place)}
-                    selected={current === place}
-                    tooltip={`${t(label)} (${formatKeys(`mod+${index + 1}`)})`}
-                    className={cn('sidebar-place hover:bg-(--row-hover)', current === place && 'hover:bg-(--selected)')}
-                    onClick={() => onPlace(place)}
-                  />
-                </div>
-              )
-            })}
           </div>
-          {chats}
-        </div>
-      </OverlayScrollArea>
-      <div className="flex-none px-2.5 pb-2">{footer}</div>
-    </nav>
+        )
+      })}
+    </div>
   )
 }
 
@@ -188,12 +157,14 @@ function RailButton({
   label,
   pressed,
   description,
+  place,
   onClick,
   children,
 }: {
   label: string
   pressed?: boolean
   description?: string
+  place?: Place
   onClick: () => void
   children: ReactNode
 }) {
@@ -209,6 +180,7 @@ function RailButton({
       title={label}
       aria-pressed={pressed}
       aria-description={description}
+      data-place={place}
       onClick={onClick}
     >
       {children}
