@@ -1,6 +1,6 @@
 // What a thread's header adds for where it was opened from: the chat it came from, or a link to its home.
 import { placeThread } from '@ramu/shared/navigation'
-import { isRamuChat } from '@ramu/shared/workThreads'
+import { isRamuChat, mainChatTitle } from '@ramu/shared/workThreads'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ChevronRight } from '@/icons'
@@ -25,7 +25,7 @@ export function ChatBreadcrumb({ task }: { task: Task }) {
   const topicId = topics.length ? (own?.id ?? null) : selected
   const name = topicId
     ? (own?.title ?? topics.find((topic) => topic.id === topicId)?.title ?? t('Topic'))
-    : t('Main chat')
+    : (mainChatTitle(ws.tasks) ?? t('Main chat'))
   return (
     <nav
       aria-label={t('Breadcrumb')}

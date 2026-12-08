@@ -297,3 +297,7 @@ export function applyMainChatSetup(store: Store, setup: MainChatSetup, rename: (
   store.setAppState(MAIN_CHAT_SETUP, clean)
   rename(mainChatName(store))
 }
+
+/** Names the main chat from its menu, keeping its instructions; an empty name gives it back "Main chat". */
+export const setMainChatName = (store: Store, name: string, rename: (name: string) => void): void =>
+  applyMainChatSetup(store, { ...mainChatSetup(store), name: name.trim() || undefined }, rename)

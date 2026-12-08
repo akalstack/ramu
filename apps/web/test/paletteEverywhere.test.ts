@@ -60,6 +60,17 @@ it("finds topics on every host by name, with the topic's emoji", () => {
   expect(open).toHaveBeenCalledWith('cloud', 't2')
 })
 
+it("finds each host's main chat by the name it was given, or as Main chat", () => {
+  const open = vi.fn()
+  const main = (title: string) => task(`${title}-chat`, title, { kind: 'ramu-chat' } as Partial<Task>)
+  const hosts = [host('mac', 'MacBook', [main('Ops desk')]), host('cloud', 'ramu-cloud', [main('Main chat')])]
+  expect(ask(topicsSource(hosts, open), 'ops').results.map((result) => result.label)).toEqual(['Ops desk'])
+  const fallback = ask(topicsSource(hosts, open), 'main chat').results
+  expect(fallback.map((result) => result.detail)).toEqual(['ramu-cloud'])
+  void fallback[0]!.run()
+  expect(open).toHaveBeenCalledWith('cloud', null)
+})
+
 it('finds pull requests by title or by number and repository', () => {
   const open = vi.fn()
   const row = {

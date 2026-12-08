@@ -36,7 +36,7 @@ import { SearchField } from '@/components/search-field'
 import { openThread } from '../navigation/openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
-import { isRamuChat, mainChatTitle, threadsOfTopic } from '@ramu/shared/workThreads'
+import { isMainChat, isRamuChat, mainChatTitle, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
 import { topicUnread } from './channelTopics'
@@ -49,7 +49,7 @@ import { useHostThreads } from '../work/hostThreads'
 import { threadProjectName } from '../sidebar/projects/threadLists'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { ownHostId } from '../hosts'
-import { TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
+import { TopicNameDialog, useMainChatMenu, useTopicCalls, useTopicMenu } from './TopicTabs'
 import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
 import { openTopicDraft } from './topicDraft'
 import { moveHost, ramuHosts } from './hostGroups'
@@ -186,31 +186,62 @@ const matches = (text: string, query: string) =>
 
 type HostCounts = ReturnType<typeof topicNeedsYou>
 
-/** A host's main chat, beside its topics. What waits on the person there shows at its end. */
+/**
+ * A host's main chat, beside its topics. What waits on the person there shows at its end, else its unread dot. `menu`
+ * gives it the main chat's actions, on the host on screen.
+ */
 function MainChatRow({
   name,
   waiting,
+  unread,
   selected,
+  menu,
   onOpen,
 }: {
   /** The name the person gave it, if any. */
   name?: string | null
   waiting: boolean
+  unread?: boolean
   selected?: boolean
+  menu?: { items: MenuEntry[]; dialogs: ReactNode }
   onOpen: () => void
 }) {
   useLanguage()
+  const items = menu?.items ?? []
+  const context = useContextMenu(t('Main chat options'), items)
   return (
-    <div className={CHAT_ROW_CLASS}>
+    <div className={cn(CHAT_ROW_CLASS, 'group/main')}>
       <Row
         height="nav"
         lead={<MessageSquare size={15} strokeWidth={1.6} />}
         title={name || t('Main chat')}
-        meta={waiting ? <StatusGlyph status="needs-you" size={12} /> : undefined}
+        meta={
+          waiting ? (
+            <StatusGlyph status="needs-you" size={12} />
+          ) : unread ? (
+            <span className="block size-1.5 rounded-full bg-muted-foreground">
+              <span className="sr-only">{t('Unread')}</span>
+            </span>
+          ) : undefined
+        }
         selected={selected}
-        className="hover:bg-(--row-hover)"
+        className={cn(
+          'hover:bg-(--row-hover)',
+          unread && !waiting && '[&_.row-title]:font-medium',
+          items.length &&
+            'group-hover/main:[&_.row-meta]:invisible group-focus-within/main:[&_.row-meta]:invisible group-has-[[aria-expanded=true]]/main:[&_.row-meta]:invisible',
+        )}
         onClick={onOpen}
+        onContextMenu={items.length ? context.onContextMenu : undefined}
+        onKeyDown={items.length ? context.onKeyDown : undefined}
       />
+      {items.length > 0 && (
+        <span className="absolute top-1/2 right-1 hidden -translate-y-1/2 group-hover/main:flex group-focus-within/main:flex has-[[aria-expanded=true]]:flex">
+          <Menu label={t('Main chat options')} icon={<Ellipsis size={14} />} align="end" items={items} />
+        </span>
+      )}
+      {context.menu}
+      {menu?.dialogs}
     </div>
   )
 }
@@ -370,6 +401,8 @@ function HostChats({
   }
   const topicStatus = (entry: RamuTopic) => status(ws.task(entry.taskId))
   const unread = (entry: RamuTopic) => topicUnread(entry, ws.unread, (taskId) => ws.task(taskId))
+  const mainTask = ws.tasks.find(isMainChat)
+  const mainMenu = useMainChatMenu({ taskId: mainTask?.id ?? null, name: mainTask ? mainChatTitle([mainTask]) : null })
   const folders = useTopicFolders(host.id, host.status !== 'offline').data ?? []
   const { viewOnly } = useHostWriteAccess()
   const filtering = !!query.trim()
@@ -473,6 +506,8 @@ function HostChats({
             <MainChatRow
               name={mainChatTitle(ws.tasks)}
               waiting={counts.main > 0}
+              unread={!!mainTask && ws.unread.has(mainTask.id)}
+              menu={mainMenu}
               selected={onRamu && !topic && !threadOpen}
               onOpen={() => openChat(null)}
             />

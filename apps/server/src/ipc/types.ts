@@ -99,6 +99,8 @@ export interface Services {
   topicChanges?: import('../background/topicChanges').TopicChanges
   /** Starts the main chat's first message once the app's own setup is done. */
   welcomeMainChat?: () => void
+  /** Names the main chat the way chat_update does; an empty name gives it back "Main chat". */
+  renameMainChat?: (name: string) => void
   /** Chat apps linked to Ramu's chat. */
   channels?: import('../connectors/channels/service').ChannelService
   livePullRequests?: import('../background/livePullRequests').LivePullRequests

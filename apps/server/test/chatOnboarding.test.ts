@@ -10,6 +10,7 @@ import {
   maybeWelcomeMainChat,
   missingSteps,
   registerChatSetupTools,
+  setMainChatName,
   type ChatSetupFacts,
   type ChatWelcomeHost,
 } from '../src/background/chatSetup'
@@ -185,6 +186,16 @@ describe('chat_setup_status and chat_update', () => {
     expect(env.asked).toEqual(['Replace this chat’s instructions?'])
     expect(mainChatSetup(env.store).instructions).toBe('Be brief.')
     expect(env.shown).toEqual([])
+  })
+
+  it('takes a name from the menu, keeps its instructions, and an empty name resets it', () => {
+    const env = tools()
+    applyMainChatSetup(env.store, { instructions: 'Be brief.' }, () => {})
+    setMainChatName(env.store, ' Ops desk ', (name) => void env.renamed.push(name))
+    expect(mainChatSetup(env.store)).toEqual({ name: 'Ops desk', instructions: 'Be brief.' })
+    setMainChatName(env.store, '', (name) => void env.renamed.push(name))
+    expect(mainChatSetup(env.store)).toEqual({ instructions: 'Be brief.' })
+    expect(env.renamed).toEqual(['Ops desk', 'Main chat'])
   })
 
   it('refuses an update that changes nothing', async () => {

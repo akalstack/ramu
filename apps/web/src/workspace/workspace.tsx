@@ -130,6 +130,8 @@ export interface WorkspaceApi {
   composing: string | null
   /** Chats that finished (or need you) while you were looking elsewhere; cleared when you open them. */
   unread: ReadonlySet<string>
+  /** Clears these chats' unread marks without opening them. */
+  markRead(taskIds: readonly string[]): void
   /** To Ramu's chat; the Threads section keeps the thread it had open. */
   showRamu(): void
   newTask(projectId?: string): void
@@ -1057,6 +1059,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       dirty,
       composing,
       unread,
+      markRead(taskIds) {
+        setUnread((current) => {
+          const next = new Set(current)
+          for (const taskId of taskIds) next.delete(taskId)
+          return commitUnread(storage, current, next)
+        })
+      },
       showRamu() {
         setComposing(null)
         setComposingWorkspace(null)

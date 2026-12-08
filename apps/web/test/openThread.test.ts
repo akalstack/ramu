@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   ws: {
     ui: { sidebar: 'ramu' } as Pick<WorkspaceUiState, 'sidebar'>,
     task: (_id: string) => undefined as Task | undefined,
+    tasks: [] as Task[],
     openTask: vi.fn(),
     setSidebar: vi.fn(),
     showRamu: vi.fn(),
@@ -50,6 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   const tasks = [thread, mainThread, topicChat]
   state.ws.task = (id) => tasks.find((task) => task.id === id)
+  state.ws.tasks = tasks
 })
 
 /** The fake store, as the helper takes it: only the fields it reads are real. */
@@ -96,6 +98,11 @@ it("names the chat that looks after a thread, and nothing in a thread's own list
   click('Back to Launch')
   expect(state.selectTopic).toHaveBeenCalledWith('h', 'topic')
   expect(render('projects', thread)).toBe('<div></div>')
+})
+
+it('names the main chat by the name the person gave it', () => {
+  state.ws.tasks = [{ id: 'main', title: 'Ops desk', kind: 'ramu-chat' } as unknown as Task]
+  expect(render('ramu', mainThread)).toContain('>Ops desk<')
 })
 
 it('links a thread opened from Needs you to its home, and keeps Needs you until it is followed', () => {

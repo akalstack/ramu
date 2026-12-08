@@ -5,13 +5,16 @@ import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
 import {
+  CheckCheck,
   FileText,
   Folder,
   FolderOpen,
   Info,
   Layers,
+  Link,
   MessagesSquare,
   Pencil,
+  RotateCcw,
   SmilePlus,
   Sparkles,
   X,
@@ -37,6 +40,9 @@ import { useModelSets } from '../models/ModelSets'
 import { modelOption } from '../models/modelOptions'
 import { useAppSettings } from '../settings/AppSettings'
 import { isChannelTopic, listLayout, type ListLayout } from '@ramu/shared/topicList'
+import { MAIN_CHAT_LINK } from '@ramu/shared/chatLinks'
+import { mainChatTitle } from '@ramu/shared/workThreads'
+import { copyText } from '../ipc'
 
 /** Calls on the topics of the host on screen, reading the list again after each change. */
 export function useTopicCalls() {
@@ -272,6 +278,77 @@ const withIcon = (Icon: LucideIcon, label: string) => (
 )
 
 /**
+ * The main chat's actions for its row's ⋯, right-click menu: rename it (the name it keeps on every device, as
+ * chat_update sets it) or give it back its default name, mark it read, and copy a link that opens it.
+ */
+export function useMainChatMenu(chat: { taskId: string | null; name: string | null }): {
+  items: MenuEntry[]
+  dialogs: ReactNode
+} {
+  const host = useHost()
+  const ws = useWorkspace()
+  const { viewOnly } = useHostWriteAccess()
+  const [renaming, setRenaming] = useState(false)
+  const rename = (name: string) => host.invoke('ramuChat.rename', name)
+  const markRead = async (taskId: string) => {
+    ws.markRead([taskId])
+    const notices = await host.invoke('notices.list')
+    await Promise.all(
+      notices
+        .filter((notice) => notice.taskId === taskId && notice.kind === 'done')
+        .map((notice) => host.invoke('notices.dismiss', notice.id)),
+    )
+  }
+  const failed = (error: unknown) => notifyError(errorText(error), t('Main chat'))
+  const copy = {
+    key: 'copy-link',
+    label: withIcon(Link, t('Copy link')),
+    onSelect: () =>
+      void copyText(MAIN_CHAT_LINK).catch((error: unknown) => notifyError(errorText(error), t('Copy link'))),
+  }
+  const taskId = chat.taskId
+  const items: MenuEntry[] = viewOnly
+    ? [copy]
+    : [
+        {
+          key: 'rename',
+          label: withIcon(Pencil, t('Rename…')),
+          onSelect: () => afterMenuCloses(() => setRenaming(true)),
+        },
+        ...(chat.name
+          ? [
+              {
+                key: 'reset-name',
+                label: withIcon(RotateCcw, t('Reset name to “{0}”', { 0: t('Main chat') })),
+                onSelect: () => void rename('').catch(failed),
+              },
+            ]
+          : []),
+        // Before its first open the chat has no task yet, so nothing in it can be unread.
+        ...(taskId
+          ? [
+              {
+                key: 'mark-read',
+                label: withIcon(CheckCheck, t('Mark read')),
+                onSelect: () => void markRead(taskId).catch(failed),
+              },
+            ]
+          : []),
+        copy,
+      ]
+  const dialogs = renaming && (
+    <TopicNameDialog
+      title={t('Rename main chat')}
+      confirmLabel={t('Rename')}
+      name={chat.name ?? t('Main chat')}
+      onSave={rename}
+      onClose={() => setRenaming(false)}
+    />
+  )
+  return { items, dialogs }
+}
+
+/**
  * A topic's actions, one list for its row's ⋯ and right-click menu in Ramu's list and for the title menu over its chat:
  * its details (name, icon, instructions), its default project and model, then its projects, its folder, where
  * its chat-app groups go, and closing it. `dialogs` holds the dialog one of them opened.
@@ -388,7 +465,11 @@ export function useTopicMenu(topic: RamuTopic): { items: MenuEntry[]; dialogs: R
                   label: other.title,
                   onSelect: () => void calls.bind(binding, other.id),
                 })),
-              { key: 'main', label: t('Main chat'), onSelect: () => void calls.bind(binding, null) },
+              {
+                key: 'main',
+                label: mainChatTitle(ws.tasks) ?? t('Main chat'),
+                onSelect: () => void calls.bind(binding, null),
+              },
             ],
           },
         ]),

@@ -4,6 +4,7 @@ import { START_SERVICE } from './windowsLogin'
 import { isThemePreviewDocument, themePreviewResponse, THEME_PREVIEW_CSP } from './themePreview'
 import { PRIVACY_PANES, privacyPaneUrl, type PrivacyPane } from '@ramu/shared/privacyPanes'
 import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
+import { isMainChatLink } from '@ramu/shared/chatLinks'
 import { ContentDocuments } from './contentDocuments'
 import { HostNavigation } from './hostNavigation'
 import type { HostDestination } from '@ramu/shared/hostOverview'
@@ -205,9 +206,9 @@ const CSP = [
   "connect-src 'self'",
 ].join('; ')
 
-// `ramu://pair?...` and `ramu://plugin/install?...` links can arrive before the window exists, so they queue until it
-// can show them.
-const APP_LINK = /^ramu:\/\/(pair|plugin\/install)(?:[/?]|$)/i
+// `ramu://pair?...`, `ramu://plugin/install?...` and the main chat's `ramu://topic/everything` links can arrive before
+// the window exists, so they queue until it can show them.
+const APP_LINK = /^ramu:\/\/(pair|plugin\/install|topic\/everything)(?:[/?#]|$)/i
 const queuedPairLinks: string[] = []
 let showPairLink: ((link: string) => void) | null = null
 // `ramu://artifact/<host>/<id>` from an installed artifact's launcher opens that artifact in its own window.
@@ -610,7 +611,9 @@ async function main() {
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
-    sendTo(LOCAL, /^ramu:\/\/plugin\//i.test(link) ? 'plugin:link' : 'pair:link', { link })
+    sendTo(LOCAL, isMainChatLink(link) ? 'chat:link' : /^ramu:\/\/plugin\//i.test(link) ? 'plugin:link' : 'pair:link', {
+      link,
+    })
   }
   // The window may still be loading; the renderer keeps the link until the screen asks for it.
   for (const link of queuedPairLinks.splice(0)) setTimeout(() => showPairLink?.(link), 1500)

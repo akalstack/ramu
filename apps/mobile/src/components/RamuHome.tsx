@@ -21,6 +21,7 @@ import { Divider, SectionLabel, toneColor } from './ui'
 import { ListRow } from './ListRow'
 import { RamuGlyph } from './AnimatedMark'
 import { closeTopic, TopicSettingsSheet } from './TopicSheets'
+import { MainChatSheet } from './MainChatSheet'
 
 /** Where a row's hairline starts: under its text, past the avatar. */
 const ROW_DIVIDER = space.l + 36 + space.m
@@ -54,6 +55,7 @@ export function RamuHome() {
   const multi = hosts.length > 1
   const lists = useHostLists(hosts.map((host) => host.id).join(' '))
   const [editing, setEditing] = useState<{ host: string; id: string } | null>(null)
+  const [mainChat, setMainChat] = useState<{ computerId: string; taskId: string; name?: string } | null>(null)
   const writable = (id: string) => store.isOnline(id) && store.computers.find((pc) => pc.id === id)?.access !== 'viewer'
   const lead = hosts[0]
   /** + opens a draft: the topic is made only when its first message is sent. */
@@ -105,17 +107,29 @@ export function RamuHome() {
       )
     if (entry.kind === 'main') {
       const own = entry.host === lead?.id
+      const main = lists.get(entry.host)?.main
       return (
         <View key={key}>
           {divider}
           <ChatRow
             icon={<RamuGlyph size={18} color={c.text} />}
-            // Another host's Ramu goes by its host's name, which says where it is.
-            title={own ? say('Ramu') : hostName(entry.host)}
-            state={rowOf(entry.host, lists.get(entry.host)?.main?.taskId)}
+            // Another host's main chat goes by its host's name, which says where it is.
+            title={own ? main?.name || say('Main chat') : hostName(entry.host)}
+            state={rowOf(entry.host, main?.taskId)}
             waiting={counts.main}
             {...(own && end ? { end } : {})}
             onPress={() => router.push(ramuChatRoute(EVERYTHING, entry.host))}
+            {...(own && main
+              ? {
+                  onLongPress: () =>
+                    setMainChat({
+                      computerId: entry.host,
+                      taskId: main.taskId,
+                      ...(main.name ? { name: main.name } : {}),
+                    }),
+                  accessibilityHint: say('Touch and hold for its settings'),
+                }
+              : {})}
           />
         </View>
       )
@@ -188,6 +202,7 @@ export function RamuHome() {
         ) : null}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
+      <MainChatSheet chat={mainChat} onClose={() => setMainChat(null)} onSaved={lists.read} />
       <TopicSettingsSheet
         topic={editingTopic}
         computerId={editing?.host ?? lead?.id ?? ''}

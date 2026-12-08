@@ -208,6 +208,13 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
         return { taskId: started.taskId, sessionId: started.sessionId }
       },
     },
+    'ramuChat.rename': {
+      args: z.tuple([z.string().trim().max(80)]),
+      run: (name: string) => {
+        if (!ctx.renameMainChat) throw new Error('Update this host to rename Ramu’s chat.')
+        ctx.renameMainChat(name)
+      },
+    },
     'ramuChat.startFresh': {
       // A topic's own chat starts fresh the same way; without one, the main chat does.
       args: z.tuple([id.optional()]),

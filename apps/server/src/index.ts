@@ -274,6 +274,7 @@ import {
   mainChatValues,
   maybeWelcomeMainChat,
   registerChatSetupTools,
+  setMainChatName,
   type ChatSetupFacts,
 } from './background/chatSetup'
 import { startWelcome } from './background/topicWelcome'
@@ -2968,6 +2969,7 @@ const dispatcher = createDispatcher(
     ramuTopics,
     topicChanges,
     welcomeMainChat: () => void welcomeMainChat(),
+    renameMainChat: (name) => setMainChatName(workspace, name, renameMainChat),
     workSplits,
     channels,
   },

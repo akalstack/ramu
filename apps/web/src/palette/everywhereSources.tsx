@@ -1,8 +1,9 @@
 import type { MergedPullRequestRow } from '@ramu/shared/pullRequests'
 import type { RamuTopic, Task } from '@ramu/shared/types'
+import { mainChatTitle } from '@ramu/shared/workThreads'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { threadStatus, statusKind } from '@ramu/shared/chat/threadStatus'
-import { GitPullRequest, Hash, Settings } from '@/icons'
+import { GitPullRequest, Hash, MessageSquare, Settings } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { searchableChats } from '../chat/chatSearch'
 import type { Command } from '../commands'
@@ -86,7 +87,7 @@ export function everyHostThreadsSource(
 /** Ramu's topics on every connected host; choosing one opens its chat. */
 export function topicsSource(
   hosts: readonly SearchedHost[],
-  open: (host: string, topicId: string) => void,
+  open: (host: string, topicId: string | null) => void,
 ): PaletteSource {
   return {
     id: 'topics',
@@ -97,21 +98,27 @@ export function topicsSource(
     limit: 20,
     initialShow: 5,
     query(text) {
-      const all = hosts.flatMap((host) => host.topics.map((topic) => ({ host, topic })))
-      const found = ranked(all, text, (entry) => entry.topic.title, 20)
+      // Each host's main chat by the name it shows in the sidebar, then its topics.
+      const all = hosts.flatMap((host) => [
+        { host, topic: null, title: mainChatTitle([...host.tasks]) ?? t('Main chat') },
+        ...host.topics.map((topic) => ({ host, topic, title: topic.title })),
+      ])
+      const found = ranked(all, text, (entry) => entry.title, 20)
       return {
         limited: found.total > found.items.length,
         results: found.items.map((entry) => ({
-          key: `${entry.host.id}:${entry.topic.id}`,
-          icon: entry.topic.icon ? (
+          key: `${entry.host.id}:${entry.topic?.id ?? 'main'}`,
+          icon: entry.topic?.icon ? (
             <span className="text-[13px] leading-none">{entry.topic.icon}</span>
-          ) : (
+          ) : entry.topic ? (
             <Hash size={14} />
+          ) : (
+            <MessageSquare size={14} />
           ),
-          label: entry.topic.title,
+          label: entry.title,
           hits: found.hits.get(entry),
           detail: entry.host.name || undefined,
-          run: () => open(entry.host.id, entry.topic.id),
+          run: () => open(entry.host.id, entry.topic?.id ?? null),
         })),
       }
     },

@@ -1900,6 +1900,8 @@ export interface RamuMethods extends ArtifactMethods {
    * Begins a new provider session for Ramu's chat, or for a topic's own chat given its thread; its next message carries
    * the last few exchanges.
    */
+  /** Names the main chat on every device; an empty name gives it back "Main chat". */
+  'ramuChat.rename'(name: string): void
   'ramuChat.startFresh'(topicTaskId?: string): import('./types/workspace').RamuChatInfo
   /** The open topics of Ramu's chat on this host, in the order the person arranged them, then oldest first. */
   'ramuChat.topics'(): import('./types/workspace').RamuTopic[]
@@ -2573,6 +2575,8 @@ export type PushEvents = {
   'pair:link': { link: string }
   /** A `ramu://plugin/install` link from getramu.dev: Settings → Connectors and skills → Plugins opens its review. */
   'plugin:link': { link: string }
+  /** A `ramu://topic/everything` link: this host's main chat opens. */
+  'chat:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */

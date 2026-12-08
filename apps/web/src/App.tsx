@@ -398,6 +398,7 @@ function Shell() {
     const offPluginLink = ramu.on('plugin:link', ({ link }) => {
       if (receivePluginLink(link)) openToolSettings('plugins')
     })
+    const offChatLink = ramu.on('chat:link', () => window.dispatchEvent(new Event('ramu:main-chat')))
     // Settings closes when an action inside it moves the person to a thread, such as starting a theme thread.
     const close = () => setSettingsOpen(false)
     window.addEventListener('ramu:settings', open)
@@ -407,6 +408,7 @@ function Shell() {
       off()
       offLink()
       offPluginLink()
+      offChatLink()
       window.removeEventListener('ramu:settings', open)
     }
   }, [])
@@ -872,6 +874,21 @@ function Shell() {
     setSettingsSection('appearance')
     setSettingsOpen(true)
   }
+  // Always this host's main chat: other hosts' chats are rows in the list under it.
+  const openMainChat = () => {
+    const own = ownHostId()
+    selectTopic(own, null)
+    if (shownHost !== own) select(own, { kind: 'ramu' })
+    else if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
+  }
+  const openMainChatRef = useRef(openMainChat)
+  openMainChatRef.current = openMainChat
+  // A copied main chat link opened on this computer.
+  useEffect(() => {
+    const open = () => openMainChatRef.current()
+    window.addEventListener('ramu:main-chat', open)
+    return () => window.removeEventListener('ramu:main-chat', open)
+  }, [])
   const sidebar = (
     <AppSidebar
       collapsed={sidebarCollapsed}
@@ -879,13 +896,8 @@ function Shell() {
       counts={{ running: runningEverywhere, needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()
-        if (place === 'ramu') {
-          // Always this host's main chat: other hosts' chats are rows in the list under it.
-          const own = ownHostId()
-          selectTopic(own, null)
-          if (shownHost !== own) select(own, { kind: 'ramu' })
-          else if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
-        } else showSection(place)
+        if (place === 'ramu') openMainChat()
+        else showSection(place)
       }}
       chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage && !drafting ? (openTopic ?? null) : null} />}
       footer={<HostsFooter collapsed onUsage={() => showSection('usage')} onSettings={openSettings} />}
