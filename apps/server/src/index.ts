@@ -267,7 +267,15 @@ import { removeDelivered } from './background/delivery'
 import { RamuChat } from './background/ramuChat'
 import { RamuTopics } from './background/ramuTopics'
 import { registerTopicTools } from './background/topicTools'
-import { TopicChanges } from './background/topicChanges'
+import { MAIN_CHAT_CARD, TopicChanges, topicTarget } from './background/topicChanges'
+import {
+  applyMainChatSetup,
+  mainChatSetup,
+  mainChatValues,
+  maybeWelcomeMainChat,
+  registerChatSetupTools,
+  type ChatSetupFacts,
+} from './background/chatSetup'
 import { startWelcome } from './background/topicWelcome'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
@@ -277,7 +285,7 @@ import { DiscordTransport } from './connectors/channels/discord'
 import { SlackTransport } from './connectors/channels/slack'
 import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
-import { choreThread, profileRamuFolder, projectRoots, ramuFolder } from './workspace/ramuFolder'
+import { RAMU_CHAT, choreThread, profileRamuFolder, projectRoots, ramuFolder } from './workspace/ramuFolder'
 import { StorageService } from './background/storage'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
@@ -2462,9 +2470,31 @@ const ramuTopics = new RamuTopics(db, workspace, agents, ramuChat, () => {
   changed()
   send('workspace:changed', {})
 })
+/** Gives the main chat's task its name, so every device lists it by that name. */
+const renameMainChat = (name: string) =>
+  void ramuChat
+    .ensure()
+    .then((chat) => workspace.renameTask(chat.taskId, name))
+    .catch(() => {})
+const topicUndo = topicTarget(ramuTopics)
 const topicChanges = new TopicChanges(
   workspace,
-  ramuTopics,
+  {
+    values: (id) => (id === MAIN_CHAT_CARD ? mainChatValues(workspace) : topicUndo.values(id)),
+    restore: async (id, values) => {
+      if (id !== MAIN_CHAT_CARD) return topicUndo.restore(id, values)
+      const setup = mainChatSetup(workspace)
+      applyMainChatSetup(
+        workspace,
+        {
+          ...setup,
+          ...(values.title !== undefined ? { name: values.title } : {}),
+          ...(values.instructions !== undefined ? { instructions: values.instructions } : {}),
+        },
+        renameMainChat,
+      )
+    },
+  },
   (sessionId, cardId) => agents.topicChangeShown(sessionId, cardId),
   () => send('workspace:changed', {}),
 )
@@ -2480,6 +2510,54 @@ ramuTopics.welcome = (topic, kind) =>
     topic,
     kind,
   )
+/** What this host knows of the person's setup, for the main chat's onboarding. */
+const chatSetupFacts = (): ChatSetupFacts => ({
+  name: mainChatValues(workspace).title ?? '',
+  instructions: mainChatSetup(workspace).instructions ?? '',
+  aboutYou: (
+    db.prepare("SELECT count(*) AS n FROM memories WHERE kind = 'user' AND status = 'active'").get() as { n: number }
+  ).n,
+  projects: workspace
+    .listProjects()
+    .filter((project) => project.id !== NO_PROJECT)
+    .map((project) => project.name),
+  hosts: agentHosts.list().map((host) => host.name),
+  devices: devices
+    .list()
+    .filter((device) => device.kind !== 'host')
+    .map((device) => device.name),
+  connectors: plugins
+    .list()
+    .filter((plugin) => plugin.enabled)
+    .map((plugin) => plugin.name),
+})
+/**
+ * The main chat writes first once per host, after the app's own setup: the whole onboarding on a new install, a short
+ * welcome on a host added beside others, nothing where the person already talked there.
+ */
+const welcomeMainChat = () =>
+  process.env.RAMU_FAKE_AGENT === '1'
+    ? Promise.resolve(null)
+    : maybeWelcomeMainChat({
+        getAppState: (key, fallback) => workspace.getAppState(key, fallback),
+        setAppState: (key, value) => workspace.setAppState(key, value),
+        facts: chatSetupFacts,
+        setupPending: () =>
+          !workspace.getAppState('onboarding-completed', false) &&
+          workspace.listProjects().filter((project) => project.id !== NO_PROJECT).length === 0,
+        talked: (taskId) =>
+          agents
+            .list(taskId)
+            .some((session) => agents.events(session.id).some((event) => event.kind === 'user' && !event.from)),
+        chat: async () => {
+          const chat = await ramuChat.ensure()
+          return { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null }
+        },
+        send: (sessionId, text, from) =>
+          agents.send(sessionId, text, [], undefined, true, undefined, false, from, false),
+        hostName: () => hostNames.display(),
+        language: () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language,
+      }).catch(() => null)
 threads.useTopics(ramuTopics)
 topicsLate.service = ramuTopics
 const workSplits = new WorkSplits({
@@ -2889,6 +2967,7 @@ const dispatcher = createDispatcher(
     ramuChat,
     ramuTopics,
     topicChanges,
+    welcomeMainChat: () => void welcomeMainChat(),
     workSplits,
     channels,
   },
@@ -3563,6 +3642,20 @@ const mcpHttp = createServer(async (req, res) => {
       workspace,
       offer: workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads === false,
     })
+  if (
+    chore === 'chat' &&
+    !isReadOnlyThread(db, source.taskId) &&
+    workspace.getAppState<string | null>(RAMU_CHAT, null) === source.taskId
+  )
+    registerChatSetupTools(server, {
+      sessionId: source.id,
+      taskId: source.taskId,
+      store: workspace,
+      facts: chatSetupFacts,
+      changes: topicChanges,
+      rename: renameMainChat,
+      confirm: (title, detail, signal) => agents.requestPermission(source.id, title, detail, signal),
+    })
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && !isReadOnlyThread(db, source.taskId))
     registerStorageTools(server, storage, {
@@ -3938,6 +4031,9 @@ await new Promise<void>((resolve, reject) => {
 })
 // A named pipe has no file mode: Windows lets only its creator and administrators write to it, and a request is a write.
 if (!isNamedPipe(socketPath)) chmodSync(socketPath, 0o600)
+// Once the app can reach this host: a host already set up says nothing, and one still in its first-run setup waits for
+// onboarding.complete.
+void welcomeMainChat()
 // A VPN address can be missing at boot (the interface comes up after this service). Keep the local socket and agents
 // running and retry the network listener rather than exiting into a restart loop.
 function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {

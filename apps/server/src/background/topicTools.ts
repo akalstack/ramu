@@ -13,7 +13,7 @@ import type { AgentService } from '../agent'
 import { agentSettings } from '../ipc/schemas'
 import type { Workspace } from '../workspace/workspace'
 import type { RamuTopics } from './ramuTopics'
-import type { TopicChanges } from './topicChanges'
+import { valuesOf, type TopicChanges } from './topicChanges'
 import { suggestProjects } from './topicWelcome'
 
 const result = async (work: () => Promise<unknown> | unknown) => {
@@ -195,7 +195,12 @@ export function registerTopicTools(
         if (!Object.keys(change).length) throw new Error('That is already how the topic is set. Nothing to change.')
         const updated = host.topics.update(before.id, change)
         if (change.model !== undefined) await host.topics.applyModel(updated)
-        const card = host.changes.record({ sessionId: host.sessionId, taskId: host.taskId }, before, updated)
+        const card = host.changes.record(
+          { sessionId: host.sessionId, taskId: host.taskId },
+          { id: updated.id, name: updated.title },
+          valuesOf(before),
+          valuesOf(updated),
+        )
         return { updated: card?.rows.map((row) => row.field) ?? [], cardId: card?.id ?? null, ...setup(updated) }
       }),
   )

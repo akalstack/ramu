@@ -36,7 +36,7 @@ import { SearchField } from '@/components/search-field'
 import { openThread } from '../navigation/openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
-import { isRamuChat, threadsOfTopic } from '@ramu/shared/workThreads'
+import { isRamuChat, mainChatTitle, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
 import { topicUnread } from './channelTopics'
@@ -187,14 +187,25 @@ const matches = (text: string, query: string) =>
 type HostCounts = ReturnType<typeof topicNeedsYou>
 
 /** A host's main chat, beside its topics. What waits on the person there shows at its end. */
-function MainChatRow({ waiting, selected, onOpen }: { waiting: boolean; selected?: boolean; onOpen: () => void }) {
+function MainChatRow({
+  name,
+  waiting,
+  selected,
+  onOpen,
+}: {
+  /** The name the person gave it, if any. */
+  name?: string | null
+  waiting: boolean
+  selected?: boolean
+  onOpen: () => void
+}) {
   useLanguage()
   return (
     <div className={CHAT_ROW_CLASS}>
       <Row
         height="nav"
         lead={<MessageSquare size={15} strokeWidth={1.6} />}
-        title={t('Main chat')}
+        title={name || t('Main chat')}
         meta={waiting ? <StatusGlyph status="needs-you" size={12} /> : undefined}
         selected={selected}
         className="hover:bg-(--row-hover)"
@@ -293,7 +304,7 @@ function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostC
       }
     >
       <div>
-        <MainChatRow waiting={counts.main > 0} onOpen={() => open(null)} />
+        <MainChatRow name={mainChatTitle(source.tasks)} waiting={counts.main > 0} onOpen={() => open(null)} />
         <div className={THREADS_UNDER_CLASS}>
           <ChatThreads source={source} host={host.id} chat={null} topics={all} query={query} onOpen={openTask} />
         </div>
@@ -460,6 +471,7 @@ function HostChats({
         >
           <div>
             <MainChatRow
+              name={mainChatTitle(ws.tasks)}
               waiting={counts.main > 0}
               selected={onRamu && !topic && !threadOpen}
               onOpen={() => openChat(null)}

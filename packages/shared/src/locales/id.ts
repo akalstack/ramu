@@ -10869,4 +10869,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Kamu sudah mengubah topik ini sejak itu. Ubah lewat detail topik.',
   'That topic is gone.': 'Topik itu sudah tidak ada.',
   'Ramu opened this topic': 'Ramu membuka topik ini',
+  'Ramu is ready': 'Ramu sudah siap',
+  'Ramu set up this host': 'Ramu menyiapkan host ini',
 }

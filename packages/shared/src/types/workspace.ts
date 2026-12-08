@@ -509,6 +509,8 @@ export interface FileContext {
 export interface RamuChatInfo {
   taskId: string
   folder: string
+  /** The name the person gave the main chat; absent while it has its default name. */
+  name?: string
 }
 
 /** A chore step the host can undo: files moved to the trash, or originals copied before a change. */

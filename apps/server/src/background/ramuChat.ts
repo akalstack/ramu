@@ -3,10 +3,9 @@ import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { RAMU_CHAT } from '../workspace/ramuFolder'
+import { mainChatName, mainChatSetup } from './chatSetup'
 
 const BUSY = ['starting', 'running', 'needs-input']
-/** The main chat's name; one an older version titled "Ramu" takes it the next time the chat is opened. */
-const TITLE = 'Main chat'
 
 /**
  * Refuses removing, renaming or archiving Ramu's main chat: it is the one chat that sees every topic and
@@ -52,17 +51,21 @@ export class RamuChat {
     const saved = this.workspace.getAppState<string | null>(RAMU_CHAT, null)
     let taskId = saved && this.exists(saved) ? saved : null
     if (!taskId) {
-      taskId = (await this.workspace.createTask({ projectId: NO_PROJECT, title: TITLE, mode: 'current' })).id
+      taskId = (
+        await this.workspace.createTask({ projectId: NO_PROJECT, title: mainChatName(this.workspace), mode: 'current' })
+      ).id
       this.workspace.setAppState(RAMU_CHAT, taskId)
     }
     // Named as a manual title, so automatic naming never calls the chat after its first exchange; a chat already renamed
     // that way gets its name back.
     const task = this.workspace.getTask(taskId)
-    if (task.title !== TITLE || task.titleSource !== 'manual') this.workspace.renameTask(taskId, TITLE)
+    const title = mainChatName(this.workspace)
+    if (task.title !== title || task.titleSource !== 'manual') this.workspace.renameTask(taskId, title)
     // Opened idle, as a topic's chat is, so the app shows Ramu's chat rather than the composer that starts a new thread.
     const scope = this.workspace.agentScope(taskId)
     if (!this.agents.list(taskId).length) this.agents.openIdle(taskId, scope, DEFAULT_AGENT_SETTINGS)
-    return { taskId, folder: scope.cwd }
+    const custom = mainChatSetup(this.workspace).name?.trim()
+    return { taskId, folder: scope.cwd, ...(custom ? { name: custom } : {}) }
   }
 
   private exists(taskId: string): boolean {

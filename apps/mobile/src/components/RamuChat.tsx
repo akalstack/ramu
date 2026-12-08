@@ -182,13 +182,17 @@ export function RamuChat({
                   {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
                 </>
               ),
-              title: topic ? (topic.icon?.trim() ? `${topic.icon.trim()} ${topic.title}` : topic.title) : say('Ramu'),
+              title: topic
+                ? topic.icon?.trim()
+                  ? `${topic.icon.trim()} ${topic.title}`
+                  : topic.title
+                : info?.name || say('Ramu'),
             }}
           />
         </OpenTopic.Provider>
       ) : (
         <Screen>
-          <Header align="left" title={topic?.title ?? (topicId ? '' : say('Ramu'))} right={right} />
+          <Header align="left" title={topic?.title ?? (topicId ? '' : info?.name || say('Ramu'))} right={right} />
           {online && topicId && topics && !topic ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
               <T tone="text2" accessibilityRole="text" style={{ textAlign: 'center' }}>

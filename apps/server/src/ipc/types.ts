@@ -97,6 +97,8 @@ export interface Services {
   /** Topics of Ramu's chat: topic chats beside it. */
   ramuTopics?: import('../background/ramuTopics').RamuTopics
   topicChanges?: import('../background/topicChanges').TopicChanges
+  /** Starts the main chat's first message once the app's own setup is done. */
+  welcomeMainChat?: () => void
   /** Chat apps linked to Ramu's chat. */
   channels?: import('../connectors/channels/service').ChannelService
   livePullRequests?: import('../background/livePullRequests').LivePullRequests

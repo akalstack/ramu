@@ -17,7 +17,9 @@ import type { AgentService } from '../agent'
 import { transcriptOf } from '../agent/handoff'
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
+import { RAMU_CHAT } from '../workspace/ramuFolder'
 import type { RamuChat } from './ramuChat'
+import { CHAT_SETUP_GUIDE, mainChatGuidance, mainChatSetup } from './chatSetup'
 import { TOPIC_SETUP_GUIDE, welcomeKind, type WelcomeKind } from './topicWelcome'
 
 /** The most projects a topic lists; it is about one subject, not a portfolio. */
@@ -54,13 +56,24 @@ interface BindingRow {
 /** Where a chat-app conversation's owner messages go: a topic, or the main chat on purpose. */
 export type TopicRoute = { topicId: string | null }
 
+/** The main chat's own setup rules and instructions; null for any other chat. */
+function mainChatPrompt(db: Db, taskId: string): string | null {
+  const read = <T>(key: string, fallback: T): T => {
+    const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(key) as { value: string } | undefined
+    return row ? (JSON.parse(row.value) as T) : fallback
+  }
+  if (read<string | null>(RAMU_CHAT, null) !== taskId) return null
+  const instructions = mainChatGuidance(mainChatSetup({ getAppState: read }))
+  return instructions ? `${CHAT_SETUP_GUIDE}\n${instructions}` : CHAT_SETUP_GUIDE
+}
+
 /**
  * The guidance a topic's chat gets beside Ramu's chat guidance: its topic and projects, and that it reports on its own
  * threads only. Null for every other thread.
  */
 export function topicGuidance(db: Db, taskId: string): string | null {
   const row = db.prepare('SELECT * FROM ramu_topics WHERE task_id = ?').get(taskId) as TopicRow | undefined
-  if (!row) return null
+  if (!row) return mainChatPrompt(db, taskId)
   const projects = JSON.parse(row.projects) as TopicProject[]
   const named = (project: TopicProject) => (project.host ? `${project.name} (on ${project.host})` : project.name)
   const listed = projects.length

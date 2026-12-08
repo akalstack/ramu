@@ -9,7 +9,7 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { RamuChat } from '../src/background/ramuChat'
 import { RamuTopics, topicGuidance } from '../src/background/ramuTopics'
-import { TopicChanges } from '../src/background/topicChanges'
+import { TopicChanges, topicTarget } from '../src/background/topicChanges'
 import { registerTopicTools } from '../src/background/topicTools'
 import { startWelcome, suggestProjects, welcomeKind, welcomePrompt } from '../src/background/topicWelcome'
 
@@ -63,7 +63,7 @@ async function setup() {
   topics.welcome = (topic, kind) => void welcomed.push({ topic, kind })
   const changes = new TopicChanges(
     ws,
-    topics,
+    topicTarget(topics),
     (sessionId, cardId) => void fake.shown.push({ sessionId, cardId }),
     () => {},
   )

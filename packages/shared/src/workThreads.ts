@@ -25,12 +25,21 @@ export const isMainChat = (task: Pick<Task, 'kind' | 'topic'>) => isRamuChat(tas
  * whatever its host titled it (an older host calls it "Ramu"), and a topic's chat is its topic. Both live on one host,
  * so `host` (given when more than one host is linked) follows their name. Any other thread keeps its title.
  */
+/** Names the main chat had by default; any other title is one the person gave it. */
+const DEFAULT_MAIN_CHAT_TITLES = new Set(['Main chat', 'Ramu'])
+
+/** The main chat's own name when the person gave it one, else null so the caller shows the translated default. */
+export function mainChatTitle(tasks: Pick<Task, 'kind' | 'topic' | 'title'>[]): string | null {
+  const main = tasks.find((task) => isRamuChat(task) && !task.topic)
+  return main && !DEFAULT_MAIN_CHAT_TITLES.has(main.title) ? main.title : null
+}
+
 export function chatLabel(
   task: Pick<Task, 'kind' | 'topic' | 'title'>,
   { mainChat, host }: { mainChat: string; host?: string },
 ): string {
   if (!isRamuChat(task)) return task.title
-  const name = task.topic ? task.topic.title || task.title : mainChat
+  const name = task.topic ? task.topic.title || task.title : (mainChatTitle([task]) ?? mainChat)
   return host ? `${name} · ${host}` : name
 }
 

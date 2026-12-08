@@ -27,6 +27,7 @@ export const registerSettingsHandlers: RegisterHandlers = ({
   diagnostics,
   telemetry,
   settingsChanges,
+  welcomeMainChat,
 }) => {
   const modelSettingsSchema = z.toJSONSchema(modelPreferences.nullable(), { unrepresentable: 'any' }) as SettingSchema
   const selectionMode = z.enum(['model', 'effort'])
@@ -128,7 +129,13 @@ export const registerSettingsHandlers: RegisterHandlers = ({
           (process.env.RAMU_FAKE_AGENT !== '1' || process.env.RAMU_E2E_ONBOARDING === '1'),
       }),
     },
-    'onboarding.complete': { args: z.tuple([]), run: () => workspace.setAppState('onboarding-completed', true) },
+    'onboarding.complete': {
+      args: z.tuple([]),
+      run: () => {
+        workspace.setAppState('onboarding-completed', true)
+        welcomeMainChat?.()
+      },
+    },
     'diagnostics.export': { args: z.tuple([]), run: () => diagnostics?.export() ?? '{}' },
     'diagnostics.clear': { args: z.tuple([]), run: () => diagnostics?.clear() },
     'diagnostics.nativeEvent': {
