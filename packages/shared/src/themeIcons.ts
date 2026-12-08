@@ -183,6 +183,7 @@ export const THEMEABLE_ICONS = [
   'MemoryStick',
   'Menu',
   'MessageCircle',
+  'MessageCircleDashed',
   'MessageCircleQuestion',
   'MessageSquare',
   'MessageSquareOff',

@@ -1,4 +1,4 @@
-import { MessageCircleQuestion } from '../icons'
+import { MessageCircleDashed } from '../icons'
 import { asideMark, asideSeenKey } from '@ramu/shared/chat/asideMark'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -17,7 +17,7 @@ export function AsideNotice({ chat, onOpen }: { chat: Chat; onOpen(): void }) {
   const unread = mark === 'unread'
   return (
     <ActivityPill
-      icon={MessageCircleQuestion}
+      icon={MessageCircleDashed}
       label={unread ? say('Aside · new') : say('Aside')}
       accessibilityLabel={unread ? say('Aside, new answer') : say('Aside, has questions')}
       emphasis={unread}

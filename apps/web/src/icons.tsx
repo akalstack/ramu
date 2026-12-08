@@ -165,6 +165,7 @@ import {
   MemoryStick as BaseMemoryStick,
   Menu as BaseMenu,
   MessageCircle as BaseMessageCircle,
+  MessageCircleDashed as BaseMessageCircleDashed,
   MessageCircleQuestion as BaseMessageCircleQuestion,
   MessageSquare as BaseMessageSquare,
   MessageSquareOff as BaseMessageSquareOff,
@@ -445,6 +446,7 @@ export const Maximize2 = themed('Maximize2', BaseMaximize2)
 export const MemoryStick = themed('MemoryStick', BaseMemoryStick)
 export const Menu = themed('Menu', BaseMenu)
 export const MessageCircle = themed('MessageCircle', BaseMessageCircle)
+export const MessageCircleDashed = themed('MessageCircleDashed', BaseMessageCircleDashed)
 export const MessageCircleQuestion = themed('MessageCircleQuestion', BaseMessageCircleQuestion)
 export const MessageSquare = themed('MessageSquare', BaseMessageSquare)
 export const MessageSquareOff = themed('MessageSquareOff', BaseMessageSquareOff)

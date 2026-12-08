@@ -37,7 +37,7 @@ import {
   GitBranch,
   GitFork,
   GitCompareArrows,
-  MessageCircleQuestion,
+  MessageCircleDashed,
   Gauge,
   Globe,
   Monitor,
@@ -1357,7 +1357,7 @@ export function ChatView({
     ...(chat.sessionId
       ? [
           {
-            icon: MessageCircleQuestion,
+            icon: MessageCircleDashed,
             label: say_('Side questions'),
             symbol: 'questionmark.bubble' as const,
             group: 'more' as const,

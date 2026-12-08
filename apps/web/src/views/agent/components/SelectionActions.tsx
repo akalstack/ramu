@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { SquarePen, MessageCircle, Quote } from '@/icons'
+import { SquarePen, MessageCircleDashed, Quote } from '@/icons'
 import { useEffect, useState } from 'react'
 import { formatKeys } from '../../../commands'
 import { createPortal } from 'react-dom'
@@ -188,7 +188,7 @@ export function SelectionActions({
         disabled={readOnly}
         onClick={aside}
       >
-        <MessageCircle size={13} />
+        <MessageCircleDashed size={13} />
         {translate('Ask aside')}
       </Button>
     </div>,

@@ -3,6 +3,7 @@ import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import {
   AppWindow,
@@ -10,7 +11,7 @@ import {
   ArrowUpRight,
   GitFork,
   LoaderCircle,
-  MessageCircle,
+  MessageCircleDashed,
   MoreHorizontal,
   PanelRight,
   Search,
@@ -181,7 +182,11 @@ export function AgentHeader({
         <Button
           variant="ghost"
           size="icon-xs"
-          className={`${ICON_BUTTON_CLASS} asides-chip aria-pressed:bg-hover aria-pressed:text-foreground`}
+          className={cn(
+            ICON_BUTTON_CLASS,
+            'asides-chip relative aria-pressed:bg-hover aria-pressed:text-foreground',
+            asideMark && 'text-foreground',
+          )}
           aria-pressed={asideOpen}
           aria-label={
             asideMark === 'unread'
@@ -193,16 +198,12 @@ export function AgentHeader({
           title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
           onClick={onToggleAside}
         >
-          <span className="relative inline-flex">
-            <MessageCircle size={14} />
-            {/* Only a thread with an aside is marked, brighter while an answer there is unread. */}
-            {asideMark && (
-              <span
-                aria-hidden="true"
-                className={`absolute -right-0.5 -top-0.5 size-1.5 rounded-full ring-2 ring-(--background) ${asideMark === 'unread' ? 'bg-(--primary)' : 'bg-muted-foreground'}`}
-              />
-            )}
-          </span>
+          <MessageCircleDashed size={14} />
+          {/* A thread with an aside shows the icon at full strength; an unread answer adds an accent badge in the
+              button's corner, clear of the bubble's stroke. */}
+          {asideMark === 'unread' && (
+            <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-(--primary)" />
+          )}
         </Button>
       )}
       {agentCount > 0 && (
@@ -292,7 +293,7 @@ export function StartingAgentHeader() {
     <div className={AGENT_HEADER_CLASS}>
       <span className="grow flex-1 min-w-0 text-left" />
       <Button variant="ghost" size="icon-xs" className={ICON_BUTTON_CLASS} aria-label={translate('Aside')} disabled>
-        <MessageCircle size={14} />
+        <MessageCircleDashed size={14} />
       </Button>
       <Button
         variant="ghost"

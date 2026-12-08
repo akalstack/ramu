@@ -1,7 +1,7 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircle, MessageSquarePlus, Paperclip, Quote, RotateCcw, X, Trash2 } from '@/icons'
+import { MessageCircleDashed, MessageSquarePlus, Paperclip, Quote, RotateCcw, X, Trash2 } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Aside, type Attachment } from '@ramu/shared/types'
 import { asideDraft } from '@ramu/shared/chat/asideDraft'
@@ -198,7 +198,7 @@ export function AsidePanel({
       aria-label={translate('Aside')}
     >
       <header className={PANEL_HEADER_CLASS}>
-        <MessageCircle size={14} />
+        <MessageCircleDashed size={14} />
         <span className={PANEL_TITLE_CLASS}>{translate('Aside')}</span>
         <span className="grow flex-1 min-w-0 text-left" />
         {carried && (

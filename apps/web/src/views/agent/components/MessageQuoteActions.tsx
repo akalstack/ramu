@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircle, Quote, SquarePen } from '@/icons'
+import { MessageCircleDashed, Quote, SquarePen } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { ICON_BUTTON_CLASS } from '../styles'
 
@@ -27,7 +27,12 @@ export function MessageQuoteActions({ text, from = 'assistant' }: { text: string
     )
   const items = [
     { action: 'quote', icon: Quote, label: translate('Quote in your message'), keys: 'mod+shift+q' },
-    { action: 'aside', icon: MessageCircle, label: translate('Ask aside about this message'), keys: 'mod+shift+a' },
+    {
+      action: 'aside',
+      icon: MessageCircleDashed,
+      label: translate('Ask aside about this message'),
+      keys: 'mod+shift+a',
+    },
     { action: 'quote-new', icon: SquarePen, label: translate('Quote in new thread') },
   ] as const
   return (
