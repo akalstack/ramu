@@ -12420,6 +12420,8 @@ for (const readOnly of [false, true]) {
         calls.push(args)
         return args[1] === 'agent.mcpStatus' ? status : undefined
       },
+      // The sheet listens for the host's sign-in results; this test pushes none.
+      subscribe: () => () => {},
     }
     const { McpStatusSheet } = load('components/McpStatusSheet.tsx', 'ios', {
       react: { ...require('react'), ...hooks.react },
