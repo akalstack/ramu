@@ -25,7 +25,7 @@ import type {
   Attachment,
   McpConnection,
 } from '@ramu/shared/types'
-import { ResumeUnavailable, type AgentRunner, type AgentRunnerFactory } from '../agent/agentRunner'
+import { ResumeUnavailable, TurnEnded, type AgentRunner, type AgentRunnerFactory } from '../agent/agentRunner'
 import { providerAdapter } from './adapters'
 import { alwaysAskCommand } from '../agent/secretGuard'
 import { providerBinary, providerEnvironment } from './providerBinaries'
@@ -503,7 +503,8 @@ export class OpenCodeSession implements AgentRunner {
   }
 
   async steer(prompt: string, attachments: Attachment[] = []): Promise<void> {
-    if (!this.turn || !this.client || this.stopped) throw new Error('There is no running turn to steer')
+    if (!this.client || this.stopped) throw new Error('There is no running turn to steer')
+    if (!this.turn) throw new TurnEnded()
     await this.client.session.prompt({
       sessionID: this.sessionId,
       text: prompt,

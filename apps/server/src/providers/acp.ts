@@ -123,7 +123,7 @@ export function acpCommand(provider: AcpProvider, env: NodeJS.ProcessEnv): { com
   return { command, args: providerAdapter(provider).launchArgs?.(command, env) ?? ['acp'] }
 }
 export { ResumeUnavailable as AcpResumeUnavailable } from '../agent/agentRunner'
-import { ResumeUnavailable as AcpResumeUnavailable } from '../agent/agentRunner'
+import { ResumeUnavailable as AcpResumeUnavailable, TurnEnded } from '../agent/agentRunner'
 /** Events that mean the runtime is still working after it answered the prompt. */
 const LATE_WORK = new Set<AgentEvent['kind']>(['tool-use', 'tool-result', 'text', 'thinking'])
 /** How long a runtime that kept working after its reply must stay quiet before the turn counts as done. */
@@ -743,7 +743,8 @@ class AcpSession implements AgentRunner {
    * input to a running turn, so steering cancels it and continues the same session with the new message.
    */
   async steer(prompt: string, attachments: Attachment[] = []): Promise<void> {
-    if (!this.active || !this.rpc || this.stopped) throw new Error('There is no running turn to steer')
+    if (!this.rpc || this.stopped) throw new Error('There is no running turn to steer')
+    if (!this.active) throw new TurnEnded()
     if (this.nativeSteering) {
       // An `injected` outcome continues the running prompt; any other outcome starts a turn the runtime reports itself.
       await this.rpc.request('_session/steering', {

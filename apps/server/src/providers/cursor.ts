@@ -16,7 +16,7 @@ import type {
   McpConnection,
   ReasoningEffort,
 } from '@ramu/shared/types'
-import { ResumeUnavailable, type AgentRunner, type AgentRunnerFactory } from '../agent/agentRunner'
+import { ResumeUnavailable, TurnEnded, type AgentRunner, type AgentRunnerFactory } from '../agent/agentRunner'
 import { attachmentPrompt } from '../attachments'
 import { providerEnvironment } from './providerBinaries'
 import { storedCursorKey } from './cursorAuth'
@@ -469,7 +469,8 @@ export class CursorSession implements AgentRunner {
 
   async steer(prompt: string, attachments: Attachment[] = []): Promise<void> {
     const run = this.run
-    if (!run || this.stopped) throw new Error('There is no running turn to steer')
+    if (this.stopped) throw new Error('There is no running turn to steer')
+    if (!run) throw new TurnEnded()
     // Steering carries text only, so a message with images waits for the turn and goes with them.
     const images = attachments.some((file) => file.mimeType.startsWith('image/'))
     const outcome =

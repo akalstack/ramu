@@ -13,6 +13,13 @@ import type { SessionRegistry } from './sessionRegistry'
 import type { SessionStarter } from './sessionStarter'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
+import { TurnEnded } from './agentRunner'
+
+/**
+ * What became of a submitted message: it started a turn, went into the running turn, waits to go into it once the
+ * current tool call ends (or starts the next turn if that one ends first), or waits in the queue behind it.
+ */
+export type Delivery = 'started' | 'steered' | 'steering' | 'queued'
 
 /** How long Send now waits for a stopped turn to end before giving up. */
 const STOP_WAIT_MS = 15_000
@@ -309,10 +316,10 @@ export class MessageDispatcher {
     fromUser = false,
     from?: MessageOrigin,
     update = false,
-  ): Promise<void> {
+  ): Promise<Delivery> {
     // Only the person sets a goal: its `verify:` command runs as a shell command without approval, so a message from a
     // paired host, a terminal, a helper or another agent is never read as one.
-    if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId)) return
+    if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId)) return 'started'
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
     // A turn being started holds the same mark while its files are read; a message sent then waits in the queue.
     if (this.host.transitioning.has(id) && !this.startingSends.has(id))
@@ -331,7 +338,7 @@ export class MessageDispatcher {
     // A done thread takes no turn the person did not start; other agents' messages wait in a paused queue.
     if (!fromUser && !reviewId && this.host.threadDone(id)) {
       this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
-      return
+      return 'queued'
     }
     if (!this.canSteer(session, fromUser)) mode = 'queue'
     if (!WRITING_STATES.includes(session.state)) {
@@ -339,12 +346,13 @@ export class MessageDispatcher {
         this.updateQueue(id, [...this.host.queued(id), entry('queue')], false)
         this.workspaceQueue.add(id)
         this.wakeWorkspaceQueue()
-        return
+        return 'queued'
       }
       this.updateQueue(id, this.host.queued(id), false)
       this.startingSends.add(id)
       try {
-        return await this.sendMessage(id, { text, attachments, reviewId, from })
+        await this.sendMessage(id, { text, attachments, reviewId, from })
+        return 'started'
       } finally {
         this.startingSends.delete(id)
         this.wakeAfterStart(id)
@@ -355,10 +363,13 @@ export class MessageDispatcher {
         }
       }
     }
-    this.updateQueue(id, [...this.host.queued(id), entry(mode)], false)
+    const queued = entry(mode)
+    this.updateQueue(id, [...this.host.queued(id), queued], false)
+    if (mode !== 'steer') return 'queued'
     // Keep steering visible in the queue until all active tools have finished.
     // Native steering then applies the input without interrupting the current turn.
-    if (mode === 'steer') await this.dispatchSteering(id)
+    await this.dispatchSteering(id)
+    return this.host.queued(id).some((message) => message.id === queued.id) ? 'steering' : 'steered'
   }
 
   /**
@@ -408,8 +419,10 @@ export class MessageDispatcher {
           if (codex) await codex.steer(text, combined.attachments)
           else live!.input.push(text, combined.attachments)
         } catch (error) {
-          // Keep unsent input visible and recoverable; a finishing turn may win the race.
-          this.host.record(id, { kind: 'error', message: `Steering message is still pending: ${String(error)}` })
+          // Keep unsent input visible and recoverable; a finishing turn may win the race. A turn that ended first is
+          // not an error: the message stays in the queue and starts the next turn.
+          if (!(error instanceof TurnEnded))
+            this.host.record(id, { kind: 'error', message: `Steering message is still pending: ${String(error)}` })
           break
         } finally {
           sending.forEach((message) => this.sendingMessages.delete(message.id))

@@ -205,7 +205,7 @@ export async function codexUsage(accountId?: string): Promise<UsageReading[]> {
 }
 
 import type { AgentRunner, AgentRunnerFactory } from '../agent/agentRunner'
-import { SessionInUse } from '../agent/agentRunner'
+import { SessionInUse, TurnEnded } from '../agent/agentRunner'
 import { deliverLoopbackCallback, loopbackRedirect } from '../agent/mcpCallback'
 
 const startOf = (file: string, args: string[]) => {
@@ -439,17 +439,24 @@ class CodexSession implements AgentRunner {
     this.turnId = this.completedTurns.has(result.turn.id) ? '' : result.turn.id
   }
   async steer(prompt: string, attachments?: Attachment[]): Promise<void> {
-    if (!this.turnId) throw new Error('The turn has finished. Send the message again.')
-    await this.rpc.request('turn/steer', {
-      threadId: this.threadId,
-      expectedTurnId: this.turnId,
-      input: [
-        { type: 'text', text: attachmentPrompt(prompt, attachments) },
-        ...(attachments ?? [])
-          .filter((file) => file.mimeType.startsWith('image/'))
-          .map((file) => ({ type: 'localImage', path: file.path })),
-      ],
-    })
+    const turnId = this.turnId
+    if (!turnId) throw new TurnEnded()
+    await this.rpc
+      .request('turn/steer', {
+        threadId: this.threadId,
+        expectedTurnId: turnId,
+        input: [
+          { type: 'text', text: attachmentPrompt(prompt, attachments) },
+          ...(attachments ?? [])
+            .filter((file) => file.mimeType.startsWith('image/'))
+            .map((file) => ({ type: 'localImage', path: file.path })),
+        ],
+      })
+      .catch((error: unknown) => {
+        // The turn completed while the request was on its way; Codex refuses a steer for an ended turn.
+        if (this.turnId !== turnId) throw new TurnEnded()
+        throw error
+      })
   }
   async interrupt(): Promise<void> {
     for (const [id, request] of this.pending) if (request.elicitation) this.replyElicitation(id, 'cancel', {})

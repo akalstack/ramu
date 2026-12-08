@@ -19,6 +19,16 @@ export class ResumeUnavailable extends Error {}
  */
 export class SessionInUse extends Error {}
 
+/**
+ * `steer` found no running turn to take the message: the turn ended first. The message stays in the queue and starts
+ * the next turn, so it is neither lost nor sent twice.
+ */
+export class TurnEnded extends Error {
+  constructor() {
+    super('The turn ended before the message reached it.')
+  }
+}
+
 export interface AgentRunner {
   /** Read-only preflight before stopping the process or changing the thread's saved settings. */
   planSettingsTransition?(settings: AgentSettings): SelectionTransition

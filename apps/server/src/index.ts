@@ -2562,8 +2562,17 @@ const noticeFixes = new NoticeFixes({
     }
   },
   checksFeedback: (cwd, url) => pullRequestFeedback(cwd, 'checks', url),
-  ask: (sessionId, brief, url) =>
-    agents.submit(sessionId, brief, 'queue', [], undefined, false, ramuMessage('Failing checks on {0}', { '0': url })),
+  ask: async (sessionId, brief, url) => {
+    await agents.submit(
+      sessionId,
+      brief,
+      'queue',
+      [],
+      undefined,
+      false,
+      ramuMessage('Failing checks on {0}', { '0': url }),
+    )
+  },
   start: async ({ projectId, repoId, url, number, title, brief, requestId, checkout }) => {
     const chat = await ramuChat.ensure()
     const started = await threads.startForRamu(

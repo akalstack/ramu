@@ -12,6 +12,7 @@ import {
   AcpResumeUnavailable,
 } from '../src/providers/acp'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type Attachment, type McpConnection } from '@ramu/shared/types'
+import { TurnEnded } from '../src/agent/agentRunner'
 
 let dir: string
 let events: AgentEvent[]
@@ -391,10 +392,10 @@ it('keeps a turn waiting on the person past the silence limit', async () => {
   await new Promise((r) => setTimeout(r, 900))
   expect(events.some((e) => e.kind === 'result')).toBe(false)
 })
-it('refuses to steer when no turn is running', async () => {
+it('says the turn ended when there is no turn to steer, so the message starts the next one', async () => {
   await start('limit')
   await until(() => events.some((e) => e.kind === 'result'))
-  await expect(runner!.steer('x')).rejects.toThrow(/no running turn/)
+  await expect(runner!.steer('x')).rejects.toBeInstanceOf(TurnEnded)
 })
 
 it('treats a limit notice sent as an ordinary reply as a usage limit so fallback can run', async () => {
