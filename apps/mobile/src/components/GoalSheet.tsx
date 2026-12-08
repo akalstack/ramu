@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { Pause, Play, ShieldCheck, X } from '../icons'
-import { GOAL_LIMIT_CHOICES, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
+import { GOAL_LIMIT_CHOICES, type ChatGoal } from '@ramu/shared/types'
 import { goalContinues, goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay, useT } from '../i18n'
@@ -39,21 +39,20 @@ export function GoalSheet({
   const paused = isUserPaused(goal)
   // Stopped at its turn limit, blocked or paused: Resume starts it again, with a turn limit's count from zero.
   const resumable = !goalContinues(goal)
-  const limit = goalTurnLimit(goal, { maxTurns: defaultLimit })
+  // Stopped at its turn limit, it waits on the person: Resume and a higher limit sit together below.
+  const atLimit = goal.status === 'turn-limit'
+  const stopped = atLimit || goal.status === 'blocked'
+  const word = goal.status === 'completed' ? 'Done' : stopped ? 'Needs you' : paused ? 'Paused' : null
   const reason = goalReason(goal.reason)
   return (
     <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.l }}>
       <View style={{ gap: space.s }}>
-        <T size={font.caption} tone={paused ? 'text2' : 'accent'} weight="600">
-          {[
-            paused ? say('Paused') : null,
-            limit === null
-              ? say('{0} continuation turns · no limit', { 0: goal.turns })
-              : say('{0} continuation turns · limit {1}', { 0: goal.turns, 1: limit }),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </T>
+        {/* Its state in a word, as the chip says it; how many turns it took is not progress toward the goal. */}
+        {word ? (
+          <T size={font.caption} tone={stopped ? 'need' : 'text2'} weight="600">
+            {say(word)}
+          </T>
+        ) : null}
         {/* An objective runs to thousands of characters: six lines keep the limit and actions below within reach. */}
         <ClampedText text={goal.objective} style={{ lineHeight: 22 }} />
         {reason ? <ClampedText text={reason} size={font.control} tone="text2" /> : null}
@@ -71,9 +70,9 @@ export function GoalSheet({
         </View>
       ) : null}
       {onLimit ? (
-        // This goal only: Settings keep the limit every other goal starts with.
+        // This goal only: Settings keep the limit every other goal starts with. At the limit, raise it, then Resume.
         <ChoiceRow
-          title={say('Turn limit for this goal')}
+          title={atLimit ? say('Raise the turn limit, then resume') : say('Turn limit for this goal')}
           value={goal.maxTurns === undefined ? 'default' : goal.maxTurns === null ? 'none' : String(goal.maxTurns)}
           options={[
             {

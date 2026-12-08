@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { CircleAlert } from '../icons'
 import { DEFAULT_GOAL_PREFERENCES, goalLimitNotice } from '@ramu/shared/types'
-import { space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { ComposerNotice } from './ComposerNotice'
-import { Sheet, T } from './ui'
+import { Sheet } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 /**
- * One line above the message box while a goal is stopped at its turn limit, as a usage limit is: the thread looks
- * finished otherwise. Continues it for another batch of turns; tapping it can raise this goal's own limit.
+ * One line above the message box while a goal is stopped at its turn limit, as the desktop's: "Goal needs you · It
+ * stopped at its turn limit before it was finished", with Resume. Tapping the line raises this goal's own limit.
  */
 export function GoalLimitTray({ chatId, readOnly }: { chatId: string; readOnly: boolean }) {
   const store = useStore()
@@ -31,25 +30,12 @@ export function GoalLimitTray({ chatId, readOnly }: { chatId: string; readOnly: 
     <>
       <ComposerNotice
         icon={CircleAlert}
-        title={say('Goal limit')}
-        detail={say('stopped after {0} turns', { 0: notice.turns })}
-        action={{ label: say('Continue'), primary: true, disabled, onPress: () => store.toggleGoal(chat.id) }}
+        title={say('Goal needs you')}
+        detail={say('It stopped at its turn limit before it was finished')}
+        action={{ label: say('Resume'), primary: true, disabled, onPress: () => store.toggleGoal(chat.id) }}
         onOpen={() => setOpen(true)}
       />
-      <Sheet open={open} onClose={() => setOpen(false)} title={say('Goal turn limit reached')}>
-        <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
-          {say('Stopped after {0} automatic turns, before the goal was finished', { 0: notice.turns })}
-        </T>
-        <SheetGroup>
-          <SheetOption
-            title={say('Continue for {0} more turns', { 0: notice.more })}
-            disabled={disabled}
-            onPress={() => {
-              setOpen(false)
-              store.toggleGoal(chat.id)
-            }}
-          />
-        </SheetGroup>
+      <Sheet open={open} onClose={() => setOpen(false)} title={say('Raise limit')}>
         <SheetGroup title={say('Turn limit for this goal')}>
           {notice.raise.map((limit) => (
             <SheetOption

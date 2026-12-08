@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import {
   INSPECTOR_CHECKS_SHOWN,
@@ -17,88 +16,9 @@ import type { StatusKind } from '@ramu/shared/tokens'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { font, space, useTheme } from '../theme'
-import { Target } from '../icons'
-import { confirmClearGoal } from './confirmClearGoal'
-import { GoalSheet } from './GoalSheet'
+import { font, space } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
-import { Button, ClampedText, Sheet, T, tap } from './ui'
-
-/** The goal settings' limit this host's goals start with. */
-function useDefaultLimit(chat: Chat) {
-  const store = useStore()
-  return store.appPreferences[chat.computerId]?.goals?.maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns
-}
-
-/**
- * The thread's goal pinned under the header (DIRECTION.md change #6): what it works toward, and its state, so
- * where the work stands shows while reading. Tapping it opens the goal's own sheet, which pauses,
- * resumes, sets its check and limit, or clears it.
- */
-export function ThreadGoalRow({ chat }: { chat: Chat }) {
-  const say = useSay()
-  const { c } = useTheme()
-  const store = useStore()
-  const [open, setOpen] = useState(false)
-  const defaultLimit = useDefaultLimit(chat)
-  const goal = chat.goal
-  if (!goal) return null
-  const online = store.isOnline(chat.computerId)
-  const row = goalRowStatus(goal)
-  const toneColor = row.tone === 'ok' ? c.ok : row.tone === 'need' ? c.need : row.tone === 'run' ? c.run : c.text2
-  const metaColor = row.tone === 'ok' ? c.ok : row.tone === 'need' ? c.need : c.text3
-  return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${say('Goal')}: ${goal.objective}`}
-        accessibilityHint={say('Opens the goal')}
-        onPress={() => {
-          tap()
-          setOpen(true)
-        }}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          height: 36,
-          paddingHorizontal: space.l,
-          backgroundColor: pressed ? c.pressed : c.window,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: c.line,
-        })}
-      >
-        <Target size={14} color={toneColor} />
-        <T size={font.caption} weight="600">
-          {say('Goal')}
-        </T>
-        <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {goal.objective}
-        </T>
-        <T size={font.caption} style={{ color: metaColor, flexShrink: 0 }}>
-          {say(row.label)}
-        </T>
-      </Pressable>
-      <Sheet open={open} onClose={() => setOpen(false)} title={say('Goal')}>
-        {online ? (
-          <GoalSheet
-            goal={goal}
-            onToggle={() => store.toggleGoal(chat.id)}
-            onClear={() => confirmClearGoal(say, () => store.clearGoal(chat.id))}
-            onVerify={chat.sessionId ? (command) => store.setGoalVerify(chat.id, command) : undefined}
-            defaultLimit={defaultLimit}
-            onLimit={(limit) => store.setGoalLimit(chat.id, limit)}
-          />
-        ) : (
-          <View style={{ padding: space.l, gap: space.s }}>
-            <T tone="text2">{say('Reconnect to use these controls.')}</T>
-            <ClampedText text={goal.objective} />
-          </View>
-        )}
-      </Sheet>
-    </>
-  )
-}
+import { Button, ClampedText, Sheet, T } from './ui'
 
 const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
   passed: 'done',
@@ -224,10 +144,7 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
               <Pressable
                 accessibilityRole="button"
                 hitSlop={6}
-                onPress={() => {
-                  tap()
-                  setAllChecks((shown) => !shown)
-                }}
+                onPress={() => setAllChecks((shown) => !shown)}
                 style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
               >
                 <T size={font.caption} tone="accent" weight="500">
@@ -265,10 +182,7 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
               <Pressable
                 accessibilityRole="button"
                 hitSlop={6}
-                onPress={() => {
-                  tap()
-                  setAllFiles((shown) => !shown)
-                }}
+                onPress={() => setAllFiles((shown) => !shown)}
                 style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
               >
                 <T size={font.caption} tone="accent" weight="500">

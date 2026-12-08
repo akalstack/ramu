@@ -4,13 +4,15 @@ import { View } from 'react-native'
 import { helperActive, helperRoster } from '@ramu/shared/chat/helperPresentation'
 import { failed } from '../runtime/feedback'
 import { mobileThreadActivity } from '../runtime/threadActivity'
-import { goalActivityLabel, type ActivityKind } from '@ramu/shared/chat/threadActivity'
+import type { ActivityKind } from '@ramu/shared/chat/threadActivity'
+import { goalChipView } from '../runtime/goalChip'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { space } from '../theme'
 import { ClampedText, Sheet, T, type Icon } from './ui'
 import { ActivityPill } from './ActivityPill'
+import { StatusGlyph } from './StatusGlyph'
 import { OverflowRow } from './OverflowRow'
 import { ActivityList, ActivityRow, OfflineCard, WorkingSheet } from './ActivitySheets'
 import { WorkingLine } from './WorkingLine'
@@ -99,6 +101,8 @@ export function ThreadActivity({
     if (emptied) setOpened(null)
   }, [emptied])
   const primary = activity.model.primary
+  // The goal is a compact chip: its status glyph, "Goal" and one word for a state that is not running.
+  const goalChip = activity.model.goalState ? goalChipView(activity.model.goalState) : null
   if (!primary && !actions.length && !children && !leading) return null
   const label = (kind: ActivityKind | 'more'): string =>
     ({
@@ -113,7 +117,7 @@ export function ThreadActivity({
       // Fixed names with a count, as the desktop's chips, so the row above the message box holds still as work
       // starts and ends; the sheet each opens says what is going on.
       helpers: say(roster.chip.text, { 0: roster.chip.count }),
-      goal: say(goalActivityLabel(activity.model.goalState)),
+      goal: goalChip?.word ? `${say('Goal')} · ${say(goalChip.word)}` : say('Goal'),
       queue: say('{0} queued', { 0: chat.queue.length }),
       more: say('More activity'),
     })[kind]
@@ -149,6 +153,8 @@ export function ThreadActivity({
     <ActivityPill
       key={kind}
       icon={KIND_ICON[kind]}
+      lead={kind === 'goal' && goalChip ? <StatusGlyph status={goalChip.status} size={12} label={null} /> : undefined}
+      accessibilityLabel={kind === 'goal' && chat.goal ? `${label(kind)}: ${chat.goal.objective}` : undefined}
       label={kind === 'more' ? say('{0} more', { 0: folded }) : label(kind)}
       tone={kind === 'connection' ? 'off' : kind === 'input' || kind === 'provider' ? 'attention' : 'quiet'}
       emphasis={kind === primaryKind}
@@ -188,9 +194,11 @@ export function ThreadActivity({
             ? say('Working')
             : opened === 'connection'
               ? say('Connection')
-              : opened
-                ? label(opened)
-                : ''
+              : opened === 'goal'
+                ? say('Goal')
+                : opened
+                  ? label(opened)
+                  : ''
         }
       >
         {opened === 'working' ? <WorkingSheet chat={chat} onDone={() => setOpened(null)} /> : null}

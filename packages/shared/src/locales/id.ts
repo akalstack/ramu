@@ -1551,9 +1551,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal paused': 'Goal dijeda',
   'Goal turn limit reached': 'Batas giliran goal tercapai',
   'Pause goal': 'Jeda goal',
-  'Stopped after {0} automatic turns, before the goal was finished':
-    'Berhenti setelah {0} giliran otomatis, sebelum goal selesai',
-  'Continue for {0} more turns': 'Lanjutkan {0} giliran lagi',
   'Raise limit': 'Naikkan batas',
   'Resume goal': 'Lanjutkan goal',
   'Clear goal': 'Hapus goal',
@@ -1561,8 +1558,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The thread stops working toward it on its own. Its messages and changes stay; start another with /goal.':
     'Thread berhenti mengerjakannya sendiri. Pesan dan perubahannya tetap ada; mulai yang lain dengan /goal.',
   'Keep working until a goal is complete': 'Terus bekerja sampai goal selesai',
-  '{0} continuation turns · limit {1}': '{0} giliran lanjutan · batas {1}',
-  '{0} continuation turns · no limit': '{0} giliran lanjutan · tanpa batas',
   'Create goals for longer tasks. Turn off to start goals with /goal. Existing goals keep running.':
     'Buat goal untuk tugas panjang. Jika mati, mulai goal dengan /goal. Goal yang ada tetap berjalan.',
   'Limit automatic follow-up turns. Your messages and the first turn do not count.':
@@ -1876,7 +1871,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Project: 'Proyek',
   Projects: 'Proyek',
   'No project': 'Tanpa proyek',
-  'No replies yet': 'Belum ada balasan',
   'No threads yet': 'Belum ada thread',
   'No open threads here': 'Tidak ada thread terbuka di sini',
   'Turn off': 'Matikan',
@@ -8937,8 +8931,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} background commands, with any servers they run':
     '{0} perintah latar belakang, beserta server yang dijalankannya',
   'queued until {0}': 'antre sampai {0}',
-  'Goal limit': 'Batas goal',
-  'stopped after {0} turns': 'berhenti setelah {0} giliran',
   'Use an existing clone': 'Gunakan klona yang sudah ada',
   'Use existing clone in {0}': 'Gunakan klona yang ada di {0}',
   '{0} · in project {1}': '{0} · di proyek {1}',
@@ -10855,4 +10847,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'It stopped at its turn limit before it was finished': 'Goal berhenti di batas giliran sebelum selesai',
   'More answers': 'Jawaban lainnya',
   'Its host is offline; act on it once it reconnects': 'Host-nya sedang offline; tindak lanjuti setelah tersambung lagi',
+  // Phone polish (simpler lists, goal chip, composer).
+  'Raise the turn limit, then resume': 'Naikkan batas giliran, lalu lanjutkan',
 }

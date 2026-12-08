@@ -121,10 +121,9 @@ import {
 import { AsideNotice } from '../../../components/AsideNotice'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
-import { ThreadGoalRow, ThreadInspector } from '../../../components/ThreadGoalRow'
+import { ThreadInspector } from '../../../components/ThreadInspector'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { isLimitHold } from '@ramu/shared/chat/goalHold'
 import { GalleryItem, ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
@@ -927,7 +926,6 @@ export function ChatView({
   const branch = live?.branch ?? chat.branch
   // A thread on the project's own checkout shares it with every other such thread.
   const sharedCheckout = chat.mode === 'current' && !!branch
-  const goalPinned = !ramu && !chat.doneAt && !chat.pending && !!chat.goal
   // The thread's state in the one status language, first in the header's line, as on the desktop.
   const headerStatus = chat.pending
     ? null
@@ -1608,8 +1606,6 @@ export function ChatView({
               ) : null
             }
           />
-          {/* The goal stays in view while reading; Ramu's chat and its topics use no goals, and a done thread's is held. */}
-          {goalPinned ? <ThreadGoalRow chat={chat} /> : null}
           {!ramu ? <ThreadInspector chat={chat} open={inspectorOpen} onClose={() => setInspectorOpen(false)} /> : null}
           <ApprovalSheet
             chat={chat}
@@ -1978,14 +1974,10 @@ export function ChatView({
                             <ThreadActivity
                               inlineStatus
                               onShowRequest={showRequest}
-                              // A done thread's goal is paused with it; it shows again when the thread is reopened. Ramu's
-                              // chat and its topics use no goals, so one set there before never shows.
-                              // The pinned goal row replaces the goal's pill; a goal held by a usage limit keeps it.
-                              chat={
-                                chat.doneAt || ramu || (goalPinned && chat.goal && !isLimitHold(chat.goal))
-                                  ? { ...chat, goal: null }
-                                  : chat
-                              }
+                              // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
+                              // it; it shows again when the thread is reopened. Ramu's chat and its topics use no goals,
+                              // so one set there before never shows.
+                              chat={chat.doneAt || ramu ? { ...chat, goal: null } : chat}
                               onEditQueued={offline ? undefined : editQueued}
                               leading={
                                 <>

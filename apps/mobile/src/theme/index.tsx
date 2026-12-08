@@ -112,6 +112,8 @@ const light: Palette = {
 // Sizes come from the shared tokens (packages/shared/src/tokens.ts), so the phone and the desktop keep one scale.
 export const radius = {
   xs: RADIUS.kbd,
+  /** ramu.css `--r-s`: the composer's chips and small tags. */
+  tag: 6,
   chip: RADIUS.chip,
   s: RADIUS.row,
   row: RADIUS.row,

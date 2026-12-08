@@ -1,16 +1,19 @@
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
-import { ChevronRight } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
-import { T, tap, type Icon } from './ui'
+import { T, type Icon } from './ui'
+
+/** The composer's chips: 28pt drawn, as phone-2-thread.html's. */
+const CHIP_HEIGHT = 28
 
 /**
- * One pill in the row above the composer: computer, browser, terminal and every activity look and behave alike. The
- * icon carries the state (`attention` for something the person or the agent is doing right now), the label stays
- * short, and a tap opens the detail.
+ * One chip in the row above the composer: computer, browser, terminal, the goal and every activity look and behave
+ * alike, 28pt tall with a 6pt radius (ramu.css `.chip`) and a 44pt target. The icon carries the state (`attention` for
+ * something the person or the agent is doing right now), the label stays short, and a tap opens the detail.
  */
 export function ActivityPill({
   icon: I,
+  lead,
   label,
   accessibilityLabel,
   tone = 'quiet',
@@ -20,6 +23,8 @@ export function ActivityPill({
   iconOnly = false,
 }: {
   icon: Icon
+  /** Drawn in the icon's place, such as the goal's status glyph. */
+  lead?: ReactNode
   label: string
   accessibilityLabel?: string
   /** `attention` while the agent acts or the person must answer; `off` while the host is unreachable. */
@@ -40,8 +45,8 @@ export function ActivityPill({
         flexDirection: 'row',
         alignItems: 'center',
         flexShrink: 0,
-        minHeight: 32,
-        borderRadius: radius.full,
+        height: CHIP_HEIGHT,
+        borderRadius: radius.tag,
         backgroundColor: c.fill,
       }}
     >
@@ -49,22 +54,22 @@ export function ActivityPill({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
         disabled={!onPress}
-        onPress={() => {
-          tap()
-          onPress?.()
-        }}
-        style={{
+        // 28pt drawn, 44pt to touch.
+        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+        onPress={onPress}
+        style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
           gap: 6,
-          minHeight: 32,
-          minWidth: 32,
+          height: CHIP_HEIGHT,
+          minWidth: CHIP_HEIGHT,
           justifyContent: 'center',
-          paddingLeft: iconOnly ? space.s : space.s + 2,
-          paddingRight: trailing ? 0 : space.s,
-        }}
+          paddingLeft: iconOnly ? 7 : space.s,
+          paddingRight: trailing ? 0 : iconOnly ? 7 : space.s,
+          opacity: pressed ? 0.6 : 1,
+        })}
       >
-        <I size={14} color={color} />
+        {lead ?? <I size={14} color={color} />}
         {iconOnly ? null : (
           <T
             size={font.caption}
@@ -76,7 +81,6 @@ export function ActivityPill({
             {label}
           </T>
         )}
-        {!trailing && onPress && !iconOnly ? <ChevronRight size={12} color={c.text2} /> : null}
       </Pressable>
       {trailing}
     </View>
