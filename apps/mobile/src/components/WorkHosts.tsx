@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, ScrollView, View } from 'react-native'
-import { memorySize, type ResourceSnapshot } from '@ramu/shared/resources'
-import { shortHostName } from '@ramu/shared/hostLabel'
+import { Alert, Pressable, View } from 'react-native'
+import { memorySize } from '@ramu/shared/resources'
 import {
   preselected,
   selectedBytes,
@@ -14,142 +13,10 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
-import { ConnectionDot, T, tap } from './ui'
+import { T, tap } from './ui'
 
-/** Work reads its hosts less often than the Resources sheet, since the tab can stay open all day. */
+/** Hosts reads its disk less often than the Resources sheet, since the tab can stay open all day. */
 const POLL_MS = 15_000
-
-/** One host's figures for Work's host cards, once read. */
-interface HostFigures {
-  resources?: ResourceSnapshot
-  storage?: StorageSnapshot
-}
-
-/** Each online host this phone may manage, with its resources and disk, read while `active`. */
-function useHostFigures(active: boolean): Record<string, HostFigures> {
-  const store = useStore()
-  const key = store.computers
-    .filter((pc) => pc.status === 'online' && pc.access !== 'viewer')
-    .map((pc) => pc.id)
-    .join(',')
-  const [figures, setFigures] = useState<Record<string, HostFigures>>({})
-  useEffect(() => {
-    if (!active || !key) return
-    const read = () => {
-      for (const id of key.split(',')) {
-        void store
-          .invoke(id, 'resources.snapshot')
-          .then((resources) => setFigures((current) => ({ ...current, [id]: { ...current[id], resources } })))
-          .catch(() => {})
-        void store
-          .invoke(id, 'storage.snapshot')
-          .then((storage) => setFigures((current) => ({ ...current, [id]: { ...current[id], storage } })))
-          .catch(() => {})
-      }
-    }
-    read()
-    const timer = setInterval(read, POLL_MS)
-    return () => clearInterval(timer)
-  }, [active, key, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
-  return figures
-}
-
-/**
- * Work's strip of host cards above its threads: each host with its room for agents and, when its disk runs low, the
- * space left in amber. A card opens the Hosts segment, which has the full figures and Free up space.
- */
-export function HostCards({ active, onOpen }: { active: boolean; onOpen: () => void }) {
-  const store = useStore()
-  const figures = useHostFigures(active)
-  if (!store.computers.length) return null
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={{ flexGrow: 0 }}
-      contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}
-    >
-      {store.computers.map((pc) => (
-        <HostCard key={pc.id} name={pc.name} status={pc.status} figures={figures[pc.id]} onPress={onOpen} />
-      ))}
-    </ScrollView>
-  )
-}
-
-function HostCard({
-  name,
-  status,
-  figures,
-  onPress,
-}: {
-  name: string
-  status: Parameters<typeof ConnectionDot>[0]['status']
-  figures?: HostFigures
-  onPress: () => void
-}) {
-  const say = useSay()
-  const { c } = useTheme()
-  const room = figures?.resources?.room
-  const memory = figures?.resources?.memory
-  const disk = figures?.storage?.disk
-  const low = !!figures?.storage?.low
-  const line =
-    low && disk
-      ? say('{0} free · Free up', { 0: memorySize(disk.freeBytes) })
-      : memory
-        ? say('{0} of {1} memory', {
-            0: memorySize(memory.totalBytes - memory.availableBytes),
-            1: memorySize(memory.totalBytes),
-          })
-        : ''
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[shortHostName(name), line].filter(Boolean).join(', ')}
-      onPress={() => {
-        tap()
-        onPress()
-      }}
-      style={({ pressed }) => ({
-        width: 200,
-        gap: 6,
-        paddingHorizontal: space.m,
-        paddingVertical: 10,
-        borderRadius: radius.m + 2,
-        backgroundColor: c.raised2,
-        borderWidth: 0.5,
-        borderColor: c.line,
-        opacity: pressed ? 0.8 : 1,
-      })}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <ConnectionDot status={status} size={6} />
-        <T size={font.body - 1} weight="600" numberOfLines={1} style={{ flex: 1 }}>
-          {shortHostName(name)}
-        </T>
-        {low ? <StatusGlyph status="needs-you" label={say('Low disk')} /> : null}
-      </View>
-      {room ? (
-        <>
-          <View style={{ flexDirection: 'row' }}>
-            <T size={font.caption + 0.5} tone="text2" style={{ flex: 1 }}>
-              {say('Agents')}
-            </T>
-            <T size={font.caption + 0.5} weight="500" style={{ fontVariant: ['tabular-nums'] }}>
-              {say('{0} of {1}', { 0: Math.round(room.used * 10) / 10, 1: room.limit })}
-            </T>
-          </View>
-          <Track parts={[{ share: room.used / Math.max(room.limit, room.used, 1), color: c.run }]} />
-        </>
-      ) : null}
-      {line ? (
-        <T size={font.caption + 0.5} tone={low ? 'need' : 'text2'} numberOfLines={1}>
-          {line}
-        </T>
-      ) : null}
-    </Pressable>
-  )
-}
 
 /** A thin bar of coloured parts, each a share of the whole. */
 function Track({ parts }: { parts: { share: number; color: string }[] }) {

@@ -10,14 +10,14 @@ import { useBackgroundWork } from '../runtime/backgroundWork'
 import { runsOf, sortRoutines, VIEW_ONLY_ROUTINE_NOTICE } from '../runtime/routineModel'
 import { useSay, useT } from '../i18n'
 import { FloatingActionButton } from './FloatingActionButton'
-import { GlassButton, Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
+import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
 import { Nothing } from './NeedsYouParts'
 import { openNeedComputer, useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
 import { RoutineRow } from './RoutineRow'
-import { Segmented, T } from './ui'
-import { filterRoutines } from '@ramu/shared/routineTriggers'
+import { Chip, T } from './ui'
+import { filterRoutines, isReminder } from '@ramu/shared/routineTriggers'
 
 /** More → Routines: every host's routines, with New routine. */
 export function WorkRoutines() {
@@ -47,6 +47,9 @@ export function WorkRoutines() {
       computerId: owner.get(routine)!,
     }))
   }, [hosts, auto, filter])
+  // Reminders narrow the list only when some routine is one; a filter already on stays until it is turned off.
+  const hasReminders =
+    filter === 'reminders' || hosts.some((host) => auto.of(host.id).routines.some((routine) => isReminder(routine)))
   const anyOnline = hosts.some((host) => host.status === 'online')
   const loaded = hosts.every((host) => auto.of(host.id).loaded || host.status !== 'online')
   const errors = hosts.flatMap((host) => {
@@ -91,27 +94,20 @@ export function WorkRoutines() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />}
       >
         <LargeTitle>{say('Routines')}</LargeTitle>
-        <View style={{ flexDirection: 'row', paddingHorizontal: space.l }}>
-          <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
-        </View>
-        <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-          <Segmented
-            small
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { key: 'all', label: say('All') },
-              { key: 'reminders', label: say('Reminders') },
-            ]}
-          />
-        </View>
-        <T
-          tone="text2"
-          size={font.control}
-          style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.m, lineHeight: 19 }}
-        >
-          {t.routinesHint}
-        </T>
+        {/* The host chip only once there is a host to choose; Reminders only once there are reminders to narrow to. */}
+        {multi || hasReminders ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.l }}>
+            {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
+            {hasReminders ? (
+              <Chip
+                label={say('Reminders')}
+                selected={filter === 'reminders'}
+                onPress={() => setFilter((current) => (current === 'reminders' ? 'all' : 'reminders'))}
+              />
+            ) : null}
+          </View>
+        ) : null}
+        <View style={{ height: space.s }} />
         {viewOnly && (
           <T
             tone="text2"
@@ -142,17 +138,12 @@ export function WorkRoutines() {
           </View>
         ) : loaded || !anyOnline ? (
           <View>
+            {/* New routine is the header's (Android's floating) button; the empty list only says what routines do. */}
             <Nothing
               icon={CalendarClock}
               title={t.noRoutines}
-              detail={viewOnly ? '' : anyOnline ? t.noRoutinesHint : t.offlineNeeded}
+              detail={viewOnly ? '' : anyOnline ? `${t.noRoutinesHint} ${t.routinesHint}` : t.offlineNeeded}
             />
-            {/* Android's floating button already offers it. */}
-            {anyOnline && !viewOnly && Platform.OS !== 'android' ? (
-              <View style={{ alignItems: 'center' }}>
-                <GlassButton primary title={t.newRoutine} icon={Plus} onPress={create} />
-              </View>
-            ) : null}
           </View>
         ) : null}
       </PageScrollView>

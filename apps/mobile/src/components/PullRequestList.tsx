@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Linking, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   ChevronsUpDown,
-  ChevronDown,
   Copy,
   ExternalLink,
   FolderGit2,
@@ -12,7 +11,6 @@ import {
   Layers,
   Monitor,
   MessageSquare,
-  type LucideIcon,
 } from '../icons'
 import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
 import {
@@ -36,8 +34,15 @@ import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { LegendList } from '@legendapp/list/react-native'
-import { Header, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from './Screen'
-import { useTabActions } from './Overlays'
+import {
+  Header,
+  HeaderMenu,
+  LargeTitle,
+  PageLegendList,
+  Screen,
+  useScrolledUnderBar,
+  type HeaderMenuAction,
+} from './Screen'
 import { Nothing } from './NeedsYouParts'
 import { Button, Chip, Divider, GroupLabel, Sheet, T, tap } from './ui'
 import { ListSearch } from './ListSearch'
@@ -67,8 +72,7 @@ let lastScope: Scope = { kind: 'all' }
 
 /** A list item: a pull request, or the heading of the All open section that follows it. */
 type ListItem =
-  | { kind: 'row'; row: MergedPullRequestRow; first: boolean }
-  | { kind: 'section'; section: PullRequestSection; count: number }
+  { kind: 'row'; row: MergedPullRequestRow; first: boolean } | { kind: 'section'; section: PullRequestSection }
 
 /** Where a pull request opens: its host, project and repository there, and its address. */
 export type PullRequestTarget = { computer: string; project: string; repoId: string; url: string }
@@ -85,7 +89,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const store = useStore()
   const edge = useScrolledUnderBar(40)
   const insets = useSafeAreaInsets()
-  const actions = useTabActions()
+  const [menuOpen, setMenuOpen] = useState(false)
   // From a thread's Source Control: that host's repository only, until the chip clears it.
   const params = useLocalSearchParams<{ computer?: string; repo?: string }>()
   const [repo, setRepo] = useState<{ computer: string; repoId: string } | null>(
@@ -245,8 +249,32 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       }}
     />
   ) : undefined
+  // With no repository on a hosting service anywhere, there is nothing to search or narrow: the page is its empty state.
+  const nothingAtAll = !waiting && !anyReachable && !attention.length && !openRows.length && !repo
+  const sortLabel = say(sort === 'readiness' ? 'Closest to merging' : 'Recently updated')
+  const pickRepos = uniqueRepos.length > 1 && !repo
+  // The rare choices (order and repositories) wait in the header's menu, so the page shows only search and filters.
+  const menuActions: HeaderMenuAction[] = [
+    {
+      label: `${say('Sort')}: ${sortLabel}`,
+      icon: 'arrow.up.arrow.down',
+      onPress: () => setSort(sort === 'readiness' ? 'updated' : 'readiness'),
+    },
+    ...(pickRepos ? [{ label: `${scopeLabel}…`, icon: 'folder' as const, onPress: () => setPicking(true) }] : []),
+  ]
+  const actions = nothingAtAll ? null : (
+    <HeaderMenu label={say('More')} actions={menuActions} onPress={() => setMenuOpen(true)} />
+  )
   // The search, filters and notices scroll above the rows; only the rows near the screen are mounted.
-  const header = (
+  const header = nothingAtAll ? (
+    <PullRequestListNotices
+      repos={attention}
+      offline={offline}
+      failed={failedOnline}
+      manyHosts={multi}
+      onRetry={(host) => load(host, true)}
+    />
+  ) : (
     <>
       <ListSearch value={search} onChangeText={setSearch} label={say('Search pull requests')} />
       <ScrollView
@@ -266,37 +294,20 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
           />
         ) : null}
         {PHONE_PULL_REQUEST_FILTERS.map((entry) => {
-          const count = entry === 'closed' ? 0 : openRows.filter((row) => inPullRequestFilter(row, entry)).length
+          // Only what waits on the person is counted; the other filters say enough by name.
+          const count = entry === 'needs-you' ? openRows.filter((row) => inPullRequestFilter(row, entry)).length : 0
           return (
             <Chip
               key={entry}
               label={say(PULL_REQUEST_FILTER_LABEL[entry])}
               count={count || undefined}
-              countTone={entry === 'needs-you' ? 'need' : undefined}
+              countTone={count ? 'need' : undefined}
               selected={filter === entry}
               onPress={() => setFilter(entry)}
             />
           )
         })}
       </ScrollView>
-      {/* Which repositories and in what order, as one quiet line under the filters. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }}>
-        {uniqueRepos.length > 1 && !repo ? (
-          <ToolButton
-            icon={Layers}
-            label={scopeLabel}
-            accessibilityLabel={say('Search repositories')}
-            onPress={() => setPicking(true)}
-          />
-        ) : null}
-        <View style={{ flex: 1 }} />
-        <ToolButton
-          icon={ChevronsUpDown}
-          label={say(sort === 'readiness' ? 'Closest to merging' : 'Recently updated')}
-          accessibilityLabel={say('Sort')}
-          onPress={() => setSort(sort === 'readiness' ? 'updated' : 'readiness')}
-        />
-      </View>
       {/* Why a host or repository is missing from the list, in one block above it. */}
       <PullRequestListNotices
         repos={attention}
@@ -335,7 +346,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const items: ListItem[] =
     filter === 'open'
       ? pullRequestSections(rows).flatMap(({ section, rows: inSection }) => [
-          { kind: 'section' as const, section, count: inSection.length },
+          { kind: 'section' as const, section },
           ...inSection.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 })),
         ])
       : rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 }))
@@ -346,11 +357,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     getItemType: (item: ListItem) => item.kind,
     renderItem: ({ item }: { item: ListItem }) => {
       if (item.kind === 'section')
-        return (
-          <GroupLabel count={item.count} need={item.section === 'review'}>
-            {say(PULL_REQUEST_SECTION_LABEL[item.section])}
-          </GroupLabel>
-        )
+        return <GroupLabel need={item.section === 'review'}>{say(PULL_REQUEST_SECTION_LABEL[item.section])}</GroupLabel>
       const { row } = item
       return (
         <View>
@@ -378,6 +385,28 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   }
   const sheets = (
     <>
+      {/* The header menu's choices where the bar has no native menu. */}
+      <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={say('Pull requests')}>
+        <SheetGroup>
+          <SheetOption
+            icon={ChevronsUpDown}
+            title={say('Sort')}
+            help={sortLabel}
+            onPress={() => setSort(sort === 'readiness' ? 'updated' : 'readiness')}
+          />
+          {pickRepos ? (
+            <SheetOption
+              icon={Layers}
+              title={say('Search repositories')}
+              help={scopeLabel}
+              onPress={() => {
+                setMenuOpen(false)
+                setTimeout(() => setPicking(true), 300)
+              }}
+            />
+          ) : null}
+        </SheetGroup>
+      </Sheet>
       <Sheet
         open={picking}
         onClose={() => {
@@ -507,48 +536,6 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       />
       {sheets}
     </Screen>
-  )
-}
-
-/** A quiet control in the line under the filters: an icon, its current choice and a chevron, 44pt tall to press. */
-function ToolButton({
-  icon: Icon,
-  label,
-  accessibilityLabel,
-  onPress,
-}: {
-  icon: LucideIcon
-  label: string
-  accessibilityLabel: string
-  onPress: () => void
-}) {
-  const { c } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityValue={{ text: label }}
-      onPress={() => {
-        tap()
-        onPress()
-      }}
-      style={({ pressed }) => ({
-        minHeight: 44,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 5,
-        paddingHorizontal: 6,
-        borderRadius: radius.row,
-        flexShrink: 1,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <Icon size={14} color={c.text3} />
-      <T size={font.rowSecondary} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {label}
-      </T>
-      <ChevronDown size={14} color={c.text3} />
-    </Pressable>
   )
 }
 

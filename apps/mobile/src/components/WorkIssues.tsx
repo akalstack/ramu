@@ -152,10 +152,14 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
           {shown.map((row, index) => (
             <View key={row.issue.url}>
               {index ? <Divider inset={space.l} /> : null}
-              <Row accessibilityLabel={`${row.issue.key}: ${row.issue.title}`} onPress={() => setMenu(row)}>
+              <Row
+                accessibilityLabel={`${row.issue.key}: ${row.issue.title}`}
+                onPress={() => setMenu(row)}
+                style={{ minHeight: 60 }}
+              >
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-                    <T weight="500" numberOfLines={2} style={{ flex: 1 }}>
+                    <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                       {row.issue.title}
                     </T>
                     <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
@@ -163,22 +167,16 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
                     </T>
                   </View>
                   <T size={font.control} tone="text2" numberOfLines={1}>
+                    {/* Who it is for, its pull requests and threads are in its sheet; the row says what and where. */}
                     {[
                       row.issue.key,
                       row.issue.status,
-                      row.issue.assignedToMe ? say('Yours') : null,
                       row.projectName,
                       multi ? shortHostName(store.computers.find((pc) => pc.id === row.host)?.name ?? '') : null,
-                      ...row.issue.pullRequests.map((pr) => `#${pr.number}`),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </T>
-                  {row.issue.threads.length ? (
-                    <T size={font.control} tone="text2" numberOfLines={1}>
-                      {row.issue.threads.map((thread) => thread.title).join(' · ')}
-                    </T>
-                  ) : null}
                 </View>
               </Row>
             </View>
@@ -203,6 +201,13 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
         ) : null}
       </PageScrollView>
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.issue.title}>
+        {menu && (menu.issue.assignedToMe || menu.issue.pullRequests.length) ? (
+          <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+            {[menu.issue.assignedToMe ? say('Yours') : null, ...menu.issue.pullRequests.map((pr) => `#${pr.number}`)]
+              .filter(Boolean)
+              .join(' · ')}
+          </T>
+        ) : null}
         {menu ? (
           <SheetGroup>
             {menu.projectId ? (

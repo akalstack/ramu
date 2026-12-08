@@ -38,7 +38,6 @@ import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
 import { HostResources } from './HostResources'
-import { HostCards } from './WorkHosts'
 import { HostActivity } from './HostActivity'
 import { WorkLive } from './LiveCard'
 import { WorkPinned } from './WorkPinned'
@@ -236,6 +235,8 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     { key: 'failed', label: t.homeFailed, count: counted('failed') },
     { key: 'archived', label: t.homeArchived, count: scoped.filter((x) => x.status === 'archived').length },
   ]
+  // Only the filters that would list something, without counts: the sections below already show what each holds.
+  const filterChips = chips.filter((chip) => chip.key === 'all' || chip.key === filter || chip.count > 0)
 
   // One flat, virtualized list: labels, chats and section heads are each a row, drawn full width.
   const rows = useMemo(() => {
@@ -334,7 +335,8 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     for (const section of sections) {
       // Folded runs count toward a section's "Show more", so a section holding folded runs can still open them.
       const hidden = section.hidden + (expanded.has(section.key) ? 0 : (folded.get(section.key) ?? 0))
-      out.push({ key: `label:${section.key}`, kind: 'label', text: section.label, right: String(section.total) })
+      // A heading names its section; the rows under it are the count.
+      out.push({ key: `label:${section.key}`, kind: 'label', text: section.label })
       group(`state:${section.key}`, [
         ...section.threads.map(
           (chat, i) =>
@@ -663,51 +665,49 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
             ) : null}
             {hosts ? null : (
               <>
-                {/* A card opens Hosts, where its figures are in full and its disk can be freed. */}
-                <HostCards active={!hosts} onOpen={() => router.setParams({ tab: 'hosts' })} />
-                {/* The row leads with the host, then the list switch, then the filters once there is something to filter. */}
-                <HScroll
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  keyboardShouldPersistTaps="handled"
-                  style={{ flexGrow: 0 }}
-                  contentContainerStyle={{
-                    paddingHorizontal: space.l,
-                    paddingTop: space.m,
-                    paddingBottom: space.xs,
-                    gap: space.s,
-                  }}
-                >
-                  <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
-                  {identityList ? (
-                    <>
-                      {identityList.map((identity) => (
-                        <Chip
-                          key={identity.id}
-                          label={translate(store.language, 'Only {name}', { name: identity.name })}
-                          selected={identityView === `only:${identity.id}`}
-                          onPress={() =>
-                            store.setDraft(
-                              IDENTITY_VIEW_KEY,
-                              identityView === `only:${identity.id}` ? 'all' : `only:${identity.id}`,
-                            )
-                          }
-                        />
-                      ))}
-                    </>
-                  ) : null}
-                  {chips
-                    .filter((chip) => chip.key === 'all' || chip.key === filter || chip.count > 0)
-                    .map((chip) => (
+                {/* The row leads with the host once there is one to choose, then identities, then the status filters
+                    once a status other than All has threads; with nothing to choose it is not drawn. */}
+                {filterChips.length > 1 || multi || identityList ? (
+                  <HScroll
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    style={{ flexGrow: 0 }}
+                    contentContainerStyle={{
+                      paddingHorizontal: space.l,
+                      paddingTop: space.m,
+                      paddingBottom: space.xs,
+                      gap: space.s,
+                    }}
+                  >
+                    {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
+                    {identityList ? (
+                      <>
+                        {identityList.map((identity) => (
+                          <Chip
+                            key={identity.id}
+                            label={translate(store.language, 'Only {name}', { name: identity.name })}
+                            selected={identityView === `only:${identity.id}`}
+                            onPress={() =>
+                              store.setDraft(
+                                IDENTITY_VIEW_KEY,
+                                identityView === `only:${identity.id}` ? 'all' : `only:${identity.id}`,
+                              )
+                            }
+                          />
+                        ))}
+                      </>
+                    ) : null}
+                    {filterChips.map((chip) => (
                       <Chip
                         key={chip.key}
                         label={chip.label}
-                        count={chip.count}
                         selected={filter === chip.key}
                         onPress={() => setFilter(chip.key)}
                       />
                     ))}
-                </HScroll>
+                  </HScroll>
+                ) : null}
                 <WorkLive host={merged ? null : selected} />
                 <HostActivity host={merged ? null : selected} />
               </>

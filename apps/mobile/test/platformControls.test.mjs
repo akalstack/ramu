@@ -6426,10 +6426,10 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
     find(tree, 'Row').props.onPress()
     assert.deepEqual(JSON.parse(JSON.stringify(destination)), { pathname: '/chat/[id]', params: { id: 'a:t' } })
-    // A finished thread with nothing to report shows how its latest reply began, not a lone title.
+    // A finished thread with nothing to report is a two-line row: its reply is read in the thread, and by VoiceOver.
     const reply = 'Fixed the login bug and added a test.'
     tree = ChatRow({ chat: { ...chat, inputSummary: undefined, lastReply: reply } })
-    assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
+    assert.ok(!nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
     // What the thread needs from the person comes first; its reply waits.
     tree = ChatRow({ chat: { ...chat, lastReply: reply } })
@@ -6442,7 +6442,7 @@ for (const os of ['ios', 'android']) {
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)
     // Offline is on the line that says where the thread runs, so the host's state is not mistaken for the thread's.
-    assert.ok(nodes(tree).some((node) => /^Offline · /.test(node.props?.children)))
+    assert.ok(nodes(tree).some((node) => /^(· )?Offline · /.test(node.props?.children)))
     // A thread handed from Claude to Codex keeps both agents, the leading one last.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(nodes(tree).some((node) => JSON.stringify(node.props?.agents) === '["claude-code","codex"]'))
@@ -6457,11 +6457,11 @@ for (const os of ['ios', 'android']) {
     const labels = nodes(tree).map((node) => node.props?.label)
     assert.ok(labels.includes('1 command running'), JSON.stringify(labels))
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
-    // At work, the line keeps the latest reply and the work is the mark beside its time, where every other state shows.
+    // At work, the work is the mark beside its time, where every other state shows.
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
-    assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
     const marks = nodes(tree).filter((node) => node.type === 'StatusGlyph' && node.props.status === 'running')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
@@ -6469,13 +6469,13 @@ for (const os of ['ios', 'android']) {
     const stack = order.find((node) => node.props?.agents)
     assert.deepEqual([...stack.props.agents], ['codex'])
     assert.equal(stack.props.working, undefined)
-    // The third line says where it runs: the project, and always the branch.
+    // The second line says where it runs: the project, and always the branch.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
     const says = (text) => nodes(tree).some((node) => node.props?.children === text)
     tree = ChatRow({ chat: placed })
     assert.ok(says('ramu · main'))
-    // Every row has its three lines, also before the first reply.
-    assert.ok(says('No replies yet'))
+    // Two lines, also before the first reply: no placeholder line for a reply that has not come.
+    assert.ok(!says('No replies yet'))
     // With several hosts each row names its own first, and says when it cannot be reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: placed })
@@ -10786,7 +10786,7 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
   hooks.dispose()
 })
 
-test('the status filters count only the threads they list, so a failed thread marked done is not counted', () => {
+test('the status filters offer only statuses with threads listed, so a failed thread marked done offers no Failed', () => {
   const hooks = hookHarness()
   const thread = (id, status, doneAt = null) => ({
     id,
@@ -10831,12 +10831,13 @@ test('the status filters count only the threads they list, so a failed thread ma
     return Object.fromEntries(
       nodes(list.props.ListHeaderComponent)
         .filter((node) => node.type === 'Chip')
-        .map((node) => [node.props.label, node.props.count]),
+        .map((node) => [node.props.label, node.props.count ?? null]),
     )
   }
-  assert.deepEqual(counts(), { All: 3, Running: 1 })
+  // Without counts: the sections under the filters already show what each holds.
+  assert.deepEqual(counts(), { All: null, Running: null })
   chats = [...chats, thread('new', 'failed')]
-  assert.equal(counts().Failed, 1)
+  assert.ok('Failed' in counts())
   hooks.dispose()
 })
 
@@ -13437,7 +13438,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
   assert.deepEqual([...notices.props.repos.map((entry) => entry.repoName)], ['ai-brain-web'])
   assert.deepEqual([...notices.props.offline], [])
   // All open lists the review asked of you under its own heading, first.
-  assert.deepEqual({ ...listOf(render()).props.data[0] }, { kind: 'section', section: 'review', count: 1 })
+  assert.deepEqual({ ...listOf(render()).props.data[0] }, { kind: 'section', section: 'review' })
   assert.equal(typeof listOf(render()).props.refreshControl.props.onRefresh, 'function')
   // Offline, the kept rows stay, the host is named as last known, and there is nothing to pull to refresh.
   status = 'offline'

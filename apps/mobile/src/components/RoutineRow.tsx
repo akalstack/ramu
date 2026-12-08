@@ -7,7 +7,7 @@ import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useStore } from '../runtime/store'
 import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } from '../runtime/routineModel'
 import { ago, useSay, useT } from '../i18n'
-import { Divider, ROW_INSET, Row, T, paletteTone, tap } from './ui'
+import { Divider, ROW_INSET, Row, T, paletteTone } from './ui'
 import { SwipeRow } from './SwipeRow'
 
 export function useRoutineCommands(computerId: string, routine: Routine) {
@@ -44,7 +44,7 @@ export function useRoutineCommands(computerId: string, routine: Routine) {
   }
 }
 
-/** A routine in the list: its name, when it repeats, when it runs next, and how the last run went. */
+/** A routine in the list, as a two-line row: its name and how the last run went, then when it runs next. */
 export function RoutineRow({
   computerId,
   routine,
@@ -67,12 +67,8 @@ export function RoutineRow({
   const commands = useRoutineCommands(computerId, routine)
   const dot = routine.state === 'active' ? c.ok : c.text3
   const upcoming = routine.state === 'active' && routine.nextRunAt !== null
-  const next =
-    upcoming && routine.rule.kind === 'once'
-      ? null
-      : upcoming
-        ? say('Next {0}', { 0: nextRunText(routine, language) })
-        : nextRunText(routine, language)
+  // Its next run is on the routine's own page; the list says only when it is not coming (paused or none due).
+  const state = upcoming ? null : nextRunText(routine, language)
   return (
     <>
       {divider ? <Divider inset={ROW_INSET} /> : null}
@@ -96,15 +92,11 @@ export function RoutineRow({
       >
         <Row
           onPress={() => {
-            tap()
             router.push({ pathname: '/routines/[id]', params: { id: routine.id, computer: computerId } })
           }}
-          style={{
-            alignItems: 'flex-start',
-            paddingVertical: 11,
-          }}
+          style={{ minHeight: 60 }}
         >
-          <View style={{ width: 16, height: 20, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 16, alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -128,15 +120,10 @@ export function RoutineRow({
                 </T>
               ) : null}
             </View>
+            {/* One line under the name: the host once the list mixes hosts, when it repeats, and whether it is held. */}
             <T size={font.control} tone="text2" numberOfLines={1}>
-              {[host, describeRule(routine.rule, language, routine.timezone, say)].filter(Boolean).join(' · ')}
+              {[host, describeRule(routine.rule, language, routine.timezone, say), state].filter(Boolean).join(' · ')}
             </T>
-            {/* A one-time routine already names its moment in the line above. */}
-            {next ? (
-              <T size={font.control} tone="text2" numberOfLines={1}>
-                {next}
-              </T>
-            ) : null}
           </View>
         </Row>
       </SwipeRow>

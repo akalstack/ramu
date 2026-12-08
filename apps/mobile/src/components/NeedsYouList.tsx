@@ -132,7 +132,8 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const ruleCount = learnedRules.reduce((sum, entry) => sum + entry.snapshot.rules.length, 0)
   const options = [
     { key: 'waiting' as const, label: say('Waiting'), count: items.length },
-    { key: 'later' as const, label: say('Later'), count: laterCount },
+    // Later holds what the person put away on purpose, so it is not counted as waiting.
+    { key: 'later' as const, label: say('Later') },
     { key: 'learned' as const, label: say('Learned'), count: model.learningReviews.length },
   ]
   const current = selected ? items.find((item) => item.id === selected) : undefined
@@ -146,7 +147,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         />
       )}
       {triageGroups(items).map(({ group, items: rows }) => (
-        <Section key={group} title={say(TRIAGE_TITLES[group])} count={rows.length}>
+        <Section key={group} title={say(TRIAGE_TITLES[group])}>
           <View>
             {rows.map((item, index) => (
               <View key={item.id}>
@@ -160,7 +161,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       {lastSeen.length ? (
         // What this phone last saw on hosts it cannot reach: listed apart, counted nowhere, since the host may have
         // dealt with it since.
-        <Section title={say('Last seen on offline hosts')} count={lastSeen.length}>
+        <Section title={say('Last seen on offline hosts')}>
           <View>
             {lastSeen.map((row, index) => (
               <View key={`${row.kind}:${isHostRow(row) ? briefRowHost(row) : row.chat.id}`}>
@@ -189,7 +190,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       {model.learningReviews.length || ruleCount ? (
         <>
           {model.learningReviews.length ? (
-            <Section title={say('Waiting for you')} count={model.learningReviews.length}>
+            <Section title={say('Waiting for you')}>
               <View>
                 {model.learningReviews.map(({ computerId, job }, index) => (
                   <WaitingReviewRow

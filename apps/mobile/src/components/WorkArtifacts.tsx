@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { AppWindow, Pin, Search } from '../icons'
-import { useTabActions } from './Overlays'
 import { ARTIFACT_KINDS, type ArtifactInfo, type ArtifactKind } from '@ramu/shared/artifacts'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { appendPage, mergedPages } from '@ramu/shared/paging'
@@ -124,8 +123,6 @@ export function WorkArtifacts() {
       )
     return () => offs.forEach((off) => off())
   }, [onlineKey, load, subscribe])
-  // Artifacts come from threads; this tab is where they are found again, so it has no New of its own.
-  const actions = useTabActions()
   const kinds = ARTIFACT_KINDS.filter((entry) => hosts.some((host) => pages[host.id]?.kinds.includes(entry)))
   const needle = query.trim().toLowerCase()
   const rows = mergedPages(
@@ -147,7 +144,8 @@ export function WorkArtifacts() {
   }
   return (
     <Screen>
-      <Header large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Docs')} right={actions} />
+      {/* Artifacts come from threads, so the page has no New; its search is the field above the list. */}
+      <Header large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Docs')} />
       <PageLegendList
         fullWidth
         data={rows}
@@ -177,9 +175,7 @@ export function WorkArtifacts() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <ArtifactKindMark kind={page.kind} size={12} color={c.text2} />
                   <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                    {[say(kindLabel(page.kind)), multi ? shortHostName(host.name) : null, `v${page.version}`]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {[say(kindLabel(page.kind)), multi ? shortHostName(host.name) : null].filter(Boolean).join(' · ')}
                   </T>
                   {page.lastError ? (
                     <T size={font.control} tone="bad" numberOfLines={1}>
@@ -214,19 +210,23 @@ export function WorkArtifacts() {
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Docs')}</LargeTitle>
-            {/* Search first, then what narrows the list, in the order Pull requests keeps them. */}
+            {/* Search first, then what narrows the list, in the order Pull requests keeps them: the host chip once
+                there is a host to choose, the kind once there is more than one kind (or a pinned one). */}
             <ListSearch value={query} onChangeText={setQuery} label={say('Search artifacts')} />
-            <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l, paddingVertical: space.m }}>
-              <HostChip all={multi && allHosts} onAll={multi ? setAllHosts : undefined} />
-              {kinds.length > 1 || anyPinned ? (
-                <Chip
-                  label={kind === 'all' ? say('All kinds') : kind === 'pinned' ? say('Pinned') : say(kindLabel(kind))}
-                  accessibilityLabel={say('Kind')}
-                  chevron
-                  onPress={() => setChoosingKind(true)}
-                />
-              ) : null}
-            </View>
+            {multi || kinds.length > 1 || anyPinned ? (
+              <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l, paddingTop: space.s }}>
+                {multi ? <HostChip all={allHosts} onAll={setAllHosts} /> : null}
+                {kinds.length > 1 || anyPinned ? (
+                  <Chip
+                    label={kind === 'all' ? say('All kinds') : kind === 'pinned' ? say('Pinned') : say(kindLabel(kind))}
+                    accessibilityLabel={say('Kind')}
+                    chevron
+                    onPress={() => setChoosingKind(true)}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+            <View style={{ height: space.s }} />
           </>
         }
         ListEmptyComponent={

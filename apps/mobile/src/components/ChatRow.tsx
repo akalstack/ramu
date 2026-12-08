@@ -103,9 +103,9 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   sameThread(a.chat, b.chat)
 
 /**
- * A chat in a full-width list, always three lines: its title, then its state beside its age; what it is doing when that matters,
- * otherwise the opening of its latest reply; then where it runs (host, project, branch), with its small marks and
- * agents at the end. `divider` draws the inset hairline above it.
+ * A chat in a full-width list, as the standard 60pt two-line row: its title with its state beside its age, then what it
+ * needs or how it ended (when that matters) and where it runs (host, project, branch), with its small marks and agents
+ * at the end. The latest reply is read in the thread, and by VoiceOver here. `divider` draws the inset hairline above it.
  */
 export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued, avatar }: ChatRowProps) {
   const say = useSay()
@@ -251,7 +251,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
             threadSelection.toggle(chat.id)
           }}
           accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : undefined}
-          style={[{ alignItems: 'flex-start', paddingVertical: 10 }, open ? { backgroundColor: c.accentSoft } : null]}
+          style={[{ minHeight: 60, paddingVertical: 8 }, open ? { backgroundColor: c.accentSoft } : null]}
           accessibilityLabel={[
             chat.title,
             fullText ?? (chat.pending ? state?.text : null),
@@ -286,7 +286,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
           ) : avatar ? (
             <Avatar mark={avatar} status={chat.pending || !status ? null : statusKind(status)} label={fullText} />
           ) : null}
-          <View style={{ flex: 1, gap: 3 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <T size={font.body} weight={unread ? '600' : '500'} numberOfLines={stacked ? 2 : 1} style={{ flex: 1 }}>
                 {chat.title}
@@ -333,22 +333,17 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                 </T>
               )}
             </View>
-            <View style={{ flexDirection: 'row' }}>
-              {state ? (
-                <Fact tone={state.tone} size={font.control} grow>
-                  {state.text}
-                </Fact>
-              ) : (
-                <T size={font.control} tone="text2" numberOfLines={stacked ? 2 : 1} style={{ flex: 1 }}>
-                  {reply || say('No replies yet')}
-                </T>
-              )}
-            </View>
+            {/* One line under the title: what the thread needs or how it ended, in its colour, then where it runs. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
+              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                {state ? (
+                  <Fact tone={state.tone} size={font.control} grow>
+                    {state.text}
+                  </Fact>
+                ) : null}
                 {where ? (
-                  <Fact icon={<WhereIcon size={11} color={c.text2} />} grow>
-                    {where}
+                  <Fact size={font.control} icon={state ? undefined : <WhereIcon size={11} color={c.text2} />} grow>
+                    {state ? `· ${where}` : where}
                   </Fact>
                 ) : null}
               </View>
@@ -533,7 +528,7 @@ function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need'
 function Avatar({ mark, status, label }: { mark: string; status: StatusKind | null; label?: string }) {
   const { c } = useTheme()
   return (
-    <View style={{ width: 36, height: 36, marginTop: 2 }}>
+    <View style={{ width: 36, height: 36 }}>
       <View
         style={{
           flex: 1,
