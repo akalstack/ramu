@@ -224,10 +224,23 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
             title: z.string().min(1).max(80),
             projectIds: z.array(id).max(TOPIC_PROJECTS_MAX).optional(),
             threadIds: z.array(id).max(200).optional(),
+            instructions: z.string().max(TOPIC_INSTRUCTIONS_MAX).optional(),
           })
           .strict(),
       ]),
-      run: (input: { title: string; projectIds?: string[]; threadIds?: string[] }) => topics().create(input),
+      run: (input: { title: string; projectIds?: string[]; threadIds?: string[]; instructions?: string }) =>
+        topics().create(input),
+    },
+    'ramuChat.topicChangeCard': {
+      args: z.tuple([id]),
+      run: (cardId: string) => ctx.topicChanges?.get(cardId) ?? null,
+    },
+    'ramuChat.topicChangeUndo': {
+      args: z.tuple([id]),
+      run: (cardId: string) => {
+        if (!ctx.topicChanges) throw new Error('Update this host to use topics.')
+        return ctx.topicChanges.undo(cardId)
+      },
     },
     'ramuChat.topicUpdate': {
       args: z.tuple([

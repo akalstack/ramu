@@ -267,6 +267,8 @@ import { removeDelivered } from './background/delivery'
 import { RamuChat } from './background/ramuChat'
 import { RamuTopics } from './background/ramuTopics'
 import { registerTopicTools } from './background/topicTools'
+import { TopicChanges } from './background/topicChanges'
+import { startWelcome } from './background/topicWelcome'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
@@ -2460,6 +2462,24 @@ const ramuTopics = new RamuTopics(db, workspace, agents, ramuChat, () => {
   changed()
   send('workspace:changed', {})
 })
+const topicChanges = new TopicChanges(
+  workspace,
+  ramuTopics,
+  (sessionId, cardId) => agents.topicChangeShown(sessionId, cardId),
+  () => send('workspace:changed', {}),
+)
+// A new topic's chat posts its own first message: one short turn on the topic's host and model, made once at creation.
+ramuTopics.welcome = (topic, kind) =>
+  void startWelcome(
+    {
+      sessionOf: (taskId) => agents.list(taskId).at(-1)?.id ?? null,
+      send: (sessionId, text, from) => agents.send(sessionId, text, [], undefined, true, undefined, false, from, false),
+      projects: () => workspace.listProjects(),
+      language: () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language,
+    },
+    topic,
+    kind,
+  )
 threads.useTopics(ramuTopics)
 topicsLate.service = ramuTopics
 const workSplits = new WorkSplits({
@@ -2868,6 +2888,7 @@ const dispatcher = createDispatcher(
     threads,
     ramuChat,
     ramuTopics,
+    topicChanges,
     workSplits,
     channels,
   },
@@ -3534,7 +3555,10 @@ const mcpHttp = createServer(async (req, res) => {
   if (chore === 'chat' && !isReadOnlyThread(db, source.taskId))
     registerTopicTools(server, {
       sessionId: source.id,
+      taskId: source.taskId,
       topics: ramuTopics,
+      changes: topicChanges,
+      confirm: (title, detail, signal) => agents.requestPermission(source.id, title, detail, signal),
       agents,
       workspace,
       offer: workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads === false,

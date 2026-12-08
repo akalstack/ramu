@@ -539,6 +539,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'settings-change', cardId })
   }
 
+  /** A card of what an agent set on a topic, shown where it asked. */
+  topicChangeShown(sessionId: string, cardId: string): void {
+    this.record(sessionId, { kind: 'topic-change', cardId })
+  }
+
   /** A tool suggested from what the thread did, shown where it was noticed. */
   toolSuggestionShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'tool-suggestion', cardId })

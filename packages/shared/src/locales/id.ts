@@ -10862,4 +10862,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   // New topic opens a draft; the topic is made by its first message.
   'The topic’s chat did not start. Open it and send your message again.':
     'Chat topik ini belum dimulai. Buka topiknya lalu kirim pesanmu lagi.',
+  'This topic card is gone.': 'Kartu topik ini sudah tidak ada.',
+  'Topic changes': 'Perubahan topik',
+  'Set up {0}': 'Atur {0}',
+  'You changed this topic since. Change it in the topic’s details.':
+    'Kamu sudah mengubah topik ini sejak itu. Ubah lewat detail topik.',
+  'That topic is gone.': 'Topik itu sudah tidak ada.',
+  'Ramu opened this topic': 'Ramu membuka topik ini',
 }

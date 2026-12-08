@@ -84,7 +84,7 @@ describe('topics', () => {
     const raw = new DatabaseSync(path)
     raw.exec('DROP TABLE ramu_topic_channels; DROP TABLE ramu_topic_threads; DROP TABLE ramu_topics;')
     const version = (raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    raw.exec(`PRAGMA user_version = ${version - 6}`)
+    raw.exec(`PRAGMA user_version = ${version - 7}`)
     raw.close()
     const upgraded = openDb(path)
     expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: version })
@@ -110,7 +110,7 @@ describe('topics', () => {
       "INSERT INTO ramu_topics (id, task_id, title, created_at) VALUES ('b', 'tb', 'Second', 2), ('a', 'ta', 'First', 1)",
     )
     const version = (raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    raw.exec(`PRAGMA user_version = ${version - 3}`)
+    raw.exec(`PRAGMA user_version = ${version - 4}`)
     raw.close()
     const upgraded = openDb(path)
     expect(upgraded.prepare('SELECT id, position, folder_id FROM ramu_topics ORDER BY created_at').all()).toEqual([

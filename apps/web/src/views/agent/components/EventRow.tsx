@@ -17,6 +17,7 @@ import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
 import { TestDeviceWaitCard } from '../../../chat/TestDeviceWaitCard'
 import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
+import { TopicChangeCard } from '../../../ramu/TopicChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
@@ -191,6 +192,8 @@ export function EventRow({
       return <RecordingCard recording={e.recording} />
     case 'settings-change':
       return <SettingsChangeCard cardId={e.cardId} />
+    case 'topic-change':
+      return <TopicChangeCard cardId={e.cardId} />
     case 'tool-suggestion':
       return <ToolSuggestionCard cardId={e.cardId} />
     case 'settings':

@@ -96,6 +96,7 @@ export interface Services {
   ramuChat?: import('../background/ramuChat').RamuChat
   /** Topics of Ramu's chat: topic chats beside it. */
   ramuTopics?: import('../background/ramuTopics').RamuTopics
+  topicChanges?: import('../background/topicChanges').TopicChanges
   /** Chat apps linked to Ramu's chat. */
   channels?: import('../connectors/channels/service').ChannelService
   livePullRequests?: import('../background/livePullRequests').LivePullRequests

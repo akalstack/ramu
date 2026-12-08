@@ -18,6 +18,7 @@ import { transcriptOf } from '../agent/handoff'
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
 import type { RamuChat } from './ramuChat'
+import { TOPIC_SETUP_GUIDE, welcomeKind, type WelcomeKind } from './topicWelcome'
 
 /** The most projects a topic lists; it is about one subject, not a portfolio. */
 export const TOPIC_PROJECTS_MAX = 20
@@ -35,6 +36,7 @@ interface TopicRow {
   carried: string | null
   position: number | null
   folder_id: string | null
+  welcomed_at: number | null
 }
 
 /** The most of the main chat's conversation Move to a topic carries into the topic's chat. */
@@ -67,11 +69,13 @@ export function topicGuidance(db: Db, taskId: string): string | null {
   const instructions = row.instructions?.trim()
     ? `\nThe person's instructions for this topic:\n<topic-instructions>\n${row.instructions.trim()}\n</topic-instructions>`
     : ''
+  const setup = !row.instructions?.trim() || !projects.length ? '\nThis topic is not fully set up yet.' : ''
   const carried = row.carried
     ? `\nThis topic was moved out of Ramu's main chat; the conversation so far:\n<moved-conversation>\n${row.carried}\n</moved-conversation>`
     : ''
   return `This chat is a topic of Ramu's chat, about one subject: "${row.title}". Keep to it. ${listed}
-You have every ability of Ramu's chat. When you list threads, check on them or report on them, keep to this topic's own threads: those you started and those moved into it (thread_status shows exactly these). Requests on another topic belong in Ramu's main chat; say so in one line rather than doing them here.${instructions}${carried}`
+You have every ability of Ramu's chat. When you list threads, check on them or report on them, keep to this topic's own threads: those you started and those moved into it (thread_status shows exactly these). Requests on another topic belong in Ramu's main chat; say so in one line rather than doing them here.
+${TOPIC_SETUP_GUIDE}${setup}${instructions}${carried}`
 }
 
 /**
@@ -82,6 +86,11 @@ You have every ability of Ramu's chat. When you list threads, check on them or r
 export class RamuTopics {
   /** Told about each new topic and the chat session that asked for it, so a linked chat app can open a thread for it. */
   created: ((topic: RamuTopic, sourceSessionId: string | null) => void) | null = null
+  /**
+   * Told about each new topic that gets a first message from its chat, once: the host starts that turn. Absent, topics
+   * open empty as before.
+   */
+  welcome: ((topic: RamuTopic, kind: WelcomeKind) => void) | null = null
 
   constructor(
     private readonly db: Db,
@@ -204,7 +213,8 @@ export class RamuTopics {
    * + New topic gave it. Either can be changed afterwards.
    */
   observe(sessionId: string, event: AgentEvent): void {
-    if (event.kind !== 'user' || event.agentId || !event.text.trim()) return
+    // Ramu's own first message is not the person naming the subject.
+    if (event.kind !== 'user' || event.agentId || !event.text.trim() || event.from?.kind === 'ramu') return
     let taskId: string
     try {
       taskId = this.agents.get(sessionId).taskId
@@ -240,6 +250,8 @@ export class RamuTopics {
       threadIds?: string[]
       /** The main chat's conversation Move to a topic carries into this topic's chat. */
       carried?: string
+      /** What its chat is told about the subject from the start. */
+      instructions?: string
     },
     sourceSessionId: string | null = null,
     /** Off for a group's own topic, which needs no thread opened for it in a chat app. */
@@ -247,6 +259,8 @@ export class RamuTopics {
   ): Promise<RamuTopic> {
     const title = input.title.trim()
     if (!title) throw new Error('Name the topic.')
+    const instructions = input.instructions?.trim() ?? ''
+    if (instructions.length > TOPIC_INSTRUCTIONS_MAX) throw new Error('Those instructions are too long.')
     if (this.named(title)) throw new Error(`A topic named “${title}” is already open.`)
     const projects = this.projectsOf(input.projectIds ?? [], input.projects ?? [])
     const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
@@ -254,7 +268,9 @@ export class RamuTopics {
     this.workspace.renameTask(task.id, title)
     const id = randomUUID()
     this.db
-      .prepare('INSERT INTO ramu_topics (id, task_id, title, projects, created_at, carried) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO ramu_topics (id, task_id, title, projects, created_at, carried, instructions) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run(
         id,
         task.id,
@@ -262,6 +278,7 @@ export class RamuTopics {
         JSON.stringify(projects),
         Date.now(),
         input.carried ? input.carried.slice(-TOPIC_CARRIED_MAX) : null,
+        instructions,
       )
     const main = await this.chat.ensure()
     const settings = this.agents.list(main.taskId).at(-1)?.settings ?? DEFAULT_AGENT_SETTINGS
@@ -270,7 +287,18 @@ export class RamuTopics {
     const topic = this.get(id)
     this.changed()
     if (announce) this.created?.(topic, sourceSessionId)
+    // Only here, at creation, and marked first: reopening, syncing or restoring a topic never makes a second one.
+    const kind = announce && this.welcome ? welcomeKind(topic, !!input.carried) : null
+    if (kind && this.markWelcomed(id)) this.welcome?.(topic, kind)
     return topic
+  }
+
+  /** Claims a topic's first message; false when it was already started. */
+  private markWelcomed(id: string): boolean {
+    return (
+      this.db.prepare('UPDATE ramu_topics SET welcomed_at = ? WHERE id = ? AND welcomed_at IS NULL').run(Date.now(), id)
+        .changes > 0
+    )
   }
 
   /**

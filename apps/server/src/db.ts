@@ -53,6 +53,8 @@ CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);`
  * Turns that were running when the service stopped and have not been resumed since. A session reads as restored after
  * a restart whether or not its turn had ended, so only these were interrupted; the rest finished before the restart.
  */
+/** When a topic's first message was started, so it is made once. */
+const TOPIC_WELCOMED = `ALTER TABLE ramu_topics ADD COLUMN welcomed_at INTEGER;`
 const INTERRUPTED_TURNS = `CREATE TABLE IF NOT EXISTS agent_interrupted_turns (session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, at INTEGER NOT NULL);`
 
 const MIGRATIONS: Migration[] = [
@@ -96,6 +98,14 @@ const MIGRATIONS: Migration[] = [
   (db) => db.exec(CHAT_FOLLOW_UPS),
   // Turns a restart interrupted, so a thread that had finished before it is not reported as interrupted.
   (db) => db.exec(INTERRUPTED_TURNS),
+  // When a topic's first message was started, so it is made once and never again on reopen, sync or restore.
+  // When each topic's first message was started. Only added where missing, as for the topic settings above.
+  (db) => {
+    const has = (db.prepare('PRAGMA table_info(ramu_topics)').all() as { name: string }[]).some(
+      (column) => column.name === 'welcomed_at',
+    )
+    if (!has) db.exec(TOPIC_WELCOMED)
+  },
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
@@ -206,6 +216,7 @@ ${TOPIC_FOLDERS}
 ${THREAD_FOLLOWERS}
 ${CHAT_FOLLOW_UPS}
 ${INTERRUPTED_TURNS}
+${TOPIC_WELCOMED}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

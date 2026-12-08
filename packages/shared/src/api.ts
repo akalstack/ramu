@@ -1908,7 +1908,13 @@ export interface RamuMethods extends ArtifactMethods {
     title: string
     projectIds?: string[]
     threadIds?: string[]
+    /** Instructions the topic starts with; a topic made with them gets only a light first message. */
+    instructions?: string
   }): import('./types/workspace').RamuTopic
+  /** A card of what an agent set on a topic, or null once it is gone. */
+  'ramuChat.topicChangeCard'(cardId: string): import('./topicChanges').TopicChangeCard | null
+  /** Puts back what the card changed; refused once the person changed one of its fields since. */
+  'ramuChat.topicChangeUndo'(cardId: string): import('./topicChanges').TopicChangeCard
   /**
    * Changes a topic's settings: its name, projects (the first is its default), instructions, icon, or model (null runs it
    * on the main chat's). Ramu's main chat is not a topic, so it is never renamed or closed this way.

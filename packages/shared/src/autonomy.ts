@@ -255,6 +255,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'plugin_search',
       'agent_models',
       'project_list',
+      'topic_status',
       'settings_find',
       'status',
       'resources_status',
@@ -290,7 +291,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'undo',
     label: 'Settings',
     detail: 'Applies at once with Undo on its card. Access, security and accounts only the person changes.',
-    tools: ['settings_change'],
+    tools: ['settings_change', 'topic_update'],
   },
   {
     id: 'installs',

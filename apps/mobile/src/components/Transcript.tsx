@@ -175,6 +175,7 @@ import { RamuGlyph } from './AnimatedMark'
 import { PullRequestWritesCard } from './PullRequestWritesCard'
 import { TestDeviceWaitCard } from './TestDeviceWaitCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
+import { TopicChangeCard } from './TopicChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
 import AttachmentVideo from './AttachmentVideo'
@@ -1012,6 +1013,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <RecordingCard recording={item.recording} chat={chat} />
     case 'settings-change':
       return <SettingsChangeCard computerId={chat.computerId} cardId={item.cardId} />
+    case 'topic-change':
+      return <TopicChangeCard computerId={chat.computerId} cardId={item.cardId} />
     case 'tool-suggestion':
       return <ToolSuggestionCard computerId={chat.computerId} cardId={item.cardId} />
     case 'continued':

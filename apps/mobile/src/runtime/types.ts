@@ -147,6 +147,7 @@ export type TranscriptItem = (
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
   | { kind: 'settings-change'; id: string; cardId: string }
+  | { kind: 'topic-change'; id: string; cardId: string }
   /** A tool Ramu suggests from what the thread did. */
   | { kind: 'tool-suggestion'; id: string; cardId: string }
   /** This thread continues on another host. */
