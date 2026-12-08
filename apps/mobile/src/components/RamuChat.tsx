@@ -178,11 +178,7 @@ export function RamuChat({
                   <RamuFollowUps computerId={computerId} taskId={shownTask} />
                 </>
               ),
-              title: topic
-                ? topic.icon?.trim()
-                  ? `${topic.icon.trim()} ${topic.title}`
-                  : topic.title
-                : say('Ramu'),
+              title: topic ? (topic.icon?.trim() ? `${topic.icon.trim()} ${topic.title}` : topic.title) : say('Ramu'),
               above: (
                 <>
                   {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
