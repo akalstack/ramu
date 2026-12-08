@@ -1,6 +1,6 @@
 import { matchesCommand } from './permissionApprovals'
 import { randomUUID } from 'node:crypto'
-import type { CanUseTool, Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import type { CanUseTool, HookCallback, Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { administratorCommand, productionDeploy } from './dangerousCommands'
 import { resolve } from 'node:path'
 import { isInside, ramuFolder, realTarget } from '../workspace/ramuFolder'
@@ -24,6 +24,8 @@ export interface PermissionHost {
   readOnly?: boolean
   /** The folder the session works in, for Ramu's secret guard. */
   cwd?: string
+  /** Tool use ids one of Ramu's policy hooks asked about; see `rememberPolicyAsks`. */
+  policyAsks?: Set<string>
 }
 
 /**
@@ -208,6 +210,40 @@ export function projectFolderHooks(cwd: string, roots: () => string[]): NonNulla
   }
 }
 
+/**
+ * Ramu's policy hooks, with every call one of them turns into an ask remembered by its tool use id. Full access then
+ * shows a card only for those calls, never for Claude's own checks such as a path outside the working directories.
+ */
+export function rememberPolicyAsks(
+  asked: Set<string>,
+  ...sets: (Options['hooks'] | undefined)[]
+): NonNullable<Options['hooks']>[] {
+  return sets.flatMap((set) =>
+    set
+      ? [
+          {
+            ...set,
+            ...(set.PreToolUse
+              ? {
+                  PreToolUse: set.PreToolUse.map((matcher) => ({
+                    ...matcher,
+                    hooks: matcher.hooks.map((hook): HookCallback => async (input, toolUseID, options) => {
+                      const output = await hook(input, toolUseID, options)
+                      const specific = 'hookSpecificOutput' in output ? output.hookSpecificOutput : undefined
+                      const id = toolUseID ?? (input as { tool_use_id?: string }).tool_use_id
+                      if (id && specific?.hookEventName === 'PreToolUse' && specific.permissionDecision === 'ask')
+                        asked.add(id)
+                      return output
+                    }),
+                  })),
+                }
+              : {}),
+          },
+        ]
+      : [],
+  )
+}
+
 /** Several hook sets as one: each event keeps every set's matchers. */
 export function claudeHooks(...sets: (Options['hooks'] | undefined)[]): Options['hooks'] {
   const merged: NonNullable<Options['hooks']> = {}
@@ -252,8 +288,20 @@ export function readOnlyBashHooks(): NonNullable<Options['hooks']> {
 }
 
 /** Claude's `canUseTool` hook: auto-allows Ramu's own tools, otherwise asks the user. */
-export function createCanUseTool({ settings, pending, record, setState, readOnly, cwd }: PermissionHost): CanUseTool {
-  return (toolName, toolInput, { signal, title, decisionReason, suggestions, suppressAlwaysAllowRule, blockedPath }) =>
+export function createCanUseTool({
+  settings,
+  pending,
+  record,
+  setState,
+  readOnly,
+  cwd,
+  policyAsks,
+}: PermissionHost): CanUseTool {
+  return (
+    toolName,
+    toolInput,
+    { signal, title, decisionReason, suggestions, suppressAlwaysAllowRule, blockedPath, toolUseID },
+  ) =>
     new Promise<PermissionResult>((resolve) => {
       if (readOnly && READ_ONLY_DENIED.includes(toolName))
         return resolve({ behavior: 'deny', message: 'You are a read-only reviewer. Read files and report findings.' })
@@ -276,16 +324,23 @@ export function createCanUseTool({ settings, pending, record, setState, readOnly
       const server = ramuName ? 'ramu' : /^mcp__shared_mcp__/.test(toolName) ? 'shared_mcp' : 'other'
       if (mcpCallSkipsCard(settings.access, server, ramuName ?? toolName, toolInput))
         return resolve({ behavior: 'allow', updatedInput: toolInput })
-      // Full access runs as bypassPermissions, where Claude only calls this for its own safety checks, an ask rule in
-      // the person's settings, or Ramu's dangerous-command hook. Each needs the person, once, for this exact call.
-      const fullAccessAsk = settings.access === 'full' && toolName !== 'AskUserQuestion'
+      // Full access runs as bypassPermissions, where Claude still calls this for its own checks (a path outside the
+      // working directories, a settings ask rule). Full access means no prompts, so only the asks Ramu's policy hooks
+      // made reach the person; a question or a plan still goes to them as usual.
+      const fullAccessAsk = settings.access === 'full' && toolName !== 'AskUserQuestion' && toolName !== 'ExitPlanMode'
+      if (fullAccessAsk && !policyAsks?.delete(toolUseID))
+        return resolve({ behavior: 'allow', updatedInput: toolInput })
       const requestId = randomUUID()
       pending.set(requestId, {
         kind: toolName === 'AskUserQuestion' ? 'question' : 'permission',
         input: toolInput,
         resolve,
       })
-      signal.addEventListener('abort', () => pending.delete(requestId))
+      // A withdrawn call closes its card as expired, so it never offers buttons nobody can answer.
+      signal.addEventListener('abort', () => {
+        if (pending.delete(requestId) && toolName !== 'AskUserQuestion')
+          record({ kind: 'request-resolved', requestId, outcome: 'expired' })
+      })
       if (toolName === 'AskUserQuestion') {
         record({ kind: 'question', requestId, questions: (toolInput.questions ?? []) as AgentQuestion[] })
       } else {

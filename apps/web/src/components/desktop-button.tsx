@@ -63,10 +63,9 @@ const EXPLAINED_DISABLED: Record<string, string> = {
 }
 
 /**
- * Keep desktop density and the user's font size while composing the registry Button. A press shrinks a button slightly
- * about its centre, so it answers at once and stays where it is: the registry nudges every button but a menu trigger
- * down a pixel, so neighbouring buttons in a toolbar moved differently under the pointer. Rows and links don't shrink;
- * a full-width row takes the pressed fill instead (`RowButton`).
+ * Keep desktop density and the user's font size while composing the registry Button. A press neither moves nor shrinks
+ * a button: the registry nudges every button but a menu trigger down a pixel, and a scaled press made wide controls such
+ * as the goal bar visibly shrink under the pointer. A full-width row takes the pressed fill instead (`RowButton`).
  */
 export function Button({ className, size, variant = 'secondary', ...props }: ComponentProps<typeof NativeButton>) {
   const field = useSettingsField()
@@ -83,7 +82,7 @@ export function Button({ className, size, variant = 'secondary', ...props }: Com
         variant !== 'tree' &&
           variant !== 'link' &&
           !disabled &&
-          'transition-[background-color,color,border-color,transform] duration-(--press-duration) ease-(--ease) active:not-aria-[haspopup]:scale-[0.97]',
+          'transition-[background-color,color,border-color] duration-(--press-duration) ease-(--ease)',
         size?.startsWith('icon') || variant === 'link' || variant === 'tree' ? null : SIZES[size ?? 'default'],
         size?.startsWith('icon') && 'min-h-0',
         variant === 'secondary' && 'bg-hover text-foreground hover:bg-fill-hover',

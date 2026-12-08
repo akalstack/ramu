@@ -2,7 +2,7 @@ import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { toBlocks } from '../src/views/agent/lib/blocks'
-import { PermissionRequestCard } from '../src/views/agent/components/PermissionRequestCard'
+import { PermissionRequestCard, requestGone } from '../src/views/agent/components/PermissionRequestCard'
 import type { AgentEvent } from '@ramu/shared/types'
 import { threadStartBrief } from '@ramu/shared/approvalBrief'
 
@@ -39,6 +39,35 @@ const permissionEvent = (id: string, command = 'git status'): Extract<AgentEvent
 })
 
 describe('permission request visibility', () => {
+  it('a request that is no longer pending is one quiet line with no buttons and no error', () => {
+    const event = permissionEvent('req-stale', 'cat /private/tmp/5.png')
+    for (const [outcome, label] of [
+      ['expired', 'Expired'],
+      ['denied', 'Denied'],
+      [undefined, 'Expired'],
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome }),
+      )
+      expect(markup).toContain(`${label} · `)
+      expect(markup).not.toContain('Allow once')
+      expect(markup).not.toContain('Deny<')
+      expect(markup).not.toContain('role="alert"')
+    }
+    // An outcome recorded while the thread still shows it as waiting wins over the live buttons.
+    const raced = renderToStaticMarkup(
+      createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: true, outcome: 'expired' }),
+    )
+    expect(raced).toContain('Expired · ')
+    expect(raced).not.toContain('Allow once')
+  })
+
+  it('reads the host refusing an answer as the request being gone, not as an error', () => {
+    expect(requestGone(new Error('That request is no longer pending'))).toBe(true)
+    expect(requestGone(new Error('This permission request is already closed.'))).toBe(true)
+    expect(requestGone(new Error('This request can only be approved once.'))).toBe(false)
+  })
+
   it('keeps requests the person allowed as quiet lines and leaves out ones allowed on their own', () => {
     const events: AgentEvent[] = [
       permissionEvent('req-1', 'git status'),

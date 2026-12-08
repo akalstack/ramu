@@ -33,6 +33,7 @@ import {
   secretGuardHooks,
   claudeHooks,
   createCanUseTool,
+  rememberPolicyAsks,
   projectFolderHooks,
   readOnlyBashHooks,
 } from './permissions'
@@ -658,7 +659,9 @@ export class SessionProcess {
     const abort = new AbortController()
     const pending = new Map<string, PendingRequest>()
     const chore = choreThread(this.db, s.taskId)
+    const policyAsks = new Set<string>()
     const canUseTool = createCanUseTool({
+      policyAsks,
       settings: s.settings,
       pending,
       record: (event) => this.host.record(id, event),
@@ -678,13 +681,16 @@ export class SessionProcess {
           resume,
           preferences: this.host.preferencesSource(),
           hooks: claudeHooks(
-            !readOnly ? alwaysAskHooks() : undefined,
-            !readOnly ? sensitiveOutwardHooks() : undefined,
-            secretGuardHooks(s.cwd),
+            ...rememberPolicyAsks(
+              policyAsks,
+              !readOnly ? alwaysAskHooks() : undefined,
+              !readOnly ? sensitiveOutwardHooks() : undefined,
+              secretGuardHooks(s.cwd),
+              chore && !readOnly ? administratorAskHooks() : undefined,
+            ),
             readOnly ? readOnlyBashHooks() : undefined,
             ramuFileHooks(s),
             chore === 'chat' ? projectFolderHooks(s.cwd, () => projectRoots(this.db)) : undefined,
-            chore && !readOnly ? administratorAskHooks() : undefined,
             !readOnly && this.host.commandQueue()
               ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
                   projectHeavyCommands(s.cwd),

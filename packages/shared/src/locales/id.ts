@@ -3576,6 +3576,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Denied: 'Ditolak',
   Answered: 'Dijawab',
   Cancelled: 'Dibatalkan',
+  Expired: 'Kedaluwarsa',
   Ran: 'Menjalankan',
   Edited: 'Mengedit',
   Editing: 'Mengedit',

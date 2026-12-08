@@ -79,6 +79,8 @@ export function PermissionRequestCard({
   const [parent, setParent] = useState(e.projectLocation?.parent ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The agent stopped waiting before this answer reached it: the card closes quietly instead of showing an error.
+  const [expired, setExpired] = useState(false)
   // Sensitive data goes out only after the person ticks that they checked it.
   const [confirmed, setConfirmed] = useState(false)
   const sensitive = !!e.outward?.sensitive.length
@@ -96,7 +98,8 @@ export function PermissionRequestCard({
         scope !== 'once' && pattern !== 'exact' ? pattern : undefined,
       )
     } catch (error) {
-      setError(errorText(error))
+      if (requestGone(error)) setExpired(true)
+      else setError(errorText(error))
     } finally {
       setBusy(false)
     }
@@ -232,10 +235,10 @@ export function PermissionRequestCard({
                   : 'Allowed',
       ),
     )
-  if (!pending)
+  if (!pending || expired || outcome)
     return done(
       <X size={13} className={outcome === 'denied' ? 'text-bad' : undefined} />,
-      translate(outcome === 'denied' ? 'Denied' : outcome ? 'Cancelled' : 'Not answered'),
+      translate(outcome === 'denied' ? 'Denied' : outcome === 'cancelled' ? 'Cancelled' : 'Expired'),
     )
   if (docked) return done(<StatusGlyph status="needs-you" size={13} label={null} />, translate('Waiting for you below'))
   const Icon = APPROVAL_ICONS[view.icon]
@@ -501,3 +504,7 @@ const FACT_ICONS: Record<ApprovalFact['kind'], typeof ShieldQuestion> = {
   server: Plug,
   repo: FolderGit2,
 }
+
+/** The host's answer when the request was already answered, withdrawn or ended with its turn. */
+export const requestGone = (error: unknown) =>
+  /no longer pending|already closed/i.test(error instanceof Error ? error.message : String(error))

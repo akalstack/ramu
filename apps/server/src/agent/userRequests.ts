@@ -781,7 +781,7 @@ export class UserRequests {
     const approvals = new PermissionApprovals(this.db)
     const project = approvals.project(session.taskId)
     if (scope === 'project' && !project) throw new Error('This thread has no project.')
-    this.answerProvider(id, requestId, allow, message)
+    if (!this.answerProvider(id, requestId, allow, message)) return
     if (allow && scope === 'thread') {
       this.allowInThread(id, request, pattern)
       this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'allowed-thread' })
@@ -816,9 +816,19 @@ export class UserRequests {
   }
 
   /** Answers the provider's own request: its runner, or Claude's waiting permission callback. */
-  private answerProvider(id: string, requestId: string, allow: boolean, message?: string): void {
+  /**
+   * Hands the answer to the agent. False when the agent stopped waiting (the turn ended or the call was withdrawn): the
+   * card then closes as expired instead of showing an error for an answer nobody can take.
+   */
+  private answerProvider(id: string, requestId: string, allow: boolean, message?: string): boolean {
     const runner = this.host.runners.get(id)
-    if (runner) return runner.replyPermission(requestId, allow)
+    const live = runner ? null : this.host.live.get(id)?.pending.get(requestId)
+    if (runner ? !this.runnerTook(runner, requestId, allow) : live?.kind !== 'permission') {
+      this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'expired' })
+      this.afterRequest(id)
+      return false
+    }
+    if (runner) return true
     const pending = this.takePending(id, requestId, 'permission')
     pending.resolve(
       allow
@@ -827,6 +837,17 @@ export class UserRequests {
     )
     this.host.record(id, { kind: 'request-resolved', requestId, outcome: allow ? 'allowed' : 'denied' })
     this.afterRequest(id)
+    return true
+  }
+
+  private runnerTook(runner: { replyPermission(id: string, allow: boolean): void }, requestId: string, allow: boolean) {
+    try {
+      runner.replyPermission(requestId, allow)
+      return true
+    } catch (error) {
+      if (error instanceof Error && /no longer pending/i.test(error.message)) return false
+      throw error
+    }
   }
 
   /**

@@ -122,7 +122,7 @@ export function ApprovalCard({
       aria-label={typeof question === 'string' ? question : undefined}
       className={cn(
         'approval-card flex min-w-0 flex-col gap-2.5 rounded-(--radius-m) bg-raised p-[12px_14px] outline-none',
-        'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--need)_45%,transparent),0_0_0_4px_var(--need-wash)]',
+        'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--need)_45%,transparent)]',
         className,
       )}
       {...rest}
