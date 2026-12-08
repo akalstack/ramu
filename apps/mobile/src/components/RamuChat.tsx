@@ -9,6 +9,7 @@ import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ChatView } from '../app/chat/[id]/index'
 import { HomeDecision } from './HomeDecision'
+import { MorningBriefChip } from './MorningBrief'
 import { Header, HeaderButton, Screen } from './Screen'
 import { T, tap } from './ui'
 import { EVERYTHING } from '../runtime/ramuTopics'
@@ -172,6 +173,8 @@ export function RamuChat({
               pills: (
                 <>
                   <RamuThreads computerId={computerId} topic={topic} topics={topics ?? []} />
+                  {/* The morning brief lives in the main chat only, never in a topic or in Needs you. */}
+                  {topic ? null : <MorningBriefChip computerId={computerId} />}
                   <RamuFollowUps computerId={computerId} taskId={shownTask} />
                 </>
               ),

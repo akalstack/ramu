@@ -6,6 +6,7 @@ import { combineBriefs, type HostBrief } from '@ramu/shared/combinedBrief'
 import type { BriefAccounts, BriefReply } from '@ramu/shared/briefAccounts'
 import {
   Activity,
+  Bell,
   CalendarClock,
   ChevronRight,
   CircleAlert,
@@ -17,17 +18,19 @@ import {
   Undo2,
   X,
 } from '../icons'
-import { ago, useSay } from '../i18n'
+import { ago, useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { briefAccountMeta, briefItemDetail, cleanupLine } from '../runtime/briefText'
 import { font, radius, space, useTheme } from '../theme'
 import { useOpenThread } from './paneContext'
 import { BriefReplySheet } from './BriefReplySheet'
-import { Card, Divider, IconButton, Row, T, ToneMark, tap, toneColor, type Icon } from './ui'
+import { Card, Divider, IconButton, ROW_INSET, Row, Sheet, T, ToneMark, tap, toneColor, type Icon } from './ui'
+import { ActivityPill } from './ActivityPill'
+import { ShipActivityList } from './ShipActivity'
 
 /** The brief's one line: "8 finished, 2 running, across 2 hosts". */
-export function briefLine(card: NonNullable<ReturnType<typeof combineBriefs>>, say: ReturnType<typeof useSay>) {
+function briefLine(card: NonNullable<ReturnType<typeof combineBriefs>>, say: ReturnType<typeof useSay>) {
   const summary = [
     card.finishedCount ? say('{0} finished', { 0: card.finishedCount }) : '',
     card.runningCount ? say('{0} running', { 0: card.runningCount }) : '',
@@ -44,7 +47,7 @@ const BRIEF_REFRESH_MS = 60_000
  * Today's morning brief from each of `hosts` that has one: absent before it goes out and once the person puts it away.
  * `read` asks again at once, after an action changed it.
  */
-export function useMorningBriefs(hosts: readonly string[]) {
+function useMorningBriefs(hosts: readonly string[]) {
   const store = useStore()
   const runtime = useRef(store)
   runtime.current = store
@@ -84,7 +87,7 @@ export function useMorningBriefs(hosts: readonly string[]) {
  * above it, so the card leaves that out. Putting the card away hides it at once and puts it away on every host; the
  * hosts confirm after.
  */
-export function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[]; onChanged: () => void }) {
+function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[]; onChanged: () => void }) {
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
@@ -587,5 +590,99 @@ function BriefRow({
           </T>
         ) : null)}
     </Row>
+  )
+}
+
+/**
+ * The morning brief's place: a chip in the main chat's row above the message box, shown once the host has a brief or
+ * notices the person missed. It opens the brief as a sheet with what Ship did on its own and the missed notices. The
+ * brief shows nowhere else; Needs you lists only what waits on the person.
+ */
+export function MorningBriefChip({ computerId }: { computerId: string }) {
+  const say = useSay()
+  const t = useT()
+  const { c } = useTheme()
+  const store = useStore()
+  const openThread = useOpenThread()
+  const [open, setOpen] = useState(false)
+  const online = store.isOnline(computerId)
+  const briefs = useMorningBriefs(online ? [computerId] : [])
+  // What the brief already shows is not listed again among missed notices.
+  const onBrief = new Set(briefs.briefs.flatMap(({ brief }) => brief.alerts.map((alert) => alert.id)))
+  // Notices the host keeps for every device until the thread is looked at. Reminders, live apps down and pinned pages
+  // wait in Needs you with their own steps.
+  const missed = (store.notices[computerId] ?? []).filter(
+    (notice) =>
+      notice.kind !== 'reminder' &&
+      notice.kind !== 'incident' &&
+      notice.kind !== 'artifact' &&
+      notice.kind !== 'brief' &&
+      !onBrief.has(notice.id),
+  )
+  if (!briefs.briefs.length && !missed.length) return null
+  return (
+    <>
+      <ActivityPill
+        icon={Sunrise}
+        label={missed.length ? `${say('Morning brief')} · ${missed.length}` : say('Morning brief')}
+        accessibilityLabel={
+          missed.length ? `${say('Morning brief')}, ${say('{0} missed', { 0: missed.length })}` : say('Morning brief')
+        }
+        onPress={() => setOpen(true)}
+      />
+      <Sheet open={open} onClose={() => setOpen(false)} title={say('Morning brief')} scroll>
+        <MorningBriefCard briefs={briefs.briefs} onChanged={briefs.reload} />
+        {/* What Ship did on its own waits on nobody, so it joins the brief. */}
+        <ShipActivityList hostId={computerId} />
+        {missed.length ? (
+          <View style={{ paddingBottom: space.l }}>
+            <T size={font.caption} weight="600" tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: 4 }}>
+              {t.missed}
+            </T>
+            {missed.map((notice, index) => (
+              <View key={notice.id}>
+                {index ? <Divider inset={ROW_INSET} /> : null}
+                <Row
+                  onPress={() => {
+                    store.dismissNotice(computerId, notice.id)
+                    setOpen(false)
+                    // A pull request alert is about no thread; it opens the pull request where the person reviews it.
+                    if (notice.url && !notice.taskId) void Linking.openURL(notice.url).catch(showError)
+                    else openThread(store.resolveChat(computerId, notice.taskId))
+                  }}
+                >
+                  <Bell size={16} color={c.need} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T weight="500" numberOfLines={1}>
+                      {notice.title}
+                    </T>
+                    {notice.body ? (
+                      <T size={font.caption} tone="text2" numberOfLines={1}>
+                        {notice.body}
+                      </T>
+                    ) : null}
+                  </View>
+                  <IconButton
+                    icon={X}
+                    label={say('Dismiss')}
+                    onPress={() => store.dismissNotice(computerId, notice.id)}
+                  />
+                </Row>
+              </View>
+            ))}
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => store.clearNotices(computerId)}
+              style={{ alignSelf: 'flex-end', paddingHorizontal: space.l, paddingTop: space.s }}
+            >
+              <T size={font.caption} weight="600" tone="accent">
+                {t.clearAll}
+              </T>
+            </Pressable>
+          </View>
+        ) : null}
+      </Sheet>
+    </>
   )
 }

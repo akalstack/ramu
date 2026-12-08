@@ -1,8 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { Linking, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Platform, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
-import { combineBriefs } from '@ramu/shared/combinedBrief'
 import { quietInput } from '@ramu/shared/goneQuiet'
 import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
@@ -20,8 +19,6 @@ import {
   MessageCircleQuestion,
   Rocket,
   Sparkles,
-  Sunrise,
-  X,
 } from '../icons'
 import { ago, useSay, useT } from '../i18n'
 import { font, space, useTheme } from '../theme'
@@ -33,13 +30,10 @@ import { triageGroups, type TriageItem } from '../runtime/needsYouItems'
 import { useStranded, useTriageItems } from '../runtime/needsYouWaiting'
 import { heldDetail } from '../runtime/briefText'
 import { STANDALONE } from '../runtime/types'
-import { showError } from '../runtime/toast'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
 import { BriefRowSheet, useBriefRow } from './NeedsYouBrief'
 import { WaitingReviewRow } from './LearningReviews'
-import { MorningBriefCard, briefLine, useMorningBriefs } from './MorningBrief'
-import { ShipActivityList } from './ShipActivity'
 import { ReminderActions } from './Reminders'
 import { IncidentActions } from './LiveIncidents'
 import { PageActions } from './ArtifactNotices'
@@ -51,9 +45,9 @@ import { LearnedRules, QuietActions, quietWhy } from './GoneQuiet'
 import { LaterChoices, LaterList } from './NeedsYouLater'
 import { ListRow } from './ListRow'
 import { useTabActions } from './Overlays'
-import { Divider, ROW_INSET, Row, Segmented, Sheet, T, tap, type Tone } from './ui'
+import { Divider, ROW_INSET, Segmented, Sheet, T, tap, type Tone } from './ui'
 import { ListPane } from './ListPane'
-import { ThreadOrigin, useOpenThread } from './paneContext'
+import { ThreadOrigin } from './paneContext'
 
 /** Needs you's three tabs, as on the desktop. */
 type Tab = 'waiting' | 'later' | 'learned'
@@ -66,11 +60,11 @@ let lastTab: Tab = 'waiting'
 const QUIET_MARKS = { 'pull-request': GitPullRequest, mail: Mail, thread: MessageCircleQuestion } as const
 
 /**
- * Needs you, as on the desktop, as a triage inbox. **Waiting** opens on one row for the morning brief (with what Ship
- * did for you and missed notices), then what waits on the person in four groups: **Decide** (questions, approvals and
- * sign-ins, threads held by cleanup, stopped goals and low memory, reminders), **Failed** (failures, threads stuck on an
- * offline host, live apps down), **Ready for review** (pull requests, what pinned pages raised) and **Gone quiet**. Rows
- * are plain; tapping one opens a sheet with its steps and **Later**. Its count is the tab bar's badge. **Later** lists
+ * Needs you, as on the desktop, as a triage inbox. **Waiting** lists what waits on the person in four groups:
+ * **Decide** (questions, approvals and sign-ins, threads held by cleanup, stopped goals and low memory, reminders),
+ * **Failed** (failures, threads stuck on an offline host, live apps down), **Ready for review** (pull requests, what
+ * pinned pages raised) and **Gone quiet**. Rows are plain; tapping one opens a sheet with its steps and **Later**. The
+ * morning brief is the main chat's, not this page's. Its count is the tab bar's badge. **Later** lists
  * what was put away, with **Bring back**; **Learned** holds learning reviews and learned rules with Undo. As a pane
  * (`pane`) it sits beside a thread opened from it on a wide window.
  */
@@ -109,7 +103,6 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     if (params.tab) choose(tabOf(params.tab))
   }
   const [selected, setSelected] = useState<string | null>(null)
-  const [briefOpen, setBriefOpen] = useState(false)
   const edge = useScrolledUnderBar(40)
   const insets = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
@@ -132,33 +125,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       : store.projects.find((p) => p.computerId === computerId && p.id === projectId)?.name
   const place = (computerId: string, projectId: string) =>
     [projectName(computerId, projectId), hostName(computerId)].filter(Boolean).join(' · ')
-  const onlineHosts = store.computers
-    .filter((pc) => pc.status === 'online' && (!host || pc.id === host))
-    .map((pc) => pc.id)
-  const briefs = useMorningBriefs(onlineHosts)
-  const card = combineBriefs(briefs.briefs)
-  // What the brief already shows is not listed again among missed notices.
-  const onBrief = new Set(
-    briefs.briefs.flatMap(({ host: id, brief }) => brief.alerts.map((alert) => `${id}:${alert.id}`)),
-  )
-  // Notices a host keeps for every device until the thread is looked at. Reminders, live apps down and pinned pages
-  // are on Waiting with their own steps, and the brief is its own row.
-  const missed = store.computers
-    .filter((pc) => !host || pc.id === host)
-    .flatMap((pc) =>
-      (store.notices[pc.id] ?? [])
-        .filter(
-          (notice) =>
-            notice.kind !== 'reminder' &&
-            notice.kind !== 'incident' &&
-            notice.kind !== 'artifact' &&
-            notice.kind !== 'brief' &&
-            !onBrief.has(`${pc.id}:${notice.id}`),
-        )
-        .map((notice) => ({ pc, notice })),
-    )
   const actions = useTabActions()
-  const openThread = useOpenThread()
   const lastSeen = briefRows(model.offline)
   const learnedRules = hostsOnScreen.filter((entry) => entry.snapshot.rules.length)
   const laterCount = hostsOnScreen.reduce((sum, entry) => sum + (entry.snapshot.later?.length ?? 0), 0)
@@ -169,22 +136,8 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     { key: 'learned' as const, label: say('Learned'), count: model.learningReviews.length },
   ]
   const current = selected ? items.find((item) => item.id === selected) : undefined
-  const briefReason = [card ? briefLine(card, say) : '', missed.length ? say('{0} missed', { 0: missed.length }) : '']
-    .filter(Boolean)
-    .join(' · ')
-
   const waiting = (
     <>
-      <ListRow
-        lead={<Sunrise size={18} color={c.ok} />}
-        title={say('Morning brief')}
-        reason={briefReason || say('What finished, and what Ramu did for you')}
-        accessibilityHint={say('Opens the brief')}
-        onPress={() => {
-          tap()
-          setBriefOpen(true)
-        }}
-      />
       {items.length ? null : (
         <Nothing
           icon={CircleCheck}
@@ -288,45 +241,6 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       >
         {current ? (
           <ItemSheet item={current} place={place} hostName={hostName} close={() => setSelected(null)} />
-        ) : null}
-      </Sheet>
-      <Sheet open={briefOpen} onClose={() => setBriefOpen(false)} title={say('Morning brief')} scroll>
-        <MorningBriefCard briefs={briefs.briefs} onChanged={briefs.reload} />
-        {/* What Ship did on its own waits on nobody, so it joins the brief rather than Waiting. */}
-        <ShipActivityList hostId={host} />
-        {missed.length ? (
-          <Section title={t.missed} count={missed.length}>
-            <View>
-              {missed.map(({ pc, notice }, index) => (
-                <MissedRow
-                  key={`${pc.id}:${notice.id}`}
-                  divider={index > 0}
-                  title={notice.title}
-                  detail={[hostName(pc.id), notice.body].filter(Boolean).join(' · ')}
-                  onOpen={() => {
-                    tap()
-                    store.dismissNotice(pc.id, notice.id)
-                    setBriefOpen(false)
-                    // A pull request alert is about no thread; it opens the pull request where the person reviews it.
-                    if (notice.url && !notice.taskId) void Linking.openURL(notice.url).catch(showError)
-                    else openThread(store.resolveChat(pc.id, notice.taskId))
-                  }}
-                  onDismiss={() => store.dismissNotice(pc.id, notice.id)}
-                />
-              ))}
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={8}
-              // Only the hosts whose notices are listed: one filtered out keeps its own until it is looked at.
-              onPress={() => new Set(missed.map(({ pc }) => pc.id)).forEach((id) => store.clearNotices(id))}
-              style={{ alignSelf: 'flex-end', paddingHorizontal: space.l, paddingTop: space.s }}
-            >
-              <T size={font.caption} weight="600" tone="accent">
-                {t.clearAll}
-              </T>
-            </Pressable>
-          </Section>
         ) : null}
       </Sheet>
     </>
@@ -633,41 +547,5 @@ function OfflineRow({ row }: { row: BriefRow }) {
           }
         : {})}
     />
-  )
-}
-
-function MissedRow({
-  title,
-  detail,
-  divider,
-  onOpen,
-  onDismiss,
-}: {
-  title: string
-  detail: string
-  divider: boolean
-  onOpen: () => void
-  onDismiss: () => void
-}) {
-  const say = useSay()
-  const { c } = useTheme()
-  return (
-    <View>
-      {divider ? <Divider inset={ROW_INSET} /> : null}
-      <Row onPress={onOpen} style={{ paddingVertical: 11 }}>
-        <Bell size={16} color={c.need} />
-        <View style={{ flex: 1 }}>
-          <T weight="500" numberOfLines={1}>
-            {title}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
-            {detail}
-          </T>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={say('Dismiss')} hitSlop={8} onPress={onDismiss}>
-          <X size={16} color={c.text2} />
-        </Pressable>
-      </Row>
-    </View>
   )
 }
