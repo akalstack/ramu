@@ -6,7 +6,7 @@ import type { ProjectActionSettings } from '@ramu/shared/types'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useStore } from '../runtime/store'
 import { useT } from '../i18n'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { Button, Sheet, T } from './ui'
 
 /** Manage commands on their owning host. Opening this sheet never launches a terminal. */
@@ -25,7 +25,6 @@ export function ProjectCommandSettings({
 }) {
   const store = useStore()
   const t = useT()
-  const { c } = useTheme()
   const key = JSON.stringify([hostId, projectId])
   const active = useRef(key)
   active.current = key
@@ -140,7 +139,7 @@ export function ProjectCommandSettings({
             onPress={() => void read(lifecycle.version)}
           />
         ) : null}
-        {!viewOnly && online && !settings && !data.error ? <Spinner color={c.accent} /> : null}
+        {!viewOnly && online && !settings && !data.error ? <Spinner /> : null}
         {settings && !settings.actions.length ? <T tone="text2">{t.noProjectActions}</T> : null}
         {settings?.actions.map((action) => {
           const isHidden = hidden.has(action.id)

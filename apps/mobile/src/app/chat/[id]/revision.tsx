@@ -198,7 +198,7 @@ export default function Revision() {
               {error}
             </T>
           ) : !files ? (
-            <PageLoader style={{ marginTop: space.l }} color={c.accent} />
+            <PageLoader style={{ marginTop: space.l }} />
           ) : rows.length ? (
             <View style={{ marginHorizontal: -space.l }}>
               {(showAll ? rows : rows.slice(0, SHOWN_FIRST)).map((file, index) => {

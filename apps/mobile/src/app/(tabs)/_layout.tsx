@@ -70,8 +70,9 @@ function Tabs({ covered }: { covered: boolean }) {
           rippleColor: c.pressed,
           iconColor: { default: c.text2, selected: c.text },
           labelStyle: { default: { color: c.text2 }, selected: { color: c.text } },
-          badgeBackgroundColor: c.bad,
-          badgeTextColor: '#ffffff',
+          // Amber, as every count of what waits on the person is, on the desktop's rail and the More rows.
+          badgeBackgroundColor: c.need,
+          badgeTextColor: scheme === 'dark' ? '#1a1206' : '#ffffff',
         }
       : {}
   return (
@@ -115,7 +116,7 @@ function WebTabs({
   more: number
   waitingLabel: (tab: string, count: number) => string | undefined
 }) {
-  const { c } = useTheme()
+  const { c, scheme } = useTheme()
   const t = useT()
   const say = useSay()
   const badge = (count: number) => (count > 0 ? badgeText(count) : undefined)
@@ -128,7 +129,11 @@ function WebTabs({
         // Tall enough for the icon and a label in either language, so neither is cut at the bottom edge.
         tabBarStyle: { backgroundColor: c.page, borderTopColor: c.line, height: 68, paddingTop: 6, paddingBottom: 8 },
         tabBarLabelStyle: { fontSize: font.micro, lineHeight: 14, fontWeight: '500' },
-        tabBarBadgeStyle: { backgroundColor: c.bad, color: '#ffffff', fontSize: font.micro },
+        tabBarBadgeStyle: {
+          backgroundColor: c.need,
+          color: scheme === 'dark' ? '#1a1206' : '#ffffff',
+          fontSize: font.micro,
+        },
         sceneStyle: { backgroundColor: c.stage },
       }}
     >

@@ -134,7 +134,7 @@ export function CreatePullRequest({
       <View style={{ padding: space.l, gap: space.m }}>
         {!input && !error ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <Spinner color={c.accent} />
+            <Spinner />
             <T tone="text2">{say('Writing the title and description from your commits…')}</T>
           </View>
         ) : null}

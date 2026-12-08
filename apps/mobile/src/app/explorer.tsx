@@ -586,7 +586,7 @@ export default function Explorer() {
                     {t.explorerOffline}
                   </T>
                 ) : null}
-                {catalog.loading ? <Spinner color={c.accent} /> : null}
+                {catalog.loading ? <Spinner /> : null}
                 {catalog.error ? (
                   <Row onPress={catalog.refresh}>
                     <T tone="text2">{t.workspacesLoadFailed}</T>
@@ -675,7 +675,7 @@ export default function Explorer() {
                     {t.explorerMoreMatches}
                   </T>
                 ) : null}
-                {loading ? <Spinner color={c.accent} /> : null}
+                {loading ? <Spinner /> : null}
 
                 {/* One repository is named once up here; several get their own root rows in the tree instead. */}
                 {(multiRoot ? [] : bindings).map((binding) => (
@@ -727,7 +727,7 @@ export default function Explorer() {
                           disabled={!online || loading || page.loading}
                           onPress={() => void loadDirectory(binding, page.path, epoch.current, page.cursor)}
                         >
-                          {page.loading ? <Spinner color={c.accent} /> : null}
+                          {page.loading ? <Spinner /> : null}
                           <T>{`${t.loadMoreFiles} · ${binding.repoName}${page.path ? `/${page.path}` : ''}`}</T>
                         </Row>
                       ) : null
@@ -779,7 +779,7 @@ export default function Explorer() {
                         </T>
                       ) : null}
                     </View>
-                    {loadingDirs.has(key) ? <Spinner color={c.accent} /> : null}
+                    {loadingDirs.has(key) ? <Spinner /> : null}
                   </Pressable>
                 )
               }
@@ -859,7 +859,7 @@ export default function Explorer() {
                       </T>
                     ) : null}
                   </View>
-                  {row.entry.kind === 'dir' && loadingDirs.has(key) ? <Spinner color={c.accent} /> : null}
+                  {row.entry.kind === 'dir' && loadingDirs.has(key) ? <Spinner /> : null}
                 </Pressable>
               )
             }}
@@ -930,7 +930,7 @@ export default function Explorer() {
                             onPress={() => setMoving({ ...moving, folder: entry.path })}
                           />
                         ))}
-                      {!listed ? <Spinner color={c.accent} style={{ padding: space.m }} /> : null}
+                      {!listed ? <Spinner style={{ padding: space.m }} /> : null}
                     </SheetGroup>
                     <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
                       <Button

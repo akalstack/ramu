@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { StyleProp, ViewStyle } from 'react-native'
+import { View, type StyleProp, type ViewStyle } from 'react-native'
 import Reanimated, {
   Easing,
   cancelAnimation,
@@ -41,21 +41,24 @@ export function Spinner({
   }, [turn])
   const spinning = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }))
   return (
-    <Reanimated.View
+    // The caller's padding, margin or scale sit on a still frame; only the circle inside turns, about its own centre.
+    <View
       accessible={!!accessibilityLabel}
       accessibilityRole={accessibilityLabel ? 'progressbar' : undefined}
       accessibilityLabel={accessibilityLabel}
-      style={[{ width: px, height: px, alignSelf: 'center' }, style, spinning]}
+      style={[{ alignSelf: 'center' }, style]}
     >
-      <Svg width={px} height={px} viewBox="0 0 24 24" fill="none">
-        <Path
-          d="M21 12a9 9 0 1 1-6.219-8.56"
-          stroke={color ?? c.text2}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </Reanimated.View>
+      <Reanimated.View style={[{ width: px, height: px }, spinning]}>
+        <Svg width={px} height={px} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M21 12a9 9 0 1 1-6.219-8.56"
+            stroke={color ?? c.text2}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Reanimated.View>
+    </View>
   )
 }

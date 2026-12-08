@@ -4,7 +4,7 @@ import { View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import type { MediaAccount } from '@ramu/shared/types/media'
 import { useStore } from '../runtime/store'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { Card, Divider, SectionLabel, T } from './ui'
 import { BrandIcon } from './Logos'
 
@@ -17,7 +17,6 @@ const lastKnown = new Map<string, MediaAccount[]>()
  */
 export function MediaStatus({ hostId }: { hostId: string }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (key: string, values?: Record<string, string>) => translate(store.language, key, values)
   const online = store.isOnline(hostId)
   const [accounts, setAccounts] = useState<MediaAccount[] | null>(() => lastKnown.get(hostId) ?? null)
@@ -52,7 +51,7 @@ export function MediaStatus({ hostId }: { hostId: string }) {
       <Card style={{ marginHorizontal: space.l }}>
         <View style={{ padding: space.m }}>
           {online && !failed ? (
-            <Spinner color={c.accent} />
+            <Spinner />
           ) : (
             <T tone="text2" accessibilityRole={failed ? 'alert' : undefined}>
               {failed ? t('Could not read the accounts on this host.') : t('Reconnect to check the accounts.')}
