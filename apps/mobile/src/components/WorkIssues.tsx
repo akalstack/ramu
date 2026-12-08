@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { Linking, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CircleDot, ExternalLink, MessageSquare, SquarePen } from '../icons'
-import { mergedIssueRows, type IssueRow, type IssueState } from '@ramu/shared/issues'
+import { issuesByOwner, mergedIssueRows, type IssueRow, type IssueState } from '@ramu/shared/issues'
+import { forgeBrand } from '@ramu/shared/brands'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
@@ -11,13 +12,17 @@ import { ago, useSay } from '../i18n'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { Nothing } from './NeedsYouParts'
 import { useTabActions } from './Overlays'
-import { Chip, Divider, Row, Sheet, T } from './ui'
+import { Chip, Divider, GroupLabel, Row, Sheet, T } from './ui'
+import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 const ALL = ''
 const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
 
-/** Work → Issues: issues from every connected tracker on the paired hosts in one list, with New thread on each. */
+/**
+ * Work → Issues: issues from every connected tracker on the paired hosts in one list, grouped as pull requests are
+ * (assigned to you, then mentioning you or in your projects), each with its tracker's mark and New thread on each.
+ */
 export function WorkIssues({ tabs }: { tabs: ReactNode }) {
   const { c } = useTheme()
   const say = useSay()
@@ -148,37 +153,45 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
             {error.text}
           </T>
         ))}
-        <View style={{ paddingTop: space.m }}>
-          {shown.map((row, index) => (
-            <View key={row.issue.url}>
-              {index ? <Divider inset={space.l} /> : null}
-              <Row
-                accessibilityLabel={`${row.issue.key}: ${row.issue.title}`}
-                onPress={() => setMenu(row)}
-                style={{ minHeight: 60 }}
-              >
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-                    <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
-                      {row.issue.title}
-                    </T>
-                    <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                      {row.issue.updatedAt ? ago(row.issue.updatedAt) : ''}
-                    </T>
-                  </View>
-                  <T size={font.control} tone="text2" numberOfLines={1}>
-                    {/* Who it is for, its pull requests and threads are in its sheet; the row says what and where. */}
-                    {[
-                      row.issue.key,
-                      row.issue.status,
-                      row.projectName,
-                      multi ? shortHostName(store.computers.find((pc) => pc.id === row.host)?.name ?? '') : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </T>
+        <View style={{ paddingTop: space.xs }}>
+          {issuesByOwner(shown).map((group) => (
+            <View key={group.group}>
+              <GroupLabel count={group.rows.length}>{say(ISSUE_GROUP_LABEL[group.group])}</GroupLabel>
+              {group.rows.map((row, index) => (
+                <View key={row.issue.url}>
+                  {index ? <Divider inset={space.l} /> : null}
+                  <Row
+                    accessibilityLabel={`${row.issue.key}: ${row.issue.title}`}
+                    onPress={() => setMenu(row)}
+                    style={{ minHeight: 60 }}
+                  >
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+                        <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
+                          {row.issue.title}
+                        </T>
+                        <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                          {row.issue.updatedAt ? ago(row.issue.updatedAt) : ''}
+                        </T>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <TrackerMark tracker={row.issue.tracker} />
+                        <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                          {/* Who it is for, its pull requests and threads are in its sheet; the row says what and where. */}
+                          {[
+                            row.issue.key,
+                            row.issue.status,
+                            row.projectName,
+                            multi ? shortHostName(store.computers.find((pc) => pc.id === row.host)?.name ?? '') : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </T>
+                      </View>
+                    </View>
+                  </Row>
                 </View>
-              </Row>
+              ))}
             </View>
           ))}
         </View>
@@ -296,4 +309,16 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
       </Sheet>
     </Screen>
   )
+}
+
+/** English copy keys for the two groups, translated where they are drawn. */
+const ISSUE_GROUP_LABEL = { yours: 'Assigned to you', others: 'Mentioning you or in your projects' } as const
+
+/** The tracker's own mark before an issue's key: GitHub, GitLab, Jira or Linear; another connector's is a plain issue dot. */
+function TrackerMark({ tracker }: { tracker: string }) {
+  const { c } = useTheme()
+  if (tracker === 'github' || tracker === 'gitlab') return <BrandIcon brand={forgeBrand(tracker)} size={12} />
+  if (tracker === 'jira' || tracker === 'linear')
+    return <BrandIcon brand={tracker === 'jira' ? 'atlassian' : 'linear'} size={12} />
+  return <CircleDot size={12} color={c.text3} />
 }
