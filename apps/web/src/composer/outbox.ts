@@ -12,6 +12,13 @@ export const OUTBOX_LIMIT = 10
 
 /** A send cut off by closing the app: the host may have taken it. */
 export const CUT_OFF_SEND = 'The app closed while sending. Check the thread before retrying.'
+/** A send the host never answered: it goes out again by itself, and the host takes it only once. */
+export const UNANSWERED_SEND = 'The host did not answer. Sending again shortly.'
+/** How long a send may wait for the host before it counts as failed, so it never holds its thread for good. */
+export const SEND_DEADLINE_MS = 120_000
+/** How long a failed message waits before going out again by itself, and how many times it does. */
+export const RESEND_AFTER_MS = 30_000
+export const RESENDS = 2
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -27,6 +34,9 @@ export interface OutboxItem {
   /** `failed` waits for Retry or Remove: the host may or may not have received it. */
   state: 'waiting' | 'sending' | 'failed'
   error?: string
+  /** When it last failed, and how often it has gone out again by itself since it was written or edited. */
+  failedAt?: number
+  resent?: number
   /** Open in the message box to be changed; it and the messages behind it wait until it is saved or let go. */
   held?: boolean
   /** The operation key it goes out under, once an edit gave it its own; otherwise its id. */
@@ -41,12 +51,14 @@ export function createOutbox({
   connected,
   now = Date.now,
   uid = () => crypto.randomUUID(),
+  deadlineMs = SEND_DEADLINE_MS,
 }: {
   store: Store | null
   submit: Submit
   connected: () => boolean
   now?: () => number
   uid?: () => string
+  deadlineMs?: number
 }) {
   const read = (): OutboxItem[] => {
     try {
@@ -60,7 +72,7 @@ export function createOutbox({
             item && typeof item.id === 'string' && typeof item.sessionId === 'string' && typeof item.text === 'string',
         )
         .map(({ held: _held, ...item }) =>
-          item.state === 'sending' ? { ...item, state: 'failed' as const, error: CUT_OFF_SEND } : item,
+          item.state === 'sending' ? { ...item, state: 'failed' as const, error: CUT_OFF_SEND, failedAt: now() } : item,
         )
     } catch {
       return []
@@ -87,8 +99,14 @@ export function createOutbox({
       const sending = nextToSendAcross(items, (item) => item.sessionId)
       if (!sending) return
       update(sending.id, { state: 'sending', error: undefined })
+      let timer: ReturnType<typeof setTimeout> | undefined
       try {
-        await submit(sending)
+        await Promise.race([
+          submit(sending),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(UNANSWERED_SEND)), deadlineMs)
+          }),
+        ])
         write(items.filter((item) => item.id !== sending.id))
       } catch (error) {
         // Losing the connection mid-send is not the message's fault; it waits for the next reconnect.
@@ -96,7 +114,13 @@ export function createOutbox({
           update(sending.id, { state: 'waiting' })
           return
         }
-        update(sending.id, { state: 'failed', error: error instanceof Error ? error.message : String(error) })
+        update(sending.id, {
+          state: 'failed',
+          error: error instanceof Error ? error.message : String(error),
+          failedAt: now(),
+        })
+      } finally {
+        clearTimeout(timer)
       }
     }
   }
@@ -176,11 +200,29 @@ export function createOutbox({
       const { held: _held, error: _error, ...rest } = item
       write(
         items.map((entry) =>
-          entry.id === id ? { ...rest, text, attachments, state: 'waiting' as const, key: uid() } : entry,
+          entry.id === id ? { ...rest, text, attachments, state: 'waiting' as const, key: uid(), resent: 0 } : entry,
         ),
       )
       void flush()
       return true
+    },
+    /**
+     * Sends failed messages again by themselves a little later, a few times, so one the host missed does not hold its
+     * thread until someone notices. Its operation key stays, so a host that already took it does not take it twice.
+     */
+    resendDue() {
+      const due = (item: OutboxItem) =>
+        item.state === 'failed' &&
+        !item.held &&
+        (item.resent ?? 0) < RESENDS &&
+        now() - (item.failedAt ?? item.createdAt) >= RESEND_AFTER_MS
+      if (!connected() || !items.some(due)) return
+      write(
+        items.map((item) =>
+          due(item) ? { ...item, state: 'waiting' as const, error: undefined, resent: (item.resent ?? 0) + 1 } : item,
+        ),
+      )
+      void flush()
     },
     retry(id: string) {
       if (items.find((item) => item.id === id)?.state === 'failed') {
@@ -226,6 +268,7 @@ export function outbox(host = ownHostId()): Outbox {
       ),
   })
   shared.set(host, instance)
+  setInterval(() => instance.resendDue(), RESEND_AFTER_MS / 2)
   const set = (value: boolean) => {
     const back = value && !online
     online = value

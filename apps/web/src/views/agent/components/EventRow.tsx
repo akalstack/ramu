@@ -1,4 +1,5 @@
 import { TopicMovedNote } from '../../../ramu/MoveToTopic'
+import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadMessageCard } from './StartedThreads'
 import { StartedThreadsEvent } from '../../../ramu/WorkCard'
@@ -212,7 +213,7 @@ export function EventRow({
                 <span className="sr-only">{translate('Settings changed')}</span>
               )}
               <SettingsChange next={e.settings} previous={e.previous} />
-              {e.previous && live && (
+              {e.previous && live && !sameAgentSettings(e.previous, e.settings) && (
                 <Button
                   variant="ghost"
                   size="icon-xs"

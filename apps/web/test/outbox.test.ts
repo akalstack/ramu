@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { createOutbox, OUTBOX_LIMIT, waitingMessages, type OutboxItem } from '../src/composer/outbox'
+import {
+  createOutbox,
+  OUTBOX_LIMIT,
+  RESEND_AFTER_MS,
+  RESENDS,
+  UNANSWERED_SEND,
+  waitingMessages,
+  type OutboxItem,
+} from '../src/composer/outbox'
 
 function memory() {
   const data = new Map<string, string>()
@@ -253,4 +261,46 @@ it("counts a thread's waiting messages, across a restart, and says when one fail
   await goOnline()
   expect(waitingMessages(box.snapshot(), 'task')).toEqual({ count: 2, attention: true })
   expect(waitingMessages(box.snapshot(), 'other')).toBeNull()
+})
+
+it('a send the host never answers fails after the deadline instead of holding its thread', async () => {
+  let clock = 0
+  const box = createOutbox({
+    store: memory(),
+    connected: () => true,
+    now: () => clock,
+    uid: () => 'm1',
+    deadlineMs: 5,
+    submit: () => new Promise(() => {}),
+  })
+  box.add('a', 'hello')
+  await box.flush()
+  expect(box.snapshot()[0]).toMatchObject({ state: 'failed', error: UNANSWERED_SEND, failedAt: 0 })
+  clock = RESEND_AFTER_MS - 1
+  box.resendDue()
+  expect(box.snapshot()[0]!.state).toBe('failed')
+})
+
+it('sends a failed message again by itself after a while, a few times, then leaves it to the person', async () => {
+  let clock = 0,
+    tries = 0
+  const box = createOutbox({
+    store: memory(),
+    connected: () => true,
+    now: () => clock,
+    uid: () => 'm1',
+    submit: async () => {
+      tries++
+      throw new Error('busy')
+    },
+  })
+  box.add('a', 'hello')
+  await box.flush()
+  for (let round = 1; round <= RESENDS + 1; round++) {
+    clock += RESEND_AFTER_MS
+    box.resendDue()
+    await box.flush()
+  }
+  expect(tries).toBe(1 + RESENDS)
+  expect(box.snapshot()[0]).toMatchObject({ state: 'failed', resent: RESENDS })
 })
