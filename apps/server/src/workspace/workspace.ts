@@ -16,6 +16,7 @@ import { homedir } from 'node:os'
 import type { Db } from '../db'
 import type { SettingsStore } from '../settings/settingsStore'
 import { loadProjectConfig } from './projectConfig'
+import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
@@ -183,12 +184,23 @@ export class Workspace {
   private readonly allocation = new KeyedLock()
   /** Where chores and deleted threads with no project put files, so they can be undone. */
   readonly trash: ChoreTrash
+  private readonly roots: WorktreeRoots
   constructor(
     private readonly db: Db,
     /** Directory under which task-owned worktrees are created. */
     private readonly worktreesRoot: string,
+    /** A project on another volume gets its worktrees on that volume, so dependencies link instead of copying. */
+    worktreesByVolume = false,
   ) {
     this.trash = new ChoreTrash(db)
+    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+  }
+
+  /** Every folder thread worktrees are made in: the default one and one per other volume holding a project. */
+  worktreeRoots(): string[] {
+    return this.roots.all(
+      this.listProjects().flatMap((project) => this.listRepositories(project.id).map((repo) => repo.root)),
+    )
   }
 
   // ---- Projects & repositories ----
@@ -896,7 +908,10 @@ export class Workspace {
       throw new Error('Invalid Git branch name')
     const project = this.getProject(projectId)
     const slug = slugify(title)
-    const taskDir = this.uniqueDir(join(this.worktreesRoot, slugify(project.name), slug))
+    // The first repository's volume: a project's repositories usually share one.
+    const first = repoIds[0] ? this.getRepository(repoIds[0]).root : null
+    const root = first ? this.roots.rootFor(first) : this.worktreesRoot
+    const taskDir = this.uniqueDir(join(root, slugify(project.name), slug))
     const suffix = basename(taskDir).slice(slug.length) // "" or "-2", "-3"...
     const plan: WorktreePlanEntry[] = []
     for (const repoId of repoIds) {
@@ -1182,8 +1197,10 @@ export class Workspace {
         const ownershipKey = `worktree-branch:${workspaceId}:${b.repoId}`
         const registered = await this.registeredWorktree(repo.root, b.cwd)
         if (!registered) {
-          await mkdir(this.worktreesRoot, { recursive: true })
-          const root = await realpath(this.worktreesRoot)
+          const managed = this.worktreeRoots().find((candidate) => isWithin(candidate, b.cwd))
+          if (!managed) throw new Error('Worktree directory escaped the managed root')
+          await mkdir(managed, { recursive: true })
+          const root = await realpath(managed)
           let ancestor = dirname(b.cwd)
           while (!existsSync(ancestor)) ancestor = dirname(ancestor)
           if (!isWithin(root, await realpath(ancestor))) throw new Error('Worktree directory escaped the managed root')
@@ -1281,7 +1298,7 @@ export class Workspace {
 
   /** Folders Ramu manages for every thread: worktrees and project-free chat folders. */
   managedFolders(): string[] {
-    return [this.worktreesRoot, join(this.worktreesRoot, '..', 'chats')]
+    return [...this.worktreeRoots(), join(this.worktreesRoot, '..', 'chats')]
   }
 
   /** Explorer must never allocate a project-free folder just by opening a read surface. */

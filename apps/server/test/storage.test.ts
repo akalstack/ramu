@@ -25,11 +25,13 @@ const thread = (taskId: string, cwd: string, over: Partial<StorageThread> = {}):
   done: false,
   busy: false,
   shared: false,
+  lastActiveAt: 0,
+  pinned: false,
   worktrees: [{ cwd }],
   ...over,
 })
 
-const service = () => {
+const service = (now?: () => number) => {
   const host: StorageHost = {
     userData,
     worktreesRoot: worktrees,
@@ -49,7 +51,7 @@ const service = () => {
       rmSync(trash, { recursive: true, force: true })
     },
   }
-  return new StorageService(host)
+  return new StorageService(host, undefined, now)
 }
 
 const addTree = async (name: string) => {
@@ -182,4 +184,48 @@ it('removes a build cache only while Git still ignores it, and empties the trash
   expect(result.skipped.map((entry) => entry.reason)).toEqual(['Git no longer ignores it.'])
   expect(existsSync(join(saved, 'dist', 'app.js'))).toBe(true)
   expect(emptied).toBe(1)
+})
+
+it('frees finished threads by itself: caches after an hour, saved worktrees after a day, never unsaved work', async () => {
+  const HOUR = 3_600_000
+  const now = 10 * 24 * HOUR
+  const withCache = async (name: string) => {
+    const cwd = await addTree(name)
+    mkdirSync(join(cwd, 'node_modules', 'left-pad'), { recursive: true })
+    writeFileSync(join(cwd, 'node_modules', 'left-pad', 'index.js'), 'x'.repeat(1024))
+    return cwd
+  }
+  const landed = await withCache('landed')
+  const doneHour = await withCache('done-hour')
+  const unpushed = await withCache('unpushed')
+  await commit(unpushed, 'booking.md', 'not on the remote\n')
+  writeFileSync(join(unpushed, 'draft.md'), 'not committed\n')
+  const fresh = await withCache('fresh')
+  const pinned = await withCache('pinned')
+  const open = await withCache('open')
+  await commit(open, 'wip.md', 'local\n')
+  const busy = await withCache('busy')
+  threads = [
+    thread('landed', landed, { archived: false, lastActiveAt: now - 2 * 24 * HOUR }),
+    thread('done-hour', doneHour, { archived: false, done: true, lastActiveAt: now - 2 * HOUR }),
+    thread('unpushed', unpushed, { lastActiveAt: now - 30 * 24 * HOUR }),
+    thread('fresh', fresh, { archived: false, done: true, lastActiveAt: now - 10 * 60_000 }),
+    thread('pinned', pinned, { pinned: true, lastActiveAt: now - 30 * 24 * HOUR }),
+    thread('open', open, { archived: false, lastActiveAt: now - 30 * 24 * HOUR }),
+    thread('busy', busy, { busy: true, lastActiveAt: now - 30 * 24 * HOUR }),
+  ]
+  const storage = service(() => now)
+  const result = await storage.reclaim()
+  expect(result?.removed.map((entry) => entry.id).sort()).toEqual(
+    ['worktree:landed', `cache:${join(doneHour, 'node_modules')}`, `cache:${join(unpushed, 'node_modules')}`].sort(),
+  )
+  // A landed thread's worktree went whole; a done one an hour ago keeps its worktree and loses only its caches.
+  expect(existsSync(landed)).toBe(false)
+  expect(existsSync(join(doneHour, 'node_modules'))).toBe(false)
+  expect(existsSync(doneHour)).toBe(true)
+  // Unsaved work stays where it is, with nothing kept aside: only its rebuildable caches went.
+  expect(existsSync(join(unpushed, 'draft.md'))).toBe(true)
+  expect(await git(root, ['for-each-ref', 'refs/ramu/kept'])).toBe('')
+  for (const cwd of [fresh, pinned, open, busy]) expect(existsSync(join(cwd, 'node_modules', 'left-pad'))).toBe(true)
+  expect(released).toEqual([{ taskId: 'landed', force: false }])
 })
