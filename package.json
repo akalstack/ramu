@@ -1,6 +1,6 @@
 {
   "name": "ramu-monorepo",
-  "version": "2.0.0-alpha.9",
+  "version": "2.0.0-alpha.10",
   "private": true,
   "description": "Tell Ramu. Your agents ship it. One chat for every coding agent, on your own computers.",
   "license": "MIT",
