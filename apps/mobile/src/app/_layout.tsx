@@ -141,6 +141,7 @@ function Navigator() {
             })}
           />
           <Stack.Screen name="topic/[key]" />
+          <Stack.Screen name="topic-draft" />
           <Stack.Screen name="chat/[id]/changes" />
           <Stack.Screen name="chat/[id]/file" />
           <Stack.Screen name="chat/[id]/aside" />

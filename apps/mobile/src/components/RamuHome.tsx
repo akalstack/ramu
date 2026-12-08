@@ -20,7 +20,7 @@ import { TopFade } from './Glass'
 import { Divider, SectionLabel, toneColor } from './ui'
 import { ListRow } from './ListRow'
 import { RamuGlyph } from './AnimatedMark'
-import { closeTopic, createTopic, TopicSettingsSheet } from './TopicSheets'
+import { closeTopic, TopicSettingsSheet } from './TopicSheets'
 
 /** Where a row's hairline starts: under its text, past the avatar. */
 const ROW_DIVIDER = space.l + 36 + space.m
@@ -56,11 +56,8 @@ export function RamuHome() {
   const [editing, setEditing] = useState<{ host: string; id: string } | null>(null)
   const writable = (id: string) => store.isOnline(id) && store.computers.find((pc) => pc.id === id)?.access !== 'viewer'
   const lead = hosts[0]
-  /** + makes a topic at once and opens it with its details on the name. */
-  const newTopic = (computerId: string) =>
-    void createTopic(store, computerId).then((made) => {
-      if (made) router.push(ramuChatRoute(made.id, computerId, true))
-    })
+  /** + opens a draft: the topic is made only when its first message is sent. */
+  const newTopic = (computerId: string) => router.push({ pathname: '/topic-draft', params: { host: computerId } })
   useMinute()
   const sections = ramuListSections(
     hosts.map((host) => ({ host: host.id, ...(lists.get(host.id) ?? EMPTY) })),

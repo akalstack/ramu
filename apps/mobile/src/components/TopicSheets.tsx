@@ -11,7 +11,6 @@ import {
 import { modelStepLabel } from '@ramu/shared/providers/providers'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { isChannelTopic, listLayout, topicMovedTo } from '@ramu/shared/topicList'
-import { nextTopicName } from '@ramu/shared/topicEmoji'
 import { Archive, Cpu, Folder, FolderInput, Hash } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -32,22 +31,6 @@ const TITLE_MAX = 80
 
 type Store = ReturnType<typeof useStore>
 const reason = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
-
-/**
- * **+ New topic** on the phone, as on the desktop: starts a topic named "New topic" at once and returns it, for its
- * chat to open with its details on the name. Its first message names it and picks its emoji unless the person does.
- */
-export async function createTopic(store: Store, computerId: string): Promise<RamuTopic | null> {
-  try {
-    const open = await store.invoke(computerId, 'ramuChat.topics')
-    return await store.invoke(computerId, 'ramuChat.topicCreate', {
-      title: nextTopicName(open.map((topic) => topic.title)),
-    })
-  } catch (cause) {
-    showError(reason(cause))
-    return null
-  }
-}
 
 /** Closes a topic at once, with Undo; its threads keep running and the main chat gets a summary. */
 export function closeTopic(store: Store, say: ReturnType<typeof useSay>, computerId: string, after: () => void) {
