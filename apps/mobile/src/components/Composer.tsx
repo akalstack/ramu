@@ -192,6 +192,10 @@ type ModelStep = {
   model: ModelRow
 }
 
+/** The composer's chips (model, access): 30pt drawn, as phone-2-thread.html's, and 44pt to touch. */
+const COMPOSER_CHIP = 30
+const COMPOSER_CHIP_SLOP = { top: 7, bottom: 7, left: 2, right: 2 }
+
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
  * all of them, so it never draws hundreds of rows at once (OpenCode lists very many). Every tap only selects. The bar
@@ -409,10 +413,11 @@ export function ModelChip({
           onPress={() => {
             // A choice being saved goes first; a picker opened over it would hide its confirmation.
             if (saving.current) return
-            tap()
             showing.current = true
             setOpen(true)
           }}
+          // 30pt drawn (phone-2-thread.html's chips), 44pt to touch.
+          hitSlop={COMPOSER_CHIP_SLOP}
           // It gives way first, so Compact and Send keep their room on a narrow phone: the model's name truncates.
           style={({ pressed }) => ({
             flexDirection: 'row',
@@ -420,9 +425,9 @@ export function ModelChip({
             flexShrink: 1,
             minWidth: 0,
             gap: 4,
-            height: 34,
+            height: COMPOSER_CHIP,
             paddingHorizontal: space.s + 2,
-            borderRadius: radius.full,
+            borderRadius: radius.tag,
             backgroundColor: pressed ? c.pressed : c.fill,
           })}
         >
@@ -1553,9 +1558,10 @@ export function Composer({
           style={{
             flexDirection: 'row',
             flexWrap: 'wrap',
-            padding: 4,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: c.line2,
+            alignItems: 'center',
+            gap: space.xs,
+            paddingHorizontal: space.s,
+            paddingTop: space.s,
           }}
         >
           {routeChat && !limited ? (
@@ -1742,6 +1748,8 @@ export function Composer({
               paddingHorizontal: space.m + 2,
               paddingTop: 6,
               paddingBottom: 6,
+              // The web preview draws a browser focus ring on the field; the caret is the field's focus.
+              ...(Platform.OS === 'web' ? { outlineStyle: 'none' as never } : null),
             }}
           >
             {/* Quotes and finished references (@file, $skill, /command) are chips in the text: a quote shows as its first
@@ -1775,7 +1783,7 @@ export function Composer({
             flexDirection: 'row',
             alignItems: 'center',
             paddingHorizontal: space.s - 2,
-            paddingBottom: space.s - 2,
+            paddingBottom: space.s,
             gap: 2,
           }}
         >
@@ -1859,6 +1867,7 @@ export function Composer({
             <NativePressable
               accessibilityRole="button"
               accessibilityLabel={t.stop}
+              hitSlop={5}
               onPress={() => {
                 tap()
                 onStop?.()
@@ -1878,6 +1887,7 @@ export function Composer({
             <NativePressable
               accessibilityRole="button"
               accessibilityLabel={resumeLabel ?? say('Continue where the agent left off')}
+              hitSlop={5}
               onPress={() => {
                 tap()
                 onResume()
@@ -2742,20 +2752,18 @@ function AccessChip({
       accessibilityRole="button"
       accessibilityLabel={spoken}
       accessibilityHint={hint}
-      onPress={() => {
-        tap()
-        onPress()
-      }}
+      onPress={onPress}
+      hitSlop={COMPOSER_CHIP_SLOP}
       // The model's name gives way first, so the access stays readable; past 120pt it truncates too.
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
         flexShrink: 0,
         gap: 5,
-        height: 34,
-        marginLeft: 4,
+        height: COMPOSER_CHIP,
+        marginLeft: space.xs + 2,
         paddingHorizontal: space.s + 2,
-        borderRadius: radius.full,
+        borderRadius: radius.tag,
         backgroundColor: pressed ? c.pressed : c.fill,
       })}
     >

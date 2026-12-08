@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { Pressable, TextInput, View } from 'react-native'
 import { holdStatus, limitedStartNote, roomAction } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
@@ -16,7 +16,7 @@ import { Markdown } from './Markdown'
 import { UserBubble } from './Transcript'
 import { useSheetInputStyle } from './SheetOptions'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Card, Chip, IconButton, Sheet, T } from './ui'
+import { Button, Card, IconButton, Sheet, T } from './ui'
 
 /**
  * A thread's parked start, as on the desktop: read while it has no agent and again whenever the host says it changed,
@@ -179,7 +179,8 @@ export function ParkedBrief({
 const NO_CHOICE: ModelChoice = { provider: 'claude-code', model: '', effort: '' }
 
 /**
- * In the message box's chip row while the thread waits, beside the usage chip: "Waiting for room · 2nd". A tap opens
+ * One quiet line over the message box, only while this thread's turn is held: "Waiting for room · 2nd in line · low on
+ * memory", the host's own reason. No chip about the host being busy otherwise. A tap opens
  * why it waits and what happens next, with Start now, Move up, Move to front and Cancel start. A start whose model is at
  * a usage limit also says there what that limit does once there is room, so the two chips tell one story.
  */
@@ -193,6 +194,7 @@ export function WaitingChip({
   readOnly: boolean
 }) {
   const say = useSay()
+  const { c } = useTheme()
   const store = useStore()
   const latest = useLatestStore()
   const [open, setOpen] = useState(false)
@@ -213,15 +215,28 @@ export function WaitingChip({
   const move = (to: 'up' | 'front') => run(() => store.invoke(chat.computerId, 'threads.moveParked', chat.taskId, to))
   return (
     <>
-      <Chip
-        small
-        icon={Hourglass}
-        tone={limited ? 'need' : undefined}
-        label={say(status.short, status.values)}
-        maxLabelWidth={240}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={say(status.full, status.values)}
         accessibilityHint={say('Waiting options')}
+        hitSlop={{ top: 8, bottom: 8 }}
         onPress={() => setOpen(true)}
-      />
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          flex: 1,
+          minWidth: 0,
+          minHeight: 28,
+          paddingHorizontal: space.xs,
+          opacity: pressed ? 0.6 : 1,
+        })}
+      >
+        <Hourglass size={12} color={limited ? c.need : c.text3} />
+        <T size={font.caption} tone={limited ? 'need' : 'text2'} numberOfLines={1} style={{ flexShrink: 1 }}>
+          {say(status.full, status.values)}
+        </T>
+      </Pressable>
       <Sheet open={open} onClose={() => setOpen(false)} title={say(status.short, status.values)}>
         <View style={{ paddingHorizontal: space.l + 4, gap: space.s }}>
           <T tone="text2">
