@@ -103,8 +103,9 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   sameThread(a.chat, b.chat)
 
 /**
- * A chat in a full-width list, as the standard 60pt two-line row: its title with its state beside its age, then what it
- * needs or how it ended (when that matters) and where it runs (host, project, branch), with its small marks and agents
+ * A chat in a full-width list, as the standard 60pt two-line row, as the desktop's Work rows read: its title, then where
+ * it stands as a coloured word (Working, Needs input…) just before its age, so a list scans down one column of states;
+ * under it what it is on (a question, a command, a branch), then its project and host, with its small marks and agents
  * at the end. The latest reply is read in the thread, and by VoiceOver here. `divider` draws the inset hairline above it.
  */
 export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued, avatar }: ChatRowProps) {
@@ -154,32 +155,29 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
   const blocker = status && WAITING.has(status.kind) ? needsYouBlocker(chat) : null
-  // What the thread is doing, first on its detail line: the agent's step while it works, what it needs from you, or how
-  // its last run ended. A thread that finished and was seen has nothing to report; unread shows in its trailing mark.
-  // Working, a goal running or being checked is the mark beside the time alone: the line keeps the latest reply.
-  const state: { text: string; tone: 'accent' | 'need' | 'bad' | 'text2' } | null = chat.pending
-    ? { text: say('Waiting to send'), tone: 'text2' }
-    : !status || status.kind === 'finished' || working
-      ? null
-      : status.kind === 'waiting' || status.kind === 'checks'
-        ? { text: fullText!, tone: status.kind === 'checks' ? 'accent' : 'text2' }
-        : WAITING.has(status.kind)
-          ? {
-              text:
-                chat.inputSummary?.requests[0]?.title ||
-                (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : shortText!),
-              tone: 'need',
-            }
-          : status.kind === 'failed'
-            ? { text: shortText!, tone: 'bad' }
-            : status.kind === 'limit' && chat.waitingUntil
-              ? {
-                  text: `${shortText!} · ${say('retries in {0}', { 0: until(chat.waitingUntil) })}`,
-                  tone: 'need',
-                }
-              : { text: shortText!, tone: status.kind === 'limit' ? 'need' : 'text2' }
   const tone = status ? toneOf(status.kind) : 'text2'
+  // Where it stands, as a coloured word at the end of the title line before its age; a thread that finished and was
+  // seen has nothing to report, and unread shows in its title's weight.
+  const word = chat.pending
+    ? say('Waiting to send')
+    : !status || status.kind === 'finished' || status.kind === 'waiting' || status.kind === 'checks'
+      ? null
+      : shortText!
+  const wordTone = chat.pending ? 'text2' : working ? 'run' : tone
   const branch = chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
+  // What it is on, first on the line under the title: what it asks of you, the command or file the agent is on, a wait
+  // in its own words, when a limit retries, else its branch.
+  const detail =
+    (status && WAITING.has(status.kind)
+      ? chat.inputSummary?.requests[0]?.title ||
+        (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : null)
+      : status && (status.kind === 'waiting' || status.kind === 'checks')
+        ? fullText!
+        : status?.kind === 'limit' && chat.waitingUntil
+          ? say('retries in {0}', { 0: until(chat.waitingUntil) })
+          : working
+            ? chat.step?.detail || (chat.step?.label ? say(chat.step.label) : null)
+            : null) || branch
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
   // Its place in its repository's line to deliver, or the step under way, in the lifecycle chip's words.
@@ -190,9 +188,10 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
     : null
   // Without a state to report, the reply says what the thread came to, which is what a person scans the list for; a
   // thread at work with nothing said yet shows its step.
-  const reply = state ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
-  // Where it runs: the host when there are several, the project, and the branch last, so a long
-  // one is cut short before the rest. A host that cannot be reached says so beside its name.
+  const reply =
+    word || detail !== branch ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
+  // Where it runs: the project, then the host when there are several. A host that cannot be reached says so beside its
+  // name.
   const hostName = useStoreValue(({ computers }) =>
     computers.length > 1 ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
   )
@@ -200,14 +199,13 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
     ({ projects }) => projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
   )
   const where = [
+    projectName ?? say('No project'),
     hostName ? shortHostName(hostName) : '',
     online ? '' : strings.offline,
-    projectName ?? say('No project'),
-    branch,
   ]
     .filter(Boolean)
     .join(' · ')
-  const WhereIcon = !online ? CloudOff : hostName ? Monitor : branch ? GitBranch : Folder
+  const WhereIcon = !online ? CloudOff : Folder
   // Every agent that has worked here, as the desktop row stacks them: earlier ones (a handoff) grey before the one
   // leading now, with a count for those past the three shown.
   const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
@@ -254,7 +252,8 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
           style={[{ minHeight: 60, paddingVertical: 8 }, open ? { backgroundColor: c.accentSoft } : null]}
           accessibilityLabel={[
             chat.title,
-            fullText ?? (chat.pending ? state?.text : null),
+            fullText ?? (chat.pending ? word : null),
+            detail || null,
             reply || null,
             !online ? strings.threadOffline : null,
             prLabel,
@@ -316,11 +315,16 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                 <Sparkles size={12} color={c.text2} accessibilityLabel={say('Naming thread')} />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              {/* The thread's state beside its time, in one colour, where the desktop has it. */}
+              {/* The thread's mark, as in the desktop sidebar, then where it stands as a word just before its time. */}
               {chat.pending ? (
                 <Clock size={13} color={c.text2} />
               ) : status && !avatar ? (
                 <StatusGlyph status={statusKind(status)} label={fullText!} />
+              ) : null}
+              {word ? (
+                <T size={font.caption} weight="500" tone={wordTone} numberOfLines={1} style={{ flexShrink: 0 }}>
+                  {word}
+                </T>
               ) : null}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
               {chat.pending ? null : working && online ? (
@@ -333,17 +337,21 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                 </T>
               )}
             </View>
-            {/* One line under the title: what the thread needs or how it ended, in its colour, then where it runs. */}
+            {/* One line under the title: what the thread is on, then its project and host. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                {state ? (
-                  <Fact tone={state.tone} size={font.control} max="70%">
-                    {state.text}
+                {detail ? (
+                  <Fact
+                    size={font.control}
+                    max="70%"
+                    icon={detail === branch ? <GitBranch size={11} color={c.text2} /> : undefined}
+                  >
+                    {detail}
                   </Fact>
                 ) : null}
                 {where ? (
-                  <Fact size={font.control} icon={state ? undefined : <WhereIcon size={11} color={c.text2} />} grow>
-                    {state ? `· ${where}` : where}
+                  <Fact size={font.control} icon={detail ? undefined : <WhereIcon size={11} color={c.text2} />} grow>
+                    {detail ? `· ${where}` : where}
                   </Fact>
                 ) : null}
               </View>
