@@ -10848,4 +10848,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its host is offline; act on it once it reconnects': 'Host-nya sedang offline; tindak lanjuti setelah tersambung lagi',
   // Phone polish (simpler lists, goal chip, composer).
   'Raise the turn limit, then resume': 'Naikkan batas giliran, lalu lanjutkan',
+  // Issues grouped like pull requests.
+  'Assigned to you': 'Ditugaskan ke kamu',
+  'Mentioning you or in your projects': 'Menyebut kamu atau di proyekmu',
 }

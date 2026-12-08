@@ -1,3 +1,5 @@
+import { forgeBrand } from '@ramu/shared/brands'
+import { BrandIcon } from '@/components/brand-icon'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -338,6 +340,7 @@ export function PullRequestsPage() {
         title={<span className={cn(pr.draft && 'text-muted-foreground')}>{pr.title}</span>}
         reason={
           <span className="flex min-w-0 items-baseline gap-1.5">
+            <BrandIcon brand={forgeBrand(entry.service)} size={12} className="flex-none" />
             <span
               className="min-w-0 truncate text-(--text-3)"
               title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}

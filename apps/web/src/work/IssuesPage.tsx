@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
   issueProgress,
-  issuesByTracker,
+  issuesByOwner,
   mergedIssueRows,
   type IssueRow,
   type IssueState,
@@ -13,7 +13,7 @@ import { forgeBrand } from '@ramu/shared/brands'
 import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/plugins'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { Computer } from '@ramu/shared/types'
-import { CircleDot, ExternalLink, RefreshCw, SquarePen } from '@/icons'
+import { CircleDot, ExternalLink, RefreshCw, SquarePen, UserRound, UsersRound } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
@@ -118,7 +118,7 @@ export function IssuesPage() {
   const sourceOf = (host: string) => sources.find((source) => source.host === host)
   const open = rows.find((row) => row.issue.url === selected)
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
-  const groups = issuesByTracker(shown)
+  const groups = issuesByOwner(shown)
 
   const row = (entry: IssueRow) => {
     const progress = issueProgress(entry.issue)
@@ -139,7 +139,10 @@ export function IssuesPage() {
         // the end under the time, so nothing floats in columns between them.
         reason={
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="flex-none text-(--text-3) tabular-nums">{entry.issue.key}</span>
+            <TrackerMark tracker={entry.issue.tracker} />
+            <span className="flex-none text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
+              {entry.issue.key}
+            </span>
             <span aria-hidden="true">·</span>
             <ProgressRing progress={progress} />
             <span className="flex-none">{entry.issue.status}</span>
@@ -149,7 +152,6 @@ export function IssuesPage() {
                 <span className="min-w-0 truncate">{entry.projectName}</span>
               </>
             )}
-            {entry.issue.assignedToMe && <YoursTag />}
           </span>
         }
         aside={
@@ -253,10 +255,14 @@ export function IssuesPage() {
               ))}
               {loading && !shown.length && <ContentSkeleton />}
               {groups.map((group) => (
-                <section key={group.tracker} aria-label={trackerName(group.tracker)} className="flex flex-col">
+                <section key={group.group} aria-label={ISSUE_GROUP_LABEL[group.group]()} className="flex flex-col">
                   <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
-                    <TrackerMark tracker={group.tracker} />
-                    {trackerName(group.tracker)}
+                    {group.group === 'yours' ? (
+                      <UserRound size={13} className="text-(--text-3)" aria-hidden="true" />
+                    ) : (
+                      <UsersRound size={13} className="text-(--text-3)" aria-hidden="true" />
+                    )}
+                    {ISSUE_GROUP_LABEL[group.group]()}
                     <span className="font-normal text-(--text-3) tabular-nums">{group.rows.length}</span>
                   </h2>
                   {group.rows.map(row)}
@@ -331,6 +337,11 @@ function ConnectTrackers() {
       </Button>
     </div>
   )
+}
+
+const ISSUE_GROUP_LABEL = {
+  yours: () => t('Assigned to you'),
+  others: () => t('Mentioning you or in your projects'),
 }
 
 function TrackerMark({ tracker }: { tracker: TrackedIssue['tracker'] }) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { issueProgress, issuesByTracker, mergedIssueRows, type IssueList, type TrackedIssue } from '@ramu/shared/issues'
+import { issueProgress, issuesByOwner, mergedIssueRows, type IssueList, type TrackedIssue } from '@ramu/shared/issues'
 import { workTabsShown } from '@ramu/shared/types'
 
 const issue = (url: string, updatedAt: number, projectId: string | null = null): TrackedIssue => ({
@@ -52,13 +52,14 @@ describe('Work → Issues', () => {
     ])
   })
 
-  it('groups rows by tracker in the order each first appears', () => {
-    const row = (tracker: string, url: string) => ({ issue: { ...issue(url, 0), tracker } })
-    const groups = issuesByTracker([row('jira', 'a'), row('github', 'b'), row('jira', 'c')])
-    expect(groups.map((group) => [group.tracker, group.rows.map((entry) => entry.issue.url)])).toEqual([
-      ['jira', ['a', 'c']],
-      ['github', ['b']],
+  it('groups rows assigned to the person first, then the rest, leaving out an empty group', () => {
+    const row = (url: string, assignedToMe: boolean) => ({ issue: { ...issue(url, 0), assignedToMe } })
+    const groups = issuesByOwner([row('a', false), row('b', true), row('c', false)])
+    expect(groups.map((group) => [group.group, group.rows.map((entry) => entry.issue.url)])).toEqual([
+      ['yours', ['b']],
+      ['others', ['a', 'c']],
     ])
+    expect(issuesByOwner([row('a', false)]).map((group) => group.group)).toEqual(['others'])
   })
 
   it('reads how far along an issue is from its state and the tracker’s word', () => {

@@ -198,11 +198,15 @@ export function issueProgress(issue: Pick<TrackedIssue, 'state' | 'status'>): 't
   return STARTED_ISSUE_WORDS.test(issue.status) ? 'started' : 'todo'
 }
 
-/** Issue rows grouped by the tracker they come from, in the order each tracker first appears in the list. */
-export function issuesByTracker<T extends { issue: Pick<TrackedIssue, 'tracker'> }>(
+/**
+ * Issues from every tracker in one list, grouped by what they mean for the person as pull requests are: the ones
+ * assigned to them first, then the rest (mentioning them or in their projects). Empty groups are left out.
+ */
+export function issuesByOwner<T extends { issue: Pick<TrackedIssue, 'assignedToMe'> }>(
   rows: readonly T[],
-): { tracker: string; rows: T[] }[] {
-  const groups = new Map<string, T[]>()
-  for (const row of rows) groups.set(row.issue.tracker, [...(groups.get(row.issue.tracker) ?? []), row])
-  return [...groups].map(([tracker, grouped]) => ({ tracker, rows: grouped }))
+): { group: 'yours' | 'others'; rows: T[] }[] {
+  return [
+    { group: 'yours' as const, rows: rows.filter((row) => row.issue.assignedToMe) },
+    { group: 'others' as const, rows: rows.filter((row) => !row.issue.assignedToMe) },
+  ].filter((entry) => entry.rows.length > 0)
 }
