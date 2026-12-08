@@ -5,13 +5,12 @@
 
 import { contrastRatio, mixColors } from './color'
 import { sha256Hex } from './sha256'
-import { colorRoles } from './tokens'
+import { bubbleText, colorRoles } from './colorRoles'
 import {
   BACKDROP_FORMS,
   BACKDROP_IMAGE_ID,
   backdropImages,
   canonicalBackgrounds,
-  checkBackdrop,
   parseBackgrounds,
   type ThemeBackgrounds,
 } from './themeBackdrop'
@@ -181,15 +180,10 @@ export function checkVariant(variant: ThemeVariant, name: 'light' | 'dark'): The
   return issues
 }
 
+/** Readability of the colors. Backgrounds need no check here: they are drawn as solid as each appearance needs. */
 export const checkTheme = (theme: RamuTheme): ThemeIssue[] => [
   ...checkVariant(theme.light, 'light'),
   ...checkVariant(theme.dark, 'dark'),
-  ...BACKDROP_FORMS.flatMap((form) => {
-    const backdrop = theme.backgrounds?.[form]
-    return backdrop
-      ? [...checkBackdrop(theme.light, 'light', backdrop), ...checkBackdrop(theme.dark, 'dark', backdrop)]
-      : []
-  }),
 ]
 
 export type ParsedTheme = { ok: true; theme: RamuTheme } | { ok: false; error: string }
@@ -287,6 +281,7 @@ export function cardSurface({ overlay, colors: c }: ThemeVariant): string {
 export function themeCssVariables(variant: ThemeVariant, style?: ThemeStyle): Record<string, string> {
   const c = variant.colors
   const roles = colorRoles(variant)
+  const onBubble = bubbleText(variant)
   return {
     '--window': roles.window,
     '--surface': roles.surface,
@@ -294,6 +289,9 @@ export function themeCssVariables(variant: ThemeVariant, style?: ThemeStyle): Re
     '--raised-2': cardSurface(variant),
     '--subtle': c.subtle,
     '--sunken': roles.sunken,
+    '--msg-bubble': c.bubble,
+    '--msg-bubble-text-2': onBubble.text2,
+    '--msg-bubble-text-3': onBubble.text3,
     '--code-bg': roles.code,
     '--text': roles.text,
     '--text-2': roles.text2,

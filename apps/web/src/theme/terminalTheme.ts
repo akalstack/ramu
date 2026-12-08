@@ -4,10 +4,10 @@ import type { RamuTheme, ThemeVariant } from '@ramu/shared/theme'
 import type { ResolvedAppearance } from '../appearance'
 
 const LIGHT_TERMINAL = {
-  background: '#f4f4f6',
+  background: '#f4f4f7',
   foreground: '#26262b',
   cursor: '#5b47e6',
-  cursorAccent: '#f4f4f6',
+  cursorAccent: '#f4f4f7',
   selectionBackground: '#5b47e633',
   black: '#26262b',
   red: '#c62828',
@@ -27,19 +27,22 @@ const LIGHT_TERMINAL = {
   brightWhite: '#8a8a92',
 }
 
-/** The dark theme keeps xterm's ANSI palette; the light one darkens every color that would vanish on white. */
+/**
+ * The dark theme keeps xterm's ANSI palette; the light one darkens every color that would vanish on white. Both use
+ * the code panel's own background (`--code-bg`), so the terminal and its tab bar read as one surface.
+ */
 export function terminalTheme(appearance: ResolvedAppearance, custom: RamuTheme) {
   if (isCustomTheme(custom)) {
     const colors = terminalThemeForVariant(custom[appearance], appearance)
     // Over a theme background the terminal is drawn as see-through as the code panel, like code blocks are.
-    const opacity = drawnBackdrop(custom)?.panels.code
+    const opacity = drawnBackdrop(custom, appearance)?.panels.code
     if (opacity === undefined) return colors
     const alpha = Math.round(opacity * 255)
       .toString(16)
       .padStart(2, '0')
     return { ...colors, background: `${colors.background}${alpha}` }
   }
-  if (appearance === 'dark') return { background: '#141416', cursor: '#72b4ff', selectionBackground: '#72b4ff35' }
+  if (appearance === 'dark') return { background: '#0c0c0f', cursor: '#72b4ff', selectionBackground: '#72b4ff35' }
   return LIGHT_TERMINAL
 }
 

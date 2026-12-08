@@ -1,4 +1,5 @@
 import { cardSurface, type ThemeVariant } from './theme'
+import { sunkenSurface } from './colorRoles'
 
 /** The phone's color roles, named as in `tokens.ts`. Surfaces, text and status come from the theme; fills and lines from its overlay ink. */
 export interface MobilePalette {
@@ -62,7 +63,7 @@ export function mobilePalette(variant: ThemeVariant): MobilePalette {
     surface: c.canvas,
     raised: c.raised,
     raised2: cardSurface(variant),
-    sunken: c.bubble,
+    sunken: sunkenSurface(variant),
     code: c.codeBackground,
     fill: overlay(0.06),
     hover: overlay(dark ? 0.045 : 0.04),

@@ -4,7 +4,6 @@ import { THEME_IMAGE_MAX_BYTES, themeAssets, type RamuTheme, type ThemeImages } 
 import type { ThemeIcon, ThemeIcons, ThemeableIcon } from '@ramu/shared/themeIcons'
 import {
   BACKDROP_FORMS,
-  withReadableBackgrounds,
   type ThemeBackgrounds,
   panelColor,
   readableBackdrop,
@@ -114,11 +113,11 @@ export async function keepImportedPictures(theme: RamuTheme, images: ThemeImages
   for (const [name, icon] of Object.entries(theme.icons ?? {}) as [ThemeableIcon, ThemeIcon][])
     if (await keepCarried(icon.image, images)) icons[name] = icon
   const { backgrounds: _backgrounds, icons: _icons, ...rest } = theme
-  return withReadableBackgrounds({
+  return {
     ...rest,
     ...(Object.keys(backgrounds).length && { backgrounds }),
     ...(Object.keys(icons).length && { icons }),
-  })
+  }
 }
 
 /** The longest edge a picture is kept at: sharp on a 4K screen and still small enough to sync. */
@@ -185,15 +184,15 @@ export async function preparePicture(file: Blob): Promise<{ dataUrl: string; ton
   }
 }
 
-/** A theme's desktop background as it can be drawn here, or null for solid colors. */
-export function drawnBackdrop(theme: RamuTheme): ThemeBackdrop | null {
+/** A theme's desktop background as it can be drawn here in one appearance, or null for solid colors. */
+export function drawnBackdrop(theme: RamuTheme, appearance: ResolvedAppearance): ThemeBackdrop | null {
   const backdrop = theme.backgrounds?.desktop
   if (!backdrop || reduceTransparency()) return null
   if (backdrop.source === 'window' && !canSeeThrough()) return null
   // A picture still loading, or not on this computer yet (a theme synced from another device), leaves the solid theme.
   if (backdrop.source === 'image' && !(backdrop.image && backdropImage(backdrop.image))) return null
-  // Panels never drop below the readable limit, whatever the stored numbers say.
-  return readableBackdrop(backdrop, theme.light, theme.dark)
+  // Panels never drop below the readable limit for the appearance on screen, whatever the stored numbers say.
+  return readableBackdrop(backdrop, theme[appearance])
 }
 
 let layer: HTMLDivElement | null = null
@@ -220,7 +219,7 @@ function setSeeThrough(on: boolean) {
 
 /** Writes the background onto the page, or clears it. */
 export function applyBackdrop(root: HTMLElement, theme: RamuTheme, appearance: ResolvedAppearance) {
-  const backdrop = drawnBackdrop(theme)
+  const backdrop = drawnBackdrop(theme, appearance)
   const image = backdrop?.source === 'image' && backdrop.image ? backdropImage(backdrop.image) : undefined
   // A picture that has not loaded yet shows the solid theme rather than an empty frame.
   if (!backdrop || (backdrop.source === 'image' && !image)) {

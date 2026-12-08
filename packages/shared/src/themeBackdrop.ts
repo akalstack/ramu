@@ -1,12 +1,13 @@
 /**
  * A theme's background: a picture, or on the desktop what lies behind the window, under partly see-through panels.
  * Desktop and phone each have their own, because a wide window and a tall phone need different pictures and framing.
- * Panels only become as see-through as their text allows: every check runs against the darkest and lightest color the
- * background can show, so a busy picture can never make the app unreadable.
+ * A theme stores how see-through the person wants each panel; drawing raises them only as far as the appearance on
+ * screen needs, checked against the darkest and lightest color the background can show, so a busy picture can never
+ * make the app unreadable.
  */
 
 import { contrastRatio, luminance, mixColors } from './color'
-import type { RamuTheme, ThemeIssue, ThemeRole, ThemeVariant } from './theme'
+import type { ThemeIssue, ThemeRole, ThemeVariant } from './theme'
 
 export const BACKDROP_FORMS = ['desktop', 'phone'] as const
 export type BackdropForm = (typeof BACKDROP_FORMS)[number]
@@ -196,15 +197,18 @@ export function checkBackdrop(variant: ThemeVariant, name: 'light' | 'dark', bac
 }
 
 /**
- * The same background with each panel made just opaque enough to pass in both appearances. Settings people choose are
- * kept where they already pass, so turning a slider only ever stops at the readable limit.
+ * The same background with each panel made just opaque enough to pass in the given appearances. Settings people choose
+ * are kept where they already pass, so a background is drawn as see-through as each appearance allows: a dark picture
+ * that a light theme must cover can still show through the dark theme.
  */
-export function readableBackdrop(backdrop: ThemeBackdrop, light: ThemeVariant, dark: ThemeVariant): ThemeBackdrop {
+export function readableBackdrop(backdrop: ThemeBackdrop, ...variants: ThemeVariant[]): ThemeBackdrop {
   const panels = { ...backdrop.panels }
   for (const panel of BACKDROP_PANELS) {
     const passes = (opacity: number) => {
       const trial = { ...backdrop, panels: { ...panels, [panel]: opacity } }
-      return !panelIssues(light, 'light', trial, panel).length && !panelIssues(dark, 'dark', trial, panel).length
+      return variants.every(
+        (variant) => !panelIssues(variant, variant.overlay === 'white' ? 'dark' : 'light', trial, panel).length,
+      )
     }
     if (passes(panels[panel])) continue
     // Opacity only adds the panel's own color, so readability rises with it; find the lowest passing value.
@@ -217,17 +221,6 @@ export function readableBackdrop(backdrop: ThemeBackdrop, light: ThemeVariant, d
     panels[panel] = Math.ceil(high * 100) / 100
   }
   return { ...backdrop, panels }
-}
-
-/** A theme whose backgrounds were raised to the readable limit for its current colors, after a color change. */
-export function withReadableBackgrounds(theme: RamuTheme): RamuTheme {
-  if (!theme.backgrounds) return theme
-  const backgrounds: ThemeBackgrounds = {}
-  for (const form of BACKDROP_FORMS) {
-    const backdrop = theme.backgrounds[form]
-    if (backdrop) backgrounds[form] = readableBackdrop(backdrop, theme.light, theme.dark)
-  }
-  return { ...theme, backgrounds }
 }
 
 /**

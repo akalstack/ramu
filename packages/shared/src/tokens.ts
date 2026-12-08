@@ -11,8 +11,6 @@
  *   the one looping animation (still under Reduce Motion).
  */
 
-import type { ThemeVariant } from './theme'
-
 export const TYPE_SCALE = { micro: 11, caption: 12, control: 13, body: 14, large: 16, heading: 20, hero: 28 } as const
 export const PHONE_TYPE = { title: 15, secondary: 13 } as const
 export const FONT_WEIGHTS = { regular: '400', medium: '500', semibold: '600' } as const
@@ -81,40 +79,6 @@ export const withAlpha = (hex: string, alpha: number) =>
   `${hex}${Math.round(alpha * 255)
     .toString(16)
     .padStart(2, '0')}`
-
-/**
- * Maps a theme appearance onto the roles. A theme keeps its stored roles, so every theme made before the redesign
- * draws with the same hierarchy: canvas is the surface, muted and placeholder are the second and third text, primary
- * is the accent and the theme's accent marks running work.
- */
-export function colorRoles({ overlay, colors: c }: ThemeVariant): ColorRoles {
-  const dark = overlay === 'white'
-  const ink = dark ? '#ffffff' : '#111118'
-  return {
-    window: c.window,
-    surface: c.canvas,
-    raised: c.raised,
-    sunken: c.bubble,
-    code: c.codeBackground,
-    text: c.text,
-    text2: c.muted,
-    text3: c.placeholder,
-    line: withAlpha(ink, dark ? 0.07 : 0.08),
-    line2: withAlpha(ink, dark ? 0.12 : 0.13),
-    hover: withAlpha(ink, dark ? 0.045 : 0.04),
-    selected: withAlpha(ink, dark ? 0.075 : 0.06),
-    accent: c.primary,
-    onAccent: c.primaryInk,
-    run: c.accent,
-    need: c.warn,
-    ok: c.ok,
-    bad: c.bad,
-    runWash: withAlpha(c.accent, dark ? 0.16 : 0.1),
-    needWash: withAlpha(c.warn, dark ? 0.14 : 0.12),
-    okWash: withAlpha(c.ok, dark ? 0.1 : 0.08),
-    badWash: withAlpha(c.bad, dark ? 0.1 : 0.07),
-  }
-}
 
 /** The colour a status glyph draws with. */
 export function statusColor(roles: Pick<ColorRoles, 'run' | 'need' | 'bad' | 'ok' | 'text3'>, status: StatusKind) {

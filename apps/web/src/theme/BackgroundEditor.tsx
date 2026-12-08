@@ -79,10 +79,10 @@ export function BackgroundEditor({ draft, onChange }: { draft: RamuTheme; onChan
   const [raised, setRaised] = useState(false)
 
   const write = (next: ThemeBackdrop | undefined) => {
-    const readable = next && readableBackdrop(next, draft.light, draft.dark)
-    setRaised(!!next && !!readable && panelsKey(next) !== panelsKey(readable))
-    const backgrounds = { ...draft.backgrounds, [form]: readable }
-    if (!readable) delete backgrounds[form]
+    // Kept as chosen; each appearance is drawn only as solid as its own colors need.
+    setRaised(!!next && panelsKey(next) !== panelsKey(readableBackdrop(next, draft.light, draft.dark)))
+    const backgrounds = { ...draft.backgrounds, [form]: next }
+    if (!next) delete backgrounds[form]
     const theme: RamuTheme = { ...draft, backgrounds }
     if (!Object.keys(backgrounds).length) delete theme.backgrounds
     onChange(theme)

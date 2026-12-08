@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { bubbleText, sunkenSurface } from '../src/colorRoles'
 import {
   DEFAULT_DARK,
   DEFAULT_LIGHT,
@@ -135,5 +136,29 @@ describe('theme files', () => {
     expect((await importThemeFile('x'.repeat(THEME_FILE_MAX_BYTES + 1))).ok).toBe(false)
     expect((await importThemeFile('{nope')).ok).toBe(false)
     expect((await importThemeFile(JSON.stringify({ ...DEFAULT_THEME, schema: 9 }))).ok).toBe(false)
+  })
+})
+
+describe('a strongly colored message bubble', () => {
+  const orange = {
+    ...DEFAULT_DARK,
+    colors: { ...DEFAULT_DARK.colors, bubble: '#6b2a0c', muted: '#a3a6bd', placeholder: '#7a809c' },
+  }
+
+  it('keeps the default bubble as the recessed surface', () => {
+    expect(sunkenSurface(DEFAULT_DARK)).toBe(DEFAULT_DARK.colors.bubble)
+    expect(sunkenSurface(DEFAULT_LIGHT)).toBe(DEFAULT_LIGHT.colors.bubble)
+  })
+
+  it('gives wells a quiet surface and keeps secondary text readable on the bubble', () => {
+    const sunken = sunkenSurface(orange)
+    expect(sunken).not.toBe(orange.colors.bubble)
+    expect(contrastRatio(orange.colors.muted, sunken)).toBeGreaterThanOrEqual(4.5)
+    const { text2, text3 } = bubbleText(orange)
+    expect(contrastRatio(text2, orange.colors.bubble)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(text3, orange.colors.bubble)).toBeGreaterThanOrEqual(3)
+    const variables = themeCssVariables(orange)
+    expect(variables['--msg-bubble']).toBe('#6b2a0c')
+    expect(variables['--sunken']).toBe(sunken)
   })
 })
