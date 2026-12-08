@@ -29,7 +29,7 @@ export function StatusGlyph({
   const name = label === undefined ? t(STATUS_LABELS[status]) : label
   return (
     <span
-      className={cn('status-glyph inline-grid flex-none place-items-center', className)}
+      className={cn('status-glyph inline-grid flex-none place-items-center leading-none [&>svg]:block', className)}
       data-status={status}
       style={{ width: size, height: size }}
       {...(name ? { role: 'img', 'aria-label': name, title: name } : { 'aria-hidden': true })}
