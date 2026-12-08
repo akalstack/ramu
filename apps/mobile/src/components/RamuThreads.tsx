@@ -3,7 +3,7 @@ import { Pressable } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { RamuTopic } from '@ramu/shared/types'
 import { isRamuChat } from '@ramu/shared/workThreads'
-import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
+import { chatThreadGroups, chatThreadSummary } from '@ramu/shared/chat/chatThreads'
 import { Layers } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { Disclosure } from './Motion'
@@ -17,8 +17,8 @@ import { SectionLabel, Sheet, SHEET_SETTLE_MS, T } from './ui'
 
 /**
  * The threads the chat on screen looks after, as the desktop lists them beside it: a topic's own threads, or for the main
- * chat the ones no topic holds. One pill with their count sits with the chat's other activity, so it adds no row, and
- * opens them in a sheet, grouped as on the desktop: Needs you, Running, then Finished folded into one line. Picking one
+ * chat the ones no topic holds. One pill saying how many run and how many need the person sits with the chat's other
+ * activity, so it adds no row, and opens them in a sheet, grouped as on the desktop: Needs you, Running, then Finished folded into one line. Picking one
  * opens that thread.
  */
 export function RamuThreads({
@@ -46,7 +46,7 @@ export function RamuThreads({
       : own.filter((chat) => !held.has(chat.taskId))
     return chatThreadGroups(mine)
   }, [store.chats, computerId, topic, topics])
-  const count = groups.reduce((sum, group) => sum + group.threads.length, 0)
+  const summary = chatThreadSummary(groups)
   // The sheet closes before the thread opens, so the thread is not drawn under a sheet on its way out.
   const picker = useMemo(
     () => ({
@@ -58,8 +58,8 @@ export function RamuThreads({
     }),
     [router],
   )
-  if (!count) return null
-  const label = count === 1 ? say('1 thread') : say('{0} threads', { 0: count })
+  if (!summary.length) return null
+  const label = summary.map((part) => say(part.text, part.values)).join(' · ')
   return (
     <>
       <ActivityPill icon={Layers} label={label} onPress={() => setOpen(true)} />
