@@ -38,7 +38,7 @@ import { TranscriptList } from './agent/components/TranscriptList'
 import { SENT_ROW, savedAnchor, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
 import { useSentRows } from './agent/hooks/useSentRows'
 import type { FileContext } from '@ramu/shared/types'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
@@ -201,6 +201,12 @@ const rememberNextMessages = (sessionId: string, at: number, list: string[]) => 
   shownNextMessages.set(sessionId, { at, list })
   // Only the threads opened lately are kept.
   if (shownNextMessages.size > 50) shownNextMessages.delete(shownNextMessages.keys().next().value!)
+}
+
+const pageVisible = () => globalThis.document?.visibilityState !== 'hidden'
+function subscribePageVisibility(changed: () => void) {
+  globalThis.document?.addEventListener('visibilitychange', changed)
+  return () => globalThis.document?.removeEventListener('visibilitychange', changed)
 }
 
 export const AgentView = memo(function AgentView({
@@ -503,10 +509,15 @@ export const AgentView = memo(function AgentView({
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
   const stopCommand = (command: BackgroundCommand, force: boolean) => setStopping({ command, force })
   const working = session?.state === 'running' || session?.state === 'starting'
-  // A predicted next message, asked for only while this thread is open and its last turn ended cleanly.
+  // A predicted next message, asked for only while this thread is on screen and its last turn ended cleanly: a view kept
+  // for a quick switch back, or a window in the background, asks nothing. The host makes one per turn for every device.
+  const pageShown = useSyncExternalStore(subscribePageVisibility, pageVisible, () => true)
   const nextPoint = useMemo(
-    () => (session && !viewOnly && !hydrating ? (nextMessagePoint(events, session.state)?.at ?? null) : null),
-    [events, session, viewOnly, hydrating],
+    () =>
+      session && !viewOnly && !hydrating && visible && pageShown
+        ? (nextMessagePoint(events, session.state)?.at ?? null)
+        : null,
+    [events, session, viewOnly, hydrating, visible, pageShown],
   )
   const [nextMessages, setNextMessages] = useState<string[]>()
   useEffect(() => {

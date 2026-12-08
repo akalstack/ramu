@@ -13,7 +13,16 @@ import { quoteRow } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
-import { Alert, Platform, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native'
+import {
+  Alert,
+  AppState,
+  Platform,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -498,11 +507,23 @@ export function ChatView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [focused, hasNotice, chat?.id] by design; the values it reads beyond these are current as of that run
   }, [focused, hasNotice, chat?.id])
   const viewer = computer?.access === 'viewer'
-  // A predicted next message, asked for only while this thread is open and its agent is idle; the host decides
-  // whether the turn ended cleanly and answers once per turn.
+  // A predicted next message, asked for only while this thread is on screen with the app in front and its agent idle: a
+  // screen under another one, or the app in the background, asks nothing. The host decides whether the turn ended
+  // cleanly and makes one per turn for every device.
   const [nextMessages, setNextMessages] = useState<string[]>()
+  const [onScreen, setOnScreen] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setOnScreen(AppState.currentState === 'active')
+      const app = AppState.addEventListener('change', (state) => setOnScreen(state === 'active'))
+      return () => {
+        app.remove()
+        setOnScreen(false)
+      }
+    }, []),
+  )
   const nextKey =
-    chat?.sessionId && chat.executionState === 'idle' && !viewer && store.isOnline(chat.computerId)
+    onScreen && chat?.sessionId && chat.executionState === 'idle' && !viewer && store.isOnline(chat.computerId)
       ? `${chat.sessionId}:${chat.items.length}`
       : null
   useEffect(() => {
