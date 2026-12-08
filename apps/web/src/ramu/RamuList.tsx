@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { StatusGlyph } from '@/components/status-glyph'
 import {
   DndContext,
@@ -52,7 +52,8 @@ import { ownHostId } from '../hosts'
 import { TopicNameDialog, useTopicCalls, useTopicMenu } from './TopicTabs'
 import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
 import { openTopicDraft } from './topicDraft'
-import { ramuHosts } from './hostGroups'
+import { moveHost, ramuHosts } from './hostGroups'
+import { deviceStorage } from '../deviceStorage'
 import { dropFolder, dropTopic } from './topicLayout'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 
@@ -77,8 +78,11 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
   useLanguage()
   const host = useHost()
   const own = ownHostId()
-  const hosts = ramuHosts(useComputers()?.computers ?? [], own)
+  const [order, setOrder] = useHostOrder()
+  const hosts = ramuHosts(useComputers()?.computers ?? [], own, order)
   const many = hosts.length > 1
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+  const ids = hosts.map((entry) => entry.id)
   const { model } = useNeedsYouModel({ everyHost: true })
   const [query, setQuery] = useState('')
   const shown = (name: string) => (
@@ -97,15 +101,81 @@ export function RamuList({ topics, topic }: { topics: RamuTopic[]; topic: RamuTo
       <div className="pb-1.5">
         <SearchField value={query} onChange={setQuery} label={t('Filter chats and threads')} size="sm" />
       </div>
-      {hosts.some((entry) => entry.id === host.id)
-        ? hosts.map((entry) =>
-            entry.id === host.id ? (
-              shown(entry.name)
-            ) : (
-              <OtherHostChats key={entry.id} host={entry} counts={topicNeedsYou(model, entry.id)} query={query} />
-            ),
-          )
-        : shown(t('This host'))}
+      {hosts.some((entry) => entry.id === host.id) ? (
+        // With several hosts each group's title drags it to another place in the list; the order stays on this device.
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={({ active, over }) => {
+            if (over && active.id !== over.id) setOrder(moveHost(ids, String(active.id), String(over.id)))
+          }}
+        >
+          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+            {hosts.map((entry) => (
+              <SortableHost key={entry.id} id={entry.id} disabled={!many}>
+                {entry.id === host.id ? (
+                  shown(entry.name)
+                ) : (
+                  <OtherHostChats host={entry} counts={topicNeedsYou(model, entry.id)} query={query} />
+                )}
+              </SortableHost>
+            ))}
+          </SortableContext>
+        </DndContext>
+      ) : (
+        shown(t('This host'))
+      )}
+    </div>
+  )
+}
+
+/** Where the person dragged the host groups, kept on this device (every window here follows). */
+const HOST_ORDER_KEY = 'ramu.chats.host-order'
+
+function readHostOrder(): string[] {
+  try {
+    const value: unknown = JSON.parse(deviceStorage.getItem(HOST_ORDER_KEY) ?? '[]')
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function useHostOrder(): [string[], (order: string[]) => void] {
+  const [order, setOrder] = useState(readHostOrder)
+  useEffect(
+    () =>
+      deviceStorage.subscribe((key) => {
+        if (key === HOST_ORDER_KEY) setOrder(readHostOrder())
+      }),
+    [],
+  )
+  const save = (next: string[]) => {
+    setOrder(next)
+    try {
+      deviceStorage.setItem(HOST_ORDER_KEY, JSON.stringify(next))
+    } catch {
+      /* Kept for this session. */
+    }
+  }
+  return [order, save]
+}
+
+/** The drag handlers for a host group's title, from the group it sits in. */
+const HostHandle = createContext<HTMLAttributes<HTMLDivElement> | undefined>(undefined)
+
+/** One host's group in the list, dragged by its title to another place. */
+function SortableHost({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
+  const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id, disabled })
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn('relative', isDragging && 'z-10 opacity-80')}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      <HostHandle.Provider value={disabled ? undefined : { ...attributes, ...listeners, role: undefined }}>
+        {children}
+      </HostHandle.Provider>
     </div>
   )
 }
@@ -141,7 +211,7 @@ function MainChatRow({ waiting, selected, onOpen }: { waiting: boolean; selected
 const CHAT_ROW_CLASS = 'sticky top-8 z-[1] bg-(--sidebar)'
 
 /** The indent of a chat's threads under its row. */
-const THREADS_UNDER_CLASS = 'flex flex-col gap-0.5 pl-4 empty:hidden'
+const THREADS_UNDER_CLASS = 'flex flex-col gap-0.5 pt-1 pl-4 empty:hidden'
 
 /** The quiet label over a host's Channels, inside its group. */
 function ChannelsLabel() {
@@ -163,6 +233,7 @@ const hostTitle = (host: Computer) => (host.status === 'offline' ? t('{0} · off
 function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostCounts; query: string }) {
   useLanguage()
   const { select } = useHostSelection()
+  const handle = useContext(HostHandle)
   // The host's threads from its store once loaded, else from its last known overview, so they list before it is opened.
   const source = useHostThreads([host])[0]!
   const all = useRamuTopics(host.id, host.status !== 'offline').data ?? []
@@ -206,6 +277,7 @@ function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostC
     <ListGroup
       id={`chats:${host.id}`}
       sticky
+      handle={handle}
       title={hostTitle(host)}
       icon={Monitor}
       actions={
@@ -259,6 +331,7 @@ function HostChats({
   useLanguage()
   const host = useHost()
   const ws = useWorkspace()
+  const handle = useContext(HostHandle)
   // The sidebar stays in every place, so a chat shows as chosen only while Ramu's chat is the page on screen; a thread
   // opened from the list below (or from a chat) takes the center, and choosing a chat puts the chat back.
   const onRamu = sectionOf(ws.ui.sidebar) === 'ramu'
@@ -380,6 +453,7 @@ function HostChats({
         <ListGroup
           id={`chats:${host.id}`}
           sticky
+          handle={handle}
           title={title}
           icon={many ? Monitor : undefined}
           actions={!viewOnly && <NewTopicButton label={t('New topic')} onClick={() => newTopic()} />}

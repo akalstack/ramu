@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ComponentProps, type HTMLAttributes, type ReactNode } from 'react'
 import { StatusGlyph } from '@/components/status-glyph'
 import { createPortal } from 'react-dom'
 import type { Section } from '@ramu/shared/sections'
@@ -99,6 +99,7 @@ export function ListGroup({
   children,
   actions,
   sticky = false,
+  handle,
 }: {
   id: string
   title: string
@@ -108,6 +109,8 @@ export function ListGroup({
   actions?: ReactNode
   /** The title stays at the top while the group's rows scroll under it (32px tall, for rows sticking beneath it). */
   sticky?: boolean
+  /** Drag handlers for the title, when the whole group can be dragged to another place in its list. */
+  handle?: HTMLAttributes<HTMLDivElement>
 }) {
   const { open, setOpen } = useSharedSidebarSection(`section:list:${id}`)
   const head = (
@@ -124,7 +127,13 @@ export function ListGroup({
   )
   return (
     <div>
-      {sticky ? <div className="sticky top-0 z-[2] bg-(--sidebar)">{head}</div> : head}
+      {sticky || handle ? (
+        <div {...handle} className={cn(sticky && 'sticky top-0 z-[2] bg-(--sidebar)', handle && 'touch-none')}>
+          {head}
+        </div>
+      ) : (
+        head
+      )}
       <Collapse open={open} id={`list-${id}`} className="flex flex-col gap-0.5">
         {children}
       </Collapse>
