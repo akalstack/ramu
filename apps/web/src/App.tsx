@@ -31,7 +31,6 @@ import {
   Archive,
   Files,
   GitBranch,
-  MessageCircle,
   Pencil,
   PanelLeftClose,
   PanelLeftOpen,
@@ -1236,9 +1235,6 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
     >
       <div className="header-center">
         {task && <ChatBreadcrumb task={task} />}
-        {(starting || task) && (
-          <MessageCircle size={16} className="relative -top-px text-muted-foreground" aria-hidden="true" />
-        )}
         {starting && (
           <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
             {t('New thread')}
@@ -1279,13 +1275,21 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
             </span>
           ))}
         {task && !renaming && (
+          // The branch gives way before the title does: it shrinks three times as fast and keeps at least its icon.
           <CheckoutChip
             task={task}
             bindings={ws.bindings[task.id] ?? []}
-            className="no-drag [-webkit-app-region:no-drag]"
+            className="no-drag max-w-48 min-w-10 flex-[0_3_auto] [-webkit-app-region:no-drag]"
           />
         )}
-        {task && !renaming && <LifecycleChip task={task} className="no-drag [-webkit-app-region:no-drag]" />}
+        {/* The state as a coloured word, as the lists say it, not a filled pill. */}
+        {task && !renaming && (
+          <LifecycleChip
+            task={task}
+            size="caption"
+            className="no-drag bg-transparent px-0 py-0 [-webkit-app-region:no-drag]"
+          />
+        )}
         {task && !renaming && <ThreadProgress task={task} readOnly={viewOnly} />}
         {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
         {task && !renaming && <ShowInLink task={task} />}

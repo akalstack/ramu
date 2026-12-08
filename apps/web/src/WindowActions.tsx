@@ -152,9 +152,7 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
         >
           <Play size={14} />
         </Button>
-        <Button variant="ghost" size="icon-xs" aria-label={t('Manage actions')} onClick={() => setManaging(true)}>
-          <Settings2 />
-        </Button>
+        {/* Nothing saved yet means nothing to manage: Manage actions waits in the actions menu until there is one. */}
         {dialog}
       </>
     )
