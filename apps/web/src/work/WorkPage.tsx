@@ -188,10 +188,11 @@ function NewThreadMenu({ sources, computers }: { sources: HostThreads[]; compute
       align="end"
       items={items}
       menuClassName="max-h-[60vh] overflow-auto"
-      className="flex h-6 min-h-6 items-center gap-1.5 rounded-(--radius-s) bg-hover px-2 text-caption font-medium text-foreground hover:bg-(--selected)"
+      // The mockup's small secondary button, as New routine is: cn keeps a text size only written as a length.
+      className="flex h-6 min-h-6 items-center gap-1.5 rounded-(--radius-chip) bg-hover px-2 text-[length:var(--font-caption)] font-medium text-foreground hover:bg-fill-hover"
       icon={
         <>
-          <Plus size={14} aria-hidden />
+          <Plus size={13} aria-hidden />
           {t('New thread')}
         </>
       }

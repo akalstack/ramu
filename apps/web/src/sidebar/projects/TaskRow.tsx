@@ -637,7 +637,7 @@ export function TaskRow({
             </span>
           )}
           {subthreads && <SubthreadsToggle {...subthreads} />}
-          <span className="ml-auto flex flex-none items-center gap-1">
+          <span className="flex flex-none items-center gap-1">
             {markers}
             {agents}
           </span>

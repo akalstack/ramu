@@ -10,7 +10,6 @@ import {
   Clock,
   GitMerge,
   GitPullRequest,
-  Laptop,
   LoaderCircle,
   X,
   type LucideIcon,
@@ -347,18 +346,8 @@ function PullRequestRow({
       onClick={onOpen}
       lead={<GitPullRequest size={14} aria-hidden />}
       title={`#${row.pr.number} ${row.pr.title}`}
-      reason={detail}
-      aside={
-        <>
-          <span className="w-32 truncate">{row.projectName}</span>
-          {hostName && (
-            <span className="flex w-[92px] items-center gap-1.5 overflow-hidden">
-              <Laptop size={12} className="flex-none" aria-hidden />
-              <span className="truncate">{hostName}</span>
-            </span>
-          )}
-        </>
-      }
+      // The second line reads as a thread row's does: what it waits on, then where it is.
+      reason={[detail, row.projectName, hostName].filter(Boolean).join(' · ')}
       meta={timeAgo(row.pr.updatedAt)}
     />
   )
