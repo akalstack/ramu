@@ -17,7 +17,6 @@ import { NO_AGENT_CREDITS_GUIDANCE } from '@ramu/shared/workspace/agentCredits'
 it.each(['async', 'blocking'] as const)('explains free-text-only questions with %s questions enabled', (questions) => {
   const sections: GuidanceSections = {
     questions,
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -30,7 +29,6 @@ it.each(['async', 'blocking'] as const)('explains free-text-only questions with 
 it('adds the selected integrated-browser policy without claiming native tools were suppressed', () => {
   const sections: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -47,7 +45,6 @@ it('adds the selected integrated-browser policy without claiming native tools we
 it('asks every agent to leave its credits out of commits and pull requests when the person removes them', () => {
   const sections: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -61,7 +58,6 @@ it('asks every agent to leave its credits out of commits and pull requests when 
 it('leaves staging to the agent, with no rule against committing everything', () => {
   const guidance = sessionGuidance({
     questions: 'async',
-    background: true,
     advisor: true,
     goal: null,
     memory: undefined,
@@ -75,7 +71,6 @@ it('leaves staging to the agent, with no rule against committing everything', ()
 it('keeps the artifact guide under a provider’s own tool search, pointing at that search instead of tool_search', () => {
   const sections: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -123,7 +118,6 @@ it('serves a guide on demand, listed even when other tools are deferred, and onl
 it('tells only threads that can watch a pull request to wait for it that way', () => {
   const sections: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -137,7 +131,6 @@ it('tells only threads that can watch a pull request to wait for it that way', (
 it("names in Ramu's chat guidance only the thread and search tools the chat has", () => {
   const base: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -156,7 +149,6 @@ it("names in Ramu's chat guidance only the thread and search tools the chat has"
 it('asks every agent to describe its shell commands, so activity names the step rather than the command', () => {
   const sections: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -169,7 +161,6 @@ it('asks every agent to describe its shell commands, so activity names the step 
 it('has threads end delivered work with thread_done, and Ramu’s chat archive only when the person asks', () => {
   const base: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,
@@ -191,7 +182,6 @@ it('has threads end delivered work with thread_done, and Ramu’s chat archive o
 it('lets Ramu’s chat use subagents for reading and research only, and sends project changes and long work to threads', () => {
   const base: GuidanceSections = {
     questions: 'native',
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,

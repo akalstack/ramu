@@ -284,7 +284,6 @@ export const appPreferences = z.object({
   asyncQuestions: z.boolean().default(true),
   suggestNextMessage: z.boolean().default(true),
   suggestTools: z.boolean().default(true),
-  autoBackgroundSeconds: z.number().int().min(0).max(3600).default(60),
   providerBinaries: providerBinaries.default({}),
   providerUpdateChecks: z.boolean().default(true),
   appUpdateChecks: z.boolean().default(true),

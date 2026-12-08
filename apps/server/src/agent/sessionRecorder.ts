@@ -65,9 +65,6 @@ export class SessionRecorder {
   /** What allowing each guarded request lets through for its thread, by request id, until it is answered. */
   private readonly guardGrants = new Map<string, { cwd: string; grants: string[] }>()
 
-  /** Timers that move a long foreground command to the background, by session and tool use id. */
-  private readonly autoBackground = new Map<string, Map<string, NodeJS.Timeout>>()
-
   /**
    * Replies and thoughts still being written, by session and message. Each goes out a whole Markdown block at a time,
    * whatever pieces its provider streams, so every client shows complete paragraphs, list items, tables and code
@@ -355,9 +352,7 @@ export class SessionRecorder {
       const tools = this.activeTools.get(id) ?? new Set<string>()
       tools.add(recorded.toolUseId)
       this.activeTools.set(id, tools)
-      if (recorded.name === 'Bash') this.armAutoBackground(id, recorded.toolUseId)
     } else if (recorded.kind === 'tool-result' && !recorded.running) {
-      this.disarmAutoBackground(id, recorded.toolUseId)
       const tools = this.activeTools.get(id)
       tools?.delete(recorded.toolUseId)
       if (!tools?.size) {
@@ -481,35 +476,6 @@ export class SessionRecorder {
     })
   }
 
-  private armAutoBackground(id: string, toolUseId: string): void {
-    const seconds = this.host.preferences()?.autoBackgroundSeconds ?? 0
-    if (!seconds || !this.host.live.has(id)) return
-    const timers = this.autoBackground.get(id) ?? new Map<string, NodeJS.Timeout>()
-    this.autoBackground.set(id, timers)
-    const fire = (): void => {
-      const live = this.host.live.get(id)
-      if (!live) return
-      // A command waiting for approval has not started yet; count from when the user answers.
-      if (this.host.get(id).state === 'needs-input') {
-        timers.set(toolUseId, setTimeout(fire, seconds * 1000).unref())
-        return
-      }
-      timers.delete(toolUseId)
-      void live.query.backgroundTasks(toolUseId).catch(() => {})
-    }
-    timers.set(toolUseId, setTimeout(fire, seconds * 1000).unref())
-  }
-
-  private disarmAutoBackground(id: string, toolUseId?: string): void {
-    const timers = this.autoBackground.get(id)
-    if (!timers) return
-    for (const key of toolUseId ? [toolUseId] : [...timers.keys()]) {
-      clearTimeout(timers.get(key))
-      timers.delete(key)
-    }
-    if (!timers.size) this.autoBackground.delete(id)
-  }
-
   setState(id: string, state: AgentSessionState): void {
     // A turn that ended, stopped or waits on the person has nothing more to add to its replies.
     if (state !== 'running' && state !== 'starting') this.releaseText(id)
@@ -525,7 +491,6 @@ export class SessionRecorder {
     }
     if (['idle', 'failed', 'stopped'].includes(state)) {
       this.activeTools.delete(id)
-      this.disarmAutoBackground(id)
     }
     this.db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(state, id)
     // A turn a restart interrupted is over once the session moves on: it resumed, was stopped or failed.

@@ -516,7 +516,6 @@ export class SessionProcess {
           : pins.asyncQuestions
             ? 'async'
             : 'blocking',
-        background: (this.host.preferences()?.autoBackgroundSeconds ?? 1) !== 0,
         backgroundWait: tracksBackgroundCommands(s),
         advisor: pins.advisor,
         secrets: !s.parentId,

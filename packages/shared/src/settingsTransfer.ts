@@ -68,7 +68,6 @@ export const TRANSFER_GROUPS = [
       'asyncQuestions',
       'suggestNextMessage',
       'suggestTools',
-      'autoBackgroundSeconds',
       'goals',
       'intelligence',
       'memory',

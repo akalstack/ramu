@@ -927,37 +927,7 @@ describe('AgentService', () => {
     await expect(svc.backgroundTool(s.id, 'toolu_1')).rejects.toThrow('Only a running Claude thread')
   })
 
-  it('moves a slow foreground command to the background after the threshold, unless it is off or the command has finished', async () => {
-    vi.useFakeTimers()
-    try {
-      const backgroundTasks = vi.fn(async () => true)
-      const svc = new AgentService(db, () => {}, ((args: Parameters<QueryFn>[0]) =>
-        Object.assign(demoQuery(args), { backgroundTasks })) as QueryFn)
-      const s = svc.start('t', scopeOf(cwd), 'hello', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
-      const record = (event: AgentEvent) =>
-        (svc as unknown as { record(id: string, event: AgentEvent): void }).record(s.id, event)
-      expect(DEFAULT_APP_PREFERENCES.autoBackgroundSeconds).toBe(60)
-      // Off: nothing is scheduled.
-      svc.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, autoBackgroundSeconds: 0 })
-      record({ kind: 'tool-use', toolUseId: 'off', name: 'Bash', summary: 'sleep 99' })
-      await vi.advanceTimersByTimeAsync(600_000)
-      expect(backgroundTasks).not.toHaveBeenCalled()
-      svc.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, autoBackgroundSeconds: 30 })
-      record({ kind: 'tool-use', toolUseId: 'slow', name: 'Bash', summary: 'npm test' })
-      record({ kind: 'tool-use', toolUseId: 'quick', name: 'Bash', summary: 'ls' })
-      record({ kind: 'tool-use', toolUseId: 'read', name: 'Read', summary: 'a.ts' })
-      record({ kind: 'tool-result', toolUseId: 'quick', isError: false, summary: 'ok' })
-      await vi.advanceTimersByTimeAsync(29_000)
-      expect(backgroundTasks).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(2_000)
-      expect(backgroundTasks.mock.calls).toEqual([['slow']])
-      svc.stopAll()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('tells agents to background long commands unless auto-background is off', async () => {
+  it('tells every agent to background long commands', async () => {
     const seen: string[] = []
     const capture = ((args: Parameters<QueryFn>[0]) => {
       const prompt = args.options?.systemPrompt
@@ -966,16 +936,11 @@ describe('AgentService', () => {
     }) as QueryFn
     const svc = new AgentService(db, () => {}, capture)
     svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
-    const first = svc.start('t', scopeOf(cwd), 'one', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
+    svc.start('t', scopeOf(cwd), 'one', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
     await until(() => seen.length === 1)
-    await until(() => svc.get(first.id).state === 'idle')
-    svc.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, autoBackgroundSeconds: 0 })
-    svc.start('t2', scopeOf(cwd), 'two', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
-    await until(() => seen.length === 2)
     expect(seen[0]).toContain('Long-running commands')
-    expect(seen[1]).not.toContain('Long-running commands')
-    expect(seen[1]).toContain('ask_user')
-    expect(seen.every((instructions) => instructions.includes(USER_MESSAGE_PREAMBLE))).toBe(true)
+    expect(seen[0]).not.toContain('Ramu itself moves')
+    expect(seen[0]).toContain(USER_MESSAGE_PREAMBLE)
     svc.stopAll()
   })
 
@@ -1009,7 +974,6 @@ describe('AgentService', () => {
     svc.preferences = () => ({
       ...DEFAULT_APP_PREFERENCES,
       asyncQuestions: false,
-      autoBackgroundSeconds: 0,
       goals: { mode: 'manual', maxTurns: 10 },
     })
     const session = svc.start('t', scopeOf(cwd), 'initial', {

@@ -144,15 +144,6 @@ const checkEvery = (hours: Value) =>
   hours === 1 ? 'Every hour' : hours === 24 ? 'Once a day' : `Every ${String(hours)} hours`
 const quietDays = (n: Value) => (n === 1 ? '1 day' : `${String(n)} days`)
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
-const afterSeconds = (n: Value) =>
-  n === 0
-    ? 'Never'
-    : n === 60
-      ? 'After 1 minute'
-      : Number(n) > 60
-        ? `After ${Number(n) / 60} minutes`
-        : `After ${n} seconds`
-
 /** The desktop's rows that make sense on a phone, in the desktop's order and wording. Heavy editors stay on the desktop. */
 export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   git: [
@@ -384,15 +375,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
           words:
             'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
-        },
-        {
-          kind: 'choice',
-          path: 'autoBackgroundSeconds',
-          advanced: true,
-          title: 'Move slow commands to background',
-          help: 'Let the agent keep working when a command runs longer than this.',
-          words: 'background long running slow dev server watcher build test shell command async timeout seconds',
-          options: choice([0, 30, 60, 120, 300], afterSeconds),
         },
         {
           kind: 'toggle',

@@ -450,25 +450,20 @@ test('each provider can override the agent browser, and Use default removes its 
 })
 
 test('tuning rows sit under Advanced and keep their group, while the rest of the page stays in view', () => {
-  const settings = [
-    setting('cleanupArchivedDays', 0),
-    setting('autoBackgroundSeconds', 60),
-    setting('resumeChatsOnRestart', true),
-  ]
+  const settings = [setting('cleanupArchivedDays', 0), setting('resumeChatsOnRestart', true)]
   const { main, advanced } = splitAdvanced(visibleGroups('threads', settings))
   const paths = (groups) => groups.flatMap((group) => group.rows.map((row) => row.path))
   assert.deepEqual(paths(main), ['resumeChatsOnRestart'])
-  assert.deepEqual(paths(advanced), ['autoBackgroundSeconds', 'cleanupArchivedDays'])
+  assert.deepEqual(paths(advanced), ['cleanupArchivedDays'])
   assert.deepEqual(
     advanced.map((group) => group.title),
-    ['While agents work', 'Thread history'],
+    ['Thread history'],
   )
 })
 
 test("a page's Reset defaults puts back only rows that differ from the host's advertised defaults", () => {
   const settings = [
     setting('cleanupArchivedDays', 7, { type: 'integer', default: 90 }),
-    setting('autoBackgroundSeconds', 30, { type: 'integer' }),
     setting('defaultAutoFallback', false, { type: 'boolean', default: true }),
     setting('fallback.autoResume', false, { type: 'boolean', default: true }),
   ]

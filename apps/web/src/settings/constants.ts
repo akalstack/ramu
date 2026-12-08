@@ -61,7 +61,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'asyncQuestions',
     'suggestNextMessage',
     'suggestTools',
-    'autoBackgroundSeconds',
     'cleanupArchivedDays',
   ],
   git: [

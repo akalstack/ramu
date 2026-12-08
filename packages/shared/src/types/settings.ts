@@ -150,8 +150,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   suggestNextMessage: boolean
   /** Suggest a tool in a thread when what it does clearly matches one that isn't on. */
   suggestTools: boolean
-  /** Seconds a Claude command may run in the foreground before Ramu moves it to the background; 0 leaves it to the agent. */
-  autoBackgroundSeconds: number
   providerBinaries: ProviderConfiguration
   providerUpdateChecks: boolean
   appUpdateChecks: boolean
@@ -249,7 +247,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   asyncQuestions: true,
   suggestNextMessage: true,
   suggestTools: true,
-  autoBackgroundSeconds: 60,
   providerBinaries: {},
   providerUpdateChecks: true,
   appUpdateChecks: true,

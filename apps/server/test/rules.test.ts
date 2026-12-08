@@ -124,7 +124,6 @@ it('removing a project removes only its rules, and removing a rule drops its his
 it('puts the rules section after the other guidance and omits it when empty', () => {
   const base = {
     questions: 'native' as const,
-    background: false,
     advisor: false,
     goal: null,
     memory: undefined,

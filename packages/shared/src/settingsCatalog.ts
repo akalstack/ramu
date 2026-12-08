@@ -430,14 +430,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
-    title: 'Move slow commands to background',
-    path: 'autoBackgroundSeconds',
-    help: 'Let the agent keep working when a command runs longer than this.',
-    words:
-      'background long running slow dev server watcher build test shell command async auto automatic timeout seconds',
-  },
-  {
-    section: 'threads',
     title: 'Keep working while asking questions',
     path: 'asyncQuestions',
     help: 'Let the agent continue independent work while it waits for your answer or for an MCP connector call you approve. Applies when a thread starts or restarts.',
