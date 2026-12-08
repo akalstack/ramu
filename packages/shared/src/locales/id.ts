@@ -10851,4 +10851,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   // Issues grouped like pull requests.
   'Assigned to you': 'Ditugaskan ke kamu',
   'Mentioning you or in your projects': 'Menyebut kamu atau di proyekmu',
+  // Host switcher: what waits on other hosts.
+  '{0} on {1} hosts': '{0} di {1} host',
 }

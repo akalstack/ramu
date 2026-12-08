@@ -23,8 +23,7 @@ import { originOfSection } from '@ramu/shared/navigation'
 import { sectionOf } from '@ramu/shared/sections'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
-import { CHIP_CLASS } from '@/components/button-classes'
-import { ChevronRight, Ellipsis, Folder, Hash, MessagesSquare, Plus } from '@/icons'
+import { ChevronDown, ChevronRight, Ellipsis, Folder, Hash, MessagesSquare, Plus } from '@/icons'
 import { TopicIcon } from './TopicSettings'
 import { t, useLanguage } from '../i18n'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -130,39 +129,62 @@ function HostSwitcher({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [ids])
+  // One row however many hosts there are: the chosen one, and a quiet amber note when others wait on the person. The
+  // menu lists every host, offline ones too, with what waits there and its ⌃1–9; the phone's Chat title does the same.
+  const current = hosts.find((computer) => computer.id === shown) ?? hosts[0]
+  const elsewhere = hosts
+    .filter((computer) => computer.id !== current?.id)
+    .map((computer) => ({ computer, waiting: hostWaiting(topicNeedsYou(model, computer.id)) }))
+    .filter((entry) => entry.waiting > 0)
+  const elsewhereTotal = elsewhere.reduce((sum, entry) => sum + entry.waiting, 0)
+  const note =
+    elsewhere.length === 1
+      ? t('{0} on {1}', { 0: elsewhereTotal, 1: elsewhere[0]!.computer.name })
+      : elsewhere.length > 1
+        ? t('{0} on {1} hosts', { 0: elsewhereTotal, 1: elsewhere.length })
+        : null
+  if (!current) return null
+  const items: MenuEntry[] = hosts.map((computer, index) => {
+    const waiting = hostWaiting(topicNeedsYou(model, computer.id))
+    const offline = computer.status !== 'connected'
+    return {
+      key: computer.id,
+      selected: computer.id === current.id,
+      keys: index < 9 ? formatKeys(`${MAC ? 'ctrl' : 'alt'}+${index + 1}`) : undefined,
+      onSelect: () => choose(computer.id),
+      label: (
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <StatusDot status={computer.status} />
+          <span className={cn('min-w-0 truncate', offline && 'text-muted-foreground')}>{computer.name}</span>
+          {offline && <span className="flex-none text-caption text-(--text-3)">{t('Offline')}</span>}
+          {waiting > 0 && (
+            <span className="ml-auto flex-none text-caption font-medium text-need tabular-nums">{waiting}</span>
+          )}
+        </span>
+      ),
+    }
+  })
   return (
-    <div role="radiogroup" aria-label={t('Host')} className="flex flex-wrap gap-1 px-1 pt-1 pb-2">
-      {hosts.map((computer, index) => {
-        const waiting = hostWaiting(topicNeedsYou(model, computer.id))
-        const on = computer.id === shown
-        const offline = computer.status !== 'connected'
-        return (
-          <Button
-            key={computer.id}
-            variant="ghost"
-            role="radio"
-            aria-checked={on}
-            title={[
-              computer.name,
-              offline ? t('Offline') : null,
-              waiting ? t('{0} waiting on you', { 0: waiting }) : null,
-              index < 9 ? formatKeys(`${MAC ? 'ctrl' : 'alt'}+${index + 1}`) : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-            className={cn(
-              CHIP_CLASS,
-              'max-w-full min-w-0 gap-1.5 text-muted-foreground',
-              on && 'bg-hover text-foreground',
-            )}
-            onClick={() => choose(computer.id)}
-          >
-            <StatusDot status={computer.status} />
-            <span className={cn('min-w-0 truncate', offline && !on && 'opacity-70')}>{computer.name}</span>
-            {waiting > 0 && <StatusGlyph status="needs-you" size={12} label={null} />}
-          </Button>
-        )
-      })}
+    <div className="flex min-w-0 items-center gap-1 px-1 pt-1 pb-2">
+      <Menu
+        standard
+        label={t('Switch host')}
+        items={items}
+        menuClassName="min-w-[240px] max-h-[60vh] overflow-auto"
+        className="flex h-7 min-h-7 max-w-full min-w-0 items-center gap-1.5 rounded-(--radius-row) bg-transparent px-2 text-[length:var(--font-control)] font-medium text-foreground hover:bg-(--row-hover) aria-expanded:bg-(--row-hover)"
+        icon={
+          <>
+            <StatusDot status={current.status} />
+            <span className="min-w-0 truncate">{current.name}</span>
+            <ChevronDown size={13} className="flex-none text-muted-foreground" aria-hidden />
+          </>
+        }
+      />
+      {note && (
+        <span className="min-w-0 truncate text-caption text-need" title={note}>
+          · {note}
+        </span>
+      )}
     </div>
   )
 }
