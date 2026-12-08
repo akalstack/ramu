@@ -216,10 +216,9 @@ export default function ChatScreen() {
   )
 }
 
-/** One of Ramu's chats opened from the Chat list: its own name, header actions and lines above the message box. */
+/** One of Ramu's chats opened from the Chat list: its own name, header actions and chips above the message box. */
 export interface RamuChrome {
   right: ReactNode
-  above: ReactNode
   /** The header's title in place of "Ramu": the chat's own name once it is opened from Ramu's list. */
   title?: string
   /** Pills that join the chat's activity row, such as the threads it looks after, so they add no row of their own. */
@@ -1960,7 +1959,6 @@ export function ChatView({
                         activity={
                           <>
                             <PendingApprovals chat={chat} />
-                            {ramu?.above}
                             {startSwitch ? (
                               <T
                                 size={font.caption}

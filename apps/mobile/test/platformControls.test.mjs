@@ -6726,7 +6726,7 @@ test("Approval needed points at the thread's own request card, and opens the she
   }
 })
 
-test("above Ramu's message box, Needs you is one line about other threads; the chat's own request stays on its card", () => {
+test("above Ramu's message box, Needs you is one chip about other threads; the chat's own request stays on its card", () => {
   const own = { kind: 'blocker', chat: { computerId: 'mac', taskId: 'ramu' } }
   const other = { kind: 'blocker', chat: { computerId: 'mac', taskId: 'fix' } }
   const failed = { kind: 'failure', chat: { computerId: 'mac', taskId: 'build' } }
@@ -6744,7 +6744,7 @@ test("above Ramu's message box, Needs you is one line about other threads; the c
   })
   const row = find(HomeDecision({ computerId: 'mac', taskId: 'ramu' }), 'BriefRowView')
   assert.equal(row.props.row, other)
-  assert.equal(row.props.compact, true)
+  assert.equal(row.props.chip, true)
   assert.equal(row.props.others, 1)
   rows = [own]
   assert.equal(HomeDecision({ computerId: 'mac', taskId: 'ramu' }), null)

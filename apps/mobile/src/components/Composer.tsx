@@ -129,7 +129,6 @@ import { useKeyboardHeight } from './Keyboard'
 import { ProviderIcon } from './Logos'
 import { FileIcon } from './FileIcon'
 import { useOpenFile } from '../runtime/openFile'
-import { Glass } from './Glass'
 import { GoalLimitTray } from './GoalLimitTray'
 import { AutoResumeRows, LimitTray } from './LimitTray'
 import { AccountRow, AccountRows } from './AccountRows'
@@ -192,9 +191,12 @@ type ModelStep = {
   model: ModelRow
 }
 
-/** The composer's chips (model, access): 30pt drawn, as phone-2-thread.html's, and 44pt to touch. */
-const COMPOSER_CHIP = 30
-const COMPOSER_CHIP_SLOP = { top: 7, bottom: 7, left: 2, right: 2 }
+/**
+ * The composer's chips (model, access): 34pt drawn, the height of the footer's round buttons (Attach, the microphone,
+ * Send) so the row lines up, and 44pt to touch.
+ */
+const COMPOSER_CHIP = 34
+const COMPOSER_CHIP_SLOP = { top: 5, bottom: 5, left: 2, right: 2 }
 
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
@@ -416,7 +418,7 @@ export function ModelChip({
             showing.current = true
             setOpen(true)
           }}
-          // 30pt drawn (phone-2-thread.html's chips), 44pt to touch.
+          // 34pt drawn, as the footer's round buttons, 44pt to touch.
           hitSlop={COMPOSER_CHIP_SLOP}
           // It gives way first, so Compact and Send keep their room on a narrow phone: the model's name truncates.
           style={({ pressed }) => ({
@@ -1553,7 +1555,17 @@ export function Composer({
     },
   )
   return (
-    <Glass radius={radius.xl} style={{ marginHorizontal: space.s + 2 }}>
+    // One quiet hairline in the line colour around an opaque surface, as the desktop's message box: no glass rim.
+    <View
+      style={{
+        marginHorizontal: space.s + 2,
+        borderRadius: radius.xl,
+        overflow: 'hidden',
+        backgroundColor: c.raised2,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: c.line2,
+      }}
+    >
       {header || (routeChat && !limited && (nextRoute.chip || near)) ? (
         <View
           style={{
@@ -2120,7 +2132,7 @@ export function Composer({
           <AutoResumeRows chatId={limitChat.id} />
         ) : null}
       </Sheet>
-    </Glass>
+    </View>
   )
 }
 

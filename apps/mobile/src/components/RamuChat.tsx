@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import type { ChoreStep, RamuChatInfo, RamuTopic } from '@ramu/shared/types'
-import { Settings2, Undo2 } from '../icons'
+import { Archive, Settings2, Trash2, Undo2 } from '../icons'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -12,6 +12,7 @@ import { HomeDecision } from './HomeDecision'
 import { MorningBriefChip } from './MorningBrief'
 import { Header, HeaderButton, Screen } from './Screen'
 import { T } from './ui'
+import { ActivityPill } from './ActivityPill'
 import { EVERYTHING } from '../runtime/ramuTopics'
 import { ramuChatRoute } from '../runtime/ramuHosts'
 import { OpenTopic } from './Transcript'
@@ -172,19 +173,16 @@ export function RamuChat({
               right,
               pills: (
                 <>
+                  {/* What else needs the person leads the row, as one chip that opens that thread. */}
+                  {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
                   <RamuThreads computerId={computerId} topic={topic} topics={topics ?? []} />
                   {/* The morning brief lives in the main chat only, never in a topic or in Needs you. */}
                   {topic ? null : <MorningBriefChip computerId={computerId} />}
                   <RamuFollowUps computerId={computerId} taskId={shownTask} />
-                </>
-              ),
-              title: topic ? (topic.icon?.trim() ? `${topic.icon.trim()} ${topic.title}` : topic.title) : say('Ramu'),
-              above: (
-                <>
-                  {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
                   {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
                 </>
               ),
+              title: topic ? (topic.icon?.trim() ? `${topic.icon.trim()} ${topic.title}` : topic.title) : say('Ramu'),
             }}
           />
         </OpenTopic.Provider>
@@ -219,7 +217,10 @@ export function RamuChat({
   )
 }
 
-/** The chat's newest chore steps not undone yet, each with Undo, so a tidy-up is one tap from reversed. */
+/**
+ * The chat's newest chore steps not undone yet, each a chip in the row above the message box with Undo at its end, so
+ * a tidy-up is one tap from reversed and the tray stays one line high.
+ */
 function ChoreSteps({ computerId, taskId }: { computerId: string; taskId: string }) {
   const say = useSay()
   const { c } = useTheme()
@@ -254,39 +255,47 @@ function ChoreSteps({ computerId, taskId }: { computerId: string; taskId: string
       .catch((reason: unknown) => showError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => setUndoing(null))
   }
+  const amount = (step: ChoreStep) =>
+    step.kind === 'trash'
+      ? step.count === 1
+        ? say('1 item to the trash')
+        : say('{0} items to the trash', { 0: step.count })
+      : step.count === 1
+        ? say('1 file backed up')
+        : say('{0} files backed up', { 0: step.count })
   return (
-    <View accessibilityLabel={say('Recent chores')} style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}>
+    <>
       {recent.map((step) => (
-        <View key={step.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}>
-          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-            {step.why}
-          </T>
-          <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-            {`${
-              step.kind === 'trash'
-                ? step.count === 1
-                  ? say('1 item to the trash')
-                  : say('{0} items to the trash', { 0: step.count })
-                : step.count === 1
-                  ? say('1 file backed up')
-                  : say('{0} files backed up', { 0: step.count })
-            } · ${ago(step.at)}`}
-          </T>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${say('Undo')}: ${step.why}`}
-            disabled={undoing !== null || !store.isOnline(computerId)}
-            hitSlop={8}
-            onPress={() => undo(step)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 }}
-          >
-            <Undo2 size={14} color={c.accent} />
-            <T size={font.caption} weight="600" tone="accent">
-              {say('Undo')}
-            </T>
-          </Pressable>
-        </View>
+        <ActivityPill
+          key={step.id}
+          icon={step.kind === 'trash' ? Trash2 : Archive}
+          label={amount(step)}
+          accessibilityLabel={`${step.why}: ${amount(step)} · ${ago(step.at)}`}
+          trailing={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${say('Undo')}: ${step.why}`}
+              disabled={undoing !== null || !store.isOnline(computerId)}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 4 }}
+              onPress={() => undo(step)}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                height: 28,
+                paddingLeft: 2,
+                paddingRight: space.s,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <Undo2 size={13} color={c.accent} />
+              <T size={font.caption} weight="600" tone="accent">
+                {say('Undo')}
+              </T>
+            </Pressable>
+          }
+        />
       ))}
-    </View>
+    </>
   )
 }

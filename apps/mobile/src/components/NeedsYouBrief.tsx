@@ -35,6 +35,7 @@ import { quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
 import { Button, Divider, ROW_INSET, T, paletteTone } from './ui'
 import { showError } from '../runtime/toast'
+import { ActivityPill } from './ActivityPill'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
   failed: CircleAlert,
@@ -236,15 +237,18 @@ export function BriefRowView({
   row,
   divider,
   where,
-  compact = false,
+  chip = false,
   others = 0,
 }: {
   row: BriefRow
   divider: boolean
   where: (chat: Chat) => string
-  /** One line that opens the thread, for above a message box: the step itself is taken in that thread. */
-  compact?: boolean
-  /** With `compact`: how many more things need the person besides this one. */
+  /**
+   * One chip in the row above a message box that opens the thread, its mark and its title: the step itself is taken in
+   * that thread.
+   */
+  chip?: boolean
+  /** With `chip`: how many more things need the person besides this one. */
   others?: number
 }) {
   const { say, c, chat, request, title, detail, look, Mark, toneColor, actions, go, error, online } = useBriefRow(row)
@@ -258,42 +262,16 @@ export function BriefRowView({
         onPress={() => setOpen((value) => !value)}
       />
     ) : null
-  if (compact)
+  if (chip)
     return (
-      <Pressable
-        accessibilityRole="button"
+      <ActivityPill
+        icon={Mark}
+        lead={<Mark size={14} color={toneColor} />}
+        label={others ? `${title} +${others}` : title}
+        tone="attention"
         accessibilityLabel={[title, detail, others ? say('+{0} more', { 0: others }) : ''].filter(Boolean).join(', ')}
-        accessibilityHint={say('Opens the thread')}
-        accessibilityState={{ disabled: !chat }}
-        disabled={!chat}
-        onPress={() => {
-          go()
-        }}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          minHeight: 36,
-          paddingHorizontal: space.m + 2,
-          backgroundColor: pressed ? c.pressed : 'transparent',
-        })}
-      >
-        <Mark size={14} color={toneColor} />
-        <T size={font.control} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-          <T size={font.control} weight="500">
-            {title}
-          </T>
-          <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
-            {detail ? ` · ${detail}` : ''}
-          </T>
-        </T>
-        {others ? (
-          <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-            {say('+{0} more', { 0: others })}
-          </T>
-        ) : null}
-        {chat ? <ChevronRight size={14} color={c.text3} /> : null}
-      </Pressable>
+        {...(chat ? { onPress: go } : {})}
+      />
     )
   const place = chat ? where(chat) : ''
   const steps = actions || answer
