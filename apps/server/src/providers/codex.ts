@@ -1,3 +1,4 @@
+import { windowForMinutes } from '@ramu/shared/usage/limits'
 import type { TurnTokens } from '@ramu/shared/types'
 import { runnable } from './windowsCommand'
 import { exitReason, recordOutput } from './exitReason'
@@ -1235,20 +1236,32 @@ export function codexLast(usage: Wire | null | undefined): TurnTokens | null {
   return { input, output, ...(typeof cached === 'number' && cached >= 0 ? { cacheRead: cached } : {}) }
 }
 
-/** Codex's rate-limit windows as usage readings: the 5-hour window and the weekly one, told apart by their length. */
+/**
+ * Codex's rate-limit windows as usage readings, each named by its length: primary and secondary are positions, not
+ * windows. Without a length, paid plans have a 5-hour and a weekly window and Free and Go a monthly one.
+ */
 export function codexReadings(snapshot: Wire | null | undefined, now = Date.now()): UsageReading[] {
   if (!snapshot) return []
+  // A model-specific limit is not the plan's own allowance; older CLIs send no id.
+  if (snapshot.limitId && snapshot.limitId !== 'codex') return []
   const reached = !!snapshot.rateLimitReachedType
+  const monthly = snapshot.planType === 'free' || snapshot.planType === 'go'
   return (['primary', 'secondary'] as const).flatMap((key): UsageReading[] => {
     const window = snapshot[key]
-    if (!window || typeof window.usedPercent !== 'number') return []
+    if (!window || typeof window.usedPercent !== 'number' || !Number.isFinite(window.usedPercent)) return []
     const minutes =
-      typeof window.windowDurationMins === 'number' ? window.windowDurationMins : key === 'primary' ? 300 : 10080
+      typeof window.windowDurationMins === 'number'
+        ? window.windowDurationMins
+        : key === 'secondary'
+          ? 10080
+          : monthly
+            ? 43200
+            : 300
     const usedPercent = Math.max(0, Math.min(100, Math.round(window.usedPercent)))
     return [
       {
         provider: 'codex',
-        window: minutes <= 720 ? 'five_hour' : 'weekly',
+        window: windowForMinutes(minutes),
         usedPercent,
         ...(typeof window.resetsAt === 'number' ? { resetsAt: window.resetsAt * 1000 } : {}),
         status: usedPercent >= 100 || (reached && usedPercent >= 95) ? 'limited' : usedPercent >= 80 ? 'warning' : 'ok',

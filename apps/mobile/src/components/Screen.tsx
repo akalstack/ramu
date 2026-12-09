@@ -188,22 +188,24 @@ export function PageKeyboardLegendList<T>({
 }: ComponentProps<typeof KeyboardAwareLegendList<T>> & Readable & { ref?: Ref<LegendListRef> }) {
   const { c } = useTheme()
   const readable = useReadableProps(props as LegendListProps<T>, !props.horizontal && !fullWidth)
+  // Not in `PrimaryScroll`: the keyboard-aware list puts the keyboard library's clipping view around its scroll view,
+  // and the native marker only finds a scroll view that is its direct child. It found none here, so it set no edge
+  // effect, and a debug build aborted on its "Failed to find ScrollView" assertion, as sending a new topic's first
+  // message did.
   return (
-    <PrimaryScroll>
-      <KeyboardAwareLegendList
-        // A conversation's top is its oldest message: tapping the status bar would leave your place and load the whole
-        // history above it, so that tap is left to list screens, where the top is what is newest.
-        scrollsToTop={false}
-        {...props}
-        {...readable}
-        ref={ref}
-        // With no rows the list sends its hints and notices to the very bottom without its end inset, behind the message
-        // box. They start at the top instead; its own padding keeps rows clear of the box.
-        alignItemsAtEnd={!!props.alignItemsAtEnd && !!props.data?.length}
-        recycleItems={recycleItems}
-        style={[{ backgroundColor: c.page }, props.style]}
-      />
-    </PrimaryScroll>
+    <KeyboardAwareLegendList
+      // A conversation's top is its oldest message: tapping the status bar would leave your place and load the whole
+      // history above it, so that tap is left to list screens, where the top is what is newest.
+      scrollsToTop={false}
+      {...props}
+      {...readable}
+      ref={ref}
+      // With no rows the list sends its hints and notices to the very bottom without its end inset, behind the message
+      // box. They start at the top instead; its own padding keeps rows clear of the box.
+      alignItemsAtEnd={!!props.alignItemsAtEnd && !!props.data?.length}
+      recycleItems={recycleItems}
+      style={[{ backgroundColor: c.page }, props.style]}
+    />
   )
 }
 

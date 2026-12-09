@@ -29,3 +29,43 @@ export function toolFailure(output: string | undefined): ToolFailure {
   }
   return { ...(exit === undefined ? {} : { exit }), lines: lines.slice(-MAX_LINES) }
 }
+
+/** A line that says what went wrong, in the words compilers, test runners, shells and package managers use. */
+const ERROR_LINE =
+  /\b(?:error|errors|failed|failure|fail|fatal|cannot|can't|could not|couldn't|not found|no such|denied|refused|exception|panic|traceback|timed? ?out|ERR!?|E[A-Z]{3,})\b/i
+
+/** A line that opens with the error itself ("Error: …", "FAIL src/a.test.ts", "npm ERR! …"), the best of all. */
+const ERROR_HEAD = /^(?:[\w.]*(?:error|exception)|fatal|fail(?:ed)?|npm err!?|err!?|panic)\b/i
+
+/**
+ * The one line a failed call's row shows: its exit code and the first line of its output that names an error (the
+ * last line when none does), so the row says what failed instead of whatever the command printed last. Null when the
+ * output says nothing at all.
+ */
+export function toolFailureLine(
+  output: string | undefined,
+  say: (text: string, values?: Record<string, string | number>) => string,
+): string | null {
+  let exit: string | undefined
+  let head: string | undefined
+  let first: string | undefined
+  let last: string | undefined
+  for (const raw of (output ?? '').replace(ANSI, '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const code = EXIT_LINE.exec(line)
+    if (code) {
+      exit ??= code[1]
+      continue
+    }
+    last = line
+    if (!head && ERROR_HEAD.test(line)) head = line
+    if (!first && ERROR_LINE.test(line)) first = line
+  }
+  const text = head ?? first ?? last
+  const parts = [
+    exit !== undefined ? say('Exit code {0}', { 0: exit }) : '',
+    text ? (text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text) : '',
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}

@@ -13839,3 +13839,22 @@ test('the phone thread inspector caps long checks behind Show more and leaves ch
   assert.doesNotMatch(texts, /src\/f-0\.ts/)
   assert.doesNotMatch(texts, /Changes/)
 })
+
+test('only a page list whose own child is the scroll view sits in the native scroll-edge marker', () => {
+  const native = {
+    'react-native': {
+      Platform: { OS: 'ios' },
+      UIManager: { hasViewManagerConfig: () => true },
+    },
+    'react-native-screens/experimental': { ScrollViewMarker: 'ScrollViewMarker' },
+  }
+  const screen = load('components/Screen.tsx', 'ios', native)
+  assert.equal(screen.nativeScrollEdge, true)
+  assert.equal(screen.PageLegendList({ data: [] }).type.name, 'PrimaryScroll')
+  // The keyboard-aware list wraps its scroll view in the keyboard library's clipping view, which the marker cannot see
+  // through: its debug assertion aborted the app.
+  const chat = screen.PageKeyboardLegendList({ data: [{ id: 'a' }], alignItemsAtEnd: true })
+  assert.notEqual(chat.type?.name, 'PrimaryScroll')
+  assert.ok(!nodes(chat).some((node) => node.type === 'ScrollViewMarker' || node.type?.name === 'PrimaryScroll'))
+  assert.equal(chat.props.alignItemsAtEnd, true)
+})

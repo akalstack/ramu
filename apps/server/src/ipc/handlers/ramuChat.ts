@@ -68,6 +68,7 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
         pullRequest: (task) => ctx.pullRequestIndex?.forTask(task) ?? null,
         hostName: hostDisplayName,
         hold: (taskId) => threadHolds(ctx)(taskId),
+        usage: () => ctx.usage.all(),
       })
     : null
   const workCards = () => {

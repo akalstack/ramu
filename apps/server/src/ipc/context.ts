@@ -169,7 +169,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   // Read every enabled login on demand and on a timer, only through each provider's own runtime. Both are read even with
   // one login: their own readings only arrive while they run, and a lone login need not be the default one.
   const accountUsage = new AccountUsage(
-    (readings) => usage.update(readings),
+    (readings, read) => usage.update(readings, read),
     () => loadPreferences().providerBinaries,
     {
       'claude-code': (account) => (agents ? agents.claudeAccountUsage(account) : Promise.resolve([])),

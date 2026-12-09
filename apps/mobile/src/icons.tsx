@@ -142,6 +142,7 @@ import {
   MessageCircleDashed as BaseMessageCircleDashed,
   MessageCircleQuestion as BaseMessageCircleQuestion,
   MessageSquare as BaseMessageSquare,
+  MessageSquareShare as BaseMessageSquareShare,
   MessageSquareOff as BaseMessageSquareOff,
   MessageSquarePlus as BaseMessageSquarePlus,
   MessageSquareReply as BaseMessageSquareReply,
@@ -386,6 +387,7 @@ export const MessageCircle = themed('MessageCircle', BaseMessageCircle)
 export const MessageCircleDashed = themed('MessageCircleDashed', BaseMessageCircleDashed)
 export const MessageCircleQuestion = themed('MessageCircleQuestion', BaseMessageCircleQuestion)
 export const MessageSquare = themed('MessageSquare', BaseMessageSquare)
+export const MessageSquareShare = themed('MessageSquareShare', BaseMessageSquareShare)
 export const MessageSquareOff = themed('MessageSquareOff', BaseMessageSquareOff)
 export const MessageSquarePlus = themed('MessageSquarePlus', BaseMessageSquarePlus)
 export const MessageSquareReply = themed('MessageSquareReply', BaseMessageSquareReply)
