@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { briefEmpty, type BriefAlert, type BriefItem } from '@ramu/shared/morningBrief'
-import { combineBriefs, type HostBrief } from '@ramu/shared/combinedBrief'
+import { briefSummary, combineBriefs, type HostBrief } from '@ramu/shared/combinedBrief'
 import type { BriefAccounts, BriefReply } from '@ramu/shared/briefAccounts'
 import {
   Activity,
@@ -21,7 +21,7 @@ import {
 import { ago, useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { briefAccountMeta, briefItemDetail, cleanupLine } from '../runtime/briefText'
+import { briefAccountMeta, briefItemMeta, cleanupLine } from '../runtime/briefText'
 import { font, radius, space, useTheme } from '../theme'
 import { useOpenThread } from './paneContext'
 import { BriefReplySheet } from './BriefReplySheet'
@@ -29,14 +29,11 @@ import { Card, Divider, IconButton, ROW_INSET, Row, Sheet, T, ToneMark, toneColo
 import { HeaderButton } from './Screen'
 import { ShipActivityList } from './ShipActivity'
 
-/** The brief's one line: "8 finished, 2 running, across 2 hosts". */
+/** The brief's one line, as the desktop's: "1 needs you · 3 finished since yesterday · 2 running". */
 function briefLine(card: NonNullable<ReturnType<typeof combineBriefs>>, say: ReturnType<typeof useSay>) {
-  const summary = [
-    card.finishedCount ? say('{0} finished', { 0: card.finishedCount }) : '',
-    card.runningCount ? say('{0} running', { 0: card.runningCount }) : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
+  const summary = briefSummary(card)
+    .map((part) => say(part.label, part.values))
+    .join(' · ')
   return card.hosts > 1 && summary ? say('{0}, across {1} hosts', { 0: summary, 1: card.hosts }) : summary
 }
 
@@ -80,11 +77,10 @@ function useMorningBriefs(hosts: readonly string[]) {
 }
 
 /**
- * Today's morning brief from every host in `briefs`, as one compact card, as on the desktop: a line of what finished and
- * what runs, a few of the newest finished threads with the rest in Work's Done list, what needs a fix, the mail and
- * meetings of the accounts the person chose, today's routines and one line of what cleanup did. Every fact is the
- * hosts'; only the mail's reasons and reply drafts are written by a model. What waits on the person is listed live
- * above it, so the card leaves that out. Putting the card away hides it at once and puts it away on every host; the
+ * Today's morning brief from every host in `briefs`, as one compact card, as on the desktop: one line of counts, then
+ * what needs the person first (threads waiting on them and what needs a fix), the mail and meetings of the accounts the
+ * person chose, a few of the newest finished threads each with its outcome, today's routines and one line of what
+ * cleanup did. Every fact is the hosts'; only the mail's reasons and reply drafts are written by a model. Putting the card away hides it at once and puts it away on every host; the
  * hosts confirm after.
  */
 function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[]; onChanged: () => void }) {
@@ -100,9 +96,8 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
   if (!card || hidden === days) return null
   const writable = (host: string) =>
     store.computers.find((pc) => pc.id === host)?.access !== 'viewer' && store.isOnline(host)
-  // Rows name their host only when there is more than one to tell apart.
-  const hostName = (host: string) =>
-    store.computers.length > 1 ? store.computers.find((pc) => pc.id === host)?.name : undefined
+  // Rows name their host only when the card's rows come from more than one.
+  const hostName = (host: string) => (card.hosts > 1 ? store.computers.find((pc) => pc.id === host)?.name : undefined)
   const act = (work: () => Promise<unknown>, onFail?: () => void) => {
     setBusy(true)
     void work()
@@ -195,6 +190,33 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
           />
         ) : null}
       </View>
+      {card.waiting.length ? (
+        <BriefSection label={say('Needs you')} count={card.waitingCount}>
+          {card.waiting.map(({ host, item }) => {
+            const mark = ITEM_MARK[item.kind]
+            const Glyph = mark.icon
+            return (
+              <BriefRow
+                key={`${host}:${item.taskId}`}
+                mark={<Glyph size={16} color={toneColor(c, mark.tone)} />}
+                tone={mark.tone}
+                title={item.title}
+                meta={briefItemMeta(item, say, hostName(host))}
+                at={item.at}
+                onPress={() => open(host, item.taskId)}
+              />
+            )
+          })}
+          {card.waitingCount > card.waiting.length ? (
+            <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
+              <BriefLink
+                label={say('All {0} in Needs you', { 0: card.waitingCount })}
+                onPress={() => router.navigate('/needs-you')}
+              />
+            </View>
+          ) : null}
+        </BriefSection>
+      ) : null}
       {card.alerts.length ? (
         <BriefSection label={say('Needs a fix')} count={card.alerts.length}>
           {card.alerts.map(({ host, alert }) => {
@@ -240,7 +262,7 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
         />
       ))}
       {card.finished.length ? (
-        <BriefSection label={say('Finished since the last brief')}>
+        <BriefSection label={say('Finished since yesterday')}>
           {card.finished.map(({ host, item }) => {
             const mark = ITEM_MARK[item.kind]
             const Glyph = mark.icon
@@ -250,7 +272,7 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
                 mark={<Glyph size={16} color={toneColor(c, mark.tone)} />}
                 tone={mark.tone}
                 title={item.title}
-                meta={[briefItemDetail(item, say), item.project, hostName(host)].filter(Boolean).join(' · ')}
+                meta={briefItemMeta(item, say, hostName(host))}
                 at={item.at}
                 onPress={() => open(host, item.taskId)}
               />
@@ -272,7 +294,7 @@ function MorningBriefCard({ briefs, onChanged }: { briefs: readonly HostBrief[];
         >
           {card.finishedCount > card.finished.length ? (
             <BriefLink
-              label={say('All {0} finished in Done', { 0: card.finishedCount })}
+              label={say('All {0} finished in Threads', { 0: card.finishedCount })}
               onPress={() => showThreads('done')}
             />
           ) : null}
@@ -569,7 +591,7 @@ function BriefRow({
     <Row accessibilityLabel={title} onPress={onPress} style={{ paddingVertical: space.s }}>
       <ToneMark tone={tone}>{mark}</ToneMark>
       <View style={{ flex: 1 }}>
-        <T weight="500" numberOfLines={1}>
+        <T weight="500" numberOfLines={2}>
           {title}
         </T>
         {meta ? (

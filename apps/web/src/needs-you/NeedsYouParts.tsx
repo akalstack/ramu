@@ -138,11 +138,14 @@ export function NeedsYouRow({
   actionsOnHover = false,
   hoverCard,
   label,
+  wrapTitle = false,
   children,
 }: {
   /** What kind of thing it is. A thread has none: its state is beside its time. */
   mark?: ReactNode
   title: ReactNode
+  /** Let a long title take a second line rather than cut it to a few words, as the morning brief's rows do. */
+  wrapTitle?: boolean
   meta?: ReactNode
   /** The whole of a detail the one line cuts short, such as why a goal is blocked, shown on hover. */
   metaTitle?: string
@@ -178,7 +181,11 @@ export function NeedsYouRow({
     <>
       {mark}
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-foreground">{title}</span>
+        <span
+          className={`block font-medium text-foreground ${wrapTitle ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'truncate'}`}
+        >
+          {title}
+        </span>
         {meta && (
           <span className="block truncate text-caption text-muted-foreground" title={metaTitle}>
             {meta}

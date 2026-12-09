@@ -11,6 +11,10 @@ export interface MorningBriefHost {
   threads(): Promise<Task[]>
   projects(): { id: string; name: string }[]
   results(): Map<string, number>
+  /** Threads the host marked archived, whatever their status says now. */
+  archived?(): ReadonlySet<string>
+  /** A thread's own latest message, for the outcome line of a finished row. */
+  reply?(taskId: string): string | null
   routines(): Routine[]
   cleanup(): CleanupWeek | null
   /** The host's notices, whose failing checks, reviews, apps down and plans near their limit the brief lists to fix. */
@@ -40,14 +44,16 @@ interface BriefState {
 
 const STATE_KEY = 'morning-brief'
 const EMPTY: BriefState = { day: null, at: null, since: null, dismissed: null }
-/** A first brief counts what finished in the day before it. */
+/** A first brief counts what finished in the day before it; assembleBrief never looks further back. */
 const DAY = 86_400_000
 /** The weekday (Monday) whose brief carries the week's cleanup line. */
 const CLEANUP_WEEKDAY = 1
 
 /**
  * The morning brief: once a day at the person's time, the host gathers its own state into a card and a notice. Only
- * the mail of accounts the person chose takes a model call, one per brief. The card reads the current state each time it is shown, counting finished threads from the brief before.
+ * the mail of accounts the person chose takes a model call, one per brief. The card reads the current state each time it
+ * is shown, counting finished threads from the brief before (at most a day back), each with the outcome its own latest
+ * message gives.
  */
 export class MorningBriefs {
   constructor(private readonly host: MorningBriefHost) {}
@@ -101,6 +107,8 @@ export class MorningBriefs {
       cleanup: new Date(state.at).getDay() === CLEANUP_WEEKDAY ? this.host.cleanup() : null,
       notices: this.host.notices(),
       accounts: this.host.accounts?.today(state.day) ?? null,
+      ...(this.host.archived ? { archived: this.host.archived() } : {}),
+      ...(this.host.reply ? { reply: (taskId: string) => this.host.reply!(taskId) } : {}),
     })
   }
 }

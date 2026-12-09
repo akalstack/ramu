@@ -1,39 +1,14 @@
-import type { BriefItem } from '@ramu/shared/morningBrief'
 import type { CleanupWeek, HeldThread } from '@ramu/shared/threadCleanup'
 import { formatSize } from '@ramu/shared/formatSize'
 import type { BriefAccountItem } from '@ramu/shared/briefAccounts'
 import { briefAccountWhy as whyIn } from '@ramu/shared/briefAccountText'
+import type { BriefItem } from '@ramu/shared/morningBrief'
+import { briefItemMeta as metaIn } from '@ramu/shared/briefItemText'
 import { t } from '../i18n'
 
-/** What a brief row says about its thread: how it finished, or what it waits on. */
-export function briefItemDetail(item: BriefItem): string {
-  switch (item.kind) {
-    case 'finished':
-      return t('Finished')
-    case 'failed':
-      return t('Failed')
-    case 'running':
-      return t('Running')
-    case 'pull-request':
-      return t('Pull request')
-    case 'waiting':
-      switch (item.blocker) {
-        case 'approval':
-          return t('Needs approval')
-        case 'connector':
-          return t('Needs sign-in')
-        case 'verification-failed':
-          return t('Goal check failed')
-        case 'goal-blocked':
-          return t('Goal blocked')
-        case 'turn-limit':
-          return t('Goal reached its turn limit')
-        case 'goal-paused':
-          return t('Goal paused')
-        default:
-          return t('Has a question')
-      }
-  }
+/** A brief row's detail line: project, host when there are several, then its outcome or what it waits on. */
+export function briefItemMeta(item: BriefItem, hostName?: string): string {
+  return metaIn(item, t, hostName)
 }
 
 /** The week's cleanup as one line, with the low-disk note when the disk made it run sooner. */
