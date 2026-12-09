@@ -42,7 +42,10 @@ describe('Needs you triage', () => {
     const html = renderToStaticMarkup(
       createElement(ApprovalCard, { question: 'Run?', onAllow: () => {}, onAlways: () => {}, onDeny: () => {} }),
     )
-    expect([...html.matchAll(/<kbd[^>]*>([^<]*)<\/kbd>/g)].map((match) => match[1])).toEqual(['↵', 'A', 'esc'])
+    // Enter is drawn as an icon, so its key holds an svg rather than text.
+    const keys = [...html.matchAll(/<kbd[^>]*>(.*?)<\/kbd>/g)].map((match) => match[1])
+    expect(keys.slice(1)).toEqual(['A', 'esc'])
+    expect(keys[0]).toMatch(/^<svg/)
   })
 
   it('draws a row in the detail pane as its step: details and actions, no title or mark', () => {
