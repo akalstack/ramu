@@ -142,6 +142,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
         task={task}
         source={source}
         hideAgents={hideAgents}
+        hideProjectIcon={filters.project !== null}
         wide={{ icon: icons.get(`${source.host}:${task.id}`) }}
         {...extra}
       />

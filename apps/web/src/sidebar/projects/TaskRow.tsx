@@ -56,6 +56,7 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
+import { ProjectIcon } from '../../components/project-icon'
 import { roomAction, statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
@@ -69,6 +70,7 @@ import { canOpenOffline } from '../../workspace/selectionRoute'
 export function TaskRow({
   task,
   projectName,
+  projectIcon,
   hidePin,
   earlierRuns,
   depth = 0,
@@ -82,6 +84,8 @@ export function TaskRow({
 }: {
   task: Task
   projectName?: string
+  /** The project whose icon shows before its name, in lists that mix projects; left out where it would repeat. */
+  projectIcon?: { id: string; name: string }
   /**
    * What the second line says in place of the branch, such as a thread's live line or its outcome; `tone` `bad` for a
    * failure. Null says nothing there, and no branch either.
@@ -129,6 +133,8 @@ export function TaskRow({
       ? computers.computers.find((c) => c.id === host.id)?.name
       : undefined
   const place = [hostName, projectName].filter(Boolean).join(' · ')
+  const projectMark =
+    projectIcon && projectName ? <ProjectIcon project={projectIcon} size={12} className="flex-none" /> : null
   // Threads of the host on screen can be picked together for a bulk action, where the list offers one.
   const bulk = useBulkActionsContext()
   const picked = useThreadSelection()
@@ -644,6 +650,7 @@ export function TaskRow({
                 </span>
               )}
               {reason?.detail && <span aria-hidden="true">·</span>}
+              {projectMark}
               <span className="truncate">{[projectName, hostName].filter(Boolean).join(' · ')}</span>
             </span>
           )}
@@ -741,7 +748,10 @@ export function TaskRow({
                         </span>
                       )}
                       {!request && place && (
-                        <span className="task-project max-w-[60%] flex-none truncate">{place}</span>
+                        <span className="task-project flex max-w-[60%] flex-none items-center gap-1 truncate">
+                          {projectMark}
+                          <span className="truncate">{place}</span>
+                        </span>
                       )}
                       {!request && place && (branch || line) && <span aria-hidden>·</span>}
                       {!request && line && (

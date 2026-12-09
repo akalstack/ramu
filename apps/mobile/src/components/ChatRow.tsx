@@ -45,6 +45,7 @@ import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { PullRequestGlyph } from './PullRequestParts'
+import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
 
 /** Statuses where the thread waits on the person. */
@@ -90,6 +91,8 @@ type ChatRowProps = {
    * place of the glyph beside the time.
    */
   avatar?: string
+  /** The list is of one project (or a topic's own), so its icon before the project name would repeat on every row. */
+  hideProjectIcon?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -98,6 +101,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
   a.avatar === b.avatar &&
+  a.hideProjectIcon === b.hideProjectIcon &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -108,7 +112,15 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
  * under it what it is on (a question, a command, a branch), then its project and host, with its small marks and agents
  * at the end. The latest reply is read in the thread, and by VoiceOver here. `divider` draws the inset hairline above it.
  */
-export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued, avatar }: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({
+  chat,
+  divider,
+  selectable,
+  earlierRuns,
+  queued,
+  avatar,
+  hideProjectIcon,
+}: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
@@ -349,7 +361,27 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                     {detail}
                   </Fact>
                 ) : null}
-                {where ? (
+                {where && projectName && !hideProjectIcon ? (
+                  <>
+                    {detail ? (
+                      <T size={font.control} tone="text2">
+                        ·
+                      </T>
+                    ) : null}
+                    <Fact
+                      size={font.control}
+                      icon={
+                        <ProjectIcon
+                          project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
+                          size={11}
+                        />
+                      }
+                      grow
+                    >
+                      {where}
+                    </Fact>
+                  </>
+                ) : where ? (
                   <Fact size={font.control} icon={detail ? undefined : <WhereIcon size={11} color={c.text2} />} grow>
                     {detail ? `· ${where}` : where}
                   </Fact>

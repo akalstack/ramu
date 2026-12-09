@@ -46,7 +46,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { HostScope, useWorkspace, type WorkspaceApi } from '../workspace/workspace'
 import { TaskRow } from '../sidebar/projects/TaskRow'
 import { useHostThreads } from '../work/hostThreads'
-import { threadProjectName } from '../sidebar/projects/threadLists'
+import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { ownHostId } from '../hosts'
 import { TopicNameDialog, useMainChatMenu, useTopicCalls, useTopicMenu } from './TopicTabs'
@@ -632,6 +632,10 @@ function ChatThreads({
           key={task.id}
           task={task}
           projectName={task.projectId === NO_PROJECT ? undefined : threadProjectName(source.projects, task.projectId)}
+          // A topic's own project is the same on most of its rows, so its icon shows only on the threads that differ.
+          projectIcon={
+            task.projectId === chat?.projects[0]?.id ? undefined : threadProjectIcon(source.projects, task.projectId)
+          }
           hideHost
           chat={{ selected: selected === task.id, open: () => onOpen(task.id) }}
         />
