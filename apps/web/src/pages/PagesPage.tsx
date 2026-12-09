@@ -215,7 +215,9 @@ export function PagesPage() {
   const any = connected.some((entry) => lists[entry.id]?.kinds.length)
   const offline = hosts.filter((entry) => entry.status !== 'connected')
   // The kind filter appears once there is more than one kind to tell apart.
-  const kinds = ARTIFACT_KINDS.filter((entry) => connected.some((host) => lists[host.id]?.kinds.includes(entry)))
+  const kinds = ARTIFACT_KINDS.filter(
+    (entry) => entry === 'page' && connected.some((host) => lists[host.id]?.kinds.includes(entry)),
+  )
   // The list holds pinned ones first, so its first row says whether any is pinned.
   const anyPinned = kind === 'pinned' || connected.some((host) => lists[host.id]?.pages?.[0]?.pinned)
   const chips = kinds.length > 1 || anyPinned

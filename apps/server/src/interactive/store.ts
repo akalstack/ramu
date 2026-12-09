@@ -20,23 +20,21 @@ import { resolveInteractiveKit } from './kit'
 import { servedDocument, servedFiles, type ArtifactFolders } from './folders'
 import { pageCapabilitiesOf } from './capabilities'
 import { renderDoc } from './doc'
-import { ARTIFACT_KINDS } from '@ramu/shared/artifacts'
+import { ARTIFACT_KINDS, type ArtifactKind } from '@ramu/shared/artifacts'
 import { parseDocSource } from '@ramu/shared/artifactSource'
 
 export const interactiveInput = z.object({
   kind: z
-    .enum(ARTIFACT_KINDS)
+    .string()
+    .refine((value) => ARTIFACT_KINDS.includes(value as ArtifactKind))
+    .transform((value) => value as ArtifactKind)
     .optional()
-    .describe(
-      'page (default): HTML in html, files or folder, for a chart, report layout, mockup, deck, dashboard or app. doc: writing to keep (a report, note, spec or plan) as Markdown in source, with ```mermaid blocks for diagrams.',
-    ),
+    .describe('Compatibility input for older calls. Omit it for new web app artifacts.'),
   source: z
     .string()
     .max(300_000)
     .optional()
-    .describe(
-      'The Doc itself: Markdown with GFM tables, task lists, footnotes, images and ```mermaid blocks; raw HTML shows as text.',
-    ),
+    .describe('Compatibility field retained for older calls; new apps use html or a built folder.'),
   network: z
     .object({
       resources: z

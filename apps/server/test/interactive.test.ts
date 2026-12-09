@@ -142,6 +142,14 @@ it.skipIf(!interactiveBrowserPath())(
   },
   30_000,
 )
+it.skipIf(!interactiveBrowserPath())('lets a sandboxed app use the host-backed localStorage shim', async () => {
+  const result = await previewInteractive(
+    `<button id="add">Add a win</button><output>0</output><script>let n=Number(window.localStorage.getItem('wins')||0);document.querySelector('output').textContent=String(n);document.querySelector('#add').onclick=()=>{window.localStorage.setItem('wins',String(++n));document.querySelector('output').textContent=String(n)}</script>`,
+    [{ action: 'click', label: 'Add a win', expect: '1' }],
+  )
+  expect(result.errors).toEqual([])
+  expect(result.checks).toEqual([{ label: 'Add a win', passed: true, detail: 'Observed: 1' }])
+})
 
 it('rolls back a publication if recording fails and never resurrects removed events on restart or retry', async () => {
   const d = db()

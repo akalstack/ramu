@@ -117,6 +117,8 @@ export interface InteractiveDocument {
 export interface InteractiveState {
   controls: { key: string; value: string; checked: boolean; label?: string }[]
   custom: JsonValue
+  /** Per-artifact localStorage, mirrored to the host and shared between devices. */
+  storage?: Record<string, string>
 }
 export interface InteractiveCheck {
   action: 'click' | 'fill' | 'select' | 'check'
@@ -166,6 +168,12 @@ export function readInteractiveState(value: unknown): InteractiveState | null {
     )
       return null
     if (new Set(v.controls.map((control) => control.key)).size !== v.controls.length) return null
+    if (v.storage !== undefined) {
+      if (!v.storage || typeof v.storage !== 'object' || Array.isArray(v.storage)) return null
+      const entries = Object.entries(v.storage)
+      if (entries.length > 256 || entries.some(([key, item]) => key.length > 512 || typeof item !== 'string'))
+        return null
+    }
     return v
   } catch {
     return null
@@ -264,19 +272,20 @@ export function interactiveHtml(
   bridge: 'host' | 'fake' = 'host',
 ): string {
   const bridgeCode = bridge === 'fake' ? PAGE_FAKE : PAGE_HOST
-  const bootstrap = `(()=>{
-const instance=${js(instance)},initial=${js(state)};let custom=initial?.custom??null,active=true,restore=[],activity=[],timer;
+  const bootstrap = `let localStorage;(()=>{
+const instance=${js(instance)},initial=${js(state)};let custom=initial?.custom??null,active=true,restore=[],activity=[],timer;const stored=new Map(Object.entries(initial?.storage??{}));
 const send=(type,value,requestId)=>{const m={ramuInteractive:1,instance,type,value,requestId};if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(m));else if(parent!==window)parent.postMessage(m,'*')};
 const controls=()=>Array.from(document.querySelectorAll('input:not([type=password]):not([type=file]):not([type=hidden]),select,textarea')).slice(0,200);
 const key=(e,i)=>String(i)+":"+(e.id||e.name||"").slice(0,180);
-const snapshot=()=>({controls:controls().map((e,i)=>({key:key(e,i),value:e.value,checked:!!e.checked,label:(e.getAttribute('aria-label')||e.labels?.[0]?.textContent||e.id||e.name||'Control '+(i+1)).trim().slice(0,160)})),custom});
+const snapshot=()=>({controls:controls().map((e,i)=>({key:key(e,i),value:e.value,checked:!!e.checked,label:(e.getAttribute('aria-label')||e.labels?.[0]?.textContent||e.id||e.name||'Control '+(i+1)).trim().slice(0,160)})),custom,storage:Object.fromEntries(stored)});
+const local={get length(){return stored.size},key:i=>Array.from(stored.keys())[i]??null,getItem:k=>stored.get(String(k))??null,setItem:(k,v)=>{k=String(k);v=String(v);const old=stored.get(k);stored.set(k,v);if(stored.size>256||new TextEncoder().encode(JSON.stringify(Object.fromEntries(stored))).length>16384){if(old===undefined)stored.delete(k);else stored.set(k,old);throw new DOMException('Artifact storage is full.','QuotaExceededError')}save()},removeItem:k=>{stored.delete(String(k));save()},clear:()=>{stored.clear();save()}};localStorage=Object.freeze(local);try{Object.defineProperty(window,'localStorage',{configurable:true,value:localStorage})}catch(e){}
 const save=()=>{clearTimeout(timer);timer=setTimeout(()=>send('state',snapshot()),40)};
 ${bridgeCode}
 Object.defineProperty(window,'ramuContent',{value:Object.freeze({getState:()=>custom,setState:s=>{custom=s;save()},onRestore:f=>{restore.push(f);f(custom)},onActive:f=>{activity.push(f);f(active)},...page})});
 const theme=t=>{if(!t||typeof t!=='object')return;for(const [k,v] of Object.entries(t))if(/^--[a-z0-9-]+$/.test(k)&&typeof v==='string'&&!/[;{}<>]/.test(v))document.documentElement.style.setProperty(k,v)};
 const clips=()=>{const v=document.querySelectorAll('video[data-ramu-start]');if(!v.length)return;const step=()=>{const a=document.getAnimations()[0];if(a){const t=(Number(a.currentTime)||0)/1000,run=a.playState==='running';v.forEach(e=>{const w=t-Number(e.dataset.ramuStart);if(w>=0&&w<Number(e.dataset.ramuSeconds)){if(Math.abs(e.currentTime-w)>0.3)e.currentTime=w;if(run&&e.paused)e.play().catch(()=>{});if(!run&&!e.paused)e.pause()}else if(!e.paused)e.pause()})}requestAnimationFrame(step)};requestAnimationFrame(step)};addEventListener('DOMContentLoaded',clips);
 const motion=v=>{const a=document.getAnimations();if(v?.action==='seek'){const t=Math.max(0,Number(v.ms)||0);a.forEach(x=>{x.pause();x.currentTime=t})}else if(v?.action==='play')a.forEach(x=>x.play());else if(v?.action==='pause')a.forEach(x=>x.pause())};const heading=v=>{const e=document.getElementById(String(v?.id??''));if(e){e.scrollIntoView({block:'start'});if(!e.hasAttribute('tabindex'))e.setAttribute('tabindex','-1');e.focus({preventScroll:true})}};const slide=v=>{const s=document.querySelectorAll('[data-ramu-slide]'),i=Math.max(0,Math.min(s.length-1,Number(v?.index)||0));document.documentElement.toggleAttribute('data-ramu-present',!!v?.present);s.forEach((e,k)=>e.toggleAttribute('data-ramu-current',k===i));if(!v?.present)s[i]?.scrollIntoView({block:'start'})};
-addEventListener('message',e=>{if(parent!==window&&e.source!==parent)return;let m=e.data;try{if(typeof m==='string')m=JSON.parse(m)}catch{return}if(!m||m.ramuInteractive!==1||m.instance!==instance)return;if(m.type==='theme')theme(m.value);if(m.type==='slide')slide(m.value);if(m.type==='motion')motion(m.value);if(m.type==='heading')heading(m.value);if(m.type==='active'){active=!!m.value;for(const f of activity)f(active);save();due()}if(m.type==='refresh-now')refreshNow();if(m.type==='snapshot')send('state',snapshot(),m.requestId);if(m.type==='restore'){custom=m.value?.custom??null;for(const f of restore)f(custom)}received(m)});
+addEventListener('message',e=>{if(parent!==window&&e.source!==parent)return;let m=e.data;try{if(typeof m==='string')m=JSON.parse(m)}catch{return}if(!m||m.ramuInteractive!==1||m.instance!==instance)return;if(m.type==='theme')theme(m.value);if(m.type==='slide')slide(m.value);if(m.type==='motion')motion(m.value);if(m.type==='heading')heading(m.value);if(m.type==='active'){active=!!m.value;for(const f of activity)f(active);save();due()}if(m.type==='refresh-now')refreshNow();if(m.type==='snapshot')send('state',snapshot(),m.requestId);if(m.type==='restore'){custom=m.value?.custom??null;stored.clear();for(const [k,v] of Object.entries(m.value?.storage??{}))stored.set(k,String(v));for(const f of restore)f(custom)}received(m)});
 addEventListener('error',e=>send('error',{message:String(e.message).slice(0,1000),steps:steps.slice()}));addEventListener('unhandledrejection',e=>send('error',{message:String(e.reason?.message??e.reason??'An interaction failed.').slice(0,1000),steps:steps.slice()}));
 addEventListener('DOMContentLoaded',()=>{if(initial){controls().forEach((e,i)=>{const s=initial.controls.find(c=>c.key===key(e,i));if(s){e.value=s.value;e.checked=s.checked;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}});for(const f of restore)f(custom)}document.addEventListener('input',save);document.addEventListener('change',save);document.addEventListener('submit',e=>e.preventDefault());let h=0;const size=()=>{const next=Math.max(48,Math.min(2000,Math.ceil(document.body.getBoundingClientRect().height)));if(next!==h){h=next;send('height',h)}};new ResizeObserver(size).observe(document.body);size();send('ready',true)});
 document.addEventListener('click',e=>{if(e.target.closest('a[href]'))e.preventDefault()},true);

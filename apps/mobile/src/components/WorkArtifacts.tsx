@@ -124,7 +124,9 @@ export function WorkArtifacts() {
       )
     return () => offs.forEach((off) => off())
   }, [onlineKey, load, subscribe])
-  const kinds = ARTIFACT_KINDS.filter((entry) => hosts.some((host) => pages[host.id]?.kinds.includes(entry)))
+  const kinds = ARTIFACT_KINDS.filter(
+    (entry) => entry === 'page' && hosts.some((host) => pages[host.id]?.kinds.includes(entry)),
+  )
   const needle = query.trim().toLowerCase()
   const rows = mergedPages(
     hosts.map((host) => ({
