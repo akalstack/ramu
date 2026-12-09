@@ -44,6 +44,39 @@ export function tabOrder(views: ViewDescriptor[]): ViewDescriptor[] {
   return [...views.filter((v) => v.kind === 'agent'), ...views.filter((v) => v.kind !== 'agent')]
 }
 
+/**
+ * The tab already showing this conversation. Opening one checks the views as they were drawn, so two opens before
+ * the next draw both miss it; asked again as the view is added, the second open shows the first one's tab.
+ */
+export function openChat(views: readonly ViewDescriptor[], view: ViewDescriptor): ViewDescriptor | undefined {
+  return view.kind === 'agent'
+    ? views.find((entry) => entry.kind === 'agent' && entry.sessionId === view.sessionId)
+    : undefined
+}
+
+/**
+ * One tab per conversation. Two tabs of one conversation each keep where the reader left it, and the hidden one,
+ * never scrolled, put its stale place back on top of the real one: the chat reopened high up or at its top.
+ */
+export function withoutDuplicateChats(state: TaskUiState): TaskUiState {
+  const kept = new Map<string, string>()
+  const replaced = new Map<string, string>()
+  for (const view of state.views) {
+    if (view.kind !== 'agent') continue
+    const first = kept.get(view.sessionId)
+    if (first) replaced.set(view.id, first)
+    else kept.set(view.sessionId, view.id)
+  }
+  if (!replaced.size) return state
+  const to = (id: string | null | undefined) => (id && replaced.get(id)) ?? id
+  return {
+    ...state,
+    views: state.views.filter((view) => !replaced.has(view.id)),
+    activeViewId: to(state.activeViewId) ?? null,
+    activeAgentViewId: to(state.activeAgentViewId),
+  }
+}
+
 /** The active tab is the main content; the last focused conversation is the one docked beside files. */
 export function focus(s: TaskUiState, v: ViewDescriptor, defaultDock: 'right' | 'bottom'): TaskUiState {
   if (v.kind === 'terminal')
