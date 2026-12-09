@@ -6,7 +6,7 @@ From one sentence in New thread to a live app on your own accounts, with CI and 
 
 Type what you want into New thread's message box, such as "a booking page for my barbershop where customers pick a time and I get an email".
 
-- With **Auto** and no project that fits, New thread offers **New project** first. On the desktop, **New project…** in the Project picker does the same, and a host with no projects shows **Start something new** ([New thread](needs-you.md#starting-a-thread-yourself)).
+- With **Choose for me**, new work that needs its own project gets one made for it; when it can't tell, New thread offers **New project** first. On the desktop, **New project…** in the Project picker does the same, and a host with no projects shows **Start something new** ([New thread](needs-you.md#starting-a-thread-yourself)).
 - The agent asks at most three questions it can't work out itself (a website or a phone app, sign-in, stored data), then names the stack in one line, such as "Next.js with TypeScript". Ramu picks the smallest stack that does the job and starts without a framework: plain HTML, TypeScript with Vite, or Node's own HTTP server. A framework comes in only for sign-in, stored data, many routed pages, or a phone or desktop app.
 - To skip the questions on the desktop, give the project a name (and a stack, if you know it). Ramu creates the project and the thread starts there with your message.
 

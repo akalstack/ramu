@@ -749,7 +749,7 @@ export function ProjectActionsSheet({
       key: 'routing',
       group: 'setup',
       icon: Sparkles,
-      label: say('Names for Auto…'),
+      label: say('Names for Choose for me…'),
       onPress: () => {
         if (writable()) setRouting(true)
       },

@@ -55,7 +55,7 @@ export function ProjectRoutingDialog({
   }
   return (
     <Dialog
-      title={t('Help Auto find {0}', { '0': project.name })}
+      title={t('Help Ramu find {0}', { '0': project.name })}
       confirmLabel={t('Save')}
       confirmDisabled={readOnly || invalid}
       busy={busy}
@@ -67,7 +67,7 @@ export function ProjectRoutingDialog({
     >
       {readOnly && <p role="status">{t(VIEW_ONLY_WRITE_NOTICE)}</p>}
       <p>
-        {t('Auto matches these names in your first message. The description is shared with the model that chooses.')}
+        {t('Choose for me matches these names in your first message. The description is shared with the model that chooses.')}
       </p>
       <Input
         autoFocus

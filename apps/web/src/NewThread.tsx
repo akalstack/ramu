@@ -18,7 +18,6 @@ import { useUsage } from './settings/Usage'
 import { providerName } from '@ramu/shared/providers/providers'
 import {
   ChevronRight,
-  CircleAlert,
   CircleDot,
   FolderClosed,
   GitBranch,
@@ -81,7 +80,7 @@ import { askDelivery } from './live/DeliveryDialogs'
 import { useHostSelection } from './workspace/HostSelection'
 import { StatusDot, useComputers } from './workspace/computers'
 import { clearDraftDestination, rememberDraftDestination } from './startProject'
-import { routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
+import { partPrompt, routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
 import { useOtherHostTargets } from './workspace/otherHostTargets'
 import { routedAgentSettings } from '@ramu/shared/workspace/agentDefaults'
 import { PROJECT_NAME } from '@ramu/shared/stacks'
@@ -586,6 +585,42 @@ export function NewThread({
     hostSelection.select(target.hostId, { kind: 'task', taskId: started.taskId })
   }
 
+  /**
+   * A request that spans several projects: one thread in each, on whichever host holds it, each told its part and that
+   * the others have their own thread. The first one opens.
+   */
+  const startSeveral = async (
+    parts: { projectId: string }[],
+    original: string,
+    sendSettings: AgentSettings,
+    showStatus: (status: string) => void,
+  ) => {
+    const places = parts.map((part) => {
+      const place = targetOf(part.projectId)
+      if (!place) throw new Error(t('That project is no longer available. Choose a project.'))
+      return place
+    })
+    const started: { hostId: string; taskId: string }[] = []
+    for (const [index, place] of places.entries()) {
+      showStatus(t('Starting in {0}…', { 0: place.name }))
+      const others = places.filter((_, other) => other !== index).map((other) => other.name)
+      const result = await ramu.invokeOn(
+        place.hostId,
+        'threads.startInProject',
+        { projectId: place.projectId, title: titleFrom(original), prompt: partPrompt(original, place.name, others) },
+        sendSettings,
+      )
+      if (result.error || !result.taskId) throw new Error(result.error || t('The thread did not start.'))
+      started.push({ hostId: place.hostId, taskId: result.taskId })
+    }
+    setChoices(null)
+    const consumed = consumeDraft()
+    if (consumed.unchanged && consumed.persisted) agentDraft.consume()
+    setRouteNote(t('Started a thread in each of {0}', { 0: places.map((place) => place.name).join(', ') }))
+    await ws.refresh()
+    hostSelection.select(started[0]!.hostId, { kind: 'task', taskId: started[0]!.taskId })
+  }
+
   // `busy` is state and lags a frame; a double Enter must not create two chats.
   const sending = useRef(false)
   const place = `${host.id}:${projectId}`
@@ -598,7 +633,7 @@ export function NewThread({
     if (namedProject && !PROJECT_NAME.test(namedProject))
       throw new Error(t('Use a folder name of letters, digits, dots, dashes or underscores.'))
     // Ramu makes the project itself only for a stack it knows; otherwise the agent recommends or looks one up.
-    const newName = ramuMakesProject(newProject) ? namedProject : ''
+    let newName = ramuMakesProject(newProject) ? namedProject : ''
     // The agent reads this as the request to make a project; the person sees the same words in the thread.
     const agentPrompt =
       startsProject && !newName
@@ -703,14 +738,28 @@ export function NewThread({
             await startElsewhere(outcome.projectId, routed, sendSettings)
             return
           }
-          if (outcome.kind === 'new' || (outcome.kind === 'unavailable' && outcome.reason === 'no-projects')) {
-            // Something new may belong to no project yet; the person decides, with No project offered first.
+          if (outcome.kind === 'several') {
+            await startSeveral(outcome.parts, routed, sendSettings, showStatus)
+            return
+          }
+          if (outcome.kind === 'unavailable' && outcome.reason === 'no-projects') {
+            // With no projects yet there is nothing to weigh; the person decides, with No project offered first.
             setSuggestNew(true)
-            setChoices(ws.projects.filter((p) => p.id !== NO_PROJECT).map((p) => ({ projectId: p.id, reason: '' })))
+            setChoices([])
             return
           }
           setSuggestNew(false)
-          if (outcome.kind === 'resolved') {
+          if (outcome.kind === 'new') {
+            // New work that needs its own project gets one made here, under the name the router gave; a question or a
+            // one-off needs none.
+            if (outcome.name) newName = outcome.name
+            destination = outcome.name ? undefined : NO_PROJECT
+            setRouteNote(
+              outcome.name
+                ? t('Making a new project, {0}', { 0: outcome.name })
+                : t('Starting with no project, since it needs none'),
+            )
+          } else if (outcome.kind === 'resolved') {
             destination = outcome.projectId
             showStatus(t('Starting in {0}…', { 0: ws.projects.find((p) => p.id === destination)?.name ?? '' }))
             setRouteNote(
@@ -736,7 +785,9 @@ export function NewThread({
             return
           }
         }
-        if (destination === NO_PROJECT) {
+        if (newName) {
+          // The new project's own target is set once it is made, below.
+        } else if (destination === NO_PROJECT) {
           target = {
             projectId: NO_PROJECT,
             mode: 'current',
@@ -746,7 +797,7 @@ export function NewThread({
             branch: undefined,
           }
         } else {
-          if (!ws.projects.some((p) => p.id === destination))
+          if (!destination || !ws.projects.some((p) => p.id === destination))
             throw new Error(t('That project is no longer available. Choose a project.'))
           if (!(ws.repos[destination] ?? []).length) throw new Error(t('Add a repository to this project first'))
           // The destination's repository model defaults apply as if the project had been picked by hand.
@@ -921,7 +972,7 @@ export function NewThread({
 
   const queuedProjectName = (id: string | null) =>
     id === null
-      ? t('Auto')
+      ? t('Choose for me')
       : id === NO_PROJECT
         ? t('No project')
         : (ws.projects.find((p) => p.id === id)?.name ?? t('No project'))
@@ -939,7 +990,7 @@ export function NewThread({
   }
 
   const projectOptions = [
-    { value: AUTO_PROJECT, label: t('Auto') },
+    { value: AUTO_PROJECT, label: t('Choose for me') },
     { value: NO_PROJECT, label: t('No project') },
     ...ws.projects.map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} size={16} /> })),
     { value: NEW_PROJECT, label: t('New project…') },
@@ -1075,84 +1126,6 @@ export function NewThread({
             : 'start-dock [&_.composer]:relative [&_.composer]:z-1 flex-none flex flex-col gap-2 w-full m-[0_auto] p-[0_20px_22px] max-w-[780px] pb-3.5'
         }
       >
-        {!pending && !general && workspaceDraft.problem && (
-          <StartNotice
-            tone="warn"
-            action={workspaceDraft.confirmed ? { label: t('Retry'), onSelect: workspaceDraft.retry } : undefined}
-          >
-            {workspaceDraft.confirmed
-              ? t('Workspace choice is kept for this session but could not be saved.')
-              : t('Choose where to work before starting. The saved workspace choice could not be restored.')}
-          </StartNotice>
-        )}
-        {!pending && workspaceId && !existingWorkspace && (
-          <StartNotice tone="warn">{t('Saved workspace is unavailable. Choose another workspace.')}</StartNotice>
-        )}
-        {/* Nothing while they load, and the picker above names the choice: only what went wrong is said. */}
-        {!pending && !general && !workspaceId && options.data && (resolution.reason || options.data.configError) && (
-          <StartNotice tone="warn">
-            {[
-              resolution.reason ? `${t('Using current checkout')} — ${resolution.reason}` : null,
-              options.data.configError ? t(options.data.configError) : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </StartNotice>
-        )}
-        {!pending && !general && !queues && !options.data && options.error && (
-          <StartNotice
-            tone="warn"
-            action={{
-              label: t('Retry'),
-              disabled: options.isFetching,
-              title: errorText(options.error),
-              onSelect: () => void options.refetch(),
-            }}
-          >
-            {t('Could not load where this project works.')}
-          </StartNotice>
-        )}
-        {!pending && busyNote && (
-          <StartNotice
-            action={{
-              label: t('Use a new worktree'),
-              onSelect: () => workspaceDraft.choose({ mode: 'worktree', branch: workspaceDraft.choice.branch }),
-            }}
-          >
-            {t(busyNote.text, busyNote.values)}
-          </StartNotice>
-        )}
-        {!pending && !general && mode === 'worktree' && !workspaceId && (
-          // Kept mounted while closed, so the branch name being edited and its naming request stay with the draft.
-          <NewWorktreeSummary
-            open={worktreeDetails || branchChoice?.source === 'manual'}
-            onClose={branchChoice?.source === 'manual' ? undefined : () => setWorktreeDetails(false)}
-            projectId={projectId}
-            repos={repos}
-            title={title}
-            creating={busy}
-            choice={branchChoice}
-            namingKey={JSON.stringify([options.data?.branchPrefix, namingIntent.strategy, namingIntent.instructions])}
-          >
-            {options.data?.branchNaming !== undefined && (
-              <BranchNameEditor
-                key={JSON.stringify([host.id, projectId])}
-                projectId={projectId}
-                title={title}
-                intent={namingIntent}
-                choice={branchChoice}
-                busy={busy}
-                threadModel={threadWorkModel(settings)}
-                onChange={(choice) =>
-                  workspaceDraft.choose({
-                    ...workspaceDraft.choice,
-                    branch: choice ? { title, intent: namingIntent, choice } : undefined,
-                  })
-                }
-              />
-            )}
-          </NewWorktreeSummary>
-        )}
         {startingNew && !pending && (
           <NewProjectFields value={newProject} onChange={setNewProject} disabled={busy} location={projectParent} />
         )}
@@ -1165,151 +1138,317 @@ export function NewThread({
           />
         )}
         <ComposerStack ref={composerBox}>
+          {/* Everything the box has to say before it starts: notes, problems, the worktree it will make and the
+              project choices, as rows of the tray above its chips, so nothing floats loose over the box. */}
           {!pending && (
             <ComposerTray className="start-chips">
-              <div className="start-context flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
-                {computerItems.length > 1 && (
-                  <Menu
-                    label={t('Host')}
-                    className={CHIP}
-                    icon={
-                      <>
-                        {currentComputer?.local ? <Monitor size={13} /> : <Network size={13} />}{' '}
-                        <span className="chip-label">{currentComputer?.name}</span>
-                      </>
+              <div className="start-notices flex min-w-0 flex-col empty:hidden">
+                {!pending && !general && workspaceDraft.problem && (
+                  <StartNotice
+                    tone="warn"
+                    action={
+                      workspaceDraft.confirmed ? { label: t('Retry'), onSelect: workspaceDraft.retry } : undefined
                     }
-                    items={computerItems}
-                  />
+                  >
+                    {workspaceDraft.confirmed
+                      ? t('Workspace choice is kept for this session but could not be saved.')
+                      : t('Choose where to work before starting. The saved workspace choice could not be restored.')}
+                  </StartNotice>
                 )}
-                <Combobox
-                  label={t('Project')}
-                  searchPlaceholder={t('Search projects…')}
-                  value={startingNew ? NEW_PROJECT : auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
-                  // A chosen project shows its own icon; Auto, No project and a new one the folder.
-                  icon={!auto && !startingNew && project ? undefined : <FolderClosed size={13} />}
-                  bare
-                  className={`${CHIP} max-w-[220px]`}
-                  options={projectOptions}
-                  onChange={(id) => {
-                    if (id === NEW_PROJECT) return setStartingNew(true)
-                    setStartingNew(false)
-                    // The pick survives a restart with the draft, until that draft is sent.
-                    rememberDraftDestination(id, hostStorageFor(host.id))
-                    carryMessage()
-                    onProjectChange(id)
-                  }}
-                />
-                {!general && (
-                  <Menu
-                    label={t('Where the work happens')}
-                    className={CHIP}
-                    icon={
-                      <>
-                        <current.Icon size={13} />{' '}
-                        <span className="chip-label">{existingWorkspace ? current.label : t(current.label)}</span>
-                      </>
-                    }
-                    items={[
-                      ...MODES.map((m) => ({
-                        key: m.id,
-                        disabled: m.id === 'worktree' && Boolean(options.data?.worktreeUnavailable),
-                        label: (
-                          <>
-                            <m.Icon size={14} />
-                            <span>
-                              {t(m.id === 'worktree' ? worktreeLabel(repos.length) : m.label)}
-                              <span className="muted text-muted-foreground block block">{t(m.hint)}</span>
-                            </span>
-                          </>
-                        ),
-                        onSelect: () => {
-                          workspaceDraft.choose({ mode: m.id, branch: workspaceDraft.choice.branch })
-                        },
-                      })),
-                      // The new worktrees' branch names, bases and paths, shown above the message box until closed.
-                      ...(mode === 'worktree' && !workspaceId
-                        ? [
-                            {
-                              key: 'worktree-details',
-                              label: (
-                                <>
-                                  <ChevronRight size={14} />
-                                  <span>{t('Worktree details…')}</span>
-                                </>
-                              ),
-                              onSelect: () => setWorktreeDetails(true),
-                            },
-                          ]
-                        : []),
-                      ...ws.workspaces
-                        .filter((w) => w.projectId === projectId)
-                        .map((w) => ({
-                          key: w.id,
+                {!pending && workspaceId && !existingWorkspace && (
+                  <StartNotice tone="warn">
+                    {t('Saved workspace is unavailable. Choose another workspace.')}
+                  </StartNotice>
+                )}
+                {/* Nothing while they load, and the picker above names the choice: only what went wrong is said. */}
+                {!pending &&
+                  !general &&
+                  !workspaceId &&
+                  options.data &&
+                  (resolution.reason || options.data.configError) && (
+                    <StartNotice tone="warn">
+                      {[
+                        resolution.reason ? `${t('Using current checkout')} — ${resolution.reason}` : null,
+                        options.data.configError ? t(options.data.configError) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </StartNotice>
+                  )}
+                {!pending && !general && !queues && !options.data && options.error && (
+                  <StartNotice
+                    tone="warn"
+                    action={{
+                      label: t('Retry'),
+                      disabled: options.isFetching,
+                      title: errorText(options.error),
+                      onSelect: () => void options.refetch(),
+                    }}
+                  >
+                    {t('Could not load where this project works.')}
+                  </StartNotice>
+                )}
+                {!pending && busyNote && (
+                  <StartNotice
+                    action={{
+                      label: t('Use a new worktree'),
+                      onSelect: () => workspaceDraft.choose({ mode: 'worktree', branch: workspaceDraft.choice.branch }),
+                    }}
+                  >
+                    {t(busyNote.text, busyNote.values)}
+                  </StartNotice>
+                )}
+                {!pending && !general && mode === 'worktree' && !workspaceId && (
+                  // Kept mounted while closed, so the branch name being edited and its naming request stay with the draft.
+                  <NewWorktreeSummary
+                    open={worktreeDetails || branchChoice?.source === 'manual'}
+                    onClose={branchChoice?.source === 'manual' ? undefined : () => setWorktreeDetails(false)}
+                    projectId={projectId}
+                    repos={repos}
+                    title={title}
+                    creating={busy}
+                    choice={branchChoice}
+                    namingKey={JSON.stringify([
+                      options.data?.branchPrefix,
+                      namingIntent.strategy,
+                      namingIntent.instructions,
+                    ])}
+                  >
+                    {options.data?.branchNaming !== undefined && (
+                      <BranchNameEditor
+                        key={JSON.stringify([host.id, projectId])}
+                        projectId={projectId}
+                        title={title}
+                        intent={namingIntent}
+                        choice={branchChoice}
+                        busy={busy}
+                        threadModel={threadWorkModel(settings)}
+                        onChange={(choice) =>
+                          workspaceDraft.choose({
+                            ...workspaceDraft.choice,
+                            branch: choice ? { title, intent: namingIntent, choice } : undefined,
+                          })
+                        }
+                      />
+                    )}
+                  </NewWorktreeSummary>
+                )}
+                {!pending && limitSwitch && <StartNotice tone="warn">{limitSwitch}</StartNotice>}
+                {!pending && routeNote && <StartNotice>{routeNote}</StartNotice>}
+                {choices && (
+                  <div className="flex flex-col gap-2 px-2 py-1" role="group" aria-label={t('Choose a project')}>
+                    <p className="m-0 text-caption leading-[1.45] text-muted-foreground">
+                      {choices.length === 1 || choices.some((c) => c.reason)
+                        ? t('More than one project could fit. Choose where to start.')
+                        : suggestNew
+                          ? t('This looks like something new. Choose where to start.')
+                          : t('No project matched. Choose where to start.')}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {!choices.some((choice) => choice.reason) && (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          disabled={busy}
+                          title={t('Create a project for it and continue there')}
+                          onClick={() => void send([], NEW_PROJECT).catch((e) => setError(errorText(e)))}
+                        >
+                          {t('New project')}
+                        </Button>
+                      )}
+                      {!choices.some((choice) => choice.reason) && (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          disabled={busy}
+                          title={t('Something new that needs no project yet')}
+                          onClick={() => void send([], NO_PROJECT).catch((e) => setError(errorText(e)))}
+                        >
+                          {t('No project')}
+                          {suggestNew ? <span className="text-muted-foreground"> · {t('Suggested')}</span> : null}
+                        </Button>
+                      )}
+                      {choices.map((choice) => (
+                        <Button
+                          key={choice.projectId}
+                          variant="secondary"
+                          size="xs"
+                          title={choice.reason || undefined}
+                          disabled={busy}
+                          onClick={() =>
+                            otherHosts.targets.has(choice.projectId)
+                              ? void agentDraft
+                                  .verify()
+                                  .then((verified) => startElsewhere(choice.projectId, outgoing, verified))
+                                  .catch((e) => setError(errorText(e)))
+                              : void send([], choice.projectId).catch((e) => setError(errorText(e)))
+                          }
+                        >
+                          {choiceLabels.get(choice.projectId) ?? targetOf(choice.projectId)?.label ?? choice.projectId}
+                          {choice.reason ? <span className="text-muted-foreground"> · {choice.reason}</span> : null}
+                        </Button>
+                      ))}
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy || addProject.busy}
+                        onClick={() => void addProject.add()}
+                      >
+                        {t('Open a folder…')}
+                      </Button>
+                      <Button variant="ghost" size="xs" disabled={busy} onClick={() => setChoices(null)}>
+                        {t('Cancel')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {error && <StartNotice tone="bad">{error}</StartNotice>}
+              </div>
+              <div className="start-chips-row flex min-w-0 items-start gap-0.5">
+                <div className="start-context flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
+                  {computerItems.length > 1 && (
+                    <Menu
+                      label={t('Host')}
+                      className={CHIP}
+                      icon={
+                        <>
+                          {currentComputer?.local ? <Monitor size={13} /> : <Network size={13} />}{' '}
+                          <span className="chip-label">{currentComputer?.name}</span>
+                        </>
+                      }
+                      items={computerItems}
+                    />
+                  )}
+                  <Combobox
+                    label={t('Project')}
+                    searchPlaceholder={t('Search projects…')}
+                    value={startingNew ? NEW_PROJECT : auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
+                    // A chosen project shows its own icon; Auto, No project and a new one the folder.
+                    icon={!auto && !startingNew && project ? undefined : <FolderClosed size={13} />}
+                    bare
+                    className={`${CHIP} max-w-[220px]`}
+                    options={projectOptions}
+                    onChange={(id) => {
+                      if (id === NEW_PROJECT) return setStartingNew(true)
+                      setStartingNew(false)
+                      // The pick survives a restart with the draft, until that draft is sent.
+                      rememberDraftDestination(id, hostStorageFor(host.id))
+                      carryMessage()
+                      onProjectChange(id)
+                    }}
+                  />
+                  {!general && (
+                    <Menu
+                      label={t('Where the work happens')}
+                      className={CHIP}
+                      icon={
+                        <>
+                          <current.Icon size={13} />{' '}
+                          <span className="chip-label">{existingWorkspace ? current.label : t(current.label)}</span>
+                        </>
+                      }
+                      items={[
+                        ...MODES.map((m) => ({
+                          key: m.id,
+                          disabled: m.id === 'worktree' && Boolean(options.data?.worktreeUnavailable),
                           label: (
                             <>
-                              <GitBranch size={14} />
-                              <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis">
-                                {w.name}
-                                <span className="muted text-muted-foreground block block">
-                                  {w.branch ?? t('Existing isolated worktree')}
-                                </span>
+                              <m.Icon size={14} />
+                              <span>
+                                {t(m.id === 'worktree' ? worktreeLabel(repos.length) : m.label)}
+                                <span className="muted text-muted-foreground block block">{t(m.hint)}</span>
                               </span>
                             </>
                           ),
                           onSelect: () => {
-                            workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
+                            workspaceDraft.choose({ mode: m.id, branch: workspaceDraft.choice.branch })
                           },
                         })),
-                      ...(existingWorkspace
-                        ? [
-                            {
-                              key: 'rename-workspace',
-                              label: t('Rename workspace…'),
-                              disabled: busy || host.status !== 'connected',
-                              onSelect: () =>
-                                setRenamingWorkspace({
-                                  host: host.id,
-                                  project: projectId,
-                                  openedOn: activeHost,
-                                  workspace: existingWorkspace,
-                                }),
+                        // The new worktrees' branch names, bases and paths, shown above the message box until closed.
+                        ...(mode === 'worktree' && !workspaceId
+                          ? [
+                              {
+                                key: 'worktree-details',
+                                label: (
+                                  <>
+                                    <ChevronRight size={14} />
+                                    <span>{t('Worktree details…')}</span>
+                                  </>
+                                ),
+                                onSelect: () => setWorktreeDetails(true),
+                              },
+                            ]
+                          : []),
+                        ...ws.workspaces
+                          .filter((w) => w.projectId === projectId)
+                          .map((w) => ({
+                            key: w.id,
+                            label: (
+                              <>
+                                <GitBranch size={14} />
+                                <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis">
+                                  {w.name}
+                                  <span className="muted text-muted-foreground block block">
+                                    {w.branch ?? t('Existing isolated worktree')}
+                                  </span>
+                                </span>
+                              </>
+                            ),
+                            onSelect: () => {
+                              workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
                             },
-                          ]
-                        : []),
-                    ]}
-                  />
-                )}
-                {!general && issues.length > 0 && (
-                  <Combobox
-                    label={t('Start from an issue')}
-                    searchPlaceholder={t('Search issues…')}
-                    value={issue ? issueValue(issue) : ''}
-                    icon={<CircleDot size={13} />}
-                    bare
-                    className={`${CHIP} max-w-[260px]`}
-                    title={issue?.title}
-                    disabled={busy}
-                    options={[
-                      { value: '', label: t('No issue') },
-                      ...issues.map((entry) => ({
-                        value: issueValue(entry),
-                        label: `${repos.length > 1 ? `${entry.repoName} ` : ''}#${entry.number} ${entry.title}`,
-                      })),
-                    ]}
-                    onChange={(value) => void pickIssue(value)}
-                  />
-                )}
+                          })),
+                        ...(existingWorkspace
+                          ? [
+                              {
+                                key: 'rename-workspace',
+                                label: t('Rename workspace…'),
+                                disabled: busy || host.status !== 'connected',
+                                onSelect: () =>
+                                  setRenamingWorkspace({
+                                    host: host.id,
+                                    project: projectId,
+                                    openedOn: activeHost,
+                                    workspace: existingWorkspace,
+                                  }),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  )}
+                  {!general && issues.length > 0 && (
+                    <Combobox
+                      label={t('Start from an issue')}
+                      searchPlaceholder={t('Search issues…')}
+                      value={issue ? issueValue(issue) : ''}
+                      icon={<CircleDot size={13} />}
+                      bare
+                      className={`${CHIP} max-w-[260px]`}
+                      title={issue?.title}
+                      disabled={busy}
+                      options={[
+                        { value: '', label: t('No issue') },
+                        ...issues.map((entry) => ({
+                          value: issueValue(entry),
+                          label: `${repos.length > 1 ? `${entry.repoName} ` : ''}#${entry.number} ${entry.title}`,
+                        })),
+                      ]}
+                      onChange={(value) => void pickIssue(value)}
+                    />
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center tray-settings"
+                  aria-label={t('Thread settings')}
+                  title={t('Thread settings')}
+                  onClick={() => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'git' } }))}
+                >
+                  <Settings size={14} />
+                </Button>
               </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center tray-settings"
-                aria-label={t('Thread settings')}
-                title={t('Thread settings')}
-                onClick={() => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'git' } }))}
-              >
-                <Settings size={14} />
-              </Button>
             </ComposerTray>
           )}
           <Composer
@@ -1339,89 +1478,6 @@ export function NewThread({
             submitLabel={t('Start thread')}
           />
         </ComposerStack>
-        {!pending && limitSwitch && (
-          <p className="m-0 px-3 text-caption leading-[1.45] text-need" role="status">
-            {limitSwitch}
-          </p>
-        )}
-        {!pending && routeNote && (
-          <p className="m-0 px-3 text-caption leading-[1.45] text-muted-foreground" role="status">
-            {routeNote}
-          </p>
-        )}
-        {choices && (
-          <div className="flex flex-col gap-2 px-3" role="group" aria-label={t('Choose a project')}>
-            <p className="m-0 text-caption leading-[1.45] text-muted-foreground">
-              {choices.length === 1 || choices.some((c) => c.reason)
-                ? t('More than one project could fit. Choose where to start.')
-                : suggestNew
-                  ? t('This looks like something new. Choose where to start.')
-                  : t('No project matched. Choose where to start.')}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {!choices.some((choice) => choice.reason) && (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  disabled={busy}
-                  title={t('Create a project for it and continue there')}
-                  onClick={() => void send([], NEW_PROJECT).catch((e) => setError(errorText(e)))}
-                >
-                  {t('New project')}
-                </Button>
-              )}
-              {!choices.some((choice) => choice.reason) && (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  disabled={busy}
-                  title={t('Something new that needs no project yet')}
-                  onClick={() => void send([], NO_PROJECT).catch((e) => setError(errorText(e)))}
-                >
-                  {t('No project')}
-                  {suggestNew ? <span className="text-muted-foreground"> · {t('Suggested')}</span> : null}
-                </Button>
-              )}
-              {choices.map((choice) => (
-                <Button
-                  key={choice.projectId}
-                  variant="secondary"
-                  size="xs"
-                  title={choice.reason || undefined}
-                  disabled={busy}
-                  onClick={() =>
-                    otherHosts.targets.has(choice.projectId)
-                      ? void agentDraft
-                          .verify()
-                          .then((verified) => startElsewhere(choice.projectId, outgoing, verified))
-                          .catch((e) => setError(errorText(e)))
-                      : void send([], choice.projectId).catch((e) => setError(errorText(e)))
-                  }
-                >
-                  {choiceLabels.get(choice.projectId) ?? targetOf(choice.projectId)?.label ?? choice.projectId}
-                  {choice.reason ? <span className="text-muted-foreground"> · {choice.reason}</span> : null}
-                </Button>
-              ))}
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={busy || addProject.busy}
-                onClick={() => void addProject.add()}
-              >
-                {t('Open a folder…')}
-              </Button>
-              <Button variant="ghost" size="xs" disabled={busy} onClick={() => setChoices(null)}>
-                {t('Cancel')}
-              </Button>
-            </div>
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="m-0 flex items-start gap-1.5 px-3 text-caption leading-[1.45] text-bad">
-            <CircleAlert size={14} className="mt-px flex-none" aria-hidden="true" />
-            <span className="min-w-0 break-words">{error}</span>
-          </p>
-        )}
         {renamingWorkspace?.host === host.id &&
           renamingWorkspace.project === projectId &&
           renamingWorkspace.openedOn === activeHost && (

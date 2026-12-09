@@ -71,7 +71,7 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
   return (
     <Sheet
       open
-      title={t('Names for Auto…')}
+      title={t('Names for Choose for me…')}
       onClose={() => {
         if (!pending.current) onClose()
       }}
@@ -79,7 +79,7 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
       <View style={{ padding: space.l, gap: space.m }}>
         <T weight="600">{project.name}</T>
         <T tone="text2">
-          {t('Auto matches these names in your first message. The description is shared with the model that chooses.')}
+          {t('Choose for me matches these names in your first message. The description is shared with the model that chooses.')}
         </T>
         <TextInput
           autoFocus

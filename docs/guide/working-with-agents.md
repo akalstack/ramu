@@ -194,7 +194,7 @@ Each project shows its own icon beside its name: in the project picker, the thre
 
 ## Projects on other hosts
 
-With **Auto** as the destination, New thread also weighs the projects on your other connected hosts. A request that belongs to one of them starts there, in that project's default checkout, and the thread opens. When more than one project could fit, it asks. For work that spans several repositories, add them to one project: a folder that holds them all gives one thread every repository.
+With **Choose for me** as the destination, New thread also weighs the projects on your other connected hosts. A request that belongs to one of them starts there, in that project's default checkout, and the thread opens. When the request needs work in several projects, it starts a thread in each; when more than one project could fit but only one needs the work, it asks. For work that always spans several repositories, add them to one project: a folder that holds them all gives one thread every repository.
 
 ## Threads sharing a checkout
 

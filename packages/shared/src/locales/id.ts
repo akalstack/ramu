@@ -423,10 +423,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   "{name}'s model default can't be used. Choose a model, then send again.":
     'Model bawaan {name} tidak dapat dipakai. Pilih model, lalu kirim lagi.',
   'The message changed while choosing a project. Send again.': 'Pesan berubah saat memilih proyek. Kirim lagi.',
-  ' Names for Auto…': ' Nama untuk Otomatis…',
-  'Help Auto find {0}': 'Bantu Otomatis menemukan {0}',
-  'Auto matches these names in your first message. The description is shared with the model that chooses.':
-    'Otomatis mencocokkan nama ini di pesan pertamamu. Deskripsi dibagikan ke model yang memilih.',
+  'Help Ramu find {0}': 'Bantu Ramu menemukan {0}',
+  'Choose for me matches these names in your first message. The description is shared with the model that chooses.':
+    'Pilihkan untukku mencocokkan nama ini di pesan pertamamu. Deskripsi dibagikan ke model yang memilih.',
   'Other names, separated by commas': 'Nama lain, dipisahkan koma',
   'What this project is': 'Proyek ini tentang apa',
   'Update this host to name projects for Auto.': 'Perbarui host ini untuk memberi nama proyek bagi Otomatis.',
@@ -2743,7 +2742,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Mark selected done': 'Tandai yang dipilih selesai',
   'Named from your changes when you commit. Staged and unstaged files are kept.':
     'Diberi nama dari perubahanmu saat commit. File yang di-stage dan belum di-stage tetap ada.',
-  'Names for Auto…': 'Nama untuk Otomatis…',
+  'Names for Choose for me…': 'Nama untuk Pilihkan untukku…',
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
@@ -4040,6 +4039,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choosing a project…': 'Memilih project…',
   'Starting the agent…': 'Memulai agent…',
   'Starting in {0}…': 'Memulai di {0}…',
+  'Choose for me': 'Pilihkan untukku',
+  'Making a new project, {0}': 'Membuat proyek baru, {0}',
+  'Starting with no project, since it needs none': 'Memulai tanpa proyek, karena tidak perlu',
+  'Started a thread in each of {0}': 'Memulai thread di masing-masing {0}',
   '{0}, {1}, last seen {2}': '{0}, {1}, terakhir terlihat {2}',
   'last seen {0}': 'terakhir terlihat {0}',
   'What this computer may do there': 'Yang boleh dilakukan komputer ini di sana',
@@ -5731,7 +5734,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Host unavailable': 'Host tidak tersedia',
   'Pin to top': 'Sematkan di atas',
   '{count} threads': '{count} thread',
-  'Ramu picks the project from your first message': 'Ramu memilih proyek dari pesan pertamamu',
+  'Ramu picks one or more projects, or makes a new one, from your first message':
+    'Ramu memilih satu proyek atau lebih, atau membuat yang baru, dari pesan pertamamu',
   'Rename thread': 'Ganti nama thread',
   'New side question': 'Pertanyaan sampingan baru',
   'Delete side question': 'Hapus pertanyaan sampingan',

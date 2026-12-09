@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   interpretAiRouting,
+  partPrompt,
   routeByName,
   routingCatalog,
   routingLabels,
@@ -37,6 +38,9 @@ describe('routeByName', () => {
     expect(out.kind).toBe('ambiguous')
     expect([...routingLabels([a, b]).values()]).toEqual(['Ramu · Laptop', 'Ramu · Server'])
   })
+  it('leaves a request naming two different projects to the classifier, which can tell one from both', () => {
+    expect(routeByName('Show Billing invoices on the Storefront', [store, billing])).toEqual({ kind: 'unknown' })
+  })
   it('reports no projects as unavailable', () => {
     expect(routeByName('anything', [])).toEqual({ kind: 'unavailable', reason: 'no-projects' })
   })
@@ -49,6 +53,19 @@ describe('AI stage', () => {
       kind: 'resolved',
       via: 'ai',
     })
+  })
+  it('starts in several projects only when the work spans them and the request names each', () => {
+    const prompt = 'Add a due date in Billing and show it on the Storefront'
+    expect(interpretAiRouting({ projectIds: ['p4', 'p3'], reason: 'both', spans: true }, catalog, prompt)).toEqual({
+      kind: 'several',
+      parts: [
+        { projectId: 'p4', reason: 'Mentions “Billing”' },
+        { projectId: 'p3', reason: 'Mentions “Storefront”' },
+      ],
+    })
+    expect(
+      interpretAiRouting({ projectIds: ['p4', 'p3'], reason: 'both', spans: true }, catalog, 'Add a due date').kind,
+    ).toBe('ambiguous')
   })
   it('asks when the reason is not grounded or several fit', () => {
     expect(interpretAiRouting({ projectIds: ['p3'], reason: 'seems right' }, catalog).kind).toBe('ambiguous')
@@ -77,5 +94,14 @@ describe('AI stage', () => {
     const many = Array.from({ length: ROUTING_CATALOG_LIMIT + 1 }, (_, i) => ({ id: `${i}`, name: `P${i}` }))
     expect(routingCatalog(many)).toBeNull()
     expect(routingCatalog([{ id: 'x', name: 'X', description: 'a'.repeat(1000) }])![0]!.description).toHaveLength(280)
+  })
+})
+
+describe('partPrompt', () => {
+  it('tells the agent its part and the other threads, hidden from what the person sees', () => {
+    const text = partPrompt('Add a due date', 'Billing', ['Storefront'])
+    expect(text.startsWith('Add a due date\n\n<ramu-context>\n')).toBe(true)
+    expect(text).toContain('This thread works in Billing')
+    expect(text).toContain('Storefront has its own thread')
   })
 })

@@ -25,11 +25,17 @@ The foot of the sidebar shows how many hosts are online, such as **2 hosts onlin
 
 ## Starting a thread yourself
 
-**New thread** (⌘N, at the top of the sidebar or in the project's **⋯** menu, or in the overview after picking a project) opens a thread's message box with that project's defaults and the model, effort, access and checkout pickers. Sending with a project chosen opens the new thread right away, with your message and **Starting the agent…** while it sets up. With **Auto**, the box stays until it has picked the project. If the thread can't start, you're back in the box with your message still in it.
+**New thread** (⌘N, at the top of the sidebar or in the project's **⋯** menu, or in the overview after picking a project) opens a thread's message box with that project's defaults and the model, effort, access and checkout pickers. Sending with a project chosen opens the new thread right away, with your message and **Starting the agent…** while it sets up. With **Choose for me**, the box stays until it has picked the project. If the thread can't start, you're back in the box with your message still in it. Notes about where the thread will work, the worktree details, the projects to choose from and anything that went wrong show as rows at the top of the box, above its chips, each with at most one action.
 
 The mark above the box says who you are talking to: the project's initial in a project, and Ramu's logo with no project. The options row has one checkout chip; for a new worktree it reads **New isolated worktree** (or **worktrees** for a project with several repositories), and **Worktree details…** in its menu shows the branch and folder each one gets.
 
-With **Auto**, a request that fits no project asks where to start. **New project** starts in No project and asks the agent to create one. The agent asks at most three questions, names the stack in one line, creates the folder, runs the framework's own generator and commits. The thread then moves into the new project and continues there with a goal checked by its build and tests ([Agents](working-with-agents.md#threads-started-by-agents)). **No project** (on the phone, **Standalone**) is for something that needs no project yet, such as a page or a question.
+**Choose for me** reads your first message and picks where it starts, with no extra step:
+
+- **One project** it names or clearly fits: the thread starts there, in that project's default checkout.
+- **Several projects** when the request names them and needs changes in each (such as an API in one and the screen that calls it in another): one thread starts in each, at the same time, and each is told which part is its own and that the others have their own thread. The first one opens.
+- **Something new** that needs its own project (an app, a site, a tool): Ramu makes a project under a short folder name and starts there. Something that needs no project, such as a question or a one-off page, starts with **No project** (on the phone, **Standalone**).
+
+When it can't tell (more than one project could fit, or none does), it asks, with **New project**, **No project** and the projects to choose from. **New project** starts in No project and asks the agent to create one. The agent asks at most three questions, names the stack in one line, creates the folder, runs the framework's own generator and commits. The thread then moves into the new project and continues there with a goal checked by its build and tests ([Agents](working-with-agents.md#threads-started-by-agents)).
 
 On the desktop, **New project…** in the Project picker does the same, and a host with no projects shows **Start something new** beside **Open a folder**. Both also take a project name and a stack:
 

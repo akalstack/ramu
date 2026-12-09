@@ -15,8 +15,13 @@ export type RoutingOutcome =
   | { kind: 'resolved'; projectId: string; reason: string; via: 'name' | 'alias' | 'ai' }
   | { kind: 'ambiguous'; candidates: { projectId: string; reason: string }[] }
   | { kind: 'unknown' }
-  /** The request starts something new (a page, a site, an app, a question) that belongs to no listed project. */
-  | { kind: 'new'; reason: string }
+  /** The request needs work in each of these projects: one thread per project, each told its part. */
+  | { kind: 'several'; parts: { projectId: string; reason: string }[] }
+  /**
+   * The request starts something new that belongs to no listed project. With `name` it needs its own project, made
+   * under that folder name; without, it needs none (a question, a one-off document) and starts with No project.
+   */
+  | { kind: 'new'; reason: string; name?: string }
   | { kind: 'unavailable'; reason: 'no-projects' | 'catalog-incomplete' | 'ai-failed' | 'invalid-ai-result' }
 
 /** Largest catalog sent to the classifier; a bigger one can never prove a unique match. */
@@ -38,6 +43,12 @@ function mentions(prompt: string, term: string): boolean {
   return ` ${prompt} `.includes(` ${needle} `)
 }
 
+/** The projects the request names, by name or alias, so a failed classifier still offers just those. */
+export function mentionedProjects(promptText: string, candidates: readonly RoutingCandidate[]): RoutingCandidate[] {
+  const prompt = normalize(promptText)
+  return candidates.filter((c) => [c.name, ...(c.aliases ?? [])].some((term) => mentions(prompt, term)))
+}
+
 export function routeByName(promptText: string, candidates: readonly RoutingCandidate[]): RoutingOutcome {
   if (!candidates.length) return { kind: 'unavailable', reason: 'no-projects' }
   const prompt = normalize(promptText)
@@ -50,9 +61,18 @@ export function routeByName(promptText: string, candidates: readonly RoutingCand
     }
   }
   if (!hits.length) return { kind: 'unknown' }
-  // The longest matched term wins over a shorter one it contains ("Ramu Mobile" over "Ramu").
-  const longest = Math.max(...hits.map((h) => normalize(h.term).length))
-  const best = hits.filter((h) => normalize(h.term).length === longest)
+  // A term inside a longer matched one is not a mention of its own ("Ramu" inside "Ramu Mobile").
+  const best = hits.filter(
+    (h) =>
+      !hits.some(
+        (other) =>
+          other !== h &&
+          normalize(other.term).length > normalize(h.term).length &&
+          mentions(normalize(other.term), h.term),
+      ),
+  )
+  // Different projects named side by side may each need work, or only one of them: the classifier decides that.
+  if (new Set(best.map((h) => normalize(h.candidate.name))).size > 1) return { kind: 'unknown' }
   if (best.length === 1) {
     const hit = best[0]!
     return {
@@ -88,21 +108,50 @@ export interface AiRoutingResult {
   reason?: unknown
   /** True when no project fits because the request starts something new. */
   new?: unknown
+  /** True when the request needs work in every listed id, not one of them. */
+  spans?: unknown
+  /** With `new`: the folder name of the project the new work needs, or absent when it needs none. */
+  name?: unknown
 }
+
+/** A new project's folder name, as projects are named: letters, digits, dots, dashes and underscores. */
+const NEW_PROJECT_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/
 
 /**
  * Turn the classifier's answer into an outcome. One id from the eligible catalog with a reason that quotes catalog text
- * resolves; several ids ask; none is unknown; anything malformed or pointing outside the catalog is rejected.
+ * resolves; several ids the request names and spans start in each, other several ids ask; none is new (with a project
+ * name when it needs one) or unknown; anything malformed or pointing outside the catalog is rejected.
  */
-export function interpretAiRouting(result: AiRoutingResult, catalog: readonly RoutingCandidate[]): RoutingOutcome {
+export function interpretAiRouting(
+  result: AiRoutingResult,
+  catalog: readonly RoutingCandidate[],
+  /** The request, which must name every project of a request that spans several. */
+  prompt?: string,
+): RoutingOutcome {
   if (!Array.isArray(result.projectIds) || result.projectIds.some((id) => typeof id !== 'string'))
     return { kind: 'unavailable', reason: 'invalid-ai-result' }
   const ids = [...new Set(result.projectIds as string[])]
   const byId = new Map(catalog.map((c) => [c.id, c]))
   if (ids.some((id) => !byId.has(id))) return { kind: 'unavailable', reason: 'invalid-ai-result' }
   const reason = typeof result.reason === 'string' ? result.reason.trim().slice(0, 240) : ''
-  if (!ids.length) return result.new === true ? { kind: 'new', reason } : { kind: 'unknown' }
-  if (ids.length > 1) return { kind: 'ambiguous', candidates: ids.map((projectId) => ({ projectId, reason })) }
+  if (!ids.length) {
+    if (result.new !== true) return { kind: 'unknown' }
+    const name = typeof result.name === 'string' ? result.name.trim() : ''
+    // A name an existing project already has would be that project, not a new one: it starts with No project instead.
+    const taken = catalog.some((c) => normalize(c.name) === normalize(name))
+    return { kind: 'new', reason, ...(name && NEW_PROJECT_NAME.test(name) && !taken ? { name } : {}) }
+  }
+  if (ids.length > 1) {
+    // Several projects at once only when each is grounded in the request itself, never on the classifier's say-so.
+    const grounded = (prompt: string | undefined, c: RoutingCandidate) =>
+      !!prompt && [c.name, ...(c.aliases ?? [])].some((term) => mentions(normalize(prompt), term))
+    if (result.spans === true && ids.every((id) => grounded(prompt, byId.get(id)!)))
+      return {
+        kind: 'several',
+        parts: ids.map((projectId) => ({ projectId, reason: `Mentions “${byId.get(projectId)!.name}”` })),
+      }
+    return { kind: 'ambiguous', candidates: ids.map((projectId) => ({ projectId, reason })) }
+  }
   const chosen = byId.get(ids[0]!)!
   if (!reason || !groundedIn(reason, chosen))
     return { kind: 'ambiguous', candidates: [{ projectId: chosen.id, reason }] }
@@ -175,4 +224,15 @@ export function settleCopies(
     }
   }
   return { kind: 'ambiguous', candidates: kept }
+}
+
+/**
+ * The first message of one thread of a request that spans several projects: what the person wrote, and for the agent
+ * alone, which part is this thread's and that the other projects have their own threads.
+ */
+export function partPrompt(prompt: string, project: string, others: readonly string[]): string {
+  const hidden = `This request spans ${[project, ...others].join(', ')}. This thread works in ${project}: do the part of it that belongs there. ${others.join(', ')} ${others.length === 1 ? 'has its own thread' : 'each have their own thread'} for the rest, started at the same time; agree on shared names or interfaces through the request rather than guessing.`
+  // The same hidden block as chat/visibleMessage's withHiddenContext; this module imports nothing, as the phone's tests
+  // load it straight from source.
+  return `${prompt}\n\n<ramu-context>\n${hidden}\n</ramu-context>`
 }

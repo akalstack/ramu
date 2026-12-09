@@ -206,7 +206,7 @@ export function useProjectMenu(
       key: 'routing',
       label: (
         <>
-          <Route size={14} /> {t(' Names for Auto…')}
+          <Route size={14} /> {t('Names for Choose for me…')}
         </>
       ),
       onSelect: later(() => setRouting(true)),
