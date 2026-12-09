@@ -82,7 +82,7 @@ import { chooseThread } from '@ramu/shared/threadReuse'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { isCheckRun, isReadOnlyThread, markCheckRun, markReadOnly } from '../agent/readOnlyThreads'
 import { isConversationThread } from '../workspace/channelThreads'
-import { ADVISOR_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
+import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
@@ -1219,13 +1219,21 @@ export class ThreadService {
         },
         () => this.result(() => this.reviewBranch(sessionId), true),
       )
-    // Listed as the thread launched, to match its instructions; turned off since, it refuses.
-    if (this.agents.launchSettings(sessionId).advisor)
-      server.registerTool(
-        'advisor',
-        { description: ADVISOR_TOOL_DESCRIPTION, inputSchema: { focus: z.string().max(4000).optional() } },
-        ({ focus }) => this.result(() => this.advise(sessionId, focus), true),
-      )
+    // Described as the thread launched, to match its instructions: with the advisor off it only asks a model the person
+    // names, and one turned off since refuses unless a model is named.
+    server.registerTool(
+      'advisor',
+      {
+        description: this.agents.launchSettings(sessionId).advisor
+          ? ADVISOR_TOOL_DESCRIPTION
+          : ASK_MODEL_TOOL_DESCRIPTION,
+        inputSchema: {
+          focus: z.string().max(4000).optional(),
+          model: z.string().min(1).max(200).optional().describe('A model handle from agent_models, to ask that model.'),
+        },
+      },
+      ({ focus, model }) => this.result(() => this.advise(sessionId, focus, model), true),
+    )
     const manager = this.manages(session.taskId)
     // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
     server.registerTool(
@@ -3957,21 +3965,24 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * The advisor: a read-only thread on the advisor model reads the asking thread's conversation and its checkout in
-   * place, and reports its advice back. Consultations from one thread share a subject, so a later one continues the
-   * first while it fits.
+   * The advisor: a read-only thread on the advisor model, or on the model the agent names, reads the asking thread's
+   * conversation and its checkout in place, and reports its advice back. Consultations from one thread with one model
+   * share a subject, so a later one continues the first while it fits.
    */
-  async advise(sessionId: string, focus?: string): Promise<Record<string, unknown>> {
+  async advise(sessionId: string, focus?: string, model?: string): Promise<Record<string, unknown>> {
     const step = this.agents.advisorStep(sessionId)
-    if (!step) throw new Error('The advisor is turned off in Settings.')
+    if (!step && !model)
+      throw new Error('The advisor is turned off in Settings. Name a model (agent_models lists them) to ask that one.')
     const caller = this.agents.get(sessionId)
     const callerTask = this.workspace.getTask(caller.taskId)
-    const settings = await this.reviewSettings(caller.settings, step)
+    const settings = model
+      ? await this.localModel(caller.settings, model)
+      : await this.reviewSettings(caller.settings, step!)
     const transcript = transcriptOf(this.agents.events(sessionId))
     const [planned] = await this.plan(
       [
         {
-          title: `Advice: ${callerTask.title}`,
+          title: model ? `Advice from ${model}: ${callerTask.title}` : `Advice: ${callerTask.title}`,
           prompt: advisorBrief(
             transcript.length > ADVISOR_TRANSCRIPT_LIMIT
               ? `[Earlier conversation omitted]\n${transcript.slice(-ADVISOR_TRANSCRIPT_LIMIT)}`
@@ -3979,7 +3990,7 @@ ${ORCHESTRATOR_DECISIONS}`,
             focus,
           ),
           readOnly: true,
-          subject: `advisor:${caller.taskId}`,
+          subject: model ? `advisor:${caller.taskId}:${model}` : `advisor:${caller.taskId}`,
         },
       ],
       callerTask,

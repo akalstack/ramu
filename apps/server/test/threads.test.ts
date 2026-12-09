@@ -1305,6 +1305,7 @@ describe('Review before pull requests', () => {
     const { registered } = await reviewer()
     expect(Object.keys(registered)).toEqual([
       'review_before_pull_request',
+      'advisor',
       'thread_list',
       'project_list',
       'thread_archive',
@@ -1328,8 +1329,17 @@ describe('Advisor', () => {
     return { task, ...tools('caller') }
   }
 
-  it('offers no advisor tool while the setting is off', async () => {
-    expect(Object.keys((await asker()).registered)).not.toContain('advisor')
+  it('with the setting off, asks only a model the agent names, as when the person asks @gpt-5.5 for its view', async () => {
+    const { call } = await asker()
+    await expect(call('advisor', { focus: 'Nullable?' })).rejects.toThrow(/turned off in Settings. Name a model/)
+    const out = await call('advisor', { focus: 'Is a nullable column right?', model: 'gpt-5.5' })
+    const advice = ws.getTask(out.advising)
+    expect(advice.title).toBe('Advice from gpt-5.5: Plan the dueDate field')
+    expect(isReadOnlyThread(db, advice.id)).toBe(true)
+    const started = [...sessions.values()].find((entry) => entry.taskId === advice.id)!
+    expect(started.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
+    expect((events.get(started.id)![0] as { text: string }).text).toContain('Is a nullable column right?')
+    await expect(call('advisor', { model: 'nope' })).rejects.toThrow(/Name a model from/)
   })
 
   it("starts a read-only review thread on the advisor's model, briefed with the conversation and the question", async () => {
@@ -1415,6 +1425,7 @@ describe('Let threads start threads', () => {
     await callerIn(api)
     off()
     expect(Object.keys(tools('caller').registered)).toEqual([
+      'advisor',
       'thread_list',
       'project_list',
       'thread_archive',
@@ -3123,6 +3134,7 @@ describe("where Ramu's chat reads projects and threads", () => {
     ws.setAppState('app-preferences', { threadsStartThreads: false })
     const { call, registered } = await chatSession()
     expect(Object.keys(registered).sort()).toEqual([
+      'advisor',
       'project_list',
       'thread_archive',
       'thread_done',
