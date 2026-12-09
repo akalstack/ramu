@@ -38,7 +38,7 @@ export function triggerChoices(
   current?: RoutineRule,
 ): { value: string; label: string; disabled: boolean }[] {
   return [
-    // A custom timing comes from Ramu's chat; it stays listed while it is the routine's, and is kept as it is.
+    // A custom timing comes from an agent's routine tools; it stays listed while it is the routine's, and is kept as it is.
     ...(current?.kind === 'timing' ? [{ value: 'timing', label: 'Custom timing', disabled: false }] : []),
     ...RULE_KINDS.map((value) => ({
       value,

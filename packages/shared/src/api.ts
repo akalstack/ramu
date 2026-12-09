@@ -1439,8 +1439,6 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.pushHeld'(taskId: string): void
   /** **Discard**: deletes a held thread with its worktrees and the changes in them. */
   'threads.discardHeld'(taskId: string): void
-  /** Brings back the threads cleanup archived in the last week; how many came back. */
-  'threads.undoCleanup'(): number
   'projects.rename'(projectId: string, name: string): Project
   'projects.setRouting'(projectId: string, aliases: string[], description: string): Project
   'projects.reorder'(projectIds: string[]): Project[]
@@ -1863,10 +1861,6 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.person.remove'(id: string): ChannelPeople
   /** Takes back what an introduction changed in an entry. */
   'channels.learned.undo'(id: string): ChannelPeople
-  /** A thread's recent chore steps (files moved to the trash or backed up), newest first. */
-  'chores.steps'(taskId: string): import('./types/workspace').ChoreStep[]
-  /** Undoes a chore step: trashed files move back, backed-up files are copied over the current ones. */
-  'chores.undo'(stepId: string): import('./types/workspace').ChoreStep
   /** What Ship did without being asked in the last week, newest first. */
   'ship.activity'(): import('./types/ship').ShipActivity[]
   /** Reverts one fix Ship pushed with a revert commit, while nothing came after it on the branch. */

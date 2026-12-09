@@ -6,7 +6,7 @@ import { StatusGlyph } from './status-glyph'
 import { t, useLanguage } from '../i18n'
 
 /**
- * The one approval (DIRECTION.md change #7), the same in the thread, the main chat strip and Needs you: the question,
+ * The one approval, the same in the thread and in Needs you: the question,
  * the command in mono, one sentence of why, then Allow once · Always in this thread · Deny, each with a key.
  *
  * ```tsx

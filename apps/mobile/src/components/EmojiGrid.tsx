@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
-import { EMOJI_GROUPS } from '@ramu/shared/topicEmoji'
+import { EMOJI_GROUPS } from '@ramu/shared/emojiChoices'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { useSheetInputStyle } from './SheetOptions'

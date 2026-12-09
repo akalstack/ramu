@@ -16,7 +16,7 @@ import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 
 /**
- * Global activity remains visible on Ramu's chat and in every checkout. `pinned` holds the status bar's other fixed
+ * Global activity stays visible in the status bar on every page. `pinned` holds the status bar's other fixed
  * icons: they sit between the running label and the bell, so a label that comes and goes never moves them.
  */
 export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {

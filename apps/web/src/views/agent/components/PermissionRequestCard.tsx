@@ -61,7 +61,7 @@ export function PermissionRequestCard({
   sessionId: string
   pending: boolean
   outcome: string | undefined
-  /** Shown outside its thread (a strip in Ramu's chat): no keys, and no message box below it to type into. */
+  /** Shown outside its thread (in Needs you): no keys, and no message box below it to type into. */
   elsewhere?: boolean
   /** The open card sits above the message box (the thread view), so the transcript keeps one quiet line for it. */
   docked?: boolean

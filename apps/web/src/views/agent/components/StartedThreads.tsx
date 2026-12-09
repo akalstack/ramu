@@ -310,7 +310,7 @@ const REPORT_TITLES: Record<ThreadReportOutcome, string> = {
 }
 
 /**
- * A message this thread did not get from the person: another thread's report, a note its agent or Ramu's chat wrote, or
+ * A message this thread did not get from the person: another thread's report, a note its agent wrote, or
  * someone in a linked chat app. The agent here received the full message; the person reads who sent it, quieter than
  * their own messages, one click from that thread. `answered` folds a report the agent here has answered since.
  */

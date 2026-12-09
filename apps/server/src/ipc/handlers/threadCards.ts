@@ -153,16 +153,5 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       run: (threadId: string, change: { projectId?: string; settings?: AgentSettings }) =>
         workCards().change(threadId, change),
     },
-    'chores.steps': {
-      args: z.tuple([id]),
-      run: (taskId: string) => {
-        ctx.workspace.getTask(taskId)
-        return ctx.workspace.trash.steps(taskId)
-      },
-    },
-    'chores.undo': {
-      args: z.tuple([z.string().uuid()]),
-      run: (stepId: string) => ctx.workspace.trash.undo(stepId),
-    },
   }
 }

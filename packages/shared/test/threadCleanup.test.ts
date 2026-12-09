@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cleanupWeek,
   diskLow,
   doneByItself,
   dueForArchive,
   dueForDelete,
   heldStillDue,
-  keptPasses,
   lowDiskOrder,
-  undoableThreads,
   type CleanupThread,
   type HeldThread,
 } from '../src/threadCleanup'
@@ -208,35 +205,5 @@ describe('low disk', () => {
         thread('pinned', { archived: true, archivedAt: 1, pinned: true }),
       ]),
     ).toEqual(['archived-old', 'archived-new', 'done-old', 'done-new'])
-  })
-})
-
-describe('the weekly line', () => {
-  it('adds up the last seven days and counts what Undo can bring back', () => {
-    const passes = keptPasses(
-      [
-        { at: NOW - 8 * DAY, archived: ['ancient'], deleted: 5, worktrees: 5, bytes: 500 },
-        { at: NOW - 2 * DAY, archived: ['a', 'b'], deleted: 1, worktrees: 1, bytes: 1000 },
-      ],
-      { at: NOW, archived: ['c'], deleted: 2, worktrees: 1, bytes: 24, lowDisk: true },
-      NOW,
-    )
-    const stillArchived = (id: string) => id !== 'b'
-    expect(cleanupWeek(passes, NOW, stillArchived)).toEqual({
-      archived: 3,
-      deleted: 3,
-      worktrees: 2,
-      bytes: 1024,
-      undoable: 2,
-      lowDisk: true,
-    })
-    expect(undoableThreads(passes, NOW, stillArchived)).toEqual(['a', 'c'])
-  })
-
-  it('keeps two weeks of passes and says nothing when cleanup did nothing', () => {
-    expect(keptPasses([{ at: NOW - 15 * DAY, archived: [], deleted: 1, worktrees: 0, bytes: 0 }], null, NOW)).toEqual(
-      [],
-    )
-    expect(cleanupWeek([], NOW, () => true)).toBeNull()
   })
 })

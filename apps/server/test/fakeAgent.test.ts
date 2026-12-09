@@ -40,7 +40,7 @@ it('ends a fake turn whose tool call fails as a failed turn, keeping the host ru
   )
   // Nothing listens here, so the tool call cannot reach Ramu's tools.
   runner.setTools?.({ url: 'http://127.0.0.1:9/mcp', token: 'test' })
-  await runner.start('<tool-call>{"name":"speak","arguments":{"text":"Hello"}}</tool-call>', null)
+  await runner.start('<tool-call>{"name":"echo","arguments":{"text":"Hello"}}</tool-call>', null)
   await vi.waitFor(() => expect(events.some((event) => event.kind === 'result')).toBe(true), { timeout: 10_000 })
   expect(events.find((event) => event.kind === 'result')).toMatchObject({ kind: 'result', isError: true })
 })

@@ -36,7 +36,6 @@ it.each([
   'tasks.delete',
   'threads.keep',
   'threads.discardHeld',
-  'threads.undoCleanup',
   'projects.rename',
   'files.get',
   'git.status',

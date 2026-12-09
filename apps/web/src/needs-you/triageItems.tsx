@@ -59,7 +59,7 @@ export interface TriageItem {
   /** One line of what it asks or what happened, shown muted under the row's title. */
   reason: string
   at?: number
-  /** Project, topic and host, for the pane's header. */
+  /** Project and host, for the pane's header. */
   where: string
   online: boolean
   /** What Later keeps for it; null for what cannot be put away (what was last seen on an offline host). */

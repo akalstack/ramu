@@ -67,7 +67,7 @@ export interface LocalAppStatus {
 
 /**
  * A project's Live card: everything the host knows about the app people use, read from host state with no model call.
- * Work, Ramu's chat, the phone and channels all draw it from this.
+ * Work, threads, the phone and channels all draw it from this.
  */
 export interface LiveCard {
   projectId: string

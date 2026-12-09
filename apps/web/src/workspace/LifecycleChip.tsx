@@ -21,7 +21,7 @@ export function lifecycleLabel(task: Task): { text: string; tone: Tone } | null 
 }
 
 /**
- * Where a thread is in its run, as one chip shared by the thread header, its hover card and its card in Ramu's chat:
+ * Where a thread is in its run, as one chip on its hover card:
  * Queued, Running, Waiting on …, Verified, Delivered or Archived, in the colours of the sidebar's marks.
  */
 export function LifecycleChip({

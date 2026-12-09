@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { statfs } from 'node:fs/promises'
 import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
-import { folderBytes, ThreadCleanup } from '../../background/threadCleanup'
+import { ThreadCleanup } from '../../background/threadCleanup'
 import * as gitCli from '../../workspace/git'
 import { conversationThreadKey } from '../../workspace/channelThreads'
 import { threadOps } from '../threadOps'
@@ -33,13 +33,6 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   const cleanup = new ThreadCleanup({
     threads,
     lasting: (taskId) => workspace.getAppState(conversationThreadKey(taskId), null) !== null,
-    archived: () =>
-      new Set(
-        workspace
-          .listTasks()
-          .filter((task) => task.status === 'archived')
-          .map((task) => task.id),
-      ),
     marks: () => workspace.cleanupMarks(),
     results: () => workspace.lastResults(),
     commandsLive: (taskId) => removalCommands(terminals.listBackground(taskId)).length > 0,
@@ -53,16 +46,12 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     markDone: (taskId) => void setDone(taskId, true),
     archive: setArchived,
     remove: async (taskId, discardChanges) => {
-      const worktrees = ownWorktrees(taskId)
-      let bytes = 0
-      for (const binding of worktrees) bytes += await folderBytes(binding.cwd)
       await deleteThread(
         taskId,
-        worktrees.length > 0,
+        ownWorktrees(taskId).length > 0,
         discardChanges ? removalReview(terminals.listBackground(taskId)) : undefined,
         discardChanges,
       )
-      return { worktrees: worktrees.length, bytes }
     },
     push: async (taskId) => {
       const worktrees = ownWorktrees(taskId)
@@ -97,6 +86,5 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     'threads.keep': { args: z.tuple([id]), run: (taskId: string) => cleanup.keep(taskId) },
     'threads.pushHeld': { args: z.tuple([id]), run: (taskId: string) => cleanup.push(taskId) },
     'threads.discardHeld': { args: z.tuple([id]), run: (taskId: string) => cleanup.discard(taskId) },
-    'threads.undoCleanup': { args: z.tuple([]), run: () => cleanup.undo() },
   }
 }

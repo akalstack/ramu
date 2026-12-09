@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS deleted_threads (
   );
 CREATE INDEX IF NOT EXISTS deleted_threads_by_time ON deleted_threads(deleted_at);
 `)
-  // Thread summaries went in 2.0; the morning brief and each thread's card say what they said.
+  // 2.0 keeps no thread summaries; each thread's card says what they said.
   db.exec(
     "DROP TABLE IF EXISTS library_summary_chats; DROP TABLE IF EXISTS library_summaries; DELETE FROM app_state WHERE key = 'summaries-last-run-at'",
   )

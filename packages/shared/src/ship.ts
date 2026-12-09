@@ -293,7 +293,6 @@ export function recommendDelivery(facts: DeliveryFacts): DeliveryRecommendation 
 /** What a delivery does now: merging the default branch in, rebuilding generated files, running checks, landing. */
 export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'ci' | 'bisecting' | 'landing'
 
-/** Who asked to deliver a thread: the person, the thread itself, Ramu's chat, the thread that started it, or Ramu once its goal was verified. */
 /** Who asked to deliver; `ramu-chat` stays for deliveries an earlier host's main chat asked for. */
 export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'other' | 'parent' | 'auto'
 

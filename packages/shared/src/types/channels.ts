@@ -113,7 +113,7 @@ export interface ChannelInfo {
    * Empty while a WhatsApp number is not linked yet.
    */
   link: string
-  /** The person's own account in the app, linked with a one-time code; their messages go to Ramu's chat. */
+  /** The person's own account in the app, linked with a one-time code; their messages go to the conversation's thread. */
   owner: ChannelEntry | null
   /** The code the person sends the bot to link their own account; null once an owner is linked. */
   linkCode: string | null
