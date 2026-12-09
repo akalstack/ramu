@@ -11,12 +11,11 @@ import { useComputers } from '../workspace/computers'
 import { usageTone, usagePercent, usageOnlyAtLimit } from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { InlineLink } from '@/components/inline-action'
 import { Progress } from '@/components/ui/progress'
 import { cn } from 'cn'
-import { Eye, EyeOff, Gauge } from '@/icons'
+import { Eye, EyeOff } from '@/icons'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
 import { accountName, providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
@@ -575,56 +574,6 @@ export function useVisibleUsage(): UsageReading[] {
   return useUsage().filter((reading) => providerEnabled(preferences.providerBinaries, reading.provider))
 }
 
-/**
- * Plan usage opened from the status bar meter: every login's limits, with the way to fallback in Settings and to cost
- * and tokens in the Usage section.
- */
-function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  useLanguage()
-  const limits = usePlanLimits(open)
-  const openFallback = () => {
-    onOpenChange(false)
-    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'models' } }))
-  }
-  const openCost = () => {
-    onOpenChange(false)
-    showUsage()
-  }
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(86vh,820px)] flex-col gap-0 p-0 sm:max-w-[680px]">
-        <DialogHeader className="flex-none gap-0.5 border-b border-line px-5 pt-2 pb-3.5 pr-12">
-          {/* The row matches the close button's height and offset, so the title, toggle and close line up. */}
-          <div className="flex min-h-7 items-center gap-3">
-            <DialogTitle className="m-0! flex min-w-0 flex-1 items-center gap-2 text-base">
-              <Gauge size={16} className="text-muted-foreground" />
-              {t('Plan usage')}
-            </DialogTitle>
-            <RevealAccounts limits={limits} />
-          </div>
-          <DialogDescription className="text-caption">
-            {limits.multiHost
-              ? t('Every login on every connected host. A login signed in on several hosts shows once.')
-              : t('Every login on this host. At a limit, fallback moves a thread only to a login with an API key.')}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-fade-y px-5 pt-4 pb-5">
-          <PlanLimitList limits={limits} />
-        </div>
-        <footer className="flex flex-none items-center gap-2 border-t border-line px-5 py-2.5 text-caption text-muted-foreground">
-          <span className="min-w-0 flex-1">{t('Fallback continues the thread when a usage limit is reached.')}</span>
-          <Button variant="ghost" size="sm" className="flex-none" onClick={openFallback}>
-            {t('Fallback settings')}
-          </Button>
-          <Button variant="secondary" size="sm" className="flex-none" onClick={openCost}>
-            {t('Cost & tokens')}
-          </Button>
-        </footer>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 /** How soon a limited window comes back, as short as the status bar allows: `45m`, `3h`, `2d`. */
 function backIn(at: number | undefined, now = Date.now()): string | null {
   if (!at || at <= now) return null
@@ -639,12 +588,11 @@ const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', ba
 
 /**
  * Plan usage at the start of the status bar, on every page: one bar per signed-in provider with its fullest window as
- * a percentage, or when a provider at its limit comes back. A click opens every login in Plan usage.
+ * a percentage, or when a provider at its limit comes back. A click opens Usage on every login's plan limits.
  */
 export function UsageMeter() {
   useLanguage()
   const all = useVisibleUsage()
-  const [open, setOpen] = useState(false)
   // In the same provider order everywhere (Claude, Codex, …), so each one stays in its place as usage changes.
   const peaks = ORDER.flatMap((provider) => {
     const peak = peakUsage(all, provider)
@@ -661,9 +609,8 @@ export function UsageMeter() {
         variant="ghost"
         className="usage-meter h-[22px] min-h-[22px] flex-none gap-3 px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
         aria-haspopup="dialog"
-        aria-expanded={open}
         aria-label={t('Plan usage. {0}', { '0': label })}
-        onClick={() => setOpen(true)}
+        onClick={() => showUsage('limits')}
       >
         {peaks.map(({ provider, peak }) => {
           const tone = usageTone(peak)
@@ -692,7 +639,6 @@ export function UsageMeter() {
           )
         })}
       </Button>
-      <UsageDialog open={open} onOpenChange={setOpen} />
     </>
   )
 }

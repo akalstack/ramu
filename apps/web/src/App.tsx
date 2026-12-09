@@ -84,7 +84,7 @@ import { WorkPage } from './work/WorkPage'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
-import { UsageSection } from './usage/UsageSection'
+import { UsageDialog } from './usage/UsageDialog'
 import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
 import { RamuChatTools } from './ramu/RamuChatTools'
 import type { WorkspaceTool } from './workspace/WorkspaceTools'
@@ -282,6 +282,7 @@ function Shell() {
   const showSection = (next: Section) => {
     // Connectors, MCP servers, Plugins and Skills are one Settings section; ⌘8, links and commands naming Customize open it.
     if (next === 'customize') return openToolSettings('connectors')
+    if (next === 'usage') return setUsageOpen(true)
     const memory = sectionThreads.current
     if (section === 'threads' || section === 'needs-you' || section === 'ramu')
       memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
@@ -304,6 +305,12 @@ function Shell() {
     else ws.setSidebar(sectionSidebar(next))
   }
   showSectionRef.current = showSection
+  // A window saved on Usage, which now opens over the window, opens on Threads with Usage over it.
+  useEffect(() => {
+    if (section !== 'usage') return
+    ws.setSidebar(sectionSidebar('threads'))
+    setUsageOpen(true)
+  }, [section, ws])
   // A window saved on Customize, which is now a Settings section, opens on Ramu with that section over it.
   useEffect(() => {
     if (section !== 'customize') return
@@ -356,6 +363,8 @@ function Shell() {
   const [settingsTarget, setSettingsTarget] = useState<string | undefined>()
   const [settingsHost, setSettingsHost] = useState<string | undefined>()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Usage opens over the window, as Settings does, so its charts and tables have room.
+  const [usageOpen, setUsageOpen] = useState(false)
   const [searchingChats, setSearchingChats] = useState(false)
   const [connectingPhone, setConnectingPhone] = useState(false)
   useEffect(() => {
@@ -920,7 +929,7 @@ function Shell() {
       footer={
         <HostsFooter
           collapsed
-          usageOpen={currentPlace === 'usage'}
+          usageOpen={usageOpen}
           onUsage={() => {
             closeResources()
             showSection('usage')
@@ -1063,9 +1072,6 @@ function Shell() {
                   <SectionMount section="artifacts" active={section === 'artifacts'}>
                     <PagesPage />
                   </SectionMount>
-                  <SectionMount section="usage" active={section === 'usage'}>
-                    <UsageSection />
-                  </SectionMount>
                   {startProject && !panes.has(startContext!) && (
                     <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
                   )}
@@ -1101,6 +1107,7 @@ function Shell() {
             onClose={() => setSettingsOpen(false)}
           />
         )}
+        {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
         {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
         {clearMainChat.dialog}
         {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
