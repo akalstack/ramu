@@ -221,7 +221,6 @@ export class ThreadCleanup {
     return {
       id: task.id,
       projectId: task.projectId,
-      ramuChat: task.kind === 'ramu-chat',
       archived: task.status === 'archived',
       createdAt: task.createdAt,
       lastActiveAt: task.lastActiveAt,

@@ -65,8 +65,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
         if (measure) await storage.measure()
         const snapshot = await storage.snapshot()
         const caller = host.caller()
-        const items =
-          caller.kind === 'thread' ? snapshot.items.filter((item) => item.taskId === caller.taskId) : snapshot.items
+        const items = snapshot.items
         return {
           disk: snapshot.disk
             ? { free: memorySize(snapshot.disk.freeBytes), total: memorySize(snapshot.disk.totalBytes) }
@@ -110,12 +109,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
           if (decision === 'allow') allowed.push(id)
           else if (decision === 'ask') asks.push(item)
           else
-            refused.push({
-              id,
-              reason: !item.removable
-                ? 'Ramu does not remove this from here.'
-                : 'A thread may free only its own build caches. Ask Ramu’s chat or the person for anything else.',
-            })
+            refused.push({ id, reason: 'Ramu does not remove this from here.' })
         }
         let confirmed: string[] = []
         if (asks.length) {

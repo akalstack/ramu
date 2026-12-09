@@ -294,7 +294,8 @@ export function recommendDelivery(facts: DeliveryFacts): DeliveryRecommendation 
 export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'ci' | 'bisecting' | 'landing'
 
 /** Who asked to deliver a thread: the person, the thread itself, Ramu's chat, the thread that started it, or Ramu once its goal was verified. */
-export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'parent' | 'auto'
+/** Who asked to deliver; `ramu-chat` stays for deliveries an earlier host's main chat asked for. */
+export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'other' | 'parent' | 'auto'
 
 /**
  * One step of a delivery as the thread's transcript keeps it, in order. A delivery's entries share an id; the newest

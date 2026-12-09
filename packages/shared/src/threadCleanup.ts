@@ -18,7 +18,6 @@ export interface CleanupThread {
   id: string
   projectId: string
   /** The host's Ramu chat, which cleanup never touches. */
-  ramuChat: boolean
   archived: boolean
   createdAt: number
   lastActiveAt: number
@@ -46,7 +45,7 @@ export interface CleanupThread {
 
 /** Running, pinned, waiting on the person, kept, or the Ramu chat: cleanup never touches these. */
 export const untouchable = (thread: CleanupThread) =>
-  thread.outcome === 'busy' || thread.pinned || thread.kept || thread.ramuChat
+  thread.outcome === 'busy' || thread.pinned || thread.kept
 
 /** Why a thread was marked done without the person: `delivered` is set by the host when the thread's report arrives. */
 export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered'

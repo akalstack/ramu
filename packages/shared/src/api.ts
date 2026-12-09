@@ -2011,8 +2011,6 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.learned.undo'(id: string): ChannelPeople
   /** A thread's recent chore steps (files moved to the trash or backed up), newest first. */
   'chores.steps'(taskId: string): import('./types/workspace').ChoreStep[]
-  /** Files Ramu's chat or a topic wrote in the Ramu folder that are still there, newest first, relative to it. */
-  'chores.made'(taskId: string): string[]
   /** Undoes a chore step: trashed files move back, backed-up files are copied over the current ones. */
   'chores.undo'(stepId: string): import('./types/workspace').ChoreStep
   /** What Ship did without being asked in the last week, newest first. */

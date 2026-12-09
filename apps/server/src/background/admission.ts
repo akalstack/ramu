@@ -21,17 +21,17 @@ export interface AdmissionSources {
 
 /**
  * The agents that count against **Agents running at once**: each thread's own agent while it starts or works on a turn,
- * not its helpers, and never Ramu's chat or its topics. An agent resting between turns, or waiting on the person, holds
- * no slot. The chat is the person's conversation with Ramu: its turns read, plan and
+ * not its helpers, and never a chat app conversation's thread. An agent resting between turns, or waiting on the person,
+ * holds no slot. A conversation's thread is the person talking with Ramu from a chat app: its turns read, plan and
  * start threads, and the threads it starts count for themselves, so counting it too would let it hold back the very
- * work it hands out. Memory pressure still holds unattended work if the chat ever grows heavy.
+ * work it hands out. Memory pressure still holds unattended work if it ever grows heavy.
  */
 export function agentsAtWork(
   sessions: readonly Pick<AgentSessionInfo, 'parentId' | 'state' | 'taskId'>[],
-  inRamuChat: (taskId: string) => boolean,
+  inConversation: (taskId: string) => boolean,
 ): number {
   return sessions.filter(
-    (session) => !session.parentId && ['starting', 'running'].includes(session.state) && !inRamuChat(session.taskId),
+    (session) => !session.parentId && ['starting', 'running'].includes(session.state) && !inConversation(session.taskId),
   ).length
 }
 

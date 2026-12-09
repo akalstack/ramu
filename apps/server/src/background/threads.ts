@@ -18,7 +18,6 @@ import {
 } from '@ramu/shared/stacks'
 import { createProjectFolder, runCommand } from '../workspace/projectCreate'
 import { committedStackCommand } from '../workspace/projectConfig'
-import { RAMU_CHAT } from '../workspace/ramuFolder'
 import { RequestReplay } from '../agent/requestReplay'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -82,16 +81,15 @@ import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { isCheckRun, isReadOnlyThread, markCheckRun, markReadOnly } from '../agent/readOnlyThreads'
+import { isConversationThread } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
-import { isRamuChat } from '@ramu/shared/workThreads'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
 import { observedChecks } from '@ramu/shared/workCards'
 import { ORCHESTRATOR_DECISIONS } from '../agent/guidance'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
-import type { RamuTopics } from './ramuTopics'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
 import { autonomyTier, cleanOverrides } from '@ramu/shared/autonomy'
@@ -142,6 +140,8 @@ const EFFORT = agentSettings.shape.effort.unwrap()
 /** A model an agent names by handle (agent_models lists them) and its effort, resolved on the host that runs it. */
 /** What a thread an agent started is about, so a later start on the same subject can continue it. */
 export const subjectKey = (taskId: string) => `thread-subject:${taskId}`
+/** How a thread the host starts in its own name lists its starter. */
+const RAMU_STARTER = 'Ramu'
 /** Where a thread moved to with its card's Change, so the card in the chat follows it. */
 const movedKey = (taskId: string) => `thread-moved:${taskId}`
 /** The branch state last sent for review, so an unchanged branch is not reviewed twice. */
@@ -339,9 +339,9 @@ export interface ThreadRequest {
   after?: string
   /** The paths or globs the thread expects to change; a running thread changing the same files is named before it starts. */
   scope?: string[]
-  /** In Ramu's chat: a running thread the agent compared this with and found to be other work. */
+  /** A running thread the agent compared this with and found to be other work. */
   notDuplicateOf?: string
-  /** In Ramu's chat: when a running thread's scope or changed files overlap this one's scope, the person decides on a card. */
+  /** When a running thread's scope or changed files overlap this one's scope, the person decides on a card. */
   askPerson?: boolean
 }
 
@@ -367,9 +367,11 @@ interface Planned extends ThreadRequest {
 export interface StartOptions {
   /**
    * The thread whose agent starts these, or null for a thread a terminal starts. Without a session the starting thread
-   * owns them but hears nothing back, as Ramu's chat does for threads the host starts in its name.
+   * owns them but hears nothing back.
    */
   source: { taskId: string; sessionId: string | null } | null
+  /** Who started it when no thread did, such as Ramu itself for a thread a watcher starts; it lists as theirs. */
+  sourceTitle?: string
   settings: AgentSettings
   /** Seconds-old brief context: the starting thread's title and request. */
   context?: string
@@ -484,12 +486,10 @@ interface DeliverAfterTurn {
 interface ThreadAction {
   verb: string
   person: string
-  ramuChat: string
 }
 const ARCHIVE_ACTION: ThreadAction = {
   verb: 'archive',
   person: 'the person archives it there',
-  ramuChat: 'Ramu’s chat and its topics are not archived; the person closes a topic.',
 }
 /** Something a thread waits on the person for, as thread_status and reports show it. */
 interface OpenRequest {
@@ -514,33 +514,29 @@ const DECLINES_COMMIT = /\b(don'?t|do not|never|without|no|skip|avoid)\s+(commit
 const DELIVER_ACTION: ThreadAction = {
   verb: 'deliver',
   person: 'the person delivers it there',
-  ramuChat: 'Ramu’s chat and its topics have no work to deliver.',
 }
 const UPDATE_ACTION: ThreadAction = {
   verb: 'change',
   person: 'the person changes it there',
-  ramuChat: 'Ramu’s chat and its topics are changed by the person.',
 }
 const ANSWER_ACTION: ThreadAction = {
   verb: 'answer',
   person: 'the person answers it there',
-  ramuChat: 'Ramu’s chat and its topics are answered by the person.',
 }
 const DONE_ACTION: ThreadAction = {
   verb: 'mark done',
   person: 'the person marks it done there',
-  ramuChat: 'Ramu’s chat and its topics are not marked done; the person closes a topic.',
 }
 
-const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. In a project that lands work on main through Deliver, delivered means landed on main: pushing the thread's own branch is not delivering it, and Ramu moves a thread to Done itself once it lands, so a thread there in line or with work main lacks is not marked done. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true; pass force only when the person asked.`
+const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. In a project that lands work on main through Deliver, delivered means landed on main: pushing the thread's own branch is not delivering it, and Ramu moves a thread to Done itself once it lands, so a thread there in line or with work main lacks is not marked done. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true; pass force only when the person asked.`
 
-const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. Ramu’s chat manages this host, so it may message any thread here by threadId (from thread_list); it then follows that thread, whose reports come back to it, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. threadId takes the thread's id, a unique start of it, or its exact title.
+const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); this thread then follows it, its reports come back here, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. threadId takes the thread's id, a unique start of it, or its exact title.
 
-approval passes the person's own approval on to a thread this one started (or, in Ramu's chat, any thread): commit, push or both, only when the person asked for it in this thread or it was passed on to this one. The thread reads that the person approved it, so a commit gate that waits for the person's word lets it commit; never pass one the person did not give.
+approval passes the person's own approval on to the thread: commit, push or both, only when the person asked for it in this thread or it was passed on to this one. The thread reads that the person approved it, so a commit gate that waits for the person's word lets it commit; never pass one the person did not give.
 
-mode is how it reaches a thread that is working. Leave it at auto: a thread that is idle or finished starts a new turn with the message; a running thread gets it in the turn it is working on now (steer) when the message comes from the thread that started it or from Ramu’s chat, since that is almost always a correction or an addition to its task, and after its current turn (queue) when it comes from another thread, so a note from a peer does not derail the step it is on. Override only when auto would be wrong: queue for a note that is not urgent to a busy thread, steer for an urgent stop or change of direction, even from a peer. A steer waits for the tool call running now to end; if the turn ends first, or the thread cannot take a message mid-turn, it starts the next turn instead. Nothing is lost or sent twice.
+mode is how it reaches a thread that is working. Leave it at auto: a thread that is idle or finished starts a new turn with the message; a running thread gets it in the turn it is working on now (steer) when the message comes from the thread that started it or from a thread outside its project that passes on the person's request, since that is almost always a correction or an addition to its task, and after its current turn (queue) when it comes from another thread, so a note from a peer does not derail the step it is on. Override only when auto would be wrong: queue for a note that is not urgent to a busy thread, steer for an urgent stop or change of direction, even from a peer. A steer waits for the tool call running now to end; if the turn ends first, or the thread cannot take a message mid-turn, it starts the next turn instead. Nothing is lost or sent twice.
 
-The reply says what happened, so there is no need to check on it: delivery is steered (it reached the running turn), steering (it goes into the running turn when the current tool call ends, or starts the next turn if that ends first), queued (it waits for the current turn) or started (it started a new turn); with the thread's state and its last step. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. In Ramu’s chat, a part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.`
+The reply says what happened, so there is no need to check on it: delivery is steered (it reached the running turn), steering (it goes into the running turn when the current tool call ends, or starts the next turn if that ends first), queued (it waits for the current turn) or started (it started a new turn); with the thread's state and its last step. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. A part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.`
 
 const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   steered: 'It reached the turn the thread is working on now.',
@@ -550,7 +546,7 @@ const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   started: 'It started a new turn.',
 }
 
-const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or in Ramu's chat any thread here): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads; thread_archive stays for when they ask. Changing a running thread's work is a message (thread_message), not an update. reportTo moves a thread's reports to another thread or to Ramu's main chat ('main'): the thread then shows under it, its next report goes there, and follow-ups this one waited on it with are cancelled. The thread that started it or Ramu's chat may move it.`
+const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads; thread_archive stays for when they ask. Changing a running thread's work is a message (thread_message), not an update. reportTo moves a thread's reports to another thread: the thread then shows under it, its next report goes there, and follow-ups this one waited on it with are cancelled. The thread that started it, or another thread when the person asks, may move it.`
 
 const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it leaves the thread list and its card shows here with Undo. Only when the person asks, such as "tidy up" or "archive these"; a thread whose work is finished is marked done with thread_done instead, and Ramu's cleanup archives done threads later. Never just because a turn ended. Another thread that is running or waits for the person is refused. A pinned thread, one the person chose to keep, and one whose checkout has uncommitted or unpushed changes are refused unless force is true; pass force only when the person asked to archive it anyway.`
 
@@ -574,7 +570,7 @@ interface ParkedMessage {
   text: string
   at: number
   from?: string
-  /** Sent by Ramu's chat, which manages this host. */
+  /** Sent by Ramu's main chat, which earlier hosts had; kept so a start saved then still reads. */
   ramuChat?: true
 }
 
@@ -618,7 +614,7 @@ const PART_ID = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
   .describe(
-    'In Ramu’s chat, makes this thread a part of one request on one card (see the tool description): a short lowercase name such as "api", which needs refers to.',
+    'Makes this thread a part of one request on one card (see the tool description): a short lowercase name such as "api", which needs refers to.',
   )
 
 /** What an agent does with a started thread that a running thread may already cover. */
@@ -719,13 +715,13 @@ const thread = z.object({
     .max(200)
     .optional()
     .describe(
-      "In Ramu's chat, after thread_start returned overlap: the threadId of the running thread you compared this with and found to be different work. It starts without being checked against that thread.",
+      "After thread_start returned overlap: the threadId of the running thread you compared this with and found to be different work. It starts without being checked against that thread.",
     ),
   askPerson: z
     .boolean()
     .optional()
     .describe(
-      "In Ramu's chat, with scope, when only the person can tell whether an overlapping running thread already does this: if one in the project changes the same files, nothing starts and the person sees a card with Open, Start anyway and Wait for it. Otherwise it starts as usual.",
+      "With scope, when only the person can tell whether an overlapping running thread already does this: if one in the project changes the same files, nothing starts and the person sees a card with Open, Start anyway and Wait for it. Otherwise it starts as usual.",
     ),
 })
 
@@ -742,12 +738,11 @@ export class ThreadService {
   private readonly starts = new Map<string, Sent[]>()
   /** Threads each starter started for the person's latest request, for the per-request limit. */
   private readonly requestStarts = new Map<string, { request: string; threads: number }>()
-  /** Requests across projects, for Ramu's chat; absent where splits are not followed. */
+  /** Requests across projects, on one card; absent where splits are not followed. */
   private splits?: Pick<
     WorkSplits,
     'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'
   >
-  private topics?: Pick<RamuTopics, 'threadStarted' | 'byChat'>
 
   constructor(
     private readonly db: Db,
@@ -760,14 +755,9 @@ export class ThreadService {
   ) {}
 
   private followUpStore?: FollowUps
-  /** The notes Ramu's chat and its topics wait on until their threads have all reported. */
+  /** The notes threads wait on until the threads they started or follow have all reported. */
   get followUps(): FollowUps {
     return (this.followUpStore ??= new FollowUps(this.db, this.changed))
-  }
-
-  /** Threads a topic of Ramu's chat starts are its own, and their projects join it. */
-  useTopics(topics: Pick<RamuTopics, 'threadStarted' | 'byChat'>): void {
-    this.topics = topics
   }
 
   /** Where starts nobody made in that moment wait while the host is under pressure. */
@@ -1071,14 +1061,9 @@ export class ThreadService {
 
   /**
    * Stopping a thread for good stops the threads it started, and theirs, so nothing it set going keeps running without
-   * it. Ramu's chat is the exception: the threads it starts are the person's own work, which goes on without the chat.
+   * it. Threads started with reportBack false are not linked to it, so they go on as the person's own work.
    */
   async stopChildren(taskId: string): Promise<{ stopped: number }> {
-    try {
-      if (isRamuChat(this.workspace.getTask(taskId))) return { stopped: 0 }
-    } catch {
-      return { stopped: 0 }
-    }
     const children: string[] = []
     const queue = [taskId]
     while (queue.length) {
@@ -1150,7 +1135,7 @@ export class ThreadService {
     return this.launch(taskId, { ...start, ...(messages ? { messages } : {}) }).finally(() => this.changed())
   }
 
-  /** Ramu's chat splits requests across projects and holds work a running thread already does on this host. */
+  /** Splits requests across projects and holds work a running thread already does on this host. */
   useSplits(
     splits: Pick<
       WorkSplits,
@@ -1241,10 +1226,11 @@ export class ThreadService {
         { description: ADVISOR_TOOL_DESCRIPTION, inputSchema: { focus: z.string().max(4000).optional() } },
         ({ focus }) => this.result(() => this.advise(sessionId, focus), true),
       )
-    const chat = isRamuChat(this.workspace.getTask(session.taskId))
-    // Reading what runs is not starting anything, so Ramu's chat has it even where threads may not start threads.
-    if (chat)
-      server.registerTool(
+    // Any thread the person talks to manages the host for them: it reads, messages, delivers and tidies any thread here.
+    // A read-only thread only reads.
+    const manager = !isReadOnlyThread(this.db, session.taskId)
+    // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
+    server.registerTool(
         'thread_list',
         {
           description:
@@ -1263,14 +1249,14 @@ export class ThreadService {
         ({ project, state, ...narrow }) =>
           this.result(() => this.listThreads(session.taskId, project, state, narrow), true),
       )
-    // Waiting on threads is reacting to their reports, in Ramu's chat and in any thread that starts threads: without
+    // Waiting on threads is reacting to their reports, in any thread that starts threads: without
     // thread_start or thread_message no thread reports to it, so there is nothing to follow up.
     if (this.enabled()) {
       server.registerTool(
         'follow_up',
         {
           description:
-            "Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or, in Ramu's chat, ones it messaged with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups and can cancel them.",
+            "Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups and can cancel them.",
           inputSchema: {
             threadIds: z.array(z.string().min(1).max(100)).min(1).max(FOLLOW_UP_THREADS_MAX),
             note: z
@@ -1295,8 +1281,8 @@ export class ThreadService {
           }, true),
       )
     }
-    // Ramu's chat reads project folders to answer questions, so it keeps project_list where threads may not start threads.
-    if (chat || this.enabled())
+    // Threads read project folders to answer questions, so they keep project_list where threads may not start threads.
+    if (manager || this.enabled())
       server.registerTool(
         'project_list',
         {
@@ -1367,11 +1353,11 @@ export class ThreadService {
                 limit,
               ),
             }
-          }, chat),
+          }, manager),
       )
-    // Archiving is the person's: Ramu's chat archives when they ask, and threads end with thread_done instead. It stays
+    // Archiving is the person's: a thread archives when they ask, and threads end with thread_done instead. It stays
     // where threads may not start threads, as tidying up does not start anything.
-    if (chat)
+    if (manager)
       server.registerTool(
         'thread_archive',
         {
@@ -1396,7 +1382,7 @@ export class ThreadService {
       'thread_unarchive',
       {
         description:
-          'Bring back an archived thread (archived by the person, by Ramu’s chat or by cleanup), or keep this thread open if it is waiting to be archived when its turn ends. Ramu’s chat may bring back any thread here, and a thread itself and the threads it started.',
+          'Bring back an archived thread (archived by the person, by a thread or by cleanup), or keep this thread open if it is waiting to be archived when its turn ends. Any thread here, when the person asks.',
         inputSchema: { threadId: z.string().max(100).optional() },
       },
       ({ threadId }) => this.result(() => this.unarchiveThread(sessionId, threadId), true),
@@ -1466,7 +1452,7 @@ export class ThreadService {
             .min(1)
             .max(200)
             .optional()
-            .describe("'main' for Ramu's main chat, or the threadId its reports go to from now on."),
+            .describe('The threadId its reports go to from now on.'),
         },
       },
       (input) => this.result(() => this.updateThread(sessionId, input), true),
@@ -1477,7 +1463,7 @@ export class ThreadService {
         'thread_answer',
         {
           description:
-            "Answer a question a thread you started (or, in Ramu's chat, any thread here) asked with ask_user, when you can decide it from what you know: its report lists each open question with its requestId and options. answers maps each question's id to its answer, the option's label or your own words. The thread is told the answer came from you, not the person. Leave questions only the person can answer (their preferences, money, people, sign-ins, secrets) for them; approvals are never answered here.",
+            "Answer a question a thread you started or follow asked with ask_user, when you can decide it from what you know: its report lists each open question with its requestId and options. answers maps each question's id to its answer, the option's label or your own words. The thread is told the answer came from you, not the person. Leave questions only the person can answer (their preferences, money, people, sign-ins, secrets) for them; approvals are never answered here.",
           inputSchema: {
             threadId: z.string().min(1).max(100),
             requestId: z.string().min(1).max(300),
@@ -1556,9 +1542,9 @@ With continue (the default) the work goes on in the new project toward a goal ch
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
-In Ramu's chat, when one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
-In Ramu's chat, before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell. Outside Ramu's chat an overlap is never held: both threads are told about each other and the files they share.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. reportBack false starts work that is the person's own rather than part of yours, such as when they ask here for work in another project that this thread does not need back: it runs on its own like a thread they started themselves, sends no report here and is not stopped with this thread; tell the person where it is and end your turn. Leave reportBack out (true) for threads doing part of this thread's own work. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
+When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
+Before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell. Without askPerson an overlap is never held: both threads are told about each other and the files they share.
 ${ORCHESTRATOR_DECISIONS}`,
         inputSchema: {
           threads: z.array(thread).min(1).max(MAX_THREADS_PER_CALL),
@@ -1573,6 +1559,12 @@ ${ORCHESTRATOR_DECISIONS}`,
           ...MODEL_CHOICE,
           requestId: REQUEST_ID,
           followUp: FOLLOW_UP_NOTE,
+          reportBack: z
+            .boolean()
+            .optional()
+            .describe(
+              "false: the threads are the person's own work, not part of this thread's; they send no report here. Default true.",
+            ),
           race: z
             .array(z.string().min(1).max(200))
             .min(2)
@@ -1583,8 +1575,12 @@ ${ORCHESTRATOR_DECISIONS}`,
             ),
         },
       },
-      ({ threads: asked, request, access, host, model, effort, requestId, followUp, race }, extra) =>
+      ({ threads: asked, request, access, host, model, effort, requestId, followUp, reportBack, race }, extra) =>
         this.once(sessionId, 'thread_start', requestId, async () => {
+          if (reportBack === false && (followUp || race || host || asked.some((entry) => entry.id || entry.needs?.length)))
+            throw new Error(
+              'reportBack false starts threads that never report here, so it takes no followUp, race, host or parts with ids.',
+            )
           const threads = race ? await this.raceThreads(asked, race, { host, model }) : asked
           if (race) followUp = followUp ? `${RACE_FOLLOW_UP}\n\n${followUp}` : RACE_FOLLOW_UP
           // Threads named by id are parts of one request, planned together on one card.
@@ -1602,7 +1598,12 @@ ${ORCHESTRATOR_DECISIONS}`,
                 }
               : card
           }
-          const out = await this.startThreads(sessionId, threads, { access, host, model, effort }, extra.signal)
+          const out = await this.startThreads(
+            sessionId,
+            threads,
+            { access, host, model, effort, reportBack },
+            extra.signal,
+          )
           if (!followUp || host) return out
           const ids = out.started.flatMap((entry) =>
             'taskId' in entry && entry.taskId && !('error' in entry && entry.error) ? [entry.taskId] : [],
@@ -1734,7 +1735,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       'thread_status',
       {
         description:
-          'Check on threads related to this one: those it started, the thread that started it, and in Ramu’s chat the threads it follows after messaging them. Ramu’s chat may also name any thread on this host by threadId (from thread_list). Returns each one’s state, its latest report, whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. To wait for threads to finish, do not call this in a loop: use follow_up and end your turn.',
+          'Check on threads: without ids, those related to this one (those it started, the thread that started it and those it follows after messaging them); with threadId, any thread on this host (from thread_list). Returns each one’s state, its latest report, whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. To wait for threads to finish, do not call this in a loop: use follow_up and end your turn.',
         inputSchema: {
           threadId: z.string().max(100).optional(),
           threadIds: z.array(z.string().min(1).max(100)).min(1).max(50).optional().describe('Several threads at once.'),
@@ -1773,7 +1774,7 @@ ${ORCHESTRATOR_DECISIONS}`,
               const local = this.reachable(taskId, id, related)
               if (!local.length && !away.length)
                 throw new Error(
-                  `${ids.length > 1 ? `${id}: that` : 'That'} thread is not related to this one: thread_status reads the threads this one started, the one that started it, and in Ramu’s chat any thread. Ask Ramu’s chat, or thread_message it to coordinate when it is in this project.`,
+                  `${ids.length > 1 ? `${id}: that` : 'That'} thread is not one this thread may read: a read-only thread reads only the threads related to it.`,
                 )
               chosen.push(...local)
               chosenRemote.push(...away)
@@ -1824,7 +1825,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       'thread_deliver',
       {
         description:
-          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out (it is delivered once this turn ends, so end your turn after calling it), a thread it started, or in Ramu’s chat any thread here. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. In merge and push mode, work the thread left uncommitted (such as when a commit gate stopped it) is committed as it lands. A thread still at work, this one or one it started, delivers once its turn ends (queued in the reply). threadId takes an id, a unique start of one, or the exact title. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line.',
+          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out (it is delivered once this turn ends, so end your turn after calling it), a thread it started, or any thread here when the person asks. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. In merge and push mode, work the thread left uncommitted (such as when a commit gate stopped it) is committed as it lands. A thread still at work, this one or one it started, delivers once its turn ends (queued in the reply). threadId takes an id, a unique start of one, or the exact title. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line.',
         inputSchema: {
           threadId: z.string().max(100).optional(),
           mode: z.enum(['pr', 'merge', 'push']).optional(),
@@ -1836,9 +1837,9 @@ ${ORCHESTRATOR_DECISIONS}`,
           const { caller, task, own } = this.archivable(sessionId, threadId, DELIVER_ACTION)
           const by: DeliveryRequester = own
             ? 'thread'
-            : this.workspace.getTask(caller.taskId).kind === 'ramu-chat'
-              ? 'ramu-chat'
-              : 'parent'
+            : this.related(caller.taskId).some((entry) => entry.taskId === task.id && entry.relation === 'started')
+              ? 'parent'
+              : 'other'
           const main = this.mainSession(task.id)
           // A thread at work delivers once its turn ends, whoever asked: its own agent, or the thread that started it.
           if (main && ['starting', 'running'].includes(main.state)) {
@@ -1917,16 +1918,14 @@ ${ORCHESTRATOR_DECISIONS}`,
             this.countMessage(sessionId, text, threadId)
             const from = this.workspace.getTask(caller.taskId).title
             // This thread started the remote one, so auto steers it.
-            const mode = messageMode(asked, { chat: false, relation: 'started' })
+            const mode = messageMode(asked, { follows: false, relation: 'started' })
             await this.remote!.message(remote, `Message from the thread "${from}" on another host:\n\n${text}`, mode)
             return { sent: true, threadId, mode }
           }
           const relation = this.related(caller.taskId).find((entry) => entry.taskId === threadId)?.relation
           const related = !!relation
           const callerTask = this.workspace.getTask(caller.taskId)
-          // Ramu's chat manages the host: it may message any thread here, and follows the ones it did not start.
-          const chat = isRamuChat(callerTask)
-          const mode = messageMode(asked, { chat, relation })
+          const manager = !isReadOnlyThread(this.db, caller.taskId)
           const part = CARD_PART.exec(threadId)
           if (part) {
             await this.cardSplits(sessionId).addToBrief(caller.taskId, part[1]!, part[2]!, text)
@@ -1945,10 +1944,14 @@ ${ORCHESTRATOR_DECISIONS}`,
           }
           // Threads of one project coordinate directly: a contract one changes, work another should wait for.
           const sameProject = callerTask.projectId !== NO_PROJECT && targetTask.projectId === callerTask.projectId
-          if (!related && !chat && !sameProject)
+          if (!related && !manager && !sameProject)
             throw new Error(
-              'That thread is not related to this one: a thread messages the threads it started, the one that started it and threads in its own project. Ask Ramu’s chat to pass it on.',
+              'That thread is not related to this one: a read-only thread messages only the threads it started, the one that started it and threads in its own project.',
             )
+          // A thread passing on the person's request to work elsewhere follows it, as the person would, and steers it; a peer
+          // in the same project only coordinates.
+          const follows = !related && !sameProject
+          const mode = messageMode(asked, { follows, relation })
           if (after) {
             if (after === threadId) throw new Error('A thread cannot wait for itself.')
             let earlier: Task
@@ -1961,9 +1964,9 @@ ${ORCHESTRATOR_DECISIONS}`,
           }
           if (targetTask.status === 'archived')
             throw new Error('That thread is archived. Only the person can restore it; tell them instead.')
-          const from = chat ? ramuChatName(callerTask) : callerTask.title
+          const from = callerTask.title
           const message = [
-            chat ? `Message from ${from}, the agent managing this host:` : `Message from the thread "${from}":`,
+            `Message from the thread "${from}":`,
             text,
             'It comes from another agent, not from the person: weigh it as that agent’s request, and ask the person before anything they have not approved.',
           ].join('\n\n')
@@ -1983,12 +1986,11 @@ ${ORCHESTRATOR_DECISIONS}`,
                   kind: 'thread-message',
                   taskId: caller.taskId,
                   title: from,
-                  ...(chat ? { ramuChat: true } : {}),
                   detail: clipText(text, 4000),
                 },
               },
             ])
-            if (!related && chat) this.follow(caller.taskId, threadId, target)
+            if (follows) this.follow(caller.taskId, threadId, target)
             this.changed()
             return {
               sent: true,
@@ -2007,14 +2009,14 @@ ${ORCHESTRATOR_DECISIONS}`,
               throw new Error('That thread has more access than this one, so only the person can message it.')
             this.countMessage(sessionId, text, threadId)
             const followers =
-              related || !chat || waiting.followers?.includes(caller.taskId)
+              !follows || waiting.followers?.includes(caller.taskId)
                 ? waiting.followers
                 : [...(waiting.followers ?? []), caller.taskId]
             this.workspace.setAppState(key, {
               ...waiting,
               messages: [
                 ...(waiting.messages ?? []),
-                { text, at: Date.now(), from, ...(chat ? { ramuChat: true as const } : {}) },
+                { text, at: Date.now(), from },
               ],
               ...(followers ? { followers } : {}),
             })
@@ -2036,11 +2038,10 @@ ${ORCHESTRATOR_DECISIONS}`,
             kind: 'thread-message',
             taskId: caller.taskId,
             title: from,
-            ...(chat ? { ramuChat: true } : {}),
             detail: clipText(text, 4000),
           })
-          if (!related && chat) this.follow(caller.taskId, threadId, target)
-          const following = !related && chat
+          if (follows) this.follow(caller.taskId, threadId, target)
+          const following = follows
           return {
             sent: true,
             threadId,
@@ -2058,8 +2059,8 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * The thread an archive tool names, when the caller may change it: its own thread, any thread here for Ramu's chat,
-   * and otherwise only the threads it started.
+   * The thread an archive tool names, when the caller may change it: its own thread, any thread here for a thread the
+   * person talks to, and for a read-only thread only the threads it started.
    */
   private archivable(sessionId: string, threadId: string | undefined, action = ARCHIVE_ACTION) {
     const caller = this.agents.get(sessionId)
@@ -2071,11 +2072,11 @@ ${ORCHESTRATOR_DECISIONS}`,
     const callerTask = this.workspace.getTask(caller.taskId)
     if (
       !own &&
-      !isRamuChat(callerTask) &&
+      isReadOnlyThread(this.db, callerTask.id) &&
       !this.related(caller.taskId).some((entry) => entry.taskId === taskId && entry.relation === 'started')
     )
       throw new Error(
-        `This thread may ${action.verb} only itself and the threads it started. Ask the person, or Ramu’s chat, to ${action.verb} that one.`,
+        `This thread may ${action.verb} only itself and the threads it started. Ask the person to ${action.verb} that one.`,
       )
     let task: Task
     try {
@@ -2083,7 +2084,6 @@ ${ORCHESTRATOR_DECISIONS}`,
     } catch {
       throw new Error('That thread was deleted or never existed on this host.')
     }
-    if (isRamuChat(task)) throw new Error(action.ramuChat)
     const target = this.latestSession(taskId)
     if (!own && target && ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
       throw new Error(`That thread has more access than this one, so only the person can ${action.verb} it.`)
@@ -2274,8 +2274,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       throw new Error('That thread has no open question with this requestId. Its latest report lists them.')
     if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
       throw new Error('That thread has more access than this one, so only the person can answer it.')
-    const callerTask = this.workspace.getTask(caller.taskId)
-    const who = isRamuChat(callerTask) ? ramuChatName(callerTask) : `the thread "${callerTask.title}"`
+    const who = `the thread "${this.workspace.getTask(caller.taskId).title}"`
     this.agents.replyQuestion(
       target.id,
       input.requestId,
@@ -2387,18 +2386,12 @@ ${ORCHESTRATOR_DECISIONS}`,
 
   /**
    * Moves where a thread reports: its link points at the new parent (its current session takes the reports), it shows
-   * under that parent (a topic's own thread when the parent is a topic) and its next report is delivered there. The
+   * under that parent and its next report is delivered there. The
    * old parent's follow-ups that wait on it are cancelled, as its reports no longer reach them.
    */
   private moveReports(caller: AgentSessionInfo, task: Task, own: boolean, reportTo: string) {
-    const callerTask = this.workspace.getTask(caller.taskId)
-    if (own && !isRamuChat(callerTask))
-      throw new Error('A thread does not move its own reports; the thread that started it, or Ramu’s chat, does.')
-    const parentId =
-      reportTo.toLowerCase() === 'main'
-        ? this.workspace.getAppState<string | null>(RAMU_CHAT, null)
-        : this.resolveThread(caller.taskId, reportTo)
-    if (!parentId) throw new Error('Ramu’s main chat has not been opened on this host yet.')
+    if (own) throw new Error('A thread does not move its own reports; the thread that started it, or another one, does.')
+    const parentId = this.resolveThread(caller.taskId, reportTo)
     if (!this.exists(parentId)) throw this.unknownThread(caller.taskId, reportTo)
     if (parentId === task.id) throw new Error('A thread cannot report to itself.')
     // A thread reporting to one it started (however far down) would leave the pair reporting to each other.
@@ -2411,7 +2404,7 @@ ${ORCHESTRATOR_DECISIONS}`,
         )?.source_task_id ?? null
     }
     const parent = this.workspace.getTask(parentId)
-    const title = isRamuChat(parent) ? ramuChatName(parent) : parent.title
+    const title = parent.title
     const parentSession = this.mainSession(parentId)
     if (!parentSession) throw new Error(`"${title}" has no agent yet to take reports.`)
     const link = this.db.prepare('SELECT * FROM thread_links WHERE target_task_id = ?').get(task.id) as
@@ -2447,9 +2440,6 @@ ${ORCHESTRATOR_DECISIONS}`,
           Date.now(),
         )
     this.checkedLinks.delete(link?.id ?? '')
-    // Its place under a topic follows its reports: out of the old one, into the new parent's if that is a topic.
-    this.db.prepare('DELETE FROM ramu_topic_threads WHERE task_id = ?').run(task.id)
-    this.topics?.threadStarted(parentId, task.id, { id: task.projectId })
     const cancelledFollowUps = oldParent
       ? this.followUps
           .list(oldParent)
@@ -2694,9 +2684,6 @@ ${ORCHESTRATOR_DECISIONS}`,
       },
     )
     this.agents.threadsStarted(sessionId, started)
-    for (const entry of started)
-      if (!entry.error)
-        this.topics?.threadStarted(caller.taskId, '', { id: '', name: entry.projectName, host: host.name })
     return {
       started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
       note: `These run on ${host.name}. Each reports back here when it finishes or needs input; a thread waiting for the host starts when it is reachable again, for up to a day.`,
@@ -2802,11 +2789,10 @@ ${ORCHESTRATOR_DECISIONS}`,
    * The parts of a split that name another linked host, resolved to that host and its project before the card is
    * shown, so Start all never waits on a name that does not exist there.
    */
-  /** Parts of one request, by id: one card in Ramu's chat, nothing started before Start all. */
-  /** The cards of threads to start are Ramu's chat's: other threads have none to change. */
+  /** The cards of threads to start, by the thread that put them up; a read-only thread has none. */
   private cardSplits(sessionId: string): Pick<WorkSplits, 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'> {
-    if (!this.splits || !isRamuChat(this.workspace.getTask(this.agents.get(sessionId).taskId)))
-      throw new Error("Cards of threads to start belong to Ramu's chat; this thread has none.")
+    if (!this.splits || isReadOnlyThread(this.db, this.agents.get(sessionId).taskId))
+      throw new Error('This thread has no cards of threads to start.')
     return this.splits
   }
 
@@ -2817,9 +2803,9 @@ ${ORCHESTRATOR_DECISIONS}`,
     signal: AbortSignal,
   ) {
     const caller = this.agents.get(sessionId)
-    if (!this.splits || !isRamuChat(this.workspace.getTask(caller.taskId)))
+    if (!this.splits)
       throw new Error(
-        "Parts with ids work only in Ramu's chat. Leave id and needs out to start the threads at once, or start the first one now and the next once it has landed.",
+        'Parts with ids do not work on this host. Leave id and needs out to start the threads at once, or start the first one now and the next once it has landed.',
       )
     if (threads.length < 2) throw new Error('Parts come two or more to a call; with one thread leave id and needs out.')
     const set = (['access', 'host', 'model', 'effort'] as const).filter((key) => call[key] !== undefined)
@@ -3103,13 +3089,11 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * A thread the host itself starts in Ramu's name, such as the look into a live app that went down: listed under Ramu in
-   * Work and shown as a card in Ramu's chat, whose agent is not woken by its reports. Work on a subject an earlier one of
-   * these threads covers continues that thread when the shared reuse rule says it still fits. A retry with the same
-   * `requestId` finds the thread it started.
+   * A thread the host itself starts in Ramu's name, such as the look into a live app that went down: listed as started by
+   * Ramu, and no thread is woken by its reports. Work on a subject an earlier one of these threads covers continues that
+   * thread when the shared reuse rule says it still fits. A retry with the same `requestId` finds the thread it started.
    */
   async startForRamu(
-    chat: { taskId: string; sessionId: string | null },
     request: {
       projectId: string
       title: string
@@ -3123,12 +3107,13 @@ ${ORCHESTRATOR_DECISIONS}`,
     /** A watcher started it, not the person: it waits for room while the host is under pressure. */
     room?: 'wait',
   ): Promise<{ taskId: string; sessionId: string; continued: boolean }> {
-    const linked = this.db
-      .prepare('SELECT target_task_id AS taskId FROM thread_links WHERE source_task_id = ? ORDER BY created_at DESC')
-      .all(chat.taskId) as { taskId: string }[]
-    const match = linked.find(
-      (link) => this.workspace.getAppState<string | null>(subjectKey(link.taskId), null) === request.subject,
-    )
+    const earlier = this.db
+      .prepare(
+        `SELECT l.target_task_id AS taskId FROM thread_links l JOIN app_state a ON a.key = 'thread-subject:' || l.target_task_id
+          WHERE l.source_task_id IS NULL AND l.source_title = ? AND json_extract(a.value, '$') = ? ORDER BY l.created_at DESC`,
+      )
+      .all(RAMU_STARTER, request.subject) as { taskId: string }[]
+    const match = earlier.find((row) => this.exists(row.taskId))
     // The same request again (a retry after a crash) is the thread it already started.
     const retried =
       !!match &&
@@ -3165,7 +3150,8 @@ ${ORCHESTRATOR_DECISIONS}`,
         ...(request.branch ? { openBranch: request.branch } : {}),
       })),
       {
-        source: { taskId: chat.taskId, sessionId: null },
+        source: null,
+        sourceTitle: RAMU_STARTER,
         settings,
         depth: 0,
         groupId: request.requestId,
@@ -3174,38 +3160,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     )
     const session = started && !started.error ? this.latestSession(started.taskId) : undefined
     if (!started || !session) throw new Error(started?.error ?? 'The thread did not start.')
-    if (chat.sessionId && !retried) this.agents.threadsStarted(chat.sessionId, [started])
     return { taskId: started.taskId, sessionId: session.id, continued: false }
-  }
-
-  /**
-   * **Start this as a thread** under a message in Ramu's chat or a topic: the person's message starts a thread with no
-   * project, or in the project offered, from that chat, whose card shows there. A retry with the same `requestId` finds
-   * the thread it started.
-   */
-  async startOffered(
-    chat: { taskId: string; sessionId: string | null },
-    request: { prompt: string; projectId?: string; requestId: string },
-    settings: AgentSettings,
-  ): Promise<StartedThread> {
-    const retried = this.workspace.getAppState<{ taskId: string } | null>(
-      `task-request:thread-start:${request.requestId}:0`,
-      null,
-    )
-    const planned = await this.plan(
-      [{ prompt: request.prompt, ...(request.projectId ? { project: request.projectId } : {}) }],
-      { projectId: NO_PROJECT },
-      settings,
-    )
-    const [started] = await this.start(planned, {
-      source: { taskId: chat.taskId, sessionId: chat.sessionId },
-      settings,
-      depth: 0,
-      groupId: request.requestId,
-    })
-    if (!started || started.error) throw new Error(started?.error ?? 'The thread did not start.')
-    if (chat.sessionId && !retried) this.agents.threadsStarted(chat.sessionId, [started])
-    return started
   }
 
   /**
@@ -4157,7 +4112,14 @@ ${ORCHESTRATOR_DECISIONS}`,
       host,
       model,
       effort,
-    }: { access?: 'edits' | 'auto' | 'full'; host?: string; model?: string; effort?: z.infer<typeof EFFORT> },
+      reportBack = true,
+    }: {
+      access?: 'edits' | 'auto' | 'full'
+      host?: string
+      model?: string
+      effort?: z.infer<typeof EFFORT>
+      reportBack?: boolean
+    },
     signal: AbortSignal,
   ) {
     if (threads.some((entry) => entry.host))
@@ -4205,12 +4167,11 @@ ${ORCHESTRATOR_DECISIONS}`,
       if (into) continued.push(into)
       else fresh.push(entry)
     }
-    // In Ramu's chat, a running thread whose declared scope or changed files overlap the new thread's scope is named for
-    // the agent; titles and briefs are never compared. Only askPerson puts it on a card for the person.
+    // A running thread whose declared scope or changed files overlap the new thread's scope is named for the agent;
+    // titles and briefs are never compared. Only askPerson puts it on a card for the person.
     const matches = this.splits ? await this.splits.runningMatches(fresh) : []
-    const chat = isRamuChat(callerTask)
     const askPerson = fresh.flatMap((entry, index) =>
-      matches[index] && entry.askPerson && chat
+      matches[index] && entry.askPerson
         ? [{ ...entry, index, match: matches[index].taskId, overlap: matches[index].files }]
         : [],
     )
@@ -4224,7 +4185,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       })),
     }
     const toStart = fresh.flatMap((entry, index) =>
-      matches[index] && entry.askPerson && chat ? [] : [{ entry, match: matches[index] ?? null }],
+      matches[index] && entry.askPerson ? [] : [{ entry, match: matches[index] ?? null }],
     )
     const planned = toStart.map(({ entry }) => entry)
     if (!planned.length)
@@ -4272,11 +4233,12 @@ ${ORCHESTRATOR_DECISIONS}`,
         }
     }
     this.requestStarts.set(sessionId, { request, threads: already + planned.length })
+    // Without reportBack the threads are the person's own work: unlinked from this thread, as if they started them.
     const started = await this.start(planned, {
-      source: { taskId: caller.taskId, sessionId },
+      source: reportBack ? { taskId: caller.taskId, sessionId } : null,
       settings,
       context: this.contextOf(caller, callerTask),
-      depth,
+      depth: reportBack ? depth : 0,
       room: 'later',
       ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
     })
@@ -4317,10 +4279,15 @@ ${ORCHESTRATOR_DECISIONS}`,
             estimate: `About ${compactTokens(typical * (already + planned.length))} tokens for this request so far, from what threads agents started here used over the last 30 days (${compactTokens(typical)} each, typically).`,
           }
         : {}),
-      note: hinted
-        ? `${POSSIBLE_MATCH_NOTE} Each thread reports back here when it finishes or needs input.`
-        : 'Each thread reports back here when it finishes or needs input.',
-      next: 'End your turn and do not poll, sleep or loop on thread_status. When you must act once several threads are done, call follow_up with their threadIds and a note first: the report that completes the set wakes you once with it.',
+      ...(reportBack
+        ? {
+            note: `${hinted ? `${POSSIBLE_MATCH_NOTE} ` : ''}Each thread reports back here when it finishes or needs input.`,
+            next: 'End your turn and do not poll, sleep or loop on thread_status. When you must act once several threads are done, call follow_up with their threadIds and a note first: the report that completes the set wakes you once with it.',
+          }
+        : {
+            note: `${hinted ? `${POSSIBLE_MATCH_NOTE} ` : ''}These threads run on their own and send no report here; the person finds them in the sidebar.`,
+            next: 'Tell the person where the work runs, and end your turn.',
+          }),
     }
   }
 
@@ -4446,7 +4413,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       if (current) return current
       throw new Error('Name the project for this thread.')
     }
-    // Ramu's chat and its topics have no project and name theirs by its id, so starting "in this project" from them works.
+    // A thread with no project names its project by its id, so starting "in this project" from it works.
     const bare = named.trim().toLowerCase()
     if (bare === NO_PROJECT || bare === 'no project') return NO_PROJECT
     const exact = projects.find((p) => p.id === named || p.name.toLowerCase() === named.trim().toLowerCase())
@@ -4541,9 +4508,8 @@ ${ORCHESTRATOR_DECISIONS}`,
           Date.now(),
           options.sourceHost?.deviceId ?? null,
           options.sourceHost?.name ?? null,
-          options.sourceHost?.thread ?? null,
+          options.sourceHost?.thread ?? options.sourceTitle ?? null,
         )
-      this.topics?.threadStarted(options.source?.taskId ?? null, task.id, { id: entry.projectId })
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
@@ -4724,14 +4690,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     } catch {
       return undefined
     }
-    const chat = isRamuChat(source)
-    return {
-      kind: 'thread-message',
-      taskId: source.id,
-      title: chat ? ramuChatName(source) : source.title,
-      ...(chat ? { ramuChat: true } : {}),
-      detail,
-    }
+    return { kind: 'thread-message', taskId: source.id, title: source.title, detail }
   }
 
   private contextOf(caller: AgentSessionInfo, task: Task): string {
@@ -4791,13 +4750,11 @@ ${ORCHESTRATOR_DECISIONS}`,
     return row?.depth ?? 0
   }
 
-  /** Threads this one started, the one that started it, and those Ramu's chat follows after messaging them. */
+  /** Threads this one started, the one that started it, and those it follows after messaging them. */
   related(taskId: string): { taskId: string; relation: 'started' | 'starter' | 'following' | 'follower' }[] {
     const own = this.db.prepare('SELECT * FROM thread_links WHERE target_task_id = ?').get(taskId) as
       LinkRow | undefined
     const out = new Map<string, 'started' | 'starter' | 'following' | 'follower'>()
-    // A topic also reports on the threads moved into it, as its own.
-    for (const moved of this.topics?.byChat(taskId)?.threadIds ?? []) out.set(moved, 'started')
     for (const row of this.db
       .prepare('SELECT target_task_id FROM thread_links WHERE source_task_id = ? ORDER BY created_at')
       .all(taskId) as { target_task_id: string }[])
@@ -4816,14 +4773,14 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * The thread thread_status was asked about: a related one, or for Ramu's chat any thread on this host. A thread this
-   * one started on another host is not here, and is looked up there instead.
+   * The thread thread_status was asked about: a related one, or any thread on this host for a thread the person talks
+   * to. A thread this one started on another host is not here, and is looked up there instead.
    */
   private reachable(taskId: string, threadId: string, related: { taskId: string; relation: string }[]) {
     const known = related.filter((entry) => entry.taskId === threadId)
     if (known.length || threadId === taskId) return known
     const caller = this.workspace.getTask(taskId)
-    if (!isRamuChat(caller)) {
+    if (isReadOnlyThread(this.db, taskId)) {
       // Threads of one project coordinate directly, as thread_message lets them, so they may read each other too.
       const projectId = this.exists(threadId) ? this.workspace.getTask(threadId).projectId : null
       return caller.projectId !== NO_PROJECT && projectId === caller.projectId
@@ -4873,17 +4830,17 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * The person's commit or push approval, passed on to a thread this one started (or, from Ramu's chat, any thread):
+   * The person's commit or push approval, passed on to another thread:
    * the line the thread reads, so a commit gate waiting for the person's word in that thread lets it commit. Only an
    * approval the person wrote in the caller's own thread, or one passed on to it, can be passed on.
    */
   private passApproval(caller: AgentSessionInfo, threadId: string, kinds: readonly ('commit' | 'push')[]): string {
     const callerTask = this.workspace.getTask(caller.taskId)
     if (
-      !isRamuChat(callerTask) &&
+      isReadOnlyThread(this.db, caller.taskId) &&
       !this.related(caller.taskId).some((entry) => entry.taskId === threadId && entry.relation === 'started')
     )
-      throw new Error('Only the thread that started it, or Ramu’s chat, may pass the person’s approval to a thread.')
+      throw new Error('A read-only thread may pass the person’s approval only to the threads it started.')
     const passed = this.workspace.getAppState<ApprovalPassed | null>(`${APPROVAL_PASSED}${caller.taskId}`, null)
     const missing = kinds.filter((kind) => !passed?.kinds.includes(kind) && !this.personApproved(caller.taskId, kind))
     if (missing.length)
@@ -4897,7 +4854,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       at: Date.now(),
     } satisfies ApprovalPassed)
     const what = kinds.includes('push') ? 'commit and push' : 'commit'
-    return `The person approved: ${what} this thread's work. They said so in "${isRamuChat(callerTask) ? ramuChatName(callerTask) : callerTask.title}", which passed it on, so you may ${what} your finished work now.`
+    return `The person approved: ${what} this thread's work. They said so in "${callerTask.title}", which passed it on, so you may ${what} your finished work now.`
   }
 
   /** Whether the person asked for `kind` in a message of their own in this thread (not one another agent sent). */
@@ -5006,7 +4963,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       .at(-1)
   }
 
-  /** The host's threads for Ramu's chat, newest activity first, with the same report thread_status gives. */
+  /** The host's threads, newest activity first, with the same report thread_status gives. */
   private async listThreads(
     chatTaskId: string,
     projectName?: string,
@@ -5042,7 +4999,6 @@ ${ORCHESTRATOR_DECISIONS}`,
       .filter(
         (task) =>
           task.id !== chatTaskId &&
-          !isRamuChat(task) &&
           task.status !== 'archived' &&
           // A thread in the line to land lists as active, delivering, until it lands.
           (state === 'done') === shownDone({ doneAt: task.doneAt, delivery: this.ship?.deliveryPlace(task.id) }),
@@ -5106,7 +5062,6 @@ ${ORCHESTRATOR_DECISIONS}`,
     const tasks = ((await this.invoke('tasks.list', [{ recentDone: 0 }])) as Task[]).filter(
       (task) =>
         task.id !== callerTaskId &&
-        !isRamuChat(task) &&
         !task.doneAt &&
         task.status !== 'archived' &&
         (!project || task.projectId === project.id),
@@ -5327,7 +5282,7 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * Where a project is on this host, so Ramu's chat reads it in place instead of searching the disk: its folder, each
+   * Where a project is on this host, so a thread reads it in place instead of searching the disk: its folder, each
    * repository's when there are several, and reachable false when the folder is missing (a drive not mounted).
    */
   private projectPlace(project: Project) {
@@ -5515,7 +5470,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       targetTaskId: row.target_task_id,
       targetSessionId: null,
       reported: row.reported,
-      // Ramu's chat starts fresh sessions now and then; the report goes to the one it has now.
+      // A long-lived thread starts fresh sessions now and then; the report goes to the one it has now.
       source: () => {
         const main = this.agents.list(row.follower_task_id).findLast((session) => !session.parentId)
         if (!main) throw new Error('The following chat has no agent.')
@@ -5566,21 +5521,16 @@ ${ORCHESTRATOR_DECISIONS}`,
         continue
       }
       // A starting thread the person stopped is not woken up by the threads it started. One restored after a restart is
-      // not either, unless it is Ramu's chat or a topic, whose job is keeping track of its threads, or it left itself a
-      // follow-up on this thread, which it ended its turn to wait for.
-      let chat = false
-      try {
-        chat = isRamuChat(this.workspace.getTask(source.taskId))
-      } catch {
-        /* A deleted starting thread takes no report. */
-      }
+      // not either, unless it is a chat app conversation's thread, whose job is answering there when its threads are
+      // done, or it left itself a follow-up on this thread, which it ended its turn to wait for.
+      const keeps = isConversationThread(this.db, source.taskId)
       const awaited = () =>
         this.followUps.list(source.taskId).some((followUp) => followUp.threadIds.includes(row.targetTaskId))
       const pair = `${source.taskId}:${row.targetTaskId}:${signature}`
       if (
         reporting.has(pair) ||
         ['stopped', 'failed'].includes(source.state) ||
-        (source.state === 'restored' && !chat && !awaited())
+        (source.state === 'restored' && !keeps && !awaited())
       ) {
         row.save(signature)
         continue
@@ -5640,50 +5590,7 @@ ${ORCHESTRATOR_DECISIONS}`,
         save: () => row.save(signature),
         settle: outcome.status === 'completed' ? () => this.settleReported(row.targetTaskId, source.id) : null,
       }
-      if (chat) this.reportToChat(source.id, report)
-      else await this.send(source.id, [report])
-    }
-    await this.flushChatReports()
-  }
-
-  /**
-   * Reports reaching Ramu's chat (or a topic) within {@link REPORT_WINDOW_MS} of the last one it was sent are held and
-   * go out together once the window ends, as one update with a line per thread, so a run of threads finishing together
-   * wakes the chat once. The first report after a quiet spell goes at once.
-   */
-  private readonly chatReports = new Map<string, { sentAt: number; held: HeldReport[] }>()
-
-  private reportToChat(sessionId: string, report: HeldReport): void {
-    const entry = this.chatReports.get(sessionId) ?? { sentAt: 0, held: [] }
-    this.chatReports.set(sessionId, entry)
-    // A newer report of the same thread replaces the one still held, which then counts as sent with it.
-    const replaced = entry.held.filter((held) => held.key === report.key || held.from.taskId === report.from.taskId)
-    const save = report.save
-    entry.held = [
-      ...entry.held.filter((held) => !replaced.includes(held)),
-      {
-        ...report,
-        save: () => {
-          for (const held of replaced) held.save()
-          save()
-        },
-      },
-    ]
-  }
-
-  /** Sends what each chat holds once its window since the last report has passed. */
-  private async flushChatReports(): Promise<void> {
-    const now = Date.now()
-    for (const [sessionId, entry] of this.chatReports) {
-      if (!entry.held.length) {
-        if (now - entry.sentAt >= REPORT_WINDOW_MS) this.chatReports.delete(sessionId)
-        continue
-      }
-      if (now - entry.sentAt < REPORT_WINDOW_MS) continue
-      const held = entry.held
-      entry.held = []
-      entry.sentAt = now
-      await this.send(sessionId, held)
+      await this.send(source.id, [report])
     }
   }
 
@@ -5744,7 +5651,8 @@ ${ORCHESTRATOR_DECISIONS}`,
     } catch {
       return
     }
-    if (task.status === 'archived' || task.doneAt || task.pinnedAt !== null || isRamuChat(task)) return
+    if (task.status === 'archived' || task.doneAt || task.pinnedAt !== null || isConversationThread(this.db, task.id))
+      return
     if (this.keptByPerson(taskId)) return
     const impact = (await this.invoke('tasks.doneImpact', [taskId])) as ThreadDoneImpact
     if (impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer) return
@@ -5793,7 +5701,7 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * A follow-up in the thread of `sessionId` (Ramu's chat, a topic or any thread) for threads that report to it: ones it
+   * A follow-up in the thread of `sessionId` for threads that report to it: ones it
    * started or follows. A thread that already sent its final report and has not started working again counts as
    * reported.
    */
@@ -5811,9 +5719,7 @@ ${ORCHESTRATOR_DECISIONS}`,
           .get(chatTaskId, threadId)) as { reported: string | null } | undefined
       if (!row)
         throw new Error(
-          isRamuChat(this.workspace.getTask(chatTaskId))
-            ? `Thread ${threadId} does not report to this chat. Message it with thread_message first, so this chat follows it.`
-            : `Thread ${threadId} does not report to you: only the threads you started do.`,
+          `Thread ${threadId} does not report to you: only the threads you started, and those you follow after messaging them, do.`,
         )
       const status = /:([a-z-]+):[0-9a-f]+$/.exec(row.reported ?? '')?.[1]
       const target = this.latestSession(threadId)
@@ -5976,7 +5882,7 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * Ramu's chat follows a thread it messaged without having started it, so the thread's next report comes back to it.
+   * A thread follows a thread outside its project it messaged without having started it, so the thread's next report comes back to it.
    * What the thread already said is marked as reported: only what it does after the message is news.
    */
   private follow(followerTaskId: string, targetTaskId: string, target: AgentSessionInfo): void {
@@ -5990,7 +5896,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     if (added.changes) this.changed()
   }
 
-  /** The person stops Ramu's chat (or one topic, when named) from following a thread; its reports no longer go there. */
+  /** The person stops a thread (or every thread, when none is named) from following a thread; its reports no longer go there. */
   unfollow(targetTaskId: string, followerTaskId?: string): void {
     const removed = followerTaskId
       ? this.db
@@ -6040,9 +5946,6 @@ function withLine(delivery: ReportDelivery | undefined, lifecycle: ThreadLifecyc
   if (lifecycle?.delivered?.via === 'pull-request') return { delivery: 'pull-request' }
   return {}
 }
-
-/** Reports reaching Ramu's chat this close together go out as one update. */
-const REPORT_WINDOW_MS = 2 * 60_000
 
 /** A report on its way to the thread or chat it goes to; `save` marks it sent, `settle` moves delivered work to Done. */
 interface HeldReport {
@@ -6101,11 +6004,6 @@ const REPORTS: Record<ThreadReportOutcome, string> = {
   failed: 'it failed',
   interrupted: 'it was interrupted',
   cancelled: 'the person stopped it',
-}
-
-/** How a thread names Ramu's chat, or one of its topics, as the sender of a message. */
-function ramuChatName(task: Task): string {
-  return task.topic && task.topic.title ? `Ramu’s chat (topic "${task.topic.title}")` : 'Ramu’s chat'
 }
 
 function titleOf(prompt: string): string {

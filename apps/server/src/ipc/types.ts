@@ -92,16 +92,7 @@ export interface Services {
   connectorTriggers?: import('../background/connectorTriggers').ConnectorTriggers
   pullRequestWatches?: PullRequestWatchService
   ship?: import('../background/ship').ShipService
-  /** This host's Ramu chat. */
-  ramuChat?: import('../background/ramuChat').RamuChat
-  /** Topics of Ramu's chat: topic chats beside it. */
-  ramuTopics?: import('../background/ramuTopics').RamuTopics
-  topicChanges?: import('../background/topicChanges').TopicChanges
-  /** Starts the main chat's first message once the app's own setup is done. */
-  welcomeMainChat?: () => void
-  /** Names the main chat the way chat_update does; an empty name gives it back "Main chat". */
-  renameMainChat?: (name: string) => void
-  /** Chat apps linked to Ramu's chat. */
+  /** Chat apps linked to this host, each conversation with a thread of its own. */
   channels?: import('../connectors/channels/service').ChannelService
   livePullRequests?: import('../background/livePullRequests').LivePullRequests
   pullRequestIndex?: import('../background/pullRequestIndex').PullRequestIndex

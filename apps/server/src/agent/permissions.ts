@@ -4,7 +4,7 @@ import type { CanUseTool, HookCallback, Options, PermissionResult } from '@anthr
 import { administratorCommand, productionDeploy } from './dangerousCommands'
 import { dirname, join, resolve } from 'node:path'
 import { readFileSync, realpathSync } from 'node:fs'
-import { isInside, ramuFolder, realTarget } from '../workspace/ramuFolder'
+import { isInside } from '../workspace/ramuFolder'
 import { parseCommand, readsOnly } from './autoCommandRules'
 import type { AgentEvent, AgentQuestion, AgentSessionState, AgentSettings } from '@ramu/shared/types'
 import { summarizeInput } from './toolSummaries'
@@ -198,47 +198,6 @@ export function administratorAskHooks(): NonNullable<Options['hooks']> {
                   hookSpecificOutput: {
                     hookEventName: 'PreToolUse' as const,
                     permissionDecision: 'ask' as const,
-                    permissionDecisionReason: reason,
-                  },
-                }
-              : {}
-          },
-        ],
-      },
-    ],
-  }
-}
-
-const PROJECT_FOLDER_REFUSAL =
-  'This file is in a project folder, which Ramu’s chat only reads. Start a thread in that project with thread_start to change it, so the change gets its own diff and undo.'
-
-/**
- * Why Ramu's chat may not change `path`, or null: project and repository folders are read-only to it, the Ramu folder
- * never is (even when a project happens to contain it). Paths are compared with symbolic links resolved.
- */
-export function projectFolderRefusal(path: unknown, cwd: string, roots: string[], ramu = ramuFolder()): string | null {
-  if (typeof path !== 'string' || !path) return null
-  const target = realTarget(resolve(cwd, path))
-  if (isInside(realTarget(ramu), target)) return null
-  return roots.some((root) => isInside(root, target)) ? PROJECT_FOLDER_REFUSAL : null
-}
-
-/** Claude's file-writing tools refuse project folders in Ramu's chat, in every access mode. */
-export function projectFolderHooks(cwd: string, roots: () => string[]): NonNullable<Options['hooks']> {
-  return {
-    PreToolUse: [
-      {
-        matcher: 'Edit|Write|MultiEdit|NotebookEdit',
-        hooks: [
-          async (input) => {
-            if (input.hook_event_name !== 'PreToolUse') return {}
-            const toolInput = (input.tool_input ?? {}) as { file_path?: unknown; notebook_path?: unknown }
-            const reason = projectFolderRefusal(toolInput.file_path ?? toolInput.notebook_path, cwd, roots())
-            return reason
-              ? {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse' as const,
-                    permissionDecision: 'deny' as const,
                     permissionDecisionReason: reason,
                   },
                 }

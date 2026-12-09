@@ -1,3 +1,4 @@
+import type { Db } from '../db'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   type AppPreferences,
@@ -27,16 +28,10 @@ import type { FallbackRouter } from './fallbackRouter'
 import type { SessionStarter } from './sessionStarter'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
-import type { Db } from '../db'
-import { choreThread } from '../workspace/ramuFolder'
 
-/**
- * Whether a session works with goals: main threads do. Helpers do not, and neither do Ramu's chat and its topics, which
- * wait for threads that report back on their own; a goal there only starts turns that change nothing. A goal such a
- * chat set before is ignored, so it neither continues nor shows.
- */
-export function takesGoals(db: Db, session: { parentId?: string | null; taskId: string }): boolean {
-  return !session.parentId && choreThread(db, session.taskId) !== 'chat'
+/** Whether a session works with goals: main threads do, helpers do not. */
+export function takesGoals(session: { parentId?: string | null }): boolean {
+  return !session.parentId
 }
 
 /** What GoalManager needs from the rest of the service. */
@@ -145,7 +140,7 @@ export class GoalManager {
   }
 
   getGoal(id: string): ChatGoal | null {
-    if (!takesGoals(this.db, this.host.get(id))) return null
+    if (!takesGoals(this.host.get(id))) return null
     const row = this.db
       .prepare(
         "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'goal' ORDER BY seq DESC LIMIT 1",
@@ -219,7 +214,7 @@ export class GoalManager {
       current = this.getGoal(id),
       prefs = this.goalPreferences()
     if (session.parentId) throw new Error('Goals belong to main threads.')
-    if (!takesGoals(this.db, session))
+    if (!takesGoals(session))
       throw new Error(
         'Ramu’s chat and its topics do not use goals. Give the thread its finish line instead, or ask for a follow-up when its threads report.',
       )

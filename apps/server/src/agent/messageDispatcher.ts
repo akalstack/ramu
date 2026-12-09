@@ -45,8 +45,6 @@ export interface MessageDispatcherHost
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
-  /** A chat command such as `/clear` in Ramu's chat, handled by the host instead of reaching the agent. */
-  chatCommand?(id: string, text: string): boolean
 }
 
 /** The durable message queue: queuing, steering a running turn, sending queued messages once the checkout is free, and workspace reservations. */
@@ -322,7 +320,6 @@ export class MessageDispatcher {
     // Only the person sets a goal: its `verify:` command runs as a shell command without approval, so a message from a
     // paired host, a terminal, a helper or another agent is never read as one.
     if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId)) return 'started'
-    if (fromUser && !from && !attachments.length && this.host.chatCommand?.(id, text)) return 'started'
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
     // A turn being started holds the same mark while its files are read; a message sent then waits in the queue.
     if (this.host.transitioning.has(id) && !this.startingSends.has(id))

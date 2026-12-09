@@ -11,37 +11,47 @@ import { latestSurfaces, type InlineSurface, type InlineUiActionEvent } from '@r
 import type { AgentService } from '../../agent'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
-import type { RamuChat } from '../../background/ramuChat'
-import type { RamuTopics } from '../../background/ramuTopics'
+import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
 import { markReadOnly } from '../../agent/readOnlyThreads'
 import { readInputSummaries } from '../../agent/inputSummaries'
-import { markChannelThread } from '../../workspace/channelThreads'
+import {
+  conversationThread,
+  markChannelThread,
+  markConversationThread,
+  type ConversationPlace,
+} from '../../workspace/channelThreads'
 import { threadOutcome, type ThreadOutcome } from '../../background/threadOutcome'
 
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 
-/**
- * Topics as a channel routes to them, by stored bindings only: a thread or forum topic Ramu opened for a topic, a group
- * with its own topic, or a group sent back to the main chat.
- */
-export type ChannelTopics = Pick<RamuTopics, 'bound' | 'groupTopic' | 'bind' | 'open' | 'named'>
+/** A conversation in a chat app as the owner's messages reach it: where it is, its channel, and a title for its thread. */
+export interface Conversation {
+  place: ConversationPlace
+  channel: { id: string; name: string }
+  title: string
+}
 
-/** What a channel needs from the rest of the host: Ramu's chat, read-only threads, costs and Needs you. */
+const BUSY = ['starting', 'running', 'needs-input']
+
+/** What a channel needs from the rest of the host: conversation threads, read-only threads, costs and Needs you. */
 export interface ChannelHost {
-  /** Sends a message to Ramu's chat, or to one of its topics; its answer is that chat's latest reply after `after`. */
-  toChat(text: string, origin: MessageOrigin, topicId?: string): Promise<{ sessionId: string; after: number }>
   /**
-   * Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work and,
-   * from a group with its own topic, under that topic.
+   * Sends the owner's message to the conversation's own thread, made the first time; its answer is that thread's latest
+   * reply after `after`.
    */
+  toConversation(
+    text: string,
+    origin: MessageOrigin,
+    conversation: Conversation,
+  ): Promise<{ sessionId: string; after: number }>
+  /** The conversation's own thread, made with no project the first time. */
+  conversationThread(conversation: Conversation): Promise<string>
+  /** Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work. */
   readOnlyThread(
     title: string,
     brief: string,
     channel: { id: string; name: string },
-    topicId?: string,
   ): Promise<{ taskId: string; sessionId: string }>
-  /** Topics owner messages may go to; absent on a host without them. */
-  topics?: ChannelTopics
   /** Sends a message on to a thread already working, such as an edit of its request; its answer comes after `after`. */
   toThread(sessionId: string, text: string, origin: MessageOrigin): Promise<{ after: number }>
   /** Takes back a channel message still waiting in a thread's queue, found by what the sender wrote; false once sent. */
@@ -73,8 +83,8 @@ export interface ChannelHost {
   pressCard(sessionId: string, action: InlineUiActionEvent): Promise<{ after: number }>
   /** What those threads used since `since`, in US dollars at API prices. */
   spentUsd(sessionIds: string[], since: number): number
-  /** Puts an item in Needs you; without a thread it opens Ramu's chat. */
-  needsOwner(item: { id: string; taskId?: string; title: string; body: string }): Promise<void>
+  /** Puts an item in Needs you, on the thread it is about. */
+  needsOwner(item: { id: string; taskId: string; title: string; body: string }): void
   resolved(id: string): void
   /** A thread's title, for a notice about it in the owner's direct messages. */
   threadTitle?(taskId: string): string | null
@@ -97,38 +107,83 @@ export class ChatBridge implements ChannelHost {
   /** **Fix it** on notices, set once the host's fixes exist. */
   fixes: { can(id: string): boolean; fix(id: string): Promise<unknown> } | null = null
 
+  /** Conversation threads being made, so two first messages at once share one thread. */
+  private readonly making = new Map<string, Promise<string>>()
+
   constructor(
     private readonly db: Db,
     private readonly workspace: Workspace,
     private readonly agents: AgentService,
-    private readonly chat: RamuChat,
     private readonly invoke: Invoke,
     private readonly notices: { raise(notice: NeedsYouNotice): void; dismiss(id: string): void },
     private readonly meter: (sessions: string[], since: number) => number,
-    readonly topics?: RamuTopics,
   ) {}
 
-  async toChat(text: string, origin: MessageOrigin, topicId?: string) {
-    const topic = topicId ? this.topics?.open(topicId) : null
-    const taskId = topic ? topic.taskId : (await this.chat.ensure()).taskId
+  async toConversation(text: string, origin: MessageOrigin, conversation: Conversation) {
+    const taskId = await this.conversationThread(conversation)
     this.workspace.setDone(taskId, false)
-    const session = this.agents.list(taskId).at(-1)
+    const session = this.agents
+      .list(taskId)
+      .filter((entry) => !entry.parentId)
+      .at(-1)
     if (!session) {
       const started = (await this.invoke('agent.start', [taskId, text])) as AgentSessionInfo
       return { sessionId: started.id, after: 0 }
     }
-    await this.chat.rollIfDue(session.id)
+    await this.rollIfDue(session.id)
     const after = this.revision(session.id)
     // The owner's own request: it may start a turn like a message typed in the app, but keeps where it came from.
     await this.agents.submit(session.id, text, 'queue', [], undefined, true, origin)
     return { sessionId: session.id, after }
   }
 
-  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }, topicId?: string) {
+  /** The conversation's thread, made with no project the first time and again once the person archived or deleted it. */
+  conversationThread(conversation: Conversation): Promise<string> {
+    const found = conversationThread(this.db, conversation.place)
+    if (found && this.workspace.getTask(found).status !== 'archived') return Promise.resolve(found)
+    const key = JSON.stringify(conversation.place)
+    const making =
+      this.making.get(key) ??
+      (async () => {
+        const task = await this.workspace.createTask({
+          projectId: NO_PROJECT,
+          title: conversation.title,
+          mode: 'current',
+        })
+        // Named as a manual title, so automatic naming keeps the conversation's name on it.
+        this.workspace.renameTask(task.id, conversation.title)
+        markConversationThread(this.db, task.id, conversation.channel, conversation.place)
+        return task.id
+      })().finally(() => this.making.delete(key))
+    this.making.set(key, making)
+    return making
+  }
+
+  /**
+   * A conversation's thread lives as long as the conversation, so before a message its provider session starts afresh,
+   * carrying the last few exchanges, when it began on an earlier day or its context is as full as a thread Ramu would no
+   * longer reuse.
+   */
+  private async rollIfDue(sessionId: string, now = Date.now()): Promise<void> {
+    const session = this.agents.get(sessionId)
+    if (BUSY.includes(session.state)) return
+    // Read by kind: the conversation's transcript is long, and reading it whole would hold up every message sent to it.
+    if (!this.agents.userMessageSeqs(sessionId).length) return
+    const fresh = this.agents
+      .eventsOfKinds(sessionId, ['settings'])
+      .findLast((e) => e.kind === 'settings' && e.handoffInfo?.cause === 'fresh')
+    // A fresh session already waits for this message.
+    if (fresh?.kind === 'settings' && fresh.handoffInfo?.toSeq === undefined) return
+    const began = fresh?.at ?? session.createdAt
+    const earlierDay = new Date(began).toDateString() !== new Date(now).toDateString()
+    const full = (this.agents.context(sessionId)?.percent ?? 0) >= REUSE_CONTEXT_PERCENT
+    if (earlierDay || full) await this.agents.startFresh(sessionId)
+  }
+
+  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }) {
     const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
     markReadOnly(this.db, task.id)
     markChannelThread(this.db, task.id, channel)
-    if (topicId) this.topics?.adopt(task.id, topicId)
     const session = (await this.invoke('agent.start', [task.id, brief])) as AgentSessionInfo
     return { taskId: task.id, sessionId: session.id }
   }
@@ -240,12 +295,11 @@ export class ChatBridge implements ChannelHost {
     return sessionIds.length ? this.meter(sessionIds, since) : 0
   }
 
-  async needsOwner(item: { id: string; taskId?: string; title: string; body: string }) {
-    const taskId = item.taskId ?? (await this.chat.ensure()).taskId
-    const sessionId = this.agents.list(taskId).at(-1)?.id ?? ''
+  needsOwner(item: { id: string; taskId: string; title: string; body: string }) {
+    const sessionId = this.agents.list(item.taskId).at(-1)?.id ?? ''
     this.notices.raise({
       id: item.id,
-      taskId,
+      taskId: item.taskId,
       sessionId,
       kind: 'input',
       title: item.title,

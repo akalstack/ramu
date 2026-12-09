@@ -4,8 +4,8 @@ import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { briefLine } from '@ramu/shared/morningBrief'
 import { BRIEF_DRAFT_MAX } from '@ramu/shared/briefAccounts'
-import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
-import { DEFAULT_AGENT_SETTINGS, type ModelPreferences } from '@ramu/shared/types'
+import { randomUUID } from 'node:crypto'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type ModelPreferences } from '@ramu/shared/types'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { folderBytes, ThreadCleanup } from '../../background/threadCleanup'
 import { MorningBriefs } from '../../background/morningBrief'
@@ -30,7 +30,7 @@ const BRIEF_EVERY = 60_000
  */
 export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   const { host, workspace, terminals, routines, notices, loadPreferences, activity, lock, notifyBrief } = ctx
-  const { plugins, agents, ramuChat } = ctx
+  const { plugins, agents } = ctx
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const threads = () => threadSummaries((tasks) => tasks)
   /** The worktrees a thread alone uses: removing the thread removes these. */
@@ -182,22 +182,17 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     'threads.briefSend': {
       args: z.tuple([z.string().min(1).max(1000), z.string().trim().min(1).max(BRIEF_DRAFT_MAX)]),
       run: async (itemId: string, draft: string): Promise<{ taskId: string }> => {
-        if (!accounts || !ramuChat) throw new Error('This host cannot send mail.')
+        if (!accounts || !ctx.threads) throw new Error('This host cannot send mail.')
         const { prompt, subject } = accounts.send(itemId, draft)
-        // Ramu's chat sends it with the mail connector's send tool, which asks the person on its approval card.
-        const chat = await ramuChat.ensure()
-        const session = agents.list(chat.taskId).findLast((entry) => !entry.parentId)
-        if (!session) throw new Error('Ramu’s chat is not ready yet.')
-        await agents.submit(
-          session.id,
-          prompt,
-          'queue',
-          [],
-          undefined,
-          false,
-          ramuMessage('Send the reply to {0}', { '0': subject }),
+        // A thread with no project sends it with the mail connector's send tool, which asks the person on its approval
+        // card; no more than Auto access, since sending is the person's step.
+        const settings = { ...DEFAULT_AGENT_SETTINGS, access: 'auto' as const }
+        const requestId = randomUUID()
+        const started = await ctx.threads.startForRamu(
+          { projectId: NO_PROJECT, title: `Reply to ${subject}`, prompt, subject: `mail:${requestId}`, requestId },
+          settings,
         )
-        return { taskId: chat.taskId }
+        return { taskId: started.taskId }
       },
     },
     'threads.held': { args: z.tuple([]), run: () => cleanup.held() },

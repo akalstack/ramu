@@ -106,6 +106,12 @@ const MIGRATIONS: Migration[] = [
     )
     if (!has) db.exec(TOPIC_WELCOMED)
   },
+  // Ramu is threads only: the main chat and its topics are gone. Their threads stay as ordinary threads; only the
+  // tables and the key that marked them as chats go.
+  (db) =>
+    db.exec(
+      "DROP TABLE IF EXISTS ramu_topic_channels; DROP TABLE IF EXISTS ramu_topic_threads; DROP TABLE IF EXISTS ramu_topics; DROP TABLE IF EXISTS ramu_topic_folders; DELETE FROM app_state WHERE key = 'ramu-chat' OR key LIKE 'chat-cleared:%'",
+    ),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
@@ -210,13 +216,9 @@ CREATE TABLE routine_copies (
 
 CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL);
 
-${TOPIC_TABLES}
-${TOPIC_SETTINGS}
-${TOPIC_FOLDERS}
 ${THREAD_FOLLOWERS}
 ${CHAT_FOLLOW_UPS}
 ${INTERRUPTED_TURNS}
-${TOPIC_WELCOMED}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

@@ -34,11 +34,9 @@ import {
   claudeHooks,
   createCanUseTool,
   rememberPolicyAsks,
-  projectFolderHooks,
   readOnlyBashHooks,
 } from './permissions'
-import { choreThread, projectRoots } from '../workspace/ramuFolder'
-import { topicGuidance } from '../background/ramuTopics'
+import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
 import { heavyCommandHooks } from './heavyCommandHooks'
@@ -192,7 +190,7 @@ export class SessionProcess {
     this.guidanceLost.delete(id)
     const goal = this.host.getGoal(id)
     const policy =
-      takesGoals(this.db, this.host.get(id)) && (this.launchSettings(id).goalMode !== 'manual' || goal)
+      takesGoals(this.host.get(id)) && (this.launchSettings(id).goalMode !== 'manual' || goal)
         ? goalInstructions({ ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode }, goal)
         : null
     if (policy) this.goalPolicySent.add(id)
@@ -465,7 +463,7 @@ export class SessionProcess {
       return
     }
     const explicitGoal =
-      takesGoals(this.db, s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
+      takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.host.toolConnection()?.(s)
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
@@ -501,7 +499,7 @@ export class SessionProcess {
     const pins = this.currentSettings(id)
     if (connection) this.launchPins.set(id, pins)
     const goalPolicy =
-      takesGoals(this.db, s) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
+      takesGoals(s) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
         ? goalInstructions({ ...this.host.goalPreferences(), mode: pins.goalMode }, this.host.getGoal(id))
         : null
     if (connection && goalPolicy) this.goalPolicySent.add(id)
@@ -529,12 +527,11 @@ export class SessionProcess {
         rules: rulesText,
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
-        chores: s.parentId ? null : choreThread(this.db, s.taskId),
-        chatTools: {
-          threads: this.host.preferences()?.threadsStartThreads !== false,
-          search: pins.crossThreadRecall,
-        },
-        topic: s.parentId ? null : topicGuidance(this.db, s.taskId),
+        chores: !s.parentId && isChoreThread(this.db, s.taskId),
+        orchestration:
+          !s.parentId &&
+          !isReadOnlyThread(this.db, s.taskId) &&
+          this.host.preferences()?.threadsStartThreads !== false,
         delivery: s.parentId ? null : (this.host.deliveryInstructions()?.(s) ?? null),
       }
       connection.instructions = sessionGuidance(sections)
@@ -657,7 +654,7 @@ export class SessionProcess {
     const input = new InputQueue()
     const abort = new AbortController()
     const pending = new Map<string, PendingRequest>()
-    const chore = choreThread(this.db, s.taskId)
+    const chore = isChoreThread(this.db, s.taskId)
     const policyAsks = new Set<string>()
     const canUseTool = createCanUseTool({
       policyAsks,
@@ -690,7 +687,6 @@ export class SessionProcess {
             ),
             readOnly ? readOnlyBashHooks() : undefined,
             ramuFileHooks(s),
-            chore === 'chat' ? projectFolderHooks(s.cwd, () => projectRoots(this.db)) : undefined,
             !readOnly && this.host.commandQueue()
               ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
                   projectHeavyCommands(s.cwd),

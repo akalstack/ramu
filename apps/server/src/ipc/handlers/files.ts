@@ -167,17 +167,14 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.array(droppedPaths).max(100)]),
       run: (paths: string[]) => files.describeDroppedPaths(paths),
     },
-    // Deletion is permanent: it works the same on this computer and on a remote one, with no system Trash involved. In
-    // Ramu's chat it moves to Ramu's trash instead, as the chat's own removals do, so its Changes list can undo it.
+    // Deletion is permanent: it works the same on this computer and on a remote one, with no system Trash involved.
     'files.delete': {
       args: z.tuple([id, id, relPath]),
       run: (t: string, r: string, path: string) =>
         inCheckout(ctx, t, r, async (cwd) => {
           const absolute = await files.resolveEntryInRoot(cwd, path)
           if (absolute === cwd) throw new Error('The repository root cannot be deleted.')
-          if (ctx.workspace.sharesRamuFolder(t))
-            await ctx.workspace.trash.trash(t, [absolute], `Deleted ${path} in Files`, null)
-          else await rm(absolute, { recursive: true, force: true })
+          await rm(absolute, { recursive: true, force: true })
         }),
     },
     'files.writer': {

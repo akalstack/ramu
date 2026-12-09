@@ -406,8 +406,6 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         return lockSession(ctx, s, async () => {
           workspace.getTask(taskId)
           ctx.terminals?.assertTaskAvailable(taskId)
-          // Ramu's chat rolls to a fresh session before a message when its session is from an earlier day or too full.
-          await ctx.ramuChat?.rollIfDue(s)
           // How the message reached the thread stays on the server; the API answers nothing, as older apps expect.
           await agents.submit(s, t, mode, attachmentStore.resolve(attachmentIds), undefined, true)
         })

@@ -5,8 +5,8 @@ import { NO_PROJECT } from '@ramu/shared/types'
 import type { Db } from '../db'
 
 /**
- * The host's **Ramu** folder (`~/Ramu`): where Ramu's chat works and threads with no project keep their files. The
- * person drops files here and finds what the chat makes, so it is a visible folder, not one of Ramu's data folders.
+ * The host's **Ramu** folder (`~/Ramu`): where threads with no project keep their files. The
+ * person drops files here and finds what those threads make, so it is a visible folder, not one of Ramu's data folders.
  * `RAMU_FOLDER` points it elsewhere; the service sets it for any profile but the installed one (see
  * {@link profileRamuFolder}).
  */
@@ -22,9 +22,6 @@ export function profileRamuFolder(userData: string, installed: string, env: Node
   const sandbox = env.RAMU_FAKE_AGENT === '1' || env.RAMU_E2E_HEADLESS === '1'
   return sandbox || resolve(userData) !== resolve(installed) ? join(userData, 'Ramu') : null
 }
-
-/** The app_state key holding the task id of this host's Ramu chat. */
-export const RAMU_CHAT = 'ramu-chat'
 
 /** Where a thread with no project keeps its files, chosen once so a renamed thread keeps its folder. */
 export const threadFolderKey = (taskId: string): string => `thread-folder:${taskId}`
@@ -88,14 +85,11 @@ export function removeIfEmpty(folder: string): boolean {
   }
 }
 
-/** Ramu's chat or one of its topics, a thread with no project (a chore thread), or neither. */
-export function choreThread(db: Db, taskId: string): 'chat' | 'thread' | null {
-  const chat = db.prepare('SELECT value FROM app_state WHERE key = ?').get(RAMU_CHAT) as { value: string } | undefined
-  if (chat && JSON.parse(chat.value) === taskId) return 'chat'
-  if (db.prepare('SELECT 1 FROM ramu_topics WHERE task_id = ?').get(taskId)) return 'chat'
+/** Whether the thread has no project (a chore thread), which works in the Ramu folder and may trash files there. */
+export function isChoreThread(db: Db, taskId: string): boolean {
   const task = db.prepare('SELECT project_id AS projectId FROM tasks WHERE id = ?').get(taskId) as
     { projectId: string } | undefined
-  return task?.projectId === NO_PROJECT ? 'thread' : null
+  return task?.projectId === NO_PROJECT
 }
 
 /** Every project and repository folder on this host, with symbolic links resolved; folders that are gone are left out. */

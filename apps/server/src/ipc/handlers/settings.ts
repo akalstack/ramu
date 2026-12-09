@@ -27,7 +27,6 @@ export const registerSettingsHandlers: RegisterHandlers = ({
   diagnostics,
   telemetry,
   settingsChanges,
-  welcomeMainChat,
 }) => {
   const modelSettingsSchema = z.toJSONSchema(modelPreferences.nullable(), { unrepresentable: 'any' }) as SettingSchema
   const selectionMode = z.enum(['model', 'effort'])
@@ -131,10 +130,7 @@ export const registerSettingsHandlers: RegisterHandlers = ({
     },
     'onboarding.complete': {
       args: z.tuple([]),
-      run: () => {
-        workspace.setAppState('onboarding-completed', true)
-        welcomeMainChat?.()
-      },
+      run: () => workspace.setAppState('onboarding-completed', true),
     },
     'diagnostics.export': { args: z.tuple([]), run: () => diagnostics?.export() ?? '{}' },
     'diagnostics.clear': { args: z.tuple([]), run: () => diagnostics?.clear() },

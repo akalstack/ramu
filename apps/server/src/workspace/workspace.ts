@@ -3,9 +3,9 @@
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
-import { channelThreadKey } from './channelThreads'
+import { channelThreadKey, conversationThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
-import { allocateFolder, RAMU_CHAT, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
+import { allocateFolder, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
 import { randomUUID } from 'node:crypto'
 import { clipText, cleanLabel } from '@ramu/shared/text'
@@ -31,7 +31,6 @@ import type {
   RepositoryBinding,
   Task,
   TaskChannel,
-  TaskTopic,
   TaskStatus,
   TaskUiState,
   ThreadOrigin,
@@ -53,12 +52,11 @@ interface BindingRow {
 
 /**
  * Whether a starting or following thread still takes its threads' reports, as the host's report loop decides: not once
- * stopped or failed, and after a restart only Ramu's chat and its topics, which exist to keep track of their threads.
+ * stopped or failed, and after a restart only a chat app conversation's thread, which lives on to keep track of its threads.
  */
 const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stopped', 'failed')
   AND (${state} != 'restored'
-    OR EXISTS (SELECT 1 FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = ${taskId})
-    OR EXISTS (SELECT 1 FROM ramu_topics rt WHERE rt.task_id = ${taskId})))`
+    OR EXISTS (SELECT 1 FROM app_state a WHERE a.key = 'channel-conversation-thread:' || ${taskId})))`
 
 const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
   COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
@@ -70,15 +68,12 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
     FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,
   (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
-  CASE WHEN EXISTS (SELECT 1 FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id)
-    OR EXISTS (SELECT 1 FROM ramu_topics f WHERE f.task_id = t.id) THEN 'ramu-chat' END AS kind,
-  (SELECT json_object('id', f.id, 'title', f.title) FROM ramu_topics f
-    WHERE f.task_id = t.id OR f.id = (SELECT m.topic_id FROM ramu_topic_threads m WHERE m.task_id = t.id)) AS topic,
   (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
   (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
-    FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id) AS startedFrom,
+    FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id
+      AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL)) AS startedFrom,
   (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
     FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
   (SELECT json_group_array(json_object('id', u.id, 'note', u.note, 'threadIds', json(u.thread_ids),
@@ -97,31 +92,29 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       ORDER BY f.created_at LIMIT 1)) AS reportsTo`
 
 /**
- * SQLite returns the origin, the channel and the topic as JSON text; a thread nobody else started has no origin, a local
- * origin names no host, only a channel's Can ask threads name a channel, and only a topic and its threads name a topic.
+ * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
+ * names no host, and only a channel's threads name a channel.
  */
 function taskOf(
   row: Task & {
     startedFrom?: unknown
     channel?: unknown
-    topic?: unknown
     followedBy?: unknown
     followUps?: unknown
     reportsTo?: unknown
   },
 ): Task {
-  const { startedFrom, channel, topic, followedBy, followUps, reportsTo, ...rest } = row
+  const { startedFrom, channel, followedBy, followUps, reportsTo, ...rest } = row
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const waiting = typeof followUps === 'string' ? (JSON.parse(followUps) as Task['followUps']) : undefined
   const task: Task = {
     ...rest,
     ...(followers?.length ? { followedBy: followers } : {}),
-    // A chat's list is always sent, empty too: a client that merges a newer read over the one it has would otherwise keep
-    // a follow-up that was cancelled or fired.
-    ...(rest.kind === 'ramu-chat' ? { followUps: waiting ?? [] } : waiting?.length ? { followUps: waiting } : {}),
+    // Always sent, empty too: a client that merges a newer read over the one it has would otherwise keep a follow-up that
+    // was cancelled or fired.
+    followUps: waiting ?? [],
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
     ...(typeof channel === 'string' ? { channel: JSON.parse(channel) as TaskChannel } : {}),
-    ...(typeof topic === 'string' ? { topic: JSON.parse(topic) as TaskTopic } : {}),
   }
   if (typeof startedFrom !== 'string') return task
   const { host, ...origin } = JSON.parse(startedFrom) as ThreadOrigin
@@ -812,13 +805,14 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
         `pull-request-review:${id}`,
         threadFolderKey(id),
         channelThreadKey(id),
+        conversationThreadKey(id),
         // Its delivery's return, where it landed, and messages held for another thread's delivery.
         `delivery-return:${id}`,
         `delivery-landed:${id}`,
@@ -1324,8 +1318,8 @@ export class Workspace {
   }
 
   /**
-   * The folder a context with no project works in, or null when it has none yet and `allocate` is off. Ramu's chat and
-   * the No project view use the Ramu folder itself. Each other thread gets `<Ramu folder>/<its title>` the first time it
+   * The folder a context with no project works in, or null when it has none yet and `allocate` is off. The No project
+   * view uses the Ramu folder itself. Each other thread gets `<Ramu folder>/<its title>` the first time it
    * needs one, remembered so a rename does not move it; a thread that already had a folder among Ramu's data keeps it.
    */
   private noProjectFolder(ctx: string, allocate: boolean): string | null {
@@ -1333,12 +1327,7 @@ export class Workspace {
       if (allocate) mkdirSync(folder, { recursive: true })
       return allocate || existsSync(folder) ? folder : null
     }
-    if (
-      isProjectCtx(ctx) ||
-      this.getAppState<string | null>(RAMU_CHAT, null) === ctx ||
-      this.db.prepare('SELECT 1 FROM ramu_topics WHERE task_id = ?').get(ctx)
-    )
-      return existing(ramuFolder())
+    if (isProjectCtx(ctx)) return existing(ramuFolder())
     const task = this.getTask(ctx)
     const saved = this.getAppState<string | null>(threadFolderKey(task.id), null)
     if (saved) return existing(saved)
@@ -1371,17 +1360,8 @@ export class Workspace {
    * opening the thread again makes it at the same place. A folder with anything in it is never touched.
    */
   removeEmptyThreadFolder(taskId: string): boolean {
-    if (this.sharesRamuFolder(taskId)) return false
     const saved = this.getAppState<string | null>(threadFolderKey(taskId), null)
     return !!saved && removeIfEmpty(saved)
-  }
-
-  /** Ramu's chat or one of its topics: they share the Ramu folder itself, and what they remove goes to Ramu's trash. */
-  sharesRamuFolder(taskId: string): boolean {
-    return (
-      this.getAppState<string | null>(RAMU_CHAT, null) === taskId ||
-      !!this.db.prepare('SELECT 1 FROM ramu_topics WHERE task_id = ?').get(taskId)
-    )
   }
 
   /** A project-free thread's folder when it has one already; never makes one, so listing threads changes nothing. */

@@ -47,7 +47,7 @@ export class LifecycleFactsService {
   refresh(tasks: readonly Task[]): void {
     if (this.refreshing) return
     const due = tasks.flatMap((task) => {
-      if (task.status === 'archived' || task.kind === 'ramu-chat') return []
+      if (task.status === 'archived') return []
       const mains = this.host.agents.list(task.id).filter((session) => !session.parentId)
       if (!mains.length || mains.some((session) => WORKING.has(session.state))) return []
       const key = this.keyOf(mains)

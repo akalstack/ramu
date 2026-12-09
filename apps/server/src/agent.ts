@@ -156,8 +156,6 @@ export class AgentService {
   modelNews: import('./providers/modelNews').ModelNews | undefined
   /** Told when a chat's transcript is cut back, so clients drop the events from `seq` on. */
   onRewound: ((id: string, seq: number) => void) | undefined
-  /** Handles a chat command the person sent, such as `/clear` in Ramu's chat; true when it was one. */
-  chatCommand: ((id: string, text: string) => boolean) | undefined
   /** Told whenever a chat's context window usage changes. */
   onContext: ((id: string, context: ContextUsage) => void) | undefined
   /** Called before choosing another login, so its usage is current. */
@@ -350,7 +348,6 @@ export class AgentService {
       commandQueue: () => this.commandQueue,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
       shutdown: () => this.shutdown,
-      chatCommand: (id, text) => this.chatCommand?.(id, text) ?? false,
       get startingSends() {
         return parts.dispatcher.startingSends
       },
@@ -550,11 +547,6 @@ export class AgentService {
     this.record(sessionId, { kind: 'settings-change', cardId })
   }
 
-  /** A card of what an agent set on a topic, shown where it asked. */
-  topicChangeShown(sessionId: string, cardId: string): void {
-    this.record(sessionId, { kind: 'topic-change', cardId })
-  }
-
   /** A tool suggested from what the thread did, shown where it was noticed. */
   toolSuggestionShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'tool-suggestion', cardId })
@@ -581,21 +573,6 @@ export class AgentService {
    */
   openIdle(taskId: string, scope: AgentScope, settings: AgentSettings): AgentSessionInfo {
     return this.createSession(taskId, scope, settings, 'idle')
-  }
-
-  /** **Start this as a thread** under the person's latest message, offered by Ramu's chat. */
-  threadOffered(sessionId: string, offer: { prompt: string; projectId?: string; projectName?: string }): void {
-    this.record(sessionId, { kind: 'thread-offer', offerId: randomUUID(), ...offer })
-  }
-
-  /** A topic closed: one line in Ramu's main chat, built from the topic's cards. */
-  topicClosed(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-closed' }>, 'kind'>): void {
-    this.record(sessionId, { kind: 'topic-closed', ...note })
-  }
-
-  /** The main chat's line where Move to a topic moved the conversation on, linking to the new topic. */
-  topicMoved(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-moved' }>, 'kind'>): void {
-    this.record(sessionId, { kind: 'topic-moved', ...note })
   }
 
   /** A thread an agent archived, as a card with Undo where it was asked. */

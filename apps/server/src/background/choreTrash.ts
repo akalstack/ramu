@@ -276,8 +276,6 @@ export interface ChoreToolHost {
   taskId: string
   /** The folder relative paths are read from. */
   cwd(): string
-  /** Why the agent may not take this path, or null; Ramu's chat leaves project folders to their own threads. */
-  refusal(path: string): string | null
   ask(detail: string, signal: AbortSignal): Promise<boolean>
 }
 
@@ -288,7 +286,7 @@ const PATHS = z
   .describe('Files or folders, absolute or relative to your working folder.')
 const WHY = z.string().min(1).max(500).describe('One line the person reads beside Undo, such as "Old installers".')
 
-/** files_trash, files_backup and files_undo for Ramu's chat and threads with no project. */
+/** files_trash, files_backup and files_undo for threads with no project. */
 export function registerChoreTools(server: McpServer, trash: ChoreTrash, host: ChoreToolHost): void {
   const result = async (work: () => Promise<unknown>) => {
     try {
@@ -297,14 +295,7 @@ export function registerChoreTools(server: McpServer, trash: ChoreTrash, host: C
       return { isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : String(e) }] }
     }
   }
-  const absolute = (paths: string[]) => {
-    const resolved = paths.map((path) => resolve(host.cwd(), path))
-    for (const path of resolved) {
-      const refusal = host.refusal(path)
-      if (refusal) throw new Error(refusal)
-    }
-    return resolved
-  }
+  const absolute = (paths: string[]) => paths.map((path) => resolve(host.cwd(), path))
   server.registerTool(
     'files_trash',
     {

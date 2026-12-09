@@ -37,7 +37,7 @@ import { registerRuleHandlers } from './handlers/rules'
 import { registerTerminalHandlers } from './handlers/terminals'
 import { registerUiHandlers } from './handlers/ui'
 import { registerThreadStartHandlers } from './handlers/threadStart'
-import { registerRamuChatHandlers } from './handlers/ramuChat'
+import { registerThreadCardHandlers } from './handlers/threadCards'
 import { registerChannelHandlers } from './handlers/channels'
 import { registerWorkspaceHandlers } from './handlers/workspace'
 import { registerCleanupHandlers } from './handlers/cleanup'
@@ -105,7 +105,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerDeployHandlers(ctx),
     registerCiHandlers(ctx),
     registerShipHandlers(ctx),
-    registerRamuChatHandlers(ctx),
+    registerThreadCardHandlers(ctx),
     registerChannelHandlers(ctx),
     registerFileHandlers(ctx),
     registerSearchHandlers(ctx),

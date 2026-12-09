@@ -42,7 +42,7 @@ import {
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
 import { automaticAgentLimit, roomInUse, type ProcessRoot, type RoomCounts } from '@ramu/shared/resources'
-import { isRamuChat } from '@ramu/shared/workThreads'
+import { isConversationThread } from './workspace/channelThreads'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { eventMessages, writeEvent } from './remote/eventStream'
 import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
@@ -269,20 +269,6 @@ import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/web
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
 import { removeDelivered } from './background/delivery'
-import { RamuChat } from './background/ramuChat'
-import { RamuTopics } from './background/ramuTopics'
-import { registerTopicTools } from './background/topicTools'
-import { MAIN_CHAT_CARD, TopicChanges, topicTarget } from './background/topicChanges'
-import {
-  applyMainChatSetup,
-  mainChatSetup,
-  mainChatValues,
-  maybeWelcomeMainChat,
-  registerChatSetupTools,
-  setMainChatName,
-  type ChatSetupFacts,
-} from './background/chatSetup'
-import { startWelcome } from './background/topicWelcome'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
@@ -291,11 +277,10 @@ import { DiscordTransport } from './connectors/channels/discord'
 import { SlackTransport } from './connectors/channels/slack'
 import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
-import { RAMU_CHAT, choreThread, profileRamuFolder, projectRoots, ramuFolder } from './workspace/ramuFolder'
+import { isChoreThread, profileRamuFolder, ramuFolder } from './workspace/ramuFolder'
 import { StorageService } from './background/storage'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
-import { projectFolderRefusal } from './agent/permissions'
 import { isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
 import { GithubAppEvents } from './background/githubAppEvents'
@@ -875,8 +860,6 @@ const recordings = new Recordings({
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
 // Made once plugins and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
-// Ramu's topics, made further down; a topic's first message names it and picks its emoji.
-const topicsLate: { service?: RamuTopics } = {}
 /**
  * Build daemons a thread's work started (Gradle, Kotlin, Nx…) are stopped once the thread and the daemon have rested ten
  * minutes, as the person would from Resources; the next build starts them again. A long build keeps them: while the
@@ -970,7 +953,6 @@ const agents = new AgentService(
         void threadCheckpoints.observe(agents.get(sessionId), event.state)
       } catch {}
     suggestions.service?.observe(sessionId, event)
-    topicsLate.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
     // Delivery follows each thread's turns, and ships a thread whose goal was just verified when its project says so.
@@ -1270,16 +1252,8 @@ const resources: ResourceService = new ResourceService(
  * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
  * use.
  */
-/** Ramu's chat and its topics: the person's own conversation, whose work runs in the threads it starts. */
-const inRamuChat = (taskId: string) => {
-  try {
-    return isRamuChat(workspace.getTask(taskId))
-  } catch {
-    return false
-  }
-}
 const roomCounts = (): RoomCounts => ({
-  agents: agentsAtWork(agents.all(), inRamuChat),
+  agents: agentsAtWork(agents.all(), (taskId) => isConversationThread(db, taskId)),
   devices: new Set(testDevices.processes().map((device) => device.id)).size,
   heavyCommands: commandQueue.runningCount(),
   // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
@@ -1571,9 +1545,7 @@ const uptime = new UptimeWatches(
     projectIds: () => workspace.listProjects().map((project) => project.id),
     healthPath: (projectId) => workspace.projectConfiguration(projectId).config.stack?.healthPath ?? null,
     async startIncident({ projectId, title, brief, subject, requestId }) {
-      const chat = await ramuChat.ensure()
       return threads.startForRamu(
-        { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
         { projectId, title, prompt: brief, subject, requestId },
         ramuThreadSettings(projectId),
         'wait',
@@ -2492,104 +2464,6 @@ const threadCheckpoints = new ThreadCheckpoints(
   { hostId, name: () => hostNames.display() },
   changed,
 )
-const ramuChat = new RamuChat(workspace, agents)
-agents.chatCommand = (sessionId, text) =>
-  ramuChat.command(sessionId, text, (error) => console.error('Clearing Ramu’s chat:', error))
-// A topic is a chat of its own, so the thread list hears of it as of any new thread.
-const ramuTopics = new RamuTopics(db, workspace, agents, ramuChat, () => {
-  changed()
-  send('workspace:changed', {})
-})
-/** Gives the main chat's task its name, so every device lists it by that name. */
-const renameMainChat = (name: string) =>
-  void ramuChat
-    .ensure()
-    .then((chat) => workspace.renameTask(chat.taskId, name))
-    .catch(() => {})
-const topicUndo = topicTarget(ramuTopics)
-const topicChanges = new TopicChanges(
-  workspace,
-  {
-    values: (id) => (id === MAIN_CHAT_CARD ? mainChatValues(workspace) : topicUndo.values(id)),
-    restore: async (id, values) => {
-      if (id !== MAIN_CHAT_CARD) return topicUndo.restore(id, values)
-      const setup = mainChatSetup(workspace)
-      applyMainChatSetup(
-        workspace,
-        {
-          ...setup,
-          ...(values.title !== undefined ? { name: values.title } : {}),
-          ...(values.instructions !== undefined ? { instructions: values.instructions } : {}),
-        },
-        renameMainChat,
-      )
-    },
-  },
-  (sessionId, cardId) => agents.topicChangeShown(sessionId, cardId),
-  () => send('workspace:changed', {}),
-)
-// A new topic's chat posts its own first message: one short turn on the topic's host and model, made once at creation.
-ramuTopics.welcome = (topic, kind) =>
-  void startWelcome(
-    {
-      sessionOf: (taskId) => agents.list(taskId).at(-1)?.id ?? null,
-      send: (sessionId, text, from) => agents.send(sessionId, text, [], undefined, true, undefined, false, from, false),
-      projects: () => workspace.listProjects(),
-      language: () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language,
-    },
-    topic,
-    kind,
-  )
-/** What this host knows of the person's setup, for the main chat's onboarding. */
-const chatSetupFacts = (): ChatSetupFacts => ({
-  name: mainChatValues(workspace).title ?? '',
-  instructions: mainChatSetup(workspace).instructions ?? '',
-  aboutYou: (
-    db.prepare("SELECT count(*) AS n FROM memories WHERE kind = 'user' AND status = 'active'").get() as { n: number }
-  ).n,
-  projects: workspace
-    .listProjects()
-    .filter((project) => project.id !== NO_PROJECT)
-    .map((project) => project.name),
-  hosts: agentHosts.list().map((host) => host.name),
-  devices: devices
-    .list()
-    .filter((device) => device.kind !== 'host')
-    .map((device) => device.name),
-  connectors: plugins
-    .list()
-    .filter((plugin) => plugin.enabled)
-    .map((plugin) => plugin.name),
-})
-/**
- * The main chat writes first once per host, after the app's own setup: the whole onboarding on a new install, a short
- * welcome on a host added beside others, nothing where the person already talked there.
- */
-const welcomeMainChat = () =>
-  process.env.RAMU_FAKE_AGENT === '1'
-    ? Promise.resolve(null)
-    : maybeWelcomeMainChat({
-        getAppState: (key, fallback) => workspace.getAppState(key, fallback),
-        setAppState: (key, value) => workspace.setAppState(key, value),
-        facts: chatSetupFacts,
-        setupPending: () =>
-          !workspace.getAppState('onboarding-completed', false) &&
-          workspace.listProjects().filter((project) => project.id !== NO_PROJECT).length === 0,
-        talked: (taskId) =>
-          agents
-            .list(taskId)
-            .some((session) => agents.events(session.id).some((event) => event.kind === 'user' && !event.from)),
-        chat: async () => {
-          const chat = await ramuChat.ensure()
-          return { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null }
-        },
-        send: (sessionId, text, from) =>
-          agents.send(sessionId, text, [], undefined, true, undefined, false, from, false),
-        hostName: () => hostNames.display(),
-        language: () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language,
-      }).catch(() => null)
-threads.useTopics(ramuTopics)
-topicsLate.service = ramuTopics
 const workSplits = new WorkSplits({
   workspace,
   agents,
@@ -2614,7 +2488,7 @@ const workSplits = new WorkSplits({
   changed,
 })
 threads.useSplits(workSplits)
-// Channels reach Ramu's chat through the same methods a person's client calls; Can ask senders' work is priced as
+// Channels reach their conversations' threads through the same methods a person's client calls; Can ask senders' work is priced as
 // routines' is, so a channel's limit reads like a routine's.
 const channelLanguage = () =>
   workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'
@@ -2622,11 +2496,9 @@ const channelBridge = new ChatBridge(
   db,
   workspace,
   agents,
-  ramuChat,
   async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
   notices,
   (sessions, since) => routines.meter.usd(sessions, since),
-  ramuTopics,
 )
 const channels = new ChannelService(
   channelBridge,
@@ -2643,8 +2515,6 @@ const channels = new ChannelService(
   () => send('channels:changed', null),
   channelLanguage,
 )
-// A new topic opens a thread or forum topic in the chat app it was asked from, or in the owner's direct messages.
-ramuTopics.created = (topic, sourceSessionId) => void channels.topicCreated(topic, sourceSessionId).catch(() => {})
 /** How many times in a row the person chose Fix it, per kind of notice and place. */
 const NOTICE_FIX_STREAKS = 'notice-fix-streaks'
 // Fix it on a failing check or a live app that is down: the thread already on it, or a new one in Ramu's name.
@@ -2702,9 +2572,7 @@ const noticeFixes = new NoticeFixes({
     )
   },
   start: async ({ projectId, repoId, url, number, title, brief, requestId, checkout }) => {
-    const chat = await ramuChat.ensure()
     const started = await threads.startForRamu(
-      { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
       {
         projectId,
         title,
@@ -2994,11 +2862,6 @@ const dispatcher = createDispatcher(
       void mobilePush.deliverBrief({ id: `${id}:${hostId}`, key: id, title, body }).catch(() => {}),
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
-    ramuChat,
-    ramuTopics,
-    topicChanges,
-    welcomeMainChat: () => void welcomeMainChat(),
-    renameMainChat: (name) => setMainChatName(workspace, name, renameMainChat),
     workSplits,
     channels,
   },
@@ -3527,6 +3390,7 @@ const resourceTools = new ResourceTools({
   task: (taskId) => workspace.getTask(taskId),
   projectName: (projectId) => workspace.listProjects().find((project) => project.id === projectId)?.name,
   related: (taskId) => threads.related(taskId),
+  manages: (taskId) => !isReadOnlyThread(db, taskId),
   ownedByHost: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
   hostName: () => hostNames.display(),
   remotes: () => agentHosts.list().map(({ id, name }) => ({ id, name })),
@@ -3696,55 +3560,25 @@ const mcpHttp = createServer(async (req, res) => {
     () => agents.get(source.id),
     (detail, signal) => agents.requestPermission(source.id, 'Stopping resources', detail, signal),
   )
-  const chore = choreThread(db, source.taskId)
-  if (chore === 'chat' && !isReadOnlyThread(db, source.taskId))
-    registerTopicTools(server, {
-      sessionId: source.id,
-      taskId: source.taskId,
-      topics: ramuTopics,
-      changes: topicChanges,
-      confirm: (title, detail, signal) => agents.requestPermission(source.id, title, detail, signal),
-      agents,
-      workspace,
-      offer: workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads === false,
-    })
-  if (
-    chore === 'chat' &&
-    !isReadOnlyThread(db, source.taskId) &&
-    workspace.getAppState<string | null>(RAMU_CHAT, null) === source.taskId
-  )
-    registerChatSetupTools(server, {
-      sessionId: source.id,
-      taskId: source.taskId,
-      store: workspace,
-      facts: chatSetupFacts,
-      changes: topicChanges,
-      rename: renameMainChat,
-      confirm: (title, detail, signal) => agents.requestPermission(source.id, title, detail, signal),
-    })
+  const chore = isChoreThread(db, source.taskId)
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && !isReadOnlyThread(db, source.taskId))
     registerStorageTools(server, storage, {
-      caller: () =>
-        chore === 'chat'
-          ? {
-              kind: 'ramu-chat',
-              related: new Set(
-                threads
-                  .related(source.taskId)
-                  .filter((entry) => entry.relation === 'started' || entry.relation === 'following')
-                  .map((entry) => entry.taskId),
-              ),
-            }
-          : { kind: 'thread', taskId: source.taskId },
+      caller: () => ({
+        taskId: source.taskId,
+        related: new Set(
+          threads
+            .related(source.taskId)
+            .filter((entry) => entry.relation === 'started' || entry.relation === 'following')
+            .map((entry) => entry.taskId),
+        ),
+      }),
       ask: (detail, signal) => agents.requestPermission(source.id, 'Free up space', detail, signal),
     })
   if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {
       taskId: source.taskId,
       cwd: () => agents.get(source.id).cwd,
-      // Ramu's chat reads project folders but leaves changes to a thread in that project.
-      refusal: (path) => (chore === 'chat' ? projectFolderRefusal(path, '/', projectRoots(db)) : null),
       ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
     })
   const deployProject = workspace.getTask(source.taskId).projectId
@@ -3797,8 +3631,7 @@ const mcpHttp = createServer(async (req, res) => {
   learning.register(server, source.id, launched.crossThreadRecall)
   // With async questions off, Claude and Codex ask through their own blocking question tools instead.
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
-  // Ramu's chat and its topics wait on threads that report back on their own; follow-ups take a goal's place there.
-  if (!source.parentId && chore !== 'chat') registerGoalTools(server, agents, source.id)
+  if (!source.parentId) registerGoalTools(server, agents, source.id)
   if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
@@ -4104,7 +3937,6 @@ await new Promise<void>((resolve, reject) => {
 if (!isNamedPipe(socketPath)) chmodSync(socketPath, 0o600)
 // Once the app can reach this host: a host already set up says nothing, and one still in its first-run setup waits for
 // onboarding.complete.
-void welcomeMainChat()
 // A VPN address can be missing at boot (the interface comes up after this service). Keep the local socket and agents
 // running and retry the network listener rather than exiting into a restart loop.
 function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {
