@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { continuable, type CheckpointCopy } from '@ramu/shared/continuation'
 import type { HeldThread } from '@ramu/shared/threadCleanup'
 import { useBackgroundWork } from './backgroundWork'
-import type { NeedsYouModel } from './needsYou'
 import { needsYouItemCount, triageItems } from './needsYouItems'
 import { useStore } from './store'
 
@@ -95,26 +94,27 @@ export const useStranded = () => useContext(WaitingContext).stranded
 export const useHeldThreads = () => useContext(WaitingContext).held
 
 /**
- * Needs you's Waiting items: of every host, or of the screen's `model` and the host its host chip picked (null for
- * every host). What is in Later is left out.
+ * Needs you's Waiting items, of `host` (every host when null) as the screen's host chip picked. What is in Later is
+ * left out.
  */
-export function useTriageItems(scope?: { host: string | null; model: NeedsYouModel }) {
-  return triageItems(useTriageInput(scope))
+export function useTriageItems(host: string | null = null) {
+  return triageItems(useTriageInput(host))
 }
 
 /** Needs you's one count, as the tab's badge, the app icon and the screen's Waiting tab show it. */
-export function useNeedsYouCount(scope?: { host: string | null; model: NeedsYouModel }) {
-  return needsYouItemCount(useTriageInput(scope))
+export function useNeedsYouCount() {
+  return needsYouItemCount(useTriageInput(null))
 }
 
-function useTriageInput(scope?: { host: string | null; model: NeedsYouModel }) {
+/** What Waiting lists and the badge counts, from one model, so the two cannot disagree. */
+function useTriageInput(host: string | null) {
   const store = useStore()
   const auto = useBackgroundWork()
   const { stranded, held } = useContext(WaitingContext)
   return {
-    model: scope?.model ?? auto.needsYou,
+    model: auto.needsYouOf(host),
     notices: store.notices,
-    host: scope?.host ?? null,
+    host,
     held: held.entries,
     stranded: stranded.entries,
     later: auto.later,

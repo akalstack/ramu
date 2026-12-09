@@ -10,7 +10,7 @@ import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { ago, useSay } from '../i18n'
 import { Header, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from './Screen'
-import { ListEmpty } from './NeedsYouParts'
+import { Nothing } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { Chip, Divider, Row, Sheet, T } from './ui'
 import { ListSearch } from './ListSearch'
@@ -234,9 +234,9 @@ export function WorkArtifacts() {
         ListEmptyComponent={
           hosts.some((host) => pages[host.id]?.items.length) || filterKey !== '{}' ? (
             // Kept artifacts that the search or kind leaves out are not "none yet".
-            <ListEmpty icon={Search} title={say('No matches')} detail={say('Try other words, or another kind.')} />
+            <Nothing icon={Search} title={say('No matches')} detail={say('Try other words, or another kind.')} />
           ) : (
-            <ListEmpty
+            <Nothing
               icon={AppWindow}
               title={say('No artifacts yet')}
               detail={say(

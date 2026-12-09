@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FlatList, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { Search, SquarePen } from '../icons'
+import { MessagesSquare, Search, SquarePen } from '../icons'
+import { Nothing } from './NeedsYouParts'
 import { translate } from '@ramu/shared/i18n'
 import { isRamuChat } from '@ramu/shared/workThreads'
 import { space, useTheme } from '../theme'
@@ -11,7 +12,7 @@ import { type Chat } from '../runtime/types'
 import { paneThreads, showsSplit } from '../runtime/splitLayout'
 import { useSay, useT } from '../i18n'
 import { ChatRow } from './ChatRow'
-import { Button, IconButton, SectionLabel, T } from './ui'
+import { Button, IconButton, SectionLabel } from './ui'
 import { DetailPane, ThreadOrigin, ThreadPicker } from './paneContext'
 import { NeedsYouList } from './NeedsYouList'
 import { ListPane } from './ListPane'
@@ -111,11 +112,7 @@ function ThreadListPane({ openId }: { openId: string }) {
             <ChatRow chat={item.chat} divider={!item.first} />
           )
         }
-        ListEmptyComponent={
-          <T tone="text2" style={{ padding: space.l }}>
-            {say('No threads yet')}
-          </T>
-        }
+        ListEmptyComponent={<Nothing icon={MessagesSquare} title={say('No threads yet')} detail="" />}
         ListFooterComponent={
           list.more ? (
             <View style={{ padding: space.l, alignItems: 'flex-start' }}>
