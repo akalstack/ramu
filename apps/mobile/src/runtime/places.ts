@@ -1,24 +1,11 @@
-// The phone's places: Threads (with the hosts), Needs you, Pull requests, Issues and More, which holds Routines and
-// Artifacts. Settings opens from the Threads header. No React Native in here, so it is unit tested.
+// The phone's places: Threads (with Hosts and Settings in its header), Needs you, Pull requests, Issues and More, which
+// holds Routines and Artifacts. No React Native in here, so it is unit tested.
 import { isWorkTab, type WorkTab } from '@ramu/shared/types/ui'
 
 export type { WorkTab }
 
-/** The Threads tab's own segments on the phone: its threads, and its hosts' resources and disk. */
-const PHONE_WORK_SEGMENTS = ['work', 'hosts'] as const
-export type WorkSegment = (typeof PHONE_WORK_SEGMENTS)[number]
-
 /** The desktop's Work page a link or the route names, or Threads when it names none or one this version does not have. */
 export const workTabOf = (value: unknown): WorkTab => (typeof value === 'string' && isWorkTab(value) ? value : 'work')
-
-/** The Threads tab's segment the route names. Hosts is the phone's own, so it is none of the shared tabs. */
-export const workSegmentOf = (value: unknown): WorkSegment => (value === 'hosts' ? 'hosts' : 'work')
-
-/** The Threads tab's segments, in order, each with its name as an English copy key translated where it is drawn. */
-export const WORK_SEGMENTS: readonly { key: WorkSegment; label: string }[] = PHONE_WORK_SEGMENTS.map((key) => ({
-  key,
-  label: key === 'work' ? 'Threads' : 'Hosts',
-}))
 
 /** The pages under More, in its order, each with its route and its name as an English copy key. */
 export const MORE_PAGES = [

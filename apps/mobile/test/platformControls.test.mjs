@@ -10720,8 +10720,7 @@ const workTab = (computers, pushed = []) => {
   const WorkThreads = () => null
   const { default: WorkTab } = load('app/(tabs)/work/index.tsx', 'ios', {
     '../../../components/WorkThreads': { WorkThreads },
-    '../../../components/WorkTabs': { WorkTabs: 'WorkTabs' },
-    '../../../runtime/places': { workHref: () => '/more', workSegmentOf: () => 'work', workTabOf: () => 'work' },
+    '../../../runtime/places': { workHref: () => '/more', workTabOf: () => 'work' },
     '../../../runtime/store': { useStore: () => ({ selected: 'a', computers }) },
     '../../../i18n': { useT: () => ({ pair: 'Pair host' }), useSay: () => (text) => text },
     'expo-router': {
@@ -10955,7 +10954,7 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
     './Overlays': { useTabActions: () => actions },
   })
   const pushed = []
-  const render = () => hooks.render(() => WorkThreads({ tabs: null }))
+  const render = () => hooks.render(() => WorkThreads({}))
   const tree = render()
   // Until the host's threads are read the empty list says it is syncing, and "No threads yet" only afterwards.
   const footer = (rendered) => nodes(find(rendered, screen.PageLegendList).props.ListFooterComponent)
@@ -10969,10 +10968,10 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
   assert.equal(header.props.title, 'Threads')
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
-  // Settings has no tab; it leads the Threads bar and opens over the tabs.
+  // Settings has no tab; it leads the Threads bar and opens over the tabs, with Hosts (resources and disk) beside it.
   assert.deepEqual(
     buttons.map((node) => node.props.accessibilityLabel),
-    ['Settings', 'Resources', 'Search', 'New thread'],
+    ['Settings', 'Hosts', 'Search', 'New thread'],
   )
   buttons[0].props.onPress()
   assert.deepEqual(pushed, ['/settings'])
@@ -11023,7 +11022,7 @@ test('the status filters offer only statuses with threads listed, so a failed th
     './Overlays': { useTabActions: () => null },
   })
   const counts = () => {
-    const list = nodes(hooks.render(() => WorkThreads({ tabs: null }))).find((node) => node.props?.ListHeaderComponent)
+    const list = nodes(hooks.render(() => WorkThreads({}))).find((node) => node.props?.ListHeaderComponent)
     return Object.fromEntries(
       nodes(list.props.ListHeaderComponent)
         .filter((node) => node.type === 'Chip')
@@ -11108,7 +11107,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     },
     './Overlays': { useTabActions: () => null },
   })
-  const render = () => nodes(hooks.render(() => WorkThreads({ tabs: null })))
+  const render = () => nodes(hooks.render(() => WorkThreads({})))
   // The list's rows come from the component's own realm, so they are copied before comparing.
   const rows = (tree) => [
     ...tree

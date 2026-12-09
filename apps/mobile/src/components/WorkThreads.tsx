@@ -23,7 +23,7 @@ import {
   MessagesSquare,
   Search,
   Settings as SettingsIcon,
-  MemoryStick,
+  Monitor,
   Plus,
   SquarePen,
   WifiOff,
@@ -80,12 +80,12 @@ const DONE_KEY = 'section:done'
 const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 
 /**
- * Work → Threads: the hosts' cards, then open threads by what they need (Needs you, Running, Waiting for room, Ready
- * to land, Idle) across projects, each row naming its project, then Done, with Work's segments under the title.
- * `hosts` shows the Hosts segment instead: each host's resources and disk in full. Projects and their menus are in New
- * thread's project picker, as on the desktop.
+ * The Threads tab: the hosts' cards, then open threads by what they need (Needs you, Running, Waiting for room, Ready
+ * to land, Idle) across projects, each row naming its project, then Chat apps and Done. **Hosts** at the top left
+ * opens each host's resources and disk; `hostsOpen` opens it at once, for a link that asks for the hosts. Projects and
+ * their menus are in New thread's project picker, as on the desktop.
  */
-export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }) {
+export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
   const { c } = useTheme()
   // The first read's progress line sits about where the empty list's note will.
   const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
@@ -146,7 +146,10 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     ).finally(() => setPulling(false))
   }
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [resourcesOpen, setResourcesOpen] = useState(false)
+  const [resourcesOpen, setResourcesOpen] = useState(hostsOpen)
+  useEffect(() => {
+    if (hostsOpen) setResourcesOpen(true)
+  }, [hostsOpen])
 
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed' | 'archived'
   // Settings links here with `filter=archived` to show archived threads.
@@ -556,16 +559,14 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
         systemIcon="gearshape"
         onPress={() => router.push('/settings')}
       />
-      {/* What each host's threads hold in memory, and Stop: the desktop's status-bar Resources. */}
-      {computers.some((host) => (merged || host.id === selected) && host.access !== 'viewer') ? (
-        <HeaderButton
-          actionId="tab-resources"
-          icon={MemoryStick}
-          label={say('Resources')}
-          systemIcon="memorychip"
-          onPress={() => setResourcesOpen(true)}
-        />
-      ) : null}
+      {/* Each host's memory, processor and disk, what its threads hold, and Stop: the desktop's hosts footer. */}
+      <HeaderButton
+        actionId="tab-resources"
+        icon={Monitor}
+        label={say('Hosts')}
+        systemIcon="desktopcomputer"
+        onPress={() => setResourcesOpen(true)}
+      />
     </>
   )
   return (
@@ -601,7 +602,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
       <PageLegendList
         ref={edge.ref}
         fullWidth
-        data={hosts ? [] : rows}
+        data={rows}
         keyExtractor={(row) => row.key}
         renderItem={({ item: row }) => renderRow(row)}
         getItemType={(row) => row.kind}
@@ -617,13 +618,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Threads')}</LargeTitle>
-            {tabs}
-            {hosts ? (
-              <View style={{ paddingTop: space.l }}>
-                <HostResources host={null} />
-              </View>
-            ) : null}
-            {hosts ? null : <WorkPinned />}
+            <WorkPinned />
             {!merged && pc?.status === 'offline' ? (
               <View
                 style={{
@@ -673,94 +668,90 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                 </View>
               </Pressable>
             ) : null}
-            {hosts ? null : (
-              <>
-                {/* The row leads with the host once there is one to choose, then identities, then the status filters
+            <>
+              {/* The row leads with the host once there is one to choose, then identities, then the status filters
                     once a status other than All has threads; with nothing to choose it is not drawn. */}
-                {filterChips.length > 1 || multi || identityList ? (
-                  <HScroll
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    keyboardShouldPersistTaps="handled"
-                    style={{ flexGrow: 0 }}
-                    contentContainerStyle={{
-                      paddingHorizontal: space.l,
-                      paddingTop: space.m,
-                      paddingBottom: space.xs,
-                      gap: space.s,
-                    }}
-                  >
-                    {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
-                    {identityList ? (
-                      <>
-                        {identityList.map((identity) => (
-                          <Chip
-                            key={identity.id}
-                            label={translate(store.language, 'Only {name}', { name: identity.name })}
-                            selected={identityView === `only:${identity.id}`}
-                            onPress={() =>
-                              store.setDraft(
-                                IDENTITY_VIEW_KEY,
-                                identityView === `only:${identity.id}` ? 'all' : `only:${identity.id}`,
-                              )
-                            }
-                          />
-                        ))}
-                      </>
-                    ) : null}
-                    {filterChips.map((chip) => (
-                      <Chip
-                        key={chip.key}
-                        label={chip.label}
-                        selected={filter === chip.key}
-                        onPress={() => setFilter(chip.key)}
-                      />
-                    ))}
-                  </HScroll>
-                ) : null}
-                <WorkLive host={merged ? null : selected} />
-                <HostActivity host={merged ? null : selected} />
-              </>
-            )}
+              {filterChips.length > 1 || multi || identityList ? (
+                <HScroll
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  style={{ flexGrow: 0 }}
+                  contentContainerStyle={{
+                    paddingHorizontal: space.l,
+                    paddingTop: space.m,
+                    paddingBottom: space.xs,
+                    gap: space.s,
+                  }}
+                >
+                  {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
+                  {identityList ? (
+                    <>
+                      {identityList.map((identity) => (
+                        <Chip
+                          key={identity.id}
+                          label={translate(store.language, 'Only {name}', { name: identity.name })}
+                          selected={identityView === `only:${identity.id}`}
+                          onPress={() =>
+                            store.setDraft(
+                              IDENTITY_VIEW_KEY,
+                              identityView === `only:${identity.id}` ? 'all' : `only:${identity.id}`,
+                            )
+                          }
+                        />
+                      ))}
+                    </>
+                  ) : null}
+                  {filterChips.map((chip) => (
+                    <Chip
+                      key={chip.key}
+                      label={chip.label}
+                      selected={filter === chip.key}
+                      onPress={() => setFilter(chip.key)}
+                    />
+                  ))}
+                </HScroll>
+              ) : null}
+              <WorkLive host={merged ? null : selected} />
+              <HostActivity host={merged ? null : selected} />
+            </>
           </>
         }
         ListHeaderComponentStyle={{ zIndex: 2, elevation: 2 }}
         ListFooterComponent={
-          hosts ? null : (
-            <>
-              {filtering && !mine.length ? (
-                <Nothing
-                  icon={Search}
-                  title={t.homeNoMatch}
-                  detail=""
-                  action={<Button kind="ghost" title={t.homeClearFilters} onPress={() => setFilter('all')} />}
-                />
-              ) : null}
-              {filtering || mine.length ? null : sync === 'loading' ? (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: space.xl * 2,
-                    minHeight: emptyHeight,
-                  }}
-                >
-                  <SyncLine what="threads" />
-                </View>
-              ) : (
-                <Nothing
-                  icon={sync === 'offline' ? WifiOff : MessagesSquare}
-                  title={sync === 'offline' ? say('Host is offline') : t.empty}
-                  detail=""
-                />
-              )}
-            </>
-          )
+          <>
+            {filtering && !mine.length ? (
+              <Nothing
+                icon={Search}
+                title={t.homeNoMatch}
+                detail=""
+                action={<Button kind="ghost" title={t.homeClearFilters} onPress={() => setFilter('all')} />}
+              />
+            ) : null}
+            {filtering || mine.length ? null : sync === 'loading' ? (
+              <View
+                style={{
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: space.xl * 2,
+                  minHeight: emptyHeight,
+                }}
+              >
+                <SyncLine what="threads" />
+              </View>
+            ) : (
+              <Nothing
+                icon={sync === 'offline' ? WifiOff : MessagesSquare}
+                title={sync === 'offline' ? say('Host is offline') : t.empty}
+                detail=""
+              />
+            )}
+          </>
         }
       />
 
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      <Sheet open={resourcesOpen} onClose={() => setResourcesOpen(false)} title={say('Resources')}>
+      <Sheet open={resourcesOpen} onClose={() => setResourcesOpen(false)} title={say('Hosts')}>
         {resourcesOpen ? (
           <HostResources host={merged ? null : selected} onClose={() => setResourcesOpen(false)} />
         ) : null}

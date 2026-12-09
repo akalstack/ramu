@@ -1,15 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MORE_PAGES, WORK_SEGMENTS, workHref, workSegmentOf, workTabOf } from '../src/runtime/places.ts'
+import { MORE_PAGES, workHref, workTabOf } from '../src/runtime/places.ts'
 import { pushHref, pushTarget } from '../src/runtime/pushTarget.ts'
 
-test('Threads keeps its threads and the hosts; More keeps Routines and Artifacts', () => {
-  assert.deepEqual(
-    WORK_SEGMENTS.map((segment) => segment.label),
-    ['Threads', 'Hosts'],
-  )
-  // Issues and Pull requests have their own tabs, so a segment naming them reads as the threads.
-  assert.deepEqual(['hosts', 'issues', 'pulls', undefined].map(workSegmentOf), ['hosts', 'work', 'work', 'work'])
+test('More keeps Routines and Artifacts', () => {
   assert.deepEqual(
     MORE_PAGES.map((page) => [page.label, page.pathname]),
     [
